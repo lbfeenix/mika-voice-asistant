@@ -1,0 +1,63 @@
+// LLM requests keep their order while previous answers continue playing.
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {JSDOM}=require('jsdom');
+const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://127.0.0.1:8765',runScripts:'outside-only'});
+const w=dom.window,el=id=>w.document.getElementById(id),requests=[];
+let chat={conversation_id:'chat-a',phase:'answering',turn:1,question:'První',text:'Odpovídám',history:[]};
+w.fetch=async(path,options={})=>{
+  requests.push({path,body:options.body&&JSON.parse(options.body)});
+  let payload;
+  if(path==='/api/app')payload={csrf:'test',auth:{connected:true,plan_enabled:true,active:'account-a',revision:1,accounts:[]}};
+  else if(path==='/api/chat/models')payload={models:[{id:'model',name:'Model'}]};
+  else if(path==='/api/chat/status')payload=chat;
+  else if(path==='/api/chat/send'){
+    chat={...chat,turn:chat.turn+1,phase:'answering',text:'',question:JSON.parse(options.body).question};payload={turn:chat.turn};
+  }else if(path==='/api/chat/interrupt'){chat={...chat,phase:'cancelled'};payload={};}
+  else throw Error('Unexpected path '+path);
+  return{ok:true,json:async()=>payload};
+};
+const fire=(type,detail)=>w.dispatchEvent(new w.CustomEvent(type,{detail}));
+const wait=()=>new Promise(resolve=>setTimeout(resolve,25));
+const refresh=async()=>{fire('focus');await wait();};
+const sends=()=>requests.filter(r=>r.path==='/api/chat/send');
+let speechStops=0;w.addEventListener('hlas:speech-stop',()=>speechStops++);
+function question(text,id){fire('hlas:transcript',{text,id,source:'listener',interrupt:false});}
+(async()=>{
+  w.eval(fs.readFileSync('web/chat.js','utf8'));await wait();
+  el('autoSendSTT').checked=true;
+  fire('hlas:speech-state',{busy:true});
+  const beforeStops=speechStops;
+  question('Druhá','two');question('Třetí','three');question('Druhá','two');
+  await wait();assert.equal(sends().length,0);assert.equal(speechStops,beforeStops);
+  assert.ok(el('voiceQueueStatus').textContent.includes('(2)'));
+  fire('hlas:speech-state',{busy:false});await wait();
+  assert.equal(sends().length,0,'TTS finishing before LLM does not release the queue');
+  fire('hlas:speech-state',{busy:true});
+  chat={...chat,phase:'done',question:'',text:'',history:[{role:'assistant',content:'Odpověď'}]};
+  await refresh();assert.equal(sends().length,1,'LLM completion releases the next question even while TTS plays');
+  // Starting a new speech session briefly emits false before true, synchronously.
+  fire('hlas:speech-state',{busy:false});fire('hlas:speech-state',{busy:true});await wait();
+  assert.equal(sends().length,1,'Speech state cannot release a question while the preceding LLM is active');
+  fire('hlas:speech-state',{busy:false});await wait();
+  assert.deepEqual(sends().map(r=>r.body.question),['Druhá']);
+  assert.ok(el('voiceQueueStatus').textContent.includes('(1)'));
+  await refresh();assert.equal(sends().length,1,'Only one request may be active');
+  chat={...chat,phase:'done',question:'',history:[]};
+  el('question').value='Ruční koncept';await refresh();assert.equal(sends().length,1);
+  el('question').value='';el('question').dispatchEvent(new w.Event('input'));await wait();
+  assert.deepEqual(sends().map(r=>r.body.question),['Druhá','Třetí']);
+  assert.equal(speechStops,beforeStops,'Sending subsequent questions must preserve previous playback');
+  question('Zrušit','four');await wait();el('clearVoiceQueue').click();
+  assert.equal(el('voiceQueueStatus').textContent,'');
+  question('Jiný chat nesmí dostat otázku','five');
+  chat={...chat,conversation_id:'chat-b',phase:'idle',question:'',history:[]};await refresh();
+  assert.equal(sends().length,2);assert.equal(el('voiceQueueStatus').textContent,'');
+  chat={...chat,phase:'answering'};await refresh();
+  question('Zastavit naslouchání','six');fire('hlas:listener-stop');
+  chat={...chat,phase:'done'};await refresh();assert.equal(sends().length,2);
+  fire('hlas:speech-state',{busy:true});question('Před přepnutím chatu','seven');
+  fire('hlas:conversation-changing');fire('hlas:speech-state',{busy:false});await wait();
+  assert.equal(sends().length,2,'Switch intent must clear the queue before stopping old audio can release it');
+  assert.equal(requests.filter(r=>r.path==='/api/chat/interrupt').length,0);
+  dom.window.close();console.log('OK: voice FIFO waits only for LLM, preserves playing speech and drafts, rejects duplicates and clears on cancel/chat switch/stop.');
+})().catch(error=>{dom.window.close();console.error(error);process.exitCode=1;});

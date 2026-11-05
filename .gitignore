@@ -1,0 +1,20 @@
+.venv/
+models/
+__pycache__/
+*.log
+test-output/
+.local/
+node_modules/
+
+# Local credentials, configuration, backups and downloaded tools.
+.env
+.env.*
+!.env.example
+*.dpapi
+.tools/
+.pytest_cache/
+.coverage
+htmlcov/
+*.py[cod]
+Thumbs.db
+.DS_Store

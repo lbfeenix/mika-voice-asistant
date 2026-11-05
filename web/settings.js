@@ -1,0 +1,107 @@
+(() => {
+  'use strict';
+  const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
+  const checks=['vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','followupMode','autoSpeak','streamSpeech','avatarEnabled','avatarIdle','avatarEmotions','webSearch','browserLocation','profileEnabled','assistantEnabled'];
+  const selects=['microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor'];
+  const texts=['wakePhrase','stopPhrase','staticLocation','profileName','profileLanguage','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
+  const ids=[...checks,...selects,...texts,'listenThreshold'];
+  const deviceIds=new Set(['microphone','browserLocation']);
+  function updateBrand(){
+    const name=el('assistantName').value.trim()||'Test';
+    for(const node of document.querySelectorAll('.brand-name'))node.textContent=name;
+  }
+  let values={},csrf='',outbox={},timer,chain=Promise.resolve(),loaded=false;
+  const disabled=new Map();
+  for(const id of ids){const node=el(id);if(node){disabled.set(id,node.disabled);node.disabled=true;}}
+  let toastTimer;
+  const toast=el('settingsToast');
+  const note=(text,error=false)=>{
+    clearTimeout(toastTimer);
+    // A dialog lives in the browser's top layer; its notification must live
+    // inside it to remain visible above the settings drawer.
+    (document.querySelector('dialog[open]')||document.body).append(toast);
+    toast.textContent=text;toast.classList.toggle('error',error);
+    toast.setAttribute('role',error?'alert':'status');
+    toast.setAttribute('aria-live',error?'assertive':'polite');toast.hidden=false;
+    toastTimer=setTimeout(()=>{toast.hidden=true;toast.textContent='';},5000);
+  };
+  document.addEventListener('close',()=>{
+    if(toast.closest('dialog')&&!toast.closest('dialog').open)document.body.append(toast);
+  },true);
+  const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')?.values||{};}catch{return {};}};
+  const legacy=read('hlas.settings.v1'),device=read(deviceKey);
+  if(legacy.listenSilence==='1400')legacy.listenSilence='1500';
+  if(legacy.listenSilence==='2800')legacy.listenSilence='3000';
+  const fixedSelects=new Set(['model','device','listenTimeout','listenSilence','speechSpeed','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor']);
+  const applyTheme=()=>window.HlasTheme?.apply(el('themeMode').value,el('themeColor').value);
+  const limits={staticLocation:300,profileAbout:2000,profileInstructions:3000,assistantRole:300,assistantPersona:2000};
+  const valid=(id,value)=>checks.includes(id)?typeof value==='boolean':id==='listenThreshold'?typeof value==='number'&&value>=-60&&value<=-20:typeof value==='string'&&value.length<=(limits[id]||(selects.includes(id)?256:80))&&(!fixedSelects.has(id)||Array.from(el(id).options).some(o=>o.value===value))&&(!['wakePhrase','stopPhrase'].includes(id)||!!value.trim());
+  for(const id of deviceIds){const value=id in device?device[id]:legacy[id];if(valid(id,value))values[id]=value;}
+  try{localStorage.setItem(deviceKey,JSON.stringify({version:1,values}));}catch{/* Server settings remain usable without browser storage. */}
+  function restoreSelect(id){
+    const node=el(id),value=values[id];
+    if(node&&typeof value==='string'&&Array.from(node.options).some(o=>o.value===value))node.value=value;
+  }
+  function apply(){
+    for(const id of ids){
+      const node=el(id);if(!node||!(id in values))continue;
+      if(checks.includes(id))node.checked=values[id];else if(selects.includes(id))restoreSelect(id);else node.value=String(values[id]);
+    }
+    if(el('listenThresholdValue'))el('listenThresholdValue').textContent=`${el('listenThreshold').value} dBFS`;
+    updateBrand();
+    applyTheme();
+  }
+  async function request(path,body){
+    const response=await fetch(path,body===undefined?{}:{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-Local-Token':csrf},body:JSON.stringify(body)});
+    const result=await response.json();if(!response.ok)throw new Error(result.error||'Uložení nastavení selhalo.');return result;
+  }
+  function flush(){
+    clearTimeout(timer);
+    if(!loaded||!Object.keys(outbox).length)return chain;
+    const patch=outbox;outbox={};
+    chain=chain.catch(()=>{}).then(async()=>{
+      try{await request('/api/settings',{values:patch});note('Nastavení uloženo na serveru.');}
+      catch(error){for(const [id,value] of Object.entries(patch))if(values[id]===value&&!(id in outbox))outbox[id]=value;note(`Neuloženo: ${error.message} Zkus upravit volbu znovu.`,true);}
+    });return chain;
+  }
+  for(const id of ids){
+    const node=el(id);if(!node)continue;
+    const save=event=>{
+      const value=checks.includes(id)?node.checked:id==='listenThreshold'?Number(node.value):node.value;
+      if(!valid(id,value)||(['wakePhrase','stopPhrase'].includes(id)&&!value.trim()))return;
+      values[id]=value;
+      if(id==='assistantName')updateBrand();
+      if(id==='themeMode'||id==='themeColor')applyTheme();
+      if(deviceIds.has(id)){
+        try{localStorage.setItem(deviceKey,JSON.stringify({version:1,values:Object.fromEntries([...deviceIds].filter(k=>k in values).map(k=>[k,values[k]]))}));note('Volba zařízení uložena v tomto prohlížeči.');}
+        catch{note('Volbu zařízení se nepodařilo uložit v prohlížeči.',true);}
+      }else{
+        outbox[id]=value;
+        if(event.type==='change')flush();else{clearTimeout(timer);timer=setTimeout(flush,300);}
+      }
+    };
+    node.addEventListener('change',save);
+    if(texts.includes(id)||id==='listenThreshold')node.addEventListener('input',save);
+  }
+  window.addEventListener('pagehide',flush);
+  const api={restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>Object.hasOwn(values,id),flush,beforeSend:async()=>{
+    await flush();
+    if(!loaded||Object.keys(outbox).length)throw new Error('Nastavení nebo profil nejsou uložené. Otázka zůstala v poli; zkontroluj server a zkus to znovu.');
+  }};window.HlasSettings=api;
+  api.ready=(async()=>{
+    let config=await request('/api/settings');csrf=config.csrf;
+    if(!config.migrated){
+      const imported={};
+      for(const id of ids){
+        if(deviceIds.has(id)||!el(id))continue;
+        const fallback=checks.includes(id)?el(id).checked:id==='listenThreshold'?Number(el(id).value):el(id).value;
+        const value=valid(id,legacy[id])?legacy[id]:fallback;
+        if(valid(id,value))imported[id]=value;
+      }
+      config=await request('/api/settings/migrate',{values:imported});
+    }
+    for(const [id,value] of Object.entries(config.values||{}))if(ids.includes(id)&&!deviceIds.has(id)&&valid(id,value))values[id]=value;
+    apply();loaded=true;for(const [id,value] of disabled)el(id).disabled=value;
+    if(config.warning)note(config.warning,true);
+  })();
+})();

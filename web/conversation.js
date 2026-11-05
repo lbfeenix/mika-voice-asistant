@@ -1,0 +1,137 @@
+(() => {
+  'use strict';
+  if(!document.body.classList.contains('conversation-page'))return;
+  const el=id=>document.getElementById(id),main=document.querySelector('main');
+  document.title='Hlas · rozhovor s avatarem';
+  // Keep one set of controllers and controls. The laboratory remains intact at /;
+  // this view relocates the same elements rather than cloning IDs or using iframes.
+  const laboratory=document.createElement('div');laboratory.hidden=true;
+  [...main.children].forEach(node=>laboratory.append(node));main.append(laboratory);
+  const shell=document.createElement('div');shell.className='companion-shell';
+  shell.innerHTML=`
+    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / rozhovor</span></a><nav class="page-nav companion-actions" aria-label="Ovládání rozhovoru"><button id="startConversation">Zapnout naslouchání</button><button id="stopConversation" class="secondary">Zastavit vše</button><button id="openSettings" class="secondary">Nastavení</button><a class="nav-button" href="/">Testovací laboratoř</a></nav></header>
+    <div class="companion-grid"><div id="companionVisual" class="companion-visual"></div><div id="companionChat" class="companion-chat"></div></div>
+    <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Nastavení rozhovoru</h2><p class="hint">Pro hlasový režim používej jednu otevřenou kartu. Volby se mezi obrazovkami načtou při jejich otevření.</p></div><button id="closeSettings" class="secondary">Zavřít</button></div><div id="sharedSettings"></div></dialog>`;
+  main.append(shell);
+  window.HlasSettings?.updateBrand();
+  const drawer=el('sharedSettings');
+  drawer.append(el('settingsStatus'));
+  drawer.append(document.querySelector('.appearance-panel'));
+  const mic=document.createElement('section');mic.className='settings-section';
+  const micHeading=document.createElement('h3');micHeading.textContent='Mikrofon a oslovení';mic.append(micHeading);
+  const micSelect=el('microphone');mic.append(document.querySelector('label[for="microphone"]'),micSelect);
+  mic.append(document.querySelector('.listen-panel'));drawer.append(mic);
+  const switches=document.createElement('section');switches.id='conversationSwitches';switches.className='settings-section';
+  const switchesHeading=document.createElement('h3');switchesHeading.textContent='Automatické chování';switches.append(switchesHeading);
+  switches.append(el('autoSendSTT').closest('label'),el('autoSpeak').closest('label'),el('webSearch').closest('label'));drawer.append(switches);
+  const recognition=el('model').closest('.card');recognition.classList.add('recognition-settings');drawer.append(recognition);
+  const account=document.createElement('section');account.className='settings-section';
+  const accountHeading=document.createElement('h3');accountHeading.textContent='Připojení a model';account.append(accountHeading,document.querySelector('.account-panel'),document.querySelector('.chat-settings'));drawer.append(account);
+  drawer.append(document.querySelector('.profile-panel'),document.querySelector('.assistant-panel'));
+  const speech=document.querySelector('.speech-panel');drawer.append(speech);
+  const avatarControls=document.querySelector('.avatar-controls');avatarControls.classList.add('settings-section');
+  const avatarHeading=document.createElement('h3');avatarHeading.textContent='Avatar';avatarControls.prepend(avatarHeading);drawer.append(avatarControls);
+  el('companionVisual').append(document.querySelector('.avatar-panel'));
+  const chatToggle=document.createElement('button');chatToggle.id='toggleChat';chatToggle.type='button';chatToggle.className='avatar-chat-toggle';
+  chatToggle.innerHTML='<span class="chat-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>';
+  chatToggle.setAttribute('aria-label','Skrýt chat');chatToggle.title='Skrýt chat';
+  chatToggle.setAttribute('aria-controls','companionChat');chatToggle.setAttribute('aria-expanded','true');chatToggle.setAttribute('aria-pressed','true');
+  el('avatarStage').append(chatToggle);
+  let scrollBeforeHide=0;
+  chatToggle.onclick=()=>{
+    const hidden=!el('companionChat').hidden;el('companionChat').hidden=hidden;
+    el('companionVisual').closest('.companion-grid').classList.toggle('chat-hidden',hidden);
+    if(hidden)scrollBeforeHide=window.scrollY;
+    document.body.classList.toggle('avatar-focus',hidden);
+    const label=hidden?'Zobrazit chat':'Skrýt chat';chatToggle.setAttribute('aria-label',label);chatToggle.title=label;
+    chatToggle.classList.toggle('secondary',hidden);chatToggle.setAttribute('aria-expanded',String(!hidden));chatToggle.setAttribute('aria-pressed',String(!hidden));
+    if(hidden&&window.scrollY)window.scrollTo(0,0);
+    else if(!hidden&&scrollBeforeHide)window.scrollTo(0,scrollBeforeHide);
+  };
+  el('avatarState').hidden=true;
+  el('companionChat').append(document.querySelector('.conversation'));
+  const chat=document.querySelector('.conversation');
+  chat.querySelector('.section-title').hidden=true;
+  const player=el('speechPlayer');
+  const state=document.createElement('div');state.className='companion-status';state.setAttribute('role','status');state.setAttribute('aria-live','polite');
+  state.innerHTML='<strong id="companionPhase"></strong><span id="companionDetail"></span><span id="companionWake" class="hint"></span>';
+  chat.insertBefore(state,chat.querySelector('.chat-library'));el('chatStatus').hidden=true;
+  const audioHome=document.createElement('div');speech.append(audioHome);
+  const audioPanel=document.createElement('div');audioPanel.className='answer-audio';audioPanel.hidden=true;
+  audioPanel.append(player,el('downloadSpeech'));audioHome.append(audioPanel);
+  let audioKey=null;
+  function attachAudio(){
+    const messages=[...el('chatMessages').querySelectorAll('.chat-message.assistant')];
+    for(const article of messages){
+      if(!article.querySelector('.answer-replay')){
+        const button=document.createElement('button');button.type='button';button.className='text-button answer-replay';button.textContent='Přehrát odpověď';
+        button.onclick=()=>window.dispatchEvent(new CustomEvent('hlas:read-answer',{detail:{messageKey:article.dataset.messageKey,text:article._answerText}}));
+        article.append(button);
+      }
+    }
+    const target=messages.find(article=>article.dataset.messageKey===audioKey);
+    if(target&&audioPanel.parentElement!==target)target.append(audioPanel);
+    else if(!target&&audioPanel.parentElement!==audioHome)audioHome.append(audioPanel);
+  }
+  window.HlasConversationAudio={
+    renderMessages(holder,nodes){
+      const old=audioPanel.closest('.chat-message');
+      const replacement=old&&nodes.find(node=>node.dataset?.messageKey===old.dataset.messageKey&&node.classList.contains('assistant'));
+      if(!replacement){audioHome.append(audioPanel);holder.replaceChildren(...nodes);return;}
+      // Keep the actual audio element and its ancestor connected during polling
+      // and Markdown changes; detaching a playing <audio> can pause playback.
+      for(const child of [...old.children])if(child!==audioPanel)child.remove();
+      for(const child of [...replacement.children])old.insertBefore(child,audioPanel);
+      old.className=replacement.className;old._answerText=replacement._answerText;
+      let before=true;
+      for(const child of [...holder.children])if(child!==old)child.remove();
+      for(const node of nodes){if(node===replacement){before=false;continue;}if(before)holder.insertBefore(node,old);else holder.append(node);}
+    }
+  };
+  window.addEventListener('hlas:chat-view',attachAudio);
+  window.addEventListener('hlas:speech-target',event=>{audioKey=event.detail.messageKey;audioPanel.hidden=event.detail.active===false;attachAudio();});
+  el('autoSendSTT').closest('label').lastChild.textContent=' Automaticky odesílat oslovené otázky';
+  el('autoSpeak').closest('label').lastChild.textContent=' Přehrávat hlas odpovědi';
+  const welcome=el('planWelcome');main.append(welcome);
+  const dialog=el('conversationSettings');
+  el('openSettings').onclick=()=>dialog.showModal();el('closeSettings').onclick=()=>dialog.close();
+  function toggleListening(value){
+    const control=el('continuousListen');
+    if(control.disabled&&value)return;
+    if(control.checked===value)return;
+    control.checked=value;control.dispatchEvent(new Event('change',{bubbles:true}));refresh();
+  }
+  el('startConversation').onclick=()=>toggleListening(!el('continuousListen').checked);
+  el('stopConversation').onclick=()=>{
+    toggleListening(false);
+    window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
+    window.dispatchEvent(new CustomEvent('hlas:interrupt'));
+  };
+  el('question').addEventListener('keydown',event=>{
+    if(event.ctrlKey&&event.key==='Enter'&&!el('sendQuestion').disabled){event.preventDefault();el('sendQuestion').click();}
+  });
+  let chatBusy=false,speechBusy=false;
+  function refresh(){
+    const listening=el('continuousListen').checked,playing=!player.paused&&!player.ended;
+    const listenerText=el('listenStatus').textContent;
+    const recognizing=listening&&listenerText.includes('Rozpoznávám');
+    const capturing=listening&&listenerText.includes('Zachycena řeč');
+    el('startConversation').textContent=listening?'Vypnout naslouchání':'Zapnout naslouchání';
+    el('startConversation').classList.toggle('secondary',!listening);
+    el('startConversation').setAttribute('aria-pressed',String(listening));
+    el('startConversation').disabled=el('continuousListen').disabled;
+    el('companionPhase').textContent=playing?'Mluví':chatBusy&&el('chatStatus').textContent.includes('Hledám na internetu')?'Hledá na internetu':speechBusy?'Připravuje hlas':chatBusy?'Přemýšlí':recognizing?'Přepisuje':capturing?'Naslouchá':listening?'Čeká na oslovení':'Připraveno';
+    const details=[listenerText,el('chatStatus').textContent];
+    if(speechBusy||playing||el('speechStatus').classList.contains('error'))details.push(el('speechStatus').textContent);
+    el('companionDetail').textContent=[...new Set(details.filter(Boolean))].join(' · ');
+    el('companionWake').textContent=`Oslovení: „${el('wakePhrase').value}“ · ukončení: „${el('stopPhrase').value}“`;
+  }
+  window.addEventListener('hlas:chat-state',event=>{chatBusy=event.detail.busy;refresh();});
+  window.addEventListener('hlas:speech-state',event=>{speechBusy=event.detail.busy;refresh();});
+  window.addEventListener('hlas:listener-start',refresh);window.addEventListener('hlas:listener-stop',refresh);
+  const observer=new MutationObserver(refresh);
+  for(const id of ['listenStatus','speechStatus','chatStatus'])observer.observe(el(id),{childList:true,characterData:true,subtree:true});
+  observer.observe(el('continuousListen'),{attributes:true,attributeFilter:['disabled']});
+  for(const id of ['wakePhrase','stopPhrase'])el(id).addEventListener('input',refresh);
+  refresh();
+})();

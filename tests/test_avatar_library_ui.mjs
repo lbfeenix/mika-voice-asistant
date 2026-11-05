@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {JSDOM} from 'jsdom';
+import {AvatarLibraryUI} from '../web/avatar-library.mjs';
+import {AvatarTest} from '../web/avatar-test.mjs';
+import {AvatarGestures} from '../web/avatar-gestures.mjs';
+
+const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'));
+const document=dom.window.document,el=id=>document.getElementById(id);
+const base={id:'builtin',name:'Záložní',version:'1.0',url:'/builtin',builtin:true};
+let items=[base],selected='builtin',badUrl=null,failSave=false,number=0;
+const loaded=[],calls=[];
+const fetch=async function(path,options={}){
+  assert.equal(this,dom.window,'Browser fetch must be called with its Window receiver, never the library instance');
+  calls.push({path,options});let payload;
+  if(path==='/api/avatars')payload={items,selected,csrf:'test'};
+  else{
+    assert.equal(options.headers['X-Local-Token'],'test');
+    if(path.startsWith('/api/avatars/upload?')){
+      const name=decodeURIComponent(path.split('name=')[1]);const id='model-'+ ++number;
+      items=[...items,{id,name,url:'/model/'+id,version:'1.0',author:'Autor',size:100}];payload={id};
+    }else if(path==='/api/avatars/select'){
+      if(failSave)return{ok:false,json:async()=>({error:'disk full'})};
+      selected=JSON.parse(options.body).id;payload={items,selected};
+    }else if(path==='/api/avatars/delete'){
+      const id=JSON.parse(options.body).id;items=items.filter(item=>item.id!==id);selected='builtin';payload={items,selected};
+    }else throw Error(path);
+  }
+  return{ok:true,json:async()=>payload};
+};
+const ui=new AvatarLibraryUI({document,fetch,loadModel:async url=>{loaded.push(url);if(url===badUrl)throw Error('Bad model');}});
+await ui.start();assert.equal(loaded.at(-1),'/builtin');assert.equal(el('avatarDelete').disabled,true);
+Object.defineProperty(el('avatarUpload'),'files',{configurable:true,value:[1,2,3].map(i=>({name:`Postava ${i}.vrm`,size:100}))});
+await ui.upload();assert.equal(el('avatarModel').options.length,4);assert.equal(selected,'builtin');
+assert.equal(calls.filter(call=>call.path.startsWith('/api/avatars/upload?')).length,3);
+await ui.choose('model-2');assert.equal(selected,'model-2');assert.equal(loaded.at(-1),'/model/model-2');assert.equal(el('avatarDelete').disabled,false);
+badUrl='/model/model-3';await ui.choose('model-3');assert.equal(selected,'model-2');assert.equal(el('avatarModel').value,'model-2');
+assert.ok(el('avatarLibraryStatus').textContent.includes('Bad model'));
+badUrl=null;failSave=true;await ui.choose('model-1');assert.equal(loaded.at(-1),'/model/model-2','Restore visible model if persisting selection fails');failSave=false;
+await ui.remove();assert.equal(selected,'builtin');assert.equal(loaded.at(-1),'/builtin');assert.equal(el('avatarModel').options.length,3);
+assert.equal(el('avatarDelete').disabled,true);
+// A persisted broken model is recovered to the built-in model on startup.
+selected='model-1';badUrl='/model/model-1';await ui.start();assert.equal(selected,'builtin');assert.equal(loaded.at(-1),'/builtin');
+const demo=new AvatarTest(),gestures=new AvatarGestures();
+demo.start(10,gestures);assert.equal(gestures.sample(10.5).face,'smile');
+demo.update(12.81,gestures);assert.equal(gestures.sample(12.81).side,'left');
+demo.update(15.61,gestures);assert.equal(gestures.sample(15.61).kind,'nod');
+assert.equal(demo.update(16.81,gestures),true);assert.equal(gestures.sample(16.81),null);
+dom.window.close();console.log('OK: multi-upload, selection persistence, failed-load/save recovery, deletion/fallback and ordered avatar animation test.');

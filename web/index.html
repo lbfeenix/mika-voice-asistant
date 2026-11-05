@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="cs">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hlas · rozhovor</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/theme.css"></head>
+<body>
+<div id="settingsToast" class="settings-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+<main>
+  <header><a class="brand" href="/"><strong class="brand-name">Test</strong><span> / laboratoř</span></a><nav class="page-nav"><a class="nav-button" href="/conversation">Rozhovor s avatarem ↗</a></nav></header>
+  <p id="settingsStatus" class="hint" role="alert" hidden></p>
+  <p class="hint companion-wake">Rozpoznej hlas na svém počítači. Pošli otázku do ChatGPT a pokračuj v rozhovoru.</p>
+  <div class="layout">
+    <section class="card"><div class="section-title"><span class="step">01</span><h2>Mikrofon a nahrávka</h2></div>
+      <label for="microphone">Vstupní zařízení</label><div class="mic-row"><select id="microphone"><option value="">Výchozí mikrofon systému</option></select><button id="connect" class="secondary">Připojit mikrofon</button></div>
+      <div class="meter" role="meter" aria-label="Úroveň mikrofonu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="level"></div></div>
+      <div class="meter-label"><span id="levelText">Mikrofon zatím není připojený</span><span id="timer">00:00</span></div>
+      <div class="record-row"><button id="record" disabled><span class="record-dot"></span>Nahrát větu</button><button id="stop" class="secondary" disabled>Ukončit nahrávání</button></div>
+      <div class="sample"><p class="eyebrow">PRVNÍ ZKUŠEBNÍ VĚTA</p><p id="sampleText">Ahoj, dnes zkouším české rozpoznávání řeči. Zítra v půl třetí mi připomeň schůzku s Petrem.</p><button id="useSample" class="text-button">Použít jako očekávaný přepis ↓</button></div>
+      <audio id="playback" controls hidden></audio>
+      <div class="file-row"><span id="audioInfo">Nahrávka má limit 60 sekund.</span><a id="download" hidden>Uložit WAV</a></div>
+      <p class="hint">Při poslechu ověř: je hlas čistý, dost hlasitý a nechybí začátek nebo konec věty? Mikrofon se po ukončení nahrávání uvolní.</p>
+      <div class="listen-panel">
+        <label class="checkbox"><input id="continuousListen" type="checkbox"> Trvalé naslouchání se startovací frází</label>
+        <label class="checkbox"><input id="listenWhileSpeaking" type="checkbox"> S headsetem naslouchat i během odpovědi</label>
+        <label class="checkbox"><input id="interruptOnQuestion" type="checkbox"> Novou otázkou přerušit odpověď</label>
+        <p class="hint">Bez přerušování se další otázky zpracují po dokončení předchozího textu. Hlas se připraví dopředu a přehraje se až po dohrání předchozí odpovědi.</p>
+        <p class="hint">Nové rozpoznané oslovení zastaví hlas a případně přeruší generování. S reproduktory může mikrofon zachytit řeč asistenta, proto tuto volbu používej s headsetem.</p>
+        <p class="hint">Výchozí oslovení: „Ahoj Miko“. Ukončení rozhovoru: „Miko konec“. Každou otázku začni oslovením, nebo po samotném oslovení polož otázku zvlášť.</p>
+        <details><summary>Nastavení hlasového režimu</summary><div class="listen-settings">
+          <label for="wakePhrase">Startovací fráze</label><input id="wakePhrase" type="text" maxlength="80" value="Ahoj Miko">
+          <label for="stopPhrase">Ukončovací fráze</label><input id="stopPhrase" type="text" maxlength="80" value="Miko konec">
+          <label class="checkbox"><input id="followupMode" type="checkbox"> Po oslovení přijímat další otázky i bez oslovení</label>
+          <p class="hint">Tento režim může předat i řeč určenou jinému člověku. Před změnou adresáta řekni ukončovací frázi.</p>
+          <label for="listenTimeout">Návrat k čekání na oslovení po nečinnosti</label><select id="listenTimeout"><option value="10">10 sekund</option><option value="20" selected>20 sekund</option><option value="30">30 sekund</option></select>
+          <label for="listenSilence">Pauza, která ukončí otázku</label><select id="listenSilence"><option value="1000">1 sekunda</option><option value="1500">1,5 sekundy</option><option value="2000" selected>2 sekundy</option><option value="2500">2,5 sekundy</option><option value="3000">3 sekundy</option></select>
+          <label for="sttStrictness">Přísnost kontroly přepisu · ochrana proti zakašlání a šumu</label><select id="sttStrictness"><option value="relaxed">Mírná · přijímá i méně jistou řeč</option><option value="normal">Běžná · původní přísnost</option><option value="strict" selected>Přísná · doporučeno</option><option value="very-strict">Velmi přísná · může odmítat i krátké odpovědi</option></select>
+          <p class="hint">Platí pro trvalé naslouchání, změna se projeví od dalšího přepisu. Jednoslovné výsledky se kontrolují přísněji. Při odmítání skutečné řeči sniž přísnost. Ruční test přepisu se nefiltruje.</p>
+          <label for="listenThreshold">Práh zachycení řeči: <span id="listenThresholdValue">-42 dBFS</span></label><input id="listenThreshold" type="range" min="-60" max="-20" value="-42" step="1">
+          <p class="hint">Nižší hodnota zachytí tišší hlas i více hluku. Úseky se dělí podle hlasitosti a pauz; nejde o rozpoznávání gramatických vět.</p>
+        </div></details>
+        <p id="listenStatus" role="status" aria-live="polite">Naslouchání je vypnuté.</p><p id="listenLevel" class="hint">Mikrofon hlasového režimu je vypnutý.</p>
+        <p class="hint">Při čekání na frázi se krátké úseky řeči přepisují pouze lokálně. Do ChatGPT se předávají jen oslovené otázky, pokud zapneš automatické odesílání. Bez volby pro headset je příjem během odpovědi a hlasu AI pozastavený.</p>
+      </div>
+    </section>
+    <section class="card"><div class="section-title"><span class="step">02</span><h2>Český přepis</h2></div>
+      <label for="model">Rozpoznávací model</label><select id="model"><option value="turbo">Whisper large-v3-turbo · první pokus</option><option value="large-v3">Whisper large-v3 · porovnání přesnosti</option></select>
+      <label for="device">Výpočet</label><select id="device"><option value="cuda">NVIDIA GPU · INT8 / FP16</option><option value="cpu">Procesor · INT8 (pomalejší)</option></select>
+      <label class="checkbox"><input id="vad" type="checkbox"> Filtrovat ticho pomocí VAD</label>
+      <p class="hint">Pro první test nech filtr vypnutý. Potom zopakuj stejnou nahrávku se zapnutým filtrem.</p>
+      <button id="transcribe" disabled>Přepsat nahrávku <span>↗</span></button>
+      <label class="checkbox"><input id="autoTranscribe" type="checkbox"> Ruční nahrávku po ukončení automaticky přepsat</label>
+      <p class="hint">První použití stáhne model (řádově 1,5–3 GB). Další přepisy jej využijí z disku. Načtení měříme zvlášť.</p>
+      <div id="status" role="status" aria-live="polite">Nejprve nahraj zkušební větu.</div>
+    </section>
+  </div>
+  <section class="card results"><div class="section-title"><span class="step">03</span><h2>Výsledky stejné nahrávky</h2><button id="export" class="text-button" disabled>Uložit výsledky JSON</button></div>
+    <label for="reference">Co jsi skutečně řekl/a? <span class="optional">Volitelné — pro orientační výpočet chybovosti slov.</span></label>
+    <textarea id="reference" rows="2" placeholder="Napiš přesné znění. Čísla piš slovy, aby porovnání bylo férové."></textarea>
+    <div id="results"><p class="empty">Tady se objeví skutečné přepisy a naměřené časy.</p></div>
+    <p class="hint">Chybovost ignoruje velikost písmen a interpunkci. Nenormalizuje číslice ani zkratky. Nižší RTF znamená rychlejší přepis; neudává odezvu celého rozhovoru.</p>
+  </section>
+  <section class="card conversation" aria-label="Rozhovor s ChatGPT">
+    <div class="section-title"><span class="step">04</span><h2>Odpověď od ChatGPT</h2><a href="https://chatgpt.com/#settings/Usage" target="_blank" rel="noopener noreferrer" class="text-button manage-usage">Spravovat využití ↗</a></div>
+    <details class="chat-library"><summary>Uložené rozhovory</summary>
+      <label for="conversationPicker">Rozhovor na tomto serveru</label><select id="conversationPicker"><option value="">Načítám rozhovory…</option></select>
+      <div class="speech-actions" id="libraryActions"><button id="openConversation" class="secondary" disabled>Otevřít</button><button id="deleteConversation" class="secondary" disabled>Smazat</button></div>
+      <label for="conversationTitle">Název vybraného rozhovoru</label><div class="library-rename"><input id="conversationTitle" type="text" maxlength="120"><button id="renameConversation" class="secondary" disabled>Přejmenovat</button></div>
+      <div class="library-exports"><a id="exportConversationJson" hidden>Export JSON</a><a id="exportConversationMd" hidden>Export Markdown</a><button id="backupData" class="text-button">Zálohovat nyní</button></div>
+      <p id="libraryStatus" class="hint" role="status">Rozhovory se ukládají na tomto počítači.</p>
+    </details>
+    <div class="account-panel">
+      <div class="account-info"><strong id="accountStatus">Načítám připojení…</strong><p class="hint" id="accountNote">Přihlášení využívá dostupné limity tvého předplatného ChatGPT.</p></div>
+      <div class="account-actions"><select id="accountPicker" aria-label="Připojení ChatGPT"><option value="">Připojit nový účet / workspace</option></select><button id="chatLogin" class="chatgpt-login" data-oai-siwc-button>Continue with ChatGPT</button><button id="cancelLogin" class="text-button" hidden>Zrušit přihlašování</button><button id="chatLogout" class="text-button" hidden>Odhlásit připojení</button></div>
+    </div>
+    <p class="hint">Do OpenAI se při odeslání předá otázka, používaná historie, přílohy, zapnutý profil, místní čas a případně poloha. Zvuk se neposílá. Připojení nepřebírá tvoje chaty ani vzpomínky z ChatGPT.</p>
+    <div class="chat-settings"><div><label for="chatModel">Model dostupný pro tvůj účet</label><select id="chatModel" disabled><option value="">Nejprve připoj ChatGPT</option></select></div><button id="reloadModels" class="secondary" disabled>Obnovit modely</button><button id="newChat" class="secondary" disabled>Nový rozhovor</button></div>
+    <div id="chatMessages" class="chat-messages" aria-label="Historie rozhovoru"><p class="empty">Po přihlášení můžeš poslat první otázku. Napsanou nebo nadiktovanou.</p></div>
+    <details class="profile-panel"><summary>Základní profil a způsob odpovědí</summary>
+      <label class="checkbox"><input id="profileEnabled" type="checkbox" checked> Používat profil v rozhovoru</label>
+      <div class="profile-grid"><div><label for="profileName">Jak tě mám oslovovat?</label><input id="profileName" type="text" maxlength="80" placeholder="Např. Anno"></div><div><label for="profileAddress">Oslovování</label><select id="profileAddress"><option value="auto">Podle rozhovoru</option><option value="informal">Tykání</option><option value="formal">Vykání</option></select></div>
+      <div><label for="profileLanguage">Preferovaný jazyk</label><input id="profileLanguage" type="text" maxlength="80" placeholder="Výchozí: čeština"></div><div><label for="profileResponseLength">Délka odpovědí</label><select id="profileResponseLength"><option value="auto">Podle otázky</option><option value="brief">Stručné · vhodné pro poslech</option><option value="detailed">Podrobné</option></select></div></div>
+      <label for="profileGender">Pohlaví / rod při oslovování</label><select id="profileGender"><option value="auto">Neurčeno · podle rozhovoru</option><option value="masculine">Mužský rod · máš rád, byl jsi</option><option value="feminine">Ženský rod · máš ráda, byla jsi</option><option value="neutral">Bez rodových tvarů · co tě baví</option></select>
+      <label for="responseFormat">Zobrazení odpovědí</label><select id="responseFormat"><option value="plain">Prostý text · bez formátování</option><option value="markdown">Markdown · CommonMark</option><option value="markdown-extended" selected>Rozšířený Markdown · tabulky a přeškrtnutí</option></select>
+      <p class="hint">Způsob vykreslení textu v této aplikaci. Nemění pokyny modelu ani obsah uložených odpovědí.</p>
+      <label for="profileAbout">Co o tobě má asistent vědět?</label><textarea id="profileAbout" rows="3" maxlength="2000" placeholder="Zájmy, zkušenosti, projekty nebo další souvislosti, které chceš sdílet."></textarea>
+      <label for="profileInstructions">Další pokyny pro odpovědi</label><textarea id="profileInstructions" rows="3" maxlength="3000" placeholder="Např. používej běžná česká slova, technické postupy vysvětluj po jednotlivých krocích."></textarea>
+      <div class="location-settings">
+        <div class="location-row"><label class="checkbox"><input id="browserLocation" type="checkbox"> Používat aktuální polohu z prohlížeče</label><div><label for="staticLocation">Výchozí obec nebo adresa</label><input id="staticLocation" type="text" maxlength="300" placeholder="Např. obec, okres, země"></div></div>
+        <p class="hint">Při vypnuté nebo nedostupné poloze se použije výchozí místo. Poloha se posílá s otázkou do OpenAI; souřadnice se neukládají do nastavení.</p>
+        <p id="locationStatus" class="hint" role="status" hidden></p>
+      </div>
+      <p class="hint">Profil se ukládá automaticky na server a při zapnutí se posílá s každou otázkou do OpenAI. Platí i pro nové rozhovory. Vymazáním pole odstraníš jeho obsah z profilu; starší zprávy se tím nezmění.</p>
+    </details>
+    <details class="assistant-panel profile-panel"><summary>Postava asistenta · jméno, role a vyjadřování</summary>
+      <label class="checkbox"><input id="assistantEnabled" type="checkbox" checked> Používat vlastní postavu asistenta</label>
+      <div class="profile-grid"><div><label for="assistantName">Jméno asistenta</label><input id="assistantName" type="text" maxlength="80" placeholder="Např. Mika"></div><div><label for="assistantGender">Jak o sobě má mluvit?</label><select id="assistantGender"><option value="auto">Podle role a rozhovoru</option><option value="feminine">V ženském rodě · jsem připravená</option><option value="masculine">V mužském rodě · jsem připravený</option><option value="neutral">Bez rodových tvarů · můžu pomoci</option></select></div></div>
+      <label for="assistantRole">Jako kdo má vystupovat?</label><input id="assistantRole" type="text" maxlength="300" placeholder="Např. přátelská virtuální společnice nebo trpělivý učitel programování.">
+      <label for="assistantPersona">Povaha a způsob vystupování</label><textarea id="assistantPersona" rows="3" maxlength="2000" placeholder="Např. klidná, přímá, s jemným humorem; nepředstavuje se znovu v každé odpovědi."></textarea>
+      <p class="hint">Toto je postava asistenta; tvé údaje patří do základního profilu. Ukládá se automaticky a platí i pro nové chaty. Hlas, vzhled avatara a startovací fráze se nastavují zvlášť.</p>
+    </details>
+    <label class="checkbox"><input id="webSearch" type="checkbox" checked> Povolit hledání aktuálních informací na internetu</label>
+    <label for="question">Tvoje otázka</label><textarea id="question" rows="3" maxlength="12000" placeholder="Napiš otázku, nebo sem převezmi poslední hlasový přepis."></textarea>
+    <div class="attachment-compose"><label for="attachFiles">Přiložit obrázek nebo dokument</label><input id="attachFiles" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"><div id="attachmentList"></div><p id="attachmentStatus" class="hint" role="status"></p><p class="hint">Nejvýše 4 soubory, každý do 5 MB, celkem 10 MB. DOCX se čte jako text; pro obrázky uvnitř dokumentu použij PDF. Přílohy se ukládají k rozhovoru a posílají modelu.</p></div>
+    <label class="checkbox"><input id="autoSendSTT" type="checkbox"> Automaticky odesílat nové otázky z přepisu do ChatGPT</label>
+    <p class="hint">Při zapnutí se nové otázky odešlou bez dalšího kliknutí a čerpají limity předplatného. Opakovaný test stejné ruční nahrávky se znovu neodesílá.</p>
+    <div class="chat-compose-actions"><button id="useTranscript" class="text-button" disabled>Použít poslední přepis ↑</button><button id="sendQuestion" disabled>Odeslat otázku ↗</button></div>
+    <div id="chatStatus" role="status" aria-live="polite">Připojení vyžaduje přihlášení a povolení čerpání předplatného.</div>
+    <p id="voiceQueueStatus" class="hint" role="status" aria-live="polite"></p>
+    <button id="clearVoiceQueue" class="text-button" hidden>Zrušit čekající hlasové otázky</button>
+    <p class="hint" id="chatTiming"></p>
+  </section>
+  <section class="card speech-panel" aria-label="Hlas odpovědi">
+      <div class="section-title"><span class="step">05</span><h2>Hlas odpovědi</h2><span class="badge">LOKÁLNĚ · BEZ POPLATKŮ</span></div>
+      <div class="speech-settings"><div><label for="speechVoice">Český hlas</label><select id="speechVoice" disabled><option value="">Načítám hlasy…</option></select></div><div><label for="speechSpeed">Rychlost čtení</label><select id="speechSpeed"><option value="0.85">Pomaleji · 0,85×</option><option value="1" selected>Přirozeně · 1×</option><option value="1.15">Rychleji · 1,15×</option></select></div></div>
+      <label class="checkbox"><input id="autoSpeak" type="checkbox"> Automaticky číst nové odpovědi odeslané z této karty</label>
+      <label class="checkbox"><input id="streamSpeech" type="checkbox" checked> Začít číst průběžně po větách, ještě před dokončením odpovědi</label>
+      <p class="hint">Při automatickém čtení se první hotová věta přehraje a další úseky se připravují dopředu. Zastavení hlasu zruší i zbývající frontu. Ruční čtení poslední odpovědi vytvoří celou nahrávku.</p>
+      <div class="speech-actions"><button id="voiceSample" class="secondary" disabled>Poslechnout ukázku</button><button id="readAnswer" disabled>Přečíst poslední odpověď</button><button id="stopSpeech" class="secondary" disabled>Zastavit hlas</button></div>
+      <audio id="speechPlayer" controls hidden></audio>
+      <div class="file-row"><span id="speechMetrics"></span><a id="downloadSpeech" hidden>Uložit hlas jako WAV</a></div>
+      <p id="speechStatus" role="status" aria-live="polite">Připravuji seznam hlasů.</p>
+      <p class="hint">Čte se odpověď asistenta. Před novým nahráváním se hlas zastaví. Bloky kódu a webové adresy se nečtou; přirozenost hlasu posuď podle ukázky.</p>
+  </section>
+  <dialog id="planWelcome"><h2>Používáš svůj tarif ChatGPT</h2><p>Podporované požadavky v této aplikaci čerpají společné limity tvého předplatného. Využití a přístup aplikace můžeš spravovat v nastavení ChatGPT.</p><button id="welcomeOk">Rozumím</button></dialog>
+  <section class="card avatar-panel" aria-label="3D avatar">
+    <div class="section-title"><span class="step">06</span><h2>Avatar</h2><span class="badge">3D · VRM</span></div>
+    <div class="avatar-layout">
+      <div class="avatar-stage" id="avatarStage"><canvas id="avatarCanvas" aria-label="Animovaná 3D postava. Myší můžeš otáčet pohled."></canvas><span id="avatarState" class="avatar-state">Načítám postavu…</span></div>
+      <div class="avatar-controls">
+        <p class="hint">Ústa sledují přehrávaný hlas asistenta. Zkus tlačítko „Poslechnout ukázku“ v bloku 05.</p>
+        <div class="avatar-library">
+          <label for="avatarModel">Vybraná postava</label><select id="avatarModel" disabled><option value="builtin">Ukázková postava · pixiv</option></select>
+          <p id="avatarModelInfo" class="hint"></p>
+          <label for="avatarUpload">Přidat vlastní postavy VRM</label><input id="avatarUpload" type="file" accept=".vrm" multiple disabled>
+          <div class="speech-actions"><button id="avatarDelete" class="secondary" disabled>Smazat vybranou postavu</button></div>
+          <p id="avatarLibraryStatus" class="hint" role="status">Načítám knihovnu postav…</p>
+          <p class="hint">VRM 0.x a 1.0, nejvýše 50 MiB na soubor, nejvýše 50 vlastních postav. Použij modely s povoleným použitím; textury musí být uvnitř souboru. Postavy zůstávají místně a neposílají se do LLM.</p>
+        </div>
+        <label for="avatarView">Záběr</label><select id="avatarView"><option value="portrait">Portrét</option><option value="body">Celá postava</option></select>
+        <label class="checkbox"><input type="checkbox" id="avatarEnabled" checked> Zobrazovat avatara</label>
+        <label class="checkbox"><input type="checkbox" id="avatarIdle" checked> Klidové pohyby a gesta při odpovědi</label>
+        <label class="checkbox"><input type="checkbox" id="avatarEmotions" checked> Výrazy obličeje podle smajlíků v odpovědi</label>
+        <div class="speech-actions"><button id="avatarWave" class="secondary" disabled>Zamávat</button><button id="avatarNod" class="secondary" disabled>Přikývnout</button><button id="avatarTest" class="secondary" disabled>Test pohybů a mimiky</button></div>
+        <p id="avatarStatus" class="hint" role="status">Načítám lokální model…</p>
+        <p class="hint">Levým tlačítkem otáčíš, Shift + levým tlačítkem posouváš, kolečkem přibližuješ. Pohled se ukládá pro každou postavu. Změna záběru obnoví výchozí pozici a otočení. Dostupné výrazy obličeje závisí na konkrétním modelu.</p>
+        <p class="hint">Záložní ukázková postava: pixiv Inc. · <a href="https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models" target="_blank" rel="noopener noreferrer">zdroj</a> · <a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener noreferrer">licence VRM 1.0</a>.</p>
+      </div>
+    </div>
+  </section>
+  <section class="card appearance-panel" aria-labelledby="appearanceHeading">
+    <div class="section-title"><span class="step">07</span><h2 id="appearanceHeading">Vzhled aplikace</h2></div>
+    <div class="appearance-grid"><div><label for="themeMode">Motiv</label><select id="themeMode"><option value="dark" selected>Tmavý</option><option value="light">Světlý</option></select></div>
+      <div><label for="themeColor">Barevná varianta</label><select id="themeColor"><option value="green" selected>Zelená</option><option value="blue">Modrá</option><option value="violet">Fialová</option><option value="rose">Růžová</option><option value="amber">Jantarová</option></select></div></div>
+    <p class="hint">Změna se projeví okamžitě. Výběr se ukládá společně pro laboratoř i rozhovor.</p>
+  </section>
+  <footer><span>Rozpoznávání hlasu a animace běží lokálně. Odeslaný text zpracuje OpenAI.</span><span>Hlas · rozhovor · postava</span></footer>
+</main><script src="/boot.js"></script>
+</body></html>

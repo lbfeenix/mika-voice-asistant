@@ -1,0 +1,32 @@
+(() => {
+  'use strict';
+  const el=id=>document.getElementById(id),allowed=/\.(png|jpe?g|webp|pdf|docx|txt|md|csv|json)$/i;
+  let files=[],busy=false,lastConversation;
+  function render(){
+    el('attachmentList').replaceChildren();
+    files.forEach((file,index)=>{
+      const row=document.createElement('div'),label=document.createElement('span'),remove=document.createElement('button');
+      label.textContent=`${file.name} · ${Math.ceil(file.size/1024)} kB`;
+      remove.textContent='Odebrat';remove.className='text-button';remove.disabled=busy;
+      remove.onclick=()=>{files.splice(index,1);render();};row.append(label,remove);el('attachmentList').append(row);
+    });
+    el('attachFiles').disabled=busy;
+    window.dispatchEvent(new CustomEvent('hlas:attachments-change'));
+  }
+  el('attachFiles').onchange=()=>{
+    const next=[...files,...el('attachFiles').files];el('attachFiles').value='';
+    if(next.length>4||next.some(f=>!allowed.test(f.name)||f.size<=0||f.size>5*1024*1024)||next.reduce((n,f)=>n+f.size,0)>10*1024*1024){
+      el('attachmentStatus').textContent='Vyber nejvýše 4 podporované soubory, do 5 MB každý a 10 MB dohromady.';return;
+    }
+    files=next;el('attachmentStatus').textContent='Přílohy se uloží a odešlou spolu s otázkou.';render();
+  };
+  function encoded(file){return new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve({name:file.name,data:String(reader.result).split(',')[1]});
+    reader.onerror=()=>reject(new Error('Přílohu se nepodařilo přečíst: '+file.name));reader.readAsDataURL(file);
+  });}
+  window.HlasAttachments={hasFiles:()=>files.length>0,prepare:()=>Promise.all(files.map(encoded)),clear(){files=[];el('attachmentStatus').textContent='';render();},setBusy(value){if(busy!==value){busy=value;render();}}};
+  window.addEventListener('hlas:chat-view',event=>{
+    if(event.detail.id&&lastConversation&&event.detail.id!==lastConversation)window.HlasAttachments.clear();
+    if(event.detail.id)lastConversation=event.detail.id;
+  });
+})();

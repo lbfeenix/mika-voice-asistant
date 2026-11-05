@@ -1,0 +1,398 @@
+"""Local configuration, transactional chat history and bounded daily backups."""
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sqlite3
+import threading
+import uuid
+from file_storage import DiskFiles, backup_files
+
+
+class StorageError(RuntimeError):
+    pass
+
+
+CHECKS = {'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
+          'autoSpeak', 'streamSpeech', 'avatarEnabled', 'avatarIdle', 'avatarEmotions', 'webSearch', 'profileEnabled', 'assistantEnabled'}
+CHOICES = {'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
+           'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
+           'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
+           'responseFormat': {'plain', 'markdown', 'markdown-extended'},
+           'listenTimeout': {'10', '20', '30'}, 'listenSilence': {'1000', '1500', '2000', '2500', '3000'},
+           'speechSpeed': {'0.85', '1', '1.15'}, 'avatarView': {'portrait', 'body'},
+           'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
+           'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
+           'assistantGender': {'auto', 'feminine', 'masculine', 'neutral'}}
+TEXTS = {'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
+         'profileName': 80, 'profileLanguage': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
+         'assistantName': 80, 'assistantRole': 300, 'assistantPersona': 2000}
+
+
+def validated_settings(values):
+    if not isinstance(values, dict):
+        raise ValueError('Nastavení musí být objekt.')
+    result = {}
+    for key, value in values.items():
+        if key == 'listenSilence' and isinstance(value, str):
+            value = {'1400': '1500', '2800': '3000'}.get(value, value)
+        valid = False
+        if key == 'avatarCameras':
+            valid = isinstance(value, dict) and len(value) <= 51
+            if valid:
+                for identifier, pose in value.items():
+                    valid = isinstance(identifier, str) and bool(re.fullmatch(r'builtin|[0-9a-f]{32}', identifier))
+                    valid = valid and isinstance(pose, dict) and set(pose) == {'view','position','target'} and pose.get('view') in ('portrait','body')
+                    if not valid:
+                        break
+                    for field in ('position','target'):
+                        vector = pose.get(field)
+                        valid = isinstance(vector, list) and len(vector) == 3 and all(type(x) in (int,float) and abs(x) <= 10000 and math.isfinite(x) for x in vector)
+                        if not valid:
+                            break
+                    if valid:
+                        distance = math.dist(pose['position'], pose['target'])
+                        valid = 0.00001 < distance <= 10000
+                    if not valid:
+                        break
+        elif key == 'avatarModel':
+            valid = isinstance(value, str) and bool(re.fullmatch(r'builtin|[0-9a-f]{32}', value))
+        elif key in CHECKS:
+            valid = isinstance(value, bool)
+        elif key in CHOICES:
+            valid = isinstance(value, str) and value in CHOICES[key]
+        elif key in TEXTS:
+            valid = isinstance(value, str) and len(value) <= TEXTS[key] and not any(ord(c) < 32 and not (key in ('profileAbout', 'profileInstructions', 'assistantPersona') and c in '\n\r\t') for c in value)
+            if key in ('wakePhrase', 'stopPhrase'):
+                valid = valid and bool(value.strip())
+        elif key == 'listenThreshold':
+            valid = type(value) in (int, float) and -60 <= value <= -20
+        else:
+            raise ValueError('Neznámá nebo nesdílená volba nastavení: ' + key)
+        if not valid:
+            raise ValueError('Neplatná hodnota nastavení: ' + key)
+        result[key] = value
+    return result
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+
+
+class Store:
+    def __init__(self, directory):
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.config_path = self.directory / 'config.json'
+        self.db_path = self.directory / 'conversations.sqlite3'
+        self.lock = threading.RLock()
+        self.warning = ''
+        self.files = DiskFiles(self.directory)
+        if self.config_path.exists():
+            try:
+                self.config = json.loads(self.config_path.read_text(encoding='utf-8'))
+                if self.config.get('version') != 1 or not isinstance(self.config.get('migrated'), bool):
+                    raise ValueError()
+                normalized = validated_settings(self.config['values'])
+                if normalized != self.config['values']:
+                    self.config['values'] = normalized
+                    self._write_config(self.config)
+            except (ValueError, KeyError, TypeError):
+                raise StorageError('Soubor .local/config.json je poškozený nebo má nepodporovanou verzi. Nebyl přepsán.') from None
+        else:
+            self.config = {'version': 1, 'revision': 0, 'migrated': False, 'values': {}}
+            self._write_config(self.config)
+        with self.connection() as db:
+            db.execute('PRAGMA journal_mode=WAL')
+            version = db.execute('PRAGMA user_version').fetchone()[0]
+            if version not in (0, 1, 2, 3):
+                raise StorageError('Nepodporovaná verze databáze rozhovorů.')
+            if version in (1, 2):
+                # Preserve the previous schema independently of rolling daily backups.
+                folder = self.directory / 'backups' / 'migrations'
+                folder.mkdir(parents=True, exist_ok=True)
+                prefix = 'before-v3-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+                target = sqlite3.connect(folder / (prefix + '.sqlite3'))
+                try:
+                    db.backup(target)
+                finally:
+                    target.close()
+                (folder / (prefix + '.config.json')).write_text(json.dumps(self.config, ensure_ascii=False, indent=2), encoding='utf-8')
+            db.executescript('''
+                CREATE TABLE IF NOT EXISTS conversations (
+                    id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS messages (
+                    id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                    turn_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
+                    model TEXT NOT NULL, sources TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, id);
+                CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            ''')
+            columns = {row[1] for row in db.execute('PRAGMA table_info(attachments)')}
+            schema = '''(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                         turn_id TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, kind TEXT NOT NULL,
+                         path TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, direction TEXT NOT NULL, created_at TEXT NOT NULL)'''
+            if 'data' in columns:
+                written = []
+                try:
+                    db.execute('BEGIN IMMEDIATE')
+                    db.execute('CREATE TABLE attachments_new ' + schema)
+                    for row in db.execute('SELECT * FROM attachments ORDER BY rowid'):
+                        item = self.files.save(row['name'], bytes(row['data']))
+                        written.append(item['path'])
+                        db.execute('INSERT INTO attachments_new VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                                   (row['id'], row['conversation_id'], row['turn_id'], row['name'], row['mime'], row['kind'],
+                                    item['path'], item['size'], item['sha256'], 'input', now()))
+                    db.execute('DROP TABLE attachments')
+                    db.execute('ALTER TABLE attachments_new RENAME TO attachments')
+                    db.execute('CREATE INDEX attachments_turn ON attachments(turn_id)')
+                    db.execute('PRAGMA user_version=3')
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    for relative in written:
+                        self.files.remove(relative)
+                    raise
+            else:
+                db.execute('CREATE TABLE IF NOT EXISTS attachments ' + schema)
+                db.execute('CREATE INDEX IF NOT EXISTS attachments_turn ON attachments(turn_id)')
+                db.execute('PRAGMA user_version=3')
+            db.execute("UPDATE messages SET status='interrupted' WHERE status IN ('pending','streaming')")
+            db.execute('''CREATE TABLE IF NOT EXISTS avatar_models (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
+                sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)''')
+        if 'data' in columns:
+            # Release the pages previously occupied by BLOBs, after migration commits.
+            with self.connection() as db:
+                db.execute('VACUUM')
+        with self.connection() as db:
+            referenced = {row[0] for row in db.execute('SELECT path FROM attachments UNION ALL SELECT path FROM avatar_models')}
+        self.files.collect(referenced)
+        self.backup_safe()
+
+    @contextmanager
+    def connection(self):
+        db = sqlite3.connect(self.db_path, timeout=10)
+        db.row_factory = sqlite3.Row
+        db.execute('PRAGMA foreign_keys=ON')
+        try:
+            with db:
+                yield db
+        except sqlite3.Error:
+            raise StorageError('Zápis nebo čtení databáze selhalo. Zkontroluj volné místo a přístup ke složce .local.') from None
+        finally:
+            db.close()
+
+    def _write_config(self, config):
+        temporary = self.config_path.with_suffix('.json.tmp')
+        try:
+            with temporary.open('w', encoding='utf-8', newline='\n') as output:
+                json.dump(config, output, ensure_ascii=False, indent=2)
+                output.write('\n')
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temporary, self.config_path)
+        except OSError:
+            raise StorageError('Nastavení se nepodařilo uložit do .local/config.json.') from None
+
+    def settings(self):
+        with self.lock:
+            return json.loads(json.dumps(self.config))
+
+    def patch_settings(self, values, migrate=False):
+        values = validated_settings(values)
+        with self.lock:
+            if migrate and self.config['migrated']:
+                return self.settings()
+            updated = self.settings()
+            updated['values'].update(values)
+            updated.update(migrated=True, revision=updated['revision'] + 1, updated_at=now())
+            self._write_config(updated)
+            self.config = updated
+            self.backup_safe()
+            return self.settings()
+
+    def new_conversation(self):
+        with self.lock, self.connection() as db:
+            identifier = uuid.uuid4().hex
+            stamp = now()
+            db.execute('INSERT INTO conversations VALUES (?,?,?,?)', (identifier, 'Nový rozhovor', stamp, stamp))
+            db.execute("INSERT OR REPLACE INTO metadata VALUES ('active',?)", (identifier,))
+            return identifier
+
+    def active(self):
+        with self.lock, self.connection() as db:
+            row = db.execute("SELECT value FROM metadata WHERE key='active'").fetchone()
+            if row and db.execute('SELECT id FROM conversations WHERE id=?', (row[0],)).fetchone():
+                return row[0]
+        return self.new_conversation()
+
+    def messages(self, identifier):
+        with self.lock, self.connection() as db:
+            if not db.execute('SELECT id FROM conversations WHERE id=?', (identifier,)).fetchone():
+                raise ValueError('Rozhovor nebyl nalezen.')
+            rows = db.execute('SELECT * FROM messages WHERE conversation_id=? ORDER BY id', (identifier,)).fetchall()
+            files = [dict(row) for row in db.execute('SELECT id,turn_id,name,mime,kind,size,direction,created_at FROM attachments WHERE conversation_id=? ORDER BY rowid', (identifier,))]
+            result = []
+            for row in rows:
+                message = {**dict(row), 'sources': json.loads(row['sources'])}
+                direction = 'input' if row['role']=='user' else 'output'
+                attached = [f for f in files if f['turn_id']==row['turn_id'] and f['direction']==direction]
+                if attached:
+                    message['attachments'] = attached
+                result.append(message)
+            return result
+
+    def attachment(self, identifier):
+        with self.lock, self.connection() as db:
+            row = db.execute('SELECT * FROM attachments WHERE id=?', (identifier,)).fetchone()
+            if row is None:
+                raise ValueError('Příloha nebyla nalezena.')
+            item = dict(row)
+            try:
+                item['data'] = self.files.read(item)
+            except (OSError, ValueError):
+                raise StorageError('Soubor přílohy chybí nebo nesouhlasí jeho kontrolní součet.') from None
+            item['text_content'] = None
+            if item['kind']=='text' and item['direction']=='input':
+                from attachments import decode_attachments
+                import base64
+                item['text_content'] = decode_attachments([{'name':item['name'],'data':base64.b64encode(item['data']).decode()}])[0]['text_content']
+            return item
+
+    def history(self, identifier):
+        return [{**{'role': m['role'], 'content': m['content']}, **({'sources': m['sources']} if m['sources'] else {}),
+                 **({'attachments':m['attachments']} if m.get('attachments') else {})}
+                for m in self.messages(identifier) if m['status'] == 'complete']
+
+    def select(self, identifier):
+        self.messages(identifier)
+        with self.lock, self.connection() as db:
+            db.execute("INSERT OR REPLACE INTO metadata VALUES ('active',?)", (identifier,))
+
+    def list_conversations(self):
+        with self.lock, self.connection() as db:
+            return [dict(row) for row in db.execute('''SELECT c.*, COUNT(m.id) AS message_count FROM conversations c
+                       LEFT JOIN messages m ON m.conversation_id=c.id GROUP BY c.id ORDER BY c.updated_at DESC, c.id''')]
+
+    def rename(self, identifier, title):
+        if not isinstance(title, str) or not 0 < len(title.strip()) <= 120:
+            raise ValueError('Název musí mít 1 až 120 znaků.')
+        with self.lock, self.connection() as db:
+            if not db.execute('UPDATE conversations SET title=?,updated_at=? WHERE id=?', (title.strip(), now(), identifier)).rowcount:
+                raise ValueError('Rozhovor nebyl nalezen.')
+
+    def delete(self, identifier):
+        with self.lock, self.connection() as db:
+            paths = [row[0] for row in db.execute('SELECT path FROM attachments WHERE conversation_id=?', (identifier,))]
+            if not db.execute('DELETE FROM conversations WHERE id=?', (identifier,)).rowcount:
+                raise ValueError('Rozhovor nebyl nalezen.')
+            db.execute("DELETE FROM metadata WHERE key='active' AND value=?", (identifier,))
+        with self.lock:
+            for path in paths:
+                try:
+                    self.files.remove(path)
+                except OSError:
+                    self.warning = 'Některé soubory smazaného rozhovoru se nepodařilo odstranit.'
+
+    def begin_turn(self, identifier, question, model, attachments=None):
+        with self.lock, self.connection() as db:
+            turn = uuid.uuid4().hex
+            stamp = now()
+            count = db.execute('SELECT COUNT(*) FROM messages WHERE conversation_id=?', (identifier,)).fetchone()[0]
+            db.execute('UPDATE conversations SET updated_at=? WHERE id=?', (stamp, identifier))
+            if not count:
+                db.execute('UPDATE conversations SET title=? WHERE id=?', (re.sub(r'\s+', ' ', question)[:70], identifier))
+            for role, content, status in [('user', question, 'pending'), ('assistant', '', 'streaming')]:
+                db.execute('INSERT INTO messages (conversation_id,turn_id,role,content,status,model,created_at) VALUES (?,?,?,?,?,?,?)',
+                           (identifier, turn, role, content, status, model, stamp))
+            for item in attachments or []:
+                self._insert_file(db, identifier, turn, item, 'input')
+            return turn
+
+    def _insert_file(self, db, identifier, turn, item, direction):
+        metadata = self.files.save(item['name'], item['data'])
+        file_id = uuid.uuid4().hex
+        try:
+            db.execute('INSERT INTO attachments VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                       (file_id, identifier, turn, item['name'], item['mime'], item['kind'], metadata['path'],
+                        metadata['size'], metadata['sha256'], direction, now()))
+        except Exception:
+            self.files.remove(metadata['path'])
+            raise
+        return file_id
+
+    def checkpoint(self, turn, text, sources):
+        with self.lock, self.connection() as db:
+            db.execute("UPDATE messages SET content=?,sources=? WHERE turn_id=? AND role='assistant'",
+                       (text, json.dumps(sources, ensure_ascii=False), turn))
+
+    def finish_turn(self, turn, text, sources, status='complete', outputs=None):
+        generated = []
+        with self.lock, self.connection() as db:
+            if outputs:
+                row = db.execute('SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1', (turn,)).fetchone()
+                if row is None:
+                    raise ValueError('Rozhovor pro výstupní soubor nebyl nalezen.')
+                for item in outputs:
+                    file_id = self._insert_file(db, row[0], turn, item, 'output')
+                    generated.append(dict(db.execute('SELECT id,turn_id,name,mime,kind,size,direction,created_at FROM attachments WHERE id=?',(file_id,)).fetchone()))
+            db.execute('UPDATE messages SET status=? WHERE turn_id=?', (status, turn))
+            db.execute("UPDATE messages SET content=?,sources=? WHERE turn_id=? AND role='assistant'",
+                       (text, json.dumps(sources, ensure_ascii=False), turn))
+            db.execute('UPDATE conversations SET updated_at=? WHERE id=(SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1)', (now(), turn))
+        self.backup_safe()
+        return generated
+
+    def backup_safe(self):
+        try:
+            self.backup()
+            self.warning = ''
+        except (OSError, sqlite3.Error, StorageError, ValueError):
+            self.warning = 'Automatická záloha se nepodařila; zkontroluj složku .local/backups.'
+
+    def backup(self):
+        with self.lock:
+            with self.connection() as source:
+                return backup_files(self.directory, source, self.config, self.files)
+
+    def export(self, identifier, format):
+        if format not in ('json', 'md'):
+            raise ValueError('Vyber JSON nebo Markdown.')
+        item = next((c for c in self.list_conversations() if c['id'] == identifier), None)
+        if item is None:
+            raise ValueError('Rozhovor nebyl nalezen.')
+        messages = self.messages(identifier)
+        if format == 'json':
+            text = json.dumps({'version': 1, 'conversation': item, 'messages': messages}, ensure_ascii=False, indent=2)
+        else:
+            lines = ['# ' + item['title'], '', 'Vytvořeno: ' + item['created_at'], '']
+            for message in messages:
+                lines += ['## ' + ('Ty' if message['role'] == 'user' else 'Asistent') + ' · ' + message['created_at'],
+                          '', 'Stav: ' + message['status'], '', message['content'], '']
+                lines += [f"- [{s['title']}]({s['url']})" for s in message['sources']]
+                lines += [f"- Příloha: {a['name']} ({a['size']} B)" for a in message.get('attachments', [])]
+                lines.append('')
+            text = '\n'.join(lines)
+        folder = self.directory / 'exports'
+        folder.mkdir(exist_ok=True)
+        name = identifier + '-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '.' + format
+        (folder / name).write_text(text, encoding='utf-8')
+        return name, text.encode('utf-8')
+
+
+def recent_context(history, max_messages=48, max_chars=100000):
+    """Keep complete exchanges; persistence itself has no conversation-length cap."""
+    result = []
+    size = 0
+    for offset in range(len(history) - 2, -1, -2):
+        pair = history[offset:offset + 2]
+        length = sum(len(item['content']) for item in pair)
+        if len(result) + 2 > max_messages or size + length > max_chars:
+            break
+        result[0:0] = pair
+        size += length
+    return result

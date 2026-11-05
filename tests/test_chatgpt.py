@@ -1,0 +1,190 @@
+"""OAuth security, Windows credential protection, and real SSE parsing with fixtures.
+
+All test identities/tokens are synthetic. These tests do not log in or contact OpenAI.
+"""
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+import threading
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
+
+import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
+from chatgpt import ChatGPT, ConnectionError, ISSUER, RESOURCE, PLAN_SCOPE
+
+
+@unittest.skipUnless(os.name == 'nt', 'Windows DPAPI storage')
+class ConnectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        cls.jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(cls.private.public_key()))
+        cls.jwk.update(kid='test-key', alg='RS256', use='sig')
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.auth = ChatGPT(self.directory.name)
+        self.auth.metadata = {
+            'issuer': ISSUER,
+            'authorization_endpoint': ISSUER+'/api/accounts/authorize',
+            'token_endpoint': ISSUER+'/api/accounts/oauth/token',
+            'revocation_endpoint': ISSUER+'/api/accounts/oauth/revoke',
+            'jwks_uri': ISSUER+'/.well-known/jwks.json',
+        }
+
+    def prepare(self):
+        path = self.auth.begin('http://127.0.0.1:8765/auth/callback')
+        ticket = parse_qs(urlparse(path).query)['ticket'][0]
+        url = self.auth.launch(ticket)
+        return parse_qs(urlparse(url).query)
+
+    def tokens(self, **claims):
+        identity = {'iss': ISSUER, 'aud':'oaiapp_test', 'sub':'test-subject',
+                    'exp':time.time()+3600, 'iat':time.time(),
+                    'nonce':self.auth.pending['nonce'], 'email':'synthetic@example.test'}
+        identity.update(claims)
+        encoded = jwt.encode(identity, self.private, algorithm='RS256', headers={'kid':'test-key'})
+        return {'access_token':'synthetic-access', 'refresh_token':'synthetic-refresh',
+                'id_token':encoded, 'token_type':'Bearer', 'expires_in':3600,
+                'scope':'openid profile email offline_access resource.invoke '+PLAN_SCOPE}
+
+    def finish(self, tokens):
+        state = self.auth.pending['state']
+        with patch('chatgpt.json_request', side_effect=[tokens, {'keys':[self.jwk]}]):
+            self.auth.callback({'state':[state], 'code':['test-code'], 'client_id':['oaiapp_test']})
+
+    def test_pkce_host_reuse_and_one_time_launch(self):
+        query = self.prepare()
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(self.auth.pending['verifier'].encode()).digest()).rstrip(b'=').decode()
+        self.assertEqual(query['code_challenge'], [challenge])
+        self.assertEqual(query['client_id'], ['dynamic_agent_client'])
+        self.assertEqual(query['resource'], [RESOURCE])
+        self.assertIn(PLAN_SCOPE, query['scope'][0])
+        self.assertEqual(ChatGPT(self.directory.name).store['host_id'], self.auth.store['host_id'])
+        with self.assertRaises(ConnectionError):
+            self.auth.launch('not-a-ticket')
+
+    def test_invalid_state_never_exchanges_code(self):
+        self.prepare()
+        with patch('chatgpt.json_request') as network, self.assertRaises(ConnectionError):
+            self.auth.callback({'state':['wrong'], 'code':['do-not-exchange']})
+        network.assert_not_called()
+
+    def test_signed_login_encrypted_persistence_and_public_status(self):
+        self.prepare()
+        self.finish(self.tokens())
+        status = self.auth.public_status()
+        self.assertTrue(status['connected'] and status['plan_enabled'])
+        self.assertNotIn('synthetic-access', json.dumps(status))
+        stored = (Path(self.directory.name)/'connections.dpapi').read_bytes()
+        self.assertNotIn(b'synthetic-access', stored)
+        self.assertNotIn(b'synthetic-refresh', stored)
+        self.assertEqual(ChatGPT(self.directory.name).account()['subject'], 'test-subject')
+        with self.assertRaises(ConnectionError):
+            self.auth.callback({'state':['already-consumed']})
+
+    def test_wrong_nonce_audience_and_expiration_rejected(self):
+        for claim in ({'nonce':'other'}, {'aud':'other-client'}, {'exp':time.time()-120}):
+            with self.subTest(claim=claim):
+                self.prepare()
+                tokens = self.tokens(**claim)
+                with self.assertRaises(ConnectionError):
+                    self.finish(tokens)
+                self.assertFalse(self.auth.public_status()['connected'])
+
+    def test_identity_without_plan_scope_cannot_infer(self):
+        self.prepare()
+        tokens = self.tokens()
+        tokens['scope']='openid email profile'
+        self.finish(tokens)
+        self.assertTrue(self.auth.public_status()['connected'])
+        self.assertFalse(self.auth.public_status()['plan_enabled'])
+        with self.assertRaises(ConnectionError):
+            self.auth.token()
+
+    def test_returning_client_and_refresh_rotation(self):
+        self.prepare()
+        self.finish(self.tokens())
+        client_id = self.auth.store['active']
+        path = self.auth.begin('http://127.0.0.1:8765/auth/callback', client_id)
+        query = parse_qs(urlparse(self.auth.launch(parse_qs(urlparse(path).query)['ticket'][0])).query)
+        self.assertEqual(query['client_id'], [client_id])
+        self.assertNotIn('agent_name_hint', query)
+        self.auth.pending=None
+        self.auth.account()['expires_at']=0
+        replacement = {'access_token':'rotated-access', 'refresh_token':'rotated-refresh', 'token_type':'Bearer', 'expires_in':3600}
+        with patch('chatgpt.json_request', return_value=replacement) as network:
+            self.assertEqual(self.auth.token(),'rotated-access')
+            self.assertEqual(network.call_args.kwargs['form']['client_id'],client_id)
+        self.assertEqual(ChatGPT(self.directory.name).account()['refresh_token'],'rotated-refresh')
+
+    def test_logout_clears_credentials_when_revocation_unavailable(self):
+        self.prepare()
+        self.finish(self.tokens())
+        with patch('chatgpt.request', side_effect=ConnectionError('offline')), patch('chatgpt.time.sleep'):
+            message = self.auth.logout()
+        self.assertIn('nebylo potvrzeno', message)
+        restored = ChatGPT(self.directory.name)
+        self.assertFalse(restored.public_status()['connected'])
+        self.assertNotIn('refresh_token', restored.account())
+        self.assertEqual(restored.account()['client_id'],'oaiapp_test')
+
+    def test_streamed_answer_requires_terminal_success(self):
+        self.prepare()
+        self.finish(self.tokens())
+        self.auth.catalog=[{'id':'test-model','name':'Test'}]
+        history=[{'role':'user','content':'Ahoj'}]
+        events=[{'type':'response.web_search_call.searching'},
+                {'type':'response.output_text.annotation.added','annotation':{'type':'url_citation','url':'https://example.com','title':'Zdroj'}},
+                {'type':'response.output_text.delta','delta':'Dobrý '},
+                {'type':'response.output_text.delta','delta':'den.'},
+                {'type':'response.completed','response':{'usage':{}}}]
+        data=''.join('data: '+json.dumps(e)+'\n\n' for e in events).encode()
+        chunks=[]
+        web_events=[]
+        with patch('chatgpt.request',return_value=io.BytesIO(data)) as network:
+            answer,_=self.auth.answer('test-model',history,chunks.append,web_search=True,on_web=web_events.append,
+                                     location={'mode':'static','text':'Brno','timezone':'Europe/Prague'},profile={'oslovení':'Anno','jazyk':'čeština'},persona={'jméno':'Mika','role':'Virtuální společnice'},
+                                     client_clock={'local':'2026-11-06T13:30:00+14:00','timezone':'Pacific/Kiritimati'})
+            sent=network.call_args.kwargs['body']
+        self.assertEqual(answer,'Dobrý den.')
+        self.assertEqual(chunks,['Dobrý ','den.'])
+        self.assertIs(sent['store'],False)
+        self.assertIs(sent['stream'],True)
+        self.assertEqual(sent['input'],history)
+        self.assertNotIn('previous_response_id',sent)
+        self.assertEqual(sent['tools'],[{'type':'web_search','user_location':{'type':'approximate','timezone':'Pacific/Kiritimati'}}])
+        self.assertIn('2026-11-06T13:30',sent['instructions'])
+        self.assertIn('Brno',sent['instructions'])
+        self.assertIn('na místo se znovu neptej',sent['instructions'])
+        self.assertIn('Anno',sent['instructions'])
+        self.assertIn('Mika',sent['instructions'])
+        self.assertIn('nikoli uživatele',sent['instructions'])
+        self.assertIn('Konkrétní požadavek v aktuální otázce má přednost',sent['instructions'])
+        self.assertEqual(sent['tool_choice'],'auto')
+        self.assertTrue(any(e.get('state')=='searching' for e in web_events))
+        self.assertTrue(any(e.get('annotations') for e in web_events))
+        incomplete='data: '+json.dumps(events[0])+'\n\n'
+        with patch('chatgpt.request',return_value=io.BytesIO(incomplete.encode())), self.assertRaises(ConnectionError):
+            self.auth.answer('test-model',history,lambda _:None)
+        failure={'type':'response.failed','response':{'error':{'code':'subscription_sharing_usage_limit_exceeded'}}}
+        data=('data: '+json.dumps(failure)+'\n\n').encode()
+        with patch('chatgpt.request',return_value=io.BytesIO(data)), self.assertRaisesRegex(ConnectionError,'limit'):
+            self.auth.answer('test-model',history,lambda _:None)
+        cancel=threading.Event()
+        stream=io.BytesIO(''.join('data: '+json.dumps(e)+'\n\n' for e in events).encode())
+        with patch('chatgpt.request',return_value=stream), self.assertRaisesRegex(ConnectionError,'přerušena'):
+            self.auth.answer('test-model',history,lambda _:cancel.set(),cancel_event=cancel)
+        self.assertTrue(stream.closed)
+
+
+if __name__ == '__main__':
+    unittest.main()

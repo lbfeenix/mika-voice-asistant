@@ -1,0 +1,91 @@
+import json
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import zipfile
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from storage import Store, StorageError, recent_context
+
+
+class Persistence(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.store = Store(self.root)
+
+    def test_settings_atomic_patch_migration_and_restart(self):
+        self.store.patch_settings({'speechSpeed': '1.15', 'wakePhrase': 'Ahoj Anno'}, migrate=True)
+        self.store.patch_settings({'speechSpeed': '0.85'}, migrate=True)
+        self.assertEqual(self.store.settings()['values']['speechSpeed'], '1.15')
+        self.store.patch_settings({'model': 'large-v3'})
+        reloaded = Store(self.root)
+        self.assertEqual(reloaded.settings()['values'], {'speechSpeed': '1.15', 'wakePhrase': 'Ahoj Anno', 'model': 'large-v3'})
+        for values in [{'microphone': 'device'}, {'browserLocation': True}, {'device': 'invalid'}, {'listenThreshold': float('nan')}]:
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                self.store.patch_settings(values)
+        original = self.store.config_path.read_bytes()
+        with patch('storage.os.replace', side_effect=OSError), self.assertRaises(StorageError):
+            self.store.patch_settings({'speechSpeed': '0.85'})
+        self.assertEqual(self.store.config_path.read_bytes(), original)
+        self.assertEqual(self.store.settings()['values']['speechSpeed'], '1.15')
+
+    def test_corrupt_config_is_not_silently_overwritten(self):
+        self.store.config_path.write_text('{broken', encoding='utf-8')
+        with self.assertRaises(StorageError):
+            Store(self.root)
+        self.assertEqual(self.store.config_path.read_text(), '{broken')
+
+    def test_complete_and_crashed_turns_survive_restart(self):
+        identifier = self.store.new_conversation()
+        turn = self.store.begin_turn(identifier, 'Jak se máš?', 'test-model')
+        self.store.finish_turn(turn, 'Dobře.', [{'url': 'https://example.com', 'title': 'Zdroj'}])
+        second = self.store.begin_turn(identifier, 'A zítra?', 'test-model')
+        self.store.checkpoint(second, 'Rozpracováno', [])
+        reloaded = Store(self.root)
+        self.assertEqual(reloaded.active(), identifier)
+        messages = reloaded.messages(identifier)
+        self.assertEqual([m['status'] for m in messages], ['complete', 'complete', 'interrupted', 'interrupted'])
+        self.assertEqual(messages[-1]['content'], 'Rozpracováno')
+        self.assertEqual(len(reloaded.history(identifier)), 2, 'Unfinished exchanges must never enter model context')
+        self.assertEqual(messages[1]['sources'][0]['title'], 'Zdroj')
+        self.assertEqual(messages[1]['model'], 'test-model')
+
+    def test_conversations_exports_delete_and_bounded_backups(self):
+        identifier = self.store.new_conversation()
+        turn = self.store.begin_turn(identifier, 'Česká otázka', 'test-model')
+        self.store.finish_turn(turn, 'Česká odpověď', [])
+        self.store.rename(identifier, 'Můj rozhovor')
+        self.assertEqual(self.store.list_conversations()[0]['title'], 'Můj rozhovor')
+        for format in ('json', 'md'):
+            name, content = self.store.export(identifier, format)
+            self.assertIn('Česká odpověď', content.decode())
+            self.assertTrue((self.root / 'exports' / name).is_file())
+        backups = self.root / 'backups'
+        for day in range(1, 10):
+            (backups / f'2020-01-{day:02}.sqlite3').write_bytes(b'old')
+            (backups / f'2020-01-{day:02}.config.json').write_text('{}')
+        name = self.store.backup()
+        self.assertEqual(len(list(backups.glob('*.sqlite3')))+len(list(backups.glob('*.zip'))), 7)
+        with zipfile.ZipFile(backups / name) as archive:
+            extracted=archive.read('conversations.sqlite3')
+        database=self.root/'backup-check.sqlite3';database.write_bytes(extracted)
+        with closing(sqlite3.connect(database)) as db:
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM messages').fetchone()[0], 2)
+        self.store.delete(identifier)
+        self.assertEqual(self.store.list_conversations(), [])
+        with self.assertRaises(ValueError):
+            self.store.messages(identifier)
+        self.assertNotEqual(self.store.active(), identifier)
+
+    def test_context_window_keeps_recent_complete_exchanges(self):
+        history = [{'role': role, 'content': str(i)} for i in range(35) for role in ('user', 'assistant')]
+        recent = recent_context(history)
+        self.assertEqual(len(recent), 48)
+        self.assertEqual(recent[0], {'role': 'user', 'content': '11'})
+        self.assertEqual(recent[-1], history[-1])
+        self.assertEqual(len(history), 70)

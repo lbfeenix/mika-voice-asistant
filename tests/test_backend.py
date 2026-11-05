@@ -1,0 +1,330 @@
+"""Validation and HTTP boundary checks; no microphone or model download."""
+import io
+import base64
+import json
+import threading
+import time
+import unittest
+import tempfile
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+import wave
+
+import server
+
+
+def silence(seconds=1):
+    output = io.BytesIO()
+    with wave.open(output, 'wb') as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(16000)
+        audio.writeframes(b'\0\0' * int(seconds * 16000))
+    return output.getvalue()
+
+
+class AudioValidation(unittest.TestCase):
+    def test_valid_pcm_and_duration(self):
+        self.assertEqual(server.validate_wav(silence(2)), 2)
+
+    def test_invalid_and_truncated_audio(self):
+        for data in (b'not audio', silence()[:-200], silence(.1), silence(66)):
+            with self.subTest(size=len(data)), self.assertRaises(ValueError):
+                server.validate_wav(data)
+
+
+class HttpBoundary(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.storage_patch = patch.object(server, 'DATA', server.Store(cls.directory.name))
+        cls.storage_patch.start()
+        cls.original_chat = dict(server.CHAT)
+        server.CHAT.pop('conversation_id', None)
+        cls.http = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+        threading.Thread(target=cls.http.serve_forever, daemon=True).start()
+        cls.url = f'http://127.0.0.1:{cls.http.server_port}'
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.http.shutdown()
+        cls.http.server_close()
+        cls.storage_patch.stop()
+        server.CHAT.clear()
+        server.CHAT.update(cls.original_chat)
+        cls.directory.cleanup()
+
+    def test_page_and_status(self):
+        with urlopen(self.url + '/') as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn(b'Continue with ChatGPT', response.read())
+        with urlopen(self.url + '/api/status') as response:
+            self.assertEqual(json.load(response)['phase'], 'idle')
+
+    def test_reject_foreign_origin_and_invalid_audio(self):
+        cases = [({'Origin': 'https://example.com'}, 403), ({}, 400)]
+        for headers, code in cases:
+            req = Request(self.url + '/api/transcribe', data=b'not audio', headers=headers)
+            with self.assertRaises(HTTPError) as error:
+                urlopen(req)
+            self.assertEqual(error.exception.code, code)
+
+    def test_conversation_and_shared_assets(self):
+        with urlopen(self.url + '/conversation') as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn(b'<body class="conversation-page">', response.read())
+        for route, kind in [('/settings.js', 'text/javascript'), ('/time.js', 'text/javascript'), ('/attachments.js', 'text/javascript'), ('/boot.js', 'text/javascript'), ('/library.js', 'text/javascript'), ('/conversation.js', 'text/javascript'),
+                            ('/theme.js', 'text/javascript'), ('/theme.css', 'text/css'), ('/vendor/avatar.bundle.js', 'text/javascript'), ('/vendor/markdown.bundle.js', 'text/javascript'), ('/assets/avatar.vrm', 'model/gltf-binary')]:
+            with self.subTest(route=route), urlopen(self.url + route) as response:
+                self.assertEqual(response.headers.get_content_type(), kind)
+                self.assertGreater(len(response.read()), 100)
+        for route in ('/.local/connections.dpapi', '/web/avatar.js', '/assets/../server.py'):
+            with self.subTest(route=route), self.assertRaises(HTTPError) as error:
+                urlopen(self.url + route)
+            self.assertEqual(error.exception.code, 404)
+
+    def test_reject_concurrent_job_without_loading_model(self):
+        server.JOB_LOCK.acquire()
+        try:
+            with self.assertRaises(HTTPError) as error:
+                urlopen(Request(self.url + '/api/transcribe', data=silence()))
+            self.assertEqual(error.exception.code, 409)
+        finally:
+            server.JOB_LOCK.release()
+
+    def test_reject_unknown_recognition_strictness(self):
+        with self.assertRaises(HTTPError) as error:
+            urlopen(Request(self.url+'/api/transcribe?automatic=true&quality=invalid',data=silence()))
+        self.assertEqual(error.exception.code,400)
+
+
+class ChatHttpFlow(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        storage_patch = patch.object(server, 'DATA', server.Store(directory.name))
+        storage_patch.start()
+        self.addCleanup(storage_patch.stop)
+        self.fake = Mock()
+        self.fake.catalog = [{'id':'test-model', 'name':'Test'}]
+        self.fake.public_status.return_value = {'connected':True, 'plan_enabled':True, 'pending':False}
+        self.auth_patch = patch.object(server, 'AUTH', self.fake)
+        self.auth_patch.start()
+        self.addCleanup(self.auth_patch.stop)
+        server.reset_chat()
+        self.http = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.url = f'http://127.0.0.1:{self.http.server_port}'
+        self.addCleanup(self.http.server_close)
+        self.addCleanup(self.http.shutdown)
+
+    def post(self, path, data, token=True):
+        headers = {'Content-Type':'application/json'}
+        if token:
+            headers['X-Local-Token'] = server.APP_TOKEN
+        with urlopen(Request(self.url+path, data=json.dumps(data).encode(), headers=headers)) as response:
+            return response.status, json.load(response)
+
+    def wait(self):
+        for _ in range(100):
+            with urlopen(self.url+'/api/chat/status') as response:
+                state = json.load(response)
+            if state['phase'] != 'answering':
+                return state
+            time.sleep(.01)
+        self.fail('Chat worker did not finish')
+
+    def test_csrf_and_dns_rebinding_rejected(self):
+        with self.assertRaises(HTTPError) as error:
+            self.post('/api/chat/send', {'question':'Ahoj','model':'test-model'}, token=False)
+        self.assertEqual(error.exception.code, 403)
+        with self.assertRaises(HTTPError) as error:
+            urlopen(Request(self.url+'/api/app', headers={'Host':'attacker.example'}))
+        self.assertEqual(error.exception.code, 403)
+
+    def test_complete_reply_and_followup_history(self):
+        seen_history = []
+        def answer(model, history, on_delta, cancel_event=None):
+            seen_history.append([dict(item) for item in history])
+            on_delta('Dobrý ')
+            on_delta('den.')
+            return 'Dobrý den.', None
+        self.fake.answer.side_effect = answer
+        code, _ = self.post('/api/chat/send', {'question':'Ahoj','model':'test-model'})
+        self.assertEqual(code, 202)
+        state = self.wait()
+        self.assertEqual(state['phase'],'done')
+        self.assertEqual(state['history'],[{'role':'user','content':'Ahoj'},{'role':'assistant','content':'Dobrý den.'}])
+        self.post('/api/chat/send', {'question':'Jak se máš?','model':'test-model'})
+        self.assertEqual(self.wait()['phase'],'done')
+        sent_history = seen_history[1]
+        self.assertEqual(len(sent_history),3)
+        self.assertEqual(sent_history[2]['content'],'Jak se máš?')
+
+    def test_failed_reply_is_not_committed(self):
+        from chatgpt import ConnectionError
+        def fail(model, history, on_delta, cancel_event=None):
+            on_delta('Nedokončený text')
+            raise ConnectionError('Přerušené spojení')
+        self.fake.answer.side_effect = fail
+        self.post('/api/chat/send', {'question':'Ahoj','model':'test-model'})
+        state = self.wait()
+        self.assertEqual(state['phase'],'error')
+        self.assertEqual(state['history'],[])
+        self.assertEqual(state['text'],'Nedokončený text')
+        self.post('/api/chat/reset',{})
+        self.assertEqual(self.wait()['phase'],'idle')
+
+    def test_web_sources_preserved_but_not_sent_as_api_history_fields(self):
+        calls=[]
+        def answer(model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None):
+            calls.append(history)
+            self.assertTrue(web_search)
+            self.assertEqual(location,{'mode':'static','text':'Brno'})
+            on_web({'state':'searching'})
+            on_web({'annotations':[
+                {'type':'url_citation','url':'https://example.com/weather','title':'Počasí'},
+                {'type':'url_citation','url':'https://example.com/weather','title':'Duplicate'},
+                {'url':'javascript:alert(1)'}, {'url':'https://[malformed'},
+                {'url':'https://user:password@example.com'}]})
+            on_delta('Ověřená odpověď.')
+            return 'Ověřená odpověď.',None
+        self.fake.answer.side_effect=answer
+        for question in ('Počasí?','A zítra?'):
+            self.post('/api/chat/send',{'question':question,'model':'test-model','web_search':True,'location':{'mode':'static','text':'Brno'}})
+            state=self.wait()
+            self.assertEqual(state['phase'],'done')
+            self.assertEqual(state['sources'],[{'url':'https://example.com/weather','title':'Počasí'}])
+            self.assertEqual(state['history'][-1]['sources'],state['sources'])
+        self.assertEqual(set(calls[-1][1]),{'role','content'})
+
+    def test_saved_chat_management_and_resume(self):
+        self.fake.answer.return_value = ('Uložená odpověď.', None)
+        self.post('/api/chat/send', {'question':'Uložená otázka','model':'test-model'})
+        first = self.wait()
+        identifier = first['conversation_id']
+        self.post('/api/chat/reset', {})
+        self.assertNotEqual(server.CHAT['conversation_id'], identifier)
+        self.post('/api/chat/rename', {'id':identifier,'title':'Moje historie'})
+        with urlopen(self.url+'/api/chat/conversations') as response:
+            entries=json.load(response)['conversations']
+        self.assertEqual(next(c for c in entries if c['id']==identifier)['title'], 'Moje historie')
+        self.post('/api/chat/open', {'id':identifier})
+        self.assertEqual(server.CHAT['history'],first['history'])
+        # Simulate restarting the storage and restoring the last active chat.
+        server.DATA = server.Store(server.DATA.directory)
+        server.CHAT.pop('conversation_id')
+        with urlopen(self.url+'/api/chat/status') as response:
+            resumed=json.load(response)
+        self.assertEqual(resumed['conversation_id'],identifier)
+        self.assertEqual(resumed['history'],first['history'])
+        for format in ('json','md'):
+            with urlopen(self.url+f'/api/chat/export?id={identifier}&format={format}') as response:
+                self.assertIn('Uložená odpověď.',response.read().decode())
+        self.post('/api/chat/delete', {'id':identifier})
+        self.assertNotEqual(server.CHAT['conversation_id'],identifier)
+        with self.assertRaises(HTTPError):
+            self.post('/api/chat/open',{'id':identifier})
+
+    def test_shared_settings_migration_and_csrf(self):
+        self.post('/api/settings/migrate', {'values':{'speechSpeed':'1.15','staticLocation':'Brno'}})
+        self.post('/api/settings/migrate', {'values':{'speechSpeed':'0.85'}})
+        self.post('/api/settings', {'values':{'device':'cpu'}})
+        with urlopen(self.url+'/api/settings') as response:
+            settings=json.load(response)
+        self.assertEqual(settings['values'],{'speechSpeed':'1.15','staticLocation':'Brno','device':'cpu'})
+        with self.assertRaises(HTTPError) as error:
+            self.post('/api/settings', {'values':{'device':'cuda'}}, token=False)
+        self.assertEqual(error.exception.code,403)
+        with self.assertRaises(HTTPError):
+            self.post('/api/settings',{'values':{'microphone':'not-shared'}})
+
+    def test_attachment_and_browser_clock_roundtrip(self):
+        received=[]
+        def answer(model,history,on_delta,cancel_event=None,client_clock=None):
+            received.append((history,client_clock));return 'Přečteno.',None
+        self.fake.answer.side_effect=answer
+        self.post('/api/chat/send',{'question':'','model':'test-model','attachments':[
+            {'name':'poznámka.txt','data':base64.b64encode('Poznámka s češtinou'.encode()).decode()}],
+            'client_clock':{'utc':'2026-11-05T23:30:00Z','offset_minutes':840,'timezone':'Pacific/Kiritimati'}})
+        state=self.wait();self.assertEqual(state['phase'],'done')
+        self.assertIn('Poznámka s češtinou',received[0][0][-1]['content'][1]['text'])
+        self.assertTrue(received[0][1]['local'].startswith('2026-11-06T13:30'))
+        attached=state['saved_messages'][0]['attachments'][0]
+        with urlopen(self.url+'/api/chat/attachment?id='+attached['id']) as response:
+            self.assertEqual(response.read(),'Poznámka s češtinou'.encode())
+            self.assertIn('filename*=',response.headers['Content-Disposition'])
+        self.post('/api/chat/send',{'question':'Co bylo v příloze?','model':'test-model'})
+        self.assertEqual(self.wait()['phase'],'done')
+        self.assertIsInstance(received[-1][0][0]['content'],list,'A followup must still include the original attachment')
+        self.post('/api/chat/delete',{'id':state['conversation_id']})
+        with self.assertRaises(HTTPError):urlopen(self.url+'/api/chat/attachment?id='+attached['id'])
+
+    def test_generated_artifact_is_downloadable_and_resumes(self):
+        text='Připravuji výsledek.\n````file:vysledek.csv\nměsto,teplota\nBrno,9\n````\n'
+        self.fake.answer.return_value=(text,None)
+        self.post('/api/chat/send',{'question':'Vytvoř CSV','model':'test-model'})
+        state=self.wait();self.assertEqual(state['phase'],'done')
+        output=state['saved_messages'][-1]['attachments'][0]
+        self.assertEqual(output['direction'],'output')
+        with urlopen(self.url+'/api/chat/attachment?id='+output['id']) as response:
+            self.assertEqual(response.read(),'město,teplota\nBrno,9\n'.encode())
+        self.post('/api/chat/open',{'id':state['conversation_id']})
+        self.assertEqual(server.CHAT['saved_messages'][-1]['attachments'][0]['id'],output['id'])
+
+    def test_profile_applies_to_new_chats_and_can_be_disabled(self):
+        seen=[]
+        def answer(model,history,on_delta,cancel_event=None,profile=None,persona=None):
+            seen.append((profile,persona))
+            return 'Testovací odpověď.',None
+        self.fake.answer.side_effect=answer
+        self.post('/api/settings',{'values':{'profileEnabled':True,'profileName':'Anno','profileAddress':'informal','assistantEnabled':True,'assistantName':'Mika'}})
+        for _ in range(2):
+            self.post('/api/chat/reset',{})
+            self.post('/api/chat/send',{'question':'Jak mě oslovíš?','model':'test-model'})
+            self.assertEqual(self.wait()['phase'],'done')
+        self.assertEqual(seen,[({'oslovení':'Anno','oslovování':'tykání'},{'jméno':'Mika'})]*2)
+        self.post('/api/settings',{'values':{'profileEnabled':False}})
+        self.post('/api/chat/send',{'question':'Bez profilu','model':'test-model'})
+        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],(None,{'jméno':'Mika'}))
+        self.post('/api/settings',{'values':{'assistantEnabled':False}})
+        self.post('/api/chat/send',{'question':'Bez postavy','model':'test-model'})
+        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],(None,None))
+
+    def test_interrupt_discards_partial_and_accepts_next_question(self):
+        started = threading.Event()
+        def interrupted(model, history, on_delta, cancel_event=None):
+            on_delta('Část původní odpovědi')
+            started.set()
+            self.assertTrue(cancel_event.wait(2))
+            # Even a late successful return must never commit a cancelled turn.
+            return 'Pozdní původní odpověď', None
+        self.fake.answer.side_effect=interrupted
+        self.post('/api/chat/send',{'question':'Původní otázka','model':'test-model'})
+        self.assertTrue(started.wait(1))
+        self.post('/api/chat/interrupt',{})
+        for _ in range(100):
+            with urlopen(self.url+'/api/chat/status') as response:
+                state=json.load(response)
+            if state['phase']=='cancelled':break
+            time.sleep(.01)
+        self.assertEqual(state['phase'],'cancelled')
+        self.assertEqual(state['history'],[])
+        for _ in range(100):
+            if not server.CHAT_LOCK.locked():break
+            time.sleep(.01)
+        def reply(model, history, on_delta, cancel_event=None):
+            self.assertFalse(cancel_event.is_set())
+            on_delta('Nová odpověď')
+            return 'Nová odpověď',None
+        self.fake.answer.side_effect=reply
+        self.post('/api/chat/send',{'question':'Nová otázka','model':'test-model'})
+        state=self.wait()
+        self.assertEqual(state['phase'],'done')
+        self.assertEqual(state['history'][0]['content'],'Nová otázka')
+        self.assertEqual(len(state['history']),2)
+
+
+if __name__ == '__main__':
+    unittest.main()

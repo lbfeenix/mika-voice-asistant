@@ -1,0 +1,112 @@
+// Synthetic audio player and local TTS fixtures; no real account or microphone.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const SpeechChunks=require('../web/speech-chunks.js');
+const AvatarExpressions=require('../web/expressions.js');
+class Element{
+  constructor(){this.value='';this.childNodes=[];this.disabled=false;this.checked=false;this.hidden=false;this.paused=true;this.src='';this.handlers=new Map();}
+  replaceChildren(...items){this.childNodes=items;this.value=items[0]?.value||'';}
+  add(item){this.childNodes.push(item);if(this.childNodes.length===1)this.value=item.value;}
+  addEventListener(name,fn){this.handlers.set(name,fn);}
+  emit(name){this.handlers.get(name)?.();}
+  pause(){this.paused=true;this.emit('pause');}
+  removeAttribute(name){if(name==='src')this.src='';}
+  load(){}
+  async play(){this.paused=false;played.push(this.src);this.emit('playing');}
+  end(){this.paused=true;this.emit('pause');this.emit('ended');}
+}
+const elements=new Map(),handlers=new Map(),calls=[],played=[],blobs=new Map(),revoked=[];
+const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
+const fire=(name,detail)=>handlers.get(name)?.({detail});
+el('speechSpeed').value='1';el('autoSpeak').checked=true;el('streamSpeech').checked=true;
+let deferText=null,resolveDeferred=null,busyOnce=false;
+const reply=text=>({ok:true,headers:{get:()=>'.1'},blob:async()=>new Blob([text])});
+async function fetch(path,options={}){
+  if(path==='/api/speech/voices')return{ok:true,json:async()=>({voices:[{id:'test-voice',name:'Test',installed:true}]})};
+  if(path==='/api/app')return{ok:true,json:async()=>({csrf:'test-csrf'})};
+  if(path==='/api/speech/synthesize'){
+    const body=JSON.parse(options.body);calls.push(body.text);
+    if(busyOnce){busyOnce=false;return{ok:false,json:async()=>({code:'speech_busy'})};}
+    if(body.text===deferText)return new Promise(resolve=>{resolveDeferred=()=>resolve(reply(body.text));});
+    return reply(body.text);
+  }
+  throw new Error('Unexpected route: '+path);
+}
+let urlNumber=0;
+const fakeURL={createObjectURL:blob=>{const url='blob:'+ ++urlNumber;blobs.set(url,blob.text());return url;},revokeObjectURL:url=>revoked.push(url)};
+const events=[];
+const context=vm.createContext({document:{getElementById:el},window:{AvatarExpressions,addEventListener:(name,fn)=>handlers.set(name,fn),dispatchEvent(event){events.push(event);}},
+  Option:function(label,value){this.value=value;},fetch,SpeechChunks,Blob,URL:fakeURL,AbortController,Date,
+  setTimeout:fn=>setImmediate(fn),CustomEvent:function(type,options){this.type=type;this.detail=options?.detail;},console});
+const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
+const stream=(turn,text,phase='answering')=>fire('hlas:answer-stream',{turn,messageKey:'message-'+turn,text,phase,own:true});
+(async()=>{
+  vm.runInContext(fs.readFileSync('web/speech.js','utf8'),context);await settle();
+  stream(1,'První věta. Dru');await settle();
+  assert.equal(played.length,1,'Start before full LLM completion');
+  assert.equal(await blobs.get(played[0]),'První věta.');
+  const full='První věta. Druhá věta. Třetí věta. Čtvrtá věta. Pátá věta.';
+  stream(1,full,'done');await settle();
+  assert.equal(calls.length,3,'Bound prefetch to two WAVs plus the current one');
+  assert.equal(played.length,1,'Never overlap playback');
+  for(let i=0;i<5;i++){el('speechPlayer').end();await settle();}
+  assert.deepEqual(await Promise.all(played.map(url=>blobs.get(url))),['První věta.','Druhá věta.','Třetí věta.','Čtvrtá věta.','Pátá věta.']);
+  assert.equal(el('stopSpeech').disabled,true);
+  fire('hlas:answer',{turn:1,text:full,auto:true});await settle();
+  assert.equal(calls.length,5,'Final answer must not replay the complete text');
+  stream(2,'Nová věta. Další věta. Zbytek','answering');await settle();
+  el('stopSpeech').onclick();const before=played.length,count=calls.length;
+  stream(2,'Nová věta. Další věta. Zbytek odpovědi.','done');await settle();
+  el('speechPlayer').end();await settle();
+  assert.equal(played.length,before);assert.equal(calls.length,count,'Stop suppresses remaining snapshots of this turn');
+  deferText='Opožděná věta.';stream(3,'Opožděná věta. Další');await settle();
+  assert.ok(resolveDeferred);fire('hlas:speech-stop');
+  stream(4,'Aktuální věta.','done');await settle();
+  const latest=played.length;resolveDeferred();await settle();
+  assert.equal(played.length,latest,'Cancelled synthesis must never start late');
+  assert.equal(await blobs.get(played.at(-1)),'Aktuální věta.');
+  fire('hlas:speech-stop');busyOnce=true;
+  stream(5,'Počkám na hlas.','done');await settle();
+  assert.equal(await blobs.get(played.at(-1)),'Počkám na hlas.','Retry a busy TTS after cancellation');
+  fire('hlas:speech-stop');
+  stream(6,'To mě těší 😊.','done');await settle();
+  assert.equal(events.filter(e=>e.type==='hlas:speech-clip').at(-1).detail.cues[0].emotion,'happy');
+  el('speechPlayer').end();await settle();
+  stream(7,'😉','done');await settle();
+  assert.equal(events.filter(e=>e.type==='hlas:speech-clip').at(-1).detail.cues[0].emotion,'wink');
+  assert.equal(calls.at(-1),'😉','Emoji-only cue must go through the ordered queue');
+  fire('hlas:speech-stop');
+  const playedBefore=played.length,callsBefore=calls.length,targetsBefore=events.filter(e=>e.type==='hlas:speech-target'&&e.detail.active).length;
+  stream(8,'Odpověď osm první. Odpověď osm druhá.','done');await settle();
+  stream(9,'Odpověď devět první. Odpověď devět druhá.','done');await settle();
+  assert.ok(calls.slice(callsBefore).includes('Odpověď devět první.'),'Prepare future answer audio before current playback ends');
+  assert.equal(played.length,playedBefore+1,'Future answer must not replace the current clip');
+  assert.equal(await blobs.get(played.at(-1)),'Odpověď osm první.');
+  // A failed newer LLM turn must not discard an older completed answer.
+  stream(10,'Zrušená novější odpověď.','answering');await settle();
+  stream(10,'','error');await settle();
+  assert.equal(played.length,playedBefore+1);
+  for(let i=0;i<4;i++){el('speechPlayer').end();await settle();}
+  assert.deepEqual(await Promise.all(played.slice(playedBefore).map(url=>blobs.get(url))),
+    ['Odpověď osm první.','Odpověď osm druhá.','Odpověď devět první.','Odpověď devět druhá.']);
+  assert.deepEqual(events.filter(e=>e.type==='hlas:speech-target'&&e.detail.active).slice(targetsBefore).map(e=>e.detail.messageKey),
+    ['message-8','message-8','message-9','message-9'],'Every sentence must target its own answer, including prepared future answers');
+  assert.equal(el('stopSpeech').disabled,true);
+  // The same preparation/playback separation applies without sentence streaming.
+  el('streamSpeech').checked=false;
+  fire('hlas:answer',{turn:11,text:'Celá jedenáctá.',auto:true});await settle();
+  const eleven=played.length;
+  fire('hlas:answer',{turn:12,text:'Celá dvanáctá.',auto:true});await settle();
+  assert.equal(played.length,eleven);assert.equal(calls.at(-1),'Celá dvanáctá.');
+  el('speechPlayer').end();await settle();
+  assert.equal(await blobs.get(played.at(-1)),'Celá dvanáctá.');
+  el('speechPlayer').end();await settle();
+  el('streamSpeech').checked=true;
+  stream(13,'Hraje třináctá.','done');stream(14,'Čeká čtrnáctá.','done');await settle();
+  fire('hlas:speech-stop');const stoppedAt=played.length;
+  el('speechPlayer').end();await settle();assert.equal(played.length,stoppedAt,'Explicit stop clears every prepared answer');
+  const bufferedBefore=calls.length;
+  for(let turn=20;turn<32;turn++)stream(turn,`Odpověď číslo ${turn}.`,'done');
+  await settle();assert.equal(calls.length-bufferedBefore,8,'Bound precomputed WAVs across all future answers');
+  fire('hlas:speech-stop');
+  console.log('OK: early playback, ordered bounded prefetch, cancellation, stale rejection, busy retry and facial cues in normal/emoji-only clips.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

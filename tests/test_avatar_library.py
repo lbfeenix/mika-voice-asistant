@@ -1,0 +1,109 @@
+import copy
+import json
+from pathlib import Path
+import struct
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from avatar_library import AvatarLibrary, vrm_metadata
+from file_storage import restore_backup
+from storage import Store
+import server
+
+
+def document(version=1):
+    bones={'hips':{'node':0},'head':{'node':1}}
+    return {'asset':{'version':'2.0'},'nodes':[{},{}], 'extensions':{
+        'VRMC_vrm':{'meta':{'name':'Test','authors':['Autor'],'licenseUrl':'https://example.com/license'},'humanoid':{'humanBones':bones}}
+    } if version==1 else {'VRM':{'meta':{'title':'Test 0','author':'Autor','licenseName':'CC0'},
+                                'humanoid':{'humanBones':[{'bone':name,**value} for name,value in bones.items()]}}}}
+
+
+def glb(data):
+    chunk=json.dumps(data).encode('utf-8');chunk+=b' '*(-len(chunk)%4)
+    return struct.pack('<4sIIII',b'glTF',2,len(chunk)+20,len(chunk),0x4E4F534A)+chunk
+
+
+class AvatarFiles(unittest.TestCase):
+    def test_vrm_versions_and_shipped_model(self):
+        for version in (0,1):self.assertEqual(vrm_metadata(glb(document(version)))['author'],'Autor')
+        self.assertEqual(vrm_metadata(Path('web/assets/avatar.vrm').read_bytes())['version'],'1.0')
+
+    def test_invalid_external_truncated_and_fake_models(self):
+        base=document();invalid=[]
+        external=copy.deepcopy(base);external['images']=[{'uri':'https://example.com/tracker.png'}];invalid.append(glb(external))
+        local=copy.deepcopy(base);local['buffers']=[{'uri':'../../connections.dpapi'}];invalid.append(glb(local))
+        missing=copy.deepcopy(base);missing['extensions']={};invalid.append(glb(missing))
+        bad_bone=copy.deepcopy(base);bad_bone['extensions']['VRMC_vrm']['humanoid']['humanBones']['head']['node']=50;invalid.append(glb(bad_bone))
+        invalid.extend([b'fake vrm',glb(base)[:-3],glb(base)+b'extra'])
+        for data in invalid:
+            with self.subTest(data=data[:20]),self.assertRaises(ValueError):vrm_metadata(data)
+
+    def test_library_restart_backup_selection_delete_and_fallback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store=Store(directory);library=AvatarLibrary(store)
+            ids=[library.upload(f'Postava {i}.vrm',glb(document(i%2))) for i in range(3)]
+            self.assertEqual(len(library.catalog()['items']),4)
+            library.select(ids[1]);data=library.read(ids[1])
+            camera={'view':'portrait','position':[1,1.5,3],'target':[.2,1.2,0]}
+            library.save_camera(ids[1],camera)
+            self.assertEqual(AvatarLibrary(Store(directory)).catalog()['selected'],ids[1])
+            backup=store.backup()
+            with tempfile.TemporaryDirectory() as destination:
+                restore_backup(Path(directory)/'backups',backup,destination)
+                restored=AvatarLibrary(Store(destination));self.assertEqual(restored.catalog()['selected'],ids[1]);self.assertEqual(restored.read(ids[1]),data)
+                self.assertEqual(next(item['camera'] for item in restored.catalog()['items'] if item['id']==ids[1]),camera)
+            chat=store.new_conversation();store.delete(chat)
+            self.assertEqual(library.read(ids[1]),data,'Deleting a chat must not delete avatar assets')
+            library.delete(ids[1]);self.assertEqual(library.catalog()['selected'],'builtin')
+            self.assertNotIn(ids[1],store.settings()['values'].get('avatarCameras',{}))
+            self.assertEqual(len(library.catalog()['items']),3)
+            with self.assertRaises(ValueError):library.read(ids[1])
+            with self.assertRaises(ValueError):library.delete('builtin')
+            with self.assertRaises(ValueError):library.select('missing')
+            with self.assertRaises(ValueError):library.upload('../unsafe.vrm',data)
+
+    def test_camera_validation_and_reset(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store=Store(directory);library=AvatarLibrary(store)
+            camera={'view':'body','position':[0,1,3],'target':[0,1,0]}
+            library.save_camera('builtin',camera)
+            for broken in [dict(camera,position=[float('nan'),0,3]),dict(camera,position=[10**400,0,3]),
+                           dict(camera,position=camera['target']),dict(camera,target=[1,2]),dict(camera,view='invalid'),dict(camera,extra=1)]:
+                with self.subTest(broken=broken),self.assertRaises(ValueError):library.save_camera('builtin',broken)
+                self.assertEqual(store.settings()['values']['avatarCameras']['builtin'],camera)
+            library.save_camera('builtin',None);self.assertEqual(store.settings()['values']['avatarCameras'],{})
+
+
+class AvatarHttp(unittest.TestCase):
+    def test_http_upload_select_download_delete_and_csrf(self):
+        with tempfile.TemporaryDirectory() as directory,patch.object(server,'DATA',Store(directory)):
+            http=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
+            threading.Thread(target=http.serve_forever,daemon=True).start()
+            base=f'http://127.0.0.1:{http.server_port}'
+            def post(route,data,token=True,origin=None):
+                headers={'X-Local-Token':server.APP_TOKEN} if token else {}
+                if origin:headers['Origin']=origin
+                return urlopen(Request(base+route,data=data,headers=headers))
+            try:
+                with urlopen(base+'/api/avatars') as response:self.assertEqual(json.load(response)['selected'],'builtin')
+                for token,origin in [(False,None),(True,'https://example.com')]:
+                    with self.assertRaises(HTTPError) as error:post('/api/avatars/upload?name=test.vrm',glb(document()),token,origin)
+                    self.assertEqual(error.exception.code,403)
+                with post('/api/avatars/upload?name=test.vrm',glb(document())) as response:identifier=json.load(response)['id']
+                camera={'view':'portrait','position':[.5,1,3],'target':[0,1,0]}
+                with post('/api/avatars/view',json.dumps({'id':identifier,'camera':camera}).encode()) as response:
+                    self.assertEqual(next(item['camera'] for item in json.load(response)['items'] if item['id']==identifier),camera)
+                with post('/api/avatars/view',json.dumps({'id':identifier,'camera':None}).encode()) as response:
+                    self.assertIsNone(next(item['camera'] for item in json.load(response)['items'] if item['id']==identifier))
+                body=json.dumps({'id':identifier}).encode()
+                with post('/api/avatars/select',body) as response:self.assertEqual(json.load(response)['selected'],identifier)
+                with urlopen(base+'/api/avatars/model?id='+identifier) as response:self.assertEqual(response.read(),glb(document()))
+                with post('/api/avatars/delete',body) as response:self.assertEqual(json.load(response)['selected'],'builtin')
+                with self.assertRaises(HTTPError) as error:urlopen(base+'/api/avatars/model?id='+identifier)
+                self.assertEqual(error.exception.code,404)
+            finally:http.shutdown();http.server_close()
