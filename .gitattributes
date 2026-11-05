@@ -7,9 +7,13 @@
 *.md text eol=lf
 *.html text eol=lf
 *.css text eol=lf
+*.txt text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
 *.cmd text eol=crlf
 *.vrm binary
 *.png binary
 *.jpg binary
 *.webp binary
 *.wav binary
+web/vendor/** -whitespace linguist-generated=true
