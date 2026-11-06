@@ -8,6 +8,7 @@ class Element{
   add(item){this.childNodes.push(item);if(this.childNodes.length===1)this.value=item.value;}
   addEventListener(name,fn){this.handlers.set(name,fn);}
   emit(name){this.handlers.get(name)?.();}
+  dispatchEvent(event){this.emit(event.type);return true;}
   pause(){this.paused=true;this.emit('pause');}
   removeAttribute(name){if(name==='src')this.src='';}
   load(){}
@@ -18,10 +19,10 @@ const elements=new Map(),handlers=new Map(),calls=[],played=[],blobs=new Map(),r
 const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
 const fire=(name,detail)=>handlers.get(name)?.({detail});
 el('communicationLanguage').value='cs';el('speechSpeed').value='1';el('autoSpeak').checked=true;el('streamSpeech').checked=true;
-let deferText=null,resolveDeferred=null,busyOnce=false;
+let deferText=null,resolveDeferred=null,busyOnce=false,englishInstalled=true;
 const reply=text=>({ok:true,headers:{get:()=>'.1'},blob:async()=>new Blob([text])});
 async function fetch(path,options={}){
-  if(path==='/api/speech/voices')return{ok:true,json:async()=>({voices:[{id:'test-voice',name:'Test',installed:true,language:'cs'},{id:'en-voice',name:'English',installed:true,language:'en'}]})};
+  if(path==='/api/speech/voices')return{ok:true,json:async()=>({voices:[{id:'test-voice',name:'Test',installed:true,language:'cs'},{id:'en-voice',name:'English',installed:englishInstalled,language:'en'}]})};
   if(path==='/api/app')return{ok:true,json:async()=>({csrf:'test-csrf'})};
   if(path==='/api/speech/synthesize'){
     const body=JSON.parse(options.body);calls.push(body.text);
@@ -36,7 +37,7 @@ const fakeURL={createObjectURL:blob=>{const url='blob:'+ ++urlNumber;blobs.set(u
 const events=[];
 const context=vm.createContext({document:{getElementById:el},window:{AvatarExpressions,addEventListener:(name,fn)=>handlers.set(name,fn),dispatchEvent(event){events.push(event);}},
   Option:function(label,value){this.value=value;},fetch,SpeechChunks,Blob,URL:fakeURL,AbortController,Date,
-  setTimeout:fn=>setImmediate(fn),CustomEvent:function(type,options){this.type=type;this.detail=options?.detail;},console});
+  setTimeout:fn=>setImmediate(fn),Event:function(type){this.type=type;},CustomEvent:function(type,options){this.type=type;this.detail=options?.detail;},console});
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
 const stream=(turn,text,phase='answering')=>fire('hlas:answer-stream',{turn,messageKey:'message-'+turn,text,phase,own:true});
 (async()=>{
@@ -113,5 +114,10 @@ const stream=(turn,text,phase='answering')=>fire('hlas:answer-stream',{turn,mess
   el('voiceSample').onclick();await settle();assert.ok(calls.at(-1).startsWith('Hello,'));
   el('communicationLanguage').value='cs';fire('hlas:communication-language');await settle();
   assert.equal(el('speechVoice').value,'test-voice');assert.equal(el('speechPlayer').paused,true);
+  el('communicationLanguage').value='en';fire('hlas:communication-language');await settle();
+  let savedVoice=null;el('speechVoice').addEventListener('change',()=>savedVoice=el('speechVoice').value);
+  englishInstalled=false;await context.window.HlasSpeech.reloadVoices(true);await settle();
+  assert.equal(savedVoice,'','Deleting the last voice must persist an empty fallback selection');
+  assert.equal(el('voiceSample').disabled,true);assert.match(el('speechStatus').textContent,/voice library/);
   console.log('OK: early playback, ordered bounded prefetch, cancellation, stale rejection, busy retry and facial cues in normal/emoji-only clips.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -6,7 +6,7 @@ from profile_context import profile_from_settings, profile_instructions
 
 class BasicProfile(unittest.TestCase):
     def test_preferences_persist_and_clear(self):
-        values={'profileEnabled':True,'profileDisplayName':'Anna','profileName':'Anno','profileLanguage':'čeština',
+        values={'profileEnabled':True,'profileDisplayName':'Anna','profileName':'Anno',
                 'profileAddress':'informal','profileResponseLength':'brief','profileGender':'masculine',
                 'profileAbout':'Baví mě 3D tisk.\nUčím se programovat.',
                 'profileInstructions':'Používej krátké odstavce.\nVysvětluj pojmy.'}

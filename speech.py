@@ -5,6 +5,7 @@ import re
 import threading
 import time
 import wave
+from voice_library import VoiceLibrary
 
 VOICE_NAMES = {"cs_CZ-kasandra-medium": "Kasandra · female Czech voice",
                "cs_CZ-jirka-medium": "Jirka · male Czech voice",
@@ -56,21 +57,33 @@ def spoken_text(text, language='cs'):
 class Speech:
     def __init__(self, directory):
         self.directory = Path(directory)
+        self.library = VoiceLibrary(self.directory)
         self.lock = threading.Lock()
         self.voice = None
         self.voice_id = None
 
     def voices(self):
-        return [{"id": key, "name": name, "language": "en" if key.startswith("en_") else "cs",
-                 "installed": (self.directory / (key + ".onnx")).is_file()
-                 and (self.directory / (key + ".onnx.json")).is_file()}
-                for key, name in VOICE_NAMES.items()]
+        voices = self.library.voices()
+        for voice in voices:
+            voice['name'] = VOICE_NAMES.get(voice['id'],voice['name'])
+        return voices
+
+    def delete_voice(self,identifier):
+        if not self.lock.acquire(blocking=False):
+            raise SpeechBusy("The previous speech is still being generated. Try again in a moment.")
+        try:
+            def release():
+                if self.voice_id==identifier:
+                    self.voice=None
+                    self.voice_id=None
+            return self.library.delete(identifier,release)
+        finally:
+            self.lock.release()
 
     def synthesize(self, text, voice_id, speed=1.0):
-        if voice_id not in VOICE_NAMES:
-            raise ValueError("Choose an available voice.")
-        if isinstance(speed, bool) or not isinstance(speed, (float, int)) or not .75 <= speed <= 1.3:
-            raise ValueError("Speech speed must be between 0.75 and 1.30.")
+        self.library.item(voice_id)
+        if isinstance(speed, bool) or not isinstance(speed, (float, int)) or not .5 <= speed <= 1.5:
+            raise ValueError("Speech speed must be between 0.5 and 1.5.")
         if not isinstance(text, str) or not 0 < len(text.strip()) <= 16000:
             raise ValueError("Speech requires 1 to 16,000 characters of text.")
         has_emoji = bool(EMOJI.search(text) or EMOTICON.search(text))

@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Voice · conversation</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/theme.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mika - voice avatar</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/theme.css"></head>
 <body>
 <div id="settingsToast" class="settings-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 <main>
-  <header><a class="brand" href="/"><strong class="brand-name">Test</strong><span> / laboratory</span></a><nav class="page-nav"><a class="nav-button" href="/conversation">Avatar conversation ↗</a></nav></header>
+  <header><a class="brand" href="/"><strong class="brand-name">Test</strong><span> / laboratory</span></a><nav class="page-nav"><a class="nav-button" href="/conversation">Avatar conversation</a></nav></header>
   <p id="settingsStatus" class="hint" role="alert" hidden></p>
   <p class="hint companion-wake">Recognize speech on your computer. Send a question to ChatGPT and continue the conversation.</p>
   <section class="card appearance-panel" aria-labelledby="appearanceHeading">
@@ -95,7 +95,7 @@
     <details class="profile-panel"><summary>Basic profile and response preferences</summary>
       <label class="checkbox"><input id="profileEnabled" type="checkbox" checked> Use profile in conversations</label>
       <div class="profile-grid"><div><label for="profileDisplayName">What is your name?</label><input id="profileDisplayName" type="text" maxlength="80" placeholder="E.g. Anna"></div><div><label for="profileName">What should I call you?</label><input id="profileName" type="text" maxlength="80" placeholder="E.g. Alex"></div><div><label for="profileAddress">Form of address</label><select id="profileAddress"><option value="auto">Based on conversation</option><option value="informal">Informal address</option><option value="formal">Formal address</option></select></div>
-      <div><label for="profileLanguage" hidden>Preferred language</label><input id="profileLanguage" type="hidden" maxlength="80" placeholder="Default: Czech"></div><div><label for="profileResponseLength">Response length</label><select id="profileResponseLength"><option value="auto">Match the question</option><option value="brief">Brief · suitable for listening</option><option value="detailed">Detailed</option></select></div></div>
+      <div><label for="profileResponseLength">Response length</label><select id="profileResponseLength"><option value="auto">Match the question</option><option value="brief">Brief · suitable for listening</option><option value="detailed">Detailed</option></select></div></div>
       <label for="profileGender">Gender / grammatical form of address</label><select id="profileGender"><option value="auto">Unspecified · follow the conversation</option><option value="masculine">Masculine forms</option><option value="feminine">Feminine grammatical form (user)</option><option value="neutral">Avoid gendered wording (user)</option></select>
       <label for="responseFormat">Response formatting</label><select id="responseFormat"><option value="plain">Plain text · no formatting</option><option value="markdown">Markdown · CommonMark</option><option value="markdown-extended" selected>Extended Markdown · tables and strikethrough</option></select>
       <p class="hint">Controls text rendering in this app. Does not change model instructions or saved responses.</p>
@@ -128,7 +128,18 @@
   </section>
   <section class="card speech-panel" aria-label="Response voice">
       <div class="section-title"><h2>Response voice</h2><span class="badge">LOCAL · NO FEES</span></div>
-      <div class="speech-settings"><div><label for="speechVoice">Response voice</label><select id="speechVoice" disabled><option value="">Loading voices…</option></select></div><div><label for="speechSpeed">Speech speed</label><select id="speechSpeed"><option value="0.85">Slower · 0.85×</option><option value="1" selected>Normal · 1×</option><option value="1.15">Faster · 1.15×</option></select></div></div>
+      <div class="speech-settings"><div><label for="speechVoice">Response voice</label><select id="speechVoice" disabled><option value="">Loading voices…</option></select></div><div><label for="speechSpeed">Speech speed</label><select id="speechSpeed"><option value="0.5">Slowest · 0.5×</option><option value="0.7">Slower · 0.7×</option><option value="0.85">Slow · 0.85×</option><option value="1" selected>Normal · 1×</option><option value="1.15">Fast · 1.15×</option><option value="1.3">Faster · 1.3×</option><option value="1.5">Fastest · 1.5×</option></select></div></div>
+      <details id="voiceLibrary" class="voice-library">
+        <summary>Voice library · download and delete models</summary>
+        <label for="voiceLibraryModel">Available models for the conversation language</label>
+        <select id="voiceLibraryModel" disabled><option value="">Loading voice library…</option></select>
+        <p id="voiceLibraryDetails" class="hint"></p>
+        <p><a id="voiceLibraryLicense" target="_blank" rel="noopener noreferrer" hidden>Model card and usage terms ↗</a></p>
+        <div class="speech-actions"><button id="voiceLibraryAction" type="button" class="secondary" disabled>Download data</button><button id="voiceLibraryUse" type="button" class="secondary" disabled>Use voice</button><button id="voiceLibraryRefresh" type="button" class="text-button">Refresh catalog</button></div>
+        <progress id="voiceLibraryProgress" max="1" value="0" hidden></progress>
+        <p id="voiceLibraryStatus" class="hint" role="status" aria-live="polite"></p>
+        <p class="hint">Only downloaded voices use disk space. Downloads continue if you leave this page. Multispeaker models currently use their default speaker.</p>
+      </details>
       <label class="checkbox"><input id="autoSpeak" type="checkbox"> Automatically read new answers requested from this tab</label>
       <label class="checkbox"><input id="streamSpeech" type="checkbox" checked> Start reading sentence by sentence before the response is complete</label>
       <p class="hint">Automatic reading plays the first complete sentence while preparing the next segments. Stopping speech also clears the queue. Reading the latest response manually generates one complete recording.</p>

@@ -116,3 +116,8 @@ label[hidden]{display:none}
 
 .chat-message .chat-message-meta{letter-spacing:normal;text-transform:none;overflow-wrap:anywhere}
 .chat-message-time{font-weight:400}
+
+.voice-library{margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:10px}
+.voice-library>summary{cursor:pointer}
+.voice-library>progress{width:100%;margin-top:12px;accent-color:var(--accent)}
+.voice-library .speech-actions{flex-wrap:wrap}

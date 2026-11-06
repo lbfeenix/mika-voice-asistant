@@ -86,3 +86,14 @@ User decision from November 6, 2026. This is desired behavior, not a missing fea
 - Regenerate TTS from stored text with the currently selected voice/settings whenever an answer is replayed.
 - The user will keep changing/tuning voices; replaying archived audio would bypass current choices.
 - Temporary in-memory audio for the current response and sentence queue is fine; do not add automatic permanent audio history.
+
+## Independent speech output language: a subtitled-film experience
+
+Idea noted November 6, 2026; deferred by agreement, do not implement now.
+
+- Allow the user to speak Czech and receive Czech LLM text responses while listening to their English translation; the goal is an experience like watching a foreign-language film with Czech subtitles.
+- Add a separate speech output language, defaulting to the conversation language, and filter voices and the voice library accordingly; preserve independent STT language selection.
+- Translate the response into the selected speech output language before TTS. Selecting a foreign-language voice alone does not translate text; keep the Czech original in the chat and history.
+- Handle translation during incremental reading, segment ordering, cancellation and replay; assess added latency and preservation of meaning when translating sentence by sentence.
+- Design any timing or highlighting of Czech text alongside foreign-language audio later; translation can change sentence lengths and boundaries.
+- Preserve the decision not to persist audio; replay should respect the currently selected language and voice.

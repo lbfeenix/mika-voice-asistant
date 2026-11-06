@@ -22,8 +22,8 @@ class Languages(unittest.TestCase):
    with self.subTest(values=values),self.assertRaises(ValueError):validated_settings(values)
  def test_language_controls_llm_even_without_profile(self):
   self.assertEqual(profile_from_settings({'profileEnabled':False,'communicationLanguage':'en'}),{'language':'English'})
-  self.assertEqual(profile_from_settings({'communicationLanguage':'cs','profileLanguage':'English'})['language'],'Czech')
-  self.assertEqual(profile_from_settings({'profileLanguage':'Deutsch'})['language'],'Deutsch')
+  self.assertEqual(profile_from_settings({'communicationLanguage':'cs'})['language'],'Czech')
+  self.assertNotIn('language',profile_from_settings({'profileEnabled':True}))
  def test_recognition_language_forwarding(self):
   for language,expected in [('cs','cs'),('en','en'),('auto',None)]:
    model=Mock();model.transcribe.return_value=(iter([segment('Hello Mika')]),Mock(language='en',duration=1))

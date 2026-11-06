@@ -1,17 +1,19 @@
 (() => {
   'use strict';
-  if(!document.body.classList.contains('conversation-page'))return;
+  if(!document.body.classList.contains('conversation-page')){
+    document.title='Mika - laboratory';
+    return;
+  }
   const el=id=>document.getElementById(id),main=document.querySelector('main');
-  document.title='Voice · avatar conversation';
   // Keep one set of controllers and controls. The laboratory remains intact at /;
   // this view relocates the same elements rather than cloning IDs or using iframes.
   const laboratory=document.createElement('div');laboratory.hidden=true;
   [...main.children].forEach(node=>laboratory.append(node));main.append(laboratory);
   const shell=document.createElement('div');shell.className='companion-shell';
   shell.innerHTML=`
-    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation">Turn listening on</button><button id="stopConversation" class="secondary">Stop all</button><button id="openSettings" class="secondary">Settings</button><button id="openAvatarSettings" class="secondary" aria-controls="avatarSettings" aria-haspopup="dialog">Avatar</button><a class="nav-button" href="/">Test laboratory</a></nav></header>
+    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation">Turn listening on</button><button id="stopConversation" class="secondary">Stop all</button><button id="openSettings" class="secondary">Settings</button><button id="openAvatarSettings" class="secondary" aria-controls="avatarSettings" aria-haspopup="dialog">Avatar</button><a class="nav-button" href="/">Laboratory</a></nav></header>
     <div class="companion-grid"><div id="companionVisual" class="companion-visual"></div><div id="companionChat" class="companion-chat"></div></div>
-    <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Conversation settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>
+    <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>
     <dialog id="avatarSettings" class="conversation-settings" aria-labelledby="avatarSettingsHeading"><div class="settings-heading"><h2 id="avatarSettingsHeading">Avatar</h2><button id="closeAvatarSettings" class="secondary">Close</button></div><div id="avatarSettingsBody"></div></dialog>`;
   main.append(shell);
   window.HlasSettings?.updateBrand();

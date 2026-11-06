@@ -24,12 +24,12 @@ CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'rec
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
            'responseFormat': {'plain', 'markdown', 'markdown-extended'},
            'listenTimeout': {'10', '20', '30', '45', '60', '90', '120', '180'}, 'listenSilence': {'1000', '1500', '2000', '2500', '3000'},
-           'speechSpeed': {'0.85', '1', '1.15'}, 'avatarView': {'portrait', 'body'},
+           'speechSpeed': {'0.5', '0.7', '0.85', '1', '1.15', '1.3', '1.5'}, 'avatarView': {'portrait', 'body'},
            'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
            'assistantGender': {'auto', 'feminine', 'masculine', 'neutral'}}
 TEXTS = {'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
-         'profileDisplayName': 80, 'profileName': 80, 'profileLanguage': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
+         'profileDisplayName': 80, 'profileName': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
          'assistantName': 80, 'assistantRole': 300, 'assistantPersona': 2000}
 
 

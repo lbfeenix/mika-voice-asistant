@@ -3,7 +3,7 @@
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
   const checks=['vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','webSearch','browserLocation','profileEnabled','assistantEnabled'];
   const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity'];
-  const texts=['assistantAddress','wakePhrase','stopPhrase','staticLocation','profileDisplayName','profileName','profileLanguage','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
+  const texts=['assistantAddress','wakePhrase','stopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
   const numbers=['avatarIdleMin','avatarIdleMax'];
   const ids=[...numbers,...checks,...selects,...texts,'listenThreshold'];
   const deviceIds=new Set(['microphone','browserLocation']);

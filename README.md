@@ -1,4 +1,4 @@
-# Hlas: speech recognition, ChatGPT and spoken responses
+# Mika · voice · avatar: speech recognition, ChatGPT and spoken responses
 
 **English** | [Čeština](README.cs.md)
 
@@ -184,8 +184,8 @@ are retained after reloading. Legacy messages without a valid timestamp do not r
 
 The laboratory has a collapsible **Basic profile and response preferences** panel below conversation history.
 The same panel appears in **Settings** beside the large avatar. It offers the user's form of address,
-informal/formal address, preferred language (an empty legacy field defaults to Czech), response length,
-user information and additional instructions. Set the address exactly as the assistant should use it, such as “Anno”.
+informal/formal address, response length,
+user information and additional instructions. The response language is controlled by the conversation language setting. Set the address exactly as the assistant should use it, such as “Anno”.
 **Gender / grammatical form of address** controls Czech forms such as “máš rád” / “máš ráda” or gender-neutral wording.
 It is independent of the assistant persona's gender and is saved with the other profile fields.
 
@@ -439,7 +439,7 @@ If network sign-out fails, the app reports it; disconnect the application in Cha
 Czech **Kasandra** and **Jirka** voices are already downloaded to `models/piper`.
 
 1. Restart the server after updating and reload with Ctrl+F5.
-2. Select a voice and click **Play sample**. Compare the voices and adjust speed if desired.
+2. Select a voice and click **Play sample**. Compare the voices and adjust speed if desired (0.5×, 0.7×, 0.85×, 1×, 1.15×, 1.3× or 1.5×).
 3. After ChatGPT answers, click **Read latest response**.
 4. Optionally enable automatic reading of new answers sent from this tab.
    With sentence streaming enabled by default, speech starts after the first complete sentence and its audio are ready.
@@ -457,6 +457,32 @@ Reading strips Markdown formatting, web addresses and source-code blocks without
 A single reading is limited to 16,000 characters. Audio is generated in memory and written to disk only by the save button.
 Judge rhythm and naturalness by listening. Sentence streaming generates separate clips; small gaps and less continuous
 intonation than a full recording are possible.
+
+### Downloading and deleting voice models
+
+Open **Response voice → Voice library · download and delete models** in the laboratory or conversation settings.
+The model selector lists both installed and uninstalled models for the current conversation language.
+The bundled Piper catalog includes 38 English and 3 Czech model variants. Each entry shows installation status
+and approximate download size; the model card links to source and usage terms. **Refresh catalog** checks the
+upstream catalog explicitly. Ordinary startup and browsing the bundled/cached catalog work offline.
+
+Choose a model and click **Download data**. Progress is shown while a background server task downloads the
+model, configuration and model card; leaving the page does not stop it. Files are checked against the catalog's
+sizes and MD5 checksums and published only after all downloads pass. Failed downloads are cleaned up and can
+be retried. Internet access is required only to download or refresh the catalog.
+
+After installation, **Use voice** selects the model and saves the selection through normal settings.
+The ordinary voice selector continues to list installed voices only. **Delete data** removes that model's
+`.onnx`, `.onnx.json` and `.MODEL_CARD` files and releases its cached runtime instance.
+Deleting the selected voice selects an available installed fallback; if none remains, speech stays unavailable
+until a model is downloaded. The UI prevents deleting the current voice during an active speech session.
+The server also protects deletion against concurrent synthesis and other voice-library operations.
+
+Models and the refreshed catalog cache (`voice-catalog.json`) live in `models/piper/`, outside Git and chat backups.
+No subscription/API credits or audio-history storage are added. Multispeaker models currently use Piper's default
+speaker; individual speaker selection is not implemented. Only the current model is loaded in speech memory.
+The catalog is sourced from [Piper voices](https://huggingface.co/rhasspy/piper-voices/blob/main/voices.json).
+Verification: `python -m unittest tests.test_voice_library`, `node tests/test_voice_library.cjs`.
 
 ### Reading while text is generated
 

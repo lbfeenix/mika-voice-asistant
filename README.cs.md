@@ -1,4 +1,4 @@
-# Hlas: přepis řeči, ChatGPT a mluvené odpovědi
+# Mika · voice · avatar: přepis řeči, ChatGPT a mluvené odpovědi
 
 [English](README.md) | **Čeština**
 
@@ -182,7 +182,7 @@ Uložené časy zůstávají po obnovení stránky. Starším zprávám bez plat
 
 V laboratoři je pod historií rozhovoru rozbalovací panel **Základní profil a způsob odpovědí**.
 U velkého avatara je stejný panel v **Nastavení**. Nabízí oslovení, tykání/vykání,
-preferovaný jazyk (prázdné pole = výchozí čeština), délku odpovědí, informace o uživateli a další pokyny.
+délku odpovědí, informace o uživateli a další pokyny. Jazyk odpovědí určuje nastavení „Jazyk komunikace“.
 Oslovení lze zadat rovnou ve tvaru, který má asistent používat, například „Anno“.
 Volba **Pohlaví / rod při oslovování** určuje tvary jako „máš rád“ / „máš ráda“ nebo vyhýbání se rodovým tvarům.
 Je nezávislá na rodu postavy asistenta a ukládá se stejně jako ostatní údaje profilu.
@@ -439,7 +439,7 @@ Pod rozhovorem je **Hlas odpovědi**. TTS běží lokálně na CPU přes Piper; 
 České hlasy **Kasandra** a **Jirka** jsou již stažené do `models/piper`.
 
 1. Restartuj server po aktualizaci a obnov stránku Ctrl+F5.
-2. Vyber hlas a klikni **Poslechnout ukázku**. Porovnej oba hlasy a případně uprav rychlost.
+2. Vyber hlas a klikni **Poslechnout ukázku**. Porovnej oba hlasy a případně uprav rychlost (0,5×, 0,7×, 0,85×, 1×, 1,15×, 1,3× nebo 1,5×).
 3. Po odpovědi ChatGPT klikni **Přečíst poslední odpověď**.
 4. Volitelně zapni **Automaticky číst nové odpovědi odeslané z této karty**.
    S výchozí volbou **Začít číst průběžně po větách** se čtení spustí už po první dokončené větě a přípravě jejího zvuku.
@@ -456,6 +456,31 @@ aplikace oznámí, že předchozí se ještě připravuje.
 Limit jednoho čtení je 16 000 znaků. Zvuk se vytváří v paměti, na disk se uloží až tlačítkem pro uložení.
 Rytmus a přirozenost těchto výchozích hlasů posuď poslechem. Průběžné čtení vytváří samostatné úseky;
 mezi nimi mohou být drobné mezery a intonace nemusí být tak souvislá jako u celé nahrávky.
+
+### Stahování a mazání hlasových modelů
+
+V laboratoři nebo nastavení rozhovoru otevři **Hlas odpovědi → Knihovna hlasů · stažení a mazání modelů**.
+Výběr obsahuje nainstalované i nestažené modely pro aktuální jazyk komunikace.
+Přibalený katalog Piperu zahrnuje 38 anglických a 3 české varianty. U položky je stav instalace,
+přibližná velikost a odkaz na informace o modelu a podmínky použití. **Obnovit katalog** výslovně
+načte aktuální seznam ze zdroje. Běžný start a procházení přibaleného či uloženého katalogu fungují offline.
+
+Vyber model a klikni **Stáhnout data**. Server stáhne model, konfiguraci i modelovou kartu na pozadí
+s ukazatelem průběhu; opuštění stránky stahování nezastaví. Velikosti a kontrolní součty MD5 se ověřují
+proti katalogu a soubory se zpřístupní až po úspěšném stažení všech částí. Neúspěšné stahování se uklidí
+a lze je zopakovat. Internet je potřeba jen pro stažení nebo obnovení katalogu.
+
+Po instalaci **Použít hlas** model vybere a běžným způsobem uloží volbu. Původní výběr hlasu dál
+obsahuje jen nainstalované modely. **Smazat data** odstraní soubory `.onnx`, `.onnx.json` a `.MODEL_CARD`
+a uvolní načtený model z paměti. Po smazání vybraného hlasu se zvolí dostupný nainstalovaný náhradní hlas;
+pokud žádný nezůstal, hlasový výstup počká na stažení modelu. Právě používaný hlas nelze v rozhraní
+smazat během aktivní hlasové odpovědi. Server chrání mazání také proti souběžné syntéze a jiným operacím knihovny.
+
+Modely a obnovený katalog (`voice-catalog.json`) jsou v `models/piper/`, mimo Git a zálohy rozhovorů.
+Nevzniká další předplatné, spotřeba API kreditů ani trvalá audiohistorie. Modely s více mluvčími zatím
+používají výchozího mluvčího Piperu; výběr jednotlivých mluvčích není implementovaný. V paměti je jen aktuální hlas.
+Zdroj katalogu: [Piper voices](https://huggingface.co/rhasspy/piper-voices/blob/main/voices.json).
+Ověření: `python -m unittest tests.test_voice_library`, `node tests/test_voice_library.cjs`.
 
 ### Průběžné čtení při generování textu
 

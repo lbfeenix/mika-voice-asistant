@@ -7,7 +7,7 @@ def profile_from_settings(values):
     if not values.get('profileEnabled', True):
         return {'language': language} if language else {}
     result = {}
-    for key, field in [('profileDisplayName', 'name'), ('profileName', 'address'), ('profileLanguage', 'language'),
+    for key, field in [('profileDisplayName', 'name'), ('profileName', 'address'),
                        ('profileAbout', 'about_user'), ('profileInstructions', 'instructions')]:
         if values.get(key, '').strip():
             result[field] = values[key].strip()

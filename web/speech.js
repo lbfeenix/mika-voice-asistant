@@ -118,14 +118,17 @@
     if(!automatic)stop(false);
     const s=begin('single',turn,messageKey);s.text.push(text);pump();
   }
-  async function loadVoices(){
+  async function loadVoices(persistFallback=false){
+    const previous=el('speechVoice').value;
     try{
       const response=await fetch('/api/speech/voices');
       if(!response.ok)throw new Error('Unable to load voices. Restart the updated server.');
       const data=await response.json();el('speechVoice').replaceChildren();
       data.voices.filter(voice=>voice.installed&&(!voice.language||voice.language===(el('communicationLanguage')?.value||'cs'))).forEach(voice=>el('speechVoice').add(new Option(voice.name,voice.id)));
+      if(Array.from(el('speechVoice').options||el('speechVoice').childNodes||[]).some(option=>option.value===previous))el('speechVoice').value=previous;
       window.HlasSettings?.restoreSelect('speechVoice');
-      if(!el('speechVoice').value)throw new Error('No voices are installed for this language. Run setup.cmd and restart the server.');
+      if(persistFallback&&previous!==el('speechVoice').value)el('speechVoice').dispatchEvent(new Event('change'));
+      if(!el('speechVoice').value)throw new Error('Download a voice from the voice library.');
       status('Choose a voice and play a sample.');
     }catch(error){status(error.message,true);}finally{buttons();}
   }
@@ -170,5 +173,6 @@
   window.addEventListener('hlas:microphone-start',()=>stop());
   window.addEventListener('hlas:speech-stop',()=>stop(false));
   window.addEventListener('beforeunload',()=>{for(const s of sessions){s.controller.abort();for(const url of s.urls)URL.revokeObjectURL(url);}if(retainedUrl)URL.revokeObjectURL(retainedUrl);});
+  window.HlasSpeech={reloadVoices:loadVoices};
   loadVoices();
 })();
