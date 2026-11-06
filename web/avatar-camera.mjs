@@ -26,11 +26,11 @@ export class AvatarCamera {
   capture(){return{view:this.view(),position:this.camera.position.toArray(),target:this.controls.target.toArray()};}
   write(id,pose){
     const request=this.chain.then(()=>this.persist(id,pose));
-    this.chain=request.then(()=>{this.notify(pose?'Pohled avatara uložen.':'Pohled avatara obnoven.');},error=>{
+    this.chain=request.then(()=>{this.notify(pose?'Avatar view saved.':'Avatar view reset.');},error=>{
       // Retain a failed write for retry on the next interaction/page exit,
       // without overwriting a newer pose or a reset already queued after it.
       if(this.id===id&&this.cache.get(id)===pose)this.dirty=true;
-      this.notify('Pohled avatara se nepodařilo uložit: '+error.message,true);
+      this.notify('Could not save avatar view: '+error.message,true);
     });
     return this.chain;
   }

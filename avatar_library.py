@@ -7,39 +7,39 @@ import struct
 import uuid
 
 MAX_AVATAR_BYTES = 50 * 1024 * 1024
-BUILTIN = {'id': 'builtin', 'name': 'Ukázková postava · pixiv', 'author': 'pixiv Inc.',
+BUILTIN = {'id': 'builtin', 'name': 'Sample avatar · pixiv', 'author': 'pixiv Inc.',
            'version': '1.0', 'builtin': True, 'url': '/assets/avatar.vrm',
            'license': 'https://vrm.dev/licenses/1.0/'}
 
 
 def vrm_metadata(data):
     if not 20 <= len(data) <= MAX_AVATAR_BYTES:
-        raise ValueError('VRM musí mít nejvýše 50 MiB.')
+        raise ValueError('VRM must not exceed 50 MiB.')
     magic, version, length = struct.unpack_from('<4sII', data)
     if magic != b'glTF' or version != 2 or length != len(data):
-        raise ValueError('Soubor není platný binární VRM/glTF 2.0.')
+        raise ValueError('The file is not valid binary VRM/glTF 2.0.')
     offset = 12
     document = None
     while offset < length:
         if offset + 8 > length:
-            raise ValueError('Neúplná část VRM souboru.')
+            raise ValueError('Incomplete VRM file chunk.')
         size, kind = struct.unpack_from('<II', data, offset)
         offset += 8
         if size % 4 or offset + size > length:
-            raise ValueError('Neplatná délka části VRM souboru.')
+            raise ValueError('Invalid VRM chunk length.')
         if document is None:
             if kind != 0x4E4F534A or size > 4 * 1024 * 1024:
-                raise ValueError('Chybí nebo je příliš velká JSON část VRM.')
+                raise ValueError('The VRM JSON chunk is missing or too large.')
             try:
                 document = json.loads(data[offset:offset+size])
             except (ValueError, UnicodeError, RecursionError):
-                raise ValueError('Neplatná JSON část VRM.') from None
+                raise ValueError('Invalid VRM JSON chunk.') from None
         elif kind == 0x4E4F534A:
-            raise ValueError('VRM obsahuje více JSON částí.')
+            raise ValueError('VRM contains multiple JSON chunks.')
         offset += size
     try:
         if document['asset']['version'] != '2.0':
-            raise ValueError('Model vyžaduje glTF 2.0.')
+            raise ValueError('The model requires glTF 2.0.')
         extensions = document['extensions']
         if 'VRMC_vrm' in extensions:
             vrm = extensions['VRMC_vrm']; meta = vrm['meta']
@@ -47,7 +47,7 @@ def vrm_metadata(data):
             bones = vrm['humanoid']['humanBones']
             authors = meta.get('authors', [])
             if not isinstance(authors, list) or not all(isinstance(author, str) for author in authors):
-                raise ValueError('Neplatní autoři v metadatech VRM.')
+                raise ValueError('Invalid authors in VRM metadata.')
             title, author, license_text = meta.get('name', ''), ', '.join(authors), meta.get('licenseUrl', '')
         else:
             vrm = extensions['VRM']; meta = vrm['meta']; version = '0.x'
@@ -58,18 +58,18 @@ def vrm_metadata(data):
         for bone in ('hips', 'head'):
             index = bones[bone]['node']
             if type(index) is not int or not 0 <= index < len(nodes):
-                raise ValueError('Neplatná humanoidní kostra VRM.')
+                raise ValueError('Invalid VRM humanoid rig.')
         # Model loading must never fetch a URL supplied by an uploaded file.
         stack = [(document, 0)]
         while stack:
             value, depth = stack.pop()
             if depth > 64:
-                raise ValueError('VRM má příliš hlubokou strukturu.')
+                raise ValueError('VRM structure is too deeply nested.')
             if isinstance(value, dict):
                 for key, item in value.items():
                     if key == 'uri' and (not isinstance(item, str) or not re.match(
                             r'^data:(?:image/(?:png|jpeg|webp)|application/(?:octet-stream|gltf-buffer));base64,', item, re.I)):
-                        raise ValueError('VRM musí obsahovat všechny textury a data uvnitř souboru; externí odkazy nejsou povolené.')
+                        raise ValueError('VRM must embed all textures and data; external references are not allowed.')
                     stack.append((item, depth+1))
             elif isinstance(value, list):
                 stack.extend((item, depth+1) for item in value)
@@ -79,7 +79,7 @@ def vrm_metadata(data):
             return ''.join(c for c in value if ord(c) >= 32)[:300]
         return {'title': text(title), 'author': text(author), 'version': version, 'license': text(license_text)}
     except (KeyError, TypeError, AttributeError):
-        raise ValueError('Soubor neobsahuje podporovaný humanoidní VRM 0.x nebo 1.0 model.') from None
+        raise ValueError('The file does not contain a supported humanoid VRM 0.x or 1.0 model.') from None
 
 
 class AvatarLibrary:
@@ -102,12 +102,12 @@ class AvatarLibrary:
 
     def upload(self, name, data):
         if not isinstance(name, str) or not re.fullmatch(r'[^/\\\x00-\x1f]{1,160}\.vrm', name, re.I):
-            raise ValueError('Vyber soubor s příponou .vrm a názvem bez adresáře.')
+            raise ValueError('Select a .vrm file with a filename without a directory.')
         meta = vrm_metadata(data)
         with self.store.lock:
             with self.store.connection() as db:
                 if db.execute('SELECT COUNT(*) FROM avatar_models').fetchone()[0] >= 50:
-                    raise ValueError('Knihovna už obsahuje 50 vlastních avatarů.')
+                    raise ValueError('The library already contains 50 custom avatars.')
                 item = self.store.files.save(name, data)
                 identifier = uuid.uuid4().hex
                 try:
@@ -123,17 +123,17 @@ class AvatarLibrary:
     def select(self, identifier):
         with self.store.lock:
             if identifier not in {item['id'] for item in self.catalog()['items']}:
-                raise ValueError('Avatar nebyl nalezen.')
+                raise ValueError('Avatar not found.')
             self.store.patch_settings({'avatarModel': identifier})
 
     def delete(self, identifier):
         if identifier == 'builtin':
-            raise ValueError('Záložní ukázkovou postavu nelze smazat.')
+            raise ValueError('The fallback sample avatar cannot be deleted.')
         with self.store.lock:
             with self.store.connection() as db:
                 row = db.execute('SELECT path FROM avatar_models WHERE id=?', (identifier,)).fetchone()
                 if not row:
-                    raise ValueError('Avatar nebyl nalezen.')
+                    raise ValueError('Avatar not found.')
                 path = row['path']
             values = self.store.settings()['values']; changes = {}
             if self.catalog()['selected'] == identifier:
@@ -152,13 +152,13 @@ class AvatarLibrary:
         with self.store.lock, self.store.connection() as db:
             row = db.execute('SELECT path,size,sha256 FROM avatar_models WHERE id=?', (identifier,)).fetchone()
             if row is None:
-                raise ValueError('Avatar nebyl nalezen.')
+                raise ValueError('Avatar not found.')
             return self.store.files.read(dict(row))
 
     def save_camera(self, identifier, camera):
         with self.store.lock:
             if identifier not in {item['id'] for item in self.catalog()['items']}:
-                raise ValueError('Avatar nebyl nalezen.')
+                raise ValueError('Avatar not found.')
             cameras = self.store.settings()['values'].get('avatarCameras', {})
             if camera is None:
                 cameras.pop(identifier, None)

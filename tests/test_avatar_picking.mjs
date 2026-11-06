@@ -19,40 +19,40 @@ const vrm={scene,humanoid},picker=new AvatarPicker(),camera=new PerspectiveCamer
 const canvas={getBoundingClientRect:()=>({left:20,top:30,width:400,height:400})};
 function pointAt(world){const point=world.clone().project(camera);return [20+(point.x+1)*200,30+(1-point.y)*200];}
 function hitBone(name){scene.updateMatrixWorld(true);return picker.pick(...pointAt(bones[name].getWorldPosition(new Vector3())),canvas,vrm,camera);}
-for(const [name,label] of Object.entries({hips:'břicho',spine:'břicho',chest:'hrudník',head:'hlava',leftUpperArm:'levá ruka',rightUpperArm:'pravá ruka',leftUpperLeg:'levá noha',rightUpperLeg:'pravá noha'}))assert.equal(hitBone(name).label,label);
-assert.equal(picker.pick(...pointAt(new Vector3(1.6,0,0)),canvas,vrm,camera).label,'mimo');
-scene.rotation.x=.6;assert.equal(hitBone('chest').label,'hrudník');assert.equal(hitBone('spine').label,'břicho','Torso split follows the posed body axis');scene.rotation.x=0;
+for(const [name,label] of Object.entries({hips:'abdomen',spine:'abdomen',chest:'chest',head:'head',leftUpperArm:'left arm',rightUpperArm:'right arm',leftUpperLeg:'left leg',rightUpperLeg:'right leg'}))assert.equal(hitBone(name).label,label);
+assert.equal(picker.pick(...pointAt(new Vector3(1.6,0,0)),canvas,vrm,camera).label,'outside');
+scene.rotation.x=.6;assert.equal(hitBone('chest').label,'chest');assert.equal(hitBone('spine').label,'abdomen','Torso split follows the posed body axis');scene.rotation.x=0;
 
-bones.rightUpperArm.position.y+=.5;assert.equal(hitBone('rightUpperArm').label,'pravá ruka','Picking follows deformed mesh beyond old bounds');
-scene.rotation.y=Math.PI;assert.equal(hitBone('rightUpperArm').label,'pravá ruka','Anatomical sides survive view/model rotation');scene.rotation.y=0;
-const hair=new Mesh(new SphereGeometry(.15),material);hair.position.z=.1;bones.head.add(hair);assert.equal(hitBone('head').label,'hlava','Attached mesh inherits head region');
-hair.name='Hair';assert.equal(hitBone('head').label,'vlasy','Recognized hair mesh distinguishes hair from generic head');
-hair.material=material.clone();hair.material.name='Face_00_SKIN';assert.equal(hitBone('head').label,'obličej','Specific face material wins over the generic hair mesh name');
-hair.name='';hair.material.name='HairBack_00_HAIR';assert.equal(hitBone('head').label,'vlasy');
-hair.material.name='EyeIris_00_EYE';assert.equal(hitBone('head').label,'obličej');
-hair.material.name='';assert.equal(hitBone('head').label,'hlava','Unknown surface keeps the safe generic head label');
+bones.rightUpperArm.position.y+=.5;assert.equal(hitBone('rightUpperArm').label,'right arm','Picking follows deformed mesh beyond old bounds');
+scene.rotation.y=Math.PI;assert.equal(hitBone('rightUpperArm').label,'right arm','Anatomical sides survive view/model rotation');scene.rotation.y=0;
+const hair=new Mesh(new SphereGeometry(.15),material);hair.position.z=.1;bones.head.add(hair);assert.equal(hitBone('head').label,'head','Attached mesh inherits head region');
+hair.name='Hair';assert.equal(hitBone('head').label,'hair','Recognized hair mesh distinguishes hair from generic head');
+hair.material=material.clone();hair.material.name='Face_00_SKIN';assert.equal(hitBone('head').label,'face','Specific face material wins over the generic hair mesh name');
+hair.name='';hair.material.name='HairBack_00_HAIR';assert.equal(hitBone('head').label,'hair');
+hair.material.name='EyeIris_00_EYE';assert.equal(hitBone('head').label,'face');
+hair.material.name='';assert.equal(hitBone('head').label,'head','Unknown surface keeps the safe generic head label');
 
-scene.visible=false;assert.equal(hitBone('head').label,'mimo','Hidden model is not pickable');scene.visible=true;
-assert.equal(picker.pick(-10,-10,canvas,vrm,camera).label,'mimo');
+scene.visible=false;assert.equal(hitBone('head').label,'outside','Hidden model is not pickable');scene.visible=true;
+assert.equal(picker.pick(-10,-10,canvas,vrm,camera).label,'outside');
 const pelvis=new Mesh(new SphereGeometry(.15),material);pelvis.position.y=-.04;hips.add(pelvis);
 scene.updateMatrixWorld(true);const pelvisPoint=pelvis.getWorldPosition(new Vector3());
-assert.equal(picker.pick(...pointAt(pelvisPoint),canvas,vrm,camera).label,'břicho','Front of pelvis is not buttocks');
+assert.equal(picker.pick(...pointAt(pelvisPoint),canvas,vrm,camera).label,'abdomen','Front of pelvis is not buttocks');
 const upperTorso=new Mesh(new SphereGeometry(.15),material);upperTorso.position.y=.1;bones.chest.add(upperTorso);scene.updateMatrixWorld(true);
-assert.equal(picker.pick(...pointAt(upperTorso.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'hrudník');
+assert.equal(picker.pick(...pointAt(upperTorso.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'chest');
 camera.position.z=-4;camera.lookAt(0,0,0);camera.updateMatrixWorld();
-assert.equal(picker.pick(...pointAt(upperTorso.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'záda','Upper rear torso is back, not chest or buttocks');
-assert.equal(picker.pick(...pointAt(pelvisPoint),canvas,vrm,camera).label,'zadek','Rear of pelvis is identified separately');
+assert.equal(picker.pick(...pointAt(upperTorso.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'back','Upper rear torso is back, not chest or buttocks');
+assert.equal(picker.pick(...pointAt(pelvisPoint),canvas,vrm,camera).label,'buttocks','Rear of pelvis is identified separately');
 scene.rotation.y=Math.PI;scene.updateMatrixWorld(true);
-assert.equal(picker.pick(...pointAt(upperTorso.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'hrudník','Back classification follows the character orientation');
-assert.equal(picker.pick(...pointAt(pelvis.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'břicho','Back/front distinction follows character rotation');scene.rotation.y=0;
+assert.equal(picker.pick(...pointAt(upperTorso.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'chest','Back classification follows the character orientation');
+assert.equal(picker.pick(...pointAt(pelvis.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'abdomen','Back/front distinction follows character rotation');scene.rotation.y=0;
 const tail=new Mesh(new SphereGeometry(.12),material.clone());tail.position.set(.5,.05,-.4);tail.name='Tail';hips.add(tail);scene.updateMatrixWorld(true);
-assert.equal(picker.pick(...pointAt(tail.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'ocas');
-tail.name='PonyTail';assert.notEqual(picker.pick(...pointAt(tail.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'ocas','Ponytail hairstyle is not an anatomical tail');
-tail.name='';tail.material.name='Tail_01';assert.equal(picker.pick(...pointAt(tail.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'ocas');
+assert.equal(picker.pick(...pointAt(tail.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'tail');
+tail.name='PonyTail';assert.notEqual(picker.pick(...pointAt(tail.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'tail','Ponytail hairstyle is not an anatomical tail');
+tail.name='';tail.material.name='Tail_01';assert.equal(picker.pick(...pointAt(tail.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'tail');
 tail.material.name='';const tailBone=new Bone();tailBone.name='J_Sec_C_Tail1_01';hips.add(tailBone);tailBone.attach(tail);scene.updateMatrixWorld(true);
-assert.equal(picker.pick(...pointAt(tail.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'ocas','Custom tail bone is recognized before its hips ancestor');
+assert.equal(picker.pick(...pointAt(tail.getWorldPosition(new Vector3())),canvas,vrm,camera).label,'tail','Custom tail bone is recognized before its hips ancestor');
 const dom=new JSDOM('<canvas></canvas>'),w=dom.window,c=w.document.querySelector('canvas'),shown=[];
-const dispose=bindAvatarDoubleClick(c,{window:w,pick:()=>({label:'hlava'}),show:value=>shown.push(value)});
+const dispose=bindAvatarDoubleClick(c,{window:w,pick:()=>({label:'head'}),show:value=>shown.push(value)});
 function event(target,type,x=10,y=10,options={}){const e=new w.MouseEvent(type,{bubbles:true,button:0,clientX:x,clientY:y,...options});Object.defineProperty(e,'pointerId',{value:1});target.dispatchEvent(e);}
 const click=(options={})=>{event(c,'pointerdown',10,10,options);event(w,'pointerup',10,10,options);};
 click();assert.equal(shown.length,0,'Single click does nothing');click();event(c,'dblclick');assert.equal(shown.length,1);

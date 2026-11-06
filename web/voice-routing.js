@@ -5,9 +5,9 @@ class VoiceRouting {
     this.address=address.trim();this.wake=[wake.trim(),this.address].join(' ');this.stop=[stop.trim(),this.address].join(' ');this.timeoutMs=timeoutMs;
     this.deadline=0;this.pausedAt=null;
     const a=VoiceRouting.tokens(this.wake),b=VoiceRouting.tokens(this.stop);
-    if(!VoiceRouting.tokens(address).length||!VoiceRouting.tokens(wake).length||!VoiceRouting.tokens(stop).length||a.length>20||b.length>20)throw new Error('Zadej krátkou startovací i ukončovací frázi.');
+    if(!VoiceRouting.tokens(address).length||!VoiceRouting.tokens(wake).length||!VoiceRouting.tokens(stop).length||a.length>20||b.length>20)throw new Error('Enter short start and stop phrases.');
     const prefix=(x,y)=>x.every((token,i)=>token.word===y[i]?.word);
-    if(prefix(a,b)||prefix(b,a))throw new Error('Startovací a ukončovací fráze se nesmí překrývat.');
+    if(prefix(a,b)||prefix(b,a))throw new Error('Start and stop phrases must not overlap.');
   }
   static tokens(text) {
     return [...text.matchAll(/[\p{L}\p{N}]+/gu)].map(match=>({

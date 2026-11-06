@@ -1,4 +1,4 @@
-"""Offline Czech speech synthesis. Produces WAV for playback and future lip-sync."""
+"""Offline speech synthesis. Produces WAV for playback and future lip-sync."""
 import io
 from pathlib import Path
 import re
@@ -6,8 +6,9 @@ import threading
 import time
 import wave
 
-VOICE_NAMES = {"cs_CZ-kasandra-medium": "Kasandra · ženský český hlas",
-               "cs_CZ-jirka-medium": "Jirka · mužský český hlas"}
+VOICE_NAMES = {"cs_CZ-kasandra-medium": "Kasandra · female Czech voice",
+               "cs_CZ-jirka-medium": "Jirka · male Czech voice",
+               "en_US-lessac-medium": "Lessac · English (US)"}
 
 
 class SpeechBusy(ValueError):
@@ -36,9 +37,9 @@ def add_audio_lead_in(data):
     return output.getvalue()
 
 
-def spoken_text(text):
+def spoken_text(text, language='cs'):
     # Avoid narrating formatting, raw web addresses and fenced source code.
-    text = re.sub(r"```[\s\S]*?```", " Ukázka kódu je v textu. ", text)
+    text = re.sub(r"```[\s\S]*?```", (" The code sample is in the text. " if language=="en" else " Ukázka kódu je v textu. "), text)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"https?://\S+", "", text)
@@ -60,20 +61,20 @@ class Speech:
         self.voice_id = None
 
     def voices(self):
-        return [{"id": key, "name": name,
+        return [{"id": key, "name": name, "language": "en" if key.startswith("en_") else "cs",
                  "installed": (self.directory / (key + ".onnx")).is_file()
                  and (self.directory / (key + ".onnx.json")).is_file()}
                 for key, name in VOICE_NAMES.items()]
 
     def synthesize(self, text, voice_id, speed=1.0):
         if voice_id not in VOICE_NAMES:
-            raise ValueError("Vyber jeden z dostupných českých hlasů.")
+            raise ValueError("Choose an available voice.")
         if isinstance(speed, bool) or not isinstance(speed, (float, int)) or not .75 <= speed <= 1.3:
-            raise ValueError("Rychlost čtení musí být 0,75 až 1,30.")
+            raise ValueError("Speech speed must be between 0.75 and 1.30.")
         if not isinstance(text, str) or not 0 < len(text.strip()) <= 16000:
-            raise ValueError("Ke čtení je potřeba text o délce 1 až 16 000 znaků.")
+            raise ValueError("Speech requires 1 to 16,000 characters of text.")
         has_emoji = bool(EMOJI.search(text) or EMOTICON.search(text))
-        text = spoken_text(text)
+        text = spoken_text(text, "en" if voice_id.startswith("en_") else "cs")
         if not text or (has_emoji and not re.search(r"\w", text)):
             if has_emoji:
                 # An emoji-only answer is a short silent facial cue, not an error
@@ -85,14 +86,14 @@ class Speech:
                     audio.setframerate(16000)
                     audio.writeframes(b'\0\0' * 25600)
                 return output.getvalue(), {"load_seconds": 0, "synthesis_seconds": 0, "audio_seconds": 1.6}
-            raise ValueError("Text neobsahuje nic ke čtení.")
+            raise ValueError("There is nothing to read in this text.")
         if not self.lock.acquire(blocking=False):
-            raise SpeechBusy("Předchozí hlas se ještě připravuje. Za chvilku zkus čtení znovu.")
+            raise SpeechBusy("The previous speech is still being generated. Try again in a moment.")
         try:
             from piper import PiperVoice, SynthesisConfig
             path = self.directory / (voice_id + ".onnx")
             if not path.is_file() or not path.with_suffix('.onnx.json').is_file():
-                raise ValueError("Hlas není stažený. Spusť setup.cmd a restartuj aplikaci.")
+                raise ValueError("The voice is not installed. Run setup.cmd and restart the app.")
             started = time.perf_counter()
             if self.voice_id != voice_id:
                 self.voice = None

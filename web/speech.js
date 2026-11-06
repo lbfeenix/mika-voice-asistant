@@ -5,7 +5,7 @@
   const sessions=[];
   let pumpingGeneration=null;
   const streamedTurns=new Set(),suppressedTurns=new Set();
-  const sample='Ahoj, jsem hlas tvého asistenta. Můžeme si spolu povídat česky. Jak se dnes máš?';
+  const sampleCs='Ahoj, jsem hlas tvého asistenta. Můžeme si spolu povídat česky. Jak se dnes máš?';
   function status(text,error=false){el('speechStatus').textContent=text;el('speechStatus').className=error?'error':'';}
   function valid(s){return !!s&&sessions.includes(s)&&s.generation===generation;}
   function buttons(){
@@ -26,19 +26,19 @@
     if(retainedUrl)URL.revokeObjectURL(retainedUrl);retainedUrl=null;
     el('downloadSpeech').hidden=true;
     window.dispatchEvent(new CustomEvent('hlas:speech-target',{detail:{messageKey:null,active:false}}));
-    if(showMessage)status('Hlas a zbývající fronta byly zastaveny.');buttons();
+    if(showMessage)status('Speech and the remaining queue have been stopped.');buttons();
   }
   function begin(kind,turn=null,messageKey=null){
     const s={kind,turn,messageKey,generation,voice:el('speechVoice').value,speed:Number(el('speechSpeed').value),
       parser:new SpeechChunks(),text:[],ready:[],current:null,producing:false,final:kind==='single',
       produced:0,played:0,urls:new Set(),controller:new AbortController()};
     sessions.push(s);session=sessions[0];
-    if(session===s){el('speechMetrics').textContent='';if(kind==='stream')status('Čekám na první dokončenou větu odpovědi…');}
+    if(session===s){el('speechMetrics').textContent='';if(kind==='stream')status('Waiting for the first complete response sentence…');}
     buttons();return s;
   }
   function fail(s,error){
     if(!valid(s))return;
-    discard(s);status(error.message||'Hlas se nepodařilo připravit.',true);
+    discard(s);status(error.message||'Unable to prepare speech.',true);
   }
   function discard(s){
     if(s===session){stop(false);return;}
@@ -51,14 +51,14 @@
     sessions.shift();for(const url of s.urls)if(url!==retainedUrl)URL.revokeObjectURL(url);
     session=sessions[0]||null;
     if(session){playNext(session);finish(session);pump();}
-    else status(s.played?'Čtení dokončeno.':'Odpověď neobsahuje text ke čtení.');
+    else status(s.played?'Reading complete.':'The response contains no text to read.');
     buttons();
   }
   async function synthesize(s,text){
     const cues=window.AvatarExpressions?.parse(SpeechChunks.clean(text)).cues||[];
     const signal=s.controller.signal;
     const appResponse=await fetch('/api/app',{signal});
-    if(!appResponse.ok)throw new Error('Server není dostupný.');
+    if(!appResponse.ok)throw new Error('Server unavailable.');
     const app=await appResponse.json(),deadline=Date.now()+30000;
     while(valid(s)){
       const response=await fetch('/api/speech/synthesize',{method:'POST',signal,
@@ -69,7 +69,7 @@
         if(error.code==='speech_busy'&&Date.now()<deadline){
           await new Promise(resolve=>setTimeout(resolve,250));continue;
         }
-        throw new Error(error.error||'Hlas se nepodařilo vytvořit.');
+        throw new Error(error.error||'Unable to generate speech.');
       }
       const blob=await response.blob();if(!valid(s))return null;
       const url=URL.createObjectURL(blob);s.urls.add(url);
@@ -86,11 +86,11 @@
     retainedUrl=item.url;player.src=item.url;player.hidden=false;
     window.dispatchEvent(new CustomEvent('hlas:speech-clip',{detail:{url:item.url,blob:item.blob,cues:item.cues}}));
     el('downloadSpeech').href=item.url;el('downloadSpeech').download=s.kind==='stream'?`hlas-usek-${item.index}.wav`:'hlas-odpovedi.wav';
-    el('downloadSpeech').textContent=s.kind==='stream'?'Uložit tento úsek jako WAV':'Uložit hlas jako WAV';
+    el('downloadSpeech').textContent=s.kind==='stream'?'Save this segment as WAV':'Save speech as WAV';
     el('downloadSpeech').hidden=false;
-    el('speechMetrics').textContent=`${s.kind==='stream'?`Úsek ${item.index} · `:''}příprava: ${item.synthesis} s · načtení hlasu: ${item.load} s · zvuk: ${item.duration} s`;
-    player.play().then(()=>{if(valid(s)&&s.current===item)status(s.kind==='stream'?`Přehrávám úsek ${item.index}; další se připravují.`:'Přehrávám odpověď.');})
-      .catch(()=>{if(valid(s)&&s.current===item)status('Hlas je připravený. Klikni na ▶ v přehrávači; potom bude fronta pokračovat.');});
+    el('speechMetrics').textContent=`${s.kind==='stream'?`Segment ${item.index} · `:''}synthesis: ${item.synthesis} s · voice loading: ${item.load} s · audio: ${item.duration} s`;
+    player.play().then(()=>{if(valid(s)&&s.current===item)status(s.kind==='stream'?`Playing segment ${item.index}; preparing the next segments.`:'Playing response.');})
+      .catch(()=>{if(valid(s)&&s.current===item)status('Audio is ready. Click ▶ in the player to continue the queue.');});
     buttons();
   }
   async function pump(){
@@ -106,7 +106,7 @@
         if(!s)break;
         s.producing=true;buttons();
         try{
-          if(s===session&&!s.current)status('Připravuji další hlasový úsek…');
+          if(s===session&&!s.current)status('Preparing the next speech segment…');
           const item=await synthesize(s,s.text[0]);
           if(valid(s)&&item){s.text.shift();s.ready.push(item);playNext(session);}
         }catch(error){if(valid(s)&&error.name!=='AbortError')fail(s,error);}
@@ -121,23 +121,24 @@
   async function loadVoices(){
     try{
       const response=await fetch('/api/speech/voices');
-      if(!response.ok)throw new Error('Hlasy se nepodařilo načíst. Restartuj server nové verze.');
+      if(!response.ok)throw new Error('Unable to load voices. Restart the updated server.');
       const data=await response.json();el('speechVoice').replaceChildren();
-      data.voices.filter(voice=>voice.installed).forEach(voice=>el('speechVoice').add(new Option(voice.name,voice.id)));
+      data.voices.filter(voice=>voice.installed&&(!voice.language||voice.language===(el('communicationLanguage')?.value||'cs'))).forEach(voice=>el('speechVoice').add(new Option(voice.name,voice.id)));
       window.HlasSettings?.restoreSelect('speechVoice');
-      if(!el('speechVoice').value)throw new Error('Nejsou stažené české hlasy. Spusť setup.cmd a restartuj server.');
-      status('Vyber hlas a poslechni si ukázku.');
+      if(!el('speechVoice').value)throw new Error('No voices are installed for this language. Run setup.cmd and restart the server.');
+      status('Choose a voice and play a sample.');
     }catch(error){status(error.message,true);}finally{buttons();}
   }
+  window.addEventListener('hlas:communication-language',()=>{stop(false);loadVoices();});
   player.addEventListener('playing',buttons);player.addEventListener('pause',buttons);
   player.addEventListener('ended',()=>{
     const s=session;
-    if(!s){status('Čtení dokončeno.');buttons();return;}
+    if(!s){status('Reading complete.');buttons();return;}
     if(s.current){s.played++;s.current=null;}
     playNext(s);pump(s);finish(s);buttons();
-    if(valid(s)&&!s.current&&!s.producing)status('Čekám na další větu odpovědi…');
+    if(valid(s)&&!s.current&&!s.producing)status('Waiting for the next response sentence…');
   });
-  player.addEventListener('error',()=>{if(player.error&&session)fail(session,new Error('Zvuk se nepodařilo přehrát. Zkus ruční přečtení odpovědi.'));});
+  player.addEventListener('error',()=>{if(player.error&&session)fail(session,new Error('Could not play audio. Try reading the response manually.'));});
   window.addEventListener('hlas:answer-stream',event=>{
     const {turn,messageKey,text,phase,own}=event.detail;
     if(['error','cancelling','cancelled','idle'].includes(phase)){
@@ -159,9 +160,9 @@
     lastAnswer=event.detail.text||'';lastAnswerKey=event.detail.messageKey||null;if(event.detail.reset)stop(false);buttons();
     if(event.detail.auto&&lastAnswer&&el('autoSpeak').checked&&el('speechVoice').value&&!streamedTurns.has(event.detail.turn))speak(lastAnswer,event.detail.turn,true,lastAnswerKey);
   });
-  el('voiceSample').onclick=()=>speak(sample);el('readAnswer').onclick=()=>speak(lastAnswer,null,false,lastAnswerKey);
+  el('voiceSample').onclick=()=>speak((el('communicationLanguage')?.value==='en'?'Hello, I am your assistant. We can talk in English. How are you today?':sampleCs));el('readAnswer').onclick=()=>speak(lastAnswer,null,false,lastAnswerKey);
   window.addEventListener('hlas:read-answer',event=>{
-    if(!el('speechVoice').value){status('Nejprve vyber dostupný hlas v nastavení.',true);return;}
+    if(!el('speechVoice').value){status('Select an available voice in settings first.',true);return;}
     speak(event.detail.text,null,false,event.detail.messageKey);
   });
   el('stopSpeech').onclick=()=>stop();

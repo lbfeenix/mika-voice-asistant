@@ -90,6 +90,6 @@ class DiskAndGeneratedFiles(unittest.TestCase):
             self.assertEqual(original.read_text(),'keep')
             item=store.attachment(created[0]['id'])
             (folder/'objects'/item['sha256']).write_bytes(b'corrupt')
-            with self.assertRaisesRegex(ValueError,'kontroln'):
+            with self.assertRaisesRegex(ValueError,'checksum'):
                 restore_backup(folder,name,Path(target)/'fresh')
             self.assertEqual(store.attachment(created[0]['id'])['data'],b'original\n')

@@ -4,6 +4,7 @@
   let csrf = '', connection = {}, sending = false, changingAccount = false, loadingModels = false;
   let latestTranscript = '', loadedFor = null, renderKey = '', authFingerprint = '';
   let chat = {phase:'idle', history:[], question:'', text:''};
+  let messageHeaders=[],headerKey='';
   let refreshing = false, pollTimer, lastQuestion = '';
   let awaitingReply = false,awaitingTurn=null;
   let interruptionActive=false,interruptPromise=null;
@@ -11,7 +12,7 @@
   let speechBusy=false,queueTimer=null;
   const voiceQueue=[];
   function queueView(){
-    el('voiceQueueStatus').textContent=voiceQueue.length?`Čekající hlasové otázky (${voiceQueue.length}): ${voiceQueue.map(item=>item.text).join(' · ')}`:'';
+    el('voiceQueueStatus').textContent=voiceQueue.length?`Queued voice questions (${voiceQueue.length}): ${voiceQueue.map(item=>item.text).join(' · ')}`:'';
     el('clearVoiceQueue').hidden=!voiceQueue.length;
   }
   function clearVoiceQueue(){voiceQueue.length=0;queueView();}
@@ -66,17 +67,17 @@
       method:'POST', headers:{'Content-Type':'application/json','X-Local-Token':csrf}, body:JSON.stringify(data)
     });
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'Požadavek se nezdařil.');
+    if (!response.ok) throw new Error(payload.error || 'The request failed.');
     return payload;
   }
   function renderConnection() {
-    el('accountStatus').textContent = connection.connected ? `Připojeno: ${connection.email || 'účet ChatGPT'}` : 'ChatGPT není připojeno';
-    el('accountNote').textContent = connection.message || 'Přihlášení využívá dostupné limity tvého předplatného ChatGPT.';
+    el('accountStatus').textContent = connection.connected ? `Connected: ${connection.email || 'ChatGPT account'}` : 'ChatGPT is not connected';
+    el('accountNote').textContent = connection.message || 'Signing in uses the available limits of your ChatGPT subscription.';
     const picker = el('accountPicker');
     const selected = picker.value;
     const fingerprint = JSON.stringify([connection.accounts,connection.active]);
     if (fingerprint !== authFingerprint) {
-      picker.replaceChildren(new Option('Připojit nový účet / workspace',''));
+      picker.replaceChildren(new Option('Connect another account / workspace',''));
       (connection.accounts || []).forEach(account => picker.add(new Option(account.label,account.id)));
       picker.value = connection.active || selected || '';
       authFingerprint = fingerprint;
@@ -95,9 +96,9 @@
       if (data.models.some(model => model.id === selected)) el('chatModel').value = selected;
       window.HlasSettings?.restoreSelect('chatModel');
       loadedFor = connection.active + ':' + connection.revision;
-      message('Připraveno. Napiš nebo nadiktuj otázku.');
+      message('Ready. Type or speak a question.');
     } catch (error) {
-      el('chatModel').replaceChildren(new Option('Modely se nepodařilo načíst',''));
+      el('chatModel').replaceChildren(new Option('Unable to load models',''));
       message(error.message,true);
       // Avoid automatic retries that could obscure an entitlement error.
       loadedFor = connection.active + ':' + connection.revision;
@@ -106,13 +107,36 @@
   function safeUrl(value){
     try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password?url.href:null;}catch{return null;}
   }
+  function refreshMessageHeaders(force=false){
+    const userName=el('profileDisplayName')?.value.trim()||'',assistantName=el('assistantName')?.value.trim()||'';
+    const locale=window.HlasI18n?.locale||(el('uiLanguage')?.value==='en'?'en-US':'cs-CZ');
+    const now=new Date(),day=date=>[date.getFullYear(),date.getMonth(),date.getDate()].join('-');
+    const key=JSON.stringify([userName,assistantName,locale,day(now)]);
+    if(!force&&headerKey===key)return;
+    headerKey=key;
+    const translate=text=>window.HlasI18n?.t(text)||text;
+    for(const {node,role,partial,metadata} of messageHeaders){
+      const sender=document.createElement('span');sender.className='chat-sender';
+      sender.textContent=role==='user'?(userName||translate('YOU')):(assistantName||'ChatGPT');
+      node.replaceChildren(sender);
+      const date=metadata.created_at?new Date(metadata.created_at):null;
+      if(date&&Number.isFinite(date.getTime())){
+        const time=document.createElement('time');time.className='chat-message-time';time.dateTime=date.toISOString();
+        const clock=date.toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+        time.textContent=day(date)===day(now)?clock:date.toLocaleDateString(locale,{year:'numeric',month:'numeric',day:'numeric'})+' '+clock;
+        node.append(' — ',time);
+      }
+      if(partial)node.append(' · '+translate('RESPONDING'));
+      if(metadata.status&&metadata.status!=='complete')node.append(' '+translate('· INCOMPLETE'));
+    }
+  }
   function bubble(role,text,partial=false,sources=[],metadata={}) {
-    if(role==='assistant')text=text.replace(/^(`{3,})file:([^\r\n]+)\r?\n[\s\S]*?(?:^\1[ \t]*\r?$|$(?![\s\S]))/gm,(_match,_fence,name)=>partial?`Připravuji soubor: ${name.trim()}…`:`Soubor: ${name.trim()}`);
+    if(role==='assistant')text=text.replace(/^(`{3,})file:([^\r\n]+)\r?\n[\s\S]*?(?:^\1[ \t]*\r?$|$(?![\s\S]))/gm,(_match,_fence,name)=>partial?`Preparing file: ${name.trim()}…`:`File: ${name.trim()}`);
     const article = document.createElement('article'); article.className = `chat-message ${role}`;
     if(article.dataset)article.dataset.messageKey=String(metadata.turn_id||metadata.messageKey||'');
     article._answerText=text;
-    const label = document.createElement('span'); label.className = 'eyebrow'; label.textContent = role === 'user' ? 'TY' : partial ? 'CHATGPT · ODPOVÍDÁ' : 'CHATGPT';
-    if(metadata.status&&metadata.status!=='complete')label.textContent+=' · NEDOKONČENO';
+    const label = document.createElement('div');label.className='eyebrow chat-message-meta';
+    messageHeaders.push({node:label,role,partial,metadata});
     const content = document.createElement('div'); content.className = 'chat-content';
     if(role==='assistant'&&window.HlasMarkdown){
       window.HlasMarkdown.render(content,text,el('responseFormat').value);
@@ -137,7 +161,7 @@
     }
     if(sources.length){
       const list=document.createElement('div');list.className='source-links';
-      const heading=document.createElement('span');heading.textContent='Zdroje:';list.append(heading);
+      const heading=document.createElement('span');heading.textContent='Sources:';list.append(heading);
       for(const source of sources){
         const url=safeUrl(source.url);if(!url)continue;
         const link=document.createElement('a');link.href=url;link.textContent=source.title||new URL(url).hostname;
@@ -154,28 +178,29 @@
     if (changed) {
       const holder = el('chatMessages');
       const nearBottom = holder.scrollHeight-holder.scrollTop-holder.clientHeight < 90;
-      const nodes=[];
+      const nodes=[];messageHeaders=[];
       const stored=chat.saved_messages || chat.history || [];
       stored.forEach((item,index)=>nodes.push(bubble(item.role,item.content,false,item.sources||[],{...item,
         messageKey:item.turn_id||(index===stored.length-1&&!chat.question?String(chat.db_turn||chat.turn):'history-'+index)})));
       if (chat.question) {
-        nodes.push(bubble('user',chat.question,false,[],{attachments:chat.pending_attachments||[],messageKey:String(chat.db_turn||chat.turn)}));
-        if (chat.text) nodes.push(bubble('assistant',chat.text,chat.phase==='answering',chat.sources||[],{messageKey:String(chat.db_turn||chat.turn)}));
+        nodes.push(bubble('user',chat.question,false,[],{attachments:chat.pending_attachments||[],created_at:chat.question_created_at,messageKey:String(chat.db_turn||chat.turn)}));
+        if (chat.text) nodes.push(bubble('assistant',chat.text,chat.phase==='answering',chat.sources||[],{created_at:chat.answer_created_at,messageKey:String(chat.db_turn||chat.turn)}));
       }
       if (!nodes.length) {
-        const p=document.createElement('p'); p.className='empty';p.textContent='Po přihlášení můžeš poslat první otázku. Napsanou nebo nadiktovanou.';nodes.push(p);
+        const p=document.createElement('p'); p.className='empty';p.textContent='After signing in, send your first question by typing or speaking.';nodes.push(p);
       }
       if(window.HlasConversationAudio)window.HlasConversationAudio.renderMessages(holder,nodes);else holder.replaceChildren(...nodes);
       if (nearBottom) holder.scrollTop=holder.scrollHeight;
       renderKey=key;
     }
-    if (chat.phase==='answering') message(chat.web_state==='searching'?'Hledám na internetu…':chat.text ? 'Přijímám odpověď…' : 'Čekám na první slova odpovědi…');
+    refreshMessageHeaders(changed);
+    if (chat.phase==='answering') message(chat.web_state==='searching'?'Searching the web…':chat.text ? 'Receiving response…' : 'Waiting for the first response words…');
     else if (chat.phase==='error' && changed) {
-      message(chat.message + (chat.text ? ' Zobrazený text je neúplný a není součástí historie.' : ''),true);
+      message(chat.message + (chat.text ? ' The displayed text is incomplete and is not part of the history.' : ''),true);
       if (!interruptionActive && !el('question').value && lastQuestion) el('question').value=lastQuestion;
     } else if (chat.phase==='done' && changed) message(chat.message);
     else if(chat.phase==='cancelled' && changed)message(chat.message);
-    else if(chat.phase==='cancelling')message('Přerušuji předchozí odpověď…');
+    else if(chat.phase==='cancelling')message('Interrupting previous response…');
     const ownReply=awaitingReply&&chat.turn===awaitingTurn;
     if (changed || (ownReply && chat.phase === 'done')) {
       const last = (chat.history || []).at(-1);
@@ -191,8 +216,8 @@
     }
     if(ownReply&&['done','error','cancelled','cancelling'].includes(chat.phase)) awaitingReply = false;
     const timing=[];
-    if(chat.first_token_seconds != null) timing.push(`První text: ${chat.first_token_seconds} s`);
-    if(chat.total_seconds != null) timing.push(`Celá odpověď: ${chat.total_seconds} s`);
+    if(chat.first_token_seconds != null) timing.push(`First text: ${chat.first_token_seconds} s`);
+    if(chat.total_seconds != null) timing.push(`Complete response: ${chat.total_seconds} s`);
     el('chatTiming').textContent=timing.join(' · ');
     window.dispatchEvent(new CustomEvent('hlas:chat-view',{detail:{id:chat.conversation_id,phase:chat.phase,count:chat.history?.length||0}}));
     controls();
@@ -204,10 +229,10 @@
       const app=await api('/api/app');csrf=app.csrf;connection=app.auth;renderConnection();
       if(connection.connected && connection.plan_enabled && !connection.pending && loadedFor!==connection.active+':'+connection.revision) await models();
       if(!connection.connected || !connection.plan_enabled) {
-        loadedFor=null;el('chatModel').replaceChildren(new Option('Nejprve připoj ChatGPT',''));
+        loadedFor=null;el('chatModel').replaceChildren(new Option('Connect ChatGPT first',''));
       }
       chat=await api('/api/chat/status'); renderChat();
-    } catch(error) { message('Server není dostupný. Spusť start.cmd nebo obnov stránku.',true); }
+    } catch(error) { message('Server unavailable. Run start.cmd or reload the page.',true); }
     finally {
       refreshing=false;clearTimeout(pollTimer);
       scheduleVoiceQueue();
@@ -218,7 +243,7 @@
     clearVoiceQueue();
     // Open immediately from the click so popup blockers do not hide the login.
     const popup=window.open('about:blank','hlas-chatgpt-signin');
-    changingAccount=true;controls();message('Připravuji přihlášení…');
+    changingAccount=true;controls();message('Preparing sign-in…');
     try {
       const data=await api('/api/auth/start',{account:el('accountPicker').value});
       if(popup) popup.location.href=data.launch_path;
@@ -231,7 +256,7 @@
   };
   el('chatLogout').onclick=async()=> {
     clearVoiceQueue();
-    changingAccount=true;controls();message('Odpojuji přihlášení…');
+    changingAccount=true;controls();message('Signing out…');
     try {const result=await api('/api/auth/logout',{});loadedFor=null;message(result.message);}
     catch(error){message(error.message,true);}
     finally{changingAccount=false;await refresh();}
@@ -240,7 +265,7 @@
   el('newChat').onclick=async()=> {
     clearVoiceQueue();
     window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
-    try {await api('/api/chat/reset',{});lastQuestion='';chat=await api('/api/chat/status');renderChat();message('Nový rozhovor připraven.');}
+    try {await api('/api/chat/reset',{});lastQuestion='';chat=await api('/api/chat/status');renderChat();message('New conversation ready.');}
     catch(error){message(error.message,true);}
   };
   el('question').oninput=controls;
@@ -252,7 +277,7 @@
     if(el('sendQuestion').disabled) return;
     const question=el('question').value.trim();
     const local=localCommand(question);
-    if(local){el('question').value='';message(local.status||'Místní povel proveden.');controls();return;}
+    if(local){el('question').value='';message(local.status||'Local command executed.');controls();return;}
     sending=true;controls();
     try {
       if(window.HlasSettings?.beforeSend)await window.HlasSettings.beforeSend();else await window.HlasSettings?.flush();
@@ -279,7 +304,7 @@
     interruptPromise=(async()=>{
       // Let an in-flight POST finish so cancellation cannot overtake submission.
       for(let i=0;sending&&i<150;i++)await new Promise(resolve=>setTimeout(resolve,100));
-      if(sending)throw new Error('Předchozí otázka se stále odesílá. Novou otázku odešli ručně za chvíli.');
+      if(sending)throw new Error('The previous question is still being sent. Send the new question manually in a moment.');
       if(!csrf)return;
       await api('/api/chat/interrupt',{});
       for(let i=0;i<100;i++){
@@ -287,7 +312,7 @@
         if(!['answering','cancelling'].includes(chat.phase))return;
         await new Promise(resolve=>setTimeout(resolve,200));
       }
-      throw new Error('Čekám na přerušení původní odpovědi. Nová otázka zůstala v poli; odešli ji ručně po dokončení.');
+      throw new Error('Waiting for the previous response to stop. The new question remains in the field; send it manually when finished.');
     })().finally(()=>{interruptionActive=false;interruptPromise=null;controls();});
     return interruptPromise;
   }
@@ -305,15 +330,15 @@
     const draftEmpty=!el('question').value.trim();
     if(detail?.source==='listener'&&fresh&&transcriptText&&el('autoSendSTT').checked&&!detail.interrupt&&draftEmpty&&
        (speechBusy||sending||interruptionActive||['answering','cancelling'].includes(chat.phase)||voiceQueue.length)){
-      if(voiceQueue.length>=10){message('Fronta obsahuje 10 otázek. Další přepis zůstává dostupný přes Použít poslední přepis.',true);return;}
+      if(voiceQueue.length>=10){message('The queue already contains 10 questions. The next transcript is available via Use latest transcript.',true);return;}
       voiceQueue.push({text:transcriptText,conversation:chat.conversation_id,account:connection.active});
       queueView();scheduleVoiceQueue();return;
     }
     if(draftEmpty && chat.phase!=='answering') el('question').value=transcriptText;
     controls();
     if(el('autoSendSTT').checked && transcriptText && fresh){
-      if(!draftEmpty)message('Nový přepis nebyl odeslán: v poli je rozepsaná otázka. Můžeš převzít poslední přepis ručně.',true);
-      else if(el('sendQuestion').disabled)message('Přepis je připraven, ale automatické odeslání teď není dostupné. Zkontroluj připojení a model.',true);
+      if(!draftEmpty)message('The new transcript was not submitted because there is a draft question. You can insert the transcript manually.',true);
+      else if(el('sendQuestion').disabled)message('The transcript is ready, but automatic sending is unavailable. Check the connection and model.',true);
       else submitQuestion();
     }
   });
@@ -329,6 +354,8 @@
     catch(error){message(error.message,true);}
   };
   el('planWelcome').addEventListener('cancel',event=>{event.preventDefault();el('welcomeOk').click();});
+  for(const id of ['profileDisplayName','assistantName'])for(const event of ['input','change'])el(id)?.addEventListener(event,()=>refreshMessageHeaders());
+  window.addEventListener('hlas:ui-language',()=>refreshMessageHeaders(true));
   window.addEventListener('focus',refresh);
   // Remove callback-result markers, never keep OAuth parameters in the app URL.
   if(new URLSearchParams(window.location.search).has('auth')) history.replaceState(null,'',window.location.pathname);

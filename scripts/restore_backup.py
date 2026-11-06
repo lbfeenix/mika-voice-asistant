@@ -13,4 +13,4 @@ if __name__ == '__main__':
     parser.add_argument('destination', help='new empty directory')
     args = parser.parse_args()
     restore_backup(args.backup_directory, args.name, args.destination)
-    print('Obnova dokončena do: ' + str(Path(args.destination).resolve()))
+    print('Restored to: ' + str(Path(args.destination).resolve()))

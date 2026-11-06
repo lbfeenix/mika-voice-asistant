@@ -15,7 +15,7 @@ function oneEdit(a,b){
 }
 function similarCommand(phrase,command){
   const a=phrase.split(' '),b=command.split(' ');
-  if(a.length!==b.length||a.length>5||a.some(word=>word.startsWith('ne')||['proc','jak','kdy','kde','co','jestli'].includes(word)))return false;
+  if(a.length!==b.length||a.length>5||a.some(word=>word.startsWith('ne')||['proc','jak','kdy','kde','co','jestli','no','not','don','dont','why','how','when','where','what','whether'].includes(word)))return false;
   let changed=0;
   for(let i=0;i<a.length;i++)if(a[i]!==b[i]){if(++changed>1||!oneEdit(a[i],b[i]))return false;}
   return changed===1;

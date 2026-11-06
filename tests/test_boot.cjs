@@ -5,7 +5,7 @@ const document={createElement:()=>({}),body:{append(node){scripts.push(node);set
 const settle=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r));};
 (async()=>{
   vm.runInNewContext(fs.readFileSync('web/boot.js','utf8'),{window,document});
-  await settle();assert.deepEqual(scripts.map(s=>s.src),['/settings.js'],'No microphone/chat controller may start before restored settings');
+  await settle();assert.deepEqual(scripts.map(s=>s.src),['/i18n.js','/settings.js'],'No microphone/chat controller may start before restored settings');
   release();await settle();
   assert.ok(scripts.findIndex(s=>s.src==='/settings.js')<scripts.findIndex(s=>s.src==='/listen.js'));
   assert.ok(scripts.findIndex(s=>s.src==='/expressions.js')<scripts.findIndex(s=>s.src==='/speech.js'));

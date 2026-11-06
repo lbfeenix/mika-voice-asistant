@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
-  echo Chybi prostredi Python. Spustete nejprve setup.cmd.
+  echo Python environment missing. Run setup.cmd first.
   pause
   exit /b 1
 )

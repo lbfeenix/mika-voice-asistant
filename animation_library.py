@@ -5,57 +5,57 @@ import math
 import re
 import struct
 import uuid
-from storage import now, valid_animation_commands
+from storage import now, valid_animation_commands, valid_commands_by_language
 
 MAX_ANIMATION_BYTES = 10 * 1024 * 1024
 ANIMATION_EVENTS = {'wake', 'stop', 'question-end', 'thinking', 'speaking'}
-DEFAULT_RULES = {'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 30, 'commands': [], 'clickEnabled': False, 'clickParts': []}
+DEFAULT_RULES = {'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 30, 'commands': [], 'clickEnabled': False, 'clickParts': [], 'commandsByLanguage': {}}
 
 
 def animation_metadata(data):
     try:
         if not 20 <= len(data) <= MAX_ANIMATION_BYTES:
-            raise ValueError('VRMA musí mít nejvýše 10 MiB.')
+            raise ValueError('VRMA must not exceed 10 MiB.')
         magic, version, length = struct.unpack_from('<4sII', data)
         if magic != b'glTF' or version != 2 or length != len(data):
-            raise ValueError('Soubor není binární VRMA/glTF 2.0.')
+            raise ValueError('The file is not binary VRMA/glTF 2.0.')
         offset, doc, binary = 12, None, None
         while offset < length:
             size, kind = struct.unpack_from('<II', data, offset)
             offset += 8
             if size % 4 or offset+size > length:
-                raise ValueError('Poškozená struktura VRMA.')
+                raise ValueError('Corrupt VRMA structure.')
             if doc is None:
                 if kind != 0x4E4F534A or size > 2*1024*1024:
-                    raise ValueError('Chybí JSON část VRMA.')
+                    raise ValueError('VRMA JSON chunk is missing.')
                 doc = json.loads(data[offset:offset+size])
             elif kind == 0x004E4942:
                 binary = memoryview(data)[offset:offset+size]
             elif kind == 0x4E4F534A:
-                raise ValueError('Více JSON částí VRMA.')
+                raise ValueError('Multiple VRMA JSON chunks.')
             offset += size
         ext = doc['extensions']['VRMC_vrm_animation']
         if doc['asset']['version'] != '2.0' or ext['specVersion'] != '1.0':
-            raise ValueError('Podporováno je VRMA 1.0.')
+            raise ValueError('VRMA 1.0 is supported.')
         nodes, animations = doc['nodes'], doc['animations']
         if not 1 <= len(nodes) <= 512 or not 1 <= len(animations) <= 20:
-            raise ValueError('VRMA má příliš mnoho uzlů nebo klipů.')
+            raise ValueError('VRMA has too many nodes or clips.')
         bones = ext['humanoid']['humanBones']
         if 'hips' not in bones or not bones:
-            raise ValueError('VRMA nemá humanoidní kostru s pánví.')
+            raise ValueError('VRMA has no humanoid rig with hips.')
         for bone in bones.values():
             if type(bone['node']) is not int or not 0 <= bone['node'] < len(nodes):
-                raise ValueError('Neplatná kostra VRMA.')
+                raise ValueError('Invalid VRMA skeleton.')
         visiting, visited, parents = set(), set(), set()
         def visit(index, depth=0):
             if type(index) is not int or not 0 <= index < len(nodes) or index in visiting or depth > 128:
-                raise ValueError('Neplatná nebo cyklická kostra VRMA.')
+                raise ValueError('Invalid or cyclic VRMA skeleton.')
             if index in visited:
                 return
             visiting.add(index)
             for child in nodes[index].get('children', []):
                 if type(child) is not int or child in parents:
-                    raise ValueError('Neplatní rodiče kostry VRMA.')
+                    raise ValueError('Invalid parent relationships in the VRMA rig.')
                 parents.add(child)
                 visit(child, depth+1)
             visiting.remove(index)
@@ -63,15 +63,15 @@ def animation_metadata(data):
         for index in range(len(nodes)):
             visit(index)
         if doc.get('meshes') or doc.get('images') or doc.get('textures'):
-            raise ValueError('Vyber samostatnou animaci VRMA bez modelu a textur.')
+            raise ValueError('Select a standalone VRMA animation without a model or textures.')
         stack = [(doc, 0)]
         while stack:
             value, depth = stack.pop()
             if depth > 64:
-                raise ValueError('VRMA má příliš hlubokou strukturu.')
+                raise ValueError('VRMA structure is too deeply nested.')
             if isinstance(value, dict):
                 if 'uri' in value:
-                    raise ValueError('VRMA musí obsahovat všechna data uvnitř binárního souboru, bez odkazů.')
+                    raise ValueError('VRMA must embed all data in the binary file without external references.')
                 stack.extend((item, depth+1) for item in value.values())
             elif isinstance(value, list):
                 stack.extend((item, depth+1) for item in value)
@@ -81,21 +81,21 @@ def animation_metadata(data):
             for sampler in animations[0]['samplers']:
                 accessor = doc['accessors'][sampler['input']]
                 if accessor['componentType'] != 5126 or accessor['type'] != 'SCALAR':
-                    raise ValueError('Neplatné časové klíče VRMA.')
+                    raise ValueError('Invalid VRMA time keys.')
                 view = doc['bufferViews'][accessor['bufferView']]
                 offset = view.get('byteOffset', 0) + accessor.get('byteOffset', 0)
                 stride, count = view.get('byteStride', 4), accessor['count']
                 if binary is None or type(count) is not int or not 0 < count <= 1000000 or stride < 4 or offset < 0 or offset+(count-1)*stride+4 > len(binary):
-                    raise ValueError('Neúplné časové klíče VRMA.')
+                    raise ValueError('Incomplete VRMA time keys.')
                 for index in range(count):
                     value = struct.unpack_from('<f', binary, offset+index*stride)[0]
                     if not math.isfinite(value) or not 0 <= value <= 120:
-                        raise ValueError('Animace musí mít délku do 120 sekund.')
+                        raise ValueError('Animation duration must not exceed 120 seconds.')
                     duration = max(duration, value)
             meta['duration'] = round(duration, 4)
         return meta
     except (KeyError, TypeError, AttributeError, struct.error, UnicodeError, RecursionError):
-        raise ValueError('Neplatný nebo neúplný soubor VRMA.') from None
+        raise ValueError('Invalid or incomplete VRMA file.') from None
 
 
 class AnimationLibrary:
@@ -117,12 +117,12 @@ class AnimationLibrary:
 
     def upload(self, name, data):
         if not isinstance(name, str) or not re.fullmatch(r'[^/\\\x00-\x1f]{1,160}\.vrma', name, re.I):
-            raise ValueError('Vyber soubor s příponou .vrma a názvem bez adresáře.')
+            raise ValueError('Select a .vrma file with a filename without a directory.')
         meta = animation_metadata(data)
         with self.store.lock:
             with self.store.connection() as db:
                 if db.execute('SELECT COUNT(*) FROM avatar_animations').fetchone()[0] >= 100:
-                    raise ValueError('Knihovna už obsahuje 100 animací.')
+                    raise ValueError('The library already contains 100 animations.')
                 item = self.store.files.save(name, data)
                 identifier = uuid.uuid4().hex
                 try:
@@ -140,24 +140,26 @@ class AnimationLibrary:
         events, cooldown = body.get('events', []), body.get('cooldown', 30)
         commands = body.get('commands', [])
         if not valid_click_rules(body):
-            raise ValueError('Neplatné přiřazení dvojkliku na avatara.')
+            raise ValueError('Invalid avatar double-click assignment.')
+        if not valid_commands_by_language(body.get('commandsByLanguage', {})):
+            raise ValueError('Invalid command language variants.')
         if not valid_animation_commands(commands):
-            raise ValueError('Zadej nejvýše 12 hlasových povelů, každý na 1–120 znaků.')
+            raise ValueError('Enter up to 12 voice commands of 1–120 characters each.')
         if not isinstance(identifier, str) or not isinstance(name, str) or not 1 <= len(name.strip()) <= 160 or any(ord(c)<32 for c in name):
-            raise ValueError('Název animace musí mít 1–160 znaků.')
+            raise ValueError('Animation name must contain 1–160 characters.')
         if not isinstance(description, str) or len(description)>1000 or any(ord(c)<32 and c not in '\n\r\t' for c in description):
-            raise ValueError('Popis musí mít nejvýše 1000 znaků.')
+            raise ValueError('Description must not exceed 1000 characters.')
         if type(idle) is not bool or not isinstance(events, list) or not all(isinstance(event,str) and event in ANIMATION_EVENTS for event in events) or len(set(events))!=len(events):
-            raise ValueError('Neplatné přiřazení animace.')
+            raise ValueError('Invalid animation assignment.')
         if type(cooldown) is not int or not 0 <= cooldown <= 3600:
-            raise ValueError('Odstup opakování musí být 0–3600 sekund.')
+            raise ValueError('Repeat interval must be 0–3600 seconds.')
         with self.store.lock:
             with self.store.connection() as db:
                 row=db.execute('SELECT meta FROM avatar_animations WHERE id=?',(identifier,)).fetchone()
                 if row is None:
-                    raise ValueError('Animace nebyla nalezena.')
+                    raise ValueError('Animation not found.')
                 meta=json.loads(row['meta'])
-                meta['rules']={'description':description, 'idleEnabled':idle, 'events':events, 'cooldown':cooldown, 'commands':[text.strip() for text in commands], 'clickEnabled':body.get('clickEnabled',False), 'clickParts':body.get('clickParts',[])}
+                meta['rules']={'description':description, 'idleEnabled':idle, 'events':events, 'cooldown':cooldown, 'commands':[text.strip() for text in commands], 'clickEnabled':body.get('clickEnabled',False), 'clickParts':body.get('clickParts',[]), 'commandsByLanguage':body.get('commandsByLanguage',{})}
                 db.execute('UPDATE avatar_animations SET name=?,meta=? WHERE id=?',(name.strip(),json.dumps(meta,ensure_ascii=False),identifier))
             self.store.backup_safe()
 
@@ -165,7 +167,7 @@ class AnimationLibrary:
         with self.store.lock, self.store.connection() as db:
             row = db.execute('SELECT * FROM avatar_animations WHERE id=?', (identifier,)).fetchone()
             if row is None:
-                raise ValueError('Animace nebyla nalezena.')
+                raise ValueError('Animation not found.')
             return self.store.files.read(row)
 
     def delete(self, identifier):
@@ -173,7 +175,7 @@ class AnimationLibrary:
             with self.store.connection() as db:
                 row = db.execute('SELECT path FROM avatar_animations WHERE id=?', (identifier,)).fetchone()
                 if row is None:
-                    raise ValueError('Animace nebyla nalezena.')
+                    raise ValueError('Animation not found.')
                 db.execute('DELETE FROM avatar_animations WHERE id=?', (identifier,))
             self.store.files.remove(row['path'])
             self.store.backup_safe()

@@ -1,899 +1,902 @@
-# Hlas: český přepis, ChatGPT a mluvené odpovědi
+# Hlas: speech recognition, ChatGPT and spoken responses
 
-Testy jsou ve složce [`tests/`](tests/README.md). Všechny Python testy spustí
-`.\.venv\Scripts\python.exe -m unittest discover -s tests -t .`, JavaScriptové `npm run test:js`.
+**English** | [Čeština](README.cs.md)
 
-Lokální web pro Windows a NVIDIA GPU. Rozpoznávání řeči funguje bez účtu a API klíče.
-Volitelný rozhovor používá oficiální Sign in with ChatGPT a dostupné limity připojeného předplatného.
-Zvuk se neposílá do cloudu. Tlačítko **Odeslat otázku** pošle do OpenAI text otázky a historii tohoto rozhovoru.
-První použití rozpoznávače stahuje váhy vybraného modelu z Hugging Face.
+Tests are in [`tests/`](tests/README.md). Run all Python tests with
+`.\.venv\Scripts\python.exe -m unittest discover -s tests -t .` and JavaScript tests with `npm run test:js`.
 
-## Záloha zdrojového kódu v Gitu
+A local web app for Windows and NVIDIA GPUs. Speech recognition works without an account or API key.
+Optional conversations use official Sign in with ChatGPT and the available limits of the connected subscription.
+Audio is not sent to the cloud. **Send question** sends the question text and this conversation's history to OpenAI.
+The recognizer downloads the selected model's weights from Hugging Face on first use.
 
-Repozitář obsahuje zdrojové soubory, testy, dokumentaci a připravené webové balíčky včetně záložní postavy.
-Místní přihlášení, nastavení, rozhovory, přílohy a vlastní avatary v `.local/` se do Gitu nepřidávají.
-Vynechané jsou také `.venv/`, `node_modules/`, stažené `models/`, dočasné výstupy a soubory `.env`.
-Pro nastavení a rozhovory používej samostatné datové zálohy popsané níže; pro zálohu mimo počítač
-zkopíruj denní ZIP i složku `backups/objects/` na jiné úložiště. Přihlášení v nich není zahrnuté.
+## Czech and English
 
-Po dalších úpravách lze uložit novou verzi kódu těmito příkazy z adresáře projektu:
+The **Languages** section (in the laboratory or Conversation settings) provides separate interface and
+conversation language choices. Speech recognition can follow the conversation language, use Czech or English
+explicitly, or detect the language automatically. An explicit language is recommended for short commands.
+Changing the conversation language stops listening and clears the speech queue; enable listening again afterwards.
+
+Each language retains its own assistant address, start/stop phrases, voice and animation commands.
+Existing Czech values are preserved. English defaults are `Hello Mika` and `Goodbye Mika`, with commands
+such as `Mika bow` or `Mika wave`. The animation editor edits commands for the selected conversation language.
+Custom names, descriptions, chats and entered text are not translated automatically. The conversation language
+sets the default response language; an explicit request in the question takes priority.
+
+`setup.cmd` also downloads `en_US-lessac-medium` from the official
+[Piper voices repository](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium).
+Terms for the source voice data are linked from the
+[Lessac model card](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/lessac/medium/MODEL_CARD).
+Audio is generated again for each replay and is not stored in chat history.
+
+Interface text lives in `web/locales/cs.json` and `web/locales/en.json`.
+Both catalogs use the same English keys, such as `Languages` or `Waiting for “{0}”.`;
+values contain the translation for that language. Contextually distinct messages have separate keys even
+when their English wording is identical. `{0}`, `{1}` represent variables. Reference new translations by
+English key. Implementation labels, errors, comments and model instructions use English.
+Legacy Czech messages are still resolved through Czech catalog values without a separate key list.
+Czech recognition examples, voice commands and abbreviation rules remain language data. The translation layer skips message content, custom names, input values and transcripts.
+
+## Backing up source code with Git
+
+The repository contains source files, tests, documentation and prepared web bundles, including the fallback avatar.
+Local sign-in data, settings, conversations, attachments and custom avatars in `.local/` are excluded from Git.
+So are `.venv/`, `node_modules/`, downloaded `models/`, temporary output and `.env` files.
+Use the separate data backups described below for settings and conversations. For an off-computer backup,
+copy both the daily ZIP and `backups/objects/` to another storage device. Sign-in credentials are not included.
+
+Save a new code revision from the project directory with:
 
 ```powershell
 git status
 git add .
-git commit -m "Popis provedených změn"
+git commit -m "Describe the changes"
 git push
 ```
 
-`git status` ukáže změny, `commit` uloží místní verzi a `push` ji odešle do nastaveného soukromého repozitáře.
-Předchozí commity zůstávají v historii. Na jiném počítači nejprve repozitář stáhni přes `git clone`
-do nového adresáře a pokračuj instalací níže. Hotové webové balíčky jsou součástí repozitáře;
-Node.js je potřeba jen pro jejich změny a JavaScriptové testy.
+`git status` shows changes, `commit` saves a local revision, and `push` uploads it to the configured private repository.
+Earlier commits remain in history. On another computer, first use `git clone` into a new directory,
+then follow the installation steps below. Prepared web bundles are included in the repository;
+Node.js is only needed to rebuild them or run JavaScript tests.
 
-## Spuštění
+## Starting the app
 
-1. Při první instalaci spusť `setup.cmd` (Python 3.13, internet, několik GB volného místa).
-2. Spusť `start.cmd`. Otevře se http://127.0.0.1:8765.
-3. Povol mikrofon v Edge / Chrome. Vyber headset a klikni **Připojit mikrofon**.
+1. For the first installation, run `setup.cmd` (Python 3.13, internet access and several GB of free space required).
+2. Run `start.cmd`. It opens http://127.0.0.1:8765/conversation.
+3. Allow microphone access in Edge / Chrome. Select your headset and click **Connect microphone**.
 
-Knihovny jsou v `.venv`, modely v `models`. Instalátor nemění globální Python ani ovladač NVIDIA.
-V tomto pracovním prostředí už jsou knihovny i model turbo připravené; můžeš rovnou spustit `start.cmd`.
-Server naslouchá pouze na tomto počítači; telefon zatím není podporován.
-Server ukonči Ctrl+C v jeho okně. Není nutné instalovat Ollama, Piper, FFmpeg ani avatara.
+Libraries are in `.venv`, models in `models`. Setup does not modify global Python or the NVIDIA driver.
+In the current workspace, libraries and the turbo model are already prepared; `start.cmd` can be used directly.
+The server only listens on this computer; phone access is not supported yet.
+Stop the server with Ctrl+C in its window. No separate installation of Ollama, Piper, FFmpeg or an avatar is needed.
 
-## Rozhovor s velkým avatarem a společná nastavení
+## Avatar conversation and shared settings
 
-- Testovací laboratoř zůstává na http://127.0.0.1:8765/.
-- Obrazovka pro běžný rozhovor je na http://127.0.0.1:8765/conversation. Mezi stránkami jsou odkazy.
-- Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat oslovené otázky** a **Přehrávat hlas odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
-- **Zastavit vše** vypne naslouchání, zastaví hlas a požádá o přerušení rozpracované odpovědi. Textovou otázku lze odeslat tlačítkem nebo Ctrl+Enter.
+- The test laboratory remains at http://127.0.0.1:8765/.
+- The everyday conversation screen is at http://127.0.0.1:8765/conversation. Navigation links connect both pages.
+- Open **Settings** on the conversation screen and check the ChatGPT connection and microphone.
+  Enable automatic sending of addressed questions and reading responses aloud as needed.
+  Listening starts separately using its button; opening the page does not enable it.
+- **Stop all** disables listening, stops speech and requests cancellation of an unfinished response.
+  Send a text question using the button or Ctrl+Enter.
 
-Na stránce rozhovoru jsou volby automatického odesílání, hlasu a hledání na webu v Nastavení → Automatické chování.
-Společný stav naslouchání, chatu a hlasu i aktuální oslovení jsou nad uloženými rozhovory.
-Přehrávač a stažení právě přehrávaného WAV úseku se zobrazují uvnitř příslušné odpovědi.
-U každé odpovědi je také **Přehrát odpověď**: místně znovu vytvoří hlas celého textu a výslovně nahradí dosavadní přehrávání.
-Toto tlačítko funguje i pro uložené odpovědi po restartu; hlasové soubory se trvale nearchivují.
-Automatické čtení více odpovědí dál dodržuje pořadí všech jejich vět. Překreslování chatu ponechává aktivní přehrávač připojený k odpovědi.
+On the conversation page, automatic sending, speech and web search are under Settings → Automatic behavior.
+The combined listening/chat/speech status and current address phrases appear above saved conversations.
+The player and download for the current WAV segment appear inside the corresponding answer.
+Each answer also has **Play response**, which locally regenerates speech for its full text and explicitly
+replaces current playback. This also works for saved answers after restarting; audio files are not archived permanently.
+Automatic reading of multiple answers preserves the order of all their sentences. Chat rendering keeps the active
+player attached to its answer.
 
-Obě obrazovky ukládají společné nastavení na server do `.local/config.json`.
-Sdílejí rozpoznávací model a výpočet, VAD, automatické kroky, startovací a ukončovací frázi,
-pravidla naslouchání, citlivost a pauzu, hlas a rychlost čtení, čtení po větách, LLM model, statickou lokalitu a volby avatara.
-Seznam hlasů, modelů a mikrofonů se doplní asynchronně a uložený výběr se obnoví, pokud je dostupný.
-Nedostupný model/hlas/mikrofon se nenutí; použije se dostupná výchozí volba.
-Mikrofon a checkbox polohy prohlížeče jsou volby konkrétního zařízení v `localStorage` pod klíčem `hlas.device.v1`.
-Pokud prohlížeč ukládání zakáže, serverové nastavení zůstává funkční.
+Both screens save shared settings on the server in `.local/config.json`.
+These include recognition model and compute device, VAD, automation, start/stop phrases, listening rules,
+sensitivity and pauses, voice and speed, sentence streaming, LLM model, static location and avatar options.
+Voice, model and microphone lists load asynchronously; saved selections are restored when available.
+Unavailable selections are not forced; an available default is used instead.
+The microphone and browser-location checkbox are device-specific `localStorage` choices under `hlas.device.v1`.
+Server settings remain usable if browser storage is blocked.
 
-Serverové nastavení je společné pro všechny klienty stejné instalace. Volby zařízení platí pouze pro daný prohlížeč a adresu.
-Další otevřená stránka načte změny při otevření nebo obnovení; běžící rozhovor se změnami v jiné kartě nepřenastavuje.
-Pro hlasový režim používej jednu kartu. Neukládá se zapnutí mikrofonu, zvukové nahrávky ani rozepsaná neodeslaná otázka.
-Textové rozhovory se ukládají do SQLite; dlouhodobá paměť zůstává odložená v `FUTURE_WORK.md`.
+Server settings are shared by clients of the same installation. Device options apply only to that browser and address.
+Other pages read changes when opened or reloaded; a running conversation is not reconfigured by changes in another tab.
+Use one tab for voice mode. Microphone activation, audio recordings and unsent question drafts are not persisted.
+Text conversations are saved in SQLite; long-term memory remains deferred in [FUTURE_WORK.md](FUTURE_WORK.md).
 
-## Vzhled aplikace
+## Appearance
 
-V laboratoři je samostatný blok **07 Vzhled aplikace**, na stránce rozhovoru je stejný blok v **Nastavení**.
-Vyber **Tmavý / Světlý** motiv a barevnou variantu **Zelená, Modrá, Fialová, Růžová nebo Jantarová**.
-Změna se projeví hned v celé aplikaci včetně formulářů, chatu, Markdownu, stavů, notifikací a pozadí avatara.
-Nemění osvětlení ani materiály samotného VRM modelu.
+The laboratory starts with an **Appearance** section; the conversation page provides it under **Settings**.
+Choose a **Dark / Light** theme and **Green, Blue, Violet, Rose or Amber** palette.
+Changes immediately affect forms, chat, Markdown, statuses, notifications and the avatar background.
+They do not alter the VRM model's lighting or materials.
 
-Volby `themeMode` a `themeColor` jsou uložené ve společném serverovém `config.json` a zálohách.
-Další otevřená stránka je převezme při načtení stejně jako ostatní nastavení.
-Pro první vykreslení se používá malá kopie posledního motivu v `localStorage` (`hlas.theme.v1`),
-kterou po načtení přepíše nastavení ze serveru. Nejde o jediné úložiště vzhledu.
-Výchozí motiv je tmavý se zelenou variantou. Témata nepotřebují žádnou CDN nebo další službu.
+`themeMode` and `themeColor` are saved in shared server configuration and backups.
+Other pages load them along with the rest of the settings. A small copy of the last theme in `localStorage`
+(`hlas.theme.v1`) supports first paint and is then replaced by server settings; it is not the only theme store.
+The default is dark green. Themes require no CDN or additional service.
 
-Ověření: `node tests/test_theme.cjs` kontroluje všech deset kombinací a kontrast hlavních textů,
-tlačítek a chyb alespoň 4,5:1; `tests/test_settings_view.cjs` kontroluje okamžitou změnu a uložení mezi stránkami.
+Verification: `node tests/test_theme.cjs` checks all ten combinations and a minimum 4.5:1 contrast for primary
+text, buttons and errors; `tests/test_settings_view.cjs` checks immediate updates and persistence across pages.
 
-## Místní datum a čas
+## Local date and time
 
-S každou odeslanou otázkou se předá aktuální UTC čas, místní posun a časové pásmo z prohlížeče.
-Funguje to i při vypnuté poloze a bez vyplněné adresy. „Dnes“ a „zítra“ se vztahují k tomuto času,
-ne k hodinám domácího serveru. U webového vyhledávání má časové pásmo prohlížeče přednost před pásmem lokality.
-Posun zachycuje i aktuální letní čas; zdrojem jsou hodiny zařízení. Pokud starý klient čas neposlal, použije se čas serveru.
-Není potřeba povolovat polohu ani žádné další oprávnění. Čas se snímá při odeslání, nikoli pouze při otevření stránky.
+Each question includes current UTC time, the browser's local offset and its time zone.
+This works with location disabled and no address entered. “Today” and “tomorrow” refer to this time,
+not the home server's clock. For web search, the browser time zone takes precedence over the location's time zone.
+The offset includes current daylight saving time and comes from the device clock.
+If an older client sends no time, server time is used. No location or other permission is needed.
+Time is captured when sending, not just when opening the page.
 
-## Obrázky a dokumenty
+## Images and documents
 
-U otázky lze vybrat **Přiložit obrázek nebo dokument** v obou obrazovkách. Podporovány jsou:
+Both screens offer **Attach an image or document**. Supported formats:
 
-- PNG, JPEG a WebP jako obrazové vstupy s vysokým detailem.
-- PDF jako souborový vstup pro model včetně stránek s obrazovým obsahem.
-- DOCX jako lokálně získaný text (bez vložených obrázků); pro vizuální obsah použij PDF.
-- TXT, Markdown, CSV a JSON v UTF-8 jako text.
+- PNG, JPEG and WebP as high-detail image inputs.
+- PDF as file input, including pages with visual content.
+- DOCX as locally extracted text without embedded images; use PDF for visual content.
+- UTF-8 TXT, Markdown, CSV and JSON as text.
 
-Limit je 4 soubory k otázce, 5 MB na soubor a 10 MB dohromady. Textové přílohy mají navíc limit 60 000 znaků
-na soubor a 100 000 znaků dohromady. Před odesláním lze přílohy odebrat. Otázka může být i prázdná;
-pak se doplní žádost o popis/shrnutí souborů. Automatické odeslání hlasové otázky zahrne právě vybrané přílohy.
+Limits are four files per question, 5 MB per file and 10 MB total. Text attachments are additionally limited to
+60,000 characters per file and 100,000 total. Remove attachments before sending if needed.
+An empty question is allowed and receives a request to describe/summarize the files.
+Automatically sent voice questions include the currently selected attachments.
 
-Přílohy se ukládají do `.local/files/RRRR/MM/` pod názvem s časem UTC a náhodným ID;
-SQLite obsahuje jejich původní názvy, relativní cesty, velikosti, kontrolní součty a vazby na zprávy.
-Uloží se spolu s otázkou, i když odpověď později selže.
-V historii je lze stáhnout kliknutím na název. Po znovuotevření rozhovoru je model dostane znovu,
-pokud je původní výměna stále v používaném kontextu. Pro přílohy v jednom kontextu platí limit 20 MB a 100 000 znaků textu.
-Přílohy jsou součástí zálohování a smazání rozhovoru odstraní jejich živé soubory; starší zálohy zůstávají.
-Export JSON/Markdown uvádí metadata a názvy příloh, ne jejich binární obsah; pro úplnou obnovu použij zálohu včetně složky `objects`.
+Attachments are stored in `.local/files/YYYY/MM/` with UTC timestamps and random IDs in their names.
+SQLite stores original names, relative paths, sizes, checksums and message associations.
+They are saved with the question even if the answer later fails.
+Click their names in history to download them. Reopening a conversation includes them for the model again
+if the original exchange is still in context. Attachments in one context are limited to 20 MB and 100,000 text characters.
+Backups include attachments. Deleting a conversation removes its live files; older backups remain.
+JSON/Markdown exports include metadata and names, not binary content; full restoration requires the backup and its `objects` folder.
 
-Vybrané soubory se při odeslání předají OpenAI. Podpora obrazu/PDF závisí i na zvoleném modelu;
-chyba poskytovatele se zobrazí v rozhovoru. Není používán další placený převodní ani OCR servis.
-Existující databáze verze 1 nebo 2 se při startu automaticky převede na verzi 3 bez smazání dosavadních zpráv.
-Původní přílohy se zapíšou na disk a ověří kontrolním součtem; jejich ID a odkazy zůstanou zachované.
-Po úspěšném převodu se databáze zmenší příkazem VACUUM.
-Před změnou se uloží samostatná kopie původní databáze a konfigurace do `.local/backups/migrations/`;
-tyto kopie se nemažou při rotaci denních záloh.
-Nevracej starší aplikační kód nad databází nové verze; před případným návratem použij odpovídající zálohu.
+Selected files are sent to OpenAI with the question. Image/PDF support also depends on the selected model;
+provider errors appear in the conversation. No additional paid conversion or OCR service is used.
+Existing database versions 1 or 2 are migrated to version 3 at startup without deleting messages.
+Original attachments are written to disk and verified by checksum; IDs and links are preserved.
+After successful migration, VACUUM shrinks the database.
+A separate pre-migration database/configuration copy is saved in `.local/backups/migrations/`;
+these copies are not removed by daily backup rotation. Do not run older application code against the newer database;
+restore a matching backup before rolling back.
 
-Ověření: `python -m unittest tests.test_time_attachments tests.test_backend`; `node tests/test_attachments.cjs`.
-Formáty API: [obrazové vstupy](https://developers.openai.com/api/docs/guides/images-vision),
-[souborové vstupy](https://developers.openai.com/api/docs/guides/file-inputs).
+Verification: `python -m unittest tests.test_time_attachments tests.test_backend`; `node tests/test_attachments.cjs`.
+API formats: [image inputs](https://developers.openai.com/api/docs/guides/images-vision),
+[file inputs](https://developers.openai.com/api/docs/guides/file-inputs).
 
-### Soubory vytvořené z odpovědi
+### Files created from responses
 
-Požádej například: **Vytvoř mi ke stažení CSV se sloupci město a počet a dvěma ukázkovými řádky.**
-ChatGPT připraví obsah a aplikace jej místně uloží jako TXT, MD, CSV nebo JSON. Pod odpovědí se objeví
-odkaz ke stažení; zůstane dostupný v historii i po restartu a soubor se zahrne do záloh.
-Obsah souborového bloku se v bublině nahradí názvem a hlas jej nečte. Zdrojový text zůstává v uložené zprávě.
-Limit jsou čtyři výstupní soubory po 1 MiB; kontroluje se název, přípona a u JSON také platnost obsahu.
-Kód ani příkazy z odpovědi se nespouštějí.
+For example, ask: **Create a downloadable CSV with city and count columns and two example rows.**
+ChatGPT prepares the content and the app saves it locally as TXT, MD, CSV or JSON.
+A download link appears under the answer and remains available in history after restarting; the file is backed up.
+The file block is replaced by its name in the bubble and is not read aloud. Source text remains in the stored message.
+Up to four output files of 1 MiB each are allowed. Names, extensions and JSON validity are checked.
+Code and commands from responses are not executed.
 
-Používané připojení **Sign in with ChatGPT** zatím nepodporuje nástroje Image Generation ani Code Interpreter.
-Proto tato funkce negeneruje obrázky, PDF nebo DOCX ani nestahuje soubory z virtuálního prostředí ChatGPT.
-Nevyžaduje další placené API. Viz [omezení připojení](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+The current **Sign in with ChatGPT** connection does not support Image Generation or Code Interpreter tools.
+This feature therefore does not generate images, PDF or DOCX, or retrieve files from ChatGPT's virtual environment.
+It needs no additional paid API. See [connection limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
 
-## Základní profil
+## Basic profile
 
-V laboratoři je pod historií rozhovoru rozbalovací panel **Základní profil a způsob odpovědí**.
-U velkého avatara je stejný panel v **Nastavení**. Nabízí oslovení, tykání/vykání,
-preferovaný jazyk (prázdné pole = výchozí čeština), délku odpovědí, informace o uživateli a další pokyny.
-Oslovení lze zadat rovnou ve tvaru, který má asistent používat, například „Anno“.
-Volba **Pohlaví / rod při oslovování** určuje tvary jako „máš rád“ / „máš ráda“ nebo vyhýbání se rodovým tvarům.
-Je nezávislá na rodu postavy asistenta a ukládá se stejně jako ostatní údaje profilu.
+**What is your name?** sets the user name shown above chat messages. It is separate from
+**What should I call you?**, which controls how the assistant addresses the user (for example,
+name “Anna” versus address “Anno”). The assistant label uses **What should I call myself?**.
+Headers show the current configured names, including in saved conversations. Each dated message
+shows its local browser time; messages from another local day also show the date. Stored timestamps
+are retained after reloading. Legacy messages without a valid timestamp do not receive an invented time.
 
-Profil se ukládá automaticky do `.local/config.json` jako pole `profile*` ve `values`, zálohuje se
-a sdílí mezi klienty stejného serveru. Před odesláním otázky se dokončí rozpracované ukládání;
-při neúspěchu otázka zůstane v poli. Server přidává aktuální profil při každém požadavku,
-takže platí také v nových chatech a po restartu. Konkrétní pokyn v otázce má přednost před obecnou preferencí.
-Změna profilu se projeví od další otázky, ne zpětně v již vytvořených odpovědích.
+The laboratory has a collapsible **Basic profile and response preferences** panel below conversation history.
+The same panel appears in **Settings** beside the large avatar. It offers the user's form of address,
+informal/formal address, preferred language (an empty legacy field defaults to Czech), response length,
+user information and additional instructions. Set the address exactly as the assistant should use it, such as “Anno”.
+**Gender / grammatical form of address** controls Czech forms such as “máš rád” / “máš ráda” or gender-neutral wording.
+It is independent of the assistant persona's gender and is saved with the other profile fields.
 
-Checkbox **Používat profil v rozhovoru** umožňuje předávání vypnout bez ztráty vyplněných polí.
-Vymazání pole se uloží jako odstranění daného údaje z aktuálního profilu. Starší textové odpovědi a zálohy
-se tím nemažou a informace již zmíněná v daném chatu může být stále v jeho historii.
-Profil se nepřebírá z běžného ChatGPT a nevyplňuje se automatickými odhady. Není to ještě dlouhodobá paměť.
-Při zapnutí se vyplněné údaje posílají do OpenAI spolu s každou otázkou.
+The profile is saved automatically to `.local/config.json` as `profile*` fields in `values`, backed up and shared
+by clients of the same server. Pending saves finish before sending a question; if saving fails, the question stays
+in the field. The server includes the current profile in every request, including new chats and after restarting.
+A specific instruction in the question overrides a general preference. Changes affect the next question,
+not answers already generated.
 
-Testy: `python -m unittest tests.test_profile tests.test_backend tests.test_chatgpt`; `node tests/test_settings_view.cjs`.
+**Use profile in conversations** disables profile sharing without losing entered values.
+Clearing a field removes it from the active profile. Older answers and backups are not deleted;
+information mentioned earlier in the current chat may remain in its history.
+The profile is not imported from ordinary ChatGPT or filled by automatic guesses. It is not long-term memory yet.
+When enabled, entered details are sent to OpenAI with each question.
 
-## Formátování odpovědí
+Tests: `python -m unittest tests.test_profile tests.test_backend tests.test_chatgpt`; `node tests/test_settings_view.cjs`.
 
-V **Základní profil a způsob odpovědí → Zobrazení odpovědí** lze zvolit:
+## Response formatting
 
-- **Prostý text**: zobrazí původní značky bez interpretace.
-- **Markdown · CommonMark**: tučné písmo, kurzíva, nadpisy, seznamy, citace, odkazy a bloky kódu.
-- **Rozšířený Markdown** (výchozí): navíc tabulky a přeškrtnutí. Není to kompletní implementace všech rozšíření GitHubu.
+Under **Basic profile and response preferences → Response formatting**, choose:
 
-Volba se ukládá na server jako `responseFormat`, platí pro obě obrazovky a překreslí i uložené odpovědi.
-Určuje pouze zobrazení; nemění instrukce LLM, historii ani text předaný hlasu. Uživatelovy zprávy zůstávají prostým textem.
-Různé modely mohou vracet různá rozšíření nebo jen obyčejný text; aplikace formát automaticky neurčuje.
-LaTeX a jiné značkovací jazyky zatím nemají zvláštní renderer.
+- **Plain text**: display original markup without interpreting it.
+- **Markdown · CommonMark**: bold, italics, headings, lists, quotations, links and code blocks.
+- **Extended Markdown** (default): also tables and strikethrough. This is not a complete implementation of all GitHub extensions.
 
-Používá se místně přibalený [markdown-it](https://github.com/markdown-it/markdown-it), bez CDN.
-HTML ve zprávách se nespouští, obrázky vložené Markdownem se nestahují a klikatelné jsou pouze odkazy HTTP/HTTPS bez přihlašovacích údajů.
-Přílohy mají nadále své samostatné odkazy. Kód a tabulky lze vodorovně posouvat.
-Při úpravě rendereru vytvoř balíček pomocí `npm.cmd run build:markdown`; licence jsou v `web/vendor/markdown.LICENSE.txt`.
+The server stores the choice as `responseFormat` for both screens and rerenders saved answers.
+It only controls display, not LLM instructions, history or text passed to speech synthesis. User messages remain plain text.
+Models may return different extensions or plain text; the app does not automatically identify their format.
+LaTeX and other markup languages do not have dedicated renderers yet.
 
-## Postava asistenta
+The app bundles [markdown-it](https://github.com/markdown-it/markdown-it) locally without a CDN.
+Message HTML is not executed, Markdown images are not fetched, and clickable links must be HTTP/HTTPS without credentials.
+Attachments retain separate links. Code and tables scroll horizontally.
+After changing the renderer, run `npm.cmd run build:markdown`; licenses are in `web/vendor/markdown.LICENSE.txt`.
 
-Panel **Postava asistenta · jméno, role a vyjadřování** je v laboratoři u rozhovoru a u velkého avatara v Nastavení.
-Samostatně určuje jméno asistenta, konverzační roli, povahu a rod, ve kterém o sobě mluví.
-Například jméno **Mika**, role **přátelská virtuální společnice**, ženský rod a klidný přímý styl.
-Ženský rod vede k tvarům „ráda“, „připravená“; mužský k „rád“, „připravený“.
-Neutrální varianta požaduje vyhýbání se rodovým tvarům, například „Můžu pomoci“.
+## Assistant persona
 
-Nastavení se automaticky ukládá v `config.json` v polích `assistant*` a při zapnutí se předává s každou otázkou.
-Je nezávislé na uživatelském profilu a platí i v novém chatu. Checkbox jej vypne bez smazání údajů.
-Jméno asistenta nemění oslovení uživatele, český hlas, model avatara ani startovací frázi; ty nastav zvlášť.
-Role neurčuje nové skutečné schopnosti ani nástroje. Změny se použijí od další otázky a nemažou starší zprávy.
-Testy: `python -m unittest tests.test_assistant tests.test_backend tests.test_chatgpt`; `node tests/test_settings_view.cjs`.
+**Assistant persona · name, role and expression** is beside the laboratory chat and in conversation Settings.
+It independently controls the assistant's name, conversational role, personality and grammatical gender when speaking about itself.
+For example: **Mika**, a **friendly virtual companion**, feminine gender and a calm, direct style.
+Feminine Czech forms include “ráda”, “připravená”; masculine forms include “rád”, “připravený”.
+The neutral option requests wording without gendered forms, such as “Můžu pomoci”.
 
-## Úložiště, zálohy a správa rozhovorů
+Settings are saved automatically as `assistant*` fields in `config.json` and included with each question when enabled.
+They are independent of the user profile and apply to new chats. The checkbox disables them without clearing values.
+The name does not change the user's address, Czech voice, avatar model or start phrase; configure those separately.
+A role does not grant actual capabilities or tools. Changes apply from the next question and do not delete older messages.
+Tests: `python -m unittest tests.test_assistant tests.test_backend tests.test_chatgpt`; `node tests/test_settings_view.cjs`.
 
-Data jsou vždy ve složce `.local` vedle `server.py`, nezávisle na pracovním adresáři při spuštění:
+## Storage, backups and conversation management
+
+Data always lives in `.local` beside `server.py`, regardless of the working directory at launch:
 
 ```text
 .local/
-  config.json               společné nastavení, verze a stav migrace
-  conversations.sqlite3     rozhovory, zprávy, stavy, modely a citované zdroje
-  connections.dpapi         přihlášení šifrované pro aktuálního uživatele Windows
-  files/RRRR/MM/            vstupní přílohy a vytvořené soubory
-  backups/RRRR-MM-DD.zip    posledních 7 denních snímků databáze, konfigurace a manifestu
-  backups/objects/          sdílené kopie souborů podle SHA-256
-  backups/migrations/       samostatné kopie před změnou schématu
-  exports/                  ruční exporty JSON a Markdown
+  config.json               shared settings, version and migration status
+  conversations.sqlite3     conversations, messages, statuses, models and cited sources
+  connections.dpapi         sign-in data encrypted for the current Windows user
+  files/YYYY/MM/            input attachments and generated files
+  backups/YYYY-MM-DD.zip    last 7 daily database/configuration/manifest snapshots
+  backups/objects/          shared file copies indexed by SHA-256
+  backups/migrations/       separate copies made before schema changes
+  exports/                  manual JSON and Markdown exports
 ```
 
-Při prvním otevření po aktualizaci se nastavení z původního `hlas.settings.v1` převezme na server.
-Migrace je jednorázová; pozdější připojení jiného prohlížeče nepřepíše server starými lokálními hodnotami.
-Původní lokální záznam zůstává zachován. Pro převzetí svých voleb otevři po restartu nejdříve prohlížeč,
-ve kterém jsi aplikaci používal. Nastavení se načte před spuštěním ovladačů aplikace.
-Konfigurace se zapisuje atomicky; při poškozeném JSONu se soubor automaticky nepřepíše.
-Po ruční úpravě konfigurace restartuj server. Tokeny nepatří do konfigurace ani exportů.
+On first opening after the update, settings from the original `hlas.settings.v1` are migrated to the server.
+Migration happens once; a different browser cannot later overwrite server settings with stale local values.
+The original local record is retained. To migrate your preferences, first open the browser previously used with
+the app after restarting. Settings load before application controllers start.
+Configuration writes are atomic; corrupt JSON is not overwritten automatically.
+Restart the server after manually editing configuration. Tokens do not belong in configuration or exports.
 
-V bloku rozhovoru je **Uložené rozhovory**: vyber, otevři, přejmenuj nebo smaž chat a stáhni JSON/Markdown.
-**Nový rozhovor** založí další chat a předchozí ponechá v seznamu. Po restartu se obnoví naposledy vybraný chat,
-bez automatického čtení starých odpovědí. Všechny klienty jedné instalace spojuje jeden aktuálně vybraný chat;
-změnu aktivního chatu během odesílání z jiné karty server odmítne.
+Use **Saved conversations** to select, open, rename or delete a chat and download JSON/Markdown.
+**New conversation** creates another chat and leaves the previous one in the list.
+Restarting restores the last selected chat without automatically reading old answers.
+Clients of one installation share a single selected chat. The server rejects changing it while another tab is sending.
 
-Otázka se uloží před zahájením požadavku. Rozpracovaný text se průběžně zapisuje přibližně po 0,8 s;
-poslední zlomek sekundy při tvrdém pádu nemusí být zachován. Po novém startu mají rozpracované zprávy
-stav `interrupted` a zobrazí se jako **NEDOKONČENO**. Přerušené a chybové výměny jsou v archivu,
-ale nepřidávají se do kontextu pro model. Ukládání běží lokálně i při výpadku připojení k OpenAI.
+Questions are saved before the request starts. Partial text is checkpointed about every 0.8 seconds;
+a hard crash may lose the last fraction of a second. On restart, unfinished messages become `interrupted`
+and display **INCOMPLETE**. Interrupted and failed exchanges stay in the archive but are excluded from model context.
+Local saving continues even when the OpenAI connection fails.
 
-Archiv nemá původní limit 25 výměn. Model dostane posledních nejvýše 24 dokončených výměn do 100 000 znaků
-a aktuální otázku. Starší části zůstávají uložené; zatím se automaticky neshrnují ani nevyhledávají jako paměť.
+The archive no longer has the original 25-exchange limit. The model receives up to the last 24 completed
+exchanges within 100,000 characters plus the current question. Older content remains stored;
+automatic summaries and memory retrieval are not implemented yet.
 
-Po spuštění, změně nastavení a dokončení/přerušení odpovědi se aktualizuje dnešní záloha přes SQLite backup API.
-Uchovává se posledních 7 dnů, ve kterých záloha vznikla. Tlačítko **Zálohovat nyní** ji aktualizuje ručně.
-Denní ZIP obsahuje databázi, konfiguraci a seznam souborů s kontrolními součty. Samotné přílohy jsou v `backups/objects/`;
-stejný obsah se uloží jen jednou a odstraní se až tehdy, když jej nepotřebuje žádná uchovávaná záloha.
-**Samotný ZIP nestačí: při přenosu záloh zachovej i celou složku `objects`.**
-Smazání chatu nesmaže existující exporty ani zálohy. Zálohy nejsou šifrované; obsahují rozhovory i přílohy.
-Přihlášení se do záloh nekopíruje a jeho DPAPI soubor není přenositelný na libovolného uživatele/počítač.
-Pro přesun celé instalace zastav server před kopírováním `.local`; u běžící SQLite databáze nekopíruj jen hlavní soubor,
-protože může používat soubory `-wal` a `-shm`. Nestačí přenést jen databázi: soubory jsou samostatně.
+Today's backup is updated using the SQLite backup API at startup, after settings changes and when responses
+finish or are interrupted. The last seven days on which backups were created are retained.
+**Back up now** updates today's backup manually. The daily ZIP contains the database, configuration and
+file manifest with checksums. Attachment data is in `backups/objects/`; identical content is stored once
+and removed only when no retained backup needs it.
+**The ZIP alone is insufficient: retain the entire `objects` directory when copying backups.**
+Deleting a chat does not remove existing exports or backups. Backups are not encrypted and include conversations
+and attachments. Sign-in credentials are excluded; the DPAPI file is not portable to arbitrary users/computers.
+Stop the server before copying `.local` to move an installation. Do not copy only the main file of a running
+SQLite database: it may use `-wal` and `-shm` files. Moving the database alone also omits separately stored files.
 
-Obnovu lze nejdříve bezpečně připravit do nového prázdného adresáře (datum nahraď názvem své zálohy):
+First restore safely into a new, empty directory (replace the date with your backup name):
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/restore_backup.py .local/backups 2026-11-05.zip .local-restored
 ```
 
-Obnova ověří kontrolní součty, integritu databáze a shodu se seznamem souborů. Existující neprázdný cíl odmítne přepsat.
-Pro použití obnovených dat zastav server, odlož původní `.local` a přesuň obnovený adresář na její místo.
-Přihlášení není součástí zálohy; přihlas se znovu nebo zachovej svůj původní `connections.dpapi` pro stejného uživatele Windows.
-Při neúspěšné obnově zvol pro další pokus nový prázdný cíl. Původní data se při obnově nemění.
+Restoration verifies checksums, database integrity and agreement with the file manifest, and refuses to overwrite
+a nonempty target. To use restored data, stop the server, put the original `.local` aside and move the restored
+directory into its place. Sign in again, or retain the original `connections.dpapi` for the same Windows user.
+After a failed restore, choose another empty target. Restoration does not modify the original data.
 
-Testy: `python -m unittest tests.test_storage tests.test_backend`; `node tests/test_settings_view.cjs`, `node tests/test_library.cjs`, `node tests/test_boot.cjs`.
+Tests: `python -m unittest tests.test_storage tests.test_backend`; `node tests/test_settings_view.cjs`,
+`node tests/test_library.cjs`, `node tests/test_boot.cjs`.
 
 ## Avatar
 
-### Vlastní postavy a výběr
+### Custom avatars and selection
 
-V laboratoři v bloku **06 Avatar**, případně na stránce rozhovoru v **Nastavení → Avatar**, je knihovna postav:
+The laboratory's **Avatar** section and the conversation screen's avatar settings contain the avatar library:
 
-1. Pomocí **Přidat vlastní postavy VRM** vyber jeden nebo více souborů `.vrm`.
-2. V seznamu **Vybraná postava** zvol model. Načte se do náhledu a úspěšný výběr se uloží na server.
-3. Použij **Zamávat**, **Přikývnout** nebo **Test pohybů a mimiky**. Test trvá asi sedm sekund:
-   pravá ruka s úsměvem, levá ruka bez úsměvu a přikývnutí. Pro ústa spusť hlasovou ukázku v bloku 05.
-4. **Smazat vybranou postavu** odstraní vlastní model a vrátí výběr k záložní postavě. Záložní model smazat nelze.
+1. Use **Add VRM avatars** to select one or more `.vrm` files.
+2. Choose a model under **Selected avatar**. It loads into the preview and a successful selection is saved on the server.
+3. Try **Wave**, **Nod** or **Test gestures and expressions**. The roughly seven-second test runs a smiling right-hand
+   wave, a neutral left-hand wave and a nod. Play a voice sample to test lip movement.
+4. **Delete selected avatar** removes a custom model and selects the fallback. The fallback cannot be deleted.
 
-Pohled ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
-Po dokončení manipulace se poloha kamery a její cíl automaticky uloží pro konkrétní model do `avatarCameras` v `config.json`.
-Společně určují posun, otočení i vzdálenost; obnoví se po restartu a načtou se i na druhé stránce.
-Změna velikosti okna vlastní pohled neruší. Přepnutí **Portrét / Celá postava**
-zachová vlastní natočení, posun vůči středu záběru a poměr přiblížení vůči
-výchozímu rámování. Převedený vlastní pohled se uloží pro aktuální záběr.
-Samostatné tlačítko **Reset pozice**, první v knihovně animací, obnoví výchozí
-pohled aktuálního záběru a odstraní vlastní uložení kamery dané postavy.
-Tlačítko **Návrat do klidu** dál ovládá pouze animace.
+Use the left mouse button to rotate, right button to pan and middle button or wheel to zoom.
+Shift + left button is disabled. After manipulation, camera position and target are saved for each model in
+`avatarCameras` in `config.json`. Together they determine pan, rotation and distance, and are restored after
+restarting or opening the other page. Window resizing preserves the custom view.
+Switching **Portrait / Full body** preserves orientation, pan relative to the frame center and zoom relative to
+the preset framing. The converted view is saved for the current framing.
+**Reset position**, the first button in the animation library, restores the current framing's default view
+and clears the avatar's custom camera save. **Return to rest** continues to control animations only.
 
-Podporované jsou samostatné binární VRM 0.x a 1.0, nejvýše 50 MiB na soubor a 50 vlastních modelů.
-Soubory `.vroid`, FBX a běžné GLB bez VRM kostry nejsou podporované. Textury a buffery musí být uvnitř VRM;
-modely s externími cestami či URL se odmítnou. Dostupnost výrazů, kvalita pohybů a náročnost vykreslování závisejí na modelu.
-Při neúspěšném přepnutí zůstává předchozí model; při startu s nenačitatelnou uloženou postavou se zkusí záložní.
-Použij model, jehož podmínky ti dovolují zamýšlené použití. Autor a licenční údaj z modelu se zobrazují u výběru.
+Supported files are self-contained binary VRM 0.x and 1.0, up to 50 MiB each and 50 custom models.
+`.vroid`, FBX and ordinary GLB without a VRM rig are unsupported. Textures and buffers must be embedded;
+external paths or URLs are rejected. Expressions, motion quality and rendering cost depend on the model.
+A failed switch keeps the previous avatar. At startup, an unreadable saved avatar triggers a fallback attempt.
+Use models whose terms permit your intended use. Author and license metadata appear beside the selection.
 
-Modely zůstávají lokálně v `.local/files/`, jejich metadata jsou v tabulce `avatar_models` a výběr v `config.json` jako `avatarModel`.
-Neodesílají se do LLM. Jsou zahrnuté do denních záloh a obnovy stejně jako přílohy; opakované zálohy neduplikují stejný obsah.
-Smazání modelu z knihovny nemaže starší uchovávané zálohy, které ho ještě obsahují.
-Stejný výběr se načte při otevření laboratoře i rozhovoru; druhá již otevřená karta ho převezme až po obnovení.
+Models stay local in `.local/files/`, with metadata in `avatar_models` and selection in `config.json` as `avatarModel`.
+They are not sent to the LLM. Daily backups and restoration include them like attachments, without duplicating
+identical content. Deleting a model does not remove older retained backups containing it.
+Both pages load the same selection when opened; another already-open tab adopts it after reloading.
 
-Ověření: `python -m unittest tests.test_avatar_library`; `node tests/test_avatar_library_ui.mjs`.
+Verification: `python -m unittest tests.test_avatar_library`; `node tests/test_avatar_library_ui.mjs`.
 
-Avatar se vykresluje lokálně pomocí Three.js a three-vrm. Dodaný VRM model má asi 11 MB;
-při běžném spuštění není potřeba npm ani externí 3D služba. Postava nabízí portrét i celou figuru,
-mrkání, klidové pohyby, přikývnutí a zamávání. Vypnutí avatara pozastaví jeho vykreslování.
-Potvrzená startovací fráze spustí zamávání pravou rukou a úsměv. Dokončená adresovaná otázka
-spustí zamávání levou rukou s neutrálním výrazem; stejnou levou rukou reaguje ukončovací fráze.
-Pokud oslovení i otázka přijdou v jednom úseku, gesta proběhnou postupně. Běžná neoslovená řeč je nespouští.
-Gesta čekají na potvrzení lokálním Whisperem po pauze, nejde o průběžnou detekci oslovení uprostřed nahrávky.
-Tato potvrzovací gesta jsou nezávislá na klidových pohybech a na volbě výrazů podle emoji.
-Pohyb úst vychází z amplitudové obálky přehrávaného WAVu asistenta, respektuje pauzu, posun i větnou frontu.
-Každý hlasový WAV má před řečí 250 ms ticha. To poskytne přehrávači a zvukovému zařízení čas
-na rozběh a omezuje useknutí prvního slova při spouštění jednotlivých vět. Původní zvukové vzorky se neořezávají;
-délka WAVu i animace úst zahrnují toto úvodní ticho. Na konkrétním headsetu je potřeba výsledek ověřit poslechem.
-Nejde zatím o přesné rozpoznávání hlásek; mikrofon pohyb úst neřídí.
+Rendering is local using Three.js and three-vrm. The bundled VRM is about 11 MB; normal use needs neither npm
+nor an external 3D service. It supports portrait/full-body framing, blinking, idle motion, nodding and waving.
+Disabling the avatar pauses rendering. A confirmed start phrase triggers a smiling right-hand wave.
+A completed addressed question triggers a neutral left-hand wave, as does the stop phrase.
+When the greeting and question arrive together, gestures play sequentially. Unaddressed speech does not trigger them.
+Gestures wait for local Whisper confirmation after a pause, rather than detecting a name partway through recording.
+Acknowledgement gestures are independent of idle motion and emoji expression settings.
+Lip movement follows the amplitude envelope of the assistant's WAV, including pauses, seeking and the sentence queue.
+Each voice WAV starts with 250 ms of silence to let the player and audio device start, reducing clipped first words
+between sentences. Original samples are not trimmed; WAV duration and lip animation include that silence.
+Check the result on the actual headset. This is not phoneme-level lip sync; microphone input does not move the mouth.
 
-Emoji v odpovědi a běžné textové smajlíky (`:)`, `:-(`, `;-)` apod.) se nečtou nahlas.
-V textu chatu zůstávají. Známé smajlíky během přehrávání vyvolají úsměv, smutek, hněv,
-překvapení, klidný výraz nebo mrknutí. Ostatní emoji se pouze vynechají z hlasu.
-Poloha výrazu se odhaduje z polohy smajlíku v úseku; nejde o přesné časování ke slovům.
-Samotný smajlík se přehraje jako 1,6 s tichý úsek s výrazem. Pauza či zastavení výrazy vypne.
-Volba **Výrazy obličeje podle smajlíků v odpovědi** je v nastavení avatara, výchozí stav je zapnuto a ukládá se společně s dalšími volbami.
+Emoji and common text emoticons (`:)`, `:-(`, `;-)`, etc.) are not spoken, but remain in the chat text.
+Recognized emoticons trigger smiles, sadness, anger, surprise, calm expressions or winks during playback.
+Other emoji are simply omitted from speech. Timing is estimated from position within the segment, not aligned to words.
+An emoji-only response becomes a 1.6-second silent expression segment. Pausing or stopping clears expressions.
+**Facial expressions from response emoji** is enabled by default in avatar settings and saved with the other options.
 
 Model `VRM1_Constraint_Twist_Sample` v1.0.1: © 2022 pixiv Inc.,
-[zdroj](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
-[licence VRM 1.0](https://vrm.dev/licenses/1.0/). Licenční metadata jsou součástí souboru `web/assets/avatar.vrm`.
-Licence knihoven jsou součástí `web/vendor/avatar.bundle.js.LEGAL.txt`.
-Při změně zdrojů avatara spusť `npm ci` (poprvé) a `npm run build:avatar`; aplikace používá hotový lokální balíček.
+[source](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
+[VRM 1.0 license](https://vrm.dev/licenses/1.0/). License metadata is embedded in `web/assets/avatar.vrm`.
+Library licenses are in `web/vendor/avatar.bundle.js.LEGAL.txt`.
+After changing avatar sources, run `npm ci` once and `npm run build:avatar`; the app uses the prepared local bundle.
 
-Ověření nastavení a rozmístění ovládání bez skutečného prohlížeče: `node tests/test_settings_view.cjs`.
-Ověření klidových paží a zamávání na kostře dodaného modelu: `node tests/test_avatar_pose.mjs`.
+Settings/layout verification without a real browser: `node tests/test_settings_view.cjs`.
+Resting arms and wave verification on the bundled rig: `node tests/test_avatar_pose.mjs`.
 
-## Připojení ChatGPT a první odpověď
+## Connecting ChatGPT and getting a first response
 
-### Aktuální informace z internetu
+### Current information from the web
 
-Volba **Povolit hledání aktuálních informací na internetu** je výchozí zapnutá a ukládá se společně
-s ostatním nastavením. Je dostupná v laboratoři i nad velkým avatarem. Pro novou otázku aplikace
-předá modelu nástroj `web_search`; model rozhoduje o jeho použití podle otázky. Instrukce požadují
-vyhledání aktuálních informací, například předpovědi počasí, zpráv, cen nebo otevírací doby.
-Do kontextu se předává i aktuální místní datum a čas. U počasí je potřeba určit město nebo obec.
+**Allow web search for current information** is enabled by default and saved with other settings.
+It is available in the laboratory and avatar conversation settings. For a new question, the app passes
+`web_search` to the model, which decides whether to use it. Instructions request searches for current information
+such as weather, news, prices and opening hours. Current local date/time is included in context.
+Weather questions need a town or city.
 
-Při vyhledávání se objeví **Hledám na internetu…**. Citované odkazy jsou klikatelné přímo v textu;
-pokud služba vrátí i strukturované citační údaje, zobrazí se navíc seznam zdrojů pod odpovědí.
-Odkazy se nečtou nahlas. Webové vyhledávání běží na straně OpenAI přes stejné připojení a předplatné,
-aplikace nezakládá další placenou službu a nepoužívá žádný API klíč jako náhradní fakturaci.
-Funkčnost byla ověřena skutečným požadavkem přes připojený účet a model `gpt-6.1-sol`.
-Podpora dalších modelů a limity se mohou lišit; při odmítnutí nástroje se zobrazí chyba místo tichého
-přechodu na neověřenou odpověď. Volbu lze vypnout pro běžný rozhovor bez vyhledávání.
+**Searching the web…** appears during a search. Citations are clickable inline; if the service returns structured
+citation data, an additional source list appears below the answer. Links are not spoken.
+Web search runs at OpenAI through the same connection/subscription. The app creates no additional paid service
+and does not use an API key as fallback billing. It was verified with a real request through the connected account
+and `gpt-6.1-sol`. Other models' support and limits may differ. Tool rejection produces an error instead of silently
+returning an unverified answer. Disable the option for ordinary conversation without search.
 
-Použití nástroje: [oficiální dokumentace OpenAI](https://developers.openai.com/api/docs/guides/tools-web-search).
+Tool usage: [official OpenAI documentation](https://developers.openai.com/api/docs/guides/tools-web-search).
 
-### Výchozí a aktuální poloha
+### Default and current location
 
-U rozhovoru v laboratoři je panel s checkboxem **Používat aktuální polohu z prohlížeče** a polem
-**Výchozí obec nebo adresa**. Na obrazovce s velkým avatarem je stejný panel v Nastavení, u připojení a modelu.
-Checkbox je při prvním použití vypnutý. Jeho stav patří konkrétnímu prohlížeči; statické místo je ve společné konfiguraci serveru.
+Location settings provide **Use current browser location** and **Default town or address** in both views.
+The checkbox is initially off and belongs to the browser; the static location is shared in server configuration.
 
-- Vypnuto: s otázkou se odešle vyplněná statická obec nebo adresa. Prázdné pole znamená žádnou výchozí polohu.
-- Zapnuto: prohlížeč po povolení poskytne souřadnice a odhad přesnosti. Při každé další otázce je vyžádáme znovu;
-  prohlížeč může použít polohu starou nejvýše 30 sekund. Nepoužívá se průběžné sledování.
-- Pokud přístup odmítneš, vyprší zjišťování nebo poloha není dostupná, použije se statické místo a panel vysvětlí proč.
-  Odmítnutý přístup se v téže stránce nevyžaduje znovu; opětovný pokus umožní vypnutí a zapnutí checkboxu.
-- Po obnovení stránky se uložená zapnutá volba projeví až při odeslání otázky; sama nevyvolá zjišťování polohy.
+- Off: the entered static town/address is sent with the question. An empty field means no default location.
+- On: with permission, the browser supplies coordinates and estimated accuracy. Each question requests them again;
+  the browser may reuse a position up to 30 seconds old. No continuous tracking is used.
+- If permission is denied, lookup times out or location is unavailable, the static location is used and the panel
+  explains why. A denial is not requested repeatedly on the same page; toggle the checkbox off/on to retry.
+- After reloading, a saved enabled choice performs location lookup only when a question is sent.
 
-Souřadnice se neukládají do `localStorage` ani do samostatného souboru historie. Spolu se statickým místem
-jsou kontextem odeslané otázky pro OpenAI; asistent může použitou oblast zmínit v odpovědi, která zůstane
-v historii rozhovoru. Aktuální browserová poloha nahrazuje statickou. Místo výslovně uvedené v otázce má přednost.
-Při cestování se předává také časové pásmo prohlížeče. Není používán další geokódovací servis;
-souřadnice a případné určení obce zpracuje model s webovým vyhledáváním.
+Coordinates are not saved in `localStorage` or a separate location history. Location information is context for
+the question sent to OpenAI; the assistant may mention the area in an answer retained in history.
+Current browser location replaces the static location. A place explicitly named in the question takes priority.
+The browser time zone is also sent while traveling. No additional geocoding service is used;
+coordinates and any town identification are handled by the model with web search.
 
-Geolokace potřebuje povolení prohlížeče a bezpečný kontext (HTTPS nebo lokální loopback).
-Současný server je stále dostupný jen na tomto PC přes `127.0.0.1`; mobilní přístup po síti a HTTPS zatím nejsou nastavené.
-Tato změna připravuje práci s polohou pro mobil, sama aplikaci na mobilu nezpřístupňuje.
-Viz [Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/getCurrentPosition).
-Ověření: `node tests/test_location.cjs`, `python -m unittest tests.test_location`.
-Lokální kontroly: `node tests/test_web_frontend.cjs`, `node tests/test_settings_view.cjs`,
+Geolocation requires browser permission and a secure context (HTTPS or local loopback).
+The server is still accessible only on this PC through `127.0.0.1`; network/mobile access and HTTPS are not configured.
+This prepares location support for mobile use without making the app accessible on a phone.
+See [Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/getCurrentPosition).
+Verification: `node tests/test_location.cjs`, `python -m unittest tests.test_location`.
+Local checks: `node tests/test_web_frontend.cjs`, `node tests/test_settings_view.cjs`,
 `python -m unittest tests.test_backend tests.test_chatgpt`.
 
-1. Pokud běží stará verze serveru, ukonči ji Ctrl+C. Znovu spusť `start.cmd` a obnov stránku (případně Ctrl+F5).
-2. V části **Odpověď od ChatGPT** klikni **Continue with ChatGPT**.
-3. V okně OpenAI se sám přihlas svým účtem Plus a zkontroluj povolení pro aplikaci **Hlas Local**.
-   Kromě přihlášení musí být povoleno **čerpání předplatného ChatGPT**. Není potřeba vkládat API klíč ani kupovat kredity.
-4. Po přesměrování zpět do aplikace se načtou modely dostupné pro tvůj účet. Vyber model.
-5. Napiš otázku do pole **Tvoje otázka** a klikni **Odeslat otázku** (nebo Ctrl+Enter).
-6. Odpověď se zobrazuje postupně. Další otázka dostane historii tohoto rozhovoru.
-7. Po hlasovém přepisu se text převezme do prázdného pole otázky. Lze také kliknout **Použít poslední přepis**.
-   Text můžeš upravit a odešle se až tlačítkem **Odeslat otázku**.
+1. If an old server is running, stop it with Ctrl+C. Run `start.cmd` again and reload the page (Ctrl+F5 if needed).
+2. In **ChatGPT response**, click **Continue with ChatGPT**.
+3. Sign in yourself in the OpenAI window with your Plus account and review permissions for **Hlas Local**.
+   Besides sign-in, **ChatGPT subscription usage** must be allowed. No API key or credit purchase is required.
+4. After redirecting back, the app loads models available to your account. Select one.
+5. Type in **Your question** and click **Send question** or Ctrl+Enter.
+6. The response streams in. The next question receives this conversation's history.
+7. After voice transcription, text is copied into an empty question field. **Use latest transcript** also works.
+   Edit it if needed; it is sent only when you click **Send question**.
 
-Připojení používá společné limity předplatného, nevytváří novou zásobu používání.
-Nemá přístup k existujícím chatům a vzpomínkám v ChatGPT. Neobsahuje nástroje pro skutečné připomínky, akce nebo procházení webu.
-Modely se načítají z účtu; žádný placený API klíč ani alternativní účtování se automaticky nepoužije.
-Dostupnost čerpání předplatného lze definitivně ověřit až přihlášením uživatele a první skutečnou odpovědí.
+The connection shares subscription limits rather than adding a separate allowance.
+It cannot access existing ChatGPT chats or memories. It does not provide actual reminder/action tools or an
+interactive browser. Models come from the account; no paid API key or alternative billing is used automatically.
+Subscription usage can only be conclusively verified through user sign-in and the first real response.
 
-**Nový rozhovor** založí nový uložený chat. Historie přežije restart serveru.
-Při změně účtu nebo odhlášení se založí nový aktivní chat; staré místní rozhovory se nemažou a nejsou oddělené podle účtu OpenAI.
-Nedokončené a chybové výměny se archivují, ale neposílají modelu jako hotová historie. Podrobnosti jsou výše v části o úložišti.
+**New conversation** creates a saved chat whose history survives restarting.
+Changing accounts or signing out starts a new active chat; older local conversations are retained and are not
+partitioned by OpenAI account. Unfinished/failed exchanges are archived but excluded from completed model history.
+See the storage section above.
 
-## Uložení přihlášení
+## Stored sign-in data
 
-Připojení (včetně stabilního ID této instalace, účtů a obnovovacích tokenů) je v `.local/connections.dpapi`,
-šifrované Windows DPAPI pro aktuálního uživatele Windows. Složka `.local` je v `.gitignore` a server ji neservíruje.
-Přístupové a obnovovací tokeny se neposílají frontendovému JavaScriptu a neukládají se do localStorage ani logů.
-Soubor nelze jednoduše přenést na jiného uživatele nebo počítač; nesdílej jej.
-Jednotlivé uložené účty/workspaces lze vybrat před opětovným přihlášením; jejich registrace a tokeny jsou oddělené.
-**Odhlásit připojení** se pokusí zrušit obnovitelnou relaci u OpenAI a vymaže lokální tokeny.
-Pokud síťové odhlášení selže, aplikace to oznámí a můžeš připojení odpojit v nastavení ChatGPT.
+Connections, including this installation's stable ID, accounts and refresh tokens, live in
+`.local/connections.dpapi`, encrypted by Windows DPAPI for the current Windows user.
+`.local` is ignored by Git and not served over HTTP. Access/refresh tokens are not sent to frontend JavaScript,
+saved in localStorage or written to logs. The file is not freely portable to other users or computers; do not share it.
+Select individual saved accounts/workspaces before signing in again; their registrations and tokens are separate.
+**Sign out** attempts to revoke the refreshable session at OpenAI and clears local tokens.
+If network sign-out fails, the app reports it; disconnect the application in ChatGPT settings if needed.
 
-## Hlas odpovědi
+## Response voice
 
-Pod rozhovorem je **Hlas odpovědi**. TTS běží lokálně na CPU přes Piper; nespotřebovává API kredity ani VRAM.
-České hlasy **Kasandra** a **Jirka** jsou již stažené do `models/piper`.
+**Response voice** uses Piper TTS locally on the CPU, consuming neither API credits nor VRAM.
+Czech **Kasandra** and **Jirka** voices are already downloaded to `models/piper`.
 
-1. Restartuj server po aktualizaci a obnov stránku Ctrl+F5.
-2. Vyber hlas a klikni **Poslechnout ukázku**. Porovnej oba hlasy a případně uprav rychlost.
-3. Po odpovědi ChatGPT klikni **Přečíst poslední odpověď**.
-4. Volitelně zapni **Automaticky číst nové odpovědi odeslané z této karty**.
-   S výchozí volbou **Začít číst průběžně po větách** se čtení spustí už po první dokončené větě a přípravě jejího zvuku.
-   Bez této volby se čeká na celou odpověď. Historie po obnovení stránky se automaticky nepřehrává.
-5. **Zastavit hlas** zastaví přehrávání nebo zruší čekání na připravovaný zvuk.
-   Před novým nahráváním, odesláním další otázky a založením nového rozhovoru se hlas zastaví.
-6. Zvuk můžeš přehrát znovu ovladačem přehrávače nebo ručně uložit jako WAV.
+1. Restart the server after updating and reload with Ctrl+F5.
+2. Select a voice and click **Play sample**. Compare the voices and adjust speed if desired.
+3. After ChatGPT answers, click **Read latest response**.
+4. Optionally enable automatic reading of new answers sent from this tab.
+   With sentence streaming enabled by default, speech starts after the first complete sentence and its audio are ready.
+   Otherwise, it waits for the full answer. Reloading history does not automatically play it.
+5. **Stop speech** stops playback or cancels waiting for generated audio.
+   The basic mode stops speech before recording, sending another question or starting a new conversation;
+   headset/queue behavior is described below.
+6. Replay using the player or save the audio manually as WAV.
 
-Pokud prohlížeč nepovolí automatické spuštění zvuku, klikni na ▶ v přehrávači.
-První načtení vybraného hlasu chvíli trvá; měří se odděleně od syntézy. Při přepnutí hlasu se model načítá znovu.
-Rušení čekání nezastaví již běžící výpočet na CPU, ale jeho výsledek se nepřehraje. Pokud zkusíš nový hlas příliš rychle,
-aplikace oznámí, že předchozí se ještě připravuje.
-Čtení vynechává Markdown formátování, webové adresy a bloky zdrojového kódu. Nemění samotný text v historii.
-Limit jednoho čtení je 16 000 znaků. Zvuk se vytváří v paměti, na disk se uloží až tlačítkem pro uložení.
-Rytmus a přirozenost těchto výchozích hlasů posuď poslechem. Průběžné čtení vytváří samostatné úseky;
-mezi nimi mohou být drobné mezery a intonace nemusí být tak souvislá jako u celé nahrávky.
+If the browser blocks autoplay, click ▶ in the player.
+The selected voice's first load takes time and is measured separately from synthesis. Switching voices reloads the model.
+Cancelling a wait does not stop CPU work already running, but its result will not play.
+Trying another voice too quickly reports that the previous one is still being prepared.
+Reading strips Markdown formatting, web addresses and source-code blocks without changing history text.
+A single reading is limited to 16,000 characters. Audio is generated in memory and written to disk only by the save button.
+Judge rhythm and naturalness by listening. Sentence streaming generates separate clips; small gaps and less continuous
+intonation than a full recording are possible.
 
-### Průběžné čtení při generování textu
+### Reading while text is generated
 
-V bloku 05 zapni automatické čtení a ponech zaškrtnuté **Začít číst průběžně po větách, ještě před dokončením odpovědi**.
-První dokončená věta se předá lokálnímu Piperu bez čekání na celou odpověď LLM.
-Při jejím přehrávání se připravují další věty, nejvýše dva hotové zvukové úseky dopředu.
-TTS běží vždy jen jednou a zvuk se přehrává v pořadí bez souběhu jednotlivých úseků.
-Rozpracovaná koncová věta bez tečky se dočte po dokončení odpovědi. Velmi dlouhé věty se dělí na kratší úseky na hranici slov.
-Dělení zohledňuje běžné české zkratky, čísla a Markdown kód; není to úplný jazykový parser.
+Enable automatic reading and leave **Start reading sentence by sentence before the response is complete** checked.
+The first finished sentence goes to local Piper without waiting for the complete LLM response.
+More sentences are prepared during playback, up to two completed clips ahead.
+Only one TTS synthesis runs at a time; clips play sequentially without overlap.
+An unfinished final sentence without punctuation is read after the response completes.
+Very long sentences split into shorter segments at word boundaries. Splitting handles common Czech abbreviations,
+numbers and Markdown code, but is not a complete language parser.
 
-Zastavení hlasu, nová otázka nebo hlasové přerušení zahodí zbytek fronty i později vrácené výsledky staré syntézy.
-Stejná odpověď se po dokončení textu nepřečte znovu celá. Při chybě nebo zrušení LLM se zbývající hlasová fronta zastaví;
-již přehrané věty pochopitelně mohly být součástí odpovědi, která se nakonec nedokončila.
-Checkbox pro headset platí i během přehrávání této fronty.
+Stopping speech, a new interrupting question or voice interruption discards the remaining queue and late results
+from the old synthesis. The completed answer is not read again in full. LLM failure/cancellation stops the remaining
+voice queue; already spoken sentences may have belonged to an answer that never finished.
+The headset option also applies during queued playback.
 
-Pokud prohlížeč zablokuje automatické přehrání, klikni jednou na ▶; po dohrání úseku se pokračuje dalšími.
-**Uložit tento úsek jako WAV** uloží právě vybraný úsek. Pro jednu kompletní nahrávku použij po dokončení textu **Přečíst poslední odpověď**.
-Ověření dělení a fronty: `node tests/test_speech_chunks.cjs` a `node tests/test_speech_queue.cjs`.
+If autoplay is blocked, click ▶ once; subsequent clips continue in order.
+**Save this segment as WAV** saves the selected clip. For one complete recording, use **Read latest response**
+after text generation finishes. Verification: `node tests/test_speech_chunks.cjs` and `node tests/test_speech_queue.cjs`.
 
-Hlasy a licence:
+Voices and licenses:
 
-- Kasandra: [ondrazarici / Cassandra-Kasandra-piper-cz](https://huggingface.co/ondrazarici/Cassandra-Kasandra-piper-cz), autor Ondřej Šimek, CC BY 4.0 dle modelové karty.
-- Jirka: [OHF-Voice voice datasets](https://github.com/OHF-Voice/voice-datasets), CC0 dle modelové karty.
-- Modelové karty jsou uloženy v `models/piper/*.MODEL_CARD`.
+- Kasandra: [ondrazarici / Cassandra-Kasandra-piper-cz](https://huggingface.co/ondrazarici/Cassandra-Kasandra-piper-cz),
+  author Ondřej Šimek, CC BY 4.0 according to the model card.
+- Jirka: [OHF-Voice voice datasets](https://github.com/OHF-Voice/voice-datasets), CC0 according to the model card.
+- Model cards are in `models/piper/*.MODEL_CARD`.
 - Piper runtime: [OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl), GPL-3.0.
 
-## První test (přibližně 10 minut + první stažení)
-
-1. Klikni **Nahrát větu**, přečti nabízenou větu přirozeným hlasem, potom **Ukončit nahrávání**.
-2. Poslechni si celý záznam: začátek a konec nesmí chybět, hlas nesmí chrčet nebo být příliš tichý.
-3. Použij nabízený text jako očekávaný přepis. Pokud ses přeřekl/a, uprav ho na skutečně řečená slova.
-4. Zvol **turbo**, **NVIDIA GPU**, nech **VAD vypnuté**, spusť přepis.
-5. Přepiš tutéž nahrávku podruhé: tím získáš čas s již načteným modelem.
-6. Přepni na **large-v3** a zopakuj. První použití každého modelu stáhne jeho váhy.
-7. Ulož JSON s výsledky. Volitelně ulož WAV pro pozdější porovnání s Parakeet.
-8. Další nahrávka: 20–30 sekund vlastní spontánní řeči, včetně kratší pauzy. Opět porovnej oba modely.
-
-Každá nová nahrávka vymaže zobrazené výsledky předchozí nahrávky. Exportuj je předem.
-RTF = čas samotného přepisu / délka audia. Načtení a první stažení jsou vykázány zvlášť.
-WER je orientační slovní chybovost; ignoruje interpunkci a velikost písmen, ale číslice a slova považuje za různé tokeny.
-
-## Co zatím neobsahuje
-
-Textová odpověď ChatGPT se přijímá streamovaně a lze ji lokálně přečíst. Hlasový režim ukončuje úseky podle pauz, ne podle gramatické úplnosti vět. Avatar už je připojený; dlouhodobá automatická paměť a import běžných chatů z ChatGPT zatím zbývají.
-Faster-whisper je implementace Whisperu; sama výměna implementace nezaručuje přesnější přepis.
-Parakeet přidáme jako další rozpoznávač, pokud bude třeba; tento prototyp jej zatím neobsahuje.
-
-## Soukromí a nastavení
-
-Mikrofon: Web Audio AudioWorklet → mono PCM WAV 16 kHz. Nahrávka žije v paměti prohlížeče a během přepisu také lokálního Python serveru.
-Do souboru se zvuk nebo výsledky přepisů zapíšou jen při ručním Uložit WAV / JSON. Výsledky porovnání se po obnovení stránky ztratí.
-Na serveru je poslední přepis v paměti; další přepis nahradí předchozí výsledek. Rozhovory a metadata příloh se ukládají do SQLite, obsah příloh do `.local/files/`.
-Potlačení šumu, automatické zesílení a rušení ozvěny v prohlížeči jsou pro základní měření vyžádány vypnuté; headset nebo jeho ovladač mohou mít vlastní zpracování.
-Hlasový režim vyžaduje rušení ozvěny a potlačení šumu zapnuté, automatické zesílení vypnuté. Skutečná podpora závisí na prohlížeči a zařízení.
-Český jazyk je pevně nastavený, beam size 5, temperature 0. Modely se střídají v paměti, neběží současně.
-
-## Potíže
-
-- Chybějící cuBLAS / cuDNN: dokonči `setup.cmd`, restartuj server. GPU režim se automaticky nepřepíná na CPU.
-- Nedostatek VRAM: zavři aplikace vytěžující grafiku, použij turbo. CPU lze zvolit ručně, ale výsledek není GPU benchmark.
-- První stahování: sleduj okno serveru, vyčkej na dokončení. Není potřeba kupovat kredity.
-- Obsazený port: lze spustit `.venv\Scripts\python.exe server.py --port 8766 --open`.
-- Přihlášení se neotevřelo: povol pro tuto lokální stránku otevření přihlašovacího okna a klikni znovu. Nikam nekopíruj tokeny ani přihlašovací URL.
-- Modely se nenačetly: stav připojení ukáže případnou chybu. Klikni **Obnovit modely**, případně znovu **Continue with ChatGPT** se stejným uloženým účtem.
-- Odmítnuté čerpání nebo nedostupné předplatné: zkontroluj připojení v ChatGPT. Samotné přihlášení ještě neopravňuje čerpat tarif.
-- Limit předplatného: aplikace jej nepřevádí na placené API. Vyčkej na obnovení limitu nebo pokračuj později.
-
-Zdroje: https://github.com/SYSTRAN/faster-whisper a https://huggingface.co/Systran.
-Přihlášení: https://developers.openai.com/siwc/token-sharing-open-source/sign-in
-Odpovědi: https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference
-Omezení: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
-
-## Ověření první verze
-
-- Prošly kontroly WAV včetně neúplné nahrávky, HTTP chyb a souběžných požadavků (`python -m unittest tests.test_backend -v`).
-- Prošla kontrola PCM kódování a českého porovnávání textu (`node tests/test_frontend.cjs`).
-- Na RTX 3070 prošel skutečný výpočet turbo v režimu CUDA / int8_float16, také přes HTTP server s VAD.
-- VAD správně odstranilo testovací ticho; bez VAD model na tichu generoval smyšlený text.
-- Uživatel ověřil velmi přesný přepis i spontánní češtiny; při cca 18 s řeči oznámil přepis 0,67 s bez VAD a 0,74 s s VAD.
-- Nová verze připojení má testy PKCE/state/nonce, podpisu/audience/expirace ID tokenu, DPAPI, rotace tokenů, chyb během streamu a historie přes HTTP.
-- `python -m unittest tests.test_backend tests.test_chatgpt -v` testuje syntetické identity a odpovědi, nekontaktuje uživatelský účet.
-- `node tests/test_chat_frontend.cjs` ověřuje předání přepisu, výběr modelu, explicitní odeslání a zobrazení odpovědi v simulovaném DOM.
-- Uživatel ověřil přihlášení skutečného účtu a příjem skutečných odpovědí ChatGPT.
-- Oba hlasy vytvořily platný WAV; zpětný přepis zkušební věty Whisperem odpovídal vstupu. Barvu a přirozenost musí posoudit uživatel.
-- Testy hlasu: `python -m unittest tests.test_speech -v`. Zahrnují normalizaci textu, validaci požadavků, souběh a lokální HTTP předání zvuku.
-- Automatické ovládání prohlížeče nebylo dostupné. Přehrávání a ovládání hlasu v reálném prohlížeči ještě čeká na ruční ověření.
-
-## Automatické propojení a trvalé naslouchání
-
-Po aktualizaci restartuj server a obnov stránku Ctrl+F5. Nic dalšího se neinstaluje.
-Automatizace se zapíná samostatně:
-
-- Blok 02: **Ruční nahrávku po ukončení automaticky přepsat** — pro ručně zahájené nahrávání.
-- Blok 04: **Automaticky odesílat nové otázky z přepisu do ChatGPT** — odesílá nové otázky bez kliknutí, čerpá tarif.
-- Blok 05: **Automaticky číst nové odpovědi odeslané z této karty** — připraví a přehraje hlas.
-- Blok 01: **Trvalé naslouchání se startovací frází** — mikrofon zůstane otevřený a lokálně se zpracovávají úseky řeči.
-
-První zkouška: zapni naslouchání a nech automatické odesílání zatím vypnuté. Řekni
-**„Ahoj Miko, kolik je hodin?“**, počkej na pauzu a ověř, že v otázce zůstalo jen „kolik je hodin?“.
-Potom zkus obyčejnou větu bez oslovení. Nemá se předat do pole ChatGPT.
-Pro plně automatický řetězec zapni také automatické odesílání a automatické čtení.
-Přihlášení ChatGPT a výběr modelu jsou stále nutné.
-
-### Komu je řeč určená
-
-Rozhovor nejdřív otevři **„Ahoj Miko“**. Každý další hlasový úsek určený pro LLM
-musí začínat oslovením, například **„Miko, jaké bude počasí?“**. Oslovení se před
-odesláním odstraní. Věty bez úvodního oslovení se ignorují i během rozhovoru
-a neprodlužují jeho časový limit. Pouhá zmínka jména uprostřed věty nestačí.
-Start lze spojit s první otázkou, například **„Ahoj Miko, kolik je hodin?“**.
-
-**„Konec Miko“** nebo uplynutí nastaveného intervalu nečinnosti rozhovor zavře.
-Během zpracování a přehrávání odpovědi se časový limit pozastavuje jako dosud.
-Další běžná otázka potom vyžaduje nový start. Oslovený povel animace, například
-**„Miko ukloň se“**, funguje i mimo rozhovor a sám jej neotevírá.
-Původní volba přijímání dalších otázek bez oslovení byla odstraněna; její stará
-uložená hodnota nemůže obejít požadavek na oslovení.
-
-Porovnání oslovení ignoruje diakritiku, velikost písmen a interpunkci.
-Ukončení hlasového rozhovoru nemaže historii ani nevypíná mikrofon; vypnutí
-naslouchání jej uvolní úplně. Pravidla platí pro hlasové úseky vymezené pauzou,
-ne pro každou gramatickou větu uvnitř jednoho úseku.
-
-Interval nečinnosti lze zvolit 10, 20, 30, 45, 60, 90, 120 nebo 180 sekund.
-
-### Místní povely z textového chatu
-
-Do pole otázky lze napsat **Ahoj Miko**, **Konec Miko** nebo oslovený známý povel,
-například **Miko ukloň se**, a potvrdit běžným odesláním. Tyto přesné povely se
-zpracují místně před přípravou požadavku do LLM, bez předávání modelu a bez
-vytvoření chatového tahu. Fungují i bez přihlášeného ChatGPT a lze je zadat během
-probíhající odpovědi. Případné vybrané přílohy zůstávají připravené.
-
-Textový start a konec ovládají stejný hlasový rozhovor, pokud je zapnuté trvalé
-naslouchání. Textový start sám nezapíná mikrofon. Textový konec zastaví hlas a
-vyčistí čekající hlasové otázky stejně jako hlasová ukončovací fráze.
-Běžné textové otázky nevyžadují oslovení ani start hlasového rozhovoru a dál se
-odesílají do LLM. Pouhá zmínka povelu uvnitř delší otázky se jako povel nezpracuje.
-U psaného textu se nepoužívá přibližné porovnávání pro chyby STT.
-
-### Jak se řeč zachytává
-
-Trvalé naslouchání před automatickým předáním přepisu kontroluje také jistotu rozpoznání,
-odhad zvuku bez řeči a opakování textu. Jednoslovné přepisy mají přísnější práh, aby zakašlání
-nebo šum méně často vytvořily samostatnou otázku. Při odmítnutí se nic neposílá do LLM;
-čekání na otázku zůstane aktivní do běžného časového limitu. Jde o heuristiku, která může odmítnout
-i nezřetelně vyslovené slovo a nezachytí každý falešný přepis. Ruční test přepisu zůstává nefiltrovaný;
-výsledek API obsahuje původní text, metriky segmentů a případný důvod odmítnutí pro ladění.
-
-Přísnost je nastavitelná v laboratoři pod **Nastavení hlasového režimu → Přísnost kontroly přepisu**,
-u avatara v **Nastavení → Mikrofon a oslovení → Nastavení hlasového režimu**.
-Volby jsou **Mírná**, **Běžná** (původní prahy), **Přísná** (nově výchozí) a **Velmi přísná**.
-Volba se ukládá na server jako `sttStrictness` a další zaznamenaný úsek ji použije i bez vypnutí naslouchání.
-Vyšší přísnost odmítá více nejistých výsledků, ale může odmítnout i skutečné krátké či nezřetelné odpovědi.
-Nejde o detektor kašle ani o zákaz slova „konec“; spolehlivě rozpoznaná slova se mohou přijmout ve všech režimech.
-Ve výsledku API je zvolený režim jako `quality_level`. Ruční srovnávací přepis zůstává bez filtrace.
-
-- Není použit cloudový rozpoznávač ani samostatný neuronový detektor wake wordu.
-  Krátké úseky se přepisují lokálním Whisperem i během čekání na oslovení. Do OpenAI se bez oslovení nepředávají.
-- V prohlížeči se řeč zachytí podle úrovně signálu a rozdělí po pauze (výchozí 1,4 s).
-  Zachová se až 0,5 s zvuku před rozpoznaným začátkem. Následný přepis používá Silero VAD z faster-whisper.
-- Při vynechávání tichého hlasu sniž práh (např. -48 dBFS). Při častém spouštění hlukem jej zvyš.
-  Při předčasném dělení během přemýšlení prodluž pauzu na 2 nebo 2,8 s.
-- Úsek má limit 55 s. Při jeho dosažení se automaticky nepředává neúplná otázka; zkus kratší otázku.
-- Během rozpoznávání, čekání na odpověď a přípravy/přehrávání hlasu se nové úseky nezachytávají ani neřadí do fronty.
-  Po doznění hlasu se vyčká ještě 650 ms. Toto je výchozí režim; souběh lze zapnout volbou pro headset níže.
-- Čas do automatického ukončení konverzačního režimu neběží během řeči ani odpovědi asistenta.
-- Neoslovená řeč se neukládá do porovnání nahrávek; poslední lokální přepis může zůstat dočasně v paměti serveru.
-- Ruční nahrávání je během naslouchání vypnuté. Pro testovací porovnání naslouchání vypni.
-- Pro hlasový režim používej jednu otevřenou kartu. Stav STT i konverzace je společný pro tento server.
-- Automatické odeslání nepřepíše rozepsanou otázku. Přepis pak můžeš převzít a odeslat ručně.
-  Opakované přepisy stejné nahrávky se automaticky znovu neposílají; síťová chyba se automaticky neopakuje.
-
-Ověření bez mikrofonu: `node tests/test_voice_routing.cjs`, `node tests/test_segmenter.cjs`, `node tests/test_listen_frontend.cjs`.
-Testují oslovení, timeouty, konverzační režim, zachování začátku řeči, pauzy, ignorování neoslovených úseků,
-pozastavení při odpovědi a uvolnění mikrofonu. Skutečná citlivost headsetu a detekce pauz čekají na poslechový test uživatele.
-
-### Souběžné naslouchání s headsetem
-
-V bloku 01 jsou dvě samostatně ukládané volby, obě ve výchozím stavu vypnuté:
-
-- **S headsetem naslouchat i během odpovědi** ponechá mikrofon aktivní během LLM i TTS.
-- **Novou otázkou přerušit odpověď** navíc dovolí zastavit dosavadní odpověď novou otázkou nebo oslovením.
-  Uplatní se pouze při zapnutém souběžném naslouchání.
-
-Volby lze přepínat i během naslouchání. Dříve uložené souběžné naslouchání zůstává zachované,
-nová volba přerušování se bez výslovného zapnutí neaktivuje.
-
-Rozpoznávání jednotlivého úseku stále krátce blokuje snímání dalších úseků.
-Bez přerušování se nové adresované otázky při zapnutém automatickém odesílání řadí do fronty
-(nejvýše 10 čekajících otázek). Fronta je vidět pod stavem chatu a lze ji zrušit tlačítkem.
-Otázky se odesílají po jedné, hned jak skončí generování předchozí textové odpovědi.
-Na její dohrání se nečeká: další LLM odpověď a její hlas se připravují během poslechu té předchozí.
-Přehrávač má samostatnou frontu odpovědí a dodržuje pořadí všech vět i celých odpovědí;
-nové automatické ani ruční odeslání otázky samo o sobě rozpracovaný hlas nezastaví.
-Pozastavení přehrávače pozastaví přehrávání fronty, příprava může pokračovat do limitu zásoby.
-Syntéza běží po jednom úseku, přednost má právě přehrávaná odpověď. Zásoba má nejvýše osm WAV úseků
-včetně právě přehrávaného a nejvýše dva čekající úseky na odpověď; další text čeká bez syntézy.
-Toto funguje jak při průběžném čtení po větách, tak při čtení celé dokončené odpovědi.
-Rozepsaná ruční otázka nebo vybrané přílohy automatické čerpání fronty pozastaví.
-Při chybě nebo přerušení předchozí odpovědi se fronta automaticky neposouvá.
-Bez automatického odesílání zůstává dostupný poslední přepis přes **Použít poslední přepis**.
-
-Fronta je pouze v paměti aktuální stránky. Nový/jiný chat či účet, zastavení naslouchání,
-ukončovací fráze, vypnutí automatického odesílání nebo výslovné přerušení čekající otázky zruší.
-Ukončovací fráze stále výslovně zastaví hlas a vrátí naslouchání k čekání na oslovení.
-Neoslovená řeč v místnosti se nepředává dál. Pravidla oslovení a navazujícího režimu se nemění.
-
-Při zapnutém přerušování nové rozpoznané oslovení nebo otázka zastaví hlas asistenta.
-Pokud se ještě generuje původní odpověď, aplikace požádá i o přerušení jejího příjmu.
-Stream se uzavře při nejbližší přijaté události; neúplná výměna se nepřidá do historie.
-Nová otázka se potom odešle, pokud je zapnuté automatické odesílání. Jinak zůstane v poli.
-Při pomalém nebo přerušeném spojení může původní požadavek chvíli dobíhat. Pokud čekání přesáhne 20 s,
-nová otázka zůstane v poli pro ruční odeslání; automaticky se neopakuje.
-Již dokončená textová odpověď zůstává v historii i při zastavení jejího přehrávání.
-
-Přerušení není okamžitý detektor prvního slova: čeká na pauzu a lokální přepis, který potvrdí oslovení.
-S reproduktory se může hlas AI dostat zpět do mikrofonu a způsobit nechtěné reakce; pro tuto volbu používej headset.
-Vypnutí volby vrátí původní pozastavování mikrofonu během odpovědi.
-
-Ověření: `tests/test_voice_question_queue.cjs` ověřuje pořadí fronty a odeslání ihned po LLM i během TTS,
-ochranu konceptu, duplicit a zrušení fronty. Test mikrofonního kontroleru obsahuje samostatné zapnutí přerušování i ignorování neoslovené řeči;
-`tests/test_speech_queue.cjs` ověřuje přípravu dalšího hlasu během předchozí odpovědi, pořadí přehrávání,
-omezení zásoby a zrušení všech čekajících odpovědí.
-test rozhovoru přes HTTP ověřuje zahození opožděné původní odpovědi a přijetí nové otázky.
-Test SSE ověřuje uzavření přerušeného streamu. Souběh na skutečném headsetu čeká na ověření uživatelem.
-
-
-### Spouštění animací dvojklikem
-
-V rozbaleném nastavení systémové i nahrané animace zapni **Klik na avatara**,
-rozbal **Vybrat oblasti**, označ jednu či více částí a potvrď **Uložit animaci**.
-Při vypnutí checkboxu se výběr zachová, ale animace se dvojklikem nespouští.
-Výchozí stav všech animací je vypnutý, bez přiřazení.
-
-- **Kdekoliv na avatarovi** zahrnuje pouze zásah postavy, nikdy pozadí.
-- **Mimo avatara** zahrnuje dvojklik na pozadí uvnitř náhledu, nikdy postavu.
-- Obě možnosti lze kombinovat s konkrétními oblastmi.
-- **Hlava** zahrnuje vlasy a obličej; **Trup** hrudník, břicho, záda a zadek.
-
-Dvojklik funguje v laboratoři i v rozhovoru. Z odpovídajících animací se vybere
-jedna náhodně a při dostupné alternativě se neopakuje bezprostředně stejná.
-Jde o výslovný ruční povel: funguje i při vypnutých automatických animacích,
-nečeká na automatický odstup opakování a může nahradit aktuální animaci.
-Pohyb myší pro otáčení či posun se za dvojklik nepovažuje. Pravidla se ukládají
-stejně jako ostatní volby animací: systémové do konfigurace, nahrané do SQLite,
-včetně záloh. Bublinka zásahu zůstává zobrazovaná pouze v laboratoři.
-
-### Test dvojkliku na postavu
-
-V laboratoři dvojklik levým tlačítkem do náhledu doplní bublinku stavu o poslední
-zásah: **vlasy**, **obličej** (případně obecná **hlava**), **hrudník**, **břicho**, **záda**, **zadek**, případně **ocas**, **levá/pravá ruka**, **levá/pravá noha** nebo **mimo**.
-Strany odpovídají tělu postavy, nikoli levé a pravé straně monitoru. Výsledek
-zůstane do dalšího dvojkliku nebo výměny modelu. V rozhovoru se tento test nezobrazuje.
-
-Vlasy a obličej se rozlišují podle materiálu zasaženého trojúhelníku nebo názvu
-části modelu (např. VRoid Hair, Face, Eye). Pokud tyto údaje nejsou jednoznačné,
-zůstává označení hlava. Nejde o univerzální sémantické rozpoznání všech modelů.
-
-Záda se rozlišují od hrudníku a břicha podle zadní strany trupu. Zadek zůstává
-samostatnou zadní oblastí kolem pánve. Rozlišení vychází z orientace postavy, nikoli
-podle směru obrazovky. Ocas se hledá podle názvů materiálů, částí modelu nebo
-kostí (např. Tail či 尻尾). Funguje i pro společný skinned mesh, pokud zasažené
-místo ovládají rozpoznatelné ocasní kosti. Ponytail, pigtail či twin-tail účesy
-a části kabátu se jako ocas nerozpoznávají podle jejich názvu. Bez těchto vodítek
-nelze ocas univerzálně odlišit od doplňků a zůstane běžné přiřazení části těla.
-
-Zásah používá skutečné trojúhelníky modelu včetně deformace kostrou; oblast se
-určuje přednostně z vah kostí v místě zásahu, jinak podle připojení ke kosti
-nebo nejbližší části kostry. Trup se dále dělí podle místa zásahu vůči hrudní kosti
-a aktuální ose trupu, takže dělení funguje i při natočení či předklonu. U vlasů, doplňků a volného oblečení jde o přibližné
-přiřazení; průhledné otvory uvnitř textury se neposuzují po jednotlivých pixelech.
-Tažení pro otáčení nebo posun se nepovažuje za dvojklik. Jednoduchý klik
-zatím neprovádí žádnou další akci.
-
-### Sledování kamery
-
-V dialogu **Avatar** i v laboratoři je volba **Sledovat kameru očima a hlavou**,
-výchozí vypnutá. Model plynule udržuje pohled ke kameře scény při mírném otáčení
-pohledu; hlava s krkem mají omezený rozsah (celkem přibližně 32° vodorovně
-a 14° svisle). Při pohledu zezadu se hlava nekroutí za kamerou.
-Gesta hlavy a nahrané VRMA mají přednost před natáčením hlavy; oči mohou sledovat
-dál. Vypnutí vrátí pohled do neutrálního směru a hlavu plynule do běžné pózy.
-
-Oči používají nativní VRM Look At včetně kostí nebo výrazů podle modelu. Pokud
-jej model nemá, funguje jen otáčení hlavy. Volba se ukládá na serveru nezávisle
-na klidových pohybech, automatických gestech, mimice a artikulaci. Kamera scény
-je místem pozorovatele; funkce nezjišťuje skutečnou polohu člověka.
-
-### Testovací animace a automatická gesta
-
-V laboratoři i nastavení rozhovoru je společná **Knihovna animací · VRMA**.
-Nahoře jsou vestavěná gesta s automatickým prefixem **System - **, pod odděleným
-nadpisem nahrané animace s vlastními názvy. Ikony slouží k přehrání a stažení;
-smazat lze pouze nahrané animace. Kliknutí na název rozbalí editor názvu,
-popisu, událostí, nečinnosti a minimálního odstupu opakování.
-
-Katalog obsahuje také **Pozdrav oběma rukama** (2,6 s, mávání s úsměvem) a
-**Vysvětlování levou rukou** (4,4 s). Dosavadní vysvětlování je označeno
-**Vysvětlování pravou rukou**; vlastní přejmenované názvy zůstávají zachované.
-Nové animace začínají bez přiřazených událostí.
-
-Vestavěné animace používají stejný plánovač a losování jako vlastní VRMA.
-Výchozí pozdrav pravou rukou patří k oslovení, levá ruka k dokončení otázky
-a ukončovací frázi. Zamyšlení a vysvětlování převezmou dřívější volbu
-**Automatická gesta při čekání a mluvení**; ostatní začínají bez událostí.
-Každé přiřazení lze změnit či vypnout. Vestavěné minimum opakování je 0 s,
-u nahraných souborů 30 s. **Obnovit výchozí přiřazení** vedle tlačítek pro návrat do klidu a test pohybů
-obnoví nastavení všech systémových animací najednou, včetně intenzit a názvů.
-Nahrané animace se nemění. Pravidla vestavěných jsou v `.local/config.json`
-(`systemAnimationRules`), pravidla nahraných v SQLite; obě jsou součástí záloh.
-
-**Návrat do klidu** zruší test; mrkání a pohyb úst zůstávají aktivní.
-Každá systémová animace má v rozbaleném nastavení vlastní intenzitu 50, 100, 150
-nebo 200 %, použitou při přehrání i exportu. Dosavadní společná hodnota se zachová
-u dosud neupravených gest; obnovení výchozího nastavení vrací 100 %. Nahrané animace
-mají intenzitu uloženou v souboru. Proporce modelu mohou vyžadovat úpravy.
-
-### Blender: export a import VRMA
-
-Každá vestavěná animace má v seznamu vpravo ikonu pro stažení VRMA.
-Ikona přehrání gesto spustí; kliknutí na název otevře nastavení. Exportuje se samostatná humanoidní
-kostra s animací při 30 snímcích za sekundu a intenzitě dané systémové animace, bez modelu,
-textur, klidového pohupování, pružných vlasů, mimiky a artikulace. Export živou
-postavu nijak nemění. Název souboru je například `mika-bow.vrma`.
-
-První ověření v Blenderu s aktuálním doplňkem **VRM format**:
-
-1. **File → Import → VRM (.vrm)**: otevři svoji postavu (pro tento postup VRM 1.0).
-2. Nastav snímkovou frekvenci scény na **30 fps**.
-3. Vyber kostru postavy a **File → Import → VRM Animation (.vrma)**: načti export.
-4. Přehraj animaci na časové ose; před první úpravou je vhodné vyzkoušet přenos beze změn.
-5. Pro úklonu o délce 3,6 s odpovídá rozsah **1–109** při 30 fps. Rozsah nastav podle skutečných klíčových snímků v Action Editoru.
-6. **File → Export → VRM Animation (.vrma)**: ulož animaci do nového souboru.
-7. V aplikaci použij **Nahrát animace VRMA** a u nahrané animace **Přehrát**.
-
-Knihovna podporuje nahrání, přehrání, stažení a smazání souborů. Animace zůstávají
-místně jako soubory v `.local/files/`, metadata jsou v SQLite `avatar_animations`;
-jsou zahrnuté do běžných záloh a obnovy. Nejvýše 100 souborů, každý do 10 MiB.
-Přehrává se první klip délky do 120 s, s přizpůsobením humanoidní kostře avatara.
-Importované pohyby mají vlastní intenzitu uloženou v souboru. Během přehrávání se
-pozastaví automatická gesta. Klidové pohupování běží dál jako základ pro plynulé
-půlsekundové prolnutí do VRMA i zpět; uvnitř klipu mají přednost jeho animované kosti.
-Položka **Návrat do klidu**, ruční gesto, oslovení nebo změna postavy VRMA zastaví.
-
-Načítají se pohyby humanoidních kostí a svislý pohyb pánve. Vodorovný přesun
-postavy, rotace čelistní/okulárních kostí, mimika a Look At z VRMA se nepřebírají,
-aby přehrávání nenarušovalo artikulaci a vlastní výrazy asistenta. Soubory musí být
-binární, samostatné VRMA 1.0 bez externích odkazů, modelů či textur. Chování závisí
-i na proporcích postavy. Vestavěné gesto může import nahradit podle přiřazených situačních událostí níže.
-
-Ověření: `node tests/test_avatar_vrma.mjs`, `node tests/test_avatar_vrma_ui.mjs`,
-`python -m unittest tests.test_animation_library`. Volitelný skutečný test Blenderu:
-po prvním JS testu spusť Blender s `--background --factory-startup --python-exit-code 1
---python scripts/check_blender_vrma.py`, potom `node scripts/check_vrma_roundtrip.mjs`.
-Test používá dodanou ukázkovou postavu a soubory pouze v ignorované složce `test-output/vrma/`.
-Nastavení Blenderu ani otevřený uživatelský projekt neukládá.
-
-
-Při úkloně se běžné idle pohupování plynule zeslabí na 50 %. U importovaných VRMA
-se stejná 50% vrstva pohybu trupu a hlavy přidává kolem přehrávané pózy i během
-výdrží; začátek a konec se plynule prolínají s plným idle. Vypnutí klidových pohybů
-vypne i tuto vrstvu. Export VRMA dál obsahuje pouze vlastní gesto bez idle.
-
-
-### Náhodné a situační VRMA animace
-
-V **Avatar → Knihovna animací · VRMA** zapni **Povolit automatické animace** a nastav
-interval od–do (výchozí 30–90 sekund, jednotlivé hodnoty 5–3600 s). Ve výchozím
-stavu je režim vypnutý. U každé animace klikni na její název:
-změň název, případně popis, označ **Používat při nečinnosti** a klikni na
-**Uložit animaci**. Neoznačené soubory se náhodně nespouštějí. Volby a pravidla
-se ukládají na serveru a jsou společné pro laboratoř i rozhovor, včetně záloh.
-
-Interval se losuje znovu po aktivitě a po dokončení jiné animace. Náhodná animace
-se nespustí při nahrávání či přepisu, práci LLM, přípravě nebo přehrávání hlasu,
-ručním testu, jiném gestu, úpravě pravidel nebo mimo viditelný avatar. Rozpoznaná oslovená otázka či povel,
-interakce s aplikací nebo odpověď asistenta náhodnou animaci přeruší. Samotný
-zachycený zvuk, zakašlání nebo odmítnutý/neadresovaný přepis běžící animaci nezastaví;
-po dobu zachytávání a přepisu se však nová náhodná animace nespouští. Skrytá stránka
-nehromadí čekající spuštění. Platí běžné prolnutí VRMA a vrstva 50% idle.
-
-Hlavní přepínač **Povolit automatické animace** řídí nečinnost i všechna situační přiřazení.
-Vypnutí zastaví právě běžící automatickou animaci a zruší čekající spuštění; pravidla
-zůstanou uložená. Ruční přehrávání, klidové pohyby, mrkání, výrazy podle emoji
-a artikulace zůstávají nezávislé. Dosavadní uložená hodnota přepínače se zachová.
-
-Situační přiřazení u každé animace zahrnuje:
-**Po oslovení**, **Po dokončení hlasové otázky**, **Při ukončovací frázi**,
-**Při čekání na odpověď** a **Při přehrávání hlasové odpovědi**. Pokud odpovídá více
-souborů, zvolí se náhodně jeden. Stejná animace se při dostupné alternativě
-neopakuje hned po sobě. **Minimální odstup opakování** se vztahuje na automatická
-spuštění (výchozí 30 s); ruční přehrání je možné kdykoli a odstup také obnoví.
-Výběr zahrnuje vestavěné i nahrané animace podle jejich přiřazení. Bez vhodné
-animace se žádné gesto nespustí; neexistuje skryté náhradní přiřazení. Gesto čekání a mluvení se vybírá nejvýše jednou v souvislé fázi
-čekání či přehrávání, bez předbíhání ručních gest. Dokončení otázky po přivítání
-počká na jeho konec. Soubory se po prvním načtení přehrávají z paměti do obnovení stránky.
-
-Popis je pro orientaci. LLM animace podle textu zatím nevybírá a nepřidávají se
-žádné další síťové požadavky na LLM. Ověření plánovače:
-`node tests/test_avatar_automation.mjs`.
-
-
-### Hlasové povely animací
-
-U každé animace otevři název a pole **Hlasové povely**. Každý povel patří na
-samostatný řádek (nejvýše 12, každý do 120 znaků); změnu potvrď **Uložit animaci**.
-Systémové animace mají základní povely, například **ukloň se**, **přikývni**,
-**zamávej oběma rukama** nebo **vysvětluj levou rukou**. Prázdné pole jejich
-hlasové spuštění vypne. Nahrané animace začínají bez povelů.
-
-V nastavení hlasového režimu jsou samostatné **Oslovení asistenta** (výchozí
-**Miko**), **Startovací fráze** (**Ahoj**) a **Ukončovací fráze** (**Konec**).
-Jde o jinou hodnotu než jméno asistenta: Mika může být oslovována Miko.
-Start i konec se skládají jako fráze + oslovení: **Ahoj Miko**, **Konec Miko**.
-Povel animace má opačné pořadí: **Miko ukloň se**. U animace ukládej pouze
-**ukloň se**, oslovení se doplní při rozpoznávání. Změna oslovení platí pro
-všechny tyto situace. Staré uložené fráze se při prvním načtení stránky převedou
-jednorázově, aby se oslovení nezdvojovalo; výsledek lze upravit v nastavení.
-
-V trvalém naslouchání lze přímo z čekání na start říct **Miko ukloň se**.
-Neznámý takto oslovený povel zůstane místní a zobrazí stav; neotevře rozhovor
-ani se nepošle jako otázka LLM. Funguje také **Ahoj Miko, ukloň se**. Lze nejprve
-samostatně zahájit rozhovor a potom říct oslovený povel. Každý povel však vždy
-vyžaduje úvodní oslovení; samotné „ukloň se“ se ignoruje i během rozhovoru.
-Bez úvodního oslovení jej běžná řeč nespustí. Shoduje se celá
-věta; velikost písmen, diakritika a interpunkce se ignorují. Otázka obsahující
-slova povelu uprostřed pokračuje normálně do chatu.
-
-Krátké zvukové špičky během závěrečné pauzy už neobnovují celý interval;
-pro jeho obnovení je potřeba alespoň 120 ms souvislého signálu nad prahem.
-Jde stále o detekci hlasitosti, souvislejší hluk tedy může konec úseku odložit.
-U úklony se navíc zohledňuje doložená záměna STT **ukloní se** za **ukloň se**;
-ostatní povely se dál porovnávají jako celé věty. Výsledek povelu zůstává
-ve stavovém řádku i po opětovném otevření mikrofonu.
-
-Při trvalém naslouchání dostává faster-whisper omezenou nápovědu (`hotwords`)
-z aktuálního oslovení, startovací/ukončovací fráze a povelů všech animací.
-Nápověda se načítá při každém úseku z aktuální knihovny, neopisuje se do přepisu
-povinně a nemění kontrolu kvality. Ruční test přepisu zůstává bez této nápovědy.
-Seznam je omezen na 40 frází / 1000 znaků; model má navíc vlastní tokenový limit.
-
-Při explicitním oslovení (např. **Miko přikivni** nebo **Ahoj Miko přikivni**)
-se po neúspěšné přesné shodě zkusí odchylka nejvýše jednoho znaku v jednom
-delším slově. Musí souhlasit počet slov a existovat jediný odpovídající povel.
-Negace, otázky, další slova a nejednoznačné varianty se tímto způsobem nespouštějí.
-Bez úvodního oslovení se věta vůbec nepředává jako otázka ani povel.
-Více animací se stejným povelem zůstává jedním významem a mohou se mezi sebou losovat.
-
-Při stejném povelu u více systémových či nahraných animací se vybere jedna
-náhodně, s vynecháním právě použité animace, pokud existuje alternativa.
-Povel se zpracuje místně, nepředává se LLM a nevyvolá hlasovou odpověď ani
-potvrzovací gesto. Funguje i při vypnutém **Povolit automatické animace**;
-respektuje zapnutí a dostupnost avatara a obejde automatický odstup opakování.
-Pravidla se ukládají na serveru a zálohují společně s ostatními pravidly animací.
-Při nedostupném avatarovi či chybě přehrání se zobrazí stav/chyba, povel se do
-LLM jako náhradní otázka neodesílá. Přiřazuj proto krátké a jednoznačné věty.
-
-### Kde hledat bezplatné animace
-
-Uživatelem doporučený zdroj (poznámka z 6. listopadu 2026):
-[BOOTH – 3D Motion & Animation zdarma](https://booth.pm/en/browse/3D%20Motion%20%26%20Animation?max_price=0).
-
-Pro náš postup vybírat animace **bez značky VRCHAT** a ověřit, že obsahují použitelný
-soubor VRMA. Před nahráním do aplikace je prohnat přes Blender s doplňkem
-**VRM format**: importovat a znovu exportovat jako VRMA. Původní stažené soubory
-nemusí jít přímo naimportovat. Jde o praktický postup pro tento projekt, nikoli
-záruku kompatibility všech položek v uvedené kategorii. U každé animace zkontrolovat
-podmínky použití autora.
-
-
-### Kde hledat avatary
-
-Tip od uživatele (6. listopadu 2026):
-[VRoid Hub – modely s filtrem použití ostatními uživateli](https://hub.vroid.com/en/models?is_other_users_available=1&characterization_allowed_user=everyone).
-
-Možný zdroj bezplatných avatarů pro vyzkoušení. U konkrétního modelu ověřit možnost
-stažení jako VRM a podmínky použití autora; samotný filtr neznamená, že každý model
-lze stáhnout nebo libovolně používat. Stažený soubor VRM lze přidat do knihovny postav
-v aplikaci.
+## First test (about 10 minutes plus the initial download)
+
+1. Click **Record sentence**, read the sample naturally, then **Stop recording**.
+2. Listen to the entire recording: neither end should be missing, and speech should be clear and loud enough.
+3. Use the sample as the expected transcript. If you misspoke, edit it to match what you actually said.
+4. Select **turbo**, **NVIDIA GPU**, leave **VAD off**, and transcribe.
+5. Transcribe the same recording again to measure performance with the model already loaded.
+6. Switch to **large-v3** and repeat. Each model downloads its weights on first use.
+7. Save results as JSON. Optionally save the WAV for a later Parakeet comparison.
+8. Record 20–30 seconds of spontaneous speech, including a short pause, and compare both models again.
+
+A new recording clears the displayed results for the previous one; export them first.
+RTF = transcription time / audio duration. Loading and initial download are reported separately.
+WER is an approximate word error rate: it ignores case and punctuation but treats digits and written numbers as different tokens.
+
+## What is not implemented yet
+
+ChatGPT text streams in and can be read locally. Voice mode splits utterances by pauses rather than grammatical
+sentence completeness. The avatar is connected; automatic long-term memory and importing ordinary ChatGPT chats remain deferred.
+Faster-whisper is a Whisper implementation; changing implementation alone does not guarantee more accurate recognition.
+Parakeet may be added as another recognizer if needed; it is not part of this prototype.
+
+## Privacy and configuration
+
+Microphone pipeline: Web Audio AudioWorklet → mono PCM WAV at 16 kHz.
+Recordings stay in browser memory and, during transcription, in the local Python server's memory.
+Audio/transcription comparison results are written to files only with manual WAV/JSON saving; comparison results
+are lost on reload. The server retains the latest transcript in memory until another replaces it.
+Conversations and attachment metadata are saved to SQLite; attachment content is in `.local/files/`.
+For baseline measurements, browser noise suppression, automatic gain and echo cancellation are requested off;
+the headset or driver may still process audio. Voice mode requests echo cancellation and noise suppression on,
+automatic gain off. Actual support depends on the browser and device.
+The original recognition setup used fixed Czech, beam size 5 and temperature 0; language can now be selected
+in **Languages**. Models replace each other in memory rather than running simultaneously.
+
+## Troubleshooting
+
+- Missing cuBLAS / cuDNN: finish `setup.cmd` and restart the server. GPU mode does not silently fall back to CPU.
+- Insufficient VRAM: close GPU-heavy applications and use turbo. CPU can be selected manually, but is not a GPU benchmark.
+- First download: watch the server window and wait. No credit purchase is needed.
+- Port occupied: run `.venv\Scripts\python.exe server.py --port 8766 --open`.
+- Sign-in did not open: allow the local page to open its sign-in window and try again. Do not copy tokens or sign-in URLs elsewhere.
+- Models did not load: check connection status for errors. Click **Refresh models**, or **Continue with ChatGPT** using the same saved account.
+- Subscription use denied/unavailable: check the connection in ChatGPT. Sign-in alone does not authorize subscription usage.
+- Subscription limit: the app does not switch to paid API billing. Wait for the limit to reset or return later.
+
+Sources: https://github.com/SYSTRAN/faster-whisper and https://huggingface.co/Systran.
+Sign-in: https://developers.openai.com/siwc/token-sharing-open-source/sign-in
+Responses: https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference
+Limitations: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+
+## Initial-version verification
+
+- WAV validation, truncated recordings, HTTP errors and concurrent-request checks passed (`python -m unittest tests.test_backend -v`).
+- PCM encoding and Czech text comparison checks passed (`node tests/test_frontend.cjs`).
+- Real turbo computation passed on RTX 3070 using CUDA / int8_float16, including HTTP requests with VAD.
+- VAD removed test silence; without it, the model hallucinated text on silence.
+- The user confirmed accurate spontaneous Czech transcription: about 18 seconds of speech transcribed in 0.67 s without VAD and 0.74 s with VAD.
+- Connection tests cover PKCE/state/nonce, ID-token signature/audience/expiry, DPAPI, token rotation, streaming errors and HTTP history.
+- `python -m unittest tests.test_backend tests.test_chatgpt -v` uses synthetic identities/responses without contacting the user's account.
+- `node tests/test_chat_frontend.cjs` verifies transcript handoff, model selection, explicit sending and response display in a simulated DOM.
+- The user verified real account sign-in and actual ChatGPT responses.
+- Both Czech voices produced valid WAVs; Whisper retranscription matched the sample input. Voice tone/naturalness requires user judgement.
+- `python -m unittest tests.test_speech -v` covers text normalization, request validation, concurrency and local HTTP audio delivery.
+- Automated browser control was unavailable during initial verification; real-browser playback and controls required manual checking.
+
+## Automatic handoff and continuous listening
+
+After updating, restart the server and reload with Ctrl+F5. No additional installation is needed.
+Enable each automation separately:
+
+- **Automatically transcribe manual recordings when finished** applies to manually started recordings.
+- Automatic sending of new transcribed questions sends them without a click and uses subscription limits.
+- Automatic reading of new answers from this tab prepares and plays speech.
+- **Continuous listening with a start phrase** keeps the microphone open and processes speech segments locally.
+
+For the first test, enable listening but leave automatic sending off. In Czech mode, say
+**“Ahoj Miko, kolik je hodin?”**, wait for a pause, and check that only “kolik je hodin?” remains as the question.
+Then try an ordinary sentence without the address; it should not enter the ChatGPT field.
+Enable automatic sending and reading for the complete pipeline. ChatGPT sign-in and model selection are still required.
+
+### Who the speech is addressed to
+
+First open a conversation with **“Ahoj Miko”** (Czech defaults).
+Every subsequent voice segment intended for the LLM must start with the assistant's address, for example
+**“Miko, jaké bude počasí?”**. The address is removed before sending.
+Unaddressed speech is ignored even within a conversation and does not extend its timeout.
+Mentioning the name partway through a sentence is insufficient. The start phrase can include the first question,
+as in **“Ahoj Miko, kolik je hodin?”**.
+
+**“Konec Miko”** or the configured inactivity timeout closes the voice conversation.
+The timeout pauses during response processing and playback. Another ordinary question then requires a new start.
+An addressed animation command, such as **“Miko ukloň se”**, works outside a conversation without opening one.
+The former option for follow-up questions without an address was removed; its saved legacy value cannot bypass this rule.
+
+Address matching ignores accents, case and punctuation.
+Ending a voice conversation does not erase history or turn off the microphone; disabling listening releases it completely.
+Rules apply to pause-delimited speech segments, not each grammatical sentence within one segment.
+Available inactivity timeouts are 10, 20, 30, 45, 60, 90, 120 and 180 seconds.
+English mode uses its own address/phrases, for example **“Hello Mika”**, **“Mika bow”** and **“Goodbye Mika”**.
+
+### Local commands from text chat
+
+Type **Ahoj Miko**, **Konec Miko** or an addressed known command such as **Miko ukloň se** in the question field
+and submit normally. These exact commands are handled locally before preparing an LLM request, without sending
+them to the model or creating a chat turn. They work without ChatGPT sign-in and during a response.
+Selected attachments remain ready to send.
+
+Text start/stop commands control the same voice session when continuous listening is enabled.
+A text start does not activate the microphone. A text stop stops speech and clears queued voice questions,
+like the spoken stop phrase. Ordinary typed questions need neither an address nor an active voice session
+and continue to the LLM. Mentioning a command inside a longer question does not execute it.
+Typed commands do not use approximate STT-error matching.
+
+### How speech is captured
+
+Before automatically handing off a transcript, continuous listening checks recognition confidence, estimated
+non-speech probability and repetition. Single-word transcripts have stricter thresholds so coughs/noise are
+less likely to become questions. Rejected results are not sent to the LLM; the session remains active until
+its normal timeout. This heuristic can reject unclear real speech and cannot catch every false transcript.
+Manual transcription tests remain unfiltered. API results include raw text, segment metrics and any rejection reason for debugging.
+
+**Transcription strictness** is configurable in the laboratory's voice settings and conversation microphone settings.
+Choices are **Relaxed**, **Normal** (original thresholds), **Strict** (new default) and **Very strict**.
+The server saves `sttStrictness`; the next captured segment uses it without restarting listening.
+Higher strictness rejects more uncertain results but may also reject real short/unclear answers.
+It is not a cough detector or a ban on the word “konec”; confidently recognized words can pass in every mode.
+The API returns the selected mode as `quality_level`. Manual comparison transcription remains unfiltered.
+
+- No cloud recognizer or separate neural wake-word detector is used. Local Whisper transcribes short segments
+  even while waiting for the address. Unaddressed speech is not passed to OpenAI.
+- The browser detects speech by signal level and splits it after a pause. Up to 0.5 s before detected onset
+  is retained. Subsequent transcription uses faster-whisper's Silero VAD.
+- Lower the threshold (e.g. -48 dBFS) if quiet speech is missed; raise it if noise triggers too often.
+  Increase the pause when thinking pauses split questions too early.
+  Earlier setup notes used 1.4 s by default and 2.8 s as a longer example; current choices are 1, 1.5, 2, 2.5 and 3 s.
+- Segments are limited to 55 s. Reaching the limit does not automatically send an incomplete question; try a shorter one.
+- In basic mode, new segments are neither captured nor queued during recognition, LLM waiting or speech preparation/playback.
+  An additional 650 ms is allowed after speech ends. Enable headset mode below for simultaneous listening.
+- Conversation timeout does not run during speech or the assistant's answer.
+- Unaddressed speech is not added to recording comparisons; the latest local transcript may remain temporarily in server memory.
+- Manual recording is disabled while continuously listening. Disable listening to run comparison tests.
+- Use one voice tab. STT and conversation state are shared by the server.
+- Automatic sending does not overwrite a typed draft. Insert/send the transcript manually in that case.
+  Repeated transcriptions of the same recording are not resent automatically; network failures are not retried automatically.
+
+Verification without a microphone: `node tests/test_voice_routing.cjs`, `node tests/test_segmenter.cjs`,
+`node tests/test_listen_frontend.cjs`. These cover addressing, timeouts, sessions, pre-roll, pauses,
+ignoring unaddressed segments, response gating and microphone release.
+Actual headset sensitivity and pause detection require the user's listening tests.
+
+### Simultaneous listening with a headset
+
+Two independently saved options are off by default:
+
+- **Keep listening during responses with a headset** keeps the microphone active during LLM and TTS processing.
+- **Interrupt response with a new question** also lets a new addressed question or greeting stop the current response.
+  It only applies when simultaneous listening is enabled.
+
+Both can change while listening. Previously saved simultaneous listening is preserved;
+interruption is never enabled without explicit opt-in.
+
+Transcribing one segment still briefly blocks capture of the next.
+Without interruption, addressed questions enter a queue when automatic sending is enabled (up to 10 waiting).
+The queue is shown below chat status and can be cleared by its button.
+Questions are sent one at a time as soon as the previous text generation finishes, without waiting for its audio.
+The next LLM answer and speech can be prepared while the previous one plays.
+A separate audio queue preserves every sentence and answer's order. A new automatic or manual question alone
+does not stop prepared speech. Pausing the player pauses queued playback; preparation can continue up to the buffer limit.
+Synthesis runs one segment at a time, prioritizing the currently playing answer. The global buffer holds up to eight
+WAV segments including the current one, and no more than two waiting segments per answer; remaining text waits unsynthesized.
+This applies to both sentence streaming and full-answer speech.
+A manual question draft or selected attachments pauses automatic queue dispatch.
+A failed/interrupted previous response does not automatically advance the question queue.
+Without automatic sending, the latest transcript remains available through **Use latest transcript**.
+
+The queue exists only in the current page's memory. A new/different chat or account, stopping listening,
+the stop phrase, disabling automatic sending or explicit interruption clears waiting questions.
+The stop phrase still explicitly stops speech and returns to waiting for the start phrase.
+Unaddressed room speech is not handed off. Address/session rules are unchanged.
+
+With interruption enabled, a recognized address or question stops the assistant's voice.
+If text is still being generated, the app also requests cancellation of that response stream.
+The stream closes at the next received event; the incomplete exchange is not included as completed model history.
+The new question is sent if automatic sending is on, otherwise it stays in the field.
+A slow/disconnected request can take time to stop. After 20 s of waiting, the new question remains for manual sending;
+there is no automatic retry. Completed text answers remain in history even when their playback is stopped.
+
+Interruption is not an immediate first-word detector: it waits for a pause and local transcript confirming the address.
+With speakers, AI speech may feed back into the microphone and trigger unwanted reactions; use a headset.
+Disabling simultaneous listening restores microphone gating during responses.
+
+Verification: `tests/test_voice_question_queue.cjs` checks FIFO ordering, dispatch after the LLM finishes while TTS
+continues, draft protection, duplicate prevention and cancellation. The microphone-controller test covers separate
+interruption opt-in and ignoring unaddressed speech. `tests/test_speech_queue.cjs` checks preparation of future speech,
+playback order, buffer limits and cancellation of all waiting answers.
+HTTP conversation tests verify rejecting a late old response and accepting a new question; SSE tests verify stream closure.
+Real-headset concurrency requires user verification.
+
+### Triggering animations with a double-click
+
+In a system or uploaded animation's expanded settings, enable **Avatar click**, open **Choose areas**,
+select one or more body areas and click **Save animation**. Disabling the checkbox retains the selection
+but disables triggering. All animations initially have this off with no assigned areas.
+
+- **Anywhere on avatar** means a hit on the model, never the background.
+- **Outside avatar** means the preview background, never the model.
+- Combine these with individual body areas if needed.
+- **Head** includes hair and face; **Torso** includes chest, abdomen, back and buttocks.
+
+Double-click works in both views. One matching animation is chosen at random, avoiding immediate repetition when
+an alternative exists. This is an explicit manual command: it works with automatic animations off, bypasses their
+cooldown and may replace the current animation. Orbit/pan dragging is not treated as a double-click.
+System rules are saved in configuration and uploaded rules in SQLite, including backups.
+The hit-diagnostic bubble is shown only in the laboratory.
+
+### Testing double-click hits
+
+A left-button double-click in the laboratory preview updates the status bubble with the last hit:
+**hair**, **face** (or generic **head**), **chest**, **abdomen**, **back**, **buttocks**, **tail** where available,
+**left/right arm**, **left/right leg** or **outside**. Sides refer to the avatar's body, not screen coordinates.
+The result stays until the next double-click or model change. The conversation screen hides this diagnostic.
+
+Hair/face detection uses the hit triangle's material or mesh name, such as VRoid Hair, Face or Eye.
+Ambiguous metadata falls back to head; this is not universal semantic recognition across all models.
+Back is separated from chest/abdomen using the rear side of the torso. Buttocks are a distinct rear pelvic region.
+These use avatar orientation rather than screen direction.
+Tail detection uses material, mesh or bone names, such as Tail or 尻尾. It also supports a shared skinned mesh
+when identifiable tail bones influence the hit. Ponytail/pigtail/twin-tail hairstyles and coat parts are not
+classified as tails by name. Without these hints, a tail cannot universally be distinguished from accessories;
+the normal body-region assignment remains.
+
+Picking uses actual triangles deformed by the skeleton. Regions primarily use bone weights at the hit point,
+otherwise bone attachment or the nearest skeleton segment. Torso subdivision uses the hit relative to the chest
+bone and current torso axis, so it also works during rotation/bowing.
+Hair, accessories and loose clothing are approximate; transparent texture holes are not checked pixel by pixel.
+Orbit/pan dragging is excluded. A single click currently performs no additional action.
+
+### Camera tracking
+
+**Follow the camera with eyes and head** is available in the Avatar dialog and laboratory, off by default.
+The model smoothly looks toward the scene camera during modest view rotations.
+Head/neck motion is limited to about 32° horizontally and 14° vertically in total; viewing from behind does not
+make the head twist around. Head gestures and imported VRMA take priority over head tracking; eyes can continue following.
+Disabling tracking restores a neutral eye direction and smoothly returns the head to its usual pose.
+
+Eyes use native VRM Look At, through bones or expressions depending on the model. Without it, only head rotation works.
+The option is saved on the server independently of idle motion, automatic gestures, expressions and lip sync.
+The scene camera represents the observer; the feature does not detect a real person's position.
+
+### Test animations and automatic gestures
+
+**Avatar → Animation library · VRMA** lists system animations first with the automatic **System - ** prefix,
+then uploaded animations with their custom names under a separate heading.
+Icons play/download animations; only uploaded ones can be deleted.
+Click a name to edit its name, description, events, idle usage and minimum repeat interval.
+
+The catalog includes **Wave with both hands** (2.6 s, smiling wave) and **Explaining with left hand** (4.4 s).
+The original explanation is named **Explaining with right hand**; custom renamed titles are retained.
+New animations start without event assignments.
+
+Built-in animations use the same scheduler and random selection as uploaded VRMA.
+The default right-hand greeting is assigned to addressing, and the left-hand acknowledgement to question completion
+and the stop phrase. Thinking/explaining inherit the former **Automatic gestures while waiting and speaking** choice;
+other animations start without events. Every assignment can be changed or disabled.
+Built-in repeat intervals default to 0 s; uploaded ones to 30 s.
+**Restore default assignments**, beside return-to-rest and gesture-test controls, resets all system animations
+including intensities and names. Uploaded animations remain unchanged.
+System rules are in `.local/config.json` (`systemAnimationRules`), uploaded rules in SQLite; both are backed up.
+
+**Return to rest** cancels a test; blinking and lip movement remain active.
+Each system animation has its own 50, 100, 150 or 200% intensity for both playback and export.
+The former global value remains for gestures not yet edited; restoring defaults returns 100%.
+Uploaded motions have their intensity authored in the file. Different avatar proportions may require adjustments.
+
+### Blender: VRMA export and import
+
+Each built-in animation has a VRMA download icon at the right of its row.
+The play icon starts it and the name opens settings.
+Export produces a standalone humanoid rig animated at 30 fps with that animation's intensity,
+without the model, textures, idle sway, spring hair, facial expressions or lip sync.
+Export does not change the live avatar. An example file name is `mika-bow.vrma`.
+
+First roundtrip in Blender with the current **VRM format** add-on:
+
+1. **File → Import → VRM (.vrm)**: open your avatar (VRM 1.0 for this procedure).
+2. Set scene frame rate to **30 fps**.
+3. Select the avatar rig and use **File → Import → VRM Animation (.vrma)** to load the export.
+4. Play it on the timeline; try an unchanged roundtrip before editing.
+5. A 3.6-second bow corresponds to frames **1–109** at 30 fps. Set the range to the actual Action Editor keyframes.
+6. **File → Export → VRM Animation (.vrma)**: save a new animation file.
+7. In the app, use **Upload VRMA animations**, then **Play** beside the uploaded motion.
+
+The library supports uploading, playing, downloading and deleting files.
+Animations stay local in `.local/files/`, with metadata in SQLite `avatar_animations`, and are included in normal backups/restores.
+Limits are 100 files of up to 10 MiB each. The first clip is played, up to 120 s long, retargeted to the avatar's humanoid rig.
+Imported intensity is authored in the file. Automatic gestures pause during playback.
+Idle sway remains the baseline for a smooth half-second fade into and out of VRMA; animated bones take priority within the clip.
+**Return to rest**, a manual gesture, addressing or changing avatars stops VRMA.
+
+Humanoid bone motion and vertical hip translation are loaded.
+Horizontal travel, jaw/eye bone rotation, facial expressions and VRMA Look At are omitted to preserve speech and app expressions.
+Files must be self-contained binary VRMA 1.0 without external references, models or textures.
+Behavior also depends on body proportions. Imported animation can replace a built-in gesture through event assignments below.
+
+Verification: `node tests/test_avatar_vrma.mjs`, `node tests/test_avatar_vrma_ui.mjs`,
+`python -m unittest tests.test_animation_library`.
+Optional real Blender test: after the first JS test, run Blender with `--background --factory-startup --python-exit-code 1
+--python scripts/check_blender_vrma.py`, then `node scripts/check_vrma_roundtrip.mjs`.
+It uses the bundled sample avatar and files only in ignored `test-output/vrma/`.
+It does not save Blender preferences or the user's open project.
+
+During a bow, normal idle sway smoothly drops to 50%.
+Imported VRMA also receives a 50% torso/head idle layer around the animated pose, including holds;
+start/end transitions blend smoothly with full idle. Disabling idle motion also disables this layer.
+VRMA exports still contain only the authored gesture without idle motion.
+
+### Random and event-driven VRMA animations
+
+Under **Avatar → Animation library · VRMA**, enable **Enable automatic animations** and set an idle interval range
+(default 30–90 seconds, individual limits 5–3600 s). The mode is off by default.
+Click each animation's name, change its name/description if needed, select **Use when idle**, and **Save animation**.
+Unselected animations do not play randomly. Options/rules are stored on the server, shared by both views and backed up.
+
+A new interval is drawn after activity and after another animation finishes.
+Random animation does not start during recording/transcription, LLM work, speech preparation/playback,
+a manual test, another gesture, rule editing or when the avatar is not visible.
+A recognized addressed question/command, app interaction or assistant response interrupts random motion.
+A detected sound, cough or rejected/unaddressed transcript alone does not stop an animation already playing;
+new random animations are paused while capturing/transcribing. Hidden pages do not accumulate pending starts.
+Normal VRMA blending and the 50% idle layer apply.
+
+The master **Enable automatic animations** switch controls idle and all event assignments.
+Disabling it stops an active automatic animation and cancels pending starts, retaining rules.
+Manual playback, idle motion, blinking, emoji expressions and lip sync remain independent.
+The previously saved master-switch value is preserved.
+
+Each animation can be assigned to **When addressed**, **When a voice question ends**, **On the stop phrase**,
+**While waiting for a response**, and **During spoken responses**.
+If several match, one is chosen at random. Immediate repetition is avoided when an alternative exists.
+**Minimum repeat interval** applies to automatic starts (default 30 s); manual playback is always possible and also resets the interval.
+Selection includes both built-in and uploaded animations according to their assignments.
+No suitable animation means no gesture; there is no hidden fallback assignment.
+Waiting/speaking gestures are selected at most once per continuous phase, without overriding manual gestures.
+Question completion after a greeting waits for the greeting to end.
+Files are cached in memory after first loading until page reload.
+
+Descriptions are for human reference. The LLM does not select animations from their descriptions yet;
+no additional LLM network requests are made.
+Scheduler verification: `node tests/test_avatar_automation.mjs`.
+
+### Animation voice commands
+
+Click any animation's name and edit **Voice commands**: one per line, up to 12 commands of 120 characters each.
+Confirm with **Save animation**. System animations have defaults such as **ukloň se**, **přikývni**,
+**zamávej oběma rukama** or **vysvětluj levou rukou** in Czech mode; English mode has its own defaults.
+An empty field disables voice triggering. Uploaded animations start without commands.
+
+Voice settings separate **Assistant's form of address** (Czech default **Miko**), **Start phrase** (**Ahoj**) and
+**Stop phrase** (**Konec**). Address differs from the assistant's name: Mika can be addressed as Miko.
+Start/stop use phrase + address: **Ahoj Miko**, **Konec Miko**.
+Animation commands reverse the order: **Miko ukloň se**.
+Store only **ukloň se** on the animation; recognition supplies the address.
+Changing the address affects all these situations. Old stored phrases are migrated once on page load to avoid
+duplicating the address; adjust the result in settings if needed.
+
+From standby, say **Miko ukloň se** directly. An unknown addressed command remains local and reports status;
+it neither opens a session nor becomes an LLM question. **Ahoj Miko, ukloň se** also works.
+Alternatively, open a conversation first, then issue an addressed command.
+Every command requires the leading address; **ukloň se** alone is ignored even inside a session.
+Ordinary speech without that prefix cannot trigger it. Matching covers the full phrase, ignoring case, accents and punctuation.
+A question containing command words partway through continues to normal chat.
+
+Short sound spikes during the trailing pause no longer restart its full interval;
+resetting it requires at least 120 ms continuously above the threshold.
+This is still level detection, so sustained noise can delay the segment ending.
+The bow command additionally handles the observed Czech STT substitution **ukloní se** for **ukloň se**;
+other commands still match whole phrases. The result remains in status even after the microphone reopens.
+
+During continuous listening, faster-whisper receives bounded `hotwords` hints from the current address,
+start/stop phrases and all animation commands. Hints are refreshed per segment from the current library,
+do not force transcript content, and do not change quality checks. Manual transcription tests do not use them.
+Limits are 40 phrases / 1000 characters, plus the model's own token limit.
+
+After an explicit address, such as **Miko přikivni** or **Ahoj Miko přikivni**, an unsuccessful exact match can
+try a one-character difference in one longer word. Word counts must match and only one command may qualify.
+Negation, questions, extra words and ambiguity are not accepted this way.
+Without a leading address, the phrase is not handed off as either a question or a command.
+Several animations sharing a command remain one meaning and can be chosen randomly.
+
+Shared commands across system/uploaded animations choose one at random, excluding the last one when alternatives exist.
+Commands are processed locally, never sent to the LLM, and produce neither spoken responses nor acknowledgement gestures.
+They work with automatic animations off, require an enabled/available avatar, and bypass automatic cooldown.
+Rules are saved and backed up with other animation settings.
+Unavailable avatars and playback failures report a status/error; the command is not sent to the LLM as a fallback question.
+Use short, unambiguous phrases.
+
+### Where to find free animations
+
+User-recommended source, noted November 6, 2026:
+[BOOTH – free 3D Motion & Animation](https://booth.pm/en/browse/3D%20Motion%20%26%20Animation?max_price=0).
+
+For this project's workflow, choose animations **without the VRCHAT tag** and check for a usable VRMA file.
+Pass downloads through Blender with the **VRM format** add-on: import and re-export as VRMA before uploading.
+Original downloads may not import directly. This is a practical project workflow, not a compatibility guarantee
+for everything in the category. Check each author's usage terms.
+
+### Where to find avatars
+
+User tip, November 6, 2026:
+[VRoid Hub – models filtered for use by other users](https://hub.vroid.com/en/models?is_other_users_available=1&characterization_allowed_user=everyone).
+
+A possible source of free avatars to try. Check each model's VRM download availability and author terms;
+the filter alone does not mean every model is downloadable or unrestricted.
+Add a downloaded VRM to the app's avatar library.

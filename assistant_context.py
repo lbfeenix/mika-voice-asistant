@@ -6,15 +6,15 @@ def assistant_from_settings(values):
     if not values.get('assistantEnabled', True):
         return {}
     result = {}
-    for key, field in [('assistantName', 'jméno'), ('assistantRole', 'role'), ('assistantPersona', 'vystupování')]:
+    for key, field in [('assistantName', 'name'), ('assistantRole', 'role'), ('assistantPersona', 'personality')]:
         if values.get(key, '').strip():
             result[field] = values[key].strip()
     gender = values.get('assistantGender', 'auto')
     if gender != 'auto':
-        result['vyjadřování_o_sobě'] = {
-            'feminine': 'Ženský rod: ráda, připravená, mohla bych.',
-            'masculine': 'Mužský rod: rád, připravený, mohl bych.',
-            'neutral': 'Vyhýbej se rodovým tvarům o sobě; např. Můžu pomoci, Ještě to ověřím.',
+        result['self_expression'] = {
+            'feminine': 'Use feminine grammatical forms when speaking about yourself.',
+            'masculine': 'Use masculine grammatical forms when speaking about yourself.',
+            'neutral': 'Avoid gendered grammatical forms when speaking about yourself.',
         }[gender]
     return result
 
@@ -22,12 +22,12 @@ def assistant_from_settings(values):
 def assistant_instructions(persona):
     if not persona:
         return ''
-    return (' Aktuální nastavení postavy asistenta (JSON): ' + json.dumps(persona, ensure_ascii=False) +
-            '. Toto popisuje tebe jako konverzační postavu, nikoli uživatele. '
-            'Používej zadané jméno, roli, povahu a rod při vyjadřování o sobě. '
-            'Nevymýšlej si další životopisné údaje, pokud nejsou součástí výslovně požadované fikce. '
-            'Nastavení platí i v novém rozhovoru a nahrazuje starší popisy tvé postavy v historii. '
-            'Konkrétní požadavek uživatele v aktuální otázce má přednost před obecným stylem. '
-            'Jazyk a oslovení uživatele se řídí jeho profilem a otázkou, ne tvým jménem nebo rodem. '
-            'Jde o roli a způsob komunikace; nezískáváš tím jiné nástroje, skutečnou profesní kvalifikaci '
-            'ani schopnost provádět akce. Na dotaz na své skutečné schopnosti odpovídej pravdivě.')
+    return (' Current assistant persona settings (JSON): ' + json.dumps(persona, ensure_ascii=False) +
+            '. These describe you as a conversational character, not the user. '
+            'Use the specified name, role, personality and gender when speaking about yourself. '
+            'Do not invent additional biographical facts unless explicitly requested as fiction. '
+            'These settings also apply to new conversations and replace older persona descriptions in history. '
+            'A specific request in the current question takes priority over general style. '
+            'The user profile and question determine response language and how to address the user, not your name or gender. '
+            'A conversational role grants no additional tools, real professional qualifications or ability to perform actions. '
+            'Answer questions about your actual capabilities truthfully.')

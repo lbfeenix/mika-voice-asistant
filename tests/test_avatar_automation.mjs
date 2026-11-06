@@ -61,7 +61,7 @@ pending.trigger('wake',12000);await flush();state.enabled=false;pending.suspend(
 console.log('OK: master switch gates every event, stops automatic motion, preserves manual playback and invalidates pending loads.');
 
 const expanded=systemAnimations({explain:{name:'Vysvětlování'},waveBoth:{intensity:2}},true);
-assert.equal(expanded.find(item=>item.kind==='explain').name,'System - Vysvětlování pravou rukou');
+assert.equal(expanded.find(item=>item.kind==='explain').name,'System - Explaining with right hand');
 assert.equal(expanded.find(item=>item.kind==='explainLeft').duration,4.4);
 assert.equal(systemGestureIntensity(expanded,{kind:'wave',side:'both'}),2);
 assert.deepEqual(expanded.find(item=>item.kind==='waveBoth').rules.events,[]);

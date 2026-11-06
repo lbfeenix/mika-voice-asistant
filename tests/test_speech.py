@@ -70,7 +70,7 @@ class SpeechInput(unittest.TestCase):
                     speech.synthesize(text,voice,speed)
             speech.lock.acquire()
             try:
-                with self.assertRaisesRegex(ValueError,'připravuje'):
+                with self.assertRaisesRegex(ValueError,'being generated'):
                     speech.synthesize('Ahoj','cs_CZ-jirka-medium')
             finally:
                 speech.lock.release()

@@ -1,87 +1,88 @@
-# Budoucí práce
+# Future work
 
-Poznámka z dohody s uživatelem, 5. listopadu 2026.
-Jde o odložené úkoly k budoucímu řešení, nikoli o zadání k okamžité implementaci.
-Při zápisu této poznámky se aplikační kód nemění.
+**English** | [Čeština](FUTURE_WORK.cs.md)
 
-## Trvalá historie rozhovorů
+Notes agreed with the user on November 5, 2026.
+These are deferred tasks for future consideration, not instructions for immediate implementation.
+Recording these notes does not change application code.
 
-Základ implementován po následném souhlasu uživatele: SQLite, správa rozhovorů, export JSON/Markdown,
-obnova po restartu, stavy nedokončených odpovědí, denní zálohy a serverový `config.json`.
-Přílohy jsou samostatně v `.local/files/`, v SQLite zůstávají metadata. Zálohy zahrnují i soubory
-a aplikace umí místně vytvořit TXT/MD/CSV/JSON z odpovědi modelu.
-Kontext se zatím omezuje na poslední dokončené výměny. Automatické souhrny a vyhledávání starších pasáží zbývají.
+## Persistent conversation history
 
-- Ukládat otázky a odpovědi tak, aby přežily restart serveru.
-- Umožnit více samostatných rozhovorů a jejich opětovné otevření.
-- Vyřešit správu, mazání a případný export historie.
-- Rozlišovat dokončené, přerušené a chybové výměny.
-- Navrhnout, jak dlouhé rozhovory zkracovat či shrnovat při sestavování kontextu.
+The foundation was implemented after subsequent user approval: SQLite, conversation management,
+JSON/Markdown export, restart recovery, incomplete-response states, daily backups and server-side `config.json`.
+Attachments are separate files in `.local/files/`, with metadata in SQLite. Backups include files,
+and the app can create TXT/MD/CSV/JSON locally from model responses.
+Context currently includes only recent completed exchanges. Automatic summaries and retrieval of older passages remain to be done.
 
-## Relevantní dlouhodobá paměť
+- Store questions and answers so they survive server restarts.
+- Support multiple independent conversations and reopening them.
+- Provide history management, deletion and export.
+- Distinguish completed, interrupted and failed exchanges.
+- Design context truncation or summaries for long conversations.
 
-Základní ručně vyplňovaný profil je implementovaný v serverové konfiguraci: oslovení, tykání/vykání,
-jazyk, délka odpovědí, informace o uživateli a vlastní pokyny. Následující automatická paměť a výběr relevantních informací zbývají.
+## Relevant long-term memory
 
-- Uchovávat důležité informace o uživateli, jeho preferencích a projektech i napříč rozhovory.
-- Pro aktuální otázku vybírat relevantní vzpomínky a pasáže z historie; neposílat vždy celý archiv.
-- Rozlišit původní zprávy, souhrny a odvozené informace, včetně jejich zdroje a stáří.
-- Umožnit uživateli paměť zobrazit, opravit, odstranit a řídit, co se má uchovávat.
+A basic manually entered profile is implemented in server configuration: form of address, informal/formal address,
+language, response length, user information and custom instructions.
+Automatic memory and relevant-information selection below remain deferred.
 
-## Načítání běžných konverzací z ChatGPT
+- Retain important user information, preferences and projects across conversations.
+- Select relevant memories and history passages for the current question instead of sending the entire archive.
+- Distinguish original messages, summaries and inferred information, including their source and age.
+- Let the user inspect, correct and delete memories and control what is retained.
 
-- Prozkoumat import vybraných konverzací nebo uživatelem dodaného exportu historie.
-- Umožnit v importovaných konverzacích vyhledávat a přikládat relevantní části do kontextu.
-- Vyřešit opakované importy, aktualizace a duplicity; zachovat zdroj konverzací.
-- Před implementací znovu ověřit tehdy dostupná oficiální rozhraní a oprávnění.
-- Současné přihlášení Sign in with ChatGPT neposkytuje přístup k běžným chatům ani vzpomínkám.
-  Import archivu sám o sobě nezajišťuje živou synchronizaci nových chatů.
+## Importing ordinary ChatGPT conversations
 
-## Podpora jiných LLM
+- Investigate importing selected conversations or a user-provided history export.
+- Search imported conversations and include relevant excerpts in context.
+- Handle repeated imports, updates and duplicates while preserving conversation provenance.
+- Recheck official interfaces and permissions available at implementation time.
+- Current Sign in with ChatGPT does not grant access to ordinary chats or memories.
+  Importing an archive does not itself provide live synchronization of new chats.
 
-- Umožnit kromě ChatGPT použít jiné poskytovatele i lokální modely, například přes Ollama.
-- Oddělit poskytovatele LLM od STT, TTS, historie a paměti tak, aby šel vyměnit bez přepisování celé aplikace.
-- Vyřešit výběr modelu, streamování, přerušování a rozdílné možnosti kontextu jednotlivých poskytovatelů.
-- Určit pravidla pro sdílení historie a paměti mezi poskytovateli a srozumitelně zobrazovat, kam se text odesílá.
-- Zachovat rozpočtovou preferenci uživatele: bez dalšího předplatného, přednostně zdarma a lokálně;
-  případné výdaje nejvýše přibližně 15 USD jednorázově bez nového souhlasu s jiným rozpočtem.
+## Other LLM providers
 
-## Rozhodnutí ponechaná na později
+- Support providers besides ChatGPT and local models, for example through Ollama.
+- Separate the LLM provider from STT, TTS, history and memory so it can be replaced without rewriting the app.
+- Handle model selection, streaming, cancellation and providers' different context capabilities.
+- Define history/memory sharing between providers and clearly show where text is sent.
+- Preserve the user's budget preference: no additional subscription, preferably free and local;
+  any spending should stay within about USD 15 once unless the user approves a different budget.
 
-- Úložiště historie je SQLite a společná konfigurace JSON. Vyhledávání a případné embeddingy pro paměť zatím nejsou vybrané.
-- Není rozhodnuto, co se bude pamatovat automaticky a co jen po výslovném uložení uživatelem.
-- Dlouhodobá paměť, import běžných chatů z ChatGPT a další poskytovatelé LLM zůstávají odložené.
+## Decisions deferred
 
+- History storage is SQLite and shared configuration is JSON. Memory search and possible embeddings have not been selected.
+- Automatic retention versus explicitly saved memories has not been decided.
+- Long-term memory, importing ordinary ChatGPT chats and other LLM providers remain deferred.
 
-## Doplňkové kosti a vlastní výrazy v animacích VRMA
+## Additional bones and custom expressions in VRMA animations
 
-Odloženo po dohodě s uživatelem 6. listopadu 2026; nyní neimplementovat.
+Deferred by agreement on November 6, 2026; do not implement now.
 
-- U animace umožnit vypsat skutečně animované kosti a výrazy a porovnat je s vybraným avatarem.
-- Rozlišit podporované, chybějící a zatím nepřehrávané stopy; přítomnost kosti v souboru sama neznamená, že je animovaná.
-- Prozkoumat například pohyb kočičích uší nebo ocasu: může být řízen vlastními kostmi či vlastními výrazy, nikoli standardní humanoidní kostrou.
-- Případně doplnit jednoduché přiřazení vlastních kostí/výrazů ke konkrétnímu modelu; nerozpoznávat doplňky automaticky jako podmínku implementace.
-- Chybějící cílové kosti či výrazy bezpečně přeskočit a přehrát zbytek; při nulovém využitelném pohybu dát srozumitelnou informaci.
-- Zvážit podporu čistě výrazových VRMA, které současný import odmítá bez rotací humanoidních kostí.
-- Zachovat přednost artikulace, mrkání a vlastní mimiky aplikace při případném přehrávání výrazů ze souboru.
+- List actually animated bones/expressions in a clip and compare them with the selected avatar.
+- Distinguish supported, missing and not-yet-played tracks; a bone being present in a file does not mean it is animated.
+- Investigate cat-ear or tail motion, which may use custom bones/expressions rather than the standard humanoid rig.
+- Consider simple per-model custom bone/expression mapping; automatic accessory recognition is not a prerequisite.
+- Safely skip missing target bones/expressions and play the rest; clearly report when no usable motion remains.
+- Consider expression-only VRMA, currently rejected by the importer without humanoid rotation tracks.
+- Preserve the priority of lip sync, blinking and the app's own expressions if file expressions are added.
 
+## Configurable transitions between animations and poses
 
-## Nastavitelné délky přechodů animací a póz
+Idea noted November 6, 2026; deferred by agreement, do not implement now.
 
-Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimplementovat.
+- Consider separate fade-in/fade-out durations per animation, plus hold duration for static poses.
+- Distinguish blending inside the clip timeline from a separate transition into its starting pose before playing
+  the full clip, and a return transition afterwards.
+- Preserve current individual built-in gesture transitions and automatic interruption smoothing until shared controls are designed.
+- Longer in-clip fades can suppress movement at the start/end; handle short clips and explain effects on overall duration.
+- Interpolation alone does not prevent limb collisions or foot-floor problems; prepare complex transitions/intermediate poses in Blender.
 
-- Zvážit samostatnou délku náběhu a návratu pro každou animaci; u statických póz také délku výdrže.
-- Rozlišit prolínání uvnitř časové osy klipu od samostatného přechodu do počáteční pózy před přehráním celého klipu a návratu po jeho konci.
-- Zachovat současné individuální přechody vestavěných gest a automatické vyhlazování přerušení, dokud se nenavrhne společné ovládání.
-- Delší prolínání uvnitř klipu může potlačit začátek či konec pohybu; ošetřit krátké klipy a srozumitelně vysvětlit dopad nastavení na celkovou délku.
-- Samotná interpolace neřeší kolize končetin ani kontakt chodidel s podlahou; složitější přechody a mezistavy lze připravit v Blenderu.
+## Response audio: intentionally not stored permanently
 
+User decision from November 6, 2026. This is desired behavior, not a missing feature.
 
-## Audio odpovědí: záměrně bez trvalého ukládání
-
-Rozhodnutí uživatele z 6. listopadu 2026; jde o žádoucí chování, nikoli chybějící funkci.
-
-- Vygenerované audio odpovědí neukládat trvale do souborů, SQLite ani záloh historie.
-- Při opakovaném přehrání odpovědi znovu vygenerovat TTS z uloženého textu podle aktuálně zvoleného hlasu a jeho nastavení.
-- Uživatel bude hlas dále měnit a ladit; přehrávání starého uloženého audia by obcházelo aktuální volby.
-- Dočasné držení audia v paměti pro právě přehrávanou odpověď a frontu vět je v pořádku; nezavádět automatickou trvalou audiohistorii.
+- Do not persist generated response audio in files, SQLite or history backups.
+- Regenerate TTS from stored text with the currently selected voice/settings whenever an answer is replayed.
+- The user will keep changing/tuning voices; replaying archived audio would bypass current choices.
+- Temporary in-memory audio for the current response and sentence queue is fine; do not add automatic permanent audio history.

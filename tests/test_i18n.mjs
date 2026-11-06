@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {JSDOM} from 'jsdom';
+import {VRMAUI} from '../web/avatar-vrma-ui.mjs';
+import {systemAnimations} from '../web/avatar-system.mjs';
+const en=JSON.parse(fs.readFileSync('web/locales/en.json','utf8'));
+const cs=JSON.parse(fs.readFileSync('web/locales/cs.json','utf8'));
+assert.deepEqual(Object.keys(en).sort(),Object.keys(cs).sort());
+assert.equal(Object.hasOwn(en,'Jazyky'),false,'Catalog keys must not use the Czech source text');
+assert.equal(en.Languages,'Languages');assert.equal(cs.Languages,'Jazyky');
+assert.equal(cs['Thinking'],'Přemýšlí');assert.equal(cs['Thinking (animation)'],'Zamyšlení');
+
+for(const [key,value] of Object.entries(en))assert.deepEqual((key.match(/\{\d+\}/g)||[]).sort(),(value.match(/\{\d+\}/g)||[]).sort(),key);
+let config={migrated:true,values:{assistantAddress:'Anno',wakePhrase:'Zdravím',stopPhrase:'Konec',speechVoice:'cs_CZ-kasandra-medium',uiLanguage:'cs',communicationLanguage:'cs'}};
+async function page(){
+ const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://127.0.0.1:8765',runScripts:'outside-only'}),w=dom.window;
+ w.fetch=async(path,options={})=>{
+  if(path==='/locales/en.json')return{ok:true,json:async()=>en};
+  if(path==='/locales/cs.json')return{ok:true,json:async()=>cs};
+  assert.equal(path,'/api/settings');if(options.method)config={...config,values:{...config.values,...JSON.parse(options.body).values}};
+  return{ok:true,json:async()=>({...config,csrf:'token'})};
+ };
+ w.eval(fs.readFileSync('web/i18n.js','utf8'));await w.HlasI18n.ready;
+ w.eval(fs.readFileSync('web/settings.js','utf8'));await w.HlasSettings.ready;
+ return dom;
+}
+const dom=await page(),w=dom.window,d=w.document,el=id=>d.getElementById(id),settle=()=>new Promise(r=>setImmediate(r));
+const change=async(id,value)=>{el(id).value=value;el(id).dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();await settle();};
+el('speechVoice').replaceChildren(new w.Option('Kasandra','cs_CZ-kasandra-medium'),new w.Option('Lessac','en_US-lessac-medium'));w.HlasSettings.restoreSelect('speechVoice');
+assert.equal(w.HlasI18n.t('Languages'),'Jazyky');
+assert.equal(w.HlasI18n.t('Waiting for “Mika”.'),'Čekám na „Mika“.');
+assert.equal(w.HlasI18n.t('Unknown future key'),'Unknown future key');
+assert.equal(w.HlasI18n.t('The attachment is corrupt or was modified outside the app.'),'Příloha je poškozená nebo byla změněna mimo aplikaci.');
+assert.equal(w.HlasI18n.t('Animation not found.'),'Animace nebyla nalezena.');
+assert.equal(w.HlasI18n.t('Not saved: Invalid animation assignment.'),'Neuloženo: Neplatné přiřazení animace.');
+assert.equal(w.HlasI18n.t('Playing: Settings.'),'Přehrávám: Settings.','Animation names inside placeholders must stay unchanged');
+assert.equal(w.HlasI18n.t('4 messages'),'4 zpráv');
+await change('uiLanguage','en');
+assert.equal(w.HlasI18n.t('Načtení / stažení:'),'Loading / download:');assert.equal(d.documentElement.lang,'en');assert.equal(el('languageHeading').textContent,'Languages');
+assert.equal(el('assistantAddress').value,'Anno');assert.equal(el('communicationLanguage').value,'cs');
+assert.equal(w.HlasI18n.t('Čekám na „Ahoj [Mika]“.'),'Waiting for “Ahoj [Mika]”.');
+assert.equal(w.HlasI18n.t('Mikrofon: -42 dBFS'),'Microphone: -42 dBFS');
+assert.equal(w.HlasI18n.t('Waiting for “Mika”.'),'Waiting for “Mika”.');
+assert.equal(w.HlasI18n.english('Zamyšlení'),'Thinking');
+
+el('listenStatus').textContent='Zachycena řeč — čekám na pauzu…';await settle();
+assert.equal(el('listenStatus').textContent,'Speech detected — waiting for a pause…');
+assert.equal(w.HlasI18n.sourceText(el('listenStatus')),'Zachycena řeč — čekám na pauzu…');
+const raw=d.createElement('div');raw.className='chat-content';raw.textContent='Nastavení';el('chatMessages').append(raw);
+const transcript=d.createElement('p');transcript.className='transcript';transcript.textContent='Připraveno';d.body.append(transcript);
+const source=d.createElement('div');source.className='source-links';source.innerHTML='<a href="https://example.com">Nastavení</a>';d.body.append(source);
+el('question').value='Nastavení';await settle();assert.equal(raw.textContent,'Nastavení');assert.equal(transcript.textContent,'Připraveno');assert.equal(source.textContent,'Nastavení');assert.equal(el('question').value,'Nastavení');
+assert.equal(el('question').placeholder,en["Type a question or insert the latest voice transcript."]);
+await change('communicationLanguage','en');
+assert.equal(el('wakePhrase').value,'Hello');assert.equal(el('stopPhrase').value,'Goodbye');assert.equal(el('speechVoice').value,'en_US-lessac-medium');
+assert.equal(config.values.languageProfiles.cs.assistantAddress,'Anno');
+await change('assistantAddress','Amy');await change('wakePhrase','Hi');
+await change('communicationLanguage','cs');
+assert.equal(el('assistantAddress').value,'Anno');assert.equal(el('wakePhrase').value,'Zdravím');assert.equal(el('speechVoice').value,'cs_CZ-kasandra-medium');
+await change('communicationLanguage','en');assert.equal(el('assistantAddress').value,'Amy');assert.equal(el('wakePhrase').value,'Hi');
+// Default labels follow UI language, custom labels and per-language commands survive.
+globalThis.window=w;
+let items=[{id:'custom',name:'Nastavení',duration:2,rules:{commands:['otoč se'],commandsByLanguage:{cs:['otoč se'],en:['turn around']},events:[]}}];
+let systemRules={bow:{name:'Úklona',description:'',events:[],idleEnabled:false,cooldown:0,commands:['pokloň se']}};
+const ui=new VRMAUI({document:d,fetch:async(path,options={})=>{
+ if(path==='/api/settings'){if(options.method)systemRules=JSON.parse(options.body).values.systemAnimationRules;return{ok:true,json:async()=>({values:{systemAnimationRules:systemRules}})};}
+ if(path==='/api/animations/update'){const body=JSON.parse(options.body);items=[{...items[0],name:body.name,rules:body}];}
+ return{ok:true,json:async()=>({items})};
+},exportGesture:()=>{},loadAnimation:()=>{},playAnimation:()=>{},stopAnimation:()=>{},playSystem:()=>{}});
+await ui.start();await settle();
+assert.equal(ui.systemItems.find(item=>item.kind==='bow').name,'System - Bow');
+assert.deepEqual(ui.systemItems.find(item=>item.kind==='bow').rules.commands,['bow']);
+assert.equal(d.querySelector('[data-animation-id="custom"] summary').textContent,'Nastavení (2 s)');
+assert.equal(d.querySelector('[data-animation-id="custom"] [name=commands]').value,'turn around');
+let editor=d.querySelector('[data-animation-id="system-bow"] details');editor.querySelector('[name=commands]').value='bend forward';[...editor.querySelectorAll('button')].at(-1).click();await settle();
+assert.deepEqual(systemRules.bow.commandsByLanguage.cs,['pokloň se']);assert.deepEqual(systemRules.bow.commandsByLanguage.en,['bend forward']);
+await change('uiLanguage','cs');await settle();assert.equal(el('languageHeading').textContent,'Jazyky');assert.equal(w.HlasI18n.sourceText(el('listenStatus')),'Zachycena řeč — čekám na pauzu…');
+assert.equal(ui.systemItems.find(item=>item.kind==='bow').name,'System - Úklona');
+await change('communicationLanguage','cs');assert.deepEqual(ui.systemItems.find(item=>item.kind==='bow').rules.commands,['pokloň se']);
+assert.deepEqual(systemAnimations({bow:{commandsByLanguage:{cs:[],en:[]}}},false,1,'en').find(item=>item.kind==='bow').rules.commands,[]);
+// Voice routing uses the same English start/address/stop structure and does not accept unaddressed speech.
+w.eval(fs.readFileSync('web/voice-routing.js','utf8')+';window.TestRouting=VoiceRouting;');
+const routing=new w.TestRouting({wake:'Hello',stop:'Goodbye',address:'Mika'});
+assert.equal(routing.route('Hello Mika',100).kind,'wake');
+assert.equal(routing.route('What is the weather?',200).kind,'ignore');
+assert.equal(routing.route('Mika what is the weather?',300).kind,'question');
+assert.equal(routing.route('Goodbye Mika',400).kind,'stop');
+assert.equal(routing.route('Mika bow',500).kind,'addressed-command');
+const reload=await page();assert.equal(reload.window.document.getElementById('assistantAddress').value,'Anno');
+reload.window.close();dom.window.close();delete globalThis.window;
+console.log('OK: independent UI/conversation languages, roundtrip persistence, English commands, catalogs and unchanged user content.');

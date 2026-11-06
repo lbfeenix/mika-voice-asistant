@@ -20,12 +20,12 @@ def encoded(name, data):
 class TimeAndAttachments(unittest.TestCase):
     def test_timezone_date_rollover_and_fractional_offset(self):
         clock=validate_clock({'utc':'2026-11-05T23:30:00Z','offset_minutes':840,'timezone':'Pacific/Kiritimati'})
-        self.assertEqual(clock['local'],'2026-11-06T13:30:00+14:00');self.assertEqual(clock['weekday'],'pátek')
+        self.assertEqual(clock['local'],'2026-11-06T13:30:00+14:00');self.assertEqual(clock['weekday'],'Friday')
         other=validate_clock({'utc':'2026-11-05T23:30:00Z','offset_minutes':-600,'timezone':'Pacific/Honolulu'})
         self.assertTrue(other['local'].startswith('2026-11-05T13:30'))
         nepal=validate_clock({'utc':'2026-11-05T23:30:00Z','offset_minutes':345,'timezone':'Asia/Kathmandu'})
         self.assertTrue(nepal['local'].endswith('+05:45'))
-        self.assertIn('přednost před časem serveru',clock_instructions(clock))
+        self.assertIn('priority over server time',clock_instructions(clock))
         for invalid in [{}, {'utc':'bad','timezone':'x','offset_minutes':0},
                         {'utc':'2026-11-05T00:00:00','timezone':'UTC','offset_minutes':0},
                         {'utc':'2026-11-05T00:00:00Z','timezone':'UTC','offset_minutes':True}]:

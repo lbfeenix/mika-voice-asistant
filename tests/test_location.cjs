@@ -29,7 +29,7 @@ const settle=()=>new Promise(r=>setImmediate(r));
   requests[1].success({coords:{latitude:50.08,longitude:14.43,accuracy:45}});
   assert.equal((await next).latitude,50.08,'Refresh location on subsequent questions');
   const denied=w.HlasLocation.resolve();requests[2].error({code:1});
-  assert.equal((await denied).text,'Olomouc, Česko');assert.ok(el('locationStatus').textContent.includes('odmítnut'));
+  assert.equal((await denied).text,'Olomouc, Česko');assert.ok(el('locationStatus').textContent.includes('denied'));
   await w.HlasLocation.resolve();assert.equal(requests.length,3,'Do not repeatedly request a denied permission');
   el('browserLocation').checked=false;el('browserLocation').dispatchEvent(new w.Event('change'));
   el('browserLocation').checked=true;el('browserLocation').dispatchEvent(new w.Event('change'));

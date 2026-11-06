@@ -40,7 +40,7 @@ const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r))
   await el('sendQuestion').onclick();await settle();assert.equal(sent[1].web_search,false);
   state={phase:'answering',turn:3,question:'Počasí',text:'',history:[],web_state:'searching'};
   w.dispatchEvent(new w.Event('focus'));await settle();
-  assert.equal(el('chatStatus').textContent,'Hledám na internetu…');
+  assert.equal(el('chatStatus').textContent,'Searching the web…');
   assert.equal(el('webSearch').disabled,true);
   dom.window.close();console.log('OK: web opt-in/out, searching state, clickable sources and untrusted HTML/link safety.');
 })().catch(e=>{dom.window.close();console.error(e);process.exitCode=1;});

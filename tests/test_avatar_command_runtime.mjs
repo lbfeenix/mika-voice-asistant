@@ -37,7 +37,7 @@ w.dispatchEvent(new w.CustomEvent('hlas:listener-activity',{detail:{busy:false}}
 
 w.document.getElementById('avatarEnabled').checked=false;
 const blocked=new w.CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:'ukloň se'}});w.dispatchEvent(blocked);
-assert.equal(blocked.defaultPrevented,true);assert.match(blocked.detail.status,/vypnuté/);
+assert.equal(blocked.defaultPrevented,true);assert.match(blocked.detail.status,/disabled/);
 w.document.getElementById('avatarEnabled').checked=true;
 const requests=[];let chatPhase='idle';
 w.fetch=async(path)=>{

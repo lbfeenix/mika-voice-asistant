@@ -17,11 +17,11 @@ class Element{
 const elements=new Map(),handlers=new Map(),calls=[],played=[],blobs=new Map(),revoked=[];
 const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
 const fire=(name,detail)=>handlers.get(name)?.({detail});
-el('speechSpeed').value='1';el('autoSpeak').checked=true;el('streamSpeech').checked=true;
+el('communicationLanguage').value='cs';el('speechSpeed').value='1';el('autoSpeak').checked=true;el('streamSpeech').checked=true;
 let deferText=null,resolveDeferred=null,busyOnce=false;
 const reply=text=>({ok:true,headers:{get:()=>'.1'},blob:async()=>new Blob([text])});
 async function fetch(path,options={}){
-  if(path==='/api/speech/voices')return{ok:true,json:async()=>({voices:[{id:'test-voice',name:'Test',installed:true}]})};
+  if(path==='/api/speech/voices')return{ok:true,json:async()=>({voices:[{id:'test-voice',name:'Test',installed:true,language:'cs'},{id:'en-voice',name:'English',installed:true,language:'en'}]})};
   if(path==='/api/app')return{ok:true,json:async()=>({csrf:'test-csrf'})};
   if(path==='/api/speech/synthesize'){
     const body=JSON.parse(options.body);calls.push(body.text);
@@ -108,5 +108,10 @@ const stream=(turn,text,phase='answering')=>fire('hlas:answer-stream',{turn,mess
   for(let turn=20;turn<32;turn++)stream(turn,`Odpověď číslo ${turn}.`,'done');
   await settle();assert.equal(calls.length-bufferedBefore,8,'Bound precomputed WAVs across all future answers');
   fire('hlas:speech-stop');
+  el('communicationLanguage').value='en';fire('hlas:communication-language');await settle();
+  assert.equal(el('speechVoice').value,'en-voice');
+  el('voiceSample').onclick();await settle();assert.ok(calls.at(-1).startsWith('Hello,'));
+  el('communicationLanguage').value='cs';fire('hlas:communication-language');await settle();
+  assert.equal(el('speechVoice').value,'test-voice');assert.equal(el('speechPlayer').paused,true);
   console.log('OK: early playback, ordered bounded prefetch, cancellation, stale rejection, busy retry and facial cues in normal/emoji-only clips.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

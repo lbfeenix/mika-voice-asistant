@@ -35,7 +35,7 @@ async function page(conversation=false,legacy=null){
   el('speechSpeed').value='1.15';el('speechSpeed').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
   assert.equal(config.values.speechSpeed,'1.15');assert.equal(config.values.speechVoice,'jirka');
   assert.deepEqual(Object.keys(patches.at(-1).values),['speechSpeed'],'Save only changed fields');
-  assert.equal(el('settingsToast').hidden,false);assert.ok(el('settingsToast').textContent.includes('Nastavení uloženo'));
+  assert.equal(el('settingsToast').hidden,false);assert.ok(el('settingsToast').textContent.includes('Settings saved'));
   assert.equal(el('settingsStatus').textContent,'');
   w.expireToast();assert.equal(el('settingsToast').hidden,true);
   el('avatarLookAt').checked=true;el('avatarLookAt').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();assert.equal(config.values.avatarLookAt,true);
@@ -80,16 +80,19 @@ async function page(conversation=false,legacy=null){
   assert.equal(ce('avatarLookAt').checked,true);assert.ok(ce('avatarLookAt').closest('#avatarSettings'));
   assert.ok(ce('avatarEnabled').closest('#avatarSettings'));assert.equal(ce('avatarEnabled').closest('#conversationSettings'),null);
   assert.equal(ce('listenTimeout').closest('details'),null,'Voice settings are always visible');
-  assert.deepEqual([...w.document.querySelectorAll('.section-title>.step')].map(node=>node.textContent),['01','02','03','04','05','06','07','08']);
+  assert.equal(w.document.querySelectorAll('.section-title>.step').length,0);
+  assert.ok(w.document.querySelector('main>section').classList.contains('appearance-panel'),'Appearance must be the first laboratory block');
   assert.equal(ce('avatarRandomIdle').checked,true);assert.equal(ce('avatarIdleMin').value,'15');assert.equal(ce('avatarIdleMax').value,'45');
   assert.ok(ce('avatarAutoGestures').closest('#avatarSettings'));assert.equal(ce('avatarAutoGestures').checked,true);
   assert.equal(ce('avatarGestureIntensity').value,'0.5');
   assert.ok(ce('themeMode').closest('#conversationSettings'));assert.ok(ce('themeColor').closest('.appearance-panel'));
+  el('profileDisplayName').value='Anna';el('profileDisplayName').dispatchEvent(new w.Event('input'));
   el('profileName').value='Anno';el('profileName').dispatchEvent(new w.Event('input'));
   el('profileGender').value='masculine';el('profileGender').dispatchEvent(new w.Event('change'));
   el('profileAbout').value='Mám rád 3D tisk.\nUčím se Python.';el('profileAbout').dispatchEvent(new w.Event('input'));
-  await w.HlasSettings.beforeSend();assert.equal(config.values.profileName,'Anno');assert.ok(config.values.profileAbout.includes('\n'));
+  await w.HlasSettings.beforeSend();assert.equal(config.values.profileName,'Anno');assert.equal(config.values.profileDisplayName,'Anna');assert.ok(config.values.profileAbout.includes('\n'));
   assert.equal(config.values.profileGender,'masculine');
+  const nameReload=await page();assert.equal(nameReload.window.document.getElementById('profileDisplayName').value,'Anna');nameReload.window.close();
   el('assistantName').value='Mika';el('assistantName').dispatchEvent(new w.Event('input'));
   el('assistantGender').value='feminine';el('assistantGender').dispatchEvent(new w.Event('change'));
   await w.HlasSettings.beforeSend();assert.equal(config.values.assistantName,'Mika');assert.equal(config.values.assistantGender,'feminine');
@@ -97,10 +100,10 @@ async function page(conversation=false,legacy=null){
   ce('startConversation').click();assert.equal(ce('continuousListen').checked,true);
   ce('stopConversation').click();assert.equal(ce('continuousListen').checked,false);assert.equal(interrupts,1);
   rejectSave=true;el('device').value='cpu';el('device').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-  assert.ok(el('settingsToast').textContent.includes('Neuloženo'));
+  assert.ok(el('settingsToast').textContent.includes('Not saved'));
   assert.equal(el('settingsToast').hidden,false);assert.ok(el('settingsToast').classList.contains('error'));
   assert.equal(el('settingsStatus').textContent,'');
-  await assert.rejects(w.HlasSettings.beforeSend(),/nejsou uložené/);
+  await assert.rejects(w.HlasSettings.beforeSend(),/could not be saved/);
   rejectSave=false;
   // Simulate an existing server config from before separate addressing.
   config={...config,values:{...config.values,wakePhrase:'Ahoj Miko',stopPhrase:'Miko konec'}};delete config.values.assistantAddress;

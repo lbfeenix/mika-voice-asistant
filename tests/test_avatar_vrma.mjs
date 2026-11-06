@@ -36,7 +36,7 @@ const json=JSON.stringify(tampered),bytes=new TextEncoder().encode(json),size=(b
 const evil=new ArrayBuffer(20+size),view=new DataView(evil);
 [0x46546c67,2,evil.byteLength,size,0x4e4f534a].forEach((v,i)=>view.setUint32(i*4,v,true));
 new Uint8Array(evil).fill(32,20);new Uint8Array(evil).set(bytes,20);
-assert.throws(()=>inspectVRMA(evil),/odkazy/);
+assert.throws(()=>inspectVRMA(evil),/external files/);
 console.log('OK: ten real-skeleton VRMA roundtrips, complete humanoid, authored rotation preservation, playback and external URL rejection.');
 
 bones.head.rotation.set(.2,.3,.4);const liveHead=bones.head.quaternion.clone();

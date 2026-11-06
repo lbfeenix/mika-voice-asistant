@@ -33,3 +33,6 @@ for(let i=1;i<=weather.length;i++)weatherParts.push(...chunks.push(weather.slice
 assert.deepEqual(weatherParts,['Pro jaké město nebo obec?','Jen upozorňuji, že nemám přístup k aktuální předpovědi počasí v reálném čase.']);
 chunks=new SpeechChunks();
 assert.deepEqual(chunks.push('Tady je soubor.\n````file:readme.md\n# Popis\n```python\nprint("Toto se nesmí číst.")\n```\n````\nHotovo.',true),['Tady je soubor.','Hotovo.']);
+
+chunks=new SpeechChunks();
+assert.deepEqual(chunks.push('Dr. Smith met Mr. Brown. They left.',true),['Dr. Smith met Mr. Brown.','They left.']);

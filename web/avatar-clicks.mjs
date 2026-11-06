@@ -1,4 +1,4 @@
-export const CLICK_AREAS=[['any','Kdekoliv na avatarovi'],['outside','Mimo avatara'],['head','Hlava (včetně vlasů a obličeje)'],['hair','Vlasy'],['face','Obličej'],['torso','Trup (včetně zadku)'],['chest','Hrudník'],['abdomen','Břicho'],['back','Záda'],['buttocks','Zadek'],['tail','Ocas'],['leftArm','Levá ruka'],['rightArm','Pravá ruka'],['leftLeg','Levá noha'],['rightLeg','Pravá noha']];
+export const CLICK_AREAS=[['any','Anywhere on avatar'],['outside','Outside avatar'],['head','Head (including hair and face)'],['hair','Hair'],['face','Face'],['torso','Torso (including buttocks)'],['chest','Chest'],['abdomen','Abdomen'],['back','Back'],['buttocks','Buttocks'],['tail','Tail'],['leftArm','Left arm'],['rightArm','Right arm'],['leftLeg','Left leg'],['rightLeg','Right leg']];
 export class AnimationClicks {
   constructor({items,random=Math.random}){this.items=items;this.random=random;this.lastId=null;}
   match(part){

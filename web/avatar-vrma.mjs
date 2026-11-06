@@ -8,31 +8,31 @@ import {AvatarGestures,gestureDuration} from './avatar-gestures.mjs';
 
 export const MAX_VRMA_BYTES=10*1024*1024;
 export function inspectVRMA(buffer){
-  if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<20||buffer.byteLength>MAX_VRMA_BYTES)throw Error('VRMA musí mít nejvýše 10 MiB.');
+  if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<20||buffer.byteLength>MAX_VRMA_BYTES)throw Error('VRMA must not exceed 10 MiB.');
   const view=new DataView(buffer);
-  if(view.getUint32(0,true)!==0x46546c67||view.getUint32(4,true)!==2||view.getUint32(8,true)!==buffer.byteLength)throw Error('Soubor není binární VRMA/glTF 2.0.');
+  if(view.getUint32(0,true)!==0x46546c67||view.getUint32(4,true)!==2||view.getUint32(8,true)!==buffer.byteLength)throw Error('The file is not binary VRMA/glTF 2.0.');
   const size=view.getUint32(12,true);
-  if(size>2*1024*1024||size%4||20+size>buffer.byteLength||view.getUint32(16,true)!==0x4e4f534a)throw Error('Neplatná JSON část VRMA.');
+  if(size>2*1024*1024||size%4||20+size>buffer.byteLength||view.getUint32(16,true)!==0x4e4f534a)throw Error('Invalid VRMA JSON chunk.');
   const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,size)));
   const ext=doc.extensions?.VRMC_vrm_animation;
-  if(doc.asset?.version!=='2.0'||ext?.specVersion!=='1.0'||!ext.humanoid?.humanBones?.hips)throw Error('Soubor musí obsahovat humanoidní VRMA 1.0.');
-  if(!Array.isArray(doc.nodes)||!doc.nodes.length||doc.nodes.length>512||!Array.isArray(doc.animations)||!doc.animations.length||doc.animations.length>20)throw Error('Neplatný počet uzlů nebo klipů VRMA.');
-  if(doc.meshes?.length||doc.images?.length||doc.textures?.length)throw Error('Vyber samostatnou animaci bez modelu a textur.');
+  if(doc.asset?.version!=='2.0'||ext?.specVersion!=='1.0'||!ext.humanoid?.humanBones?.hips)throw Error('The file must contain humanoid VRMA 1.0.');
+  if(!Array.isArray(doc.nodes)||!doc.nodes.length||doc.nodes.length>512||!Array.isArray(doc.animations)||!doc.animations.length||doc.animations.length>20)throw Error('Invalid number of VRMA nodes or clips.');
+  if(doc.meshes?.length||doc.images?.length||doc.textures?.length)throw Error('Select a standalone animation without a model or textures.');
   const visiting=new Set(),visited=new Set(),parents=new Set();
   const visit=(index,depth=0)=>{
-    if(!Number.isInteger(index)||index<0||index>=doc.nodes.length||visiting.has(index)||depth>128)throw Error('Neplatná nebo cyklická kostra VRMA.');
+    if(!Number.isInteger(index)||index<0||index>=doc.nodes.length||visiting.has(index)||depth>128)throw Error('Invalid or cyclic VRMA skeleton.');
     if(visited.has(index))return;
     visiting.add(index);
     const children=doc.nodes[index].children||[];
-    if(!Array.isArray(children))throw Error('Neplatná kostra VRMA.');
-    for(const child of children){if(parents.has(child))throw Error('Kost má více rodičů.');parents.add(child);visit(child,depth+1);}
+    if(!Array.isArray(children))throw Error('Invalid VRMA skeleton.');
+    for(const child of children){if(parents.has(child))throw Error('A bone has multiple parents.');parents.add(child);visit(child,depth+1);}
     visiting.delete(index);visited.add(index);
   };
   doc.nodes.forEach((_,i)=>visit(i));
   const walk=(value,depth=0)=>{
-    if(depth>64)throw Error('Příliš složitá struktura VRMA.');
+    if(depth>64)throw Error('VRMA structure is too complex.');
     if(value&&typeof value==='object'){
-      if(Object.hasOwn(value,'uri'))throw Error('VRMA nesmí obsahovat odkazy na další soubory.');
+      if(Object.hasOwn(value,'uri'))throw Error('VRMA must not reference external files.');
       Object.values(value).forEach(item=>walk(item,depth+1));
     }
   };walk(doc);
@@ -160,11 +160,11 @@ export async function loadVRMA(buffer){
   const loader=new GLTFLoader();loader.register(parser=>new VRMAnimationLoaderPlugin(parser));
   const gltf=await loader.parseAsync(buffer,'');
   const animation=gltf.userData.vrmAnimations?.[0];
-  if(!animation||!Number.isFinite(animation.duration)||animation.duration<=0||animation.duration>120)throw Error('Animace musí mít délku 0–120 sekund.');
+  if(!animation||!Number.isFinite(animation.duration)||animation.duration<=0||animation.duration>120)throw Error('Animation duration must be 0–120 seconds.');
   if(!animation.humanoidTracks.rotation.size)throw Error('VRMA neobsahuje pohyb kostry.');
-  if([...animation.humanoidTracks.translation.values()].length&&animation.restHipsPosition.y<.001)throw Error('VRMA má neplatnou výchozí výšku pánve.');
+  if([...animation.humanoidTracks.translation.values()].length&&animation.restHipsPosition.y<.001)throw Error('VRMA has an invalid initial hip height.');
   for(const track of [...animation.humanoidTracks.rotation.values(),...animation.humanoidTracks.translation.values()]){
-    if(![...track.values,...track.times].every(Number.isFinite))throw Error('Animace obsahuje neplatná čísla.');
+    if(![...track.values,...track.times].every(Number.isFinite))throw Error('The animation contains invalid numbers.');
   }
   await normalizeArmRestPose(animation,gltf,doc);
   return animation;

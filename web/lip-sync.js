@@ -3,16 +3,16 @@
   'use strict';
   function envelope(buffer){
     const v=new DataView(buffer),tag=(p)=>String.fromCharCode(...new Uint8Array(buffer,p,4));
-    if(v.byteLength<44||tag(0)!=='RIFF'||tag(8)!=='WAVE')throw new Error('Neplatný WAV pro animaci úst.');
+    if(v.byteLength<44||tag(0)!=='RIFF'||tag(8)!=='WAVE')throw new Error('Invalid WAV for lip sync.');
     let format=0,channels=0,rate=0,bits=0,start=0,size=0;
     for(let p=12;p+8<=v.byteLength;){
       const n=v.getUint32(p+4,true),end=p+8+n;
-      if(end>v.byteLength)throw new Error('Neúplný WAV.');
+      if(end>v.byteLength)throw new Error('Incomplete WAV.');
       if(tag(p)==='fmt '&&n>=16){format=v.getUint16(p+8,true);channels=v.getUint16(p+10,true);rate=v.getUint32(p+12,true);bits=v.getUint16(p+22,true);}
       if(tag(p)==='data'){start=p+8;size=n;}
       p=end+(n%2);
     }
-    if(format!==1||bits!==16||channels<1||!rate||!start)throw new Error('Animace očekává PCM 16bit WAV.');
+    if(format!==1||bits!==16||channels<1||!rate||!start)throw new Error('Animation requires a 16-bit PCM WAV file.');
     const samples=Math.floor(size/(2*channels)),hop=Math.max(1,Math.round(rate*.02)),frames=[];
     for(let i=0;i<samples;i+=hop){
       let energy=0;const count=Math.min(hop,samples-i);

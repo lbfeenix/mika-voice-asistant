@@ -14,7 +14,7 @@ class SpeechChunks {
     if(this.finished)return [];
     if(!snapshot.startsWith(this.text)){
       if(this.text.startsWith(snapshot))return [];
-      throw new Error('Text odpovědi se během čtení změnil. Zkus ruční přečtení po dokončení.');
+      throw new Error('The response text changed during speech. Try reading it manually when complete.');
     }
     this.text=snapshot;const result=[];
     let fence=0,inline=false,brackets=0;
@@ -44,7 +44,7 @@ class SpeechChunks {
         if(char==='.'){
           const prefix=snapshot.slice(this.offset,i+1);
           const token=(prefix.match(/([^\s]+)\.$/u)?.[1]||'').toLocaleLowerCase('cs');
-          if(/^(?:např|tzn|tj|atd|apod|resp|př|č|str|odst|ing|mgr|dr|ph\.d|bc|mudr|prof|doc|sv|ul|hod|min|mil|tis|cca)$/u.test(token)||/^\d+$/u.test(token)||/^[\p{L}]$/u.test(token))continue;
+          if(/^(?:např|tzn|tj|atd|apod|resp|př|č|str|odst|ing|mgr|dr|ph\.d|bc|mudr|prof|doc|sv|ul|hod|min|mil|tis|cca|mr|mrs|ms|sr|jr|st|vs|etc|e\.g|i\.e)$/u.test(token)||/^\d+$/u.test(token)||/^[\p{L}]$/u.test(token))continue;
         }
         emit(end);i=end-1;
       }else if(i-this.offset>=320&&/\s/u.test(char))emit(i+1);

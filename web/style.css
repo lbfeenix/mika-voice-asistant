@@ -110,3 +110,9 @@ body:not(.conversation-page) .layout{grid-template-columns:minmax(0,1fr)}
   .animation-click-options,.animation-click-body{grid-template-columns:1fr}
   .animation-click-specials{border-left:0;border-top:1px solid var(--line);padding:10px 0 0}
 }
+
+.language-panel{margin:20px 0}
+label[hidden]{display:none}
+
+.chat-message .chat-message-meta{letter-spacing:normal;text-transform:none;overflow-wrap:anywhere}
+.chat-message-time{font-weight:400}

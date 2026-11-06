@@ -12,7 +12,7 @@ export function setupAnimationMenu(document){
     const download=document.createElement('button');download.type='button';download.className='animation-download';download.disabled=true;
     download.setAttribute('role','menuitem');download.tabIndex=-1;
     download.dataset.exportAnimation=kind==='wave'?'wake':kind;
-    const label='Stáhnout VRMA: '+node.dataset.animationLabel;download.title=label;download.setAttribute('aria-label',label);
+    const label='Download VRMA: '+node.dataset.animationLabel;download.title=label;download.setAttribute('aria-label',label);
     download.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>';
     download.onclick=()=>window.dispatchEvent(new window.CustomEvent('hlas:export-animation',{detail:{kind:download.dataset.exportAnimation,label:node.dataset.animationLabel}}));
     row.append(download);

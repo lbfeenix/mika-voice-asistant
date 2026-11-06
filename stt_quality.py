@@ -18,7 +18,7 @@ QUALITY_LEVELS = {
 
 def transcription_quality(segments, level='strict'):
     if level not in QUALITY_LEVELS:
-        raise ValueError('Neplatná přísnost kontroly přepisu.')
+        raise ValueError('Invalid transcription strictness.')
     word_silence, word_logprob, silence, logprob, repetition = QUALITY_LEVELS[level]
     parts = []
     for segment in segments:

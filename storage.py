@@ -19,7 +19,7 @@ class StorageError(RuntimeError):
 
 CHECKS = {'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
           'autoSpeak', 'streamSpeech', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'webSearch', 'profileEnabled', 'assistantEnabled'}
-CHOICES = {'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
+CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
            'responseFormat': {'plain', 'markdown', 'markdown-extended'},
@@ -29,7 +29,7 @@ CHOICES = {'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'la
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
            'assistantGender': {'auto', 'feminine', 'masculine', 'neutral'}}
 TEXTS = {'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
-         'profileName': 80, 'profileLanguage': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
+         'profileDisplayName': 80, 'profileName': 80, 'profileLanguage': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
          'assistantName': 80, 'assistantRole': 300, 'assistantPersona': 2000}
 
 
@@ -40,9 +40,13 @@ def valid_animation_commands(commands):
                     and any(c.isalnum() for c in text) for text in commands))
 
 
+def valid_commands_by_language(value):
+    return isinstance(value, dict) and set(value) <= {'cs','en'} and all(valid_animation_commands(commands) for commands in value.values())
+
+
 def validated_settings(values):
     if not isinstance(values, dict):
-        raise ValueError('Nastavení musí být objekt.')
+        raise ValueError('Settings must be an object.')
     result = {}
     for key, value in values.items():
         if key == 'avatarGestureIntensity' and value == '1.3':
@@ -55,7 +59,7 @@ def validated_settings(values):
             valid = isinstance(value, dict) and set(value) <= kinds
             if valid:
                 for rule in value.values():
-                    valid = isinstance(rule, dict) and {'name','description','idleEnabled','events','cooldown'} <= set(rule) <= {'name','description','idleEnabled','events','cooldown','intensity','commands','clickEnabled','clickParts'}
+                    valid = isinstance(rule, dict) and {'name','description','idleEnabled','events','cooldown'} <= set(rule) <= {'name','description','idleEnabled','events','cooldown','intensity','commands','clickEnabled','clickParts','commandsByLanguage'}
                     if not valid:
                         break
                     valid = (isinstance(rule['name'], str) and 0 < len(rule['name'].strip()) <= 160
@@ -65,10 +69,21 @@ def validated_settings(values):
                              and isinstance(rule['events'], list) and len(rule['events']) <= 5
                              and all(isinstance(e, str) and e in {'wake','question-end','stop','thinking','speaking'} for e in rule['events'])
                              and type(rule['cooldown']) is int and 0 <= rule['cooldown'] <= 3600
-                             and valid_animation_commands(rule.get('commands', [])) and valid_click_rules(rule)
+                             and valid_commands_by_language(rule.get('commandsByLanguage', {})) and valid_animation_commands(rule.get('commands', [])) and valid_click_rules(rule)
                              and type(rule.get('intensity', 1)) in (int, float) and rule.get('intensity', 1) in (0.5, 1, 1.5, 2))
                     if not valid:
                         break
+        elif key == 'languageProfiles':
+            valid = isinstance(value, dict) and set(value) <= {'cs','en'}
+            if valid:
+                for profile in value.values():
+                    valid = isinstance(profile, dict) and set(profile) <= {'assistantAddress','wakePhrase','stopPhrase','speechVoice'}
+                    if not valid: break
+                    for field, text in profile.items():
+                        valid = isinstance(text,str) and len(text) <= (256 if field == 'speechVoice' else 80) and not any(ord(c)<32 for c in text)
+                        if field != 'speechVoice': valid = valid and bool(text.strip())
+                        if not valid: break
+                    if not valid: break
         elif key == 'avatarCameras':
             valid = isinstance(value, dict) and len(value) <= 51
             if valid:
@@ -102,9 +117,9 @@ def validated_settings(values):
         elif key == 'listenThreshold':
             valid = type(value) in (int, float) and -60 <= value <= -20
         else:
-            raise ValueError('Neznámá nebo nesdílená volba nastavení: ' + key)
+            raise ValueError('Unknown or non-shared setting: ' + key)
         if not valid:
-            raise ValueError('Neplatná hodnota nastavení: ' + key)
+            raise ValueError('Invalid setting value: ' + key)
         result[key] = value
     return result
 
@@ -132,7 +147,7 @@ class Store:
                     self.config['values'] = normalized
                     self._write_config(self.config)
             except (ValueError, KeyError, TypeError):
-                raise StorageError('Soubor .local/config.json je poškozený nebo má nepodporovanou verzi. Nebyl přepsán.') from None
+                raise StorageError('The .local/config.json file is corrupt or has an unsupported version. It was not overwritten.') from None
         else:
             self.config = {'version': 1, 'revision': 0, 'migrated': False, 'values': {}}
             self._write_config(self.config)
@@ -140,7 +155,7 @@ class Store:
             db.execute('PRAGMA journal_mode=WAL')
             version = db.execute('PRAGMA user_version').fetchone()[0]
             if version not in (0, 1, 2, 3):
-                raise StorageError('Nepodporovaná verze databáze rozhovorů.')
+                raise StorageError('Unsupported conversation database version.')
             if version in (1, 2):
                 # Preserve the previous schema independently of rolling daily backups.
                 folder = self.directory / 'backups' / 'migrations'
@@ -216,7 +231,7 @@ class Store:
             with db:
                 yield db
         except sqlite3.Error:
-            raise StorageError('Zápis nebo čtení databáze selhalo. Zkontroluj volné místo a přístup ke složce .local.') from None
+            raise StorageError('Database read or write failed. Check free space and access to the .local folder.') from None
         finally:
             db.close()
 
@@ -230,7 +245,7 @@ class Store:
                 os.fsync(output.fileno())
             os.replace(temporary, self.config_path)
         except OSError:
-            raise StorageError('Nastavení se nepodařilo uložit do .local/config.json.') from None
+            raise StorageError('Could not save settings to .local/config.json.') from None
 
     def settings(self):
         with self.lock:
@@ -253,7 +268,7 @@ class Store:
         with self.lock, self.connection() as db:
             identifier = uuid.uuid4().hex
             stamp = now()
-            db.execute('INSERT INTO conversations VALUES (?,?,?,?)', (identifier, 'Nový rozhovor', stamp, stamp))
+            db.execute('INSERT INTO conversations VALUES (?,?,?,?)', (identifier, 'New conversation', stamp, stamp))
             db.execute("INSERT OR REPLACE INTO metadata VALUES ('active',?)", (identifier,))
             return identifier
 
@@ -267,7 +282,7 @@ class Store:
     def messages(self, identifier):
         with self.lock, self.connection() as db:
             if not db.execute('SELECT id FROM conversations WHERE id=?', (identifier,)).fetchone():
-                raise ValueError('Rozhovor nebyl nalezen.')
+                raise ValueError('Conversation not found.')
             rows = db.execute('SELECT * FROM messages WHERE conversation_id=? ORDER BY id', (identifier,)).fetchall()
             files = [dict(row) for row in db.execute('SELECT id,turn_id,name,mime,kind,size,direction,created_at FROM attachments WHERE conversation_id=? ORDER BY rowid', (identifier,))]
             result = []
@@ -284,12 +299,12 @@ class Store:
         with self.lock, self.connection() as db:
             row = db.execute('SELECT * FROM attachments WHERE id=?', (identifier,)).fetchone()
             if row is None:
-                raise ValueError('Příloha nebyla nalezena.')
+                raise ValueError('Attachment not found.')
             item = dict(row)
             try:
                 item['data'] = self.files.read(item)
             except (OSError, ValueError):
-                raise StorageError('Soubor přílohy chybí nebo nesouhlasí jeho kontrolní součet.') from None
+                raise StorageError('The attachment file is missing or its checksum does not match.') from None
             item['text_content'] = None
             if item['kind']=='text' and item['direction']=='input':
                 from attachments import decode_attachments
@@ -314,23 +329,23 @@ class Store:
 
     def rename(self, identifier, title):
         if not isinstance(title, str) or not 0 < len(title.strip()) <= 120:
-            raise ValueError('Název musí mít 1 až 120 znaků.')
+            raise ValueError('The name must contain 1 to 120 characters.')
         with self.lock, self.connection() as db:
             if not db.execute('UPDATE conversations SET title=?,updated_at=? WHERE id=?', (title.strip(), now(), identifier)).rowcount:
-                raise ValueError('Rozhovor nebyl nalezen.')
+                raise ValueError('Conversation not found.')
 
     def delete(self, identifier):
         with self.lock, self.connection() as db:
             paths = [row[0] for row in db.execute('SELECT path FROM attachments WHERE conversation_id=?', (identifier,))]
             if not db.execute('DELETE FROM conversations WHERE id=?', (identifier,)).rowcount:
-                raise ValueError('Rozhovor nebyl nalezen.')
+                raise ValueError('Conversation not found.')
             db.execute("DELETE FROM metadata WHERE key='active' AND value=?", (identifier,))
         with self.lock:
             for path in paths:
                 try:
                     self.files.remove(path)
                 except OSError:
-                    self.warning = 'Některé soubory smazaného rozhovoru se nepodařilo odstranit.'
+                    self.warning = 'Some files from the deleted conversation could not be removed.'
 
     def begin_turn(self, identifier, question, model, attachments=None):
         with self.lock, self.connection() as db:
@@ -370,7 +385,7 @@ class Store:
             if outputs:
                 row = db.execute('SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1', (turn,)).fetchone()
                 if row is None:
-                    raise ValueError('Rozhovor pro výstupní soubor nebyl nalezen.')
+                    raise ValueError('Conversation for the output file was not found.')
                 for item in outputs:
                     file_id = self._insert_file(db, row[0], turn, item, 'output')
                     generated.append(dict(db.execute('SELECT id,turn_id,name,mime,kind,size,direction,created_at FROM attachments WHERE id=?',(file_id,)).fetchone()))
@@ -386,7 +401,7 @@ class Store:
             self.backup()
             self.warning = ''
         except (OSError, sqlite3.Error, StorageError, ValueError):
-            self.warning = 'Automatická záloha se nepodařila; zkontroluj složku .local/backups.'
+            self.warning = 'Automatic backup failed; check the .local/backups folder.'
 
     def backup(self):
         with self.lock:
@@ -395,20 +410,20 @@ class Store:
 
     def export(self, identifier, format):
         if format not in ('json', 'md'):
-            raise ValueError('Vyber JSON nebo Markdown.')
+            raise ValueError('Select JSON or Markdown.')
         item = next((c for c in self.list_conversations() if c['id'] == identifier), None)
         if item is None:
-            raise ValueError('Rozhovor nebyl nalezen.')
+            raise ValueError('Conversation not found.')
         messages = self.messages(identifier)
         if format == 'json':
             text = json.dumps({'version': 1, 'conversation': item, 'messages': messages}, ensure_ascii=False, indent=2)
         else:
-            lines = ['# ' + item['title'], '', 'Vytvořeno: ' + item['created_at'], '']
+            lines = ['# ' + item['title'], '', 'Created: ' + item['created_at'], '']
             for message in messages:
-                lines += ['## ' + ('Ty' if message['role'] == 'user' else 'Asistent') + ' · ' + message['created_at'],
-                          '', 'Stav: ' + message['status'], '', message['content'], '']
+                lines += ['## ' + ('You' if message['role'] == 'user' else 'Assistant') + ' · ' + message['created_at'],
+                          '', 'Status: ' + message['status'], '', message['content'], '']
                 lines += [f"- [{s['title']}]({s['url']})" for s in message['sources']]
-                lines += [f"- Příloha: {a['name']} ({a['size']} B)" for a in message.get('attachments', [])]
+                lines += [f"- Attachment: {a['name']} ({a['size']} B)" for a in message.get('attachments', [])]
                 lines.append('')
             text = '\n'.join(lines)
         folder = self.directory / 'exports'

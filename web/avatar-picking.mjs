@@ -1,5 +1,5 @@
 import {Raycaster,Vector2,Vector3,Triangle,Quaternion} from 'three';
-const LABELS={head:'hlava',hair:'vlasy',face:'obličej',torso:'trup',chest:'hrudník',abdomen:'břicho',buttocks:'zadek',back:'záda',tail:'ocas',leftArm:'levá ruka',rightArm:'pravá ruka',leftLeg:'levá noha',rightLeg:'pravá noha'};
+const LABELS={head:'head',hair:'hair',face:'face',torso:'torso',chest:'chest',abdomen:'abdomen',buttocks:'buttocks',back:'back',tail:'tail',leftArm:'left arm',rightArm:'right arm',leftLeg:'left leg',rightLeg:'right leg'};
 function tailName(name){
   const raw=(name||'').toLowerCase();
   // Hair styles and clothing tails are not anatomical tails.
@@ -36,14 +36,14 @@ export class AvatarPicker {
   constructor(){this.raycaster=new Raycaster();this.pointer=new Vector2();}
   pick(clientX,clientY,canvas,vrm,camera){
     const rect=canvas.getBoundingClientRect();
-    if(!vrm||!camera||!rect.width||!rect.height)return {part:'outside',label:'mimo'};
+    if(!vrm||!camera||!rect.width||!rect.height)return {part:'outside',label:'outside'};
     this.pointer.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);
-    if(Math.abs(this.pointer.x)>1||Math.abs(this.pointer.y)>1)return {part:'outside',label:'mimo'};
+    if(Math.abs(this.pointer.x)>1||Math.abs(this.pointer.y)>1)return {part:'outside',label:'outside'};
     vrm.scene.parent?.updateWorldMatrix(true,false);vrm.scene.updateMatrixWorld(true);camera.updateWorldMatrix(true,false);
     vrm.scene.traverse(node=>{if(node.isSkinnedMesh){node.skeleton.update();node.boundingSphere=null;node.boundingBox=null;}});
     this.raycaster.setFromCamera(this.pointer,camera);
     const hit=this.raycaster.intersectObject(vrm.scene,true).find(visibleHit);
-    if(!hit)return {part:'outside',label:'mimo'};
+    if(!hit)return {part:'outside',label:'outside'};
     const map=new Map();
     for(const [name,{node}] of Object.entries(vrm.humanoid.rawHumanBones||vrm.humanoid.humanBones)){
       const group=bodyGroup(name);if(group)map.set(node,group);
@@ -73,7 +73,7 @@ export class AvatarPicker {
     if(part==='torso')part=this.torsoPart(hit.point,vrm);
     if(['abdomen','chest'].includes(part))part=this.rearRegion(hit.point,vrm)||part;
     else if(['leftLeg','rightLeg'].includes(part)&&this.rearRegion(hit.point,vrm)==='buttocks')part='buttocks';
-    return {part:part||'body',label:LABELS[part]||'postava',point:hit.point.clone()};
+    return {part:part||'body',label:LABELS[part]||'avatar',point:hit.point.clone()};
   }
   rearRegion(point,vrm){
     const bone=name=>vrm.humanoid.getRawBoneNode(name),hips=bone('hips'),top=bone('neck')||bone('head');

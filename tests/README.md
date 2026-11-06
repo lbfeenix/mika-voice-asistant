@@ -1,8 +1,10 @@
-# Testy
+# Tests
 
-Testy jsou oddělené od aplikačních souborů. Příkazy níže spouštěj z hlavního adresáře projektu.
+**English** | [Čeština](README.cs.md)
 
-Python (v připraveném virtuálním prostředí):
+Tests are separate from application files. Run the commands below from the project root.
+
+Python (in the prepared virtual environment):
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
@@ -14,10 +16,10 @@ JavaScript:
 npm run test:js
 ```
 
-Případně přímo `node tests/run-js.cjs`. Tento spouštěč nastaví pracovní adresář projektu i při spuštění odjinud.
-JavaScriptové testy potřebují vývojové závislosti z `npm ci`.
+Alternatively, use `node tests/run-js.cjs`. This runner sets the working directory to the project root even
+when launched elsewhere. JavaScript tests require development dependencies from `npm ci`.
 
-Jednotlivé testy:
+Individual tests:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest tests.test_backend -v
@@ -25,5 +27,9 @@ node tests/test_settings_view.cjs
 node tests/test_avatar_pose.mjs
 ```
 
-Testy používají syntetické odpovědi a dočasné úložiště; nepřihlašují uživatele a neposílají požadavky do OpenAI.
-Testy přihlášení ověřují Windows DPAPI pod aktuálním uživatelem a mohou vyžadovat oprávnění prostředí k jeho použití.
+Tests use synthetic responses and temporary storage; they do not sign the user in or send requests to OpenAI.
+Sign-in tests exercise Windows DPAPI under the current user and may require environment permission to use it.
+
+`tests/test_i18n.mjs` checks the interface, language profiles, commands and preservation of user content.
+`tests/test_languages.py` checks persistence, STT, LLM context and TTS.
+Speech queue tests also cover switching Czech/English voices and voice samples.

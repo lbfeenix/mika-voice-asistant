@@ -74,7 +74,7 @@ class HttpBoundary(unittest.TestCase):
         with urlopen(self.url + '/conversation') as response:
             self.assertEqual(response.status, 200)
             self.assertIn(b'<body class="conversation-page">', response.read())
-        for route, kind in [('/settings.js', 'text/javascript'), ('/time.js', 'text/javascript'), ('/attachments.js', 'text/javascript'), ('/boot.js', 'text/javascript'), ('/library.js', 'text/javascript'), ('/conversation.js', 'text/javascript'),
+        for route, kind in [('/i18n.js', 'text/javascript'),('/locales/en.json','application/json'),('/locales/cs.json','application/json'),('/settings.js', 'text/javascript'), ('/time.js', 'text/javascript'), ('/attachments.js', 'text/javascript'), ('/boot.js', 'text/javascript'), ('/library.js', 'text/javascript'), ('/conversation.js', 'text/javascript'),
                             ('/theme.js', 'text/javascript'), ('/theme.css', 'text/css'), ('/vendor/avatar.bundle.js', 'text/javascript'), ('/vendor/markdown.bundle.js', 'text/javascript'), ('/assets/avatar.vrm', 'model/gltf-binary')]:
             with self.subTest(route=route), urlopen(self.url + route) as response:
                 self.assertEqual(response.headers.get_content_type(), kind)
@@ -96,6 +96,11 @@ class HttpBoundary(unittest.TestCase):
     def test_reject_invalid_voice_vocabulary(self):
         with self.assertRaises(HTTPError) as error:
             urlopen(Request(self.url+'/api/transcribe?automatic=true',data=silence(),headers={'X-STT-Hints':'%7B%7D'}))
+        self.assertEqual(error.exception.code,400)
+
+    def test_reject_unknown_recognition_language(self):
+        with self.assertRaises(HTTPError) as error:
+            urlopen(Request(self.url+'/api/transcribe?language=invalid',data=silence()))
         self.assertEqual(error.exception.code,400)
 
     def test_reject_unknown_recognition_strictness(self):
@@ -160,6 +165,9 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(code, 202)
         state = self.wait()
         self.assertEqual(state['phase'],'done')
+        self.assertEqual(state['question_created_at'],state['saved_messages'][0]['created_at'])
+        self.assertEqual(state['answer_created_at'],state['saved_messages'][1]['created_at'])
+        self.assertTrue(state['answer_created_at'].endswith('+00:00'))
         self.assertEqual(state['history'],[{'role':'user','content':'Ahoj'},{'role':'assistant','content':'Dobrý den.'}])
         self.post('/api/chat/send', {'question':'Jak se máš?','model':'test-model'})
         self.assertEqual(self.wait()['phase'],'done')
@@ -171,7 +179,7 @@ class ChatHttpFlow(unittest.TestCase):
         from chatgpt import ConnectionError
         def fail(model, history, on_delta, cancel_event=None):
             on_delta('Nedokončený text')
-            raise ConnectionError('Přerušené spojení')
+            raise ConnectionError('Interrupted connection')
         self.fake.answer.side_effect = fail
         self.post('/api/chat/send', {'question':'Ahoj','model':'test-model'})
         state = self.wait()
@@ -289,10 +297,10 @@ class ChatHttpFlow(unittest.TestCase):
             self.post('/api/chat/reset',{})
             self.post('/api/chat/send',{'question':'Jak mě oslovíš?','model':'test-model'})
             self.assertEqual(self.wait()['phase'],'done')
-        self.assertEqual(seen,[({'oslovení':'Anno','oslovování':'tykání'},{'jméno':'Mika'})]*2)
+        self.assertEqual(seen,[({'address':'Anno','form_of_address':'informal'},{'name':'Mika'})]*2)
         self.post('/api/settings',{'values':{'profileEnabled':False}})
         self.post('/api/chat/send',{'question':'Bez profilu','model':'test-model'})
-        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],(None,{'jméno':'Mika'}))
+        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],(None,{'name':'Mika'}))
         self.post('/api/settings',{'values':{'assistantEnabled':False}})
         self.post('/api/chat/send',{'question':'Bez postavy','model':'test-model'})
         self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],(None,None))

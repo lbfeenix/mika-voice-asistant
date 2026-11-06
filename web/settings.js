@@ -2,8 +2,8 @@
   'use strict';
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
   const checks=['vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','webSearch','browserLocation','profileEnabled','assistantEnabled'];
-  const selects=['microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity'];
-  const texts=['assistantAddress','wakePhrase','stopPhrase','staticLocation','profileName','profileLanguage','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
+  const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity'];
+  const texts=['assistantAddress','wakePhrase','stopPhrase','staticLocation','profileDisplayName','profileName','profileLanguage','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
   const numbers=['avatarIdleMin','avatarIdleMax'];
   const ids=[...numbers,...checks,...selects,...texts,'listenThreshold'];
   const deviceIds=new Set(['microphone','browserLocation']);
@@ -34,7 +34,7 @@
   if(legacy.avatarGestureIntensity==='1.3')legacy.avatarGestureIntensity='1.5';
   if(legacy.listenSilence==='1400')legacy.listenSilence='1500';
   if(legacy.listenSilence==='2800')legacy.listenSilence='3000';
-  const fixedSelects=new Set(['model','device','listenTimeout','listenSilence','speechSpeed','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity']);
+  const fixedSelects=new Set(['uiLanguage','communicationLanguage','recognitionLanguage','model','device','listenTimeout','listenSilence','speechSpeed','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity']);
   const applyTheme=()=>window.HlasTheme?.apply(el('themeMode').value,el('themeColor').value);
   const limits={staticLocation:300,profileAbout:2000,profileInstructions:3000,assistantRole:300,assistantPersona:2000};
   const valid=(id,value)=>checks.includes(id)?typeof value==='boolean':numbers.includes(id)?Number.isInteger(value)&&value>=5&&value<=3600:id==='listenThreshold'?typeof value==='number'&&value>=-60&&value<=-20:typeof value==='string'&&value.length<=(limits[id]||(selects.includes(id)?256:80))&&(!fixedSelects.has(id)||Array.from(el(id).options).some(o=>o.value===value))&&(!['assistantAddress','wakePhrase','stopPhrase'].includes(id)||!!value.trim());
@@ -51,19 +51,19 @@
     }
     if(el('listenThresholdValue'))el('listenThresholdValue').textContent=`${el('listenThreshold').value} dBFS`;
     updateBrand();
-    applyTheme();
+    applyTheme();window.HlasI18n?.setLanguage(el('uiLanguage')?.value||'cs');
   }
   async function request(path,body){
     const response=await fetch(path,body===undefined?{}:{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-Local-Token':csrf},body:JSON.stringify(body)});
-    const result=await response.json();if(!response.ok)throw new Error(result.error||'Uložení nastavení selhalo.');return result;
+    const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not save settings.');return result;
   }
   function flush(){
     clearTimeout(timer);
     if(!loaded||!Object.keys(outbox).length)return chain;
     const patch=outbox;outbox={};
     chain=chain.catch(()=>{}).then(async()=>{
-      try{await request('/api/settings',{values:patch});note('Nastavení uloženo na serveru.');}
-      catch(error){for(const [id,value] of Object.entries(patch))if(values[id]===value&&!(id in outbox))outbox[id]=value;note(`Neuloženo: ${error.message} Zkus upravit volbu znovu.`,true);}
+      try{await request('/api/settings',{values:patch});note('Settings saved on the server.');}
+      catch(error){for(const [id,value] of Object.entries(patch))if(values[id]===value&&!(id in outbox))outbox[id]=value;note(`Not saved: ${error.message} Try changing the setting again.`,true);}
     });return chain;
   }
   for(const id of ids){
@@ -71,12 +71,26 @@
     const save=event=>{
       const value=checks.includes(id)?node.checked:(id==='listenThreshold'||numbers.includes(id))?Number(node.value):node.value;
       if(!valid(id,value)||(['assistantAddress','wakePhrase','stopPhrase'].includes(id)&&!value.trim()))return;
+      const previousLanguage=values.communicationLanguage||'cs';
       values[id]=value;
+      if(id==='uiLanguage')window.HlasI18n?.setLanguage(value);
+      if(id==='communicationLanguage'){
+        const profiles=JSON.parse(JSON.stringify(values.languageProfiles||{})),fields=['assistantAddress','wakePhrase','stopPhrase','speechVoice'];
+        profiles[previousLanguage]=Object.fromEntries(fields.map(field=>[field,values[field]??el(field).value]));
+        const profile=profiles[value]||{assistantAddress:value==='en'?(el('assistantName').value.trim()||'Mika'):'Miko',wakePhrase:value==='en'?'Hello':'Ahoj',stopPhrase:value==='en'?'Goodbye':'Konec',speechVoice:value==='en'?'en_US-lessac-medium':'cs_CZ-jirka-medium'};
+        for(const field of fields){values[field]=profile[field]||'';outbox[field]=values[field];if(field==='speechVoice')restoreSelect(field);else el(field).value=values[field];}
+        profiles[value]={...profile};values.languageProfiles=profiles;outbox.languageProfiles=profiles;
+        window.dispatchEvent(new CustomEvent('hlas:communication-language',{detail:{language:value}}));
+      }else if(['assistantAddress','wakePhrase','stopPhrase','speechVoice'].includes(id)){
+        const profiles=JSON.parse(JSON.stringify(values.languageProfiles||{}));
+        profiles[previousLanguage]={...profiles[previousLanguage],...Object.fromEntries(['assistantAddress','wakePhrase','stopPhrase','speechVoice'].map(field=>[field,values[field]??el(field).value]))};
+        values.languageProfiles=profiles;outbox.languageProfiles=profiles;
+      }
       if(id==='assistantName')updateBrand();
       if(id==='themeMode'||id==='themeColor')applyTheme();
       if(deviceIds.has(id)){
-        try{localStorage.setItem(deviceKey,JSON.stringify({version:1,values:Object.fromEntries([...deviceIds].filter(k=>k in values).map(k=>[k,values[k]]))}));note('Volba zařízení uložena v tomto prohlížeči.');}
-        catch{note('Volbu zařízení se nepodařilo uložit v prohlížeči.',true);}
+        try{localStorage.setItem(deviceKey,JSON.stringify({version:1,values:Object.fromEntries([...deviceIds].filter(k=>k in values).map(k=>[k,values[k]]))}));note('Device selection saved in this browser.');}
+        catch{note('Could not save device selection in this browser.',true);}
       }else{
         outbox[id]=value;
         if(event.type==='change')flush();else{clearTimeout(timer);timer=setTimeout(flush,300);}
@@ -86,9 +100,9 @@
     if(texts.includes(id)||id==='listenThreshold')node.addEventListener('input',save);
   }
   window.addEventListener('pagehide',flush);
-  const api={restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>Object.hasOwn(values,id),flush,beforeSend:async()=>{
+  const api={get:id=>values[id],restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>Object.hasOwn(values,id),flush,beforeSend:async()=>{
     await flush();
-    if(!loaded||Object.keys(outbox).length)throw new Error('Nastavení nebo profil nejsou uložené. Otázka zůstala v poli; zkontroluj server a zkus to znovu.');
+    if(!loaded||Object.keys(outbox).length)throw new Error('Settings or profile could not be saved. Your question remains in the input; check the server and try again.');
   }};window.HlasSettings=api;
   function splitLegacyPhrases(source){
     if(Object.hasOwn(source,'assistantAddress'))return {};
@@ -123,6 +137,7 @@
     }
     if(!Object.hasOwn(config.values||{},'assistantAddress'))config=await request('/api/settings',{values:splitLegacyPhrases(config.values||{})});
     for(const [id,value] of Object.entries(config.values||{}))if(ids.includes(id)&&!deviceIds.has(id)&&valid(id,value))values[id]=value;
+    values.languageProfiles=config.values?.languageProfiles||{};
     apply();loaded=true;for(const [id,value] of disabled)el(id).disabled=value;
     if(config.warning)note(config.warning,true);
   })();

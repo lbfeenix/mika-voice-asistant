@@ -16,13 +16,13 @@
   el('attachFiles').onchange=()=>{
     const next=[...files,...el('attachFiles').files];el('attachFiles').value='';
     if(next.length>4||next.some(f=>!allowed.test(f.name)||f.size<=0||f.size>5*1024*1024)||next.reduce((n,f)=>n+f.size,0)>10*1024*1024){
-      el('attachmentStatus').textContent='Vyber nejvýše 4 podporované soubory, do 5 MB každý a 10 MB dohromady.';return;
+      el('attachmentStatus').textContent='Choose up to 4 supported files, up to 5 MB each and 10 MB in total.';return;
     }
-    files=next;el('attachmentStatus').textContent='Přílohy se uloží a odešlou spolu s otázkou.';render();
+    files=next;el('attachmentStatus').textContent='Attachments will be saved and sent with the question.';render();
   };
   function encoded(file){return new Promise((resolve,reject)=>{
     const reader=new FileReader();reader.onload=()=>resolve({name:file.name,data:String(reader.result).split(',')[1]});
-    reader.onerror=()=>reject(new Error('Přílohu se nepodařilo přečíst: '+file.name));reader.readAsDataURL(file);
+    reader.onerror=()=>reject(new Error('Could not read attachment: '+file.name));reader.readAsDataURL(file);
   });}
   window.HlasAttachments={hasFiles:()=>files.length>0,prepare:()=>Promise.all(files.map(encoded)),clear(){files=[];el('attachmentStatus').textContent='';render();},setBusy(value){if(busy!==value){busy=value;render();}}};
   window.addEventListener('hlas:chat-view',event=>{

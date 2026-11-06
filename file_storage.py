@@ -35,10 +35,10 @@ class DiskFiles:
 
     def path(self, relative):
         if not isinstance(relative, str) or not relative.startswith('files/'):
-            raise ValueError('Neplatná cesta přílohy.')
+            raise ValueError('Invalid attachment path.')
         path = (self.directory / relative).resolve()
         if not path.is_relative_to(self.root) or path == self.root:
-            raise ValueError('Cesta přílohy je mimo úložiště.')
+            raise ValueError('The attachment path is outside the storage directory.')
         return path
 
     def save(self, name, data):
@@ -51,13 +51,13 @@ class DiskFiles:
         atomic_bytes(path, data)
         checksum = digest(data)
         if digest(path.read_bytes()) != checksum:
-            raise OSError('Ověření zapsané přílohy selhalo.')
+            raise OSError('Could not verify the saved attachment.')
         return {'path': relative, 'size': len(data), 'sha256': checksum}
 
     def read(self, item):
         data = self.path(item['path']).read_bytes()
         if len(data) != item['size'] or digest(data) != item['sha256']:
-            raise OSError('Příloha je poškozená nebo byla změněna mimo aplikaci.')
+            raise OSError('The attachment is corrupt or was modified outside the app.')
         return data
 
     def remove(self, relative):
@@ -122,7 +122,7 @@ def backup_files(directory, connection, config, files):
             with zipfile.ZipFile(path) as archive:
                 referenced.update(item['sha256'] for item in json.loads(archive.read('files.json'))['files'])
         except (zipfile.BadZipFile, ValueError, KeyError):
-            raise OSError('Nelze přečíst starší zálohu; úklid sdílených souborů byl zastaven.') from None
+            raise OSError('Could not read an older backup; shared-file cleanup was stopped.') from None
     for path in objects.iterdir():
         if re.fullmatch(r'[0-9a-f]{64}', path.name) and path.name not in referenced:
             path.unlink()
@@ -133,9 +133,9 @@ def restore_backup(backup_directory, name, destination):
     """Restore into an empty destination only; never overwrite the running installation."""
     backup_directory, destination = Path(backup_directory).resolve(), Path(destination).resolve()
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}\.zip', name):
-        raise ValueError('Vyber denní ZIP zálohu.')
+        raise ValueError('Select a daily ZIP backup.')
     if destination.exists() and any(destination.iterdir()):
-        raise ValueError('Cílový adresář musí být prázdný.')
+        raise ValueError('The destination directory must be empty.')
     destination.mkdir(parents=True, exist_ok=True)
     files = DiskFiles(destination)
     with zipfile.ZipFile(backup_directory / name) as archive:
@@ -143,10 +143,10 @@ def restore_backup(backup_directory, name, destination):
         for item in manifest['files']:
             checksum = item['sha256']
             if not re.fullmatch(r'[0-9a-f]{64}', checksum):
-                raise ValueError('Neplatný kontrolní součet v záloze.')
+                raise ValueError('Invalid checksum in the backup.')
             data = (backup_directory / 'objects' / checksum).read_bytes()
             if len(data) != item['size'] or digest(data) != checksum:
-                raise ValueError('Obsah přílohy v záloze nesouhlasí s kontrolním součtem.')
+                raise ValueError('Attachment content in the backup does not match its checksum.')
             atomic_bytes(files.path(item['path']), data)
         # Fixed member names; never extract paths supplied by a ZIP archive.
         atomic_bytes(destination / 'conversations.sqlite3', archive.read('conversations.sqlite3'))
@@ -154,10 +154,10 @@ def restore_backup(backup_directory, name, destination):
     connection = sqlite3.connect(destination / 'conversations.sqlite3')
     try:
         if connection.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-            raise ValueError('Databáze v záloze není v pořádku.')
+            raise ValueError('The backup database failed integrity checks.')
         expected = {item['id']:(item['path'],item['size'],item['sha256']) for item in file_manifest(connection)}
         actual = {item['id']:(item['path'],item['size'],item['sha256']) for item in manifest['files']}
         if expected != actual:
-            raise ValueError('Manifest souborů neodpovídá databázi.')
+            raise ValueError('The file manifest does not match the database.')
     finally:
         connection.close()

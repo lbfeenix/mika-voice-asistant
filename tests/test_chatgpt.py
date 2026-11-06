@@ -131,7 +131,7 @@ class ConnectionTests(unittest.TestCase):
         self.finish(self.tokens())
         with patch('chatgpt.request', side_effect=ConnectionError('offline')), patch('chatgpt.time.sleep'):
             message = self.auth.logout()
-        self.assertIn('nebylo potvrzeno', message)
+        self.assertIn('was not confirmed', message)
         restored = ChatGPT(self.directory.name)
         self.assertFalse(restored.public_status()['connected'])
         self.assertNotIn('refresh_token', restored.account())
@@ -152,7 +152,7 @@ class ConnectionTests(unittest.TestCase):
         web_events=[]
         with patch('chatgpt.request',return_value=io.BytesIO(data)) as network:
             answer,_=self.auth.answer('test-model',history,chunks.append,web_search=True,on_web=web_events.append,
-                                     location={'mode':'static','text':'Brno','timezone':'Europe/Prague'},profile={'oslovení':'Anno','jazyk':'čeština'},persona={'jméno':'Mika','role':'Virtuální společnice'},
+                                     location={'mode':'static','text':'Brno','timezone':'Europe/Prague'},profile={'address':'Anno','language':'čeština'},persona={'name':'Mika','role':'Virtuální společnice'},
                                      client_clock={'local':'2026-11-06T13:30:00+14:00','timezone':'Pacific/Kiritimati'})
             sent=network.call_args.kwargs['body']
         self.assertEqual(answer,'Dobrý den.')
@@ -164,11 +164,11 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(sent['tools'],[{'type':'web_search','user_location':{'type':'approximate','timezone':'Pacific/Kiritimati'}}])
         self.assertIn('2026-11-06T13:30',sent['instructions'])
         self.assertIn('Brno',sent['instructions'])
-        self.assertIn('na místo se znovu neptej',sent['instructions'])
+        self.assertIn('without asking again',sent['instructions'])
         self.assertIn('Anno',sent['instructions'])
         self.assertIn('Mika',sent['instructions'])
-        self.assertIn('nikoli uživatele',sent['instructions'])
-        self.assertIn('Konkrétní požadavek v aktuální otázce má přednost',sent['instructions'])
+        self.assertIn('not the user',sent['instructions'])
+        self.assertIn('A specific request in the current question takes priority',sent['instructions'])
         self.assertEqual(sent['tool_choice'],'auto')
         self.assertTrue(any(e.get('state')=='searching' for e in web_events))
         self.assertTrue(any(e.get('annotations') for e in web_events))
@@ -181,7 +181,7 @@ class ConnectionTests(unittest.TestCase):
             self.auth.answer('test-model',history,lambda _:None)
         cancel=threading.Event()
         stream=io.BytesIO(''.join('data: '+json.dumps(e)+'\n\n' for e in events).encode())
-        with patch('chatgpt.request',return_value=stream), self.assertRaisesRegex(ConnectionError,'přerušena'):
+        with patch('chatgpt.request',return_value=stream), self.assertRaisesRegex(ConnectionError,'interrupted'):
             self.auth.answer('test-model',history,lambda _:cancel.set(),cancel_event=cancel)
         self.assertTrue(stream.closed)
 

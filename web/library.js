@@ -16,10 +16,10 @@
     }
   }
   async function api(path,body){
-    const settings=await fetch('/api/settings');if(!settings.ok)throw new Error('Server není dostupný.');
+    const settings=await fetch('/api/settings');if(!settings.ok)throw new Error('Server unavailable.');
     const {csrf}=await settings.json();
     const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':csrf},body:JSON.stringify(body)});
-    const value=await response.json();if(!response.ok)throw new Error(value.error||'Požadavek se nezdařil.');return value;
+    const value=await response.json();if(!response.ok)throw new Error(value.error||'The request failed.');return value;
   }
   function selected(){el('conversationTitle').value=items.find(c=>c.id===el('conversationPicker').value)?.title||'';controls();}
   async function refresh(){
@@ -28,11 +28,11 @@
       items=result.conversations;active=result.active;
       el('conversationPicker').replaceChildren();
       for(const item of items){
-        const date=new Date(item.updated_at).toLocaleDateString('cs-CZ');
-        el('conversationPicker').add(new Option(`${item.title} · ${date} · ${item.message_count} zpráv`,item.id));
+        const date=new Date(item.updated_at).toLocaleDateString(window.HlasI18n?.locale||'cs-CZ');
+        el('conversationPicker').add(new Option(`${item.title} · ${date} · ${window.HlasI18n?.t(item.message_count+' messages')||item.message_count+' messages'}`,item.id));
       }
       el('conversationPicker').value=!changed&&items.some(c=>c.id===previous)?previous:active;
-      selected();note(result.warning||'Rozhovory se ukládají automaticky. Model čte nejvýše posledních 24 dokončených výměn (do 100 000 znaků).');
+      selected();note(result.warning||'Conversations are saved automatically. The model reads up to the last 24 completed exchanges (up to 100,000 characters).');
     }catch(error){note(error.message,true);}
   }
   async function action(path,body){
@@ -49,12 +49,13 @@
   el('renameConversation').onclick=()=>action('/api/chat/rename',{id:el('conversationPicker').value,title:el('conversationTitle').value.trim()});
   el('deleteConversation').onclick=()=>{
     const item=items.find(c=>c.id===el('conversationPicker').value);
-    if(item&&confirm(`Smazat rozhovor „${item.title}“ a jeho zprávy? Existující zálohy a exporty zůstanou zachované.`))action('/api/chat/delete',{id:item.id});
+    if(item&&confirm((window.HlasI18n?.t||((text)=>text))(`Delete conversation “${item.title}” and its messages? Existing backups and exports will be retained.`)))action('/api/chat/delete',{id:item.id});
   };
-  el('backupData').onclick=async()=>{try{const result=await api('/api/settings/backup',{});note('Záloha uložena: .local/backups/'+result.file);}catch(error){note(error.message,true);}};
+  el('backupData').onclick=async()=>{try{const result=await api('/api/settings/backup',{});note('Backup saved: .local/backups/'+result.file);}catch(error){note(error.message,true);}};
   window.addEventListener('hlas:chat-state',event=>{busy=event.detail.busy;controls();});
   window.addEventListener('hlas:chat-view',event=>{
     const next=JSON.stringify(event.detail);if(next!==key){key=next;refresh();}
   });
+  window.addEventListener('hlas:ui-language',refresh);
   refresh();
 })();

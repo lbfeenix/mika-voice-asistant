@@ -38,7 +38,7 @@ if os.name == "nt":
             DLL_HANDLES.append(os.add_dll_directory(str(directory)))
             os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
 
-STATE = {"phase": "idle", "message": "Připraveno k přepisu.", "result": None, "job_id": None}
+STATE = {"phase": "idle", "message": "Ready to transcribe.", "result": None, "job_id": None}
 STATE_LOCK = threading.Lock()
 JOB_LOCK = threading.Lock()
 MODEL = None
@@ -72,7 +72,7 @@ def load_conversation(identifier):
     store.select(identifier)
     with CHAT_STATE_LOCK:
         CHAT.update(phase='idle', text='', question='', history=history, saved_messages=messages,
-                    db_turn=None, pending_attachments=[],
+                    db_turn=None, pending_attachments=[], question_created_at=None, answer_created_at=None,
                     conversation_id=identifier, message='', sources=[], web_state='',
                     turn=CHAT['turn'] + 1, first_token_seconds=None, total_seconds=None)
 
@@ -118,7 +118,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
                 first_token = time.perf_counter() - started
             with CHAT_STATE_LOCK:
                 if CHAT_CANCEL.is_set():
-                    raise RequestCancelled("Odpověď byla přerušena.")
+                    raise RequestCancelled("The response was interrupted.")
                 CHAT["text"] += text
                 CHAT["first_token_seconds"] = round(first_token, 2)
                 partial = CHAT['text']
@@ -128,7 +128,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
 
         def web_update(event):
             if CHAT_CANCEL.is_set():
-                raise RequestCancelled("Odpověď byla přerušena.")
+                raise RequestCancelled("The response was interrupted.")
             with CHAT_STATE_LOCK:
                 if event.get('state'):
                     CHAT['web_state'] = event['state']
@@ -174,7 +174,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
         history.append(assistant)
         with CHAT_STATE_LOCK:
             if CHAT_CANCEL.is_set():
-                raise RequestCancelled("Odpověď byla přerušena.")
+                raise RequestCancelled("The response was interrupted.")
             saved_after = None
             if db_turn:
                 saved_after = data_store().messages(identifier)
@@ -189,12 +189,12 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
                     for saved_message in saved_after:
                         if saved_message['turn_id']==db_turn and saved_message['role']=='assistant':
                             saved_message['attachments'] = generated
-            CHAT.update(phase="done", history=history, text="", question="", message="Odpověď dokončena.",
+            CHAT.update(phase="done", history=history, text="", question="", message="Response complete.",
                         total_seconds=round(time.perf_counter() - started, 2))
             if saved_after is not None:
                 CHAT['saved_messages'] = saved_after
     except Exception as exc:
-        message = str(exc) if isinstance(exc, (ChatGPTError, StorageError, ValueError)) else "Odpověď se nepodařilo dokončit. Zkontroluj připojení a zkus to znovu."
+        message = str(exc) if isinstance(exc, (ChatGPTError, StorageError, ValueError)) else "Could not complete the response. Check your connection and try again."
         if db_turn:
             try:
                 data_store().finish_turn(db_turn, CHAT.get('text', ''), sources, 'interrupted' if CHAT_CANCEL.is_set() else 'error')
@@ -202,7 +202,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
                 message = str(storage_error)
         with CHAT_STATE_LOCK:
             if CHAT_CANCEL.is_set():
-                CHAT.update(phase="cancelled", message="Předchozí odpověď byla přerušena; uložena jako nedokončená, neposílá se do kontextu.")
+                CHAT.update(phase="cancelled", message="The previous response was interrupted; it was saved as incomplete and is not sent as context.")
             else:
                 CHAT.update(phase="error", message=message)
     finally:
@@ -218,19 +218,19 @@ def validate_wav(data):
     try:
         with wave.open(io.BytesIO(data), "rb") as audio:
             if audio.getnchannels() != 1 or audio.getsampwidth() != 2 or audio.getframerate() != 16000:
-                raise ValueError("Nahrávka musí být WAV, mono, 16 kHz, PCM 16 bit.")
+                raise ValueError("The recording must be mono WAV, 16 kHz, 16-bit PCM.")
             duration = audio.getnframes() / 16000
             pcm = audio.readframes(audio.getnframes())
             if len(pcm) != audio.getnframes() * 2:
-                raise ValueError("Nahrávka je neúplná.")
+                raise ValueError("The recording is incomplete.")
             if not 0.3 <= duration <= 65:
-                raise ValueError("Délka nahrávky musí být 0,3 až 65 sekund.")
+                raise ValueError("Recording duration must be between 0.3 and 65 seconds.")
             return duration
     except (wave.Error, EOFError) as exc:
-        raise ValueError("Soubor není platná PCM WAV nahrávka.") from exc
+        raise ValueError("The file is not a valid PCM WAV recording.") from exc
 
 
-def transcribe(data, model_name, device, vad, automatic=False, quality='strict', hints=None):
+def transcribe(data, model_name, device, vad, automatic=False, quality='strict', hints=None, language='cs'):
     global MODEL, MODEL_KEY
     try:
         from faster_whisper import WhisperModel
@@ -238,7 +238,7 @@ def transcribe(data, model_name, device, vad, automatic=False, quality='strict',
         key = (model_name, device)
         started = time.perf_counter()
         if MODEL_KEY != key:
-            update(phase="loading", message="Načítám model. Při prvním použití se stáhne z Hugging Face; průběh je v okně serveru.")
+            update(phase="loading", message="Loading model. First use downloads it from Hugging Face; progress is shown in the server window.")
             MODEL = None
             MODEL_KEY = None
             gc.collect()
@@ -254,9 +254,9 @@ def transcribe(data, model_name, device, vad, automatic=False, quality='strict',
                                  cpu_threads=4, num_workers=1)
             MODEL_KEY = key
         load_seconds = time.perf_counter() - started
-        update(phase="transcribing", message="Přepisuji nahrávku do češtiny…")
+        update(phase="transcribing", message="Transcribing recording…")
         started = time.perf_counter()
-        segments, info = MODEL.transcribe(io.BytesIO(data), language="cs", task="transcribe",
+        segments, info = MODEL.transcribe(io.BytesIO(data), language=None if language=="auto" else language, task="transcribe",
                                          beam_size=5, temperature=0,
                                          **({'hotwords': hints} if automatic and hints else {}),
                                          condition_on_previous_text=False,
@@ -273,13 +273,13 @@ def transcribe(data, model_name, device, vad, automatic=False, quality='strict',
                   "raw_text": raw_text, "rejected": rejected, "quality_warning": quality_warning, "quality_level": quality,
                   "audio_seconds": round(duration, 2), "load_seconds": round(load_seconds, 2),
                   "transcribe_seconds": round(elapsed, 2), "rtf": round(elapsed / duration, 3),
-                  "language": "cs", "compute_type": "int8_float16" if device == "cuda" else "int8"}
-        update(phase="done", message="Přepis dokončen.", result=result)
+                  "language": getattr(info,"language",None) or language, "compute_type": "int8_float16" if device == "cuda" else "int8"}
+        update(phase="done", message="Transcription complete.", result=result)
     except Exception as exc:
         # Do not auto-fallback: a CPU result must not be mistaken for a GPU benchmark.
         message = str(exc)
         if "cublas" in message.lower() or "cudnn" in message.lower():
-            message += " | Chybí knihovna NVIDIA. Spusť setup.cmd a restartuj server."
+            message += " | NVIDIA library missing. Run setup.cmd and restart the server."
         update(phase="error", message=message, result=None)
     finally:
         JOB_LOCK.release()
@@ -295,18 +295,18 @@ class Handler(BaseHTTPRequestHandler):
     def local_request(self):
         port = self.server.server_port
         if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
-            self.reply(403, {"error": "Aplikace je dostupná pouze lokálně."})
+            self.reply(403, {"error": "This app is only accessible locally."})
             return False
         return True
 
     def json_body(self, maximum=160_000):
         size = int(self.headers.get("Content-Length", "0"))
         if not 0 < size <= maximum:
-            raise ValueError("Neplatná velikost požadavku.")
+            raise ValueError("Invalid request size.")
         self.connection.settimeout(15)
         body = json.loads(self.rfile.read(size))
         if not isinstance(body, dict):
-            raise ValueError("Neplatný požadavek.")
+            raise ValueError("Invalid request.")
         return body
 
     def redirect(self, location):
@@ -350,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self.reply(404, {'error': str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Knihovnu animací se nepodařilo načíst.'})
+                self.reply(500, {'error': 'Could not load animation library.'})
             return
         if route in ('/api/avatars', '/api/avatars/model'):
             try:
@@ -363,13 +363,13 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self.reply(404, {'error': str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Knihovnu avatarů se nepodařilo načíst.'})
+                self.reply(500, {'error': 'Could not load avatar library.'})
             return
         if route == '/api/settings':
             try:
                 self.reply(200, {**data_store().settings(), 'csrf': APP_TOKEN, 'warning': data_store().warning})
             except (StorageError, OSError) as exc:
-                self.reply(500, {'error': str(exc) if isinstance(exc, StorageError) else 'Úložiště není dostupné.'})
+                self.reply(500, {'error': str(exc) if isinstance(exc, StorageError) else 'Storage unavailable.'})
             return
         if route == "/api/app":
             try:
@@ -403,14 +403,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, content, 'application/json; charset=utf-8' if format == 'json' else 'text/markdown; charset=utf-8',
                            {'Content-Disposition': 'attachment; filename="' + name + '"'})
             except (ValueError, StorageError):
-                self.reply(400, {'error': 'Rozhovor se nepodařilo exportovat.'})
+                self.reply(400, {'error': 'Could not export conversation.'})
         elif route == "/api/chat/models":
             try:
                 self.reply(200, {"models": auth().models()})
             except ChatGPTError as exc:
                 self.reply(400, {"error": str(exc)})
             except Exception:
-                self.reply(502, {"error": "Seznam modelů se nepodařilo načíst."})
+                self.reply(502, {"error": "Could not load model list."})
         elif route == "/auth/launch":
             try:
                 ticket = parse_qs(urlparse(self.path).query).get("ticket", [""])[0]
@@ -423,7 +423,7 @@ class Handler(BaseHTTPRequestHandler):
                 reset_chat()
             except Exception as exc:
                 if AUTH is not None:
-                    AUTH.message = str(exc) if isinstance(exc, ChatGPTError) else "Přihlášení se nepodařilo dokončit. Zkus ho znovu."
+                    AUTH.message = str(exc) if isinstance(exc, ChatGPTError) else "Could not complete sign-in. Try again."
             self.redirect("/?auth=returned")
         elif route == "/api/status":
             with STATE_LOCK:
@@ -431,15 +431,15 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, state)
         elif route == "/assets/avatar.vrm":
             self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
-        elif route in ("/", "/conversation", "/app.js", "/chat.js", "/speech.js", "/speech-chunks.js", "/listen.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/conversation.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
+        elif route in ("/", "/conversation", "/app.js", "/chat.js", "/speech.js", "/speech-chunks.js", "/listen.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
             name = "index.html" if route in ("/", "/conversation") else route[1:]
-            kind = {"html": "text/html", "js": "text/javascript", "css": "text/css"}[name.rsplit(".", 1)[1]]
+            kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()
             if route == "/conversation":
                 content = content.replace(b"<body>", b'<body class="conversation-page">')
             self.reply(200, content, kind + "; charset=utf-8")
         else:
-            self.reply(404, {"error": "Nenalezeno"})
+            self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
         if not self.local_request():
@@ -447,19 +447,19 @@ class Handler(BaseHTTPRequestHandler):
         # Only this local web app may submit recordings.
         origin = self.headers.get("Origin")
         if origin and origin not in (f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"):
-            self.reply(403, {"error": "Nepovolený původ požadavku."})
+            self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
         if route.startswith('/api/animations/'):
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Obnov stránku a zkus to znovu.'})
+                self.reply(403, {'error': 'Reload the page and try again.'})
                 return
             try:
                 library = AnimationLibrary(data_store())
                 if route == '/api/animations/upload':
                     size = int(self.headers.get('Content-Length', '0'))
                     if not 20 <= size <= MAX_ANIMATION_BYTES:
-                        raise ValueError('VRMA musí mít nejvýše 10 MiB.')
+                        raise ValueError('VRMA must not exceed 10 MiB.')
                     self.connection.settimeout(30)
                     name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
                     self.reply(200, {'id': library.upload(name, self.rfile.read(size))})
@@ -469,26 +469,26 @@ class Handler(BaseHTTPRequestHandler):
                 elif route == '/api/animations/delete':
                     identifier = self.json_body().get('id')
                     if not isinstance(identifier, str):
-                        raise ValueError('Neplatné ID animace.')
+                        raise ValueError('Invalid animation ID.')
                     library.delete(identifier)
                     self.reply(200, library.catalog())
                 else:
-                    self.reply(404, {'error': 'Nenalezeno'})
+                    self.reply(404, {'error': 'Not found'})
             except ValueError as exc:
                 self.reply(400, {'error': str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Zápis knihovny animací selhal.'})
+                self.reply(500, {'error': 'Could not write animation library.'})
             return
         if route.startswith('/api/avatars/'):
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Obnov stránku a zkus to znovu.'})
+                self.reply(403, {'error': 'Reload the page and try again.'})
                 return
             try:
                 library = AvatarLibrary(data_store())
                 if route == '/api/avatars/upload':
                     size = int(self.headers.get('Content-Length', '0'))
                     if not 20 <= size <= MAX_AVATAR_BYTES:
-                        raise ValueError('VRM musí mít nejvýše 50 MiB.')
+                        raise ValueError('VRM must not exceed 50 MiB.')
                     self.connection.settimeout(60)
                     name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
                     identifier = library.upload(name, self.rfile.read(size))
@@ -496,10 +496,10 @@ class Handler(BaseHTTPRequestHandler):
                 elif route in ('/api/avatars/select', '/api/avatars/delete', '/api/avatars/view'):
                     body = self.json_body(); identifier = body.get('id')
                     if not isinstance(identifier, str):
-                        raise ValueError('Neplatné ID avatara.')
+                        raise ValueError('Invalid avatar ID.')
                     if route.endswith('/view'):
                         if 'camera' not in body:
-                            raise ValueError('Chybí pohled avatara.')
+                            raise ValueError('Avatar view is missing.')
                         library.save_camera(identifier, body['camera'])
                     elif route.endswith('/select'):
                         library.select(identifier)
@@ -507,15 +507,15 @@ class Handler(BaseHTTPRequestHandler):
                         library.delete(identifier)
                     self.reply(200, library.catalog())
                 else:
-                    self.reply(404, {'error': 'Nenalezeno'})
+                    self.reply(404, {'error': 'Not found'})
             except ValueError as exc:
                 self.reply(400, {'error': str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Zápis knihovny avatarů selhal. Zkontroluj volné místo a složku .local.'})
+                self.reply(500, {'error': 'Could not write avatar library. Check free space and the .local folder.'})
             return
         if route == "/api/speech/synthesize":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
-                self.reply(403, {"error": "Obnov stránku a zkus to znovu."})
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 body = self.json_body()
@@ -527,11 +527,11 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self.reply(400, {"error": str(exc)})
             except Exception:
-                self.reply(500, {"error": "Hlas se nepodařilo vytvořit. Zkontroluj instalaci pomocí setup.cmd."})
+                self.reply(500, {"error": "Could not generate speech. Check installation using setup.cmd."})
             return
         if route.startswith("/api/auth/") or route.startswith("/api/chat/") or route.startswith('/api/settings'):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
-                self.reply(403, {"error": "Obnov stránku a zkus to znovu."})
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 data = self.json_body(15_000_000 if route == '/api/chat/send' else 160_000)
@@ -546,7 +546,7 @@ class Handler(BaseHTTPRequestHandler):
                     with CHAT_STATE_LOCK:
                         if CHAT["phase"] in ("answering", "cancelling"):
                             CHAT_CANCEL.set()
-                            CHAT.update(phase="cancelling", message="Přerušuji předchozí odpověď…")
+                            CHAT.update(phase="cancelling", message="Interrupting previous response…")
                         phase = CHAT["phase"]
                     self.reply(200, {"phase": phase})
                     return
@@ -559,25 +559,27 @@ class Handler(BaseHTTPRequestHandler):
                     client_clock = validate_clock(data.get('client_clock'))
                     attachments = decode_attachments(data.get('attachments'))
                     if isinstance(question, str) and not question.strip() and attachments:
-                        question = 'Popiš nebo shrň přiložené soubory.'
+                        question = 'Describe or summarize the attached files.'
                     if not isinstance(web_search, bool):
-                        raise ValueError('Volba vyhledávání musí být zapnuto nebo vypnuto.')
+                        raise ValueError('Web search must be on or off.')
                     if not isinstance(question, str) or not 0 < len(question.strip()) <= 12000:
-                        raise ValueError("Otázka musí mít 1 až 12 000 znaků.")
+                        raise ValueError("The question must contain 1 to 12,000 characters.")
                     if not isinstance(model, str) or model not in [item["id"] for item in auth().catalog]:
-                        raise ValueError("Nejprve načti a vyber model.")
+                        raise ValueError("Load and select a model first.")
                     if auth().public_status().get("pending"):
-                        raise ValueError("Nejprve dokonči nebo zruš přihlášení.")
+                        raise ValueError("Complete or cancel sign-in first.")
                     if not CHAT_LOCK.acquire(blocking=False):
-                        self.reply(409, {"error": "Odpověď již probíhá."})
+                        self.reply(409, {"error": "A response is already in progress."})
                         return
                     try:
                         identifier = CHAT['conversation_id']
                         if data.get('conversation_id') and data['conversation_id'] != identifier:
-                            raise ValueError('Rozhovor byl změněn v jiné kartě. Obnov stránku před odesláním.')
+                            raise ValueError('The conversation changed in another tab. Reload before sending.')
                         saved = data_store().messages(identifier)
                         db_turn = data_store().begin_turn(identifier, question.strip(), model, attachments)
-                        pending = next(m.get('attachments', []) for m in data_store().messages(identifier) if m['turn_id']==db_turn and m['role']=='user')
+                        turn_messages = [m for m in data_store().messages(identifier) if m['turn_id']==db_turn]
+                        pending = next(m.get('attachments', []) for m in turn_messages if m['role']=='user')
+                        stamps = {m['role']:m['created_at'] for m in turn_messages}
                     except Exception:
                         CHAT_LOCK.release()
                         raise
@@ -585,15 +587,16 @@ class Handler(BaseHTTPRequestHandler):
                         CHAT_CANCEL.clear()
                         CHAT.update(phase="answering", question=question.strip(), text="", model=model,
                                     saved_messages=saved, db_turn=db_turn, pending_attachments=pending,
+                                    question_created_at=stamps['user'], answer_created_at=stamps['assistant'],
                                     sources=[], web_state='',
-                                    message="Čekám na odpověď…", first_token_seconds=None,
+                                    message="Waiting for a response…", first_token_seconds=None,
                                     total_seconds=None, turn=CHAT["turn"] + 1)
                         turn = CHAT["turn"]
                     threading.Thread(target=answer, args=(question.strip(), model, web_search, location, client_clock), daemon=True).start()
                     self.reply(202, {"accepted": True, "turn": turn})
                     return
                 if not CHAT_LOCK.acquire(blocking=False):
-                    self.reply(409, {"error": "Nejprve vyčkej na dokončení odpovědi."})
+                    self.reply(409, {"error": "Wait for the response to finish first."})
                     return
                 try:
                     if route == "/api/auth/start":
@@ -610,7 +613,7 @@ class Handler(BaseHTTPRequestHandler):
                         with auth().lock:
                             auth().pending = None
                             auth().launches = {}
-                            auth().message = "Přihlašování zrušeno."
+                            auth().message = "Sign-in cancelled."
                         self.reply(200, {"ok": True})
                     elif route == "/api/chat/reset":
                         reset_chat()
@@ -628,16 +631,16 @@ class Handler(BaseHTTPRequestHandler):
                             load_conversation(data_store().active())
                         self.reply(200, {'ok': True})
                     else:
-                        self.reply(404, {"error": "Nenalezeno"})
+                        self.reply(404, {"error": "Not found"})
                 finally:
                     CHAT_LOCK.release()
             except (ValueError, ChatGPTError, StorageError) as exc:
                 self.reply(400, {"error": str(exc)})
             except Exception:
-                self.reply(500, {"error": "Požadavek se nepodařilo dokončit. Zkus to znovu."})
+                self.reply(500, {"error": "Could not complete the request. Try again."})
             return
         if route != "/api/transcribe":
-            self.reply(404, {"error": "Nenalezeno"})
+            self.reply(404, {"error": "Not found"})
             return
         try:
             query = parse_qs(urlparse(self.path).query)
@@ -645,15 +648,17 @@ class Handler(BaseHTTPRequestHandler):
             device = query.get("device", ["cuda"])[0]
             vad = query.get("vad", ["false"])[0] == "true"
             automatic = query.get("automatic", ["false"])[0] == "true"
+            language=query.get('language',['cs'])[0]
+            if language not in ('cs','en','auto'): raise ValueError('Invalid transcription language.')
             quality = query.get('quality', ['strict'])[0]
             hints = decode_stt_hints(self.headers.get('X-STT-Hints')) if automatic else None
             if quality not in QUALITY_LEVELS:
-                raise ValueError('Neplatná přísnost kontroly přepisu.')
+                raise ValueError('Invalid transcription strictness.')
             if model not in MODELS or device not in ("cpu", "cuda"):
-                raise ValueError("Neplatný model nebo zařízení.")
+                raise ValueError("Invalid model or device.")
             size = int(self.headers.get("Content-Length", "0"))
             if not 44 < size <= 2_100_000:
-                raise ValueError("Nahrávka je prázdná nebo příliš velká (max. 65 s).")
+                raise ValueError("The recording is empty or too large (maximum 65 seconds).")
             self.connection.settimeout(15)
             data = self.rfile.read(size)
             validate_wav(data)
@@ -661,11 +666,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": str(exc)})
             return
         if not JOB_LOCK.acquire(blocking=False):
-            self.reply(409, {"error": "Jeden přepis již probíhá."})
+            self.reply(409, {"error": "A transcription is already in progress."})
             return
         job_id=secrets.token_urlsafe(16)
-        update(phase="loading", message="Připravuji přepis…", result=None, job_id=job_id)
-        threading.Thread(target=transcribe, args=(data, model, device, vad, automatic, quality, hints), daemon=True).start()
+        update(phase="loading", message="Preparing transcription…", result=None, job_id=job_id)
+        threading.Thread(target=transcribe, args=(data, model, device, vad, automatic, quality, hints, language), daemon=True).start()
         self.reply(202, {"accepted": True, "job_id": job_id})
 
 
@@ -677,8 +682,8 @@ if __name__ == "__main__":
     ensure_chat()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.daemon_threads = True
-    url = f"http://127.0.0.1:{args.port}"
-    print(f"\nTest českého hlasu: {url}\nUkončení: Ctrl+C. Audio zůstává na tomto počítači.\n", flush=True)
+    url = f"http://127.0.0.1:{args.port}/conversation"
+    print(f"\nLocal voice test: {url}\nStop: Ctrl+C. Audio stays on this computer.\n", flush=True)
     if args.open:
         webbrowser.open(url)
     try:

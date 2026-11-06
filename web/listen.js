@@ -14,15 +14,15 @@
     const busy=capturing||localPending;
     if(busy!==activityBusy){activityBusy=busy;window.dispatchEvent(new CustomEvent('hlas:listener-activity',{detail:{busy}}));}
   }
-  function waitingText(){const waiting=router.deadline>Date.now()?`Rozhovor je aktivní — otázku začni „${router.address}“.`:`Čekám na „${router.wake}“.`;return waiting+(lastCommandStatus?' '+lastCommandStatus:'');}
+  function waitingText(){const waiting=router.deadline>Date.now()?`Conversation active — begin your question with “${router.address}”.`:`Waiting for “${router.wake}”.`;return waiting+(lastCommandStatus?' '+lastCommandStatus:'');}
   function gate() {
     if(!enabled||!node||!router)return;
     const blocked=localPending||outputBlocked();
     if(localPending||chatBusy||speechBusy||Date.now()<cooldownUntil||capturing)router.pause(Date.now());else router.resume(Date.now());
     const value=!blocked;
     if(value!==lastGate){node.port.postMessage({type:'enable',value});lastGate=value;if(value)idleStatus();else capturing=false;}
-    if((chatBusy||speechBusy)&&!localPending&&!capturing)status(lastCommandStatus||(duplex()?(interruptEnabled()?'Naslouchám i během odpovědi — oslov asistenta pro přerušení.':'Naslouchám i během odpovědi — další odpovědi připravím dopředu a přehraji postupně.'):'Asistent odpovídá — příjem z mikrofonu je pozastavený.'));
-    else if(!localPending&&!duplex()&&Date.now()<cooldownUntil)status('Čekám na doznění hlasu asistenta…');
+    if((chatBusy||speechBusy)&&!localPending&&!capturing)status(lastCommandStatus||(duplex()?(interruptEnabled()?'Listening during the reply; address the assistant to interrupt.':'Listening during the reply; subsequent answers will be prepared and played in order.'):'The assistant is responding; microphone input is paused.'));
+    else if(!localPending&&!duplex()&&Date.now()<cooldownUntil)status('Waiting for the assistant\'s speech to finish…');
   }
   function idleStatus(){if(enabled&&!localPending&&!outputBlocked())status(waitingText());}
   async function stop(error=null) {
@@ -32,9 +32,9 @@
     if(context&&context.state!=='closed')await context.close();
     context=node=sink=null;lastGate=null;router?.reset();
     el('continuousListen').checked=false;settings.forEach(id=>el(id).disabled=false);
-    el('listenLevel').textContent='Mikrofon hlasového režimu je vypnutý.';
+    el('listenLevel').textContent='Voice-mode microphone is off.';
     window.dispatchEvent(new CustomEvent('hlas:listener-stop'));
-    status(error||'Naslouchání je vypnuté.',!!error);
+    status(error||'Listening is off.',!!error);
   }
   async function encode(blocks,rate) {
     const length=blocks.reduce((sum,b)=>sum+b.length,0),merged=new Float32Array(length);
@@ -48,7 +48,7 @@
   async function segment(data) {
     if(!enabled||localPending||outputBlocked()||lastGate!==true)return;
     const generation=run,rate=context.sampleRate;
-    capturing=false;localPending=true;gate();status('Rozpoznávám řeč lokálně…');
+    capturing=false;localPending=true;gate();status('Recognizing speech locally…');
     controller=new AbortController();const signal=controller.signal;
     try {
       if(data.voicedMs<250)return;
@@ -56,7 +56,7 @@
       if(!enabled||generation!==run)return;
       // Silero filters non-speech before Whisper. Segmentation itself is based
       // on input level and pauses, not semantic sentence boundaries.
-      const query=new URLSearchParams({model:el('model').value,device:el('device').value,vad:'true',automatic:'true',quality:el('sttStrictness').value||'strict'});
+      const query=new URLSearchParams({model:el('model').value,device:el('device').value,vad:'true',automatic:'true',quality:el('sttStrictness').value||'strict',language:!el('recognitionLanguage')?.value||el('recognitionLanguage').value==='communication'?(el('communicationLanguage')?.value||'cs'):el('recognitionLanguage').value});
       const vocabulary=new CustomEvent('hlas:animation-vocabulary',{detail:{phrases:[]}});window.dispatchEvent(vocabulary);
       const phrases=[];let hintLength=0;
       for(const phrase of [router.address,router.wake,router.stop,...vocabulary.detail.phrases]){
@@ -70,23 +70,23 @@
       let result;
       while(enabled&&generation===run){
         await new Promise(resolve=>setTimeout(resolve,250));
-        const reply=await fetch('/api/status',{signal});if(!reply.ok)throw new Error('Server neodpovídá.');
+        const reply=await fetch('/api/status',{signal});if(!reply.ok)throw new Error('The server is not responding.');
         const state=await reply.json();
-        if(state.job_id!==accepted.job_id)throw new Error('Přepis převzala jiná karta. Pro hlasový režim používej jednu kartu.');
+        if(state.job_id!==accepted.job_id)throw new Error('Another tab took over transcription. Use one tab for voice mode.');
         if(state.phase==='error')throw new Error(state.message);
         if(state.phase==='done'){result=state.result;break;}
       }
       if(!enabled||generation!==run||!result)return;
-      if(result.rejected){status('Nejistý přepis nebo zvuk bez řeči — neodesláno. '+waitingText());return;}
+      if(result.rejected){status('Uncertain transcript or non-speech audio — not sent. '+waitingText());return;}
       if(!result.text.trim()){idleStatus();return;}
       router.resume(Date.now());
       const routed=router.route(result.text,Date.now());
       if(['question','addressed-command'].includes(routed.kind)&&!data.limit){
         const command=new CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:routed.text,allowSimilar:routed.kind==='addressed-command'||VoiceRouting.afterPrefix(result.text,router.address)!==null||VoiceRouting.afterPrefix(result.text,router.wake)!==null}});
         window.dispatchEvent(command);
-        if(command.defaultPrevented){if(router.deadline>Date.now())router.deadline=Date.now()+router.timeoutMs;lastCommandStatus=command.detail.status||'Hlasový povel předán animaci.';status(lastCommandStatus);return;}
+        if(command.defaultPrevented){if(router.deadline>Date.now())router.deadline=Date.now()+router.timeoutMs;lastCommandStatus=command.detail.status||'Voice command submitted to animation.';status(lastCommandStatus);return;}
       }
-      if(routed.kind==='addressed-command'){lastCommandStatus=`Povel „${routed.text.slice(0,120)}“ neodpovídá žádné animaci.`;status(waitingText());return;}
+      if(routed.kind==='addressed-command'){lastCommandStatus=`Command “${routed.text.slice(0,120)}” does not match any animation.`;status(waitingText());return;}
       lastCommandStatus='';
       if(['wake','question'].includes(routed.kind)&&VoiceRouting.afterPrefix(result.text,router.wake)!==null){
         window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'wake'}}));
@@ -99,18 +99,18 @@
         window.dispatchEvent(new CustomEvent('hlas:voice-queue-clear'));
         window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'stop'}}));
         window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
-        status(`Rozhovor ukončen. Čekám na „${router.wake}“.`);
-      }else if(routed.kind==='wake')status(`Slyším tě. Otázku začni oslovením „${router.address}“.`);
+        status(`Conversation ended. Waiting for “${router.wake}”.`);
+      }else if(routed.kind==='wake')status(`I hear you. Begin your question with “${router.address}”.`);
       else if(routed.kind==='question'){
         if(data.limit){
-          router.reset();status('Dosáhl/a jsi limitu 55 sekund. Otázka nebyla automaticky předána; zkus kratší otázku.',true);return;
+          router.reset();status('The 55-second limit was reached. The question was not submitted automatically; try a shorter question.',true);return;
         }
         const id=`listener-${generation}-${++sequence}`;
         window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'question-end'}}));
         window.dispatchEvent(new CustomEvent('hlas:listener-result',{detail:{result,blob,duration,id,device:stream.getAudioTracks()[0].label}}));
         window.dispatchEvent(new CustomEvent('hlas:transcript',{detail:{text:routed.text,id,source:'listener',interrupt:interruptEnabled()}}));
-        status(el('autoSendSTT').checked?'Oslovená otázka předána k odeslání.':'Otázka je v poli ChatGPT. Automatické odesílání je vypnuté.');
-      }else status(`Neoslovená řeč nebyla předána do ChatGPT. Čekám na „${router.wake}“.`);
+        status(el('autoSendSTT').checked?'Addressed question queued for sending.':'The question is in the ChatGPT field. Automatic sending is off.');
+      }else status(`Unaddressed speech was not sent to ChatGPT. Waiting for “${router.wake}”.`);
     }catch(error){if(generation===run&&error.name!=='AbortError')await stop(error.message);}
     finally{if(generation===run){localPending=false;controller=null;gate();}}
   }
@@ -123,7 +123,7 @@
       settings.forEach(id=>el(id).disabled=true);
       window.dispatchEvent(new CustomEvent('hlas:listener-start'));
       window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
-      status('Připojuji mikrofon pro trvalé naslouchání…');
+      status('Connecting microphone for continuous listening…');
       const id=el('microphone').value;
       const acquired=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,channelCount:1,
         echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
@@ -135,8 +135,8 @@
       context.createMediaStreamSource(stream).connect(node);node.connect(sink);sink.connect(context.destination);
       node.port.onmessage=({data})=>{
         if(generation!==run)return;
-        if(data.type==='level')el('listenLevel').textContent=`Mikrofon: ${Math.round(data.db)} dBFS`;
-        else if(data.type==='speech-start'&&lastGate===true&&!localPending&&!outputBlocked()){capturing=true;router.pause(Date.now());status('Zachycena řeč — čekám na pauzu…');}
+        if(data.type==='level')el('listenLevel').textContent=`Microphone: ${Math.round(data.db)} dBFS`;
+        else if(data.type==='speech-start'&&lastGate===true&&!localPending&&!outputBlocked()){capturing=true;router.pause(Date.now());status('Speech detected — waiting for a pause…');}
         else if(data.type==='segment')segment(data);
       };
       node.port.postMessage({type:'configure',threshold:Number(el('listenThreshold').value),silenceMs:Number(el('listenSilence').value)});
@@ -145,7 +145,7 @@
         if(router.expire(Date.now()))idleStatus();
         gate();
       },250);
-    }catch(error){if(generation===run)await stop(error.name==='NotAllowedError'?'Prohlížeč nepovolil mikrofon. Povol ho a zapni naslouchání znovu.':error.message);}
+    }catch(error){if(generation===run)await stop(error.name==='NotAllowedError'?'Microphone access was denied. Allow it in your browser and enable listening again.':error.message);}
   }
   window.addEventListener('hlas:text-command',event=>{
     const text=event.detail.text?.trim();if(!text)return;
@@ -158,13 +158,13 @@
       if(wake===''){
         router.deadline=Date.now()+router.timeoutMs;if(router.pausedAt!==null)router.pausedAt=Date.now();
         lastCommandStatus='';window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'wake'}}));
-        event.detail.status=enabled?`Rozhovor zahájen. Otázku začni „${router.address}“.`:'Pozdrav proveden. Hlasové naslouchání je vypnuté.';
+        event.detail.status=enabled?`Conversation started. Begin your question with “${router.address}”.`:'Greeting performed. Voice listening is off.';
       }else{
         router.reset();lastCommandStatus='';
         window.dispatchEvent(new CustomEvent('hlas:voice-queue-clear'));
         window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'stop'}}));
         window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
-        event.detail.status='Rozhovor ukončen.';
+        event.detail.status='Conversation ended.';
       }
       status(event.detail.status);return;
     }
@@ -173,10 +173,11 @@
     const animation=new CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:commandText,probe:!!event.detail.probe,allowSimilar:false}});
     window.dispatchEvent(animation);
     if(animation.defaultPrevented){
-      event.preventDefault();event.detail.status=animation.detail.status||'Povel animace předán.';
+      event.preventDefault();event.detail.status=animation.detail.status||'Animation command submitted.';
       if(!event.detail.probe){lastCommandStatus=event.detail.status;status(lastCommandStatus);}
     }
   });
+  window.addEventListener('hlas:communication-language',()=>{if(enabled||starting)stop();});
   el('continuousListen').checked=false;
   el('continuousListen').onchange=()=>el('continuousListen').checked?start():stop();
   el('listenWhileSpeaking').onchange=()=>{cooldownUntil=0;gate();};

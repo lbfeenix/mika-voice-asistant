@@ -1,16 +1,24 @@
+import czechLabels from './locales/cs.json' with {type:'json'};
 import {gestureDuration} from './avatar-gestures.mjs';
 export const SYSTEM_ANIMATIONS=[
-  ['wake','Pozdrav pravou rukou',['wake']],['waveBoth','Pozdrav oběma rukama',[]],['question-end','Potvrzení levou rukou',['question-end','stop']],
-  ['nod','Přikývnutí',[]],['shake','Zavrtění hlavou',[]],['think','Zamyšlení',['thinking']],
-  ['explain','Vysvětlování pravou rukou',['speaking']],['explainLeft','Vysvětlování levou rukou',[]],['shrug','Pokrčení ramen',[]],['explainBoth','Vysvětlování oběma rukama',[]],
-  ['bow','Úklona',[]],['welcome','Přivítání',[]],['amused','Pobavení',[]],['curious','Zvědavost',[]]
+  ['wake','Right-hand wave',['wake']],['waveBoth','Wave with both hands',[]],['question-end','Left-hand acknowledgement',['question-end','stop']],
+  ['nod','Nod',[]],['shake','Head shake',[]],['think','Thinking (animation)',['thinking']],
+  ['explain','Explaining with right hand',['speaking']],['explainLeft','Explaining with left hand',[]],['shrug','Shrug',[]],['explainBoth','Explaining with both hands',[]],
+  ['bow','Bow',[]],['welcome','Welcome',[]],['amused','Amusement',[]],['curious','Curiosity',[]]
 ];
 const DEFAULT_COMMANDS={wake:['zamávej','zamávej pravou rukou'],'question-end':['zamávej levou rukou'],waveBoth:['zamávej oběma rukama'],nod:['přikývni'],shake:['zavrť hlavou'],think:['zamysli se'],explain:['vysvětluj pravou rukou'],explainLeft:['vysvětluj levou rukou'],explainBoth:['vysvětluj oběma rukama'],shrug:['pokrč rameny'],bow:['ukloň se'],welcome:['přivítej mě'],amused:['zasměj se'],curious:['buď zvědavá']};
-export function systemAnimations(saved={},autoGestures=false,legacyIntensity=1){
+const EN_COMMANDS={wake:['wave','wave your right hand'],'question-end':['wave your left hand'],waveBoth:['wave both hands'],nod:['nod'],shake:['shake your head'],think:['think'],explain:['explain with your right hand'],explainLeft:['explain with your left hand'],explainBoth:['explain with both hands'],shrug:['shrug'],bow:['bow'],welcome:['greet me'],amused:['laugh'],curious:['be curious']};
+export function systemAnimations(saved={},autoGestures=false,legacyIntensity=1,language='cs'){
   return SYSTEM_ANIMATIONS.map(([kind,label,events])=>{
     const defaults={name:label,description:'',idleEnabled:false,events:['think','explain'].includes(kind)&&!autoGestures?[]:events,cooldown:0,intensity:1,clickEnabled:false,clickParts:[],commands:DEFAULT_COMMANDS[kind]||[]};
-    const rules={...defaults,intensity:legacyIntensity,...saved[kind]};
-    if(kind==='explain'&&rules.name==='Vysvětlování')rules.name=label;
+    const stored=saved[kind]||{};
+    const commandsByLanguage={cs:stored.commandsByLanguage?.cs||stored.commands||DEFAULT_COMMANDS[kind]||[],en:stored.commandsByLanguage?.en||EN_COMMANDS[kind]||[]};
+    const rules={...defaults,intensity:legacyIntensity,...stored,commandsByLanguage,commands:commandsByLanguage[language]};
+    defaults.commandsByLanguage={cs:DEFAULT_COMMANDS[kind]||[],en:EN_COMMANDS[kind]||[]};defaults.commands=defaults.commandsByLanguage[language];
+    const translate=text=>globalThis.window?.HlasI18n?.t(text)||text;
+    const translated=translate(label);
+    if(!stored.name||[label,translated,globalThis.window?.HlasI18n?.english(label),czechLabels[label],...(kind==='explain'?['Explaining',czechLabels.Explaining]:[])].includes(stored.name))rules.name=translated;
+    defaults.name=label;
     return {id:'system-'+kind,kind,system:true,name:'System - '+rules.name,duration:gestureDuration(kind),rules,defaults};
   });
 }
