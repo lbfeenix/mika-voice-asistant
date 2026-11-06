@@ -33,6 +33,24 @@ class Persistence(unittest.TestCase):
         self.assertEqual(self.store.config_path.read_bytes(), original)
         self.assertEqual(self.store.settings()['values']['speechSpeed'], '1.15')
 
+    def test_avatar_animation_settings_survive_restart(self):
+        values = {'avatarAutoGestures': True, 'avatarGestureIntensity': '0.5', 'assistantAddress': 'Miko'}
+        self.store.patch_settings(values)
+        self.assertEqual(Store(self.root).settings()['values'], values)
+        self.store.patch_settings({'avatarGestureIntensity': '1.3'})
+        self.assertEqual(Store(self.root).settings()['values']['avatarGestureIntensity'], '1.5')
+        for invalid in ({'assistantAddress': ''}, {'assistantAddress': 'x'*81}, {'avatarAutoGestures': 'true'}, {'avatarGestureIntensity': '9'}):
+            with self.assertRaises(ValueError):
+                self.store.patch_settings(invalid)
+
+    def test_system_animation_rules_validation_and_restart(self):
+        rules = {'bow': {'name': 'Úklona', 'description': 'Při pozdravu', 'idleEnabled': True, 'events': ['wake'], 'cooldown': 25, 'intensity': 2, 'commands': ['ukloň se']}}
+        self.store.patch_settings({'systemAnimationRules': rules})
+        self.assertEqual(Store(self.root).settings()['values']['systemAnimationRules'], rules)
+        for value in ([], {'bad': {}}, {'bow': {**rules['bow'], 'events': ['invalid']}}, {'bow': {**rules['bow'], 'cooldown': True}}, {'bow': {**rules['bow'], 'intensity': True}}, {'bow': {**rules['bow'], 'intensity': 2.5}}, {'bow': {**rules['bow'], 'commands': ['x'*121]}}, {'bow': {**rules['bow'], 'commands': ['!']}}, {'bow': {**rules['bow'], 'commands': 'pozdrav'}}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.store.patch_settings({'systemAnimationRules': value})
+
     def test_corrupt_config_is_not_silently_overwritten(self):
         self.store.config_path.write_text('{broken', encoding='utf-8')
         with self.assertRaises(StorageError):

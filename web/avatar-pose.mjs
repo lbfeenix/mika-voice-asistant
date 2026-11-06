@@ -1,3 +1,5 @@
+import {Quaternion,Vector3,Matrix4} from 'three';
+
 // VRM 1 normalized T-pose: left arm points +X, right arm -X.
 // Lowering the arms therefore needs negative Z on the left, positive on the right.
 export function waveAmount(seconds){
@@ -5,7 +7,7 @@ export function waveAmount(seconds){
   const ramp=Math.max(0,Math.min(1,seconds/.4,(2.6-seconds)/.4));
   return ramp*ramp*(3-2*ramp);
 }
-export function applyArmPose(bones, waveSeconds = null, side = 'right') {
+export function applyArmPose(bones, waveSeconds = null, side = 'right', intensity = 1) {
   const set = (name, x=0, y=0, z=0) => bones[name]?.rotation.set(x, y, z);
   set('leftUpperArm', 0, 0, -1.28);
   set('rightUpperArm', 0, 0, 1.28);
@@ -14,10 +16,108 @@ export function applyArmPose(bones, waveSeconds = null, side = 'right') {
   set('rightHand');
   set('leftHand');
   if(waveSeconds === null || waveSeconds < 0 || waveSeconds >= 2.6)return;
-  const amount = waveAmount(waveSeconds),sign=side==='left'?-1:1;
+  const amount = waveAmount(waveSeconds)*intensity;
+  for(const arm of side==='both'?['left','right']:[side]){
+  const sign=arm==='left'?-1:1;
   // Bend the elbow in the front-facing XY plane; a large Y rotation
   // would swing the forearm behind the body instead of raising the hand.
-  set(side+'UpperArm', 0, sign*.12*amount, sign*(1.28+(.25-1.28)*amount));
-  set(side+'LowerArm', 0, 0, sign*(.12+(-1.95-.12)*amount));
-  set(side+'Hand', 0, 0, sign*Math.sin(waveSeconds*12)*.3*amount);
+  set(arm+'UpperArm', 0, sign*.12*amount, sign*(1.28+(.25-1.28)*amount));
+  set(arm+'LowerArm', 0, 0, sign*(.12+(-1.95-.12)*amount));
+  // Normalized T-pose palms face down. Twist around the hand's X axis
+  // to face the viewer, independently of the selected gesture intensity.
+  set(arm+'Hand', -Math.PI/2*waveAmount(waveSeconds), 0, sign*Math.sin(waveSeconds*12)*.3*amount);
+  }
+}
+
+// Additive offsets over the neutral arms and idle head pose. Missing bones are OK.
+export function applyGesturePose(bones,gesture,intensity=1){
+  if(!gesture)return;
+  const {kind,age:t,weight,direction=1}=gesture,w=weight*intensity;
+  const add=(name,x=0,y=0,z=0)=>{const r=bones[name]?.rotation;if(r){r.x+=x;r.y+=y;r.z+=z;}};
+  if(kind==='nod')add('head',Math.sin(t/1.2*Math.PI*2)*.22*Math.sin(t/1.2*Math.PI)*intensity);
+  if(kind==='shake')add('head',0,Math.sin(t/1.6*Math.PI*4)*.27*Math.sin(t/1.6*Math.PI)*intensity);
+  if(kind==='think'){add('head',.07*w,.20*w*direction,-.17*w*direction);add('chest',0,.04*w*direction);}
+  if(kind==='welcome'){
+    add('spine',.08*w);add('chest',.03*w);add('head',.025*w);
+    for(const side of ['left','right']){
+      const sign=side==='left'?-1:1;
+      add(side+'UpperArm',-.25*w,0,-sign*.65*w);
+      add(side+'LowerArm',.15*w,sign*Math.min(.9,.65*intensity)*weight,-sign*.45*w);
+      palmUp(bones[side+'Hand'],weight);
+    }
+  }
+  if(kind==='amused'){
+    const pulse=t>=.5&&t<=2.5?Math.sin(Math.PI*(t-.5))**2:0;
+    add('chest',-.025*w+pulse*.035*w);
+    add('head',-.09*w-pulse*.025*w);
+    for(const side of ['left','right']){
+      const sign=side==='left'?-1:1;
+      add(side+'Shoulder',0,0,-sign*.09*pulse*w);
+      // Keep the arms relaxed while the shoulders bounce.
+      add(side+'UpperArm',0,0,sign*.09*pulse*w);
+    }
+  }
+  if(kind==='curious'){
+    add('spine',.10*w);add('chest',.07*w);
+    add('neck',.035*w);
+    add('head',.04*w,.12*w*direction,-.18*w*direction);
+  }
+  if(kind==='bow'){
+    add('spine',.48*w);add('chest',.24*w);
+    if(bones.neck){add('neck',.22*w);add('head',.08*w);}
+    else add('head',.30*w);
+  }
+  if(['shrug','explainBoth','explain','explainLeft'].includes(kind)){
+    const shrug=kind==='shrug';
+    // Counter the stronger shoulder lift so the hands keep their forward reach.
+    const spread=shrug?.24:.32;
+    // Gentle elbow flexion during explanation; keep the upper arm steady.
+    const lift=shrug?0:Math.sin(t*3)*.18*w;
+    if(!shrug)add('chest',.035*w);
+    for(const side of kind==='explain'?['right']:kind==='explainLeft'?['left']:['left','right']){
+      const sign=side==='left'?-1:1;
+      add(side+'Shoulder',0,0,-sign*(shrug?.30:.035)*w);
+      add(side+'UpperArm',-(shrug?.28:.20)*w,0,-sign*spread*w);
+      // Turn the forearm toward the viewer; keep explanation more forward than shrug.
+      const forward=Math.min(shrug?1.15:1.4,(shrug?1.0:1.4)*intensity)*weight;
+      add(side+'LowerArm',.25*w,sign*forward,-sign*.35*w);
+      if(!shrug)verticalElbowBeat(bones[side+'LowerArm'],lift);
+      palmUp(bones[side+'Hand'],weight,shrug?null:side);
+    }
+    if(shrug)add('head',.025*w,0,.07*w);
+
+  }
+
+}
+
+
+// Orient the palm after posing the arm, without turning the forearm behind the body.
+function palmUp(bone,weight,explainingSide=null){
+  if(!bone?.parent)return;
+  bone.parent.updateWorldMatrix(true,false);
+  const parent=bone.parent.getWorldQuaternion(new Quaternion());
+  let target;
+  if(explainingSide){
+    // Fix both finger direction and palm orientation: forward, about 20 degrees up.
+    const angle=Math.PI/9;
+    const x=new Vector3(0,Math.sin(angle),Math.cos(angle)).multiplyScalar(explainingSide==='left'?1:-1);
+    const y=new Vector3(0,-Math.cos(angle),Math.sin(angle));
+    const z=new Vector3().crossVectors(x,y);
+    const world=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,z));
+    target=parent.invert().multiply(world);
+  }else{
+    const normal=new Vector3(0,1,.35).normalize().applyQuaternion(parent.invert());
+    target=new Quaternion().setFromUnitVectors(new Vector3(0,-1,0),normal);
+  }
+  bone.quaternion.slerp(target,Math.min(1,weight));
+}
+
+// Rotate about the world's horizontal axis, expressed in the elbow parent's frame.
+// A local Euler X rotation can swing sideways once the upper arm is turned.
+function verticalElbowBeat(bone,angle){
+  if(!bone?.parent)return;
+  bone.parent.updateWorldMatrix(true,false);
+  const parent=bone.parent.getWorldQuaternion(new Quaternion());
+  const axis=new Vector3(1,0,0).applyQuaternion(parent.invert());
+  bone.quaternion.premultiply(new Quaternion().setFromAxisAngle(axis,-angle));
 }

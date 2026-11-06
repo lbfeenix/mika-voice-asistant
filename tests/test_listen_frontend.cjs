@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const VoiceRouting=require('../web/voice-routing.js');
 const nodes=new Map(),handlers=new Map(),events=[],calls=[];
 const el=id=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false,disabled:false});return nodes.get(id);};
-for(const [id,value]of Object.entries({wakePhrase:'Ahoj Miko',stopPhrase:'Miko konec',listenTimeout:'20',listenThreshold:'-42',listenSilence:'2000',model:'turbo',device:'cuda'}))el(id).value=value;
+for(const [id,value]of Object.entries({assistantAddress:'Miko',wakePhrase:'Ahoj',stopPhrase:'Konec',listenTimeout:'20',listenThreshold:'-42',listenSilence:'2000',model:'turbo',device:'cuda'}))el(id).value=value;
 let worklet,clock,now=10000,stopped=false,nextText='',job=0,rejected=false;
 const stream={getTracks:()=>[{stop(){stopped=true;}}],getAudioTracks:()=>[{label:'Test headset'}]};
 class Context{
@@ -28,6 +28,7 @@ const window={addEventListener(name,fn){if(!handlers.has(name))handlers.set(name
 const fire=(type,detail)=>window.dispatchEvent({type,detail});
 async function fetch(path,options={}){
   calls.push(path);
+  if(path.startsWith('/api/transcribe')){const hints=JSON.parse(decodeURIComponent(options.headers['X-STT-Hints']));assert.ok(hints.includes('Miko'));assert.ok(hints.includes('Ahoj Miko'));assert.ok(hints.includes('Konec Miko'));}
   if(path.startsWith('/api/transcribe')){job++;return{ok:true,json:async()=>({job_id:String(job)})};}
   if(path==='/api/status')return{ok:true,json:async()=>({job_id:String(job),phase:'done',result:{text:nextText,rejected}})};
   throw new Error('Unexpected request: '+path);
@@ -35,7 +36,7 @@ async function fetch(path,options={}){
 const sandbox=vm.createContext({document:{getElementById:el},window,VoiceRouting,fetch,
   navigator:{mediaDevices:{getUserMedia:async()=>stream}},AudioContext:Context,
   AudioWorkletNode:Worklet,OfflineAudioContext:Offline,makeWav:()=>new Blob(['test']),
-  Blob,AbortController,URLSearchParams,CustomEvent:function(type,options){this.type=type;this.detail=options?.detail;},
+  Blob,AbortController,URLSearchParams,CustomEvent:function(type,options){this.type=type;this.detail=options?.detail;this.cancelable=!!options?.cancelable;this.defaultPrevented=false;this.preventDefault=()=>{if(this.cancelable)this.defaultPrevented=true;};},
   Date:{now:()=>now},setInterval:fn=>{clock=fn;return 1;},clearInterval(){},
   setTimeout:fn=>{setImmediate(fn);return 1;},console});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -54,7 +55,7 @@ async function clip(text){nextText=text;worklet.port.onmessage({data:{type:'spee
   assert.equal(submitted.length,1);
   assert.equal(submitted[0].detail.text,'kolik je hodin?');
   assert.deepEqual(events.filter(e=>e.type==='hlas:avatar-cue').map(e=>e.detail.kind),['wake','question-end']);
-  await clip('Miko konec');
+  await clip('Konec Miko');
   assert.equal(events.filter(e=>e.type==='hlas:avatar-cue').at(-1).detail.kind,'stop');
   await clip('Přines mi prosím vodu.');
   assert.equal(events.filter(e=>e.type==='hlas:transcript').length,1);
@@ -90,6 +91,31 @@ async function clip(text){nextText=text;worklet.port.onmessage({data:{type:'spee
   await clip('Jak se máš?');
   assert.ok(calls.filter(path=>path.startsWith('/api/transcribe?')).at(-1).includes('quality=very-strict'),'Apply strictness to the next clip without restarting listening');
   assert.deepEqual(events.filter(e=>e.type==='hlas:avatar-cue').slice(cueCount).map(e=>e.detail.kind),['wake','question-end']);
+  const commands=[];
+  window.addEventListener('hlas:animation-vocabulary',event=>{event.detail.phrases=['ukloň se'];});
+  window.addEventListener('hlas:animation-command',event=>{
+    if(event.detail.text.toLowerCase().replace(/[.!?]/g,'')==='ukloň se'){
+      assert.equal(event.detail.allowSimilar,/^(Ahoj Miko|Miko)/i.test(nextText));event.preventDefault();commands.push(event.detail.text);event.detail.status='Hlasový povel: Úklona.';
+    }
+  });
+  const transcriptBeforeCommand=events.filter(event=>event.type==='hlas:transcript').length;
+  const cuesBeforeCommand=events.filter(event=>event.type==='hlas:avatar-cue').length;
+  const interruptsBeforeCommand=events.filter(event=>event.type==='hlas:interrupt').length;
+  await clip('Ahoj Miko, ukloň se.');
+  assert.equal(commands.length,1);
+  assert.equal(events.filter(event=>event.type==='hlas:transcript').length,transcriptBeforeCommand,'Command never reaches LLM input');
+  assert.equal(events.filter(event=>event.type==='hlas:avatar-cue').length,cuesBeforeCommand,'Command is not overwritten by greeting or question-end');
+  assert.equal(events.filter(event=>event.type==='hlas:interrupt').length,interruptsBeforeCommand,'Command does not interrupt assistant speech');
+  await clip('ukloň se');assert.equal(commands.length,1,'Unaddressed room speech must not trigger command');
+  await clip('Miko ukloň se');assert.equal(commands.length,2,'Addressed command works directly from standby');
+  assert.ok(el('listenStatus').textContent.includes('Hlasový povel: Úklona.'),'Command outcome must survive reopening the microphone gate');
+  await clip('Miko podej mi knihu');assert.equal(commands.length,2);
+  assert.equal(events.filter(event=>event.type==='hlas:transcript').length,transcriptBeforeCommand,'Unknown direct addressed command stays local');
+  await clip('Konec');assert.equal(events.filter(event=>event.type==='hlas:avatar-cue').length,cuesBeforeCommand,'End requires the address');
+
+  await clip('Ahoj Miko');await clip('ukloň se');assert.equal(commands.length,3,'Separate wake phrase authorizes next command');
+  await clip('Ahoj Miko proč říkáš ukloň se?');
+  assert.equal(events.filter(event=>event.type==='hlas:transcript').length,transcriptBeforeCommand+1,'Embedded command remains a normal question');
   el('listenWhileSpeaking').checked=false;el('listenWhileSpeaking').onchange();
   assert.equal(worklet.commands.at(-1).value,false,'Turning headset option off restores output gating');
   el('continuousListen').checked=false;await el('continuousListen').onchange();

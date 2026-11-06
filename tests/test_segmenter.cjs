@@ -29,3 +29,12 @@ assert.equal(interrupted.messages.filter(m=>m.type==='segment').length,0,'Discar
 const long=new Segmenter();enable(long);frames(long,56,signal);
 assert.equal(long.messages.find(m=>m.type==='segment').limit,true);
 console.log('OK: pause segmentation, pre-roll, spike rejection, output gating, no backlog and recording limit.');
+
+const clicks=new Segmenter();enable(clicks);frames(clicks,.7,signal);
+for(let i=0;i<5;i++){frames(clicks,.38,silence);frames(clicks,.02,signal);}
+frames(clicks,.05,silence);
+assert.equal(clicks.messages.filter(message=>message.type==='segment').length,1,'Repeated short clicks must not indefinitely postpone the end of an utterance');
+const continued=new Segmenter();enable(continued);frames(continued,.7,signal);frames(continued,1.5,silence);frames(continued,.4,signal);frames(continued,1,silence);
+assert.equal(continued.messages.filter(message=>message.type==='segment').length,0,'Real continued speech restarts the silence interval');
+frames(continued,1.05,silence);assert.equal(continued.messages.filter(message=>message.type==='segment').length,1);
+console.log('OK: short sound spikes do not reset the pause, sustained speech still extends the utterance.');

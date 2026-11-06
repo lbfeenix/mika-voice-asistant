@@ -24,3 +24,49 @@
    The header keeps its natural height; only the avatar row takes the rest. */
 body.avatar-focus{height:100vh;height:100dvh;overflow:hidden}.avatar-focus main{height:100%;min-height:0;display:flex;flex-direction:column}.avatar-focus .companion-shell{flex:1;min-height:0;display:flex;flex-direction:column}.avatar-focus .companion-header{flex:none}.avatar-focus .companion-grid.chat-hidden{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}.avatar-focus .companion-visual{height:auto;min-height:0}
 #startConversation[aria-pressed=true],.avatar-chat-toggle[aria-pressed=true]{background:var(--user-bg);color:var(--text);border-color:var(--user-border)}
+
+.avatar-animations{min-width:0;margin:20px 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px}.avatar-animations legend{padding:0 6px;font-size:14px;color:var(--text)}.avatar-animations>label:first-of-type{margin-top:0}
+
+.conversation-settings .settings-heading{cursor:grab;touch-action:none;user-select:none}.conversation-settings .settings-heading.dragging{cursor:grabbing}.conversation-settings .settings-heading button{cursor:pointer}
+
+.animation-dropdown{position:relative;width:min(300px,100%);margin-top:16px}
+.animation-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:4;width:100%;max-height:360px;overflow-y:auto;padding:5px;background:var(--card);border:1px solid var(--button-border);border-radius:10px;box-shadow:0 8px 24px var(--shadow)}
+.animation-menu[hidden]{display:none}
+.animation-menu .animation-menu-item{display:block;width:100%;padding:9px 12px;text-align:left;background:transparent;color:var(--text);font-size:13px;font-weight:400;border-radius:6px}
+.animation-menu .animation-menu-item:hover:not(:disabled),.animation-menu .animation-menu-item:focus-visible{background:var(--user-bg);outline:0}
+.animation-menu #avatarReset,.animation-menu #avatarTest{border-top:1px solid var(--line);border-radius:0}
+
+.vrma-items{display:grid;gap:10px;margin-top:14px}.vrma-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px;font-size:12px}.vrma-item>span{flex:1;min-width:100px;overflow-wrap:anywhere}.vrma-item button{font-size:12px}.avatar-animations input[type=file]{max-width:100%;color:var(--muted)}
+
+.animation-menu-row{display:flex;align-items:center;gap:4px}
+.animation-menu-row .animation-menu-item{flex:1;width:auto;min-width:0}
+.animation-menu .animation-download{display:grid;place-items:center;flex:0 0 32px;width:32px;padding:7px 4px;background:transparent;color:var(--text);border-radius:6px}
+.animation-menu .animation-download:hover:not(:disabled),.animation-menu .animation-download:focus-visible{background:var(--user-bg)}
+.animation-menu-row:has(#avatarTest){border-top:1px solid var(--line)}
+.animation-menu-row #avatarTest{border-top:0}
+
+.vrma-item{display:block}.vrma-item-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.vrma-item-heading>span{flex:1;min-width:100px;overflow-wrap:anywhere}.vrma-rules{width:100%;margin-top:8px}.vrma-rules summary{cursor:pointer;color:var(--muted)}.vrma-rules input:not([type=checkbox]),.avatar-animations input[type=number]{width:100%;padding:9px;border:1px solid var(--field-border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit}.vrma-rules .checkbox{margin-top:10px}.vrma-rules button{margin-top:12px}
+
+/* Compact animation rows: the name opens settings, actions stay alongside it. */
+.vrma-items{gap:0}
+.vrma-item{position:relative;padding:0}
+.vrma-item-heading{position:absolute;top:5px;right:0;display:flex;gap:2px;flex-wrap:nowrap}
+.vrma-rules{margin:0}
+.vrma-rules>summary{box-sizing:border-box;min-height:42px;padding:12px 108px 12px 0;overflow-wrap:anywhere;color:var(--text);font-size:12px;line-height:18px}
+.vrma-rules>summary:hover{color:var(--accent)}
+.vrma-rules>summary:focus-visible{outline:2px solid var(--field-border);outline-offset:-2px}
+.vrma-item-heading .vrma-icon{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:32px;height:32px;min-width:32px;padding:0;margin:0;border:0;border-radius:6px;background:transparent;color:var(--text);text-decoration:none;cursor:pointer}
+.vrma-item-heading .vrma-icon:hover:not(:disabled),.vrma-item-heading .vrma-icon:focus-visible{background:var(--user-bg)}
+.vrma-item-heading .vrma-icon:disabled{opacity:.4;cursor:default}
+.vrma-rules[open]{padding-bottom:12px}
+
+/* Laboratory: keep the preview and model choices together, then use full-width animation blocks. */
+body:not(.conversation-page) .avatar-controls{display:contents}
+body:not(.conversation-page) .avatar-basic-controls{min-width:0}
+body:not(.conversation-page) .avatar-controls>.avatar-animations{grid-column:1/-1;margin:0}
+body:not(.conversation-page) .avatar-stage{align-self:start}
+
+.vrma-group-title{font-size:13px;font-weight:500;color:var(--muted);margin:20px 0 8px}.vrma-group-title:first-child{margin-top:0}
+.animation-dropdown[hidden]{display:none}
+
+.avatar-controls label[hidden]{display:none}

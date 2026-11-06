@@ -4,19 +4,24 @@
   let enabled=false,starting=false,stream=null,context=null,node=null,sink=null;
   let router=null,localPending=false,chatBusy=false,speechBusy=false,lastGate=null,capturing=false;
   let controller=null,run=0,sequence=0,clock=null,cooldownUntil=0;
-  const settings=['wakePhrase','stopPhrase','followupMode','listenTimeout','listenSilence','listenThreshold'];
+  const settings=['assistantAddress','wakePhrase','stopPhrase','followupMode','listenTimeout','listenSilence','listenThreshold'];
   const duplex=()=>el('listenWhileSpeaking').checked;
   const interruptEnabled=()=>duplex()&&el('interruptOnQuestion').checked;
   const outputBlocked=()=>!duplex()&&(chatBusy||speechBusy||Date.now()<cooldownUntil);
-  function status(text,error=false){el('listenStatus').textContent=text;el('listenStatus').className=error?'error':'';}
-  function waitingText(){return router.deadline>Date.now()?'Oslovení rozpoznáno — čekám na otázku.':`Čekám na „${router.wake}“.`;}
+  let activityBusy=false,lastCommandStatus='';
+  function status(text,error=false){
+    el('listenStatus').textContent=text;el('listenStatus').className=error?'error':'';
+    const busy=capturing||localPending;
+    if(busy!==activityBusy){activityBusy=busy;window.dispatchEvent(new CustomEvent('hlas:listener-activity',{detail:{busy}}));}
+  }
+  function waitingText(){const waiting=router.deadline>Date.now()?'Oslovení rozpoznáno — čekám na otázku.':`Čekám na „${router.wake}“.`;return waiting+(lastCommandStatus?' '+lastCommandStatus:'');}
   function gate() {
     if(!enabled||!node||!router)return;
     const blocked=localPending||outputBlocked();
     if(localPending||chatBusy||speechBusy||Date.now()<cooldownUntil||capturing)router.pause(Date.now());else router.resume(Date.now());
     const value=!blocked;
     if(value!==lastGate){node.port.postMessage({type:'enable',value});lastGate=value;if(value)idleStatus();else capturing=false;}
-    if((chatBusy||speechBusy)&&!localPending&&!capturing)status(duplex()?(interruptEnabled()?'Naslouchám i během odpovědi — oslov asistenta pro přerušení.':'Naslouchám i během odpovědi — další odpovědi připravím dopředu a přehraji postupně.'):'Asistent odpovídá — příjem z mikrofonu je pozastavený.');
+    if((chatBusy||speechBusy)&&!localPending&&!capturing)status(lastCommandStatus||(duplex()?(interruptEnabled()?'Naslouchám i během odpovědi — oslov asistenta pro přerušení.':'Naslouchám i během odpovědi — další odpovědi připravím dopředu a přehraji postupně.'):'Asistent odpovídá — příjem z mikrofonu je pozastavený.'));
     else if(!localPending&&!duplex()&&Date.now()<cooldownUntil)status('Čekám na doznění hlasu asistenta…');
   }
   function idleStatus(){if(enabled&&!localPending&&!outputBlocked())status(waitingText());}
@@ -52,7 +57,15 @@
       // Silero filters non-speech before Whisper. Segmentation itself is based
       // on input level and pauses, not semantic sentence boundaries.
       const query=new URLSearchParams({model:el('model').value,device:el('device').value,vad:'true',automatic:'true',quality:el('sttStrictness').value||'strict'});
-      const response=await fetch('/api/transcribe?'+query,{method:'POST',headers:{'Content-Type':'audio/wav'},body:blob,signal});
+      const vocabulary=new CustomEvent('hlas:animation-vocabulary',{detail:{phrases:[]}});window.dispatchEvent(vocabulary);
+      const phrases=[];let hintLength=0;
+      for(const phrase of [router.address,router.wake,router.stop,...vocabulary.detail.phrases]){
+        if(typeof phrase!=='string')continue;const text=phrase.trim();
+        if(!text||text.length>200||phrases.includes(text))continue;
+        if(phrases.length>=40||hintLength+text.length+2>1000)break;
+        phrases.push(text);hintLength+=text.length+2;
+      }
+      const response=await fetch('/api/transcribe?'+query,{method:'POST',headers:{'Content-Type':'audio/wav','X-STT-Hints':encodeURIComponent(JSON.stringify(phrases))},body:blob,signal});
       const accepted=await response.json();if(!response.ok)throw new Error(accepted.error);
       let result;
       while(enabled&&generation===run){
@@ -68,12 +81,19 @@
       if(!result.text.trim()){idleStatus();return;}
       router.resume(Date.now());
       const routed=router.route(result.text,Date.now());
+      if(['question','addressed-command'].includes(routed.kind)&&!data.limit){
+        const command=new CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:routed.text,allowSimilar:routed.kind==='addressed-command'||VoiceRouting.afterPrefix(result.text,router.wake)!==null}});
+        window.dispatchEvent(command);
+        if(command.defaultPrevented){if(router.deadline>Date.now()&&router.followup)router.deadline=Date.now()+router.timeoutMs;lastCommandStatus=command.detail.status||'Hlasový povel předán animaci.';status(lastCommandStatus);return;}
+      }
+      if(routed.kind==='addressed-command'){lastCommandStatus=`Povel „${routed.text.slice(0,120)}“ neodpovídá žádné animaci.`;status(waitingText());return;}
+      lastCommandStatus='';
       if(['wake','question'].includes(routed.kind)&&VoiceRouting.afterPrefix(result.text,router.wake)!==null){
         window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'wake'}}));
       }
       if(interruptEnabled()&&['wake','question','stop'].includes(routed.kind)){
         window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
-        window.dispatchEvent(new CustomEvent('hlas:interrupt'));
+        window.dispatchEvent(new CustomEvent('hlas:interrupt',{detail:{source:'listener'}}));
       }
       if(routed.kind==='stop'){
         window.dispatchEvent(new CustomEvent('hlas:voice-queue-clear'));
@@ -96,9 +116,9 @@
   }
   async function start() {
     if(enabled||starting)return;
-    starting=true;const generation=++run;
+    starting=true;lastCommandStatus='';const generation=++run;
     try {
-      router=new VoiceRouting({wake:el('wakePhrase').value.trim(),stop:el('stopPhrase').value.trim(),
+      router=new VoiceRouting({address:el('assistantAddress').value.trim(),wake:el('wakePhrase').value.trim(),stop:el('stopPhrase').value.trim(),
         followup:el('followupMode').checked,timeoutMs:Number(el('listenTimeout').value)*1000});
       settings.forEach(id=>el(id).disabled=true);
       window.dispatchEvent(new CustomEvent('hlas:listener-start'));

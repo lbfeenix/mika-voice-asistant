@@ -23,7 +23,9 @@ from time_context import validate_clock
 from attachments import decode_attachments, model_input
 from generated_files import generated_files
 from stt_quality import transcription_quality, QUALITY_LEVELS
+from stt_hints import decode_stt_hints
 from avatar_library import AvatarLibrary, MAX_AVATAR_BYTES
+from animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 
 ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
@@ -228,7 +230,7 @@ def validate_wav(data):
         raise ValueError("Soubor není platná PCM WAV nahrávka.") from exc
 
 
-def transcribe(data, model_name, device, vad, automatic=False, quality='strict'):
+def transcribe(data, model_name, device, vad, automatic=False, quality='strict', hints=None):
     global MODEL, MODEL_KEY
     try:
         from faster_whisper import WhisperModel
@@ -256,6 +258,7 @@ def transcribe(data, model_name, device, vad, automatic=False, quality='strict')
         started = time.perf_counter()
         segments, info = MODEL.transcribe(io.BytesIO(data), language="cs", task="transcribe",
                                          beam_size=5, temperature=0,
+                                         **({'hotwords': hints} if automatic and hints else {}),
                                          condition_on_previous_text=False,
                                          vad_filter=vad,
                                          vad_parameters={"min_silence_duration_ms": 700,
@@ -336,6 +339,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route in ('/api/animations', '/api/animations/file'):
+            try:
+                library = AnimationLibrary(data_store())
+                if route == '/api/animations':
+                    self.reply(200, library.catalog())
+                else:
+                    identifier = parse_qs(urlparse(self.path).query).get('id', [''])[0]
+                    self.reply(200, library.read(identifier), 'model/gltf-binary')
+            except ValueError as exc:
+                self.reply(404, {'error': str(exc)})
+            except (OSError, StorageError):
+                self.reply(500, {'error': 'Knihovnu animací se nepodařilo načíst.'})
+            return
         if route in ('/api/avatars', '/api/avatars/model'):
             try:
                 library = AvatarLibrary(data_store())
@@ -434,6 +450,35 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Nepovolený původ požadavku."})
             return
         route = urlparse(self.path).path
+        if route.startswith('/api/animations/'):
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Obnov stránku a zkus to znovu.'})
+                return
+            try:
+                library = AnimationLibrary(data_store())
+                if route == '/api/animations/upload':
+                    size = int(self.headers.get('Content-Length', '0'))
+                    if not 20 <= size <= MAX_ANIMATION_BYTES:
+                        raise ValueError('VRMA musí mít nejvýše 10 MiB.')
+                    self.connection.settimeout(30)
+                    name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
+                    self.reply(200, {'id': library.upload(name, self.rfile.read(size))})
+                elif route == '/api/animations/update':
+                    library.update(self.json_body())
+                    self.reply(200, library.catalog())
+                elif route == '/api/animations/delete':
+                    identifier = self.json_body().get('id')
+                    if not isinstance(identifier, str):
+                        raise ValueError('Neplatné ID animace.')
+                    library.delete(identifier)
+                    self.reply(200, library.catalog())
+                else:
+                    self.reply(404, {'error': 'Nenalezeno'})
+            except ValueError as exc:
+                self.reply(400, {'error': str(exc)})
+            except (OSError, StorageError):
+                self.reply(500, {'error': 'Zápis knihovny animací selhal.'})
+            return
         if route.startswith('/api/avatars/'):
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Obnov stránku a zkus to znovu.'})
@@ -601,6 +646,7 @@ class Handler(BaseHTTPRequestHandler):
             vad = query.get("vad", ["false"])[0] == "true"
             automatic = query.get("automatic", ["false"])[0] == "true"
             quality = query.get('quality', ['strict'])[0]
+            hints = decode_stt_hints(self.headers.get('X-STT-Hints')) if automatic else None
             if quality not in QUALITY_LEVELS:
                 raise ValueError('Neplatná přísnost kontroly přepisu.')
             if model not in MODELS or device not in ("cpu", "cuda"):
@@ -619,7 +665,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         job_id=secrets.token_urlsafe(16)
         update(phase="loading", message="Připravuji přepis…", result=None, job_id=job_id)
-        threading.Thread(target=transcribe, args=(data, model, device, vad, automatic, quality), daemon=True).start()
+        threading.Thread(target=transcribe, args=(data, model, device, vad, automatic, quality, hints), daemon=True).start()
         self.reply(202, {"accepted": True, "job_id": job_id})
 
 

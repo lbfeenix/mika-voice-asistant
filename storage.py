@@ -17,8 +17,8 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
-          'autoSpeak', 'streamSpeech', 'avatarEnabled', 'avatarIdle', 'avatarEmotions', 'webSearch', 'profileEnabled', 'assistantEnabled'}
-CHOICES = {'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
+          'autoSpeak', 'streamSpeech', 'avatarEnabled', 'avatarIdle', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'webSearch', 'profileEnabled', 'assistantEnabled'}
+CHOICES = {'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
            'responseFormat': {'plain', 'markdown', 'markdown-extended'},
@@ -27,9 +27,16 @@ CHOICES = {'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
            'assistantGender': {'auto', 'feminine', 'masculine', 'neutral'}}
-TEXTS = {'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
+TEXTS = {'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
          'profileName': 80, 'profileLanguage': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
          'assistantName': 80, 'assistantRole': 300, 'assistantPersona': 2000}
+
+
+def valid_animation_commands(commands):
+    return (isinstance(commands, list) and len(commands) <= 12
+            and all(isinstance(text, str) and 1 <= len(text.strip()) <= 120
+                    and not any(ord(c) < 32 for c in text)
+                    and any(c.isalnum() for c in text) for text in commands))
 
 
 def validated_settings(values):
@@ -37,10 +44,31 @@ def validated_settings(values):
         raise ValueError('Nastavení musí být objekt.')
     result = {}
     for key, value in values.items():
+        if key == 'avatarGestureIntensity' and value == '1.3':
+            value = '1.5'
         if key == 'listenSilence' and isinstance(value, str):
             value = {'1400': '1500', '2800': '3000'}.get(value, value)
         valid = False
-        if key == 'avatarCameras':
+        if key == 'systemAnimationRules':
+            kinds = {'waveBoth','explainLeft','wake','question-end','nod','shake','think','explain','shrug','explainBoth','bow','welcome','amused','curious'}
+            valid = isinstance(value, dict) and set(value) <= kinds
+            if valid:
+                for rule in value.values():
+                    valid = isinstance(rule, dict) and {'name','description','idleEnabled','events','cooldown'} <= set(rule) <= {'name','description','idleEnabled','events','cooldown','intensity','commands'}
+                    if not valid:
+                        break
+                    valid = (isinstance(rule['name'], str) and 0 < len(rule['name'].strip()) <= 160
+                             and not any(ord(c) < 32 for c in rule['name'])
+                             and isinstance(rule['description'], str) and len(rule['description']) <= 1000
+                             and isinstance(rule['idleEnabled'], bool)
+                             and isinstance(rule['events'], list) and len(rule['events']) <= 5
+                             and all(isinstance(e, str) and e in {'wake','question-end','stop','thinking','speaking'} for e in rule['events'])
+                             and type(rule['cooldown']) is int and 0 <= rule['cooldown'] <= 3600
+                             and valid_animation_commands(rule.get('commands', []))
+                             and type(rule.get('intensity', 1)) in (int, float) and rule.get('intensity', 1) in (0.5, 1, 1.5, 2))
+                    if not valid:
+                        break
+        elif key == 'avatarCameras':
             valid = isinstance(value, dict) and len(value) <= 51
             if valid:
                 for identifier, pose in value.items():
@@ -66,8 +94,10 @@ def validated_settings(values):
             valid = isinstance(value, str) and value in CHOICES[key]
         elif key in TEXTS:
             valid = isinstance(value, str) and len(value) <= TEXTS[key] and not any(ord(c) < 32 and not (key in ('profileAbout', 'profileInstructions', 'assistantPersona') and c in '\n\r\t') for c in value)
-            if key in ('wakePhrase', 'stopPhrase'):
+            if key in ('assistantAddress', 'wakePhrase', 'stopPhrase'):
                 valid = valid and bool(value.strip())
+        elif key in ('avatarIdleMin', 'avatarIdleMax'):
+            valid = type(value) is int and 5 <= value <= 3600
         elif key == 'listenThreshold':
             valid = type(value) in (int, float) and -60 <= value <= -20
         else:
@@ -164,12 +194,15 @@ class Store:
             db.execute('''CREATE TABLE IF NOT EXISTS avatar_models (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
                 sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)''')
+            db.execute('''CREATE TABLE IF NOT EXISTS avatar_animations (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
+                sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)''')
         if 'data' in columns:
             # Release the pages previously occupied by BLOBs, after migration commits.
             with self.connection() as db:
                 db.execute('VACUUM')
         with self.connection() as db:
-            referenced = {row[0] for row in db.execute('SELECT path FROM attachments UNION ALL SELECT path FROM avatar_models')}
+            referenced = {row[0] for row in db.execute('SELECT path FROM attachments UNION ALL SELECT path FROM avatar_models UNION ALL SELECT path FROM avatar_animations')}
         self.files.collect(referenced)
         self.backup_safe()
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {AvatarGestures} from '../web/avatar-gestures.mjs';
+import {AvatarGestures,AutomaticGestures,gestureDuration} from '../web/avatar-gestures.mjs';
 const gestures=new AvatarGestures();
 gestures.request('wake',10);
 assert.equal(gestures.sample(10.5).side,'right');
@@ -20,3 +20,45 @@ gestures.clear();assert.equal(gestures.sample(30.3),null);
 gestures.request('wake',40);gestures.request('question-end',40);
 assert.equal(gestures.sample(60),null,'Hidden/offscreen avatars must not replay stale gestures');
 console.log('OK: greeting smile, queued neutral left wave, priority over nods, stop/reset and expired gestures.');
+
+for(const kind of ['nod','shake','think','explain','shrug','explainBoth','bow','welcome','amused','curious']){
+  gestures.clear();gestures.request(kind,100);
+  assert.equal(gestures.sample(100).weight,0);
+  assert.equal(gestures.sample(100.5).kind,kind);
+  assert.equal(gestures.sample(100+gestureDuration(kind)+.001),null);
+}
+const automatic=new AutomaticGestures();
+const state={enabled:true,thinking:true,playing:false,busy:false};
+gestures.clear();automatic.update(0,state,gestures);automatic.update(.5,state,gestures);
+assert.equal(gestures.sample(.5),null,'Do not gesture on every short request');
+automatic.update(.8,state,gestures);assert.equal(gestures.sample(.8).kind,'think');
+gestures.clear();automatic.update(1,{...state,playing:true},gestures);
+automatic.update(2.5,{...state,playing:true},gestures);assert.equal(gestures.sample(2.5).kind,'explain');
+gestures.clear();automatic.update(20,{...state,enabled:false},gestures);
+assert.equal(gestures.sample(20),null,'Automatic gestures are opt-in');
+automatic.reset();automatic.update(30,state,gestures);gestures.request('wake',30.5);
+automatic.update(31,state,gestures);assert.equal(gestures.sample(31).face,'smile','Automatic gesture must not replace greeting');
+gestures.clear();automatic.update(100,{...state,busy:true},gestures);assert.equal(gestures.sample(100),null,'Manual tests have priority');
+console.log('OK: new gesture envelopes, opt-in automatic timing, manual priority and listening cues.');
+
+const mirrored=new AvatarGestures();mirrored.request('think',0);
+const firstDirection=mirrored.sample(.4).direction;
+assert.ok(mirrored.sample(.4).weight<.25,'Thinking must ease in slowly');
+assert.equal(mirrored.sample(1.4).weight,1);
+assert.equal(mirrored.sample(1.8).weight,1);
+assert.ok(mirrored.sample(2).weight<1,'Short hold must end before 2 seconds');
+assert.ok(mirrored.sample(2.8).weight<.25,'Thinking must ease out slowly');
+mirrored.clear();mirrored.request('think',4);
+assert.equal(mirrored.sample(4.4).direction,-firstDirection,'Repeated manual tests must alternate sides');
+console.log('OK: slow thinking transitions, short hold and alternating directions.');
+
+const reactions=new AvatarGestures();
+for(const kind of ['welcome','amused']){
+  reactions.clear();reactions.request(kind,0);
+  assert.equal(reactions.sample(1).face,'smile');
+  assert.equal(reactions.sample(1).kind,kind);
+}
+reactions.clear();reactions.request('curious',10);const curiousDirection=reactions.sample(11).direction;
+reactions.clear();reactions.request('curious',20);assert.equal(reactions.sample(21).direction,-curiousDirection);
+assert.equal(reactions.sample(21).face,undefined,'Curiosity does not override speech expressions');
+console.log('OK: welcome/amusement smile and curiosity alternates sides.');

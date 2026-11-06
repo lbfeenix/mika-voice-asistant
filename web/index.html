@@ -23,10 +23,12 @@
         <label class="checkbox"><input id="interruptOnQuestion" type="checkbox"> Novou otázkou přerušit odpověď</label>
         <p class="hint">Bez přerušování se další otázky zpracují po dokončení předchozího textu. Hlas se připraví dopředu a přehraje se až po dohrání předchozí odpovědi.</p>
         <p class="hint">Nové rozpoznané oslovení zastaví hlas a případně přeruší generování. S reproduktory může mikrofon zachytit řeč asistenta, proto tuto volbu používej s headsetem.</p>
-        <p class="hint">Výchozí oslovení: „Ahoj Miko“. Ukončení rozhovoru: „Miko konec“. Každou otázku začni oslovením, nebo po samotném oslovení polož otázku zvlášť.</p>
+        <p class="hint">Výchozí oslovení: „Ahoj Miko“. Ukončení rozhovoru: „Konec Miko“. Každou otázku začni oslovením, nebo po samotném oslovení polož otázku zvlášť.</p>
         <details><summary>Nastavení hlasového režimu</summary><div class="listen-settings">
-          <label for="wakePhrase">Startovací fráze</label><input id="wakePhrase" type="text" maxlength="80" value="Ahoj Miko">
-          <label for="stopPhrase">Ukončovací fráze</label><input id="stopPhrase" type="text" maxlength="80" value="Miko konec">
+          <label for="assistantAddress">Oslovení asistenta</label><input id="assistantAddress" type="text" maxlength="80" value="Miko">
+          <p class="hint">Start a ukončení: fráze + oslovení (např. „Ahoj Miko“, „Konec Miko“). Animace: oslovení + povel (např. „Miko ukloň se“).</p>
+          <label for="wakePhrase">Startovací fráze (bez oslovení)</label><input id="wakePhrase" type="text" maxlength="80" value="Ahoj">
+          <label for="stopPhrase">Ukončovací fráze (bez oslovení)</label><input id="stopPhrase" type="text" maxlength="80" value="Konec">
           <label class="checkbox"><input id="followupMode" type="checkbox"> Po oslovení přijímat další otázky i bez oslovení</label>
           <p class="hint">Tento režim může předat i řeč určenou jinému člověku. Před změnou adresáta řekni ukončovací frázi.</p>
           <label for="listenTimeout">Návrat k čekání na oslovení po nečinnosti</label><select id="listenTimeout"><option value="10">10 sekund</option><option value="20" selected>20 sekund</option><option value="30">30 sekund</option></select>
@@ -91,7 +93,7 @@
     </details>
     <details class="assistant-panel profile-panel"><summary>Postava asistenta · jméno, role a vyjadřování</summary>
       <label class="checkbox"><input id="assistantEnabled" type="checkbox" checked> Používat vlastní postavu asistenta</label>
-      <div class="profile-grid"><div><label for="assistantName">Jméno asistenta</label><input id="assistantName" type="text" maxlength="80" placeholder="Např. Mika"></div><div><label for="assistantGender">Jak o sobě má mluvit?</label><select id="assistantGender"><option value="auto">Podle role a rozhovoru</option><option value="feminine">V ženském rodě · jsem připravená</option><option value="masculine">V mužském rodě · jsem připravený</option><option value="neutral">Bez rodových tvarů · můžu pomoci</option></select></div></div>
+      <div class="profile-grid"><div><label for="assistantName">Jak se mám oslovovat?</label><input id="assistantName" type="text" maxlength="80" placeholder="Např. Mika"></div><div><label for="assistantGender">Jak o sobě má mluvit?</label><select id="assistantGender"><option value="auto">Podle role a rozhovoru</option><option value="feminine">V ženském rodě · jsem připravená</option><option value="masculine">V mužském rodě · jsem připravený</option><option value="neutral">Bez rodových tvarů · můžu pomoci</option></select></div></div>
       <label for="assistantRole">Jako kdo má vystupovat?</label><input id="assistantRole" type="text" maxlength="300" placeholder="Např. přátelská virtuální společnice nebo trpělivý učitel programování.">
       <label for="assistantPersona">Povaha a způsob vystupování</label><textarea id="assistantPersona" rows="3" maxlength="2000" placeholder="Např. klidná, přímá, s jemným humorem; nepředstavuje se znovu v každé odpovědi."></textarea>
       <p class="hint">Toto je postava asistenta; tvé údaje patří do základního profilu. Ukládá se automaticky a platí i pro nové chaty. Hlas, vzhled avatara a startovací fráze se nastavují zvlášť.</p>
@@ -125,6 +127,7 @@
     <div class="avatar-layout">
       <div class="avatar-stage" id="avatarStage"><canvas id="avatarCanvas" aria-label="Animovaná 3D postava. Myší můžeš otáčet pohled."></canvas><span id="avatarState" class="avatar-state">Načítám postavu…</span></div>
       <div class="avatar-controls">
+        <div class="avatar-basic-controls">
         <p class="hint">Ústa sledují přehrávaný hlas asistenta. Zkus tlačítko „Poslechnout ukázku“ v bloku 05.</p>
         <div class="avatar-library">
           <label for="avatarModel">Vybraná postava</label><select id="avatarModel" disabled><option value="builtin">Ukázková postava · pixiv</option></select>
@@ -136,12 +139,28 @@
         </div>
         <label for="avatarView">Záběr</label><select id="avatarView"><option value="portrait">Portrét</option><option value="body">Celá postava</option></select>
         <label class="checkbox"><input type="checkbox" id="avatarEnabled" checked> Zobrazovat avatara</label>
-        <label class="checkbox"><input type="checkbox" id="avatarIdle" checked> Klidové pohyby a gesta při odpovědi</label>
+        <label class="checkbox"><input type="checkbox" id="avatarIdle" checked> Klidové pohyby postavy</label>
         <label class="checkbox"><input type="checkbox" id="avatarEmotions" checked> Výrazy obličeje podle smajlíků v odpovědi</label>
-        <div class="speech-actions"><button id="avatarWave" class="secondary" disabled>Zamávat</button><button id="avatarNod" class="secondary" disabled>Přikývnout</button><button id="avatarTest" class="secondary" disabled>Test pohybů a mimiky</button></div>
         <p id="avatarStatus" class="hint" role="status">Načítám lokální model…</p>
         <p class="hint">Levým tlačítkem otáčíš, Shift + levým tlačítkem posouváš, kolečkem přibližuješ. Pohled se ukládá pro každou postavu. Změna záběru obnoví výchozí pozici a otočení. Dostupné výrazy obličeje závisí na konkrétním modelu.</p>
         <p class="hint">Záložní ukázková postava: pixiv Inc. · <a href="https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models" target="_blank" rel="noopener noreferrer">zdroj</a> · <a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener noreferrer">licence VRM 1.0</a>.</p>
+        </div>
+        <fieldset class="avatar-animations"><legend>Knihovna animací · VRMA</legend>
+          <div class="speech-actions"><button type="button" class="secondary" data-avatar-action="avatarReset" disabled>Návrat do klidu</button><button type="button" class="secondary" data-avatar-action="avatarTest" disabled>Test pohybů a mimiky</button><button id="resetSystemAnimations" type="button" class="secondary" disabled>Obnovit výchozí přiřazení</button></div>
+          <label class="checkbox" hidden><input type="checkbox" id="avatarAutoGestures"> Automatická gesta při čekání a mluvení</label>
+          <div class="animation-dropdown" hidden>
+          <label for="avatarGestureIntensity">Intenzita gest</label><select id="avatarGestureIntensity"><option value="0.5">Jemná · 50 %</option><option value="1" selected>Přirozená · 100 %</option><option value="1.5">Výrazná · 150 %</option></select>
+            <button id="avatarAnimationMenuButton" type="button" class="secondary" aria-haspopup="menu" aria-expanded="false" aria-controls="avatarAnimationMenu" disabled>Spustit animaci <span aria-hidden="true">▾</span></button>
+            <div id="avatarAnimationMenu" class="animation-menu" role="menu" aria-label="Testovací animace" hidden><button id="avatarWave" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Zamávat</button><button id="avatarNod" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Přikývnout</button><button id="avatarShake" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Zavrtět hlavou</button><button id="avatarThink" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Zamyšlení</button><button id="avatarExplain" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Vysvětlování</button><button id="avatarShrug" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Pokrčit rameny</button><button id="avatarExplainBoth" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Vysvětlování oběma rukama</button><button id="avatarBow" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Úklona</button><button id="avatarWelcome" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Přivítání</button><button id="avatarAmused" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Pobavení</button><button id="avatarCurious" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Zvědavost</button><button id="avatarReset" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Návrat do klidu</button><button id="avatarTest" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Test pohybů a mimiky</button></div>
+          </div>
+          <p class="hint">Animaci přehraješ nebo stáhneš ikonou vedle názvu. Kliknutím na název nastavíš její události. Export systémové animace použije její vlastní nastavenou intenzitu.</p>
+          <label for="vrmaUpload">Nahrát animace VRMA</label><input id="vrmaUpload" type="file" accept=".vrma" multiple disabled>
+          <p class="hint">Nejvýše 10 MiB na soubor a 100 animací. Přehrává se první klip do 120 sekund. Mimika souboru a přesun postavy do stran se nepřebírají; hlas dál řídí ústa. Návrat do klidu zastaví i VRMA.</p>
+          <label class="checkbox"><input id="avatarRandomIdle" type="checkbox"> Povolit automatické animace</label>
+          <div class="appearance-grid"><div><label for="avatarIdleMin">Interval nečinnosti od (sekund)</label><input id="avatarIdleMin" type="number" min="5" max="3600" step="1" value="30"></div><div><label for="avatarIdleMax">Interval nečinnosti do (sekund)</label><input id="avatarIdleMax" type="number" min="5" max="3600" step="1" value="90"></div></div>
+          <p class="hint">Přepínač povoluje animace podle událostí i náhodné animace při nečinnosti. Ruční přehrání, klidové pohyby, mrkání, výrazy podle smajlíků a pohyb úst jsou nezávislé. Níže vyber animace a jejich události. Interval nečinnosti se počítá znovu po každé aktivitě a dokončení animace.</p>
+          <div id="vrmaItems" class="vrma-items"></div><p id="vrmaStatus" class="hint" role="status">Načítám knihovnu animací…</p>
+        </fieldset>
       </div>
     </div>
   </section>

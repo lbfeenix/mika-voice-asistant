@@ -77,6 +77,8 @@ def file_manifest(connection):
     query = 'SELECT id,path,size,sha256 FROM attachments'
     if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='avatar_models'").fetchone():
         query += ' UNION ALL SELECT id,path,size,sha256 FROM avatar_models'
+    if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='avatar_animations'").fetchone():
+        query += ' UNION ALL SELECT id,path,size,sha256 FROM avatar_animations'
     return [dict(zip(('id','path','size','sha256'), row)) for row in connection.execute(query)]
 
 

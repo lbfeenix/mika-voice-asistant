@@ -1,11 +1,11 @@
 // Text routing only: all recognition happens locally before this decides what
 // may be handed to the chat. Prefix matching avoids activation by a quoted name.
 class VoiceRouting {
-  constructor({wake='Ahoj Miko',stop='Miko konec',followup=false,timeoutMs=20000}={}) {
-    this.wake=wake;this.stop=stop;this.followup=followup;this.timeoutMs=timeoutMs;
+  constructor({wake='Ahoj',stop='Konec',address='Miko',followup=false,timeoutMs=20000}={}) {
+    this.address=address.trim();this.wake=[wake.trim(),this.address].join(' ');this.stop=[stop.trim(),this.address].join(' ');this.followup=followup;this.timeoutMs=timeoutMs;
     this.deadline=0;this.pausedAt=null;
-    const a=VoiceRouting.tokens(wake),b=VoiceRouting.tokens(stop);
-    if(!a.length||!b.length||a.length>10||b.length>10)throw new Error('Zadej krátkou startovací i ukončovací frázi.');
+    const a=VoiceRouting.tokens(this.wake),b=VoiceRouting.tokens(this.stop);
+    if(!VoiceRouting.tokens(address).length||!VoiceRouting.tokens(wake).length||!VoiceRouting.tokens(stop).length||a.length>20||b.length>20)throw new Error('Zadej krátkou startovací i ukončovací frázi.');
     const prefix=(x,y)=>x.every((token,i)=>token.word===y[i]?.word);
     if(prefix(a,b)||prefix(b,a))throw new Error('Startovací a ukončovací fráze se nesmí překrývat.');
   }
@@ -17,7 +17,7 @@ class VoiceRouting {
   }
   static afterPrefix(text,phrase) {
     const source=VoiceRouting.tokens(text), target=VoiceRouting.tokens(phrase);
-    if(source.length<target.length||!target.every((t,i)=>t.word===source[i].word))return null;
+    if(!target.length||source.length<target.length||!target.every((t,i)=>t.word===source[i].word))return null;
     return text.slice(source[target.length-1].end).replace(/^[\s,.:;!?—–-]+/u,'').trim();
   }
   reset(){this.deadline=0;this.pausedAt=null;}
@@ -33,6 +33,8 @@ class VoiceRouting {
       this.deadline=this.followup?now+this.timeoutMs:0;
       return {kind:'question',text:remainder};
     }
+    const command=VoiceRouting.afterPrefix(text,this.address);
+    if(command)return {kind:'addressed-command',text:command};
     if(this.deadline>now) {
       this.deadline=this.followup?now+this.timeoutMs:0;
       return {kind:'question',text:text.trim()};

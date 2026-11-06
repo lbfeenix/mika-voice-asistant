@@ -22,6 +22,7 @@ async function page(conversation=false,legacy=null){
 (async()=>{
   const legacy={version:1,values:{model:'large-v3',speechVoice:'jirka',chatModel:'preferred-model',microphone:'headset-id',listenThreshold:-38,wakePhrase:'Ahoj Anno',autoSendSTT:true,autoSpeak:true,avatarView:'body',avatarIdle:false,webSearch:false,browserLocation:true,continuousListen:true,question:'Do not restore'}};
   const lab=await page(false,legacy),w=lab.window,el=id=>w.document.getElementById(id);
+  assert.equal(el('assistantAddress').value,'Anno');assert.equal(el('wakePhrase').value,'Ahoj');assert.equal(el('stopPhrase').value.toLowerCase(),'konec');
   assert.equal(el('model').value,'large-v3');assert.equal(el('listenThresholdValue').textContent,'-38 dBFS');
   assert.equal(el('autoSpeak').checked,true);assert.equal(el('continuousListen').checked,false);assert.equal(el('question').value,'');
   assert.equal(config.values.microphone,undefined);assert.equal(config.values.browserLocation,undefined);
@@ -35,6 +36,15 @@ async function page(conversation=false,legacy=null){
   assert.equal(el('settingsToast').hidden,false);assert.ok(el('settingsToast').textContent.includes('Nastavení uloženo'));
   assert.equal(el('settingsStatus').textContent,'');
   w.expireToast();assert.equal(el('settingsToast').hidden,true);
+  el('avatarRandomIdle').checked=true;el('avatarRandomIdle').dispatchEvent(new w.Event('change'));
+  el('avatarIdleMin').value='15';el('avatarIdleMin').dispatchEvent(new w.Event('change'));
+  el('avatarIdleMax').value='45';el('avatarIdleMax').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();assert.equal(config.values.avatarRandomIdle,true);assert.equal(config.values.avatarIdleMin,15);assert.equal(config.values.avatarIdleMax,45);
+  assert.equal(el('avatarAutoGestures').checked,false);
+  el('avatarAutoGestures').checked=true;el('avatarAutoGestures').dispatchEvent(new w.Event('change'));
+  el('avatarGestureIntensity').value='0.5';el('avatarGestureIntensity').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarAutoGestures,true);assert.equal(config.values.avatarGestureIntensity,'0.5');
   assert.equal(el('interruptOnQuestion').checked,false,'Interrupting must be opt-in');
   el('listenWhileSpeaking').checked=true;el('listenWhileSpeaking').dispatchEvent(new w.Event('change'));
   el('interruptOnQuestion').checked=true;el('interruptOnQuestion').dispatchEvent(new w.Event('change'));
@@ -63,6 +73,9 @@ async function page(conversation=false,legacy=null){
   assert.ok(ce('profileAbout').closest('#conversationSettings'));
   assert.ok(ce('browserLocation').closest('.profile-panel'));assert.ok(ce('staticLocation').closest('.profile-panel'));
   assert.ok(ce('assistantPersona').closest('#conversationSettings'));
+  assert.equal(ce('avatarRandomIdle').checked,true);assert.equal(ce('avatarIdleMin').value,'15');assert.equal(ce('avatarIdleMax').value,'45');
+  assert.ok(ce('avatarAutoGestures').closest('#conversationSettings'));assert.equal(ce('avatarAutoGestures').checked,true);
+  assert.equal(ce('avatarGestureIntensity').value,'0.5');
   assert.ok(ce('themeMode').closest('#conversationSettings'));assert.ok(ce('themeColor').closest('.appearance-panel'));
   el('profileName').value='Anno';el('profileName').dispatchEvent(new w.Event('input'));
   el('profileGender').value='masculine';el('profileGender').dispatchEvent(new w.Event('change'));
@@ -81,6 +94,16 @@ async function page(conversation=false,legacy=null){
   assert.equal(el('settingsStatus').textContent,'');
   await assert.rejects(w.HlasSettings.beforeSend(),/nejsou uložené/);
   rejectSave=false;
+  // Simulate an existing server config from before separate addressing.
+  config={...config,values:{...config.values,wakePhrase:'Ahoj Miko',stopPhrase:'Miko konec'}};delete config.values.assistantAddress;
+  const upgraded=await page(false);assert.equal(config.values.assistantAddress,'Miko');assert.equal(config.values.wakePhrase,'Ahoj');assert.equal(config.values.stopPhrase,'konec');
+  const revision=config.revision;
+  const upgradedAgain=await page(false);assert.equal(config.revision,revision,'Voice settings migrate once');
+  const suffixOld={...config.values};delete suffixOld.assistantAddress;config={...config,values:{...suffixOld,wakePhrase:'Čau Anno',stopPhrase:'Dost Anno'}};
+  const suffixUpgrade=await page(false);assert.equal(config.values.assistantAddress,'Anno');assert.equal(config.values.wakePhrase,'Čau');assert.equal(config.values.stopPhrase,'Dost');
+  const multiOld={...config.values};delete multiOld.assistantAddress;config={...config,values:{...multiOld,wakePhrase:'Dobrý den Miko',stopPhrase:'Miko konec'}};
+  const multiUpgrade=await page(false);assert.equal(config.values.assistantAddress,'Miko');assert.equal(config.values.wakePhrase,'Dobrý den');
+  for(const dom of [upgraded,upgradedAgain,suffixUpgrade,multiUpgrade])dom.window.close();
   const corrupt=await page(false,'{broken');assert.equal(corrupt.window.document.getElementById('speechSpeed').value,'1.15');
   for(const dom of [lab,companion,corrupt])dom.window.close();
   console.log('OK: one-time migration, server settings across browsers, device-local preferences, dynamic selects, write errors and shared view controls.');

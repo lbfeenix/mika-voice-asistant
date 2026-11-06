@@ -46,14 +46,20 @@ class Segmenter extends AudioWorkletProcessor {
       this.candidate=audible?this.candidate+mono.length:0;
       if(this.candidate>=sampleRate*.16){
         this.active=true;this.blocks=this.pre;this.pre=[];this.total=this.preFrames;
-        this.preFrames=0;this.voiced=this.candidate;this.quiet=0;
+        this.preFrames=0;this.voiced=this.candidate;this.candidate=0;this.quiet=0;
         this.port.postMessage({type:'speech-start'});
       }
     }else{
       this.blocks.push(mono);this.total+=mono.length;
-      if(audible){this.voiced+=mono.length;this.quiet=0;}else this.quiet+=mono.length;
+      this.quiet+=mono.length;
+      if(audible){
+        this.voiced+=mono.length;this.candidate+=mono.length;
+        // A click or short bump must not restart the entire end-of-utterance pause.
+        // Require a sustained continuation, as we already do for speech onset.
+        if(this.candidate>=sampleRate*.12)this.quiet=0;
+      }else this.candidate=0;
       const limit=this.total>=sampleRate*55;
-      if(limit||this.quiet>=sampleRate*this.silenceMs/1000){
+      if(limit||(this.quiet>=sampleRate*this.silenceMs/1000&&this.candidate===0)){
         const blocks=this.blocks, voicedMs=this.voiced/sampleRate*1000;
         // Wait for the main thread to finish the local transcript before taking
         // another utterance. This avoids queuing room conversation during AI output.

@@ -1,0 +1,218 @@
+import * as THREE from 'three';
+import {VRMHumanBoneParentMap} from '@pixiv/three-vrm';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {VRMAnimationLoaderPlugin,createVRMAnimationHumanoidTracks} from '@pixiv/three-vrm-animation';
+import {applyArmPose,applyGesturePose} from './avatar-pose.mjs';
+import {AvatarTest} from './avatar-test.mjs';
+import {AvatarGestures,gestureDuration} from './avatar-gestures.mjs';
+
+export const MAX_VRMA_BYTES=10*1024*1024;
+export function inspectVRMA(buffer){
+  if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<20||buffer.byteLength>MAX_VRMA_BYTES)throw Error('VRMA musí mít nejvýše 10 MiB.');
+  const view=new DataView(buffer);
+  if(view.getUint32(0,true)!==0x46546c67||view.getUint32(4,true)!==2||view.getUint32(8,true)!==buffer.byteLength)throw Error('Soubor není binární VRMA/glTF 2.0.');
+  const size=view.getUint32(12,true);
+  if(size>2*1024*1024||size%4||20+size>buffer.byteLength||view.getUint32(16,true)!==0x4e4f534a)throw Error('Neplatná JSON část VRMA.');
+  const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,size)));
+  const ext=doc.extensions?.VRMC_vrm_animation;
+  if(doc.asset?.version!=='2.0'||ext?.specVersion!=='1.0'||!ext.humanoid?.humanBones?.hips)throw Error('Soubor musí obsahovat humanoidní VRMA 1.0.');
+  if(!Array.isArray(doc.nodes)||!doc.nodes.length||doc.nodes.length>512||!Array.isArray(doc.animations)||!doc.animations.length||doc.animations.length>20)throw Error('Neplatný počet uzlů nebo klipů VRMA.');
+  if(doc.meshes?.length||doc.images?.length||doc.textures?.length)throw Error('Vyber samostatnou animaci bez modelu a textur.');
+  const visiting=new Set(),visited=new Set(),parents=new Set();
+  const visit=(index,depth=0)=>{
+    if(!Number.isInteger(index)||index<0||index>=doc.nodes.length||visiting.has(index)||depth>128)throw Error('Neplatná nebo cyklická kostra VRMA.');
+    if(visited.has(index))return;
+    visiting.add(index);
+    const children=doc.nodes[index].children||[];
+    if(!Array.isArray(children))throw Error('Neplatná kostra VRMA.');
+    for(const child of children){if(parents.has(child))throw Error('Kost má více rodičů.');parents.add(child);visit(child,depth+1);}
+    visiting.delete(index);visited.add(index);
+  };
+  doc.nodes.forEach((_,i)=>visit(i));
+  const walk=(value,depth=0)=>{
+    if(depth>64)throw Error('Příliš složitá struktura VRMA.');
+    if(value&&typeof value==='object'){
+      if(Object.hasOwn(value,'uri'))throw Error('VRMA nesmí obsahovat odkazy na další soubory.');
+      Object.values(value).forEach(item=>walk(item,depth+1));
+    }
+  };walk(doc);
+  return doc;
+}
+
+function exportRig(vrm){
+  const root=new THREE.Object3D(),bones={},source=vrm.humanoid.normalizedHumanBones;
+  for(const [name] of Object.entries(source)){
+    if(['leftEye','rightEye','jaw'].includes(name))continue;
+    const node=new THREE.Object3D();node.name=name;
+    node.position.fromArray(vrm.humanoid.normalizedRestPose[name].position);
+    bones[name]=node;
+  }
+  const sourceNames=new Map(Object.entries(source).map(([name,{node}])=>[node,name]));
+  for(const [name,node] of Object.entries(bones)){
+    const parentName=sourceNames.get(source[name].node.parent);
+    (bones[parentName]||root).add(node);
+  }
+  return {root,bones};
+}
+
+// Bake only the authored pose, never the live avatar's idle, camera, speech or springs.
+export function exportGestureVRMA(vrm,kind='bow',intensity=1){
+  const {root,bones}=exportRig(vrm),names=Object.keys(bones),indices=new Map(names.map((name,i)=>[name,i]));
+  const flip=vrm.meta?.metaVersion==='0';
+  const nodes=names.map(name=>{
+    const bone=bones[name],position=bone.position.toArray();
+    if(flip){position[0]*=-1;position[2]*=-1;}
+    const node={name,translation:position};
+    const children=bone.children.map(child=>indices.get(child.name));
+    if(children.length)node.children=children;
+    return node;
+  });
+  const gestures=new AvatarGestures(),demo=new AvatarTest();
+  if(kind==='test')demo.start(0,gestures);else gestures.request(kind,0);
+  const duration=kind==='test'?6.8:gestureDuration(['wake','question-end','stop'].includes(kind)?'wave':kind);
+  const frames=Math.ceil(duration*30)+1,times=new Float32Array(frames);
+  const values=names.map(()=>new Float32Array(frames*4));
+  for(let frame=0;frame<frames;frame++){
+    const t=frame===frames-1?duration:frame/30;times[frame]=t;
+    for(const bone of Object.values(bones))bone.quaternion.identity();
+    if(kind==='test')demo.update(t,gestures);
+    const gesture=gestures.sample(t);
+    applyArmPose(bones,gesture?.kind==='wave'?gesture.age:null,gesture?.side,intensity);
+    applyGesturePose(bones,gesture,intensity);
+    for(let i=0;i<names.length;i++){
+      const q=bones[names[i]].quaternion.toArray();
+      if(flip){q[0]*=-1;q[2]*=-1;}
+      values[i].set(q,frame*4);
+    }
+  }
+  const chunks=[],bufferViews=[],accessors=[];let byteLength=0;
+  const accessor=(array,type,range)=>{
+    const index=bufferViews.length;bufferViews.push({buffer:0,byteOffset:byteLength,byteLength:array.byteLength});
+    chunks.push(new Uint8Array(array.buffer));byteLength+=array.byteLength;
+    accessors.push({bufferView:index,componentType:5126,count:array.length/(type==='VEC4'?4:1),type,...range});
+    return accessors.length-1;
+  };
+  const input=accessor(times,'SCALAR',{min:[0],max:[duration]});
+  const samplers=[],channels=[];
+  names.forEach((name,i)=>{
+    samplers.push({input,output:accessor(values[i],'VEC4'),interpolation:'LINEAR'});
+    channels.push({sampler:i,target:{node:i,path:'rotation'}});
+  });
+  const doc={asset:{version:'2.0',generator:'Mika voice avatar'},scene:0,
+    scenes:[{nodes:root.children.map(node=>indices.get(node.name))}],nodes,
+    extensionsUsed:['VRMC_vrm_animation'],extensions:{VRMC_vrm_animation:{specVersion:'1.0',
+      humanoid:{humanBones:Object.fromEntries(names.map((name,node)=>[name,{node}]))}}},
+    animations:[{name:kind,samplers,channels}],buffers:[{byteLength}],bufferViews,accessors};
+  const json=new TextEncoder().encode(JSON.stringify(doc)),jsonLength=(json.length+3)&~3;
+  const output=new ArrayBuffer(28+jsonLength+byteLength),view=new DataView(output),bytes=new Uint8Array(output);
+  [0x46546c67,2,output.byteLength,jsonLength,0x4e4f534a].forEach((v,i)=>view.setUint32(i*4,v,true));
+  bytes.fill(32,20,20+jsonLength);bytes.set(json,20);
+  view.setUint32(20+jsonLength,byteLength,true);view.setUint32(24+jsonLength,0x004e4942,true);
+  let offset=28+jsonLength;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+  return output;
+}
+
+// Some authoring exports store relaxed arms as the skeleton's rest pose instead
+// of VRMA's T-pose. Preserve that pose when converting their animation deltas.
+async function normalizeArmRestPose(animation,gltf,doc){
+  const mapping=doc.extensions.VRMC_vrm_animation.humanoid.humanBones;
+  const nodes=await gltf.parser.getDependencies('node');
+  const position=name=>{
+    const node=nodes[mapping[name]?.node];
+    if(!node)return null;
+    node.updateWorldMatrix(true,false);return node.getWorldPosition(new THREE.Vector3());
+  };
+  const explicit=new Map();
+  for(const side of ['left','right']){
+    const shoulder=position(side+'UpperArm'),elbow=position(side+'LowerArm'),hand=position(side+'Hand');
+    if(!shoulder||!elbow||!hand)continue;
+    const upper=elbow.clone().sub(shoulder).normalize(),lower=hand.clone().sub(elbow).normalize();
+    if(upper.y>-.45&&lower.y>-.45)continue;
+    const axis=new THREE.Vector3(side==='left'?1:-1,0,0);
+    explicit.set(side+'UpperArm',new THREE.Quaternion().setFromUnitVectors(axis,upper));
+    explicit.set(side+'LowerArm',new THREE.Quaternion().setFromUnitVectors(axis,lower));
+  }
+  if(!explicit.size)return;
+  const cache=new Map(),identity=new THREE.Quaternion();
+  const correction=name=>{
+    if(!name)return identity;
+    if(!cache.has(name))cache.set(name,explicit.get(name)||correction(VRMHumanBoneParentMap[name]));
+    return cache.get(name);
+  };
+  for(const name of Object.keys(mapping)){
+    const parent=correction(VRMHumanBoneParentMap[name]),current=correction(name);
+    if(parent.angleTo(identity)<1e-8&&current.angleTo(identity)<1e-8)continue;
+    const track=animation.humanoidTracks.rotation.get(name);
+    const transform=q=>parent.clone().invert().multiply(q).multiply(current).normalize();
+    if(track){
+      const values=new Float32Array(track.values.length);
+      for(let i=0;i<values.length;i+=4)transform(new THREE.Quaternion().fromArray(track.values,i)).toArray(values,i);
+      const adjusted=track.clone();adjusted.values=values;animation.humanoidTracks.rotation.set(name,adjusted);
+    }else{
+      const q=transform(new THREE.Quaternion());
+      if(q.angleTo(identity)>1e-6)animation.humanoidTracks.rotation.set(name,new THREE.QuaternionKeyframeTrack(name+'.quaternion',[0,animation.duration],[...q.toArray(),...q.toArray()]));
+    }
+  }
+}
+
+export async function loadVRMA(buffer){
+  const doc=inspectVRMA(buffer);
+  const loader=new GLTFLoader();loader.register(parser=>new VRMAnimationLoaderPlugin(parser));
+  const gltf=await loader.parseAsync(buffer,'');
+  const animation=gltf.userData.vrmAnimations?.[0];
+  if(!animation||!Number.isFinite(animation.duration)||animation.duration<=0||animation.duration>120)throw Error('Animace musí mít délku 0–120 sekund.');
+  if(!animation.humanoidTracks.rotation.size)throw Error('VRMA neobsahuje pohyb kostry.');
+  if([...animation.humanoidTracks.translation.values()].length&&animation.restHipsPosition.y<.001)throw Error('VRMA má neplatnou výchozí výšku pánve.');
+  for(const track of [...animation.humanoidTracks.rotation.values(),...animation.humanoidTracks.translation.values()]){
+    if(![...track.values,...track.times].every(Number.isFinite))throw Error('Animace obsahuje neplatná čísla.');
+  }
+  await normalizeArmRestPose(animation,gltf,doc);
+  return animation;
+}
+
+export class VRMAPlayback {
+  constructor(){this.clear();}
+  clear(){this.tracks=[];this.start=null;this.duration=0;}
+  get playing(){return this.start!==null;}
+  play(animation,vrm,now){
+    const converted=createVRMAnimationHumanoidTracks(animation,vrm.humanoid,vrm.meta.metaVersion);
+    this.tracks=[];
+    for(const [name,track] of converted.rotation){
+      if(['leftEye','rightEye','jaw'].includes(name))continue;
+      const bone=vrm.humanoid.getNormalizedBoneNode(name);
+      if(bone)this.tracks.push({bone,rotation:true,interpolant:track.createInterpolant()});
+    }
+    for(const [name,track] of converted.translation){
+      if(name!=='hips')continue;
+      const bone=vrm.humanoid.getNormalizedBoneNode(name);
+      if(bone)this.tracks.push({bone,rotation:false,rest:new THREE.Vector3().fromArray(vrm.humanoid.normalizedRestPose[name].position),interpolant:track.createInterpolant()});
+    }
+    this.duration=animation.duration;this.start=now;
+  }
+  apply(now,liveIdle=null){
+    if(this.start===null)return false;
+    const t=Math.max(0,now-this.start);
+    if(t>this.duration){this.clear();return false;}
+    // Blend against the live idle pose, rather than stopping it at the center.
+    const fade=Math.min(.5,this.duration/4),ramp=Math.max(0,Math.min(1,t/fade,(this.duration-t)/fade));
+    const weight=ramp*ramp*(3-2*ramp);
+    const identity=new THREE.Quaternion();
+    if(liveIdle){
+      const animated=new Set(this.tracks.filter(item=>item.rotation).map(item=>item.bone));
+      // Untracked torso bones get the same half-strength idle during the clip.
+      for(const [bone,idle] of liveIdle)if(!animated.has(bone))bone.quaternion.copy(identity).slerp(idle,1-.5*weight);
+    }
+    for(const item of this.tracks){
+      const values=item.interpolant.evaluate(t);
+      if(item.rotation){
+        const motion=new THREE.Quaternion().fromArray(values).normalize();
+        const idle=liveIdle?.get(item.bone);
+        // Add local micro-motion around the authored pose, including held poses.
+        if(idle)motion.multiply(identity.clone().slerp(idle,.5));
+        item.bone.quaternion.slerp(motion,weight);
+      }
+      else item.bone.position.y=THREE.MathUtils.lerp(item.rest.y,values[1],weight);
+    }
+    return true;
+  }
+}

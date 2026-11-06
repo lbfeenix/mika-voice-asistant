@@ -93,6 +93,11 @@ class HttpBoundary(unittest.TestCase):
         finally:
             server.JOB_LOCK.release()
 
+    def test_reject_invalid_voice_vocabulary(self):
+        with self.assertRaises(HTTPError) as error:
+            urlopen(Request(self.url+'/api/transcribe?automatic=true',data=silence(),headers={'X-STT-Hints':'%7B%7D'}))
+        self.assertEqual(error.exception.code,400)
+
     def test_reject_unknown_recognition_strictness(self):
         with self.assertRaises(HTTPError) as error:
             urlopen(Request(self.url+'/api/transcribe?automatic=true&quality=invalid',data=silence()))

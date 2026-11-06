@@ -51,3 +51,16 @@ jazyk, délka odpovědí, informace o uživateli a vlastní pokyny. Následujíc
 - Úložiště historie je SQLite a společná konfigurace JSON. Vyhledávání a případné embeddingy pro paměť zatím nejsou vybrané.
 - Není rozhodnuto, co se bude pamatovat automaticky a co jen po výslovném uložení uživatelem.
 - Dlouhodobá paměť, import běžných chatů z ChatGPT a další poskytovatelé LLM zůstávají odložené.
+
+
+## Doplňkové kosti a vlastní výrazy v animacích VRMA
+
+Odloženo po dohodě s uživatelem 6. listopadu 2026; nyní neimplementovat.
+
+- U animace umožnit vypsat skutečně animované kosti a výrazy a porovnat je s vybraným avatarem.
+- Rozlišit podporované, chybějící a zatím nepřehrávané stopy; přítomnost kosti v souboru sama neznamená, že je animovaná.
+- Prozkoumat například pohyb kočičích uší nebo ocasu: může být řízen vlastními kostmi či vlastními výrazy, nikoli standardní humanoidní kostrou.
+- Případně doplnit jednoduché přiřazení vlastních kostí/výrazů ke konkrétnímu modelu; nerozpoznávat doplňky automaticky jako podmínku implementace.
+- Chybějící cílové kosti či výrazy bezpečně přeskočit a přehrát zbytek; při nulovém využitelném pohybu dát srozumitelnou informaci.
+- Zvážit podporu čistě výrazových VRMA, které současný import odmítá bez rotací humanoidních kostí.
+- Zachovat přednost artikulace, mrkání a vlastní mimiky aplikace při případném přehrávání výrazů ze souboru.

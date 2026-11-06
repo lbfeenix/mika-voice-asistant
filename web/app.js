@@ -8,6 +8,7 @@ let listenerActive = false;
 let currentTranscriptId = null;
 const status = (text, kind='') => { $('status').textContent = text; $('status').className = kind; };
 function buttons() {
+  window.dispatchEvent(new CustomEvent('hlas:manual-audio-state',{detail:{busy:recording||busy||preparing}}));
   $('connect').disabled = busy || recording || preparing || listenerActive;
   $('microphone').disabled = busy || recording || preparing || listenerActive;
   $('record').disabled = busy || recording || preparing || listenerActive;

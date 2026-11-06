@@ -524,7 +524,7 @@ Po předání této otázky se opět čeká na oslovení. Fráze musí být na z
 Porovnání ignoruje diakritiku, velikost písmen a interpunkci, nikoliv odlišná slova.
 
 V rozbaleném nastavení lze zapnout **Po oslovení přijímat další otázky i bez oslovení**.
-V tomto režimu bude další řeč považovaná za řeč k AI, dokud neřekneš **„Miko konec“** nebo nevyprší interval nečinnosti.
+V tomto režimu bude další řeč považovaná za řeč k AI, dokud neřekneš **„Konec Miko“** nebo nevyprší interval nečinnosti.
 Před obrácením se na dalšího člověka proto použij ukončovací frázi. Samotný mikrofon spolehlivě neurčí adresáta tvé řeči.
 Ukončovací fráze zastaví aktivní konverzační režim, ale nechá lokální naslouchání čekat na nové oslovení.
 Historie rozhovoru se tím nemaže. Checkbox naslouchání uvolní mikrofon úplně.
@@ -615,3 +615,194 @@ ochranu konceptu, duplicit a zrušení fronty. Test mikrofonního kontroleru obs
 omezení zásoby a zrušení všech čekajících odpovědí.
 test rozhovoru přes HTTP ověřuje zahození opožděné původní odpovědi a přijetí nové otázky.
 Test SSE ověřuje uzavření přerušeného streamu. Souběh na skutečném headsetu čeká na ověření uživatelem.
+
+
+### Testovací animace a automatická gesta
+
+V laboratoři i nastavení rozhovoru je společná **Knihovna animací · VRMA**.
+Nahoře jsou vestavěná gesta s automatickým prefixem **System - **, pod odděleným
+nadpisem nahrané animace s vlastními názvy. Ikony slouží k přehrání a stažení;
+smazat lze pouze nahrané animace. Kliknutí na název rozbalí editor názvu,
+popisu, událostí, nečinnosti a minimálního odstupu opakování.
+
+Katalog obsahuje také **Pozdrav oběma rukama** (2,6 s, mávání s úsměvem) a
+**Vysvětlování levou rukou** (4,4 s). Dosavadní vysvětlování je označeno
+**Vysvětlování pravou rukou**; vlastní přejmenované názvy zůstávají zachované.
+Nové animace začínají bez přiřazených událostí.
+
+Vestavěné animace používají stejný plánovač a losování jako vlastní VRMA.
+Výchozí pozdrav pravou rukou patří k oslovení, levá ruka k dokončení otázky
+a ukončovací frázi. Zamyšlení a vysvětlování převezmou dřívější volbu
+**Automatická gesta při čekání a mluvení**; ostatní začínají bez událostí.
+Každé přiřazení lze změnit či vypnout. Vestavěné minimum opakování je 0 s,
+u nahraných souborů 30 s. **Obnovit výchozí přiřazení** vedle tlačítek pro návrat do klidu a test pohybů
+obnoví nastavení všech systémových animací najednou, včetně intenzit a názvů.
+Nahrané animace se nemění. Pravidla vestavěných jsou v `.local/config.json`
+(`systemAnimationRules`), pravidla nahraných v SQLite; obě jsou součástí záloh.
+
+**Návrat do klidu** zruší test; mrkání a pohyb úst zůstávají aktivní.
+Každá systémová animace má v rozbaleném nastavení vlastní intenzitu 50, 100, 150
+nebo 200 %, použitou při přehrání i exportu. Dosavadní společná hodnota se zachová
+u dosud neupravených gest; obnovení výchozího nastavení vrací 100 %. Nahrané animace
+mají intenzitu uloženou v souboru. Proporce modelu mohou vyžadovat úpravy.
+
+### Blender: export a import VRMA
+
+Každá vestavěná animace má v seznamu vpravo ikonu pro stažení VRMA.
+Ikona přehrání gesto spustí; kliknutí na název otevře nastavení. Exportuje se samostatná humanoidní
+kostra s animací při 30 snímcích za sekundu a intenzitě dané systémové animace, bez modelu,
+textur, klidového pohupování, pružných vlasů, mimiky a artikulace. Export živou
+postavu nijak nemění. Název souboru je například `mika-bow.vrma`.
+
+První ověření v Blenderu s aktuálním doplňkem **VRM format**:
+
+1. **File → Import → VRM (.vrm)**: otevři svoji postavu (pro tento postup VRM 1.0).
+2. Nastav snímkovou frekvenci scény na **30 fps**.
+3. Vyber kostru postavy a **File → Import → VRM Animation (.vrma)**: načti export.
+4. Přehraj animaci na časové ose; před první úpravou je vhodné vyzkoušet přenos beze změn.
+5. Pro úklonu o délce 3,6 s odpovídá rozsah **1–109** při 30 fps. Rozsah nastav podle skutečných klíčových snímků v Action Editoru.
+6. **File → Export → VRM Animation (.vrma)**: ulož animaci do nového souboru.
+7. V aplikaci použij **Nahrát animace VRMA** a u nahrané animace **Přehrát**.
+
+Knihovna podporuje nahrání, přehrání, stažení a smazání souborů. Animace zůstávají
+místně jako soubory v `.local/files/`, metadata jsou v SQLite `avatar_animations`;
+jsou zahrnuté do běžných záloh a obnovy. Nejvýše 100 souborů, každý do 10 MiB.
+Přehrává se první klip délky do 120 s, s přizpůsobením humanoidní kostře avatara.
+Importované pohyby mají vlastní intenzitu uloženou v souboru. Během přehrávání se
+pozastaví automatická gesta. Klidové pohupování běží dál jako základ pro plynulé
+půlsekundové prolnutí do VRMA i zpět; uvnitř klipu mají přednost jeho animované kosti.
+Položka **Návrat do klidu**, ruční gesto, oslovení nebo změna postavy VRMA zastaví.
+
+Načítají se pohyby humanoidních kostí a svislý pohyb pánve. Vodorovný přesun
+postavy, rotace čelistní/okulárních kostí, mimika a Look At z VRMA se nepřebírají,
+aby přehrávání nenarušovalo artikulaci a vlastní výrazy asistenta. Soubory musí být
+binární, samostatné VRMA 1.0 bez externích odkazů, modelů či textur. Chování závisí
+i na proporcích postavy. Vestavěné gesto může import nahradit podle přiřazených situačních událostí níže.
+
+Ověření: `node tests/test_avatar_vrma.mjs`, `node tests/test_avatar_vrma_ui.mjs`,
+`python -m unittest tests.test_animation_library`. Volitelný skutečný test Blenderu:
+po prvním JS testu spusť Blender s `--background --factory-startup --python-exit-code 1
+--python scripts/check_blender_vrma.py`, potom `node scripts/check_vrma_roundtrip.mjs`.
+Test používá dodanou ukázkovou postavu a soubory pouze v ignorované složce `test-output/vrma/`.
+Nastavení Blenderu ani otevřený uživatelský projekt neukládá.
+
+
+Při úkloně se běžné idle pohupování plynule zeslabí na 50 %. U importovaných VRMA
+se stejná 50% vrstva pohybu trupu a hlavy přidává kolem přehrávané pózy i během
+výdrží; začátek a konec se plynule prolínají s plným idle. Vypnutí klidových pohybů
+vypne i tuto vrstvu. Export VRMA dál obsahuje pouze vlastní gesto bez idle.
+
+
+### Náhodné a situační VRMA animace
+
+V **Avatar → Knihovna animací · VRMA** zapni **Povolit automatické animace** a nastav
+interval od–do (výchozí 30–90 sekund, jednotlivé hodnoty 5–3600 s). Ve výchozím
+stavu je režim vypnutý. U každé animace klikni na její název:
+změň název, případně popis, označ **Používat při nečinnosti** a klikni na
+**Uložit animaci**. Neoznačené soubory se náhodně nespouštějí. Volby a pravidla
+se ukládají na serveru a jsou společné pro laboratoř i rozhovor, včetně záloh.
+
+Interval se losuje znovu po aktivitě a po dokončení jiné animace. Náhodná animace
+se nespustí při nahrávání či přepisu, práci LLM, přípravě nebo přehrávání hlasu,
+ručním testu, jiném gestu, úpravě pravidel nebo mimo viditelný avatar. Nová řeč,
+interakce s aplikací nebo odpověď asistenta náhodnou animaci přeruší. Skrytá stránka
+nehromadí čekající spuštění. Platí běžné prolnutí VRMA a vrstva 50% idle.
+
+Hlavní přepínač **Povolit automatické animace** řídí nečinnost i všechna situační přiřazení.
+Vypnutí zastaví právě běžící automatickou animaci a zruší čekající spuštění; pravidla
+zůstanou uložená. Ruční přehrávání, klidové pohyby, mrkání, výrazy podle emoji
+a artikulace zůstávají nezávislé. Dosavadní uložená hodnota přepínače se zachová.
+
+Situační přiřazení u každé animace zahrnuje:
+**Po oslovení**, **Po dokončení hlasové otázky**, **Při ukončovací frázi**,
+**Při čekání na odpověď** a **Při přehrávání hlasové odpovědi**. Pokud odpovídá více
+souborů, zvolí se náhodně jeden. Stejná animace se při dostupné alternativě
+neopakuje hned po sobě. **Minimální odstup opakování** se vztahuje na automatická
+spuštění (výchozí 30 s); ruční přehrání je možné kdykoli a odstup také obnoví.
+Výběr zahrnuje vestavěné i nahrané animace podle jejich přiřazení. Bez vhodné
+animace se žádné gesto nespustí; neexistuje skryté náhradní přiřazení. Gesto čekání a mluvení se vybírá nejvýše jednou v souvislé fázi
+čekání či přehrávání, bez předbíhání ručních gest. Dokončení otázky po přivítání
+počká na jeho konec. Soubory se po prvním načtení přehrávají z paměti do obnovení stránky.
+
+Popis je pro orientaci. LLM animace podle textu zatím nevybírá a nepřidávají se
+žádné další síťové požadavky na LLM. Ověření plánovače:
+`node tests/test_avatar_automation.mjs`.
+
+
+### Hlasové povely animací
+
+U každé animace otevři název a pole **Hlasové povely**. Každý povel patří na
+samostatný řádek (nejvýše 12, každý do 120 znaků); změnu potvrď **Uložit animaci**.
+Systémové animace mají základní povely, například **ukloň se**, **přikývni**,
+**zamávej oběma rukama** nebo **vysvětluj levou rukou**. Prázdné pole jejich
+hlasové spuštění vypne. Nahrané animace začínají bez povelů.
+
+V nastavení hlasového režimu jsou samostatné **Oslovení asistenta** (výchozí
+**Miko**), **Startovací fráze** (**Ahoj**) a **Ukončovací fráze** (**Konec**).
+Jde o jinou hodnotu než jméno asistenta: Mika může být oslovována Miko.
+Start i konec se skládají jako fráze + oslovení: **Ahoj Miko**, **Konec Miko**.
+Povel animace má opačné pořadí: **Miko ukloň se**. U animace ukládej pouze
+**ukloň se**, oslovení se doplní při rozpoznávání. Změna oslovení platí pro
+všechny tyto situace. Staré uložené fráze se při prvním načtení stránky převedou
+jednorázově, aby se oslovení nezdvojovalo; výsledek lze upravit v nastavení.
+
+V trvalém naslouchání lze přímo z čekání na start říct **Miko ukloň se**.
+Neznámý takto oslovený povel zůstane místní a zobrazí stav; neotevře rozhovor
+ani se nepošle jako otázka LLM. Funguje také **Ahoj Miko, ukloň se**. Lze nejprve
+samostatně oslovit a potom říct povel; při povolených navazujících otázkách
+funguje povel i během aktivního rozhovoru až do vypršení jeho časového limitu.
+Bez oslovení nebo aktivního rozhovoru jej běžná řeč nespustí. Shoduje se celá
+věta; velikost písmen, diakritika a interpunkce se ignorují. Otázka obsahující
+slova povelu uprostřed pokračuje normálně do chatu.
+
+Krátké zvukové špičky během závěrečné pauzy už neobnovují celý interval;
+pro jeho obnovení je potřeba alespoň 120 ms souvislého signálu nad prahem.
+Jde stále o detekci hlasitosti, souvislejší hluk tedy může konec úseku odložit.
+U úklony se navíc zohledňuje doložená záměna STT **ukloní se** za **ukloň se**;
+ostatní povely se dál porovnávají jako celé věty. Výsledek povelu zůstává
+ve stavovém řádku i po opětovném otevření mikrofonu.
+
+Při trvalém naslouchání dostává faster-whisper omezenou nápovědu (`hotwords`)
+z aktuálního oslovení, startovací/ukončovací fráze a povelů všech animací.
+Nápověda se načítá při každém úseku z aktuální knihovny, neopisuje se do přepisu
+povinně a nemění kontrolu kvality. Ruční test přepisu zůstává bez této nápovědy.
+Seznam je omezen na 40 frází / 1000 znaků; model má navíc vlastní tokenový limit.
+
+Při explicitním oslovení (např. **Miko přikivni** nebo **Ahoj Miko přikivni**)
+se po neúspěšné přesné shodě zkusí odchylka nejvýše jednoho znaku v jednom
+delším slově. Musí souhlasit počet slov a existovat jediný odpovídající povel.
+Negace, otázky, další slova a nejednoznačné varianty se tímto způsobem nespouštějí.
+Bez explicitního oslovení během navazujícího rozhovoru se tato tolerance nepoužije.
+Více animací se stejným povelem zůstává jedním významem a mohou se mezi sebou losovat.
+
+Při stejném povelu u více systémových či nahraných animací se vybere jedna
+náhodně, s vynecháním právě použité animace, pokud existuje alternativa.
+Povel se zpracuje místně, nepředává se LLM a nevyvolá hlasovou odpověď ani
+potvrzovací gesto. Funguje i při vypnutém **Povolit automatické animace**;
+respektuje zapnutí a dostupnost avatara a obejde automatický odstup opakování.
+Pravidla se ukládají na serveru a zálohují společně s ostatními pravidly animací.
+Při nedostupném avatarovi či chybě přehrání se zobrazí stav/chyba, povel se do
+LLM jako náhradní otázka neodesílá. Přiřazuj proto krátké a jednoznačné věty.
+
+### Kde hledat bezplatné animace
+
+Uživatelem doporučený zdroj (poznámka z 6. listopadu 2026):
+[BOOTH – 3D Motion & Animation zdarma](https://booth.pm/en/browse/3D%20Motion%20%26%20Animation?max_price=0).
+
+Pro náš postup vybírat animace **bez značky VRCHAT** a ověřit, že obsahují použitelný
+soubor VRMA. Před nahráním do aplikace je prohnat přes Blender s doplňkem
+**VRM format**: importovat a znovu exportovat jako VRMA. Původní stažené soubory
+nemusí jít přímo naimportovat. Jde o praktický postup pro tento projekt, nikoli
+záruku kompatibility všech položek v uvedené kategorii. U každé animace zkontrolovat
+podmínky použití autora.
+
+
+### Kde hledat avatary
+
+Tip od uživatele (6. listopadu 2026):
+[VRoid Hub – modely s filtrem použití ostatními uživateli](https://hub.vroid.com/en/models?is_other_users_available=1&characterization_allowed_user=everyone).
+
+Možný zdroj bezplatných avatarů pro vyzkoušení. U konkrétního modelu ověřit možnost
+stažení jako VRM a podmínky použití autora; samotný filtr neznamená, že každý model
+lze stáhnout nebo libovolně používat. Stažený soubor VRM lze přidat do knihovny postav
+v aplikaci.

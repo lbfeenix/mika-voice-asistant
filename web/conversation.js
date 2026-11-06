@@ -94,7 +94,45 @@
   el('autoSpeak').closest('label').lastChild.textContent=' Přehrávat hlas odpovědi';
   const welcome=el('planWelcome');main.append(welcome);
   const dialog=el('conversationSettings');
-  el('openSettings').onclick=()=>dialog.showModal();el('closeSettings').onclick=()=>dialog.close();
+  const heading=dialog.querySelector('.settings-heading');
+  heading.title='Přesunout okno tažením za hlavičku';
+  let drag=null,moved=false;
+  function placeSettings(left,top){
+    const rect=dialog.getBoundingClientRect();
+    const width=document.documentElement.clientWidth||window.innerWidth;
+    const height=document.documentElement.clientHeight||window.innerHeight;
+    dialog.style.left=Math.max(0,Math.min(left,width-rect.width))+'px';
+    dialog.style.top=Math.max(0,Math.min(top,height-rect.height))+'px';
+    dialog.style.margin='0';dialog.style.right='auto';dialog.style.bottom='auto';
+    moved=true;
+  }
+  function endSettingsDrag(event){
+    if(!drag||(event&&event.pointerId!==drag.id))return;
+    const id=drag.id;drag=null;heading.classList.remove('dragging');
+    if(heading.hasPointerCapture?.(id))heading.releasePointerCapture(id);
+  }
+  heading.addEventListener('pointerdown',event=>{
+    if(event.button!==0||event.target.closest('button,a,input,select,textarea')||drag)return;
+    const rect=dialog.getBoundingClientRect();
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
+    heading.setPointerCapture?.(event.pointerId);heading.classList.add('dragging');
+    event.preventDefault();
+  });
+  window.addEventListener('pointermove',event=>{
+    if(!drag||event.pointerId!==drag.id)return;
+    placeSettings(drag.left+event.clientX-drag.x,drag.top+event.clientY-drag.y);
+    event.preventDefault();
+  });
+  window.addEventListener('pointerup',endSettingsDrag);
+  window.addEventListener('pointercancel',endSettingsDrag);
+  heading.addEventListener('lostpointercapture',endSettingsDrag);
+  dialog.addEventListener('close',()=>endSettingsDrag());
+  function keepSettingsVisible(){
+    if(dialog.open&&moved){const rect=dialog.getBoundingClientRect();placeSettings(rect.left,rect.top);}
+  }
+  window.addEventListener('resize',()=>{endSettingsDrag();keepSettingsVisible();});
+  el('openSettings').onclick=()=>{dialog.showModal();keepSettingsVisible();};
+  el('closeSettings').onclick=()=>dialog.close();
   function toggleListening(value){
     const control=el('continuousListen');
     if(control.disabled&&value)return;
@@ -124,7 +162,7 @@
     const details=[listenerText,el('chatStatus').textContent];
     if(speechBusy||playing||el('speechStatus').classList.contains('error'))details.push(el('speechStatus').textContent);
     el('companionDetail').textContent=[...new Set(details.filter(Boolean))].join(' · ');
-    el('companionWake').textContent=`Oslovení: „${el('wakePhrase').value}“ · ukončení: „${el('stopPhrase').value}“`;
+    el('companionWake').textContent=`Oslovení: „${el('wakePhrase').value.trim()} ${el('assistantAddress').value.trim()}“ · ukončení: „${el('stopPhrase').value.trim()} ${el('assistantAddress').value.trim()}“`;
   }
   window.addEventListener('hlas:chat-state',event=>{chatBusy=event.detail.busy;refresh();});
   window.addEventListener('hlas:speech-state',event=>{speechBusy=event.detail.busy;refresh();});
@@ -132,6 +170,6 @@
   const observer=new MutationObserver(refresh);
   for(const id of ['listenStatus','speechStatus','chatStatus'])observer.observe(el(id),{childList:true,characterData:true,subtree:true});
   observer.observe(el('continuousListen'),{attributes:true,attributeFilter:['disabled']});
-  for(const id of ['wakePhrase','stopPhrase'])el(id).addEventListener('input',refresh);
+  for(const id of ['assistantAddress','wakePhrase','stopPhrase'])el(id).addEventListener('input',refresh);
   refresh();
 })();

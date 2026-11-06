@@ -1,18 +1,29 @@
+import {AnimationCommands} from './avatar-commands.mjs';
+import {systemGestureIntensity} from './avatar-system.mjs';
+import {AnimationAutomation} from './avatar-automation.mjs';
+import {exportGestureVRMA,loadVRMA,VRMAPlayback} from './avatar-vrma.mjs';
+import {VRMAUI} from './avatar-vrma-ui.mjs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {VRMLoaderPlugin, VRMUtils} from '@pixiv/three-vrm';
-import {applyArmPose} from './avatar-pose.mjs';
+import {applyArmPose,applyGesturePose} from './avatar-pose.mjs';
 import {AvatarGestures} from './avatar-gestures.mjs';
 import {AvatarLibraryUI} from './avatar-library.mjs';
 import {AvatarTest} from './avatar-test.mjs';
+
 import {AvatarCamera} from './avatar-camera.mjs';
 
 const el=id=>document.getElementById(id),player=el('speechPlayer'),stage=el('avatarStage');
 let vrm,renderer,controls,camera,scene,clip=null,clipUrl='',clipVersion=0,faceCues=[];
 let thinking=false,listening=false,mouth=0,last=0,time=0,nextBlink=2,blinkStart=-10;
 const gestures=new AvatarGestures(),gestureTime=()=>performance.now()/1000;
+
 const demo=new AvatarTest();
+let manualUntil=0;
+const importedMotion=new VRMAPlayback(),restPositions={};
+let vrmaUI,automation;
+let microphoneBusy=false,manualAudioBusy=false,speechBusy=false,pendingQuestionEnd=false;
 let visible=true,failed=false,modelHeight=1.6;
 let viewWidth=0,viewHeight=0;
 let cameraState=null;
@@ -31,15 +42,29 @@ window.addEventListener('hlas:speech-clip',async event=>{
     if(version===clipVersion)clip=data;
   }catch(error){status(`Postava funguje, ale pohyb úst není dostupný: ${error.message}`,true);}
 });
-window.addEventListener('hlas:chat-state',event=>{thinking=!!event.detail.busy;});
+window.addEventListener('hlas:chat-state',event=>{thinking=!!event.detail.busy;if(thinking)automation?.activity();});
+window.addEventListener('hlas:speech-state',event=>{speechBusy=!!event.detail.busy;if(speechBusy)automation?.activity();});
+for(const [name,set] of [['hlas:listener-activity',value=>{microphoneBusy=value;}],['hlas:manual-audio-state',value=>{manualAudioBusy=value;}]])window.addEventListener(name,event=>{set(!!event.detail.busy);if(event.detail.busy)automation?.activity();});
 window.addEventListener('hlas:listener-start',()=>{listening=true;});
-window.addEventListener('hlas:listener-stop',()=>{listening=false;demo.clear();gestures.clear();});
-window.addEventListener('hlas:avatar-cue',event=>{
-  if(['wake','question-end','stop'].includes(event.detail?.kind)){demo.clear();gestures.request(event.detail.kind,gestureTime());}
+window.addEventListener('hlas:interrupt',event=>{if(event.detail?.source==='listener')automation?.activity();else{automation?.cancel();pendingQuestionEnd=false;}importedMotion.clear();});
+window.addEventListener('hlas:listener-stop',()=>{listening=false;automation?.cancel();pendingQuestionEnd=false;demo.clear();gestures.clear();importedMotion.clear();});
+function avatarCue(kind){
+  if(!el('avatarRandomIdle').checked||!['wake','question-end','stop'].includes(kind))return;
+  if(kind==='question-end'&&automation?.origin==='wake'&&(automation.pending||importedMotion.playing||gestures.current)){pendingQuestionEnd=true;return;}
+  pendingQuestionEnd=false;demo.clear();importedMotion.clear();manualUntil=0;automation?.cancel();
+  if(automation?.trigger(kind,gestureTime()))gestures.clear();
+  else gestures.clear();
+}
+window.addEventListener('hlas:avatar-cue',event=>avatarCue(event.detail?.kind));
+for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,()=>automation?.activity(),true);
+window.addEventListener('hlas:animation-rules',()=>{automation?.cancel();if(automation)automation.seen={thinking:false,speaking:false};});
+el('avatarRandomIdle').addEventListener('change',()=>{
+  pendingQuestionEnd=false;
+  if(!el('avatarRandomIdle').checked)automation?.suspend();else{automation?.cancel();if(automation)automation.seen={thinking:false,speaking:false};}
 });
-window.addEventListener('hlas:answer',event=>{
-  if(event.detail.auto&&event.detail.text&&el('avatarIdle').checked)gestures.request('nod',gestureTime());
-});
+for(const id of ['avatarIdleMin','avatarIdleMax'])el(id).addEventListener('change',()=>automation?.activity());
+
+
 
 function frameCamera(){
   if(!camera)return;
@@ -63,12 +88,17 @@ function expression(name,value){vrm.expressionManager?.setValue(name,value);}
 function animate(now){
   requestAnimationFrame(animate);
   const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
-  if(!active()||!vrm)return;
+  if(!active()||!vrm){automation?.activity();return;}
   time+=dt;
+  // Keep idle time and its base pose running for seamless VRMA transitions.
+  if(pendingQuestionEnd&&!automation?.pending&&!importedMotion.playing&&!gestures.sample(now/1000))avatarCue('question-end');
+  automation?.tick(now/1000);
   const moving=el('avatarIdle').checked;
   if(demo.update(now/1000,gestures))status('Test dokončen. Úsměv, pravá a levá ruka a přikývnutí.');
-  const gesture=gestures.sample(now/1000);
   const playing=!player.paused&&!player.ended&&player.readyState>=2;
+
+  const gesture=gestures.sample(now/1000),intensity=systemGestureIntensity(vrmaUI?.systemItems||[],gesture);
+  const previous=Object.fromEntries(Object.entries(bones).filter(([,bone])=>bone).map(([name,bone])=>[name,bone.quaternion.clone()]));
   const target=window.AvatarLipSync.sample(clip,player.currentTime,playing&&player.src===clipUrl);
   mouth=playing?THREE.MathUtils.lerp(mouth,target,1-Math.exp(-dt*24)):0;
   expression('aa',mouth*.85);expression('oh',mouth*.12);
@@ -84,15 +114,22 @@ function animate(now){
   if(time>=nextBlink){blinkStart=time;nextBlink=time+2.7+Math.random()*3;}
   const b=(time-blinkStart)/.17;if(b>=0&&b<1)blink=Math.sin(Math.PI*b);
   expression('blink',blink);
+  for(const [name,bone] of Object.entries(bones)){bone.quaternion.identity();bone.position.copy(restPositions[name]);}
+  const idleScale=gesture?.kind==='bow'?1-.5*gesture.weight:1;
   const sway=moving?Math.sin(time*.85):0;
-  pose('spine',0,0,sway*.012);pose('chest',moving?Math.sin(time*1.8)*.008:0,0,0);
-  pose('head',moving?(thinking?.055:0)+Math.sin(time*.7)*.025:0,moving?Math.sin(time*.45)*.045:0,moving?sway*.018:0);
-  applyArmPose(bones,gesture?.kind==='wave'?gesture.age:null,gesture?.side);
-  if(gesture){
-    const t=gesture.age;
-    if(gesture.kind==='nod'){
-      if(t<1.2&&bones.head)bones.head.rotation.x+=Math.sin(t/1.2*Math.PI*2)*.13*Math.sin(t/1.2*Math.PI);
-    }
+  pose('spine',0,0,sway*.030*idleScale);pose('chest',moving?Math.sin(time*1.8)*.018*idleScale:0,0,0);
+  pose('neck');
+  pose('head',moving?((thinking?.055:0)+Math.sin(time*.7)*.045)*idleScale:0,moving?Math.sin(time*.45)*.075*idleScale:0,moving?sway*.035*idleScale:0);
+  const liveIdle=new Map(['spine','chest','head'].filter(name=>bones[name]).map(name=>[bones[name],bones[name].quaternion.clone()]));
+  pose('leftShoulder');pose('rightShoulder');
+  applyArmPose(bones,gesture?.kind==='wave'?gesture.age:null,gesture?.side,intensity);
+  applyGesturePose(bones,gesture,intensity);
+  importedMotion.apply(now/1000,liveIdle);
+  // Smooth interruptions and resets as well as the start/end of every gesture.
+  const blend=1-Math.exp(-dt*14);
+  for(const [name,from] of Object.entries(previous)){
+    const target=bones[name].quaternion.clone();
+    bones[name].quaternion.slerpQuaternions(from,target,blend);
   }
   vrm.update(dt);controls.update();renderer.render(scene,camera);
   el('avatarState').textContent=playing?'Mluvím':thinking?'Připravuji odpověď':listening?'Naslouchání je zapnuté':'Jsem tady';
@@ -107,7 +144,7 @@ async function loadModel(url,item){
     if(!candidate)throw new Error('Model neobsahuje humanoidní postavu VRM.');
     VRMUtils.removeUnnecessaryVertices(gltf.scene);VRMUtils.combineSkeletons(gltf.scene);VRMUtils.rotateVRM0(candidate);
     const nextBones={};
-    for(const name of ['hips','head','spine','chest','leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','rightHand','leftHand'])nextBones[name]=candidate.humanoid.getNormalizedBoneNode(name);
+    for(const [name,{node}] of Object.entries(candidate.humanoid.normalizedHumanBones))if(!['leftEye','rightEye','jaw'].includes(name))nextBones[name]=node;
     if(!nextBones.hips||!nextBones.head)throw new Error('Model nemá platnou humanoidní kostru.');
     candidate.scene.traverse(o=>{o.frustumCulled=false;});
     const box=new THREE.Box3().setFromObject(candidate.scene),height=box.max.y-box.min.y;
@@ -118,11 +155,16 @@ async function loadModel(url,item){
     if(old)scene.remove(old.scene);
     vrm=candidate;scene.add(vrm.scene);candidateScene=null;
     for(const name of Object.keys(bones))delete bones[name];Object.assign(bones,nextBones);
+    for(const name of Object.keys(restPositions))delete restPositions[name];
+    for(const [name,bone] of Object.entries(bones))restPositions[name]=bone.position.clone();
+    automation?.cancel();pendingQuestionEnd=false;importedMotion.clear();vrmaUI?.setReady(true);
     modelHeight=height;demo.clear();gestures.clear();mouth=0;failed=false;
     camera.far=Math.max(30,height*20);camera.updateProjectionMatrix();
     cameraState.activate(item.id,item.camera);resize();
     if(old)VRMUtils.deepDispose(old.scene);
-    el('avatarWave').disabled=false;el('avatarNod').disabled=false;el('avatarTest').disabled=false;
+    for(const id of ['avatarAnimationMenuButton','avatarWave','avatarNod','avatarShake','avatarThink','avatarExplain','avatarShrug','avatarExplainBoth','avatarBow','avatarWelcome','avatarAmused','avatarCurious','avatarReset','avatarTest'])el(id).disabled=false;
+    for(const button of document.querySelectorAll('[data-avatar-action]'))button.disabled=false;
+    manualUntil=0;
     status('Postava je připravená. Vyzkoušej pohyby a mimiku nebo přehrání hlasové ukázky.');
   }catch(error){
     if(candidateScene)VRMUtils.deepDispose(candidateScene);
@@ -157,16 +199,74 @@ async function init(){
       `3D se nepodařilo spustit: ${error.message} Ověř zapnutou hardwarovou akceleraci prohlížeče. Hlas můžeš dál používat.`,true);
   }
 }
+for(const button of document.querySelectorAll('[data-avatar-action]'))button.onclick=()=>el(button.dataset.avatarAction).click();
 el('avatarView').onchange=()=>cameraState?.reset();
-el('avatarWave').onclick=()=>{demo.clear();gestures.request('manual',gestureTime());};
-el('avatarNod').onclick=()=>{demo.clear();gestures.request('nod',gestureTime());};
-el('avatarTest').onclick=()=>{
+const manual=(kind,label)=>{
+  voiceCommandVersion++;
   if(!el('avatarEnabled').checked){status('Pro test nejprve zapni zobrazování avatara.');return;}
-  gestures.clear();demo.start(gestureTime(),gestures);status('Testuji: pravá ruka s úsměvem → levá ruka → přikývnutí.');
+  automation?.cancel();pendingQuestionEnd=false;demo.clear();gestures.clear();importedMotion.clear();manualUntil=gestureTime()+5;
+  if(kind)gestures.request(kind,gestureTime());
+  status(label);
+};
+for(const [id,kind,label] of [
+  ['avatarWave','wake','Test: pozdrav pravou rukou s úsměvem.'],
+  ['avatarNod','nod','Test: přikývnutí.'],['avatarShake','shake','Test: zavrtění hlavou.'],
+  ['avatarThink','think','Test: zamyšlení.'],['avatarExplain','explain','Test: gesto při vysvětlování.'],
+  ['avatarShrug','shrug','Test: pokrčení ramen s dlaněmi vzhůru.'],
+  ['avatarExplainBoth','explainBoth','Test: vysvětlování oběma rukama.'],
+  ['avatarBow','bow','Test: úklona.'],
+  ['avatarWelcome','welcome','Test: přivítání s úsměvem a rozevřením paží.'],
+  ['avatarAmused','amused','Test: pobavení s úsměvem a pohybem ramen.'],
+  ['avatarCurious','curious','Test: zvědavost s předklonem a náklonem hlavy.'],
+  ['avatarReset',null,'Návrat do klidové polohy.']
+])el(id).onclick=()=>manual(kind,label);
+el('avatarAutoGestures').addEventListener('change',()=>{demo.clear();gestures.clear();importedMotion.clear();});
+el('avatarTest').onclick=()=>{
+  voiceCommandVersion++;
+  if(!el('avatarEnabled').checked){status('Pro test nejprve zapni zobrazování avatara.');return;}
+  automation?.cancel();pendingQuestionEnd=false;importedMotion.clear();gestures.clear();demo.start(gestureTime(),gestures);status('Testuji: pravá ruka s úsměvem → levá ruka → přikývnutí.');
 };
 el('avatarEnabled').onchange=()=>{el('avatarCanvas').hidden=!el('avatarEnabled').checked;el('avatarState').textContent=el('avatarEnabled').checked?'Jsem tady':'Avatar je vypnutý';};
 el('avatarCanvas').hidden=!el('avatarEnabled').checked;
 el('avatarCanvas').addEventListener('webglcontextlost',event=>{event.preventDefault();failed=true;status('Grafický kontext se přerušil. Obnov stránku pro opětovné zobrazení postavy.',true);});
 window.addEventListener('pagehide',()=>cameraState?.flush());
 window.addEventListener('beforeunload',()=>{cameraState?.flush();controls?.dispose();if(vrm)VRMUtils.deepDispose(vrm.scene);renderer?.dispose();});
+vrmaUI=new VRMAUI({document,fetch,exportGesture:kind=>exportGestureVRMA(vrm,kind,systemGestureIntensity(vrmaUI?.systemItems||[],{kind})),loadAnimation:loadVRMA,
+  playSystem:(item,options={})=>{
+    if(!vrm||!el('avatarEnabled').checked)throw Error('Nejprve zapni avatara.');
+    if(!options.automatic){automation?.cancel();pendingQuestionEnd=false;automation?.notePlayed(item,gestureTime());}
+    demo.clear();importedMotion.clear();gestures.clear();gestures.request(item.kind,gestureTime());
+    manualUntil=options.automatic?0:gestureTime()+item.duration+.5;
+  },
+  playAnimation:(animation,options={})=>{
+    if(!vrm||!el('avatarEnabled').checked)throw Error('Nejprve zapni avatara.');
+    demo.clear();gestures.clear();
+    if(!options.automatic){automation?.cancel();pendingQuestionEnd=false;if(options.item)automation?.notePlayed(options.item,gestureTime());}
+    importedMotion.play(animation,vrm,gestureTime());manualUntil=options.automatic?0:gestureTime()+animation.duration+.5;
+  },stopAnimation:()=>{automation?.cancel();importedMotion.clear();}});
+automation=new AnimationAutomation({items:()=>[...vrmaUI.systemItems,...vrmaUI.items],state:()=>({
+  active:!!vrm&&active(),occupied:importedMotion.playing||!!gestures.sample(gestureTime())||demo.startTime!==null,
+  manual:gestureTime()<manualUntil,thinking,speaking:!player.paused&&!player.ended,speechBusy,
+  microphone:microphoneBusy||manualAudioBusy,uiBusy:vrmaUI.busy,
+  editing:!!document.activeElement?.closest('.vrma-rules'),
+  enabled:el('avatarRandomIdle').checked,min:Number(el('avatarIdleMin').value),max:Number(el('avatarIdleMax').value)
+}),play:(item,options)=>vrmaUI.play(item,options),stop:()=>{importedMotion.clear();gestures.clear();}});
+const voiceCommands=new AnimationCommands({items:()=>[...vrmaUI.systemItems,...vrmaUI.items]});
+let voiceCommandVersion=0;
+for(const name of ['hlas:listener-stop','hlas:animation-rules','hlas:interrupt','hlas:avatar-cue'])window.addEventListener(name,()=>{voiceCommandVersion++;});
+window.addEventListener('hlas:animation-vocabulary',event=>{event.detail.phrases=[...new Set([...vrmaUI.systemItems,...vrmaUI.items].flatMap(item=>item.rules?.commands||[]))];});
+window.addEventListener('hlas:animation-command',event=>{
+  const item=voiceCommands.match(event.detail.text,{allowSimilar:!!event.detail.allowSimilar});if(!item)return;
+  event.preventDefault();
+  if(!vrmaUI.ready||vrmaUI.busy||!active()){
+    const reason=!el('avatarEnabled').checked?'zobrazování avatara je vypnuté':!vrmaUI.ready?'postava se ještě načítá':vrmaUI.busy?'probíhá jiná operace s animacemi':failed?'3D zobrazení má chybu':document.hidden?'karta je na pozadí':'avatar není v zobrazené části stránky';
+    event.detail.status='Povel rozpoznán, ale '+reason+'.';status(event.detail.status,true);return;
+  }
+  const version=++voiceCommandVersion;
+  event.detail.status='Hlasový povel: '+item.name+'.';
+  vrmaUI.play(item,{valid:()=>version===voiceCommandVersion&&active()}).then(ok=>{
+    if(!ok&&version===voiceCommandVersion)window.HlasSettings?.notify('Animaci z hlasového povelu se nepodařilo přehrát.',true);
+  });
+});
+vrmaUI.start();
 init();

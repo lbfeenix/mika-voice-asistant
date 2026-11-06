@@ -5,6 +5,7 @@ __pycache__/
 test-output/
 .local/
 node_modules/
+downloaded/
 
 # Local credentials, configuration, backups and downloaded tools.
 .env
@@ -18,3 +19,6 @@ htmlcov/
 *.py[cod]
 Thumbs.db
 .DS_Store
+
+# Local editor snapshots.
+.history/

@@ -1,15 +1,24 @@
-import {waveAmount} from './avatar-pose.mjs';
+export const animationDurationLabel=seconds=>Number(seconds).toLocaleString('cs-CZ',{maximumFractionDigits:2})+' s';
+export const gestureDuration=kind=>({nod:1.2,shake:1.6,think:3.2,explain:4.4,explainLeft:4.4,shrug:3.4,explainBoth:4.4,bow:3.6,welcome:3.2,amused:3,curious:3.8}[kind]||2.6);
+export function gestureWeight(age,duration,transition=.4){
+  const ramp=Math.max(0,Math.min(1,age/transition,(duration-age)/transition));
+  return ramp*ramp*(3-2*ramp);
+}
 
 export class AvatarGestures {
-  constructor(){this.current=null;this.queue=[];}
+  constructor(){this.current=null;this.queue=[];this.thinkDirection=-1;this.curiousDirection=-1;}
   clear(){this.current=null;this.queue=[];}
   request(kind,now){
     this.sample(now);
-    if(kind==='nod'){
-      if(this.current)return; // A completed answer must not replace a listening cue.
-      this.current={kind:'nod',start:now};return;
+    if(['nod','shake','think','explain','explainLeft','shrug','explainBoth','bow','welcome','amused','curious'].includes(kind)){
+      if(this.current)return; // Automatic gestures must not replace a listening cue.
+      this.current={kind,start:now};
+      if(kind==='think')this.current.direction=this.thinkDirection*=-1;
+      if(kind==='curious')this.current.direction=this.curiousDirection*=-1;
+      if(['welcome','amused'].includes(kind))this.current.face='smile';
+      return;
     }
-    const next={kind:'wave',side:kind==='question-end'||kind==='stop'?'left':'right',face:kind==='wake'?'smile':kind==='question-end'||kind==='stop'?'neutral':null,start:now};
+    const next={kind:'wave',side:kind==='waveBoth'?'both':kind==='question-end'||kind==='stop'?'left':'right',face:kind==='wake'||kind==='waveBoth'?'smile':kind==='question-end'||kind==='stop'?'neutral':null,start:now};
     if(kind==='question-end'&&this.current?.face==='smile'){
       // Wake phrase and question can be confirmed in the same Whisper result.
       // Show both acknowledgements instead of replacing the greeting immediately.
@@ -19,7 +28,7 @@ export class AvatarGestures {
   }
   sample(now){
     while(this.current){
-      const duration=this.current.kind==='nod'?1.2:2.6;
+      const duration=gestureDuration(this.current.kind);
       if(now-this.current.start<duration)break;
       const end=this.current.start+duration;
       this.current=this.queue.shift()||null;
@@ -27,6 +36,20 @@ export class AvatarGestures {
     }
     if(!this.current)return null;
     const age=Math.max(0,now-this.current.start);
-    return {...this.current,age,weight:waveAmount(age)};
+    return {...this.current,age,weight:gestureWeight(age,gestureDuration(this.current.kind),this.current.kind==='think'?1.4:['shrug','explainBoth','explain','explainLeft','bow','welcome','curious'].includes(this.current.kind)?.9:.4)};
+  }
+}
+
+// Uses elapsed wall time, so a hidden tab never catches up with a burst of gestures.
+export class AutomaticGestures {
+  constructor(){this.reset();}
+  reset(){this.state='idle';this.next=0;}
+  update(now,{enabled,thinking,playing,busy},gestures){
+    const state=!enabled?'idle':playing?'speaking':thinking?'thinking':'idle';
+    if(state!==this.state){this.state=state;this.next=now+(state==='thinking'?.7:1.4);}
+    if(state==='idle'||busy||now<this.next)return;
+    if(gestures.sample(now)){this.next=now+1;return;}
+    gestures.request(state==='thinking'?'think':'explain',now);
+    this.next=now+(state==='thinking'?9:8);
   }
 }
