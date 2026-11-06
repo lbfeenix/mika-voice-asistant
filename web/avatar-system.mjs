@@ -8,7 +8,7 @@ export const SYSTEM_ANIMATIONS=[
 const DEFAULT_COMMANDS={wake:['zamávej','zamávej pravou rukou'],'question-end':['zamávej levou rukou'],waveBoth:['zamávej oběma rukama'],nod:['přikývni'],shake:['zavrť hlavou'],think:['zamysli se'],explain:['vysvětluj pravou rukou'],explainLeft:['vysvětluj levou rukou'],explainBoth:['vysvětluj oběma rukama'],shrug:['pokrč rameny'],bow:['ukloň se'],welcome:['přivítej mě'],amused:['zasměj se'],curious:['buď zvědavá']};
 export function systemAnimations(saved={},autoGestures=false,legacyIntensity=1){
   return SYSTEM_ANIMATIONS.map(([kind,label,events])=>{
-    const defaults={name:label,description:'',idleEnabled:false,events:['think','explain'].includes(kind)&&!autoGestures?[]:events,cooldown:0,intensity:1,commands:DEFAULT_COMMANDS[kind]||[]};
+    const defaults={name:label,description:'',idleEnabled:false,events:['think','explain'].includes(kind)&&!autoGestures?[]:events,cooldown:0,intensity:1,clickEnabled:false,clickParts:[],commands:DEFAULT_COMMANDS[kind]||[]};
     const rules={...defaults,intensity:legacyIntensity,...saved[kind]};
     if(kind==='explain'&&rules.name==='Vysvětlování')rules.name=label;
     return {id:'system-'+kind,kind,system:true,name:'System - '+rules.name,duration:gestureDuration(kind),rules,defaults};

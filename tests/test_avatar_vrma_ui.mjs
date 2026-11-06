@@ -16,7 +16,7 @@ const fetch=async function(path,options={}){
   if(path==='/api/settings'){if(options.method)systemRules=JSON.parse(options.body).values.systemAnimationRules;result={values:{systemAnimationRules:systemRules}};}
   else if(path==='/api/animations')result={items};
   else if(path.startsWith('/api/animations/upload?')){items.push({id:'one',name:'<img onerror=evil>',url:'/file'});result={id:'one'};}
-  else if(path==='/api/animations/update'){const body=JSON.parse(options.body);items[0]={...items[0],name:body.name,rules:{description:body.description,idleEnabled:body.idleEnabled,events:body.events,cooldown:body.cooldown,commands:body.commands||[]}};result={items};}
+  else if(path==='/api/animations/update'){const body=JSON.parse(options.body);items[0]={...items[0],name:body.name,rules:{description:body.description,idleEnabled:body.idleEnabled,events:body.events,cooldown:body.cooldown,commands:body.commands||[],clickEnabled:!!body.clickEnabled,clickParts:body.clickParts||[]}};result={items};}
   else if(path==='/api/animations/delete'){items=[];result={items};}
   else if(path==='/file')return{ok:true,arrayBuffer:async()=>new ArrayBuffer(30)};
   else throw Error(path);
@@ -46,8 +46,14 @@ assert.equal(systemRow.querySelectorAll('.vrma-icon').length,2,'Built-ins cannot
 assert.deepEqual([...systemRow.querySelector('[name=intensity]').options].map(option=>option.value),['0.5','1','1.5','2']);
 assert.equal(d.querySelector('[data-animation-id=one] [name=intensity]'),null,'Uploaded animations have no intensity control');
 systemRow.querySelector('[name=intensity]').value='2';
+const clickEnabled=systemRow.querySelector('[name=clickEnabled]'),choose=systemRow.querySelector('.animation-click-row button');
+assert.equal(choose.disabled,true);clickEnabled.checked=true;clickEnabled.onchange();assert.equal(choose.disabled,false);
+choose.click();assert.equal(systemRow.querySelector('.animation-click-options').hidden,false);
+systemRow.querySelector('[data-click-part=head]').checked=true;systemRow.querySelector('[data-click-part=outside]').checked=true;
+clickEnabled.checked=false;clickEnabled.onchange();assert.equal(choose.disabled,true);assert.equal(systemRow.querySelector('[data-click-part=head]').checked,true,'Disabling preserves selected areas');
+clickEnabled.checked=true;clickEnabled.onchange();
 await [...systemRow.querySelectorAll('button')].find(button=>button.textContent==='Uložit animaci').onclick();
-assert.equal(systemRules.bow.intensity,2,'Per-animation intensity is saved');assert.deepEqual(systemRules.bow.commands,['ukloň se']);
+assert.equal(systemRules.bow.clickEnabled,true);assert.deepEqual(systemRules.bow.clickParts,['head','outside']);assert.equal(systemRules.bow.intensity,2,'Per-animation intensity is saved');assert.deepEqual(systemRules.bow.commands,['ukloň se']);
 
 await ui.play(ui.systemItems.find(item=>item.kind==='bow'));assert.equal(systemPlayed,1);
 const bow=ui.systemItems.find(item=>item.kind==='bow');
@@ -57,9 +63,10 @@ assert.equal(ui.systemItems.find(item=>item.kind==='bow').name,'System - Moje ú
 assert.equal([...d.querySelectorAll('#vrmaItems button')].some(button=>button.textContent==='Obnovit výchozí přiřazení'),false);
 const reset=d.getElementById('resetSystemAnimations');
 const uploadedEditor=d.querySelector('[data-animation-id=one]');
+uploadedEditor.querySelector('[name=clickEnabled]').checked=true;uploadedEditor.querySelector('[data-click-part=any]').checked=true;
 uploadedEditor.querySelector('[name=commands]').value='  zamávej  \npozdrav mě';
 await [...uploadedEditor.querySelectorAll('button')].find(button=>button.textContent==='Uložit animaci').onclick();
-assert.deepEqual(ui.items[0].rules.commands,['zamávej','pozdrav mě']);
+assert.deepEqual(ui.items[0].rules.commands,['zamávej','pozdrav mě']);assert.equal(ui.items[0].rules.clickEnabled,true);assert.deepEqual(ui.items[0].rules.clickParts,['any']);
 const uploadedBeforeReset=JSON.stringify(ui.items);
 await reset.onclick();assert.equal(Object.keys(systemRules).length,14);assert.equal(JSON.stringify(ui.items),uploadedBeforeReset,'Reset must preserve uploaded rules');assert.deepEqual(systemRules.bow.events,[]);assert.equal(systemRules.bow.name,'Úklona');assert.equal(systemRules.bow.intensity,1);
 invalid=true;await ui.upload();assert.equal(items.length,1,'Invalid animation must not be stored');assert.ok(d.getElementById('vrmaStatus').classList.contains('error'));

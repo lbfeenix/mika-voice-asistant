@@ -1,8 +1,8 @@
 // Text routing only: all recognition happens locally before this decides what
 // may be handed to the chat. Prefix matching avoids activation by a quoted name.
 class VoiceRouting {
-  constructor({wake='Ahoj',stop='Konec',address='Miko',followup=false,timeoutMs=20000}={}) {
-    this.address=address.trim();this.wake=[wake.trim(),this.address].join(' ');this.stop=[stop.trim(),this.address].join(' ');this.followup=followup;this.timeoutMs=timeoutMs;
+  constructor({wake='Ahoj',stop='Konec',address='Miko',timeoutMs=20000}={}) {
+    this.address=address.trim();this.wake=[wake.trim(),this.address].join(' ');this.stop=[stop.trim(),this.address].join(' ');this.timeoutMs=timeoutMs;
     this.deadline=0;this.pausedAt=null;
     const a=VoiceRouting.tokens(this.wake),b=VoiceRouting.tokens(this.stop);
     if(!VoiceRouting.tokens(address).length||!VoiceRouting.tokens(wake).length||!VoiceRouting.tokens(stop).length||a.length>20||b.length>20)throw new Error('Zadej krátkou startovací i ukončovací frázi.');
@@ -29,15 +29,14 @@ class VoiceRouting {
     if(VoiceRouting.afterPrefix(text,this.stop)!==null){this.reset();return {kind:'stop'};}
     const remainder=VoiceRouting.afterPrefix(text,this.wake);
     if(remainder!==null) {
-      if(!remainder){this.deadline=now+this.timeoutMs;return {kind:'wake'};}
-      this.deadline=this.followup?now+this.timeoutMs:0;
+      this.deadline=now+this.timeoutMs;
+      if(!remainder)return {kind:'wake'};
       return {kind:'question',text:remainder};
     }
     const command=VoiceRouting.afterPrefix(text,this.address);
-    if(command)return {kind:'addressed-command',text:command};
-    if(this.deadline>now) {
-      this.deadline=this.followup?now+this.timeoutMs:0;
-      return {kind:'question',text:text.trim()};
+    if(command){
+      if(this.deadline>now){this.deadline=now+this.timeoutMs;return {kind:'question',text:command};}
+      return {kind:'addressed-command',text:command};
     }
     return {kind:'ignore'};
   }

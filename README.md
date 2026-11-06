@@ -265,11 +265,15 @@ V laboratoři v bloku **06 Avatar**, případně na stránce rozhovoru v **Nasta
    pravá ruka s úsměvem, levá ruka bez úsměvu a přikývnutí. Pro ústa spusť hlasovou ukázku v bloku 05.
 4. **Smazat vybranou postavu** odstraní vlastní model a vrátí výběr k záložní postavě. Záložní model smazat nelze.
 
-Pohled ovládáš levým tlačítkem (otáčení), **Shift + levým tlačítkem** (posouvání) a kolečkem (přiblížení).
+Pohled ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
 Po dokončení manipulace se poloha kamery a její cíl automaticky uloží pro konkrétní model do `avatarCameras` v `config.json`.
 Společně určují posun, otočení i vzdálenost; obnoví se po restartu a načtou se i na druhé stránce.
-Změna velikosti okna vlastní pohled neruší. Přepnutí záběru **Portrét / Celá postava** obnoví výchozí pohled
-a smaže uložené nastavení pohledu právě zvolené postavy. Změna se potvrdí krátkou notifikací.
+Změna velikosti okna vlastní pohled neruší. Přepnutí **Portrét / Celá postava**
+zachová vlastní natočení, posun vůči středu záběru a poměr přiblížení vůči
+výchozímu rámování. Převedený vlastní pohled se uloží pro aktuální záběr.
+Samostatné tlačítko **Reset pozice**, první v knihovně animací, obnoví výchozí
+pohled aktuálního záběru a odstraní vlastní uložení kamery dané postavy.
+Tlačítko **Návrat do klidu** dál ovládá pouze animace.
 
 Podporované jsou samostatné binární VRM 0.x a 1.0, nejvýše 50 MiB na soubor a 50 vlastních modelů.
 Soubory `.vroid`, FBX a běžné GLB bez VRM kostry nejsou podporované. Textury a buffery musí být uvnitř VRM;
@@ -518,16 +522,40 @@ Přihlášení ChatGPT a výběr modelu jsou stále nutné.
 
 ### Komu je řeč určená
 
-Výchozí režim vyžaduje nové oslovení pro každou otázku. Můžeš ho říct v jednom úseku s otázkou,
-nebo vyslovit samostatné **„Ahoj Miko“** a potom položit jednu otázku během nastaveného intervalu (výchozích 20 s).
-Po předání této otázky se opět čeká na oslovení. Fráze musí být na začátku úseku; pouhá zmínka uprostřed věty ji neaktivuje.
-Porovnání ignoruje diakritiku, velikost písmen a interpunkci, nikoliv odlišná slova.
+Rozhovor nejdřív otevři **„Ahoj Miko“**. Každý další hlasový úsek určený pro LLM
+musí začínat oslovením, například **„Miko, jaké bude počasí?“**. Oslovení se před
+odesláním odstraní. Věty bez úvodního oslovení se ignorují i během rozhovoru
+a neprodlužují jeho časový limit. Pouhá zmínka jména uprostřed věty nestačí.
+Start lze spojit s první otázkou, například **„Ahoj Miko, kolik je hodin?“**.
 
-V rozbaleném nastavení lze zapnout **Po oslovení přijímat další otázky i bez oslovení**.
-V tomto režimu bude další řeč považovaná za řeč k AI, dokud neřekneš **„Konec Miko“** nebo nevyprší interval nečinnosti.
-Před obrácením se na dalšího člověka proto použij ukončovací frázi. Samotný mikrofon spolehlivě neurčí adresáta tvé řeči.
-Ukončovací fráze zastaví aktivní konverzační režim, ale nechá lokální naslouchání čekat na nové oslovení.
-Historie rozhovoru se tím nemaže. Checkbox naslouchání uvolní mikrofon úplně.
+**„Konec Miko“** nebo uplynutí nastaveného intervalu nečinnosti rozhovor zavře.
+Během zpracování a přehrávání odpovědi se časový limit pozastavuje jako dosud.
+Další běžná otázka potom vyžaduje nový start. Oslovený povel animace, například
+**„Miko ukloň se“**, funguje i mimo rozhovor a sám jej neotevírá.
+Původní volba přijímání dalších otázek bez oslovení byla odstraněna; její stará
+uložená hodnota nemůže obejít požadavek na oslovení.
+
+Porovnání oslovení ignoruje diakritiku, velikost písmen a interpunkci.
+Ukončení hlasového rozhovoru nemaže historii ani nevypíná mikrofon; vypnutí
+naslouchání jej uvolní úplně. Pravidla platí pro hlasové úseky vymezené pauzou,
+ne pro každou gramatickou větu uvnitř jednoho úseku.
+
+Interval nečinnosti lze zvolit 10, 20, 30, 45, 60, 90, 120 nebo 180 sekund.
+
+### Místní povely z textového chatu
+
+Do pole otázky lze napsat **Ahoj Miko**, **Konec Miko** nebo oslovený známý povel,
+například **Miko ukloň se**, a potvrdit běžným odesláním. Tyto přesné povely se
+zpracují místně před přípravou požadavku do LLM, bez předávání modelu a bez
+vytvoření chatového tahu. Fungují i bez přihlášeného ChatGPT a lze je zadat během
+probíhající odpovědi. Případné vybrané přílohy zůstávají připravené.
+
+Textový start a konec ovládají stejný hlasový rozhovor, pokud je zapnuté trvalé
+naslouchání. Textový start sám nezapíná mikrofon. Textový konec zastaví hlas a
+vyčistí čekající hlasové otázky stejně jako hlasová ukončovací fráze.
+Běžné textové otázky nevyžadují oslovení ani start hlasového rozhovoru a dál se
+odesílají do LLM. Pouhá zmínka povelu uvnitř delší otázky se jako povel nezpracuje.
+U psaného textu se nepoužívá přibližné porovnávání pro chyby STT.
 
 ### Jak se řeč zachytává
 
@@ -617,6 +645,67 @@ test rozhovoru přes HTTP ověřuje zahození opožděné původní odpovědi a 
 Test SSE ověřuje uzavření přerušeného streamu. Souběh na skutečném headsetu čeká na ověření uživatelem.
 
 
+### Spouštění animací dvojklikem
+
+V rozbaleném nastavení systémové i nahrané animace zapni **Klik na avatara**,
+rozbal **Vybrat oblasti**, označ jednu či více částí a potvrď **Uložit animaci**.
+Při vypnutí checkboxu se výběr zachová, ale animace se dvojklikem nespouští.
+Výchozí stav všech animací je vypnutý, bez přiřazení.
+
+- **Kdekoliv na avatarovi** zahrnuje pouze zásah postavy, nikdy pozadí.
+- **Mimo avatara** zahrnuje dvojklik na pozadí uvnitř náhledu, nikdy postavu.
+- Obě možnosti lze kombinovat s konkrétními oblastmi.
+- **Hlava** zahrnuje vlasy a obličej; **Trup** hrudník, břicho, záda a zadek.
+
+Dvojklik funguje v laboratoři i v rozhovoru. Z odpovídajících animací se vybere
+jedna náhodně a při dostupné alternativě se neopakuje bezprostředně stejná.
+Jde o výslovný ruční povel: funguje i při vypnutých automatických animacích,
+nečeká na automatický odstup opakování a může nahradit aktuální animaci.
+Pohyb myší pro otáčení či posun se za dvojklik nepovažuje. Pravidla se ukládají
+stejně jako ostatní volby animací: systémové do konfigurace, nahrané do SQLite,
+včetně záloh. Bublinka zásahu zůstává zobrazovaná pouze v laboratoři.
+
+### Test dvojkliku na postavu
+
+V laboratoři dvojklik levým tlačítkem do náhledu doplní bublinku stavu o poslední
+zásah: **vlasy**, **obličej** (případně obecná **hlava**), **hrudník**, **břicho**, **záda**, **zadek**, případně **ocas**, **levá/pravá ruka**, **levá/pravá noha** nebo **mimo**.
+Strany odpovídají tělu postavy, nikoli levé a pravé straně monitoru. Výsledek
+zůstane do dalšího dvojkliku nebo výměny modelu. V rozhovoru se tento test nezobrazuje.
+
+Vlasy a obličej se rozlišují podle materiálu zasaženého trojúhelníku nebo názvu
+části modelu (např. VRoid Hair, Face, Eye). Pokud tyto údaje nejsou jednoznačné,
+zůstává označení hlava. Nejde o univerzální sémantické rozpoznání všech modelů.
+
+Záda se rozlišují od hrudníku a břicha podle zadní strany trupu. Zadek zůstává
+samostatnou zadní oblastí kolem pánve. Rozlišení vychází z orientace postavy, nikoli
+podle směru obrazovky. Ocas se hledá podle názvů materiálů, částí modelu nebo
+kostí (např. Tail či 尻尾). Funguje i pro společný skinned mesh, pokud zasažené
+místo ovládají rozpoznatelné ocasní kosti. Ponytail, pigtail či twin-tail účesy
+a části kabátu se jako ocas nerozpoznávají podle jejich názvu. Bez těchto vodítek
+nelze ocas univerzálně odlišit od doplňků a zůstane běžné přiřazení části těla.
+
+Zásah používá skutečné trojúhelníky modelu včetně deformace kostrou; oblast se
+určuje přednostně z vah kostí v místě zásahu, jinak podle připojení ke kosti
+nebo nejbližší části kostry. Trup se dále dělí podle místa zásahu vůči hrudní kosti
+a aktuální ose trupu, takže dělení funguje i při natočení či předklonu. U vlasů, doplňků a volného oblečení jde o přibližné
+přiřazení; průhledné otvory uvnitř textury se neposuzují po jednotlivých pixelech.
+Tažení pro otáčení nebo posun se nepovažuje za dvojklik. Jednoduchý klik
+zatím neprovádí žádnou další akci.
+
+### Sledování kamery
+
+V dialogu **Avatar** i v laboratoři je volba **Sledovat kameru očima a hlavou**,
+výchozí vypnutá. Model plynule udržuje pohled ke kameře scény při mírném otáčení
+pohledu; hlava s krkem mají omezený rozsah (celkem přibližně 32° vodorovně
+a 14° svisle). Při pohledu zezadu se hlava nekroutí za kamerou.
+Gesta hlavy a nahrané VRMA mají přednost před natáčením hlavy; oči mohou sledovat
+dál. Vypnutí vrátí pohled do neutrálního směru a hlavu plynule do běžné pózy.
+
+Oči používají nativní VRM Look At včetně kostí nebo výrazů podle modelu. Pokud
+jej model nemá, funguje jen otáčení hlavy. Volba se ukládá na serveru nezávisle
+na klidových pohybech, automatických gestech, mimice a artikulaci. Kamera scény
+je místem pozorovatele; funkce nezjišťuje skutečnou polohu člověka.
+
 ### Testovací animace a automatická gesta
 
 V laboratoři i nastavení rozhovoru je společná **Knihovna animací · VRMA**.
@@ -704,8 +793,10 @@ se ukládají na serveru a jsou společné pro laboratoř i rozhovor, včetně z
 
 Interval se losuje znovu po aktivitě a po dokončení jiné animace. Náhodná animace
 se nespustí při nahrávání či přepisu, práci LLM, přípravě nebo přehrávání hlasu,
-ručním testu, jiném gestu, úpravě pravidel nebo mimo viditelný avatar. Nová řeč,
-interakce s aplikací nebo odpověď asistenta náhodnou animaci přeruší. Skrytá stránka
+ručním testu, jiném gestu, úpravě pravidel nebo mimo viditelný avatar. Rozpoznaná oslovená otázka či povel,
+interakce s aplikací nebo odpověď asistenta náhodnou animaci přeruší. Samotný
+zachycený zvuk, zakašlání nebo odmítnutý/neadresovaný přepis běžící animaci nezastaví;
+po dobu zachytávání a přepisu se však nová náhodná animace nespouští. Skrytá stránka
 nehromadí čekající spuštění. Platí běžné prolnutí VRMA a vrstva 50% idle.
 
 Hlavní přepínač **Povolit automatické animace** řídí nečinnost i všechna situační přiřazení.
@@ -749,9 +840,9 @@ jednorázově, aby se oslovení nezdvojovalo; výsledek lze upravit v nastavení
 V trvalém naslouchání lze přímo z čekání na start říct **Miko ukloň se**.
 Neznámý takto oslovený povel zůstane místní a zobrazí stav; neotevře rozhovor
 ani se nepošle jako otázka LLM. Funguje také **Ahoj Miko, ukloň se**. Lze nejprve
-samostatně oslovit a potom říct povel; při povolených navazujících otázkách
-funguje povel i během aktivního rozhovoru až do vypršení jeho časového limitu.
-Bez oslovení nebo aktivního rozhovoru jej běžná řeč nespustí. Shoduje se celá
+samostatně zahájit rozhovor a potom říct oslovený povel. Každý povel však vždy
+vyžaduje úvodní oslovení; samotné „ukloň se“ se ignoruje i během rozhovoru.
+Bez úvodního oslovení jej běžná řeč nespustí. Shoduje se celá
 věta; velikost písmen, diakritika a interpunkce se ignorují. Otázka obsahující
 slova povelu uprostřed pokračuje normálně do chatu.
 
@@ -772,7 +863,7 @@ Při explicitním oslovení (např. **Miko přikivni** nebo **Ahoj Miko přikivn
 se po neúspěšné přesné shodě zkusí odchylka nejvýše jednoho znaku v jednom
 delším slově. Musí souhlasit počet slov a existovat jediný odpovídající povel.
 Negace, otázky, další slova a nejednoznačné varianty se tímto způsobem nespouštějí.
-Bez explicitního oslovení během navazujícího rozhovoru se tato tolerance nepoužije.
+Bez úvodního oslovení se věta vůbec nepředává jako otázka ani povel.
 Více animací se stejným povelem zůstává jedním významem a mohou se mezi sebou losovat.
 
 Při stejném povelu u více systémových či nahraných animací se vybere jedna

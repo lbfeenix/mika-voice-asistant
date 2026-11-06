@@ -66,3 +66,17 @@ assert.equal(expanded.find(item=>item.kind==='explainLeft').duration,4.4);
 assert.equal(systemGestureIntensity(expanded,{kind:'wave',side:'both'}),2);
 assert.deepEqual(expanded.find(item=>item.kind==='waveBoth').rules.events,[]);
 assert.deepEqual(expanded.find(item=>item.kind==='explainLeft').rules.events,[]);
+
+{
+  const conditions={enabled:true,active:true,manual:false,uiBusy:false,editing:false,microphone:false,occupied:false,min:30,max:90};
+  let playing=false,stops=0;
+  const idle=new AnimationAutomation({items:()=>[{id:'idle',rules:{idleEnabled:true,cooldown:0}}],state:()=>({...conditions,occupied:playing}),play:async()=>{playing=true;return true;},stop:()=>{playing=false;stops++;}});
+  idle.trigger('idle',0);await flush();assert.equal(playing,true);
+  conditions.microphone=true;idle.activity({interrupt:false});idle.tick(1);
+  assert.equal(playing,true,'Unconfirmed sound/cough does not stop an already playing idle animation');assert.equal(stops,0);
+  conditions.microphone=false;idle.activity();assert.equal(playing,false,'Confirmed interaction still stops idle animation');assert.equal(stops,1);
+  let finish;
+  const loading=new AnimationAutomation({items:()=>[{id:'idle',rules:{idleEnabled:true}}],state:()=>conditions,play:async(item,options)=>{await new Promise(resolve=>finish=resolve);assert.equal(options.valid(),false);return false;},stop:()=>{throw Error('A pending load should not stop unrelated animation');}});
+  loading.trigger('idle',5);await flush();conditions.microphone=true;loading.activity({interrupt:false});finish();await flush();assert.equal(loading.pending,false);
+}
+console.log('OK: unconfirmed microphone sound preserves active idle motion but cancels a not-yet-started random animation.');

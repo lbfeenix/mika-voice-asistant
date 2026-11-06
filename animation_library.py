@@ -1,4 +1,5 @@
 """Persistent, self-contained VRM Animation files (separate from avatar models)."""
+from animation_interactions import valid_click_rules
 import json
 import math
 import re
@@ -8,7 +9,7 @@ from storage import now, valid_animation_commands
 
 MAX_ANIMATION_BYTES = 10 * 1024 * 1024
 ANIMATION_EVENTS = {'wake', 'stop', 'question-end', 'thinking', 'speaking'}
-DEFAULT_RULES = {'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 30, 'commands': []}
+DEFAULT_RULES = {'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 30, 'commands': [], 'clickEnabled': False, 'clickParts': []}
 
 
 def animation_metadata(data):
@@ -138,6 +139,8 @@ class AnimationLibrary:
         description, idle = body.get('description', ''), body.get('idleEnabled', False)
         events, cooldown = body.get('events', []), body.get('cooldown', 30)
         commands = body.get('commands', [])
+        if not valid_click_rules(body):
+            raise ValueError('Neplatné přiřazení dvojkliku na avatara.')
         if not valid_animation_commands(commands):
             raise ValueError('Zadej nejvýše 12 hlasových povelů, každý na 1–120 znaků.')
         if not isinstance(identifier, str) or not isinstance(name, str) or not 1 <= len(name.strip()) <= 160 or any(ord(c)<32 for c in name):
@@ -154,7 +157,7 @@ class AnimationLibrary:
                 if row is None:
                     raise ValueError('Animace nebyla nalezena.')
                 meta=json.loads(row['meta'])
-                meta['rules']={'description':description, 'idleEnabled':idle, 'events':events, 'cooldown':cooldown, 'commands':[text.strip() for text in commands]}
+                meta['rules']={'description':description, 'idleEnabled':idle, 'events':events, 'cooldown':cooldown, 'commands':[text.strip() for text in commands], 'clickEnabled':body.get('clickEnabled',False), 'clickParts':body.get('clickParts',[])}
                 db.execute('UPDATE avatar_animations SET name=?,meta=? WHERE id=?',(name.strip(),json.dumps(meta,ensure_ascii=False),identifier))
             self.store.backup_safe()
 

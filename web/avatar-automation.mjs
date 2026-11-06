@@ -5,9 +5,12 @@ export class AnimationAutomation {
   }
   cancel(){this.generation++;this.pending=false;this.origin=null;this.nextAt=null;}
   suspend(){const automatic=!!this.origin;this.cancel();this.seen={thinking:false,speaking:false};if(automatic)this.stop();}
-  activity(){
+  activity({interrupt=true}={}){
     this.nextAt=null;
-    if(this.origin==='idle'){this.cancel();this.stop();}
+    if(this.origin==='idle'){
+      if(!interrupt){if(this.pending)this.cancel();return;}
+      this.cancel();this.stop();
+    }
   }
   eligible(event,now){
     const candidates=this.items().filter(item=>{

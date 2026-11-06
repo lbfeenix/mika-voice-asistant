@@ -22,7 +22,7 @@ function similarCommand(phrase,command){
 }
 export class AnimationCommands {
   constructor({items,random=Math.random}){this.items=items;this.random=random;this.lastId=null;}
-  match(text,{allowSimilar=false}={}){
+  match(text,{allowSimilar=false,peek=false}={}){
     const phrase=commandKey(text);if(!phrase)return null;
     let matches=this.items().filter(item=>(item.rules?.commands||[]).some(command=>commandKey(command)===phrase));
     if(!matches.length&&allowSimilar){
@@ -34,6 +34,7 @@ export class AnimationCommands {
       // Different commands that sound equally close are ambiguous, even if assigned to one animation.
       if(candidates.size===1)matches=[...candidates.values().next().value.values()];
     }
+    if(peek)return matches[0]||null;
     const others=matches.filter(item=>item.id!==this.lastId),pool=others.length?others:matches;
     if(!pool.length)return null;
     const item=pool[Math.min(pool.length-1,Math.floor(this.random()*pool.length))];this.lastId=item.id;return item;

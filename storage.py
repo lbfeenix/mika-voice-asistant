@@ -1,4 +1,5 @@
 """Local configuration, transactional chat history and bounded daily backups."""
+from animation_interactions import valid_click_rules
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
@@ -17,12 +18,12 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
-          'autoSpeak', 'streamSpeech', 'avatarEnabled', 'avatarIdle', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'webSearch', 'profileEnabled', 'assistantEnabled'}
+          'autoSpeak', 'streamSpeech', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'webSearch', 'profileEnabled', 'assistantEnabled'}
 CHOICES = {'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
            'responseFormat': {'plain', 'markdown', 'markdown-extended'},
-           'listenTimeout': {'10', '20', '30'}, 'listenSilence': {'1000', '1500', '2000', '2500', '3000'},
+           'listenTimeout': {'10', '20', '30', '45', '60', '90', '120', '180'}, 'listenSilence': {'1000', '1500', '2000', '2500', '3000'},
            'speechSpeed': {'0.85', '1', '1.15'}, 'avatarView': {'portrait', 'body'},
            'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
@@ -54,7 +55,7 @@ def validated_settings(values):
             valid = isinstance(value, dict) and set(value) <= kinds
             if valid:
                 for rule in value.values():
-                    valid = isinstance(rule, dict) and {'name','description','idleEnabled','events','cooldown'} <= set(rule) <= {'name','description','idleEnabled','events','cooldown','intensity','commands'}
+                    valid = isinstance(rule, dict) and {'name','description','idleEnabled','events','cooldown'} <= set(rule) <= {'name','description','idleEnabled','events','cooldown','intensity','commands','clickEnabled','clickParts'}
                     if not valid:
                         break
                     valid = (isinstance(rule['name'], str) and 0 < len(rule['name'].strip()) <= 160
@@ -64,7 +65,7 @@ def validated_settings(values):
                              and isinstance(rule['events'], list) and len(rule['events']) <= 5
                              and all(isinstance(e, str) and e in {'wake','question-end','stop','thinking','speaking'} for e in rule['events'])
                              and type(rule['cooldown']) is int and 0 <= rule['cooldown'] <= 3600
-                             and valid_animation_commands(rule.get('commands', []))
+                             and valid_animation_commands(rule.get('commands', [])) and valid_click_rules(rule)
                              and type(rule.get('intensity', 1)) in (int, float) and rule.get('intensity', 1) in (0.5, 1, 1.5, 2))
                     if not valid:
                         break

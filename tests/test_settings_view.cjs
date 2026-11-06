@@ -30,12 +30,15 @@ async function page(conversation=false,legacy=null){
     el(id).replaceChildren(new w.Option('Fallback','fallback'),new w.Option('Preferred',value));
     w.HlasSettings.restoreSelect(id);assert.equal(el(id).value,value);
   }
+  assert.deepEqual([...el('listenTimeout').options].map(option=>option.value),['10','20','30','45','60','90','120','180']);
+  el('listenTimeout').value='180';el('listenTimeout').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();assert.equal(config.values.listenTimeout,'180');
   el('speechSpeed').value='1.15';el('speechSpeed').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
   assert.equal(config.values.speechSpeed,'1.15');assert.equal(config.values.speechVoice,'jirka');
   assert.deepEqual(Object.keys(patches.at(-1).values),['speechSpeed'],'Save only changed fields');
   assert.equal(el('settingsToast').hidden,false);assert.ok(el('settingsToast').textContent.includes('Nastavení uloženo'));
   assert.equal(el('settingsStatus').textContent,'');
   w.expireToast();assert.equal(el('settingsToast').hidden,true);
+  el('avatarLookAt').checked=true;el('avatarLookAt').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();assert.equal(config.values.avatarLookAt,true);
   el('avatarRandomIdle').checked=true;el('avatarRandomIdle').dispatchEvent(new w.Event('change'));
   el('avatarIdleMin').value='15';el('avatarIdleMin').dispatchEvent(new w.Event('change'));
   el('avatarIdleMax').value='45';el('avatarIdleMax').dispatchEvent(new w.Event('change'));
@@ -56,6 +59,7 @@ async function page(conversation=false,legacy=null){
   el('themeColor').value='blue';el('themeColor').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
   assert.equal(w.document.documentElement.dataset.theme,'light');assert.equal(w.document.documentElement.dataset.color,'blue');
   const companion=await page(true,{version:1,values:{speechSpeed:'0.85'}}),cw=companion.window,ce=id=>cw.document.getElementById(id);
+  assert.equal(ce('listenTimeout').value,'180');
   assert.equal(ce('speechSpeed').value,'1.15','A different browser must load the server settings instead of stale local preferences');
   assert.equal(ce('browserLocation').checked,false,'Location opt-in stays specific to each browser');
   assert.equal(ce('interruptOnQuestion').checked,true,'The separate interrupt option must load across views');
@@ -73,8 +77,12 @@ async function page(conversation=false,legacy=null){
   assert.ok(ce('profileAbout').closest('#conversationSettings'));
   assert.ok(ce('browserLocation').closest('.profile-panel'));assert.ok(ce('staticLocation').closest('.profile-panel'));
   assert.ok(ce('assistantPersona').closest('#conversationSettings'));
+  assert.equal(ce('avatarLookAt').checked,true);assert.ok(ce('avatarLookAt').closest('#avatarSettings'));
+  assert.ok(ce('avatarEnabled').closest('#avatarSettings'));assert.equal(ce('avatarEnabled').closest('#conversationSettings'),null);
+  assert.equal(ce('listenTimeout').closest('details'),null,'Voice settings are always visible');
+  assert.deepEqual([...w.document.querySelectorAll('.section-title>.step')].map(node=>node.textContent),['01','02','03','04','05','06','07','08']);
   assert.equal(ce('avatarRandomIdle').checked,true);assert.equal(ce('avatarIdleMin').value,'15');assert.equal(ce('avatarIdleMax').value,'45');
-  assert.ok(ce('avatarAutoGestures').closest('#conversationSettings'));assert.equal(ce('avatarAutoGestures').checked,true);
+  assert.ok(ce('avatarAutoGestures').closest('#avatarSettings'));assert.equal(ce('avatarAutoGestures').checked,true);
   assert.equal(ce('avatarGestureIntensity').value,'0.5');
   assert.ok(ce('themeMode').closest('#conversationSettings'));assert.ok(ce('themeColor').closest('.appearance-panel'));
   el('profileName').value='Anno';el('profileName').dispatchEvent(new w.Event('input'));

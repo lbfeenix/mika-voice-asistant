@@ -9,16 +9,18 @@
   [...main.children].forEach(node=>laboratory.append(node));main.append(laboratory);
   const shell=document.createElement('div');shell.className='companion-shell';
   shell.innerHTML=`
-    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / rozhovor</span></a><nav class="page-nav companion-actions" aria-label="Ovládání rozhovoru"><button id="startConversation">Zapnout naslouchání</button><button id="stopConversation" class="secondary">Zastavit vše</button><button id="openSettings" class="secondary">Nastavení</button><a class="nav-button" href="/">Testovací laboratoř</a></nav></header>
+    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / rozhovor</span></a><nav class="page-nav companion-actions" aria-label="Ovládání rozhovoru"><button id="startConversation">Zapnout naslouchání</button><button id="stopConversation" class="secondary">Zastavit vše</button><button id="openSettings" class="secondary">Nastavení</button><button id="openAvatarSettings" class="secondary" aria-controls="avatarSettings" aria-haspopup="dialog">Avatar</button><a class="nav-button" href="/">Testovací laboratoř</a></nav></header>
     <div class="companion-grid"><div id="companionVisual" class="companion-visual"></div><div id="companionChat" class="companion-chat"></div></div>
-    <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Nastavení rozhovoru</h2><p class="hint">Pro hlasový režim používej jednu otevřenou kartu. Volby se mezi obrazovkami načtou při jejich otevření.</p></div><button id="closeSettings" class="secondary">Zavřít</button></div><div id="sharedSettings"></div></dialog>`;
+    <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Nastavení rozhovoru</h2><p class="hint">Pro hlasový režim používej jednu otevřenou kartu. Volby se mezi obrazovkami načtou při jejich otevření.</p></div><button id="closeSettings" class="secondary">Zavřít</button></div><div id="sharedSettings"></div></dialog>
+    <dialog id="avatarSettings" class="conversation-settings" aria-labelledby="avatarSettingsHeading"><div class="settings-heading"><h2 id="avatarSettingsHeading">Avatar</h2><button id="closeAvatarSettings" class="secondary">Zavřít</button></div><div id="avatarSettingsBody"></div></dialog>`;
   main.append(shell);
   window.HlasSettings?.updateBrand();
   const drawer=el('sharedSettings');
   drawer.append(el('settingsStatus'));
   drawer.append(document.querySelector('.appearance-panel'));
+  const address=document.querySelector('.address-panel');address.classList.add('settings-section');drawer.append(address);
   const mic=document.createElement('section');mic.className='settings-section';
-  const micHeading=document.createElement('h3');micHeading.textContent='Mikrofon a oslovení';mic.append(micHeading);
+  const micHeading=document.createElement('h3');micHeading.textContent='Mikrofon';mic.append(micHeading);
   const micSelect=el('microphone');mic.append(document.querySelector('label[for="microphone"]'),micSelect);
   mic.append(document.querySelector('.listen-panel'));drawer.append(mic);
   const switches=document.createElement('section');switches.id='conversationSwitches';switches.className='settings-section';
@@ -29,8 +31,8 @@
   const accountHeading=document.createElement('h3');accountHeading.textContent='Připojení a model';account.append(accountHeading,document.querySelector('.account-panel'),document.querySelector('.chat-settings'));drawer.append(account);
   drawer.append(document.querySelector('.profile-panel'),document.querySelector('.assistant-panel'));
   const speech=document.querySelector('.speech-panel');drawer.append(speech);
-  const avatarControls=document.querySelector('.avatar-controls');avatarControls.classList.add('settings-section');
-  const avatarHeading=document.createElement('h3');avatarHeading.textContent='Avatar';avatarControls.prepend(avatarHeading);drawer.append(avatarControls);
+  const avatarControls=document.querySelector('.avatar-controls');
+  el('avatarSettingsBody').append(avatarControls);
   el('companionVisual').append(document.querySelector('.avatar-panel'));
   const chatToggle=document.createElement('button');chatToggle.id='toggleChat';chatToggle.type='button';chatToggle.className='avatar-chat-toggle';
   chatToggle.innerHTML='<span class="chat-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>';
@@ -93,7 +95,7 @@
   el('autoSendSTT').closest('label').lastChild.textContent=' Automaticky odesílat oslovené otázky';
   el('autoSpeak').closest('label').lastChild.textContent=' Přehrávat hlas odpovědi';
   const welcome=el('planWelcome');main.append(welcome);
-  const dialog=el('conversationSettings');
+  function setupSettingsDialog(dialog,openId,closeId){
   const heading=dialog.querySelector('.settings-heading');
   heading.title='Přesunout okno tažením za hlavičku';
   let drag=null,moved=false;
@@ -131,8 +133,11 @@
     if(dialog.open&&moved){const rect=dialog.getBoundingClientRect();placeSettings(rect.left,rect.top);}
   }
   window.addEventListener('resize',()=>{endSettingsDrag();keepSettingsVisible();});
-  el('openSettings').onclick=()=>{dialog.showModal();keepSettingsVisible();};
-  el('closeSettings').onclick=()=>dialog.close();
+  el(openId).onclick=()=>{for(const other of document.querySelectorAll('.conversation-settings[open]'))if(other!==dialog)other.close();dialog.showModal();keepSettingsVisible();};
+  el(closeId).onclick=()=>dialog.close();
+  }
+  setupSettingsDialog(el('conversationSettings'),'openSettings','closeSettings');
+  setupSettingsDialog(el('avatarSettings'),'openAvatarSettings','closeAvatarSettings');
   function toggleListening(value){
     const control=el('continuousListen');
     if(control.disabled&&value)return;

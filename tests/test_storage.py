@@ -34,7 +34,7 @@ class Persistence(unittest.TestCase):
         self.assertEqual(self.store.settings()['values']['speechSpeed'], '1.15')
 
     def test_avatar_animation_settings_survive_restart(self):
-        values = {'avatarAutoGestures': True, 'avatarGestureIntensity': '0.5', 'assistantAddress': 'Miko'}
+        values = {'avatarAutoGestures': True, 'avatarGestureIntensity': '0.5', 'assistantAddress': 'Miko', 'avatarLookAt': True}
         self.store.patch_settings(values)
         self.assertEqual(Store(self.root).settings()['values'], values)
         self.store.patch_settings({'avatarGestureIntensity': '1.3'})
@@ -44,12 +44,19 @@ class Persistence(unittest.TestCase):
                 self.store.patch_settings(invalid)
 
     def test_system_animation_rules_validation_and_restart(self):
-        rules = {'bow': {'name': 'Úklona', 'description': 'Při pozdravu', 'idleEnabled': True, 'events': ['wake'], 'cooldown': 25, 'intensity': 2, 'commands': ['ukloň se']}}
+        rules = {'bow': {'name': 'Úklona', 'description': 'Při pozdravu', 'idleEnabled': True, 'events': ['wake'], 'cooldown': 25, 'intensity': 2, 'commands': ['ukloň se'], 'clickEnabled': True, 'clickParts': ['any','outside']}}
         self.store.patch_settings({'systemAnimationRules': rules})
         self.assertEqual(Store(self.root).settings()['values']['systemAnimationRules'], rules)
-        for value in ([], {'bad': {}}, {'bow': {**rules['bow'], 'events': ['invalid']}}, {'bow': {**rules['bow'], 'cooldown': True}}, {'bow': {**rules['bow'], 'intensity': True}}, {'bow': {**rules['bow'], 'intensity': 2.5}}, {'bow': {**rules['bow'], 'commands': ['x'*121]}}, {'bow': {**rules['bow'], 'commands': ['!']}}, {'bow': {**rules['bow'], 'commands': 'pozdrav'}}):
+        for value in ([], {'bow': {**rules['bow'], 'clickEnabled': 1}}, {'bow': {**rules['bow'], 'clickParts': ['bad']}}, {'bow': {**rules['bow'], 'clickParts': ['head','head']}}, {'bad': {}}, {'bow': {**rules['bow'], 'events': ['invalid']}}, {'bow': {**rules['bow'], 'cooldown': True}}, {'bow': {**rules['bow'], 'intensity': True}}, {'bow': {**rules['bow'], 'intensity': 2.5}}, {'bow': {**rules['bow'], 'commands': ['x'*121]}}, {'bow': {**rules['bow'], 'commands': ['!']}}, {'bow': {**rules['bow'], 'commands': 'pozdrav'}}):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 self.store.patch_settings({'systemAnimationRules': value})
+
+    def test_extended_voice_inactivity_timeouts(self):
+        for seconds in ('45','60','90','120','180'):
+            self.store.patch_settings({'listenTimeout': seconds})
+            self.assertEqual(Store(self.root).settings()['values']['listenTimeout'], seconds)
+        with self.assertRaises(ValueError):
+            self.store.patch_settings({'listenTimeout': '600'})
 
     def test_corrupt_config_is_not_silently_overwritten(self):
         self.store.config_path.write_text('{broken', encoding='utf-8')

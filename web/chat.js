@@ -34,6 +34,11 @@
     el('chatStatus').textContent = text;
     el('chatStatus').className = error ? 'error' : '';
   }
+  function localCommand(text,probe=false){
+    if(!text)return null;
+    const event=new CustomEvent('hlas:text-command',{cancelable:true,detail:{text,probe}});
+    window.dispatchEvent(event);return event.defaultPrevented?event.detail:null;
+  }
   function controls() {
     const pending = sending || interruptionActive || ['answering','cancelling'].includes(chat.phase);
     const enabled = connection.connected && connection.plan_enabled && !connection.pending;
@@ -46,9 +51,10 @@
     el('reloadModels').disabled = !enabled || pending || loadingModels || changingAccount;
     el('chatModel').disabled = !enabled || pending || loadingModels || changingAccount;
     el('newChat').disabled = pending || changingAccount || !(chat.history?.length || chat.saved_messages?.length || chat.question);
-    el('sendQuestion').disabled = !enabled || pending || changingAccount || loadingModels || !el('chatModel').value || (!el('question').value.trim()&&!window.HlasAttachments?.hasFiles());
+    const local=!!localCommand(el('question').value.trim(),true);
+    el('sendQuestion').disabled = local?(sending||changingAccount):!enabled || pending || changingAccount || loadingModels || !el('chatModel').value || (!el('question').value.trim()&&!window.HlasAttachments?.hasFiles());
     el('useTranscript').disabled = !latestTranscript || pending;
-    el('question').disabled = pending;
+    el('question').disabled = sending||changingAccount;
     el('webSearch').disabled = pending;
     el('browserLocation').disabled = pending;el('staticLocation').disabled = pending;
     window.HlasAttachments?.setBusy(pending);
@@ -244,7 +250,10 @@
   };
   async function submitQuestion() {
     if(el('sendQuestion').disabled) return;
-    const question=el('question').value.trim();sending=true;controls();
+    const question=el('question').value.trim();
+    const local=localCommand(question);
+    if(local){el('question').value='';message(local.status||'Místní povel proveden.');controls();return;}
+    sending=true;controls();
     try {
       if(window.HlasSettings?.beforeSend)await window.HlasSettings.beforeSend();else await window.HlasSettings?.flush();
       const location=window.HlasLocation?await window.HlasLocation.resolve():null;
@@ -260,6 +269,7 @@
   }
   el('sendQuestion').onclick=submitQuestion;
   window.addEventListener('hlas:attachments-change',controls);
+  window.addEventListener('hlas:local-commands-changed',controls);
   function interruptCurrent() {
     clearVoiceQueue();
     window.dispatchEvent(new CustomEvent('hlas:speech-stop'));

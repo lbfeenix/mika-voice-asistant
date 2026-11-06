@@ -1,3 +1,6 @@
+import {AnimationClicks} from '../web/avatar-clicks.mjs';
+import {AvatarPicker,bindAvatarDoubleClick} from '../web/avatar-picking.mjs';
+import {AvatarGaze} from '../web/avatar-gaze.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {JSDOM} from 'jsdom';
@@ -10,10 +13,10 @@ import {VRMAUI} from '../web/avatar-vrma-ui.mjs';
 import {AvatarTest} from '../web/avatar-test.mjs';
 const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://127.0.0.1:8765',runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window;
-Object.assign(w,{AvatarGestures,AnimationCommands,systemGestureIntensity,AnimationAutomation,VRMAPlayback,VRMAUI,AvatarTest,HlasSettings:{has:()=>false,csrf:'test'},matchMedia:()=>({matches:false}),loadVRMA:async()=>({duration:3})});
-w.fetch=async path=>({ok:true,json:async()=>path==='/api/settings'?{values:{assistantAddress:'Miko'}}:{items:[]}});
+Object.assign(w,{AnimationClicks,AvatarPicker,bindAvatarDoubleClick,AvatarGaze,AvatarGestures,AnimationCommands,systemGestureIntensity,AnimationAutomation,VRMAPlayback,VRMAUI,AvatarTest,HlasSettings:{has:()=>false,csrf:'test'},matchMedia:()=>({matches:false}),loadVRMA:async()=>({duration:3})});
+w.fetch=async path=>({ok:true,json:async()=>path==='/api/settings'?{values:{assistantAddress:'Miko',systemAnimationRules:{nod:{clickEnabled:true,clickParts:['head']},shake:{clickEnabled:true,clickParts:['outside']}}}}:{items:[]}});
 let source=fs.readFileSync('web/avatar.js','utf8').replace(/\r\n/g,'\n').replace(/^import .*;\r?\n/gm,'');
-source=source.replace('vrmaUI.start();\ninit();',`window.testReady=vrmaUI.start().then(()=>{vrm={};vrmaUI.setReady(true);});window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());`);
+source=source.replace('vrmaUI.start();\ninit();',`window.testReady=vrmaUI.start().then(()=>{vrm={};vrmaUI.setReady(true);});window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());window.testAutomation=automation;`);
 w.eval(source);await w.testReady;
 w.eval(fs.readFileSync('web/voice-routing.js','utf8')+'\nwindow.testRouter=new VoiceRouting();');
 const vocabulary=new w.CustomEvent('hlas:animation-vocabulary',{detail:{phrases:[]}});w.dispatchEvent(vocabulary);assert.ok(vocabulary.detail.phrases.includes('ukloň se'));
@@ -23,7 +26,40 @@ w.dispatchEvent(event);
 assert.equal(event.defaultPrevented,true);
 assert.equal(w.testSample()?.kind,'bow');
 w.testTick();assert.equal(w.testSample()?.kind,'bow','Master-off tick must preserve explicitly requested animation');
+w.dispatchEvent(new w.CustomEvent('hlas:avatar-double-click',{detail:{part:'face',label:'obličej'}}));assert.equal(w.testSample()?.kind,'nod','Click assignments work with automation disabled');
+w.dispatchEvent(new w.CustomEvent('hlas:avatar-double-click',{detail:{part:'outside',label:'mimo'}}));assert.equal(w.testSample()?.kind,'shake');
+w.dispatchEvent(new w.CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:'ukloň se'}}));assert.equal(w.testSample()?.kind,'bow');
+
+w.document.getElementById('avatarRandomIdle').checked=true;w.testAutomation.origin='idle';
+w.dispatchEvent(new w.CustomEvent('hlas:listener-activity',{detail:{busy:true}}));w.testTick();
+assert.equal(w.testSample()?.kind,'bow','Actual microphone activity handler must preserve ongoing idle gesture');
+w.dispatchEvent(new w.CustomEvent('hlas:listener-activity',{detail:{busy:false}}));w.testAutomation.activity();assert.equal(w.testSample(),null,'Confirmed interaction still clears idle gesture');
+
 w.document.getElementById('avatarEnabled').checked=false;
 const blocked=new w.CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:'ukloň se'}});w.dispatchEvent(blocked);
 assert.equal(blocked.defaultPrevented,true);assert.match(blocked.detail.status,/vypnuté/);
+w.document.getElementById('avatarEnabled').checked=true;
+const requests=[];let chatPhase='idle';
+w.fetch=async(path)=>{
+  requests.push(path);
+  if(path==='/api/app')return{ok:true,json:async()=>({csrf:'test',auth:{connected:false,plan_enabled:false,accounts:[]}})};
+  if(path==='/api/chat/status')return{ok:true,json:async()=>({phase:chatPhase,history:[],saved_messages:[],turn:0})};
+  throw Error('Unexpected network request: '+path);
+};
+w.VoiceRouting=w.testRouter.constructor;
+w.eval(fs.readFileSync('web/listen.js','utf8'));
+w.eval(fs.readFileSync('web/chat.js','utf8'));
+for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
+const question=w.document.getElementById('question'),send=w.document.getElementById('sendQuestion');
+for(const command of ['Miko ukloň se','Ahoj Miko','Konec Miko']){
+  question.value=command;question.oninput();assert.equal(send.disabled,false,'Local commands work without ChatGPT');
+  await send.onclick();assert.equal(question.value,'');
+}
+chatPhase='answering';w.dispatchEvent(new w.Event('focus'));
+for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
+question.value='Miko ukloň se';question.oninput();assert.equal(question.disabled,false);assert.equal(send.disabled,false,'Local command remains available during an LLM answer');await send.onclick();
+assert.equal(requests.includes('/api/chat/send'),false,'Text commands never reach LLM');
+question.value='Miko jaké je počasí?';question.oninput();assert.equal(send.disabled,true,'Ordinary text still requires ChatGPT');
+question.value='Proč říkáš Miko ukloň se?';question.oninput();assert.equal(send.disabled,true,'Embedded mention is not a command');
+console.log('OK: actual text chat, local start/stop/animation commands without ChatGPT and no LLM requests.');
 console.log('OK: actual avatar controller receives addressed command and plays with automatic animations disabled.');dom.window.close();

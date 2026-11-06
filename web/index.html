@@ -7,8 +7,18 @@
   <header><a class="brand" href="/"><strong class="brand-name">Test</strong><span> / laboratoř</span></a><nav class="page-nav"><a class="nav-button" href="/conversation">Rozhovor s avatarem ↗</a></nav></header>
   <p id="settingsStatus" class="hint" role="alert" hidden></p>
   <p class="hint companion-wake">Rozpoznej hlas na svém počítači. Pošli otázku do ChatGPT a pokračuj v rozhovoru.</p>
+  <section class="card address-panel" aria-labelledby="addressHeading">
+    <div class="section-title"><span class="step">01</span><h2 id="addressHeading">Oslovení</h2></div>
+    <div class="listen-settings address-fields">
+      <div><label for="assistantAddress">Oslovení asistenta</label><input id="assistantAddress" type="text" maxlength="80" value="Miko"></div>
+      <div><label for="wakePhrase">Startovací fráze (bez oslovení)</label><input id="wakePhrase" type="text" maxlength="80" value="Ahoj"></div>
+      <div><label for="stopPhrase">Ukončovací fráze (bez oslovení)</label><input id="stopPhrase" type="text" maxlength="80" value="Konec"></div>
+    </div>
+    <p class="hint">Start a ukončení: fráze + oslovení (např. „Ahoj Miko“, „Konec Miko“). Animace: oslovení + povel (např. „Miko ukloň se“).</p>
+    <p class="hint">Startovací fráze otevře rozhovor. Každý další hlasový úsek musí začínat oslovením asistenta. Ukončovací fráze nebo nečinnost rozhovor zavře. Oslovené povely animací fungují i mimo rozhovor.</p>
+  </section>
   <div class="layout">
-    <section class="card"><div class="section-title"><span class="step">01</span><h2>Mikrofon a nahrávka</h2></div>
+    <section class="card"><div class="section-title"><span class="step">02</span><h2>Mikrofon a nahrávka</h2></div>
       <label for="microphone">Vstupní zařízení</label><div class="mic-row"><select id="microphone"><option value="">Výchozí mikrofon systému</option></select><button id="connect" class="secondary">Připojit mikrofon</button></div>
       <div class="meter" role="meter" aria-label="Úroveň mikrofonu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="level"></div></div>
       <div class="meter-label"><span id="levelText">Mikrofon zatím není připojený</span><span id="timer">00:00</span></div>
@@ -23,26 +33,20 @@
         <label class="checkbox"><input id="interruptOnQuestion" type="checkbox"> Novou otázkou přerušit odpověď</label>
         <p class="hint">Bez přerušování se další otázky zpracují po dokončení předchozího textu. Hlas se připraví dopředu a přehraje se až po dohrání předchozí odpovědi.</p>
         <p class="hint">Nové rozpoznané oslovení zastaví hlas a případně přeruší generování. S reproduktory může mikrofon zachytit řeč asistenta, proto tuto volbu používej s headsetem.</p>
-        <p class="hint">Výchozí oslovení: „Ahoj Miko“. Ukončení rozhovoru: „Konec Miko“. Každou otázku začni oslovením, nebo po samotném oslovení polož otázku zvlášť.</p>
-        <details><summary>Nastavení hlasového režimu</summary><div class="listen-settings">
-          <label for="assistantAddress">Oslovení asistenta</label><input id="assistantAddress" type="text" maxlength="80" value="Miko">
-          <p class="hint">Start a ukončení: fráze + oslovení (např. „Ahoj Miko“, „Konec Miko“). Animace: oslovení + povel (např. „Miko ukloň se“).</p>
-          <label for="wakePhrase">Startovací fráze (bez oslovení)</label><input id="wakePhrase" type="text" maxlength="80" value="Ahoj">
-          <label for="stopPhrase">Ukončovací fráze (bez oslovení)</label><input id="stopPhrase" type="text" maxlength="80" value="Konec">
-          <label class="checkbox"><input id="followupMode" type="checkbox"> Po oslovení přijímat další otázky i bez oslovení</label>
-          <p class="hint">Tento režim může předat i řeč určenou jinému člověku. Před změnou adresáta řekni ukončovací frázi.</p>
-          <label for="listenTimeout">Návrat k čekání na oslovení po nečinnosti</label><select id="listenTimeout"><option value="10">10 sekund</option><option value="20" selected>20 sekund</option><option value="30">30 sekund</option></select>
+        <p class="hint">Výchozí oslovení: „Ahoj Miko“. Ukončení rozhovoru: „Konec Miko“. Po zahájení rozhovoru musí každá otázka začínat oslovením „Miko“. Věty bez oslovení se ignorují.</p>
+        <div class="listen-settings">
+          <label for="listenTimeout">Návrat k čekání na oslovení po nečinnosti</label><select id="listenTimeout"><option value="10">10 sekund</option><option value="20" selected>20 sekund</option><option value="30">30 sekund</option><option value="45">45 sekund</option><option value="60">60 sekund</option><option value="90">90 sekund</option><option value="120">120 sekund</option><option value="180">180 sekund</option></select>
           <label for="listenSilence">Pauza, která ukončí otázku</label><select id="listenSilence"><option value="1000">1 sekunda</option><option value="1500">1,5 sekundy</option><option value="2000" selected>2 sekundy</option><option value="2500">2,5 sekundy</option><option value="3000">3 sekundy</option></select>
           <label for="sttStrictness">Přísnost kontroly přepisu · ochrana proti zakašlání a šumu</label><select id="sttStrictness"><option value="relaxed">Mírná · přijímá i méně jistou řeč</option><option value="normal">Běžná · původní přísnost</option><option value="strict" selected>Přísná · doporučeno</option><option value="very-strict">Velmi přísná · může odmítat i krátké odpovědi</option></select>
           <p class="hint">Platí pro trvalé naslouchání, změna se projeví od dalšího přepisu. Jednoslovné výsledky se kontrolují přísněji. Při odmítání skutečné řeči sniž přísnost. Ruční test přepisu se nefiltruje.</p>
           <label for="listenThreshold">Práh zachycení řeči: <span id="listenThresholdValue">-42 dBFS</span></label><input id="listenThreshold" type="range" min="-60" max="-20" value="-42" step="1">
           <p class="hint">Nižší hodnota zachytí tišší hlas i více hluku. Úseky se dělí podle hlasitosti a pauz; nejde o rozpoznávání gramatických vět.</p>
-        </div></details>
+        </div>
         <p id="listenStatus" role="status" aria-live="polite">Naslouchání je vypnuté.</p><p id="listenLevel" class="hint">Mikrofon hlasového režimu je vypnutý.</p>
         <p class="hint">Při čekání na frázi se krátké úseky řeči přepisují pouze lokálně. Do ChatGPT se předávají jen oslovené otázky, pokud zapneš automatické odesílání. Bez volby pro headset je příjem během odpovědi a hlasu AI pozastavený.</p>
       </div>
     </section>
-    <section class="card"><div class="section-title"><span class="step">02</span><h2>Český přepis</h2></div>
+    <section class="card"><div class="section-title"><span class="step">03</span><h2>Český přepis</h2></div>
       <label for="model">Rozpoznávací model</label><select id="model"><option value="turbo">Whisper large-v3-turbo · první pokus</option><option value="large-v3">Whisper large-v3 · porovnání přesnosti</option></select>
       <label for="device">Výpočet</label><select id="device"><option value="cuda">NVIDIA GPU · INT8 / FP16</option><option value="cpu">Procesor · INT8 (pomalejší)</option></select>
       <label class="checkbox"><input id="vad" type="checkbox"> Filtrovat ticho pomocí VAD</label>
@@ -53,14 +57,14 @@
       <div id="status" role="status" aria-live="polite">Nejprve nahraj zkušební větu.</div>
     </section>
   </div>
-  <section class="card results"><div class="section-title"><span class="step">03</span><h2>Výsledky stejné nahrávky</h2><button id="export" class="text-button" disabled>Uložit výsledky JSON</button></div>
+  <section class="card results"><div class="section-title"><span class="step">04</span><h2>Výsledky stejné nahrávky</h2><button id="export" class="text-button" disabled>Uložit výsledky JSON</button></div>
     <label for="reference">Co jsi skutečně řekl/a? <span class="optional">Volitelné — pro orientační výpočet chybovosti slov.</span></label>
     <textarea id="reference" rows="2" placeholder="Napiš přesné znění. Čísla piš slovy, aby porovnání bylo férové."></textarea>
     <div id="results"><p class="empty">Tady se objeví skutečné přepisy a naměřené časy.</p></div>
     <p class="hint">Chybovost ignoruje velikost písmen a interpunkci. Nenormalizuje číslice ani zkratky. Nižší RTF znamená rychlejší přepis; neudává odezvu celého rozhovoru.</p>
   </section>
   <section class="card conversation" aria-label="Rozhovor s ChatGPT">
-    <div class="section-title"><span class="step">04</span><h2>Odpověď od ChatGPT</h2><a href="https://chatgpt.com/#settings/Usage" target="_blank" rel="noopener noreferrer" class="text-button manage-usage">Spravovat využití ↗</a></div>
+    <div class="section-title"><span class="step">05</span><h2>Odpověď od ChatGPT</h2><a href="https://chatgpt.com/#settings/Usage" target="_blank" rel="noopener noreferrer" class="text-button manage-usage">Spravovat využití ↗</a></div>
     <details class="chat-library"><summary>Uložené rozhovory</summary>
       <label for="conversationPicker">Rozhovor na tomto serveru</label><select id="conversationPicker"><option value="">Načítám rozhovory…</option></select>
       <div class="speech-actions" id="libraryActions"><button id="openConversation" class="secondary" disabled>Otevřít</button><button id="deleteConversation" class="secondary" disabled>Smazat</button></div>
@@ -110,7 +114,7 @@
     <p class="hint" id="chatTiming"></p>
   </section>
   <section class="card speech-panel" aria-label="Hlas odpovědi">
-      <div class="section-title"><span class="step">05</span><h2>Hlas odpovědi</h2><span class="badge">LOKÁLNĚ · BEZ POPLATKŮ</span></div>
+      <div class="section-title"><span class="step">06</span><h2>Hlas odpovědi</h2><span class="badge">LOKÁLNĚ · BEZ POPLATKŮ</span></div>
       <div class="speech-settings"><div><label for="speechVoice">Český hlas</label><select id="speechVoice" disabled><option value="">Načítám hlasy…</option></select></div><div><label for="speechSpeed">Rychlost čtení</label><select id="speechSpeed"><option value="0.85">Pomaleji · 0,85×</option><option value="1" selected>Přirozeně · 1×</option><option value="1.15">Rychleji · 1,15×</option></select></div></div>
       <label class="checkbox"><input id="autoSpeak" type="checkbox"> Automaticky číst nové odpovědi odeslané z této karty</label>
       <label class="checkbox"><input id="streamSpeech" type="checkbox" checked> Začít číst průběžně po větách, ještě před dokončením odpovědi</label>
@@ -123,12 +127,12 @@
   </section>
   <dialog id="planWelcome"><h2>Používáš svůj tarif ChatGPT</h2><p>Podporované požadavky v této aplikaci čerpají společné limity tvého předplatného. Využití a přístup aplikace můžeš spravovat v nastavení ChatGPT.</p><button id="welcomeOk">Rozumím</button></dialog>
   <section class="card avatar-panel" aria-label="3D avatar">
-    <div class="section-title"><span class="step">06</span><h2>Avatar</h2><span class="badge">3D · VRM</span></div>
+    <div class="section-title"><span class="step">07</span><h2>Avatar</h2><span class="badge">3D · VRM</span></div>
     <div class="avatar-layout">
       <div class="avatar-stage" id="avatarStage"><canvas id="avatarCanvas" aria-label="Animovaná 3D postava. Myší můžeš otáčet pohled."></canvas><span id="avatarState" class="avatar-state">Načítám postavu…</span></div>
       <div class="avatar-controls">
         <div class="avatar-basic-controls">
-        <p class="hint">Ústa sledují přehrávaný hlas asistenta. Zkus tlačítko „Poslechnout ukázku“ v bloku 05.</p>
+        <p class="hint">Ústa sledují přehrávaný hlas asistenta. Zkus tlačítko „Poslechnout ukázku“ v bloku 06.</p>
         <div class="avatar-library">
           <label for="avatarModel">Vybraná postava</label><select id="avatarModel" disabled><option value="builtin">Ukázková postava · pixiv</option></select>
           <p id="avatarModelInfo" class="hint"></p>
@@ -140,13 +144,15 @@
         <label for="avatarView">Záběr</label><select id="avatarView"><option value="portrait">Portrét</option><option value="body">Celá postava</option></select>
         <label class="checkbox"><input type="checkbox" id="avatarEnabled" checked> Zobrazovat avatara</label>
         <label class="checkbox"><input type="checkbox" id="avatarIdle" checked> Klidové pohyby postavy</label>
+        <label class="checkbox"><input type="checkbox" id="avatarLookAt"> Sledovat kameru očima a hlavou</label>
+        <p class="hint">Pohled sleduje kameru scény i při otáčení postavy. Hlava se otáčí jen mírně; při gestech hlavy a nahraných animacích mají přednost jejich pohyby. Pohyb očí závisí na podpoře Look At v modelu.</p>
         <label class="checkbox"><input type="checkbox" id="avatarEmotions" checked> Výrazy obličeje podle smajlíků v odpovědi</label>
         <p id="avatarStatus" class="hint" role="status">Načítám lokální model…</p>
-        <p class="hint">Levým tlačítkem otáčíš, Shift + levým tlačítkem posouváš, kolečkem přibližuješ. Pohled se ukládá pro každou postavu. Změna záběru obnoví výchozí pozici a otočení. Dostupné výrazy obličeje závisí na konkrétním modelu.</p>
+        <p class="hint">Levým tlačítkem otáčíš, pravým tlačítkem posouváš, prostředním tlačítkem nebo kolečkem přibližuješ. Pohled se ukládá pro každou postavu. Změna záběru zachová vlastní posun, natočení a poměr přiblížení. Tlačítko Reset pozice obnoví výchozí pohled aktuálního záběru. Dostupné výrazy obličeje závisí na konkrétním modelu.</p>
         <p class="hint">Záložní ukázková postava: pixiv Inc. · <a href="https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models" target="_blank" rel="noopener noreferrer">zdroj</a> · <a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener noreferrer">licence VRM 1.0</a>.</p>
         </div>
         <fieldset class="avatar-animations"><legend>Knihovna animací · VRMA</legend>
-          <div class="speech-actions"><button type="button" class="secondary" data-avatar-action="avatarReset" disabled>Návrat do klidu</button><button type="button" class="secondary" data-avatar-action="avatarTest" disabled>Test pohybů a mimiky</button><button id="resetSystemAnimations" type="button" class="secondary" disabled>Obnovit výchozí přiřazení</button></div>
+          <div class="speech-actions"><button id="avatarResetPosition" type="button" class="secondary" disabled>Reset pozice</button><button type="button" class="secondary" data-avatar-action="avatarReset" disabled>Návrat do klidu</button><button type="button" class="secondary" data-avatar-action="avatarTest" disabled>Test pohybů a mimiky</button><button id="resetSystemAnimations" type="button" class="secondary" disabled>Obnovit výchozí přiřazení</button></div>
           <label class="checkbox" hidden><input type="checkbox" id="avatarAutoGestures"> Automatická gesta při čekání a mluvení</label>
           <div class="animation-dropdown" hidden>
           <label for="avatarGestureIntensity">Intenzita gest</label><select id="avatarGestureIntensity"><option value="0.5">Jemná · 50 %</option><option value="1" selected>Přirozená · 100 %</option><option value="1.5">Výrazná · 150 %</option></select>
@@ -165,7 +171,7 @@
     </div>
   </section>
   <section class="card appearance-panel" aria-labelledby="appearanceHeading">
-    <div class="section-title"><span class="step">07</span><h2 id="appearanceHeading">Vzhled aplikace</h2></div>
+    <div class="section-title"><span class="step">08</span><h2 id="appearanceHeading">Vzhled aplikace</h2></div>
     <div class="appearance-grid"><div><label for="themeMode">Motiv</label><select id="themeMode"><option value="dark" selected>Tmavý</option><option value="light">Světlý</option></select></div>
       <div><label for="themeColor">Barevná varianta</label><select id="themeColor"><option value="green" selected>Zelená</option><option value="blue">Modrá</option><option value="violet">Fialová</option><option value="rose">Růžová</option><option value="amber">Jantarová</option></select></div></div>
     <p class="hint">Změna se projeví okamžitě. Výběr se ukládá společně pro laboratoř i rozhovor.</p>

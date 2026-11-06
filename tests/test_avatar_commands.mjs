@@ -31,3 +31,6 @@ const ambiguous=new AnimationCommands({items:()=>[{id:'a',rules:{commands:['zama
 assert.equal(ambiguous.match('zamagej',{allowSimilar:true}),null,'Equally close distinct commands are rejected');
 assert.equal(ambiguous.match('zamavej',{allowSimilar:true}).id,'a','Exact match takes priority over similar alternatives');
 console.log('OK: explicitly addressed approximate command, exact priority, ambiguity and negation protection.');
+
+const lastBeforeProbe=commands.lastId;
+commands.match('ukloň se',{peek:true});assert.equal(commands.lastId,lastBeforeProbe,'Checking the typed draft must not change random selection history');

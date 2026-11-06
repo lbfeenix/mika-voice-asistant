@@ -72,12 +72,12 @@ class AnimationFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store=Store(folder);library=AnimationLibrary(store)
             identifier=library.upload('original.vrma',glb(document()))
-            body={'id':identifier,'name':'Pozdrav','description':'Přátelské zamávání','idleEnabled':True,'events':['wake','speaking'],'cooldown':45,'commands':['zamávej','pozdrav mě']}
+            body={'id':identifier,'name':'Pozdrav','description':'Přátelské zamávání','idleEnabled':True,'events':['wake','speaking'],'cooldown':45,'commands':['zamávej','pozdrav mě'],'clickEnabled':True,'clickParts':['head','outside']}
             library.update(body)
             restored=AnimationLibrary(Store(folder)).catalog()['items'][0]
             self.assertEqual(restored['name'],'Pozdrav')
-            self.assertEqual(restored['rules'],{key:body[key] for key in ('description','idleEnabled','events','cooldown','commands')})
-            for patch in ({'name':''},{'events':['unknown']},{'events':['wake','wake']},{'cooldown':-1},{'idleEnabled':'yes'},{'commands':'zamávej'},{'commands':['!']},{'commands':['a']*13},{'commands':['x'*121]}):
+            self.assertEqual(restored['rules'],{key:body[key] for key in ('description','idleEnabled','events','cooldown','commands','clickEnabled','clickParts')})
+            for patch in ({'name':''},{'events':['unknown']},{'events':['wake','wake']},{'cooldown':-1},{'idleEnabled':'yes'},{'clickEnabled':'yes'},{'clickParts':['invalid']},{'clickParts':['head','head']},{'commands':'zamávej'},{'commands':['!']},{'commands':['a']*13},{'commands':['x'*121]}):
                 with self.assertRaises(ValueError):library.update({**body,**patch})
             store.patch_settings({'avatarRandomIdle':True,'avatarIdleMin':15,'avatarIdleMax':45})
             self.assertEqual(Store(folder).settings()['values']['avatarIdleMin'],15)

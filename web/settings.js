@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
-  const checks=['vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','followupMode','autoSpeak','streamSpeech','avatarEnabled','avatarIdle','avatarEmotions','avatarAutoGestures','avatarRandomIdle','webSearch','browserLocation','profileEnabled','assistantEnabled'];
+  const checks=['vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','webSearch','browserLocation','profileEnabled','assistantEnabled'];
   const selects=['microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity'];
   const texts=['assistantAddress','wakePhrase','stopPhrase','staticLocation','profileName','profileLanguage','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
   const numbers=['avatarIdleMin','avatarIdleMax'];

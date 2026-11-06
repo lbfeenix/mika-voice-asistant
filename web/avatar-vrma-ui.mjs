@@ -1,3 +1,4 @@
+import {CLICK_AREAS} from './avatar-clicks.mjs';
 import {systemAnimations} from './avatar-system.mjs';
 import {animationDurationLabel} from './avatar-gestures.mjs';
 
@@ -7,6 +8,12 @@ export class VRMAUI {
     this.fetch=fetch.bind(document.defaultView);this.ready=false;this.busy=false;this.items=[];this.systemRules={};this.systemItems=[];this.cache=new Map();
     this.el=id=>document.getElementById(id);
     document.defaultView.addEventListener('hlas:export-animation',event=>this.export(event.detail.kind,event.detail.label));
+    document.addEventListener('click',event=>{
+      for(const picker of this.el('vrmaItems').querySelectorAll('.animation-click-picker'))if(!picker.contains(event.target)){picker.querySelector('.animation-click-options').hidden=true;picker.querySelector('button').setAttribute('aria-expanded','false');}
+    });
+    document.addEventListener('keydown',event=>{
+      const picker=event.target.closest?.('.animation-click-picker');if(event.key==='Escape'&&picker&&!picker.querySelector('.animation-click-options').hidden){picker.querySelector('.animation-click-options').hidden=true;picker.querySelector('button').setAttribute('aria-expanded','false');picker.querySelector('button').focus();event.preventDefault();event.stopPropagation();}
+    });
     this.el('vrmaUpload').onchange=()=>this.upload();
     this.el('resetSystemAnimations').onclick=()=>this.resetSystemRules();
   }
@@ -42,6 +49,7 @@ export class VRMAUI {
       const heading=this.document.createElement('div');heading.className='vrma-item-heading';heading.append(play,download);if(!item.system)heading.append(remove);
       row.append(this.ruleEditor(item,label),heading);list.append(row);
     }
+    this.document.defaultView.dispatchEvent(new this.document.defaultView.CustomEvent('hlas:local-commands-changed'));
   }
   refreshSystem(){this.systemItems=systemAnimations(this.systemRules,!!this.el('avatarAutoGestures')?.checked,this.legacyIntensity);}
   actionIcon(node,action,name,path){
@@ -93,6 +101,10 @@ export class VRMAUI {
   ruleEditor(item,label){
     const d=this.document,detail=d.createElement('details'),summary=d.createElement('summary');
     summary.textContent=label;summary.title='Upravit název a automatické spouštění';detail.className='vrma-rules';detail.append(summary);
+    detail.setAttribute('name','avatar-animation-settings');
+    summary.addEventListener('click',()=>{
+      if(!detail.open)for(const other of this.el('vrmaItems').querySelectorAll('details[open]'))if(other!==detail)other.open=false;
+    });
     const rules={description:'',idleEnabled:false,events:[],cooldown:30,...item.rules};
     const field=(title,node)=>{const label=d.createElement('label');label.textContent=title;if(node.type==='checkbox')label.prepend(node);else label.append(node);detail.append(label);return node;};
     const title=field('Název',d.createElement('input'));title.name='name';title.value=item.system?item.rules.name:item.name;title.maxLength=160;
@@ -104,7 +116,24 @@ export class VRMAUI {
     }
     const description=field('Popis (pro orientaci)',d.createElement('textarea'));description.name='description';description.value=rules.description;description.maxLength=1000;
     const commands=field('Hlasové povely (každý na samostatném řádku)',d.createElement('textarea'));commands.name='commands';commands.rows=2;commands.maxLength=1451;commands.value=(rules.commands||[]).join('\n');
-    const commandHint=d.createElement('p');commandHint.className='hint';commandHint.textContent='Nejvýše 12 povelů po 120 znacích. Přímo řekni oslovení a povel (např. „Miko ukloň se“), v aktivním rozhovoru stačí povel. Shoduje se celá věta; nerozlišuje se velikost písmen, diakritika ani interpunkce. Stejný povel u více animací vybere jednu náhodně. Prázdné pole hlasové spuštění vypne.';detail.append(commandHint);
+    const commandHint=d.createElement('p');commandHint.className='hint';commandHint.textContent='Nejvýše 12 povelů po 120 znacích. Přímo řekni oslovení a povel (např. „Miko ukloň se“), každý hlasový povel začíná oslovením. Shoduje se celá věta; nerozlišuje se velikost písmen, diakritika ani interpunkce. Stejný povel u více animací vybere jednu náhodně. Prázdné pole hlasové spuštění vypne.';detail.append(commandHint);
+    const clickPicker=d.createElement('div');clickPicker.className='animation-click-picker';
+    const clickRow=d.createElement('div');clickRow.className='animation-click-row';
+    const clickLabel=d.createElement('label');clickLabel.className='checkbox';
+    const clickEnabled=d.createElement('input');clickEnabled.type='checkbox';clickEnabled.name='clickEnabled';clickEnabled.checked=!!rules.clickEnabled;clickLabel.append(clickEnabled,' Klik na avatara');
+    const choose=d.createElement('button');choose.type='button';choose.className='secondary';choose.setAttribute('aria-expanded','false');
+    const options=d.createElement('fieldset');options.className='animation-click-options';options.id='animationClickParts-'+item.id;options.hidden=true;choose.setAttribute('aria-controls',options.id);
+    const legend=d.createElement('legend');legend.textContent='Oblasti dvojkliku';options.append(legend);
+    const bodyAreas=d.createElement('div');bodyAreas.className='animation-click-body';
+    const specialAreas=d.createElement('div');specialAreas.className='animation-click-specials';
+    options.append(bodyAreas,specialAreas);
+    const clickParts=[];
+    const updateChoice=()=>{choose.textContent='Vybrat oblasti ('+clickParts.filter(([,input])=>input.checked).length+') ▾';};
+    for(const [part,text] of [...CLICK_AREAS].sort((a,b)=>a[1].localeCompare(b[1],'cs',{sensitivity:'base'}))){const label=d.createElement('label'),input=d.createElement('input');label.className='checkbox';input.type='checkbox';input.dataset.clickPart=part;input.checked=(rules.clickParts||[]).includes(part);input.onchange=updateChoice;label.append(input,' '+text);(['any','outside'].includes(part)?specialAreas:bodyAreas).append(label);clickParts.push([part,input]);}
+    choose.onclick=()=>{options.hidden=!options.hidden;choose.setAttribute('aria-expanded',String(!options.hidden));};
+    const updateEnabled=()=>{choose.disabled=!clickEnabled.checked||this.busy;options.disabled=!clickEnabled.checked||this.busy;if(!clickEnabled.checked){options.hidden=true;choose.setAttribute('aria-expanded','false');}};
+    clickEnabled.onchange=updateEnabled;updateChoice();updateEnabled();clickRow.append(clickLabel,choose);clickPicker.append(clickRow,options);
+    const clickHint=d.createElement('p');clickHint.className='hint';clickHint.textContent='Spouští se dvojklikem levého tlačítka. Kdekoliv zahrnuje pouze postavu; Mimo avatara znamená pozadí náhledu. Výběr oblastí se při vypnutí zachová.';clickPicker.append(clickHint);detail.append(clickPicker);
     const idle=d.createElement('input');idle.name='idleEnabled';idle.type='checkbox';idle.checked=rules.idleEnabled;
     const idleLabel=field('Používat při nečinnosti ',idle);idleLabel.parentElement.className='checkbox';
     const selected=[];
@@ -114,7 +143,7 @@ export class VRMAUI {
     }
     const cooldown=field('Minimální odstup opakování (sekund)',d.createElement('input'));cooldown.name='cooldown';cooldown.type='number';cooldown.min=0;cooldown.max=3600;cooldown.step=1;cooldown.value=rules.cooldown;
     const save=d.createElement('button');save.type='button';save.className='secondary';save.textContent='Uložit animaci';save.disabled=this.busy;
-    save.onclick=()=>this.saveRules(item,{id:item.id,name:title.value,description:description.value,idleEnabled:idle.checked,events:selected.filter(([,input])=>input.checked).map(([event])=>event),cooldown:Number(cooldown.value),commands:commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean),...(item.system?{intensity:Number(intensity.value)}:{})});
+    save.onclick=()=>this.saveRules(item,{id:item.id,name:title.value,description:description.value,idleEnabled:idle.checked,events:selected.filter(([,input])=>input.checked).map(([event])=>event),cooldown:Number(cooldown.value),clickEnabled:clickEnabled.checked,clickParts:clickParts.filter(([,input])=>input.checked).map(([part])=>part),commands:commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean),...(item.system?{intensity:Number(intensity.value)}:{})});
     detail.append(save);
     return detail;
   }

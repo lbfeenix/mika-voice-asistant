@@ -64,3 +64,24 @@ Odloženo po dohodě s uživatelem 6. listopadu 2026; nyní neimplementovat.
 - Chybějící cílové kosti či výrazy bezpečně přeskočit a přehrát zbytek; při nulovém využitelném pohybu dát srozumitelnou informaci.
 - Zvážit podporu čistě výrazových VRMA, které současný import odmítá bez rotací humanoidních kostí.
 - Zachovat přednost artikulace, mrkání a vlastní mimiky aplikace při případném přehrávání výrazů ze souboru.
+
+
+## Nastavitelné délky přechodů animací a póz
+
+Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimplementovat.
+
+- Zvážit samostatnou délku náběhu a návratu pro každou animaci; u statických póz také délku výdrže.
+- Rozlišit prolínání uvnitř časové osy klipu od samostatného přechodu do počáteční pózy před přehráním celého klipu a návratu po jeho konci.
+- Zachovat současné individuální přechody vestavěných gest a automatické vyhlazování přerušení, dokud se nenavrhne společné ovládání.
+- Delší prolínání uvnitř klipu může potlačit začátek či konec pohybu; ošetřit krátké klipy a srozumitelně vysvětlit dopad nastavení na celkovou délku.
+- Samotná interpolace neřeší kolize končetin ani kontakt chodidel s podlahou; složitější přechody a mezistavy lze připravit v Blenderu.
+
+
+## Audio odpovědí: záměrně bez trvalého ukládání
+
+Rozhodnutí uživatele z 6. listopadu 2026; jde o žádoucí chování, nikoli chybějící funkci.
+
+- Vygenerované audio odpovědí neukládat trvale do souborů, SQLite ani záloh historie.
+- Při opakovaném přehrání odpovědi znovu vygenerovat TTS z uloženého textu podle aktuálně zvoleného hlasu a jeho nastavení.
+- Uživatel bude hlas dále měnit a ladit; přehrávání starého uloženého audia by obcházelo aktuální volby.
+- Dočasné držení audia v paměti pro právě přehrávanou odpověď a frontu vět je v pořádku; nezavádět automatickou trvalou audiohistorii.
