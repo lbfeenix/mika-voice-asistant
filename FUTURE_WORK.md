@@ -97,3 +97,49 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 - Handle translation during incremental reading, segment ordering, cancellation and replay; assess added latency and preservation of meaning when translating sentence by sentence.
 - Design any timing or highlighting of Czech text alongside foreign-language audio later; translation can change sentence lengths and boundaries.
 - Preserve the decision not to persist audio; replay should respect the currently selected language and voice.
+
+## Avatar dancing to live music
+
+Confirmed plan agreed with the user on November 7, 2026; implement in the future, not as part of recording this note.
+
+- Make Mika dance to music that is actually playing: continuously estimate beat, tempo, energy and frequency bands to control movement timing, intensity and combinations instead of merely replaying the same fixed loop.
+- Support a microphone for music in the room and internal capture of computer audio or a selected application/tab for headphone listening; offer a source selector.
+- Build on the current web project, Web Audio and Three.js/VRM animations; a standalone Windows application is not a prerequisite. Verify audio sharing in supported browsers, including user confirmation and source availability restrictions; consider WASAPI loopback in the local backend for possible direct capture on Windows.
+- Combine multiple dance elements with smooth transitions and responses to quiet passages, strong entrances and music stopping; loudness alone should not drive the dance.
+- Handle synchronization between movement and audible music, including an adjustable timing offset for Bluetooth headphones.
+- Analyze music locally without requiring STT, an LLM, cloud audio uploads or permanent audio storage; pass only derived music parameters to the animation when appropriate.
+- Coordinate with voice conversations, lip sync and existing manual and automatic animations; make dance mode easy to enable and stop.
+
+## Avatar direction: retain VRM, MMD only as a future option
+
+Decision agreed with the user on November 7, 2026; this is not a request to implement MMD support or rewrite the application.
+
+- Retain VRM/VRMA as Mika's foundation. It is a suitable direction for a personal assistant, facial expressions, gestures and the planned live-music dance feature; dancing alone is not a reason to migrate to MMD.
+- Distinguish VRM capabilities from current player limitations. A VRM skeleton can also be driven procedurally, with layered motion and added IK; VRMA clips are not the only possible motion source.
+- When developing dancing, separate music analysis from the avatar and general behavior from the specific player. Design motion-layer priorities and verify transitions, foot-floor contact and different character proportions early, so problems surface before extensive implementation.
+- Future support for both MMD models and animations alongside VRM is technically possible, but would require a separate integration and evaluation of a suitable runtime. MMD and VRM are not directly interchangeable; motion transfer requires skeleton, IK and proportion adjustments, facial expressions need their own mapping, and physics does not transfer automatically.
+- Existing babylon-mmd demonstrates animation transfer between MMD and humanoid characters, but is not directly integrated into the current Three.js player. This does not guarantee compatibility with every model or animation.
+- MMD does not itself generate dancing to arbitrary live music. Adding or changing systems would be substantial work rather than fundamentally impossible; neither is currently planned or required for Mika's development.
+
+## Context-based conversation initiation
+
+Confirmed plan agreed with the user on November 7, 2026; implement in the future, not as part of recording this note.
+
+- Allow Mika to occasionally initiate an ordinary conversation, beyond task reminders: revisit an earlier topic, ask about its outcome, offer an interesting fact or pose a playful question based on the user's interests.
+- Use relevant history, available memory and genuinely known events; do not imply knowledge of the surroundings, the user's activity or music content without an appropriate source.
+- Separate the application's decision about suitable timing from the model's proposed utterance; the model may also choose silence. Do not call the LLM continuously or require an utterance whenever an interval expires.
+- Track recently used topics to avoid repetition. If the user is uninterested or does not respond, do not keep prompting or demand attention.
+- Offer adjustable initiative, frequency, quiet hours and easy temporary or permanent disabling, including a voice command such as “Mika, do not disturb me now”.
+- Coordinate initiative with listening, voice and text conversations, TTS and animations; do not speak over the user or an ongoing answer. The design must work within Mika without relying on scheduled tasks in ChatGPT itself.
+
+## Short spontaneous remarks and vocal expressions
+
+Confirmed plan agreed with the user on November 7, 2026; implement in the future, not as part of recording this note.
+
+- Alongside contextual conversations, allow brief standalone expressions unrelated to a task or prior conversation, such as “I am in a good mood today”, “What shall I get up to?” or “La-di-da”; the goal is a livelier avatar personality.
+- Start with a library of localized remarks and small vocal expressions without requiring an LLM call on each occurrence; optionally add occasional generation of new variants.
+- Pair expressions with a smile, gesture, swaying or dance elements. Consider separate short audio assets for genuinely musical humming, since ordinary TTS may not deliver a suitable sung rendition.
+- Distinguish the character's stylized mood from factual claims: use remarks such as “The weather is lovely outside” only with supporting weather data; otherwise choose a nonfactual phrasing.
+- Allow configuration and disabling independently of contextual conversation initiation; control frequency, randomized intervals, quiet hours and a long cooldown before repeating the same remark.
+- A remark does not require an answer or itself start an active voice conversation; prevent Mika's own audio from triggering recognition or commands. Respect ongoing voice-mode activity and shared do-not-disturb rules.
+- Treat any prepared audio assets as separate character resources; preserve the decision not to persist generated response audio or introduce audio history.

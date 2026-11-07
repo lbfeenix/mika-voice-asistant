@@ -4,3 +4,4 @@ nvidia-cublas-cu12==12.9.2.10
 nvidia-cudnn-cu12==9.28.0.42
 PyJWT[crypto]==2.10.1
 piper-tts==1.8.0
+jsonschema==4.25.1

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const registry=new Map();
-class Processor{constructor(){this.messages=[];this.port={postMessage:message=>this.messages.push(message)};}}
+class Processor{constructor(){this.messages=[];this.port={postMessage:message=>this.messages.push(structuredClone(message))};}}
 const context=vm.createContext({AudioWorkletProcessor:Processor,sampleRate:16000,
   registerProcessor:(name,type)=>registry.set(name,type)});
 vm.runInContext(fs.readFileSync('web/recorder.js','utf8'),context);
@@ -21,14 +21,22 @@ assert.ok(pcm.length>=16000*2);
 assert.ok(pcm.filter(v=>v>.05).length>=16000*.69,'Speech onset must be retained in pre-roll');
 assert.ok(pcm.findIndex(v=>v>.05)>16000*.2,'Pre-roll must include silence before voice');
 frames(node,1,signal);frames(node,2,silence);
-assert.equal(node.messages.filter(m=>m.type==='segment').length,1,'No backlog while recognition is pending');
+assert.equal(node.messages.filter(m=>m.type==='segment').length,2,'Continued speech produces a cumulative replacement snapshot');
+segments=node.messages.filter(m=>m.type==='segment');
+assert.ok(segments[1].blocks.length>segments[0].blocks.length);
+assert.deepEqual(segments[1].blocks.slice(0,segments[0].blocks.length),segments[0].blocks,'Keep every original audio block');
+node.port.onmessage({data:{type:'finalize',id:segments[0].id}});
+assert.equal(node.messages.at(-1).valid,false,'Old text cannot be committed after continuation');
+node.port.onmessage({data:{type:'finalize',id:segments[1].id}});
+assert.equal(node.messages.at(-1).valid,true);
+assert.equal(node.blocks.length,0,'Release accumulated audio after committing');
 const short=new Segmenter();enable(short);frames(short,.08,signal);frames(short,2,silence);
 assert.equal(short.messages.filter(m=>m.type==='segment').length,0,'Reject short noise spike');
 const interrupted=new Segmenter();enable(interrupted);frames(interrupted,.5,signal);enable(interrupted,false);frames(interrupted,2,silence);
 assert.equal(interrupted.messages.filter(m=>m.type==='segment').length,0,'Discard partially captured speech when assistant starts');
 const long=new Segmenter();enable(long);frames(long,56,signal);
 assert.equal(long.messages.find(m=>m.type==='segment').limit,true);
-console.log('OK: pause segmentation, pre-roll, spike rejection, output gating, no backlog and recording limit.');
+console.log('OK: pause segmentation, pre-roll, spike rejection, output gating, cumulative snapshots and recording limit.');
 
 const clicks=new Segmenter();enable(clicks);frames(clicks,.7,signal);
 for(let i=0;i<5;i++){frames(clicks,.38,silence);frames(clicks,.02,signal);}
@@ -38,3 +46,48 @@ const continued=new Segmenter();enable(continued);frames(continued,.7,signal);fr
 assert.equal(continued.messages.filter(message=>message.type==='segment').length,0,'Real continued speech restarts the silence interval');
 frames(continued,1.05,silence);assert.equal(continued.messages.filter(message=>message.type==='segment').length,1);
 console.log('OK: short sound spikes do not reset the pause, sustained speech still extends the utterance.');
+
+// Test finalization on the audio thread, including an onset whose notification
+// has not yet reached the controller when the HTTP result finishes.
+const race=new Segmenter();enable(race);frames(race,.7,signal);frames(race,2,silence);
+const first=race.snapshot;
+frames(race,.06,signal);
+race.port.onmessage({data:{type:'finalize',id:first}});
+assert.equal(race.messages.filter(m=>m.type==='finalized').length,0,'Wait for a possible onset to resolve');
+frames(race,.07,signal);
+assert.equal(race.messages.at(-1).type,'finalized');
+assert.equal(race.messages.at(-1).valid,false,'Confirmed continuation invalidates pending text');
+frames(race,2,silence);
+frames(race,.4,signal);frames(race,2,silence);
+frames(race,.4,signal);frames(race,2,silence);
+assert.equal(race.messages.filter(m=>m.type==='segment').length,4,'Allow three consecutive continuations');
+const latest=race.snapshot;
+frames(race,.02,signal);
+race.port.onmessage({data:{type:'finalize',id:latest}});
+frames(race,.01,silence);
+assert.equal(race.messages.at(-1).valid,true,'A short click does not invalidate the transcript');
+
+const bounded=new Segmenter();enable(bounded);
+for(let i=0;i<25;i++){frames(bounded,.3,signal);frames(bounded,2,silence);}
+const boundedClips=bounded.messages.filter(m=>m.type==='segment');
+assert.ok(bounded.messages.some(m=>m.type==='level'&&m.recordingSeconds>=45&&m.recordingSeconds<46),'Report the cumulative audio duration before the limit');
+assert.equal(boundedClips.at(-1).limit,true,'The cumulative recording shares the 55-second limit');
+assert.ok(boundedClips.at(-1).blocks.reduce((sum,b)=>sum+b.length,0)<=16000*55+160);
+const frozenCount=boundedClips.length;frames(bounded,4,signal);
+assert.equal(bounded.messages.filter(m=>m.type==='segment').length,frozenCount,'Freeze at the limit without queuing more audio');
+bounded.port.onmessage({data:{type:'finalize',id:bounded.snapshot}});
+frames(bounded,.7,signal);frames(bounded,2,silence);
+assert.equal(bounded.messages.filter(m=>m.type==='segment').length,frozenCount+1,'Capture can restart after handling the limit');
+console.log('OK: audio-thread finalization, onset races, repeated continuation, clicks and cumulative duration bound.');
+
+const fast=new Segmenter();enable(fast);
+fast.port.onmessage({data:{type:'configure',threshold:-42,silenceMs:1000}});
+frames(fast,.7,signal);frames(fast,.99,silence);
+assert.equal(fast.messages.filter(m=>m.type==='segment').length,0);
+frames(fast,.01,silence);
+assert.equal(fast.messages.filter(m=>m.type==='segment').length,1,'Keep the configured one-second pause');
+frames(fast,1,silence);
+assert.equal(fast.messages.filter(m=>m.type==='segment').length,1,'Do not repeatedly submit unchanged silence');
+fast.port.onmessage({data:{type:'finalize',id:fast.snapshot}});
+assert.equal(fast.messages.at(-1).valid,true,'Commit immediately when speech has not resumed');
+console.log('OK: one-second endpoint without an extra fixed confirmation delay.');

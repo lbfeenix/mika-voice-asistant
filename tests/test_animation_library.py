@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
-from animation_library import AnimationLibrary, animation_metadata
+from animation_library import AnimationLibrary, animation_metadata, normalize_animation
 from file_storage import restore_backup
 from storage import Store
 import server
@@ -26,6 +26,30 @@ def glb(doc):
 
 
 class AnimationFiles(unittest.TestCase):
+    def test_missing_version_is_repaired_and_stored(self):
+        doc = document()
+        del doc['extensions']['VRMC_vrm_animation']['specVersion']
+        original = glb(doc)
+        repaired = normalize_animation(original)
+        self.assertEqual(animation_metadata(repaired), {'clips': 1, 'bones': 2})
+        self.assertEqual(normalize_animation(repaired), repaired)
+        with tempfile.TemporaryDirectory() as folder:
+            library = AnimationLibrary(Store(folder))
+            identifier = library.upload('legacy.vrma', original)
+            stored = library.catalog()['items'][0]
+            self.assertEqual(stored['size'], len(repaired))
+            with library.store.connection() as db:
+                row = db.execute('SELECT * FROM avatar_animations WHERE id=?', (identifier,)).fetchone()
+                self.assertEqual(library.store.files.read(row), repaired)
+        for version in (None, '1.0-draft', '2.0'):
+            doc['extensions']['VRMC_vrm_animation']['specVersion'] = version
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                normalize_animation(glb(doc))
+        del doc['extensions']['VRMC_vrm_animation']['specVersion']
+        doc['buffers'] = [{'uri': 'external.bin'}]
+        with self.assertRaises(ValueError):
+            normalize_animation(glb(doc))
+
     def test_validation(self):
         self.assertEqual(animation_metadata(glb(document())),{'clips':1,'bones':2})
         invalid=[]
@@ -72,12 +96,12 @@ class AnimationFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store=Store(folder);library=AnimationLibrary(store)
             identifier=library.upload('original.vrma',glb(document()))
-            body={'id':identifier,'name':'Pozdrav','description':'Přátelské zamávání','idleEnabled':True,'events':['wake','speaking'],'cooldown':45,'commands':['zamávej','pozdrav mě'],'commandsByLanguage':{'cs':['zamávej','pozdrav mě'],'en':['wave']},'clickEnabled':True,'clickParts':['head','outside']}
+            body={'id':identifier,'name':'Pozdrav','description':'Přátelské zamávání','idleEnabled':True,'events':['wake','speaking'],'cooldown':45,'repeatCount':3,'heightOffsetCm':10.4,'commands':['zamávej','pozdrav mě'],'commandsByLanguage':{'cs':['zamávej','pozdrav mě'],'en':['wave']},'clickEnabled':True,'clickParts':['head','outside']}
             library.update(body)
             restored=AnimationLibrary(Store(folder)).catalog()['items'][0]
             self.assertEqual(restored['name'],'Pozdrav')
-            self.assertEqual(restored['rules'],{key:body[key] for key in ('description','idleEnabled','events','cooldown','commands','commandsByLanguage','clickEnabled','clickParts')})
-            for patch in ({'name':''},{'events':['unknown']},{'events':['wake','wake']},{'cooldown':-1},{'idleEnabled':'yes'},{'clickEnabled':'yes'},{'clickParts':['invalid']},{'clickParts':['head','head']},{'commands':'zamávej'},{'commands':['!']},{'commands':['a']*13},{'commands':['x'*121]}):
+            self.assertEqual(restored['rules'],{key:body[key] for key in ('description','idleEnabled','events','cooldown','repeatCount','heightOffsetCm','commands','commandsByLanguage','clickEnabled','clickParts')})
+            for patch in ({'repeatCount':0},{'repeatCount':21},{'repeatCount':True},{'repeatCount':1.5},{'name':''},{'events':['unknown']},{'events':['wake','wake']},{'cooldown':-1},{'idleEnabled':'yes'},{'clickEnabled':'yes'},{'clickParts':['invalid']},{'clickParts':['head','head']},{'commands':'zamávej'},{'commands':['!']},{'commands':['a']*13},{'commands':['x'*121]}):
                 with self.assertRaises(ValueError):library.update({**body,**patch})
             store.patch_settings({'avatarRandomIdle':True,'avatarIdleMin':15,'avatarIdleMax':45})
             self.assertEqual(Store(folder).settings()['values']['avatarIdleMin'],15)
@@ -86,6 +110,42 @@ class AnimationFiles(unittest.TestCase):
             with tempfile.TemporaryDirectory() as destination:
                 restore_backup(Path(folder)/'backups',backup,destination)
                 self.assertEqual(AnimationLibrary(Store(destination)).catalog()['items'][0]['rules'],restored['rules'])
+
+    def test_repeat_counts_for_uploaded_and_builtin_animations(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(folder)
+            library = AnimationLibrary(store)
+            identifier = library.upload('repeat.vrma', glb(document()))
+            self.assertEqual(library.catalog()['items'][0]['rules']['repeatCount'], 1)
+            rule = {'name': 'Repeat test', 'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 0}
+            for count in (1, 20):
+                library.update({'id': identifier, **rule, 'repeatCount': count})
+                store.patch_settings({'systemAnimationRules': {'bow': {**rule, 'repeatCount': count}}})
+                reopened = Store(folder)
+                self.assertEqual(AnimationLibrary(reopened).catalog()['items'][0]['rules']['repeatCount'], count)
+                self.assertEqual(reopened.settings()['values']['systemAnimationRules']['bow']['repeatCount'], count)
+            for count in (0, 21, True, 1.5, '2', None):
+                with self.subTest(count=count), self.assertRaises(ValueError):
+                    store.patch_settings({'systemAnimationRules': {'bow': {**rule, 'repeatCount': count}}})
+
+    def test_height_correction_validation_and_persistence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(folder)
+            library = AnimationLibrary(store)
+            identifier = library.upload('height.vrma', glb(document()))
+            self.assertIsNone(library.catalog()['items'][0]['rules']['heightOffsetCm'])
+            rule = {'name': 'Height test', 'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 0}
+            for offset in (-100, -5.5, 0, 10.4, 100, None):
+                library.update({'id': identifier, **rule, 'heightOffsetCm': offset})
+                store.patch_settings({'systemAnimationRules': {'bow': {**rule, 'heightOffsetCm': offset}}})
+                reopened = Store(folder)
+                self.assertEqual(AnimationLibrary(reopened).catalog()['items'][0]['rules']['heightOffsetCm'], offset)
+                self.assertEqual(reopened.settings()['values']['systemAnimationRules']['bow']['heightOffsetCm'], offset)
+            for offset in (-101, 101, True, '10', '', float('nan'), float('inf')):
+                with self.subTest(offset=offset), self.assertRaises(ValueError):
+                    library.update({'id': identifier, **rule, 'heightOffsetCm': offset})
+                with self.subTest(offset=offset), self.assertRaises(ValueError):
+                    store.patch_settings({'systemAnimationRules': {'bow': {**rule, 'heightOffsetCm': offset}}})
 
     def test_http_and_csrf(self):
         with tempfile.TemporaryDirectory() as folder,patch.object(server,'DATA',Store(folder)):

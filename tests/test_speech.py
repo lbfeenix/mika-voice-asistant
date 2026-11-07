@@ -15,6 +15,45 @@ from tests.test_backend import silence
 
 
 class SpeechInput(unittest.TestCase):
+    def test_preloaded_voice_is_reused_by_synthesis_and_released_on_delete(self):
+        with tempfile.TemporaryDirectory() as directory:
+            speech = Speech(directory)
+            identifier = 'cs_CZ-jirka-medium'
+            Path(directory, identifier + '.onnx').touch()
+            Path(directory, identifier + '.onnx.json').write_text('{}')
+
+            def write_audio(text, audio, **kwargs):
+                audio.setnchannels(1)
+                audio.setsampwidth(2)
+                audio.setframerate(16000)
+                audio.writeframes(b'\0\0' * 1600)
+
+            with patch('piper.PiperVoice.load') as load:
+                load.return_value.synthesize_wav.side_effect = write_audio
+                speech.prepare(identifier)
+                speech.prepare(identifier)
+                data, metrics = speech.synthesize('Hello.', identifier)
+                load.assert_called_once()
+                self.assertGreater(len(data), 44)
+                self.assertLess(metrics['load_seconds'], .1)
+                speech.delete_voice(identifier)
+                self.assertIsNone(speech.voice)
+                self.assertIsNone(speech.voice_id)
+
+    def test_preload_validates_voice_and_respects_speech_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            speech = Speech(directory)
+            with self.assertRaises(ValueError):
+                speech.prepare('../missing')
+            with self.assertRaisesRegex(ValueError, 'not installed'):
+                speech.prepare('cs_CZ-jirka-medium')
+            speech.lock.acquire()
+            try:
+                with self.assertRaisesRegex(ValueError, 'being generated'):
+                    speech.prepare('cs_CZ-jirka-medium')
+            finally:
+                speech.lock.release()
+
     def test_playback_lead_in_preserves_every_original_sample(self):
         # Audible markers at the very first and last sample detect any trimming.
         pcm = b'\xff\x3f' + b'\x12\x34' * 500 + b'\x01\x20'
@@ -86,6 +125,17 @@ class SpeechHttp(unittest.TestCase):
             with self.assertRaises(HTTPError) as error:
                 urlopen(Request(base+'/api/speech/synthesize',data=data))
             self.assertEqual(error.exception.code,403)
+            with self.assertRaises(HTTPError) as error:
+                urlopen(Request(base+'/api/speech/prepare',data=data))
+            self.assertEqual(error.exception.code,403)
+            with patch.object(server.SPEECH,'prepare',return_value={'load_seconds':.2}) as prepare:
+                with urlopen(Request(base+'/api/speech/prepare',data=data,headers={'X-Local-Token':server.APP_TOKEN})) as response:
+                    self.assertEqual(json.load(response), {'load_seconds':.2})
+                prepare.assert_called_once_with('cs_CZ-jirka-medium')
+            with patch.object(server.SPEECH,'prepare',side_effect=server.SpeechBusy('Speech is busy.')):
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(Request(base+'/api/speech/prepare',data=data,headers={'X-Local-Token':server.APP_TOKEN}))
+                self.assertEqual(error.exception.code,409)
             with patch.object(server.SPEECH,'synthesize',return_value=(silence(),{'load_seconds':0,'synthesis_seconds':.2,'audio_seconds':1})):
                 with urlopen(Request(base+'/api/speech/synthesize',data=data,headers={'X-Local-Token':server.APP_TOKEN})) as response:
                     self.assertEqual(response.headers['Content-Type'],'audio/wav')

@@ -3,11 +3,16 @@
 class VoiceRouting {
   constructor({wake='Ahoj',stop='Konec',address='Miko',timeoutMs=20000}={}) {
     this.address=address.trim();this.wake=[wake.trim(),this.address].join(' ');this.stop=[stop.trim(),this.address].join(' ');this.timeoutMs=timeoutMs;
+    this.wakePhrases=[...new Set([this.wake,[this.address,wake.trim()].join(' ')])];
+    this.stopPhrases=[...new Set([this.stop,[this.address,stop.trim()].join(' ')])];
     this.deadline=0;this.pausedAt=null;
     const a=VoiceRouting.tokens(this.wake),b=VoiceRouting.tokens(this.stop);
     if(!VoiceRouting.tokens(address).length||!VoiceRouting.tokens(wake).length||!VoiceRouting.tokens(stop).length||a.length>20||b.length>20)throw new Error('Enter short start and stop phrases.');
     const prefix=(x,y)=>x.every((token,i)=>token.word===y[i]?.word);
-    if(prefix(a,b)||prefix(b,a))throw new Error('Start and stop phrases must not overlap.');
+    if(this.wakePhrases.some(start=>this.stopPhrases.some(end=>{
+      const x=VoiceRouting.tokens(start),y=VoiceRouting.tokens(end);
+      return prefix(x,y)||prefix(y,x);
+    })))throw new Error('Start and stop phrases must not overlap.');
   }
   static tokens(text) {
     return [...text.matchAll(/[\p{L}\p{N}]+/gu)].map(match=>({
@@ -21,13 +26,22 @@ class VoiceRouting {
     return text.slice(source[target.length-1].end).replace(/^[\s,.:;!?—–-]+/u,'').trim();
   }
   reset(){this.deadline=0;this.pausedAt=null;}
+  afterWake(text){return this.afterPhrases(text,this.wakePhrases);}
+  afterStop(text){return this.afterPhrases(text,this.stopPhrases);}
+  afterPhrases(text,phrases){
+    for(const phrase of phrases){
+      const rest=VoiceRouting.afterPrefix(text,phrase);
+      if(rest!==null)return rest;
+    }
+    return null;
+  }
   pause(now){if(this.pausedAt===null)this.pausedAt=now;}
   resume(now){if(this.pausedAt!==null){if(this.deadline>this.pausedAt)this.deadline+=now-this.pausedAt;this.pausedAt=null;}}
   expire(now){if(this.deadline&&this.pausedAt===null&&now>=this.deadline){this.reset();return true;}return false;}
   route(text,now=Date.now()) {
     this.expire(now);
-    if(VoiceRouting.afterPrefix(text,this.stop)!==null){this.reset();return {kind:'stop'};}
-    const remainder=VoiceRouting.afterPrefix(text,this.wake);
+    if(this.afterStop(text)!==null){this.reset();return {kind:'stop'};}
+    const remainder=this.afterWake(text);
     if(remainder!==null) {
       this.deadline=now+this.timeoutMs;
       if(!remainder)return {kind:'wake'};

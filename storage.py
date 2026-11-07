@@ -23,7 +23,7 @@ CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'rec
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
            'responseFormat': {'plain', 'markdown', 'markdown-extended'},
-           'listenTimeout': {'10', '20', '30', '45', '60', '90', '120', '180'}, 'listenSilence': {'1000', '1500', '2000', '2500', '3000'},
+           'listenTimeout': {'10', '20', '30', '45', '60', '90', '120', '180'}, 'listenSilence': {'500', '1000', '1500', '2000', '2500', '3000'},
            'speechSpeed': {'0.5', '0.7', '0.85', '1', '1.15', '1.3', '1.5'}, 'avatarView': {'portrait', 'body'},
            'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
@@ -31,6 +31,10 @@ CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'rec
 TEXTS = {'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
          'profileDisplayName': 80, 'profileName': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
          'assistantName': 80, 'assistantRole': 300, 'assistantPersona': 2000}
+
+
+def valid_height_offset(value):
+    return value is None or (type(value) in (int, float) and math.isfinite(value) and -100 <= value <= 100)
 
 
 def valid_animation_commands(commands):
@@ -59,7 +63,7 @@ def validated_settings(values):
             valid = isinstance(value, dict) and set(value) <= kinds
             if valid:
                 for rule in value.values():
-                    valid = isinstance(rule, dict) and {'name','description','idleEnabled','events','cooldown'} <= set(rule) <= {'name','description','idleEnabled','events','cooldown','intensity','commands','clickEnabled','clickParts','commandsByLanguage'}
+                    valid = isinstance(rule, dict) and {'name','description','idleEnabled','events','cooldown'} <= set(rule) <= {'name','description','idleEnabled','events','cooldown','intensity','commands','clickEnabled','clickParts','commandsByLanguage','repeatCount','heightOffsetCm'}
                     if not valid:
                         break
                     valid = (isinstance(rule['name'], str) and 0 < len(rule['name'].strip()) <= 160
@@ -68,6 +72,8 @@ def validated_settings(values):
                              and isinstance(rule['idleEnabled'], bool)
                              and isinstance(rule['events'], list) and len(rule['events']) <= 5
                              and all(isinstance(e, str) and e in {'wake','question-end','stop','thinking','speaking'} for e in rule['events'])
+                             and valid_height_offset(rule.get('heightOffsetCm'))
+                             and type(rule.get('repeatCount', 1)) is int and 1 <= rule.get('repeatCount', 1) <= 20
                              and type(rule['cooldown']) is int and 0 <= rule['cooldown'] <= 3600
                              and valid_commands_by_language(rule.get('commandsByLanguage', {})) and valid_animation_commands(rule.get('commands', [])) and valid_click_rules(rule)
                              and type(rule.get('intensity', 1)) in (int, float) and rule.get('intensity', 1) in (0.5, 1, 1.5, 2))

@@ -24,7 +24,7 @@ const gestures=new AvatarGestures(),gestureTime=()=>performance.now()/1000;
 
 const demo=new AvatarTest(),gaze=new AvatarGaze();
 let manualUntil=0;
-const importedMotion=new VRMAPlayback(),restPositions={};
+const importedMotion=new VRMAPlayback(()=>vrmaUI?.setPlaying(null)),restPositions={};
 let vrmaUI,automation,lastPick='';
 let microphoneBusy=false,manualAudioBusy=false,speechBusy=false,pendingQuestionEnd=false;
 let visible=true,failed=false,modelHeight=1.6;
@@ -117,6 +117,7 @@ function animate(now){
   if(time>=nextBlink){blinkStart=time;nextBlink=time+2.7+Math.random()*3;}
   const b=(time-blinkStart)/.17;if(b>=0&&b<1)blink=Math.sin(Math.PI*b);
   expression('blink',blink);
+  const previousHipsY=bones.hips?.position.y;
   for(const [name,bone] of Object.entries(bones)){bone.quaternion.identity();bone.position.copy(restPositions[name]);}
   const idleScale=gesture?.kind==='bow'?1-.5*gesture.weight:1;
   const sway=moving?Math.sin(time*.85):0;
@@ -127,11 +128,13 @@ function animate(now){
   pose('leftShoulder');pose('rightShoulder');
   applyArmPose(bones,gesture?.kind==='wave'?gesture.age:null,gesture?.side,intensity);
   applyGesturePose(bones,gesture,intensity);
+  if(gesture&&bones.hips)bones.hips.position.y+=(gesture.heightOffsetCm??0)/100*gesture.weight;
   const imported=importedMotion.playing;
   importedMotion.apply(now/1000,liveIdle);
   gaze.update({vrm,bones,camera,enabled:el('avatarLookAt').checked,gesture,imported,dt});
   // Smooth interruptions and resets as well as the start/end of every gesture.
   const blend=1-Math.exp(-dt*14);
+  if(bones.hips&&Number.isFinite(previousHipsY))bones.hips.position.y=THREE.MathUtils.lerp(previousHipsY,bones.hips.position.y,blend);
   for(const [name,from] of Object.entries(previous)){
     const target=bones[name].quaternion.clone();
     bones[name].quaternion.slerpQuaternions(from,target,blend);
@@ -251,15 +254,16 @@ vrmaUI=new VRMAUI({document,fetch,exportGesture:kind=>exportGestureVRMA(vrm,kind
   playSystem:(item,options={})=>{
     if(!vrm||!el('avatarEnabled').checked)throw Error('Nejprve zapni avatara.');
     if(!options.automatic){automation?.cancel();pendingQuestionEnd=false;automation?.notePlayed(item,gestureTime());}
-    demo.clear();importedMotion.clear();gestures.clear();gestures.request(item.kind,gestureTime());
-    manualUntil=options.automatic?0:gestureTime()+item.duration+.5;
+    demo.clear();importedMotion.clear();gestures.clear();gestures.request(item.kind,gestureTime(),item.rules.repeatCount??1,item.rules.heightOffsetCm??0);
+    manualUntil=options.automatic?0:gestureTime()+item.duration*(item.rules.repeatCount??1)+.5;
   },
   playAnimation:(animation,options={})=>{
     if(!vrm||!el('avatarEnabled').checked)throw Error('Nejprve zapni avatara.');
     demo.clear();gestures.clear();
     if(!options.automatic){automation?.cancel();pendingQuestionEnd=false;if(options.item)automation?.notePlayed(options.item,gestureTime());}
-    importedMotion.play(animation,vrm,gestureTime());manualUntil=options.automatic?0:gestureTime()+animation.duration+.5;
-  },stopAnimation:()=>{automation?.cancel();importedMotion.clear();}});
+    const repeats=options.item?.rules?.repeatCount??1;
+    importedMotion.play(animation,vrm,gestureTime(),repeats,options.item?.rules?.heightOffsetCm??0);manualUntil=options.automatic?0:gestureTime()+animation.duration*repeats+.5;
+  },stopAnimation:(smooth=false)=>{automation?.cancel();pendingQuestionEnd=false;manualUntil=0;if(smooth)importedMotion.stop(gestureTime());else importedMotion.clear();}});
 automation=new AnimationAutomation({items:()=>[...vrmaUI.systemItems,...vrmaUI.items],state:()=>({
   active:!!vrm&&active(),occupied:importedMotion.playing||!!gestures.sample(gestureTime())||demo.startTime!==null,
   manual:gestureTime()<manualUntil,thinking,speaking:!player.paused&&!player.ended,speechBusy,

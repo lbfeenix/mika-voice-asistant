@@ -31,7 +31,7 @@
   const recognition=el('model').closest('.card');recognition.classList.add('recognition-settings');drawer.append(recognition);
   const account=document.createElement('section');account.className='settings-section';
   const accountHeading=document.createElement('h3');accountHeading.textContent='Connection and model';account.append(accountHeading,document.querySelector('.account-panel'),document.querySelector('.chat-settings'));drawer.append(account);
-  drawer.append(document.querySelector('.profile-panel'),document.querySelector('.assistant-panel'));
+  drawer.append(document.querySelector('.home-assistant-panel'),document.querySelector('.profile-panel'),document.querySelector('.assistant-panel'));
   const speech=document.querySelector('.speech-panel');drawer.append(speech);
   const avatarControls=document.querySelector('.avatar-controls');
   el('avatarSettingsBody').append(avatarControls);

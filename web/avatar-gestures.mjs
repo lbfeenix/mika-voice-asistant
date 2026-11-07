@@ -8,17 +8,17 @@ export function gestureWeight(age,duration,transition=.4){
 export class AvatarGestures {
   constructor(){this.current=null;this.queue=[];this.thinkDirection=-1;this.curiousDirection=-1;}
   clear(){this.current=null;this.queue=[];}
-  request(kind,now){
+  request(kind,now,repeatCount=1,heightOffsetCm=0){
     this.sample(now);
     if(['nod','shake','think','explain','explainLeft','shrug','explainBoth','bow','welcome','amused','curious'].includes(kind)){
       if(this.current)return; // Automatic gestures must not replace a listening cue.
-      this.current={kind,start:now};
+      this.current={kind,start:now,remaining:repeatCount,heightOffsetCm};
       if(kind==='think')this.current.direction=this.thinkDirection*=-1;
       if(kind==='curious')this.current.direction=this.curiousDirection*=-1;
       if(['welcome','amused'].includes(kind))this.current.face='smile';
       return;
     }
-    const next={kind:'wave',side:kind==='waveBoth'?'both':kind==='question-end'||kind==='stop'?'left':'right',face:kind==='wake'||kind==='waveBoth'?'smile':kind==='question-end'||kind==='stop'?'neutral':null,start:now};
+    const next={remaining:repeatCount,heightOffsetCm,kind:'wave',side:kind==='waveBoth'?'both':kind==='question-end'||kind==='stop'?'left':'right',face:kind==='wake'||kind==='waveBoth'?'smile':kind==='question-end'||kind==='stop'?'neutral':null,start:now};
     if(kind==='question-end'&&this.current?.face==='smile'){
       // Wake phrase and question can be confirmed in the same Whisper result.
       // Show both acknowledgements instead of replacing the greeting immediately.
@@ -31,6 +31,7 @@ export class AvatarGestures {
       const duration=gestureDuration(this.current.kind);
       if(now-this.current.start<duration)break;
       const end=this.current.start+duration;
+      if((this.current.remaining??1)>1){this.current.remaining--;this.current.start=end;continue;}
       this.current=this.queue.shift()||null;
       if(this.current)this.current.start=end;
     }

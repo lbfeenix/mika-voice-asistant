@@ -10,6 +10,27 @@ Optional conversations use official Sign in with ChatGPT and the available limit
 Audio is not sent to the cloud. **Send question** sends the question text and this conversation's history to OpenAI.
 The recognizer downloads the selected model's weights from Hugging Face on first use.
 
+The **Help** button in the top bar is available on both screens (beside **Laboratory** on the conversation screen). It opens a scrollable window with this README in the interface language and a section menu. Close it with **Close** or Escape. The content comes directly from `README.md` or `README.cs.md`, so documentation updates also update the in-app help.
+
+
+## Response latency
+
+Connecting the laboratory microphone or enabling continuous listening starts optional background loading of the
+selected recognition model on the selected device. Only already downloaded weights are used; missing models
+are downloaded by the normal transcription request. Loading overlaps with microphone setup and speaking.
+An early transcription waits for the same model lock; active inference cannot be replaced by preloading.
+Preloading does not create a transcription job or overwrite its result. The model remains cached until the server
+stops or another model/device is selected; a page reload alone does not unload it.
+
+Transcription completion is checked every 100 ms in both modes, and incoming LLM text every 150 ms while answering
+(plus local request/render time). This removes polling delay without changing recognition accuracy or the selected LLM.
+The end-of-question pause remains configurable at 1–3 seconds. Shortening it can split a question at a natural pause.
+Browser location can wait up to 8 seconds before submission; web search and Home Assistant tool calls can add further
+network/model work. LLM first-text and total timings are shown separately from recognition loading/transcription timings.
+
+Verification: `python -m unittest tests.test_recognition_prepare tests.test_backend tests.test_stt_quality tests.test_languages`,
+`node tests/test_recognition_prepare.cjs`, `node tests/test_listen_frontend.cjs`.
+
 ## Czech and English
 
 The **Languages** section (in the laboratory or Conversation settings) provides separate interface and
@@ -58,6 +79,82 @@ git push
 Earlier commits remain in history. On another computer, first use `git clone` into a new directory,
 then follow the installation steps below. Prepared web bundles are included in the repository;
 Node.js is only needed to rebuild them or run JavaScript tests.
+
+## Local tool diagnostic (Home Assistant preparation)
+
+Run from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/check_local_tools.py --live
+```
+
+The diagnostic uses the saved **Sign in with ChatGPT** connection and subscription limits for up to three
+synthetic requests. It selects the saved `chatModel`, or the first available model if none is saved;
+`--model MODEL_ID` overrides this. Finish any active Mika response before running it. Credentials use
+the existing Windows protection and normal token renewal; they are never printed.
+
+It checks a real call to a namespaced test thermometer, validates the tool name and empty arguments,
+returns a synthetic temperature and fresh random receipt, and checks both in the model's answer.
+It also checks a general question without tool use. Unknown tools, incomplete responses, or invented
+success fail the diagnostic. Only the model and check results are printed. No chat history, profile,
+attachments, or HA data are sent; no conversation is saved and settings are not changed.
+
+Success confirms function-tool execution for the tested account/model, not an actual HA connection.
+The local MCP integration described below uses this client-executed function mechanism.
+
+The sign-in route supports namespaced function/custom tools, but not hosted MCP/connectors:
+[official limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+Offline tests: `python -m unittest tests.test_local_tools_probe -v`.
+Live verification on November 7, 2026 with `gpt-6.1-sol`: all three checks passed; HA was not contacted.
+
+## Home Assistant over local MCP
+
+Mika includes a local Streamable HTTP MCP client. The model chooses home tools during ordinary typed or
+voice conversations; no special phrase or home mode is required. General questions can be answered without
+tools. This does not require a ChatGPT plugin, public HA address, OpenAI tunnel, or separate OpenAI API key.
+The Mika computer must reach HA over LAN or Tailscale. Recognition and speech synthesis remain local;
+tool definitions, arguments, and returned home data are processed by OpenAI when the integration is enabled.
+
+1. Enable the official **Model Context Protocol** integration in HA and expose the intended devices to Assist.
+2. In your HA user profile, create a **long-lived access token** for a user with access to those devices.
+3. Restart Mika after updating dependencies (`.\.venv\Scripts\python.exe -m pip install -r requirements.txt`),
+   reload the page, and open **Settings → Home Assistant** on the conversation page. The laboratory has the
+   same panel. Enter your actual HA base address (including the port when needed) and the token.
+4. Select **Enable Home Assistant tools in conversations**, then **Save connection** and **Test connection**.
+   Testing initializes MCP and lists tools; it does not operate a device. Save edits before testing again.
+5. Ask for a temperature first, then try one light and a follow-up such as “Dim it to half brightness.”
+   Actual capabilities depend on the tools and devices HA exposes. Ambiguous requests should prompt a question.
+
+The address is normalized to `/api/mcp/assist`; broader administrator tool sets are not supported here.
+HA must support this endpoint. Authentication is a bearer token, not OAuth. HTTP JSON and SSE responses,
+session headers, protocol negotiation, and paginated tool catalogs are supported. Legacy HTTP+SSE endpoints
+are not. The token is stored in `.local/home-assistant.dpapi`, protected for the current Windows user,
+excluded from application backups and Git, and never returned to the browser or model. An empty token field
+keeps the saved token; changing the address requires a new token. Remove connection deletes the stored file.
+After restoring a data backup or moving computers, configure the connection again.
+
+Settings apply to the next question. Home commands can execute immediately, including commands sent
+automatically by voice mode. **Stop all** prevents subsequent tool calls but cannot undo an action already
+submitted. A failed or interrupted action may have completed: inspect the device before retrying.
+The client does not retry failed actions. It validates tool names and JSON Schema arguments, limits each
+answer to six model rounds and twelve calls, and refuses redirects. If discovery fails, general conversation
+remains available and the model is told that home access is unavailable.
+
+Read-only lookup errors are returned to the model so it can explain a missing entity or correct a filter;
+errors from device-changing tools still stop the answer without retrying. Completed message items and final
+text events are also accepted when text deltas are absent. An empty model answer permits one bounded
+continuation; after a home tool has run, that continuation disables tools and only composes the final reply.
+
+With home tools enabled, answer text is released for display and speech only after a model round finishes
+without a tool call, so a tool preamble is not spoken as a completed action. Tool exchanges and reasoning
+are retained only within the current answer; saved history contains the final answer. Follow-ups use that
+conversation text and can query current home state again.
+
+Verification: `python -m unittest tests.test_home_assistant -v` and `node tests/test_home_assistant_ui.cjs`.
+Automated tests use a local simulated MCP server; a real HA connection still needs the user's address/token.
+On November 7, 2026, the production tool loop was also verified with the real `gpt-6.1-sol` model and
+a local SSE MCP simulator: exactly one simulated light command and a final answer succeeded, without contacting HA.
+[Official HA MCP documentation](https://www.home-assistant.io/integrations/mcp_server/).
 
 ## Starting the app
 
@@ -450,7 +547,10 @@ Czech **Kasandra** and **Jirka** voices are already downloaded to `models/piper`
 6. Replay using the player or save the audio manually as WAV.
 
 If the browser blocks autoplay, click ▶ in the player.
-The selected voice's first load takes time and is measured separately from synthesis. Switching voices reloads the model.
+The selected voice is preloaded silently when the page opens and when the voice changes, so model loading can
+overlap with recording or waiting for the LLM. Only one model stays in memory. If reading starts before preloading
+finishes, it waits for the same speech lock; preloading failure falls back to normal loading during synthesis.
+Model loading is measured separately from synthesis. It can still delay speech immediately after startup or a voice change.
 Cancelling a wait does not stop CPU work already running, but its result will not play.
 Trying another voice too quickly reports that the previous one is still being prepared.
 Reading strips Markdown formatting, web addresses and source-code blocks without changing history text.
@@ -601,7 +701,7 @@ Unaddressed speech is ignored even within a conversation and does not extend its
 Mentioning the name partway through a sentence is insufficient. The start phrase can include the first question,
 as in **“Ahoj Miko, kolik je hodin?”**.
 
-**“Konec Miko”** or the configured inactivity timeout closes the voice conversation.
+**“Konec Miko”**, **“Miko konec”** or the configured inactivity timeout closes the voice conversation.
 The timeout pauses during response processing and playback. Another ordinary question then requires a new start.
 An addressed animation command, such as **“Miko ukloň se”**, works outside a conversation without opening one.
 The former option for follow-up questions without an address was removed; its saved legacy value cannot bypass this rule.
@@ -614,7 +714,7 @@ English mode uses its own address/phrases, for example **“Hello Mika”**, **�
 
 ### Local commands from text chat
 
-Type **Ahoj Miko**, **Konec Miko** or an addressed known command such as **Miko ukloň se** in the question field
+Type **Ahoj Miko** / **Miko ahoj**, **Konec Miko** / **Miko konec** or an addressed known command such as **Miko ukloň se** in the question field
 and submit normally. These exact commands are handled locally before preparing an LLM request, without sending
 them to the model or creating a chat turn. They work without ChatGPT sign-in and during a response.
 Selected attachments remain ready to send.
@@ -626,6 +726,39 @@ and continue to the LLM. Mentioning a command inside a longer question does not 
 Typed commands do not use approximate STT-error matching.
 
 ### How speech is captured
+
+The dot in the avatar's upper-left corner stays visible when the right chat panel is hidden.
+
+| Dot appearance | State | Meaning |
+| --- | --- | --- |
+| Black | Off | Voice listening is completely off. |
+| Gray | Standby | The microphone is on; waiting for the start phrase, such as “Ahoj Miko”. |
+| Green | Conversation active | Waiting for the next addressed question. |
+| Blue | Recording | Capturing the question, including pauses and continued speech. |
+| Slowly pulsing blue | Transcribing | STT is running while the microphone listens for continuation. |
+| Alternating blue/orange | Approaching the limit | From 45 seconds, shows seconds remaining before the shared 55-second recording limit. |
+| Orange | Connecting | The microphone is being connected. |
+| Orange | Paused | Capture is paused during the assistant's reply or the short interval after playback. |
+| Red for 5 seconds | Recording limit reached | The 55-second limit was reached; the question will not be sent automatically. |
+| Red for 5 seconds | Error | A microphone or transcription error occurred; see the status line for details. |
+
+The dot contains no icons. Hover or focus it for a description and recording time;
+reduced-motion preferences replace animation with a static warning. The indicator describes
+continuous voice listening, independently of the avatar animation or chat panel visibility.
+
+After the configured pause (including the 1-second option), STT starts while the microphone continues
+buffering the same utterance. Sustained speech resuming before the transcript is committed invalidates
+that result. After the next pause, the complete accumulated audio is transcribed again; this can repeat.
+Only one STT request runs at a time, and only the latest waiting snapshot is retained. The audio thread
+confirms that no continuation has started before any transcript, voice command or gesture is accepted.
+There is no additional fixed waiting interval. Brief clicks do not count as sustained continuation.
+Once a result is committed, later speech starts a new utterance. The combined recording retains the
+55-second limit; reaching it does not automatically send the question. Disabling listening clears the buffer.
+
+An LLM or Home Assistant failure ends that request without blocking new voice questions. A failed
+voice command is not restored into the question field, and questions queued before the failure are
+discarded rather than retried automatically. The error stays in the status line; user-written drafts
+and failed manual questions remain protected in the input field.
 
 Before automatically handing off a transcript, continuous listening checks recognition confidence, estimated
 non-speech probability and repetition. Single-word transcripts have stricter thresholds so coughs/noise are
@@ -646,9 +779,9 @@ The API returns the selected mode as `quality_level`. Manual comparison transcri
   is retained. Subsequent transcription uses faster-whisper's Silero VAD.
 - Lower the threshold (e.g. -48 dBFS) if quiet speech is missed; raise it if noise triggers too often.
   Increase the pause when thinking pauses split questions too early.
-  Earlier setup notes used 1.4 s by default and 2.8 s as a longer example; current choices are 1, 1.5, 2, 2.5 and 3 s.
+  Earlier setup notes used 1.4 s by default and 2.8 s as a longer example; current choices are 0.5, 1, 1.5, 2, 2.5 and 3 s.
 - Segments are limited to 55 s. Reaching the limit does not automatically send an incomplete question; try a shorter one.
-- In basic mode, new segments are neither captured nor queued during recognition, LLM waiting or speech preparation/playback.
+- In basic mode, new segments are neither captured nor queued during LLM waiting or speech preparation/playback.
   An additional 650 ms is allowed after speech ends. Enable headset mode below for simultaneous listening.
 - Conversation timeout does not run during speech or the assistant's answer.
 - Unaddressed speech is not added to recording comparisons; the latest local transcript may remain temporarily in server memory.
@@ -657,9 +790,10 @@ The API returns the selected mode as `quality_level`. Manual comparison transcri
 - Automatic sending does not overwrite a typed draft. Insert/send the transcript manually in that case.
   Repeated transcriptions of the same recording are not resent automatically; network failures are not retried automatically.
 
-Verification without a microphone: `node tests/test_voice_routing.cjs`, `node tests/test_segmenter.cjs`,
+Verification without a microphone: `node tests/test_microphone_indicator.cjs`, `node tests/test_voice_routing.cjs`, `node tests/test_segmenter.cjs`,
 `node tests/test_listen_frontend.cjs`. These cover addressing, timeouts, sessions, pre-roll, pauses,
-ignoring unaddressed segments, response gating and microphone release.
+ignoring unaddressed segments, response gating, cumulative STT continuation, stale-result suppression,
+audio-thread finalization, recording limits and microphone release.
 Actual headset sensitivity and pause detection require the user's listening tests.
 
 ### Simultaneous listening with a headset
@@ -786,6 +920,8 @@ Each system animation has its own 50, 100, 150 or 200% intensity for both playba
 The former global value remains for gestures not yet edited; restoring defaults returns 100%.
 Uploaded motions have their intensity authored in the file. Different avatar proportions may require adjustments.
 
+During import, a missing `specVersion` is filled in as `1.0` only after structural validation; explicitly specified unsupported versions are still rejected.
+
 ### Blender: VRMA export and import
 
 Each built-in animation has a VRMA download icon at the right of its row.
@@ -835,6 +971,26 @@ Under **Avatar → Animation library · VRMA**, enable **Enable automatic animat
 Click each animation's name, change its name/description if needed, select **Use when idle**, and **Save animation**.
 Unselected animations do not play randomly. Options/rules are stored on the server, shared by both views and backed up.
 
+Timing has two separate conditions that must both be satisfied:
+
+| Setting | Meaning |
+|---|---|
+| **Idle interval from / to (seconds)** | The range used to draw a random pause before the next random animation. The pause starts after the previous animation finishes or after activity, once the app is idle again. |
+| **Minimum repeat interval (seconds)** | A limit for an individual animation: automatic selection can choose it again only after this time has elapsed since its last start, not its end. This applies to both idle and event animations. |
+
+These times are not added together. The idle interval determines **when selection happens**;
+the minimum repeat interval determines **which animations are eligible for selection**.
+For example, with a 15–30 s idle interval and a 45 s animation, the next animation starts
+approximately 60–75 s after the previous one started, provided nothing interrupts inactivity
+and a suitable animation is available. The animation is not shortened; when repeats are configured,
+all repeats finish before the pause begins.
+
+If that animation has a 120 s minimum repeat interval, it is excluded until 120 s after its last
+start, and another animation may be selected. A 30 s repeat interval for a 45 s animation expires
+during playback; 0 s removes the time restriction. Manual playback and voice commands bypass
+the restriction but restart its countdown. Expiry does not itself start an animation;
+it only makes the animation eligible for automatic selection again.
+
 A new interval is drawn after activity and after another animation finishes.
 Random animation does not start during recording/transcription, LLM work, speech preparation/playback,
 a manual test, another gesture, rule editing or when the avatar is not visible.
@@ -848,10 +1004,10 @@ Disabling it stops an active automatic animation and cancels pending starts, ret
 Manual playback, idle motion, blinking, emoji expressions and lip sync remain independent.
 The previously saved master-switch value is preserved.
 
-Each animation can be assigned to **When addressed**, **When a voice question ends**, **On the stop phrase**,
+Each animation can be assigned to **After the start phrase**, **When a voice question ends**, **After the stop phrase**,
 **While waiting for a response**, and **During spoken responses**.
 If several match, one is chosen at random. Immediate repetition is avoided when an alternative exists.
-**Minimum repeat interval** applies to automatic starts (default 30 s); manual playback is always possible and also resets the interval.
+**Minimum repeat interval** applies to automatic starts (default 30 s for uploaded animations, 0 s for system animations); manual playback is always possible and also resets the interval.
 Selection includes both built-in and uploaded animations according to their assignments.
 No suitable animation means no gesture; there is no hidden fallback assignment.
 Waiting/speaking gestures are selected at most once per continuous phase, without overriding manual gestures.
@@ -871,8 +1027,10 @@ An empty field disables voice triggering. Uploaded animations start without comm
 
 Voice settings separate **Assistant's form of address** (Czech default **Miko**), **Start phrase** (**Ahoj**) and
 **Stop phrase** (**Konec**). Address differs from the assistant's name: Mika can be addressed as Miko.
-Start/stop use phrase + address: **Ahoj Miko**, **Konec Miko**.
-Animation commands reverse the order: **Miko ukloň se**.
+Start/stop accept both orders: **Ahoj Miko** / **Miko ahoj**, **Konec Miko** / **Miko konec**.
+This also applies to custom phrases, addresses and English, in voice and text chat. A start can include a question,
+such as **Miko ahoj, kolik je hodin?**. Matching happens locally without another model call.
+Animation commands use **Miko ukloň se**.
 Store only **ukloň se** on the animation; recognition supplies the address.
 Changing the address affects all these situations. Old stored phrases are migrated once on page load to avoid
 duplicating the address; adjust the result in settings if needed.
@@ -908,15 +1066,23 @@ Rules are saved and backed up with other animation settings.
 Unavailable avatars and playback failures report a status/error; the command is not sent to the LLM as a fallback question.
 Use short, unambiguous phrases.
 
+An uploaded animation’s play button changes to a stop square while it is playing. Click again to stop it with a smooth return to idle. The play icon returns when the animation ends or is interrupted.
+
+Each built-in or uploaded animation has a repeat count from 1 to 20 (default 1), next to the minimum repeat interval. One activation plays that many consecutive cycles, without waiting for the interval between cycles. It applies to manual playback, voice commands, double-clicks and automatic triggers. Stop ends the entire sequence; the minimum interval still controls separate automatic activations.
+
+Each animation also has an optional **Height correction (cm)** next to the repeat count: −100 to +100 cm, blank by default (no correction). Positive values raise the avatar; negative values lower it. The correction applies only during that animation, including every repeat, and fades out on completion or stopping. It does not modify the uploaded file or the avatar’s idle position.
+
 ### Where to find free animations
 
 User-recommended source, noted November 6, 2026:
-[BOOTH – free 3D Motion & Animation](https://booth.pm/en/browse/3D%20Motion%20%26%20Animation?max_price=0).
+[BOOTH – free 3D Motion & Animation](https://booth.pm/en/browse/3D%20Motion%20&%20Animation?max_price=0&q=vrma).
+[BOOTH – Yatsuhashi Maron's shop](https://maronvtuber.booth.pm/items).
 
-For this project's workflow, choose animations **without the VRCHAT tag** and check for a usable VRMA file.
-Pass downloads through Blender with the **VRM format** add-on: import and re-export as VRMA before uploading.
-Original downloads may not import directly. This is a practical project workflow, not a compatibility guarantee
-for everything in the category. Check each author's usage terms.
+Import downloaded VRMA files directly into the app. A missing `specVersion` is automatically filled in as `1.0`
+after structural validation; passing through Blender is not needed for this issue.
+Direct import of the original TikTok_Dance Motion37 animation was also confirmed by the user.
+Other format checks and import limits still apply; this is not a compatibility guarantee for everything
+in the category. Check each author's usage terms.
 
 ### Where to find avatars
 

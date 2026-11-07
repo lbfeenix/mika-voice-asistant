@@ -31,4 +31,26 @@ assert.equal(changed.route('Přikývni',4).kind,'ignore');
 assert.throws(()=>new VoiceRouting({address:''}));
 assert.throws(()=>new VoiceRouting({wake:'Ahoj',stop:'Ahoj'}));
 assert.throws(()=>new VoiceRouting({wake:'',stop:'konec'}));
+for(const config of [
+  {address:'Miko',wake:'Ahoj',stop:'Konec'},
+  {address:'Mika',wake:'Hello',stop:'Goodbye'},
+  {address:'Dear Anna',wake:'Good morning',stop:'That is all'}
+]){
+  const both=new VoiceRouting(config);
+  for(const start of [`${config.wake} ${config.address}`,`${config.address} ${config.wake}`]){
+    for(const end of [`${config.stop} ${config.address}`,`${config.address} ${config.stop}`]){
+      assert.equal(both.route(start,10).kind,'wake');
+      assert.deepEqual(both.route(`${start}, what time is it?`,11),{kind:'question',text:'what time is it?'});
+      assert.equal(both.route(end,12).kind,'stop');
+      assert.equal(both.deadline,0,'Both stop orders close the session before address-only routing');
+    }
+  }
+  assert.equal(both.route(`They said ${config.address} ${config.wake}`,13).kind,'ignore');
+  assert.equal(both.route(`They said ${config.address} ${config.stop}`,14).kind,'ignore');
+  assert.equal(both.route(`${config.address}Extra ${config.stop}`,15).kind,'ignore');
+}
+const accented=new VoiceRouting();
+assert.equal(accented.route('MÍKO, AHOJ!',1).kind,'wake');
+assert.equal(accented.route('MÍKO, KONEC!',2).kind,'stop');
+assert.throws(()=>new VoiceRouting({wake:'Hello',stop:'Mika Hello',address:'Mika'}),'Reject cross-order prefix conflicts');
 console.log('OK: explicit start, every question addressed, room speech ignored, outside-session commands, stop, timeout and paused deadlines.');

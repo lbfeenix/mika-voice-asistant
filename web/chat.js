@@ -5,7 +5,7 @@
   let latestTranscript = '', loadedFor = null, renderKey = '', authFingerprint = '';
   let chat = {phase:'idle', history:[], question:'', text:''};
   let messageHeaders=[],headerKey='';
-  let refreshing = false, pollTimer, lastQuestion = '';
+  let refreshing = false, pollTimer, lastQuestion = '', lastQuestionSource='manual';
   let awaitingReply = false,awaitingTurn=null;
   let interruptionActive=false,interruptPromise=null;
   const seenTranscripts=new Set();
@@ -24,11 +24,11 @@
   function drainVoiceQueue(){
     if(!voiceQueue.length)return;
     if(voiceQueue[0].conversation!==chat.conversation_id||voiceQueue[0].account!==connection.active){clearVoiceQueue();return;}
-    if(sending||interruptionActive||changingAccount||refreshing||['answering','cancelling','error','cancelled'].includes(chat.phase))return;
+    if(sending||interruptionActive||changingAccount||refreshing||['answering','cancelling'].includes(chat.phase))return;
     if(!el('autoSendSTT').checked||el('question').value.trim()||window.HlasAttachments?.hasFiles())return;
     if(!connection.connected||!connection.plan_enabled||loadingModels||!el('chatModel').value)return;
     const item=voiceQueue.shift();queueView();el('question').value=item.text;controls();
-    submitQuestion();
+    submitQuestion('listener');
   }
 
   function message(text, error=false) {
@@ -196,10 +196,13 @@
     refreshMessageHeaders(changed);
     if (chat.phase==='answering') message(chat.web_state==='searching'?'Searching the web…':chat.text ? 'Receiving response…' : 'Waiting for the first response words…');
     else if (chat.phase==='error' && changed) {
+      // Drop questions captured before the failure; device actions must not
+      // resume unexpectedly. A fresh utterance can start a new request.
+      clearVoiceQueue();
       message(chat.message + (chat.text ? ' The displayed text is incomplete and is not part of the history.' : ''),true);
-      if (!interruptionActive && !el('question').value && lastQuestion) el('question').value=lastQuestion;
+      if (lastQuestionSource==='manual' && !interruptionActive && !el('question').value && lastQuestion) el('question').value=lastQuestion;
     } else if (chat.phase==='done' && changed) message(chat.message);
-    else if(chat.phase==='cancelled' && changed)message(chat.message);
+    else if(chat.phase==='cancelled' && changed){clearVoiceQueue();message(chat.message);}
     else if(chat.phase==='cancelling')message('Interrupting previous response…');
     const ownReply=awaitingReply&&chat.turn===awaitingTurn;
     if (changed || (ownReply && chat.phase === 'done')) {
@@ -236,7 +239,7 @@
     finally {
       refreshing=false;clearTimeout(pollTimer);
       scheduleVoiceQueue();
-      pollTimer=setTimeout(refresh,['answering','cancelling'].includes(chat.phase)?350:connection.pending?1000:5000);
+      pollTimer=setTimeout(refresh,['answering','cancelling'].includes(chat.phase)?150:connection.pending?1000:5000);
     }
   }
   el('chatLogin').onclick=async()=> {
@@ -273,7 +276,7 @@
   el('question').onkeydown=event=> {
     if(event.ctrlKey && event.key==='Enter' && !el('sendQuestion').disabled) el('sendQuestion').click();
   };
-  async function submitQuestion() {
+  async function submitQuestion(source='manual') {
     if(el('sendQuestion').disabled) return;
     const question=el('question').value.trim();
     const local=localCommand(question);
@@ -286,13 +289,13 @@
       const client_clock=window.HlasTime?.capture();
       const accepted=await api('/api/chat/send',{question,model:el('chatModel').value,web_search:el('webSearch').checked,location,conversation_id:chat.conversation_id,attachments,client_clock});
       awaitingReply=true;awaitingTurn=accepted.turn;
-      lastQuestion=question;el('question').value='';
+      lastQuestion=question;lastQuestionSource=source;el('question').value='';
       window.HlasAttachments?.clear();
       chat=await api('/api/chat/status');renderChat();
     }catch(error){message(error.message,true);}
     finally{sending=false;controls();refresh();}
   }
-  el('sendQuestion').onclick=submitQuestion;
+  el('sendQuestion').onclick=()=>submitQuestion();
   window.addEventListener('hlas:attachments-change',controls);
   window.addEventListener('hlas:local-commands-changed',controls);
   function interruptCurrent() {
@@ -339,7 +342,7 @@
     if(el('autoSendSTT').checked && transcriptText && fresh){
       if(!draftEmpty)message('The new transcript was not submitted because there is a draft question. You can insert the transcript manually.',true);
       else if(el('sendQuestion').disabled)message('The transcript is ready, but automatic sending is unavailable. Check the connection and model.',true);
-      else submitQuestion();
+      else submitQuestion(detail?.source==='listener'?'listener':'manual');
     }
   });
   el('clearVoiceQueue').onclick=clearVoiceQueue;

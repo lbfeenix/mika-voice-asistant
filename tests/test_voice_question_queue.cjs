@@ -59,5 +59,28 @@ function question(text,id){fire('hlas:transcript',{text,id,source:'listener',int
   fire('hlas:conversation-changing');fire('hlas:speech-state',{busy:false});await wait();
   assert.equal(sends().length,2,'Switch intent must clear the queue before stopping old audio can release it');
   assert.equal(requests.filter(r=>r.path==='/api/chat/interrupt').length,0);
+  // A Home Assistant tool error must not put a failed voice command back into
+  // the composer, where draft protection would block every fresh utterance.
+  question('Unknown light above the computer','failed-home-command');await wait();
+  const failedSends=sends().length;
+  question('Old question waiting before failure','before-home-error');await wait();
+  assert.ok(el('voiceQueueStatus').textContent);
+  chat={...chat,phase:'error',message:'Home Assistant reported a tool error. Check the device state before retrying.'};
+  await refresh();
+  assert.equal(el('question').value,'','A failed voice command must not become a blocking draft');
+  assert.equal(el('voiceQueueStatus').textContent,'','Discard queued actions from before the error');
+  assert.equal(sends().length,failedSends,'Never retry the failed command or old queued actions');
+  assert.ok(el('chatStatus').textContent.includes('Home Assistant'));
+  fire('hlas:speech-state',{busy:true});
+  question('Fresh question after the tool error','after-home-error');await wait();
+  assert.equal(sends().length,failedSends+1,'A fresh voice question can leave the terminal error state even during playback');
+  assert.equal(sends().at(-1).body.question,'Fresh question after the tool error');
+  chat={...chat,phase:'error',message:'Another tool error'};
+  el('question').value='My typed draft';await refresh();
+  assert.equal(el('question').value,'My typed draft','Preserve text the user actually typed');
+  el('question').value='Manual failed request';el('question').dispatchEvent(new w.Event('input'));
+  await el('sendQuestion').onclick();await wait();
+  chat={...chat,phase:'error',message:'Manual request failed'};await refresh();
+  assert.equal(el('question').value,'Manual failed request','Manual failures retain their recoverable draft');
   dom.window.close();console.log('OK: voice FIFO waits only for LLM, preserves playing speech and drafts, rejects duplicates and clears on cancel/chat switch/stop.');
 })().catch(error=>{dom.window.close();console.error(error);process.exitCode=1;});

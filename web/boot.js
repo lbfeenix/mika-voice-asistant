@@ -8,7 +8,7 @@
     await script('/i18n.js');await window.HlasI18n?.ready;
     await script('/settings.js');await window.HlasSettings.ready;
     await script('/vendor/markdown.bundle.js');
-    for(const name of ['conversation','time','location','attachments','expressions','voice-routing','speech-chunks','app','listen','speech','voice-library','chat','library','lip-sync'])await script('/'+name+'.js');
+    for(const name of ['conversation','microphone-indicator','home-assistant','help','time','location','attachments','expressions','voice-routing','speech-chunks','app','listen','speech','voice-library','chat','library','lip-sync'])await script('/'+name+'.js');
     await script('/vendor/avatar.bundle.js',true);
   }catch(error){
     document.getElementById('settingsStatus').hidden=false;

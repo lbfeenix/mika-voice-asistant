@@ -15,7 +15,7 @@ class Element{
   async play(){this.paused=false;played.push(this.src);this.emit('playing');}
   end(){this.paused=true;this.emit('pause');this.emit('ended');}
 }
-const elements=new Map(),handlers=new Map(),calls=[],played=[],blobs=new Map(),revoked=[];
+const elements=new Map(),handlers=new Map(),calls=[],prepared=[],played=[],blobs=new Map(),revoked=[];
 const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
 const fire=(name,detail)=>handlers.get(name)?.({detail});
 el('communicationLanguage').value='cs';el('speechSpeed').value='1';el('autoSpeak').checked=true;el('streamSpeech').checked=true;
@@ -24,6 +24,11 @@ const reply=text=>({ok:true,headers:{get:()=>'.1'},blob:async()=>new Blob([text]
 async function fetch(path,options={}){
   if(path==='/api/speech/voices')return{ok:true,json:async()=>({voices:[{id:'test-voice',name:'Test',installed:true,language:'cs'},{id:'en-voice',name:'English',installed:englishInstalled,language:'en'}]})};
   if(path==='/api/app')return{ok:true,json:async()=>({csrf:'test-csrf'})};
+  if(path==='/api/speech/prepare'){
+    assert.equal(options.headers['X-Local-Token'],'test-csrf');
+    prepared.push(JSON.parse(options.body).voice);
+    return{ok:true,json:async()=>({load_seconds:0})};
+  }
   if(path==='/api/speech/synthesize'){
     const body=JSON.parse(options.body);calls.push(body.text);
     if(busyOnce){busyOnce=false;return{ok:false,json:async()=>({code:'speech_busy'})};}
@@ -42,6 +47,11 @@ const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmedia
 const stream=(turn,text,phase='answering')=>fire('hlas:answer-stream',{turn,messageKey:'message-'+turn,text,phase,own:true});
 (async()=>{
   vm.runInContext(fs.readFileSync('web/speech.js','utf8'),context);await settle();
+  assert.deepEqual(prepared,['test-voice'],'Preload the selected voice before any answer arrives');
+  assert.equal(played.length,0,'Preloading must remain silent');
+  el('speechVoice').value='en-voice';el('speechVoice').dispatchEvent({type:'change'});await settle();
+  assert.equal(prepared.at(-1),'en-voice','Preload a newly selected voice');
+  el('speechVoice').value='test-voice';
   stream(1,'První věta. Dru');await settle();
   assert.equal(played.length,1,'Start before full LLM completion');
   assert.equal(await blobs.get(played[0]),'První věta.');

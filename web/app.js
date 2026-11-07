@@ -7,6 +7,20 @@ let audioStats = {}, frozenStats = {}, recordedDevice = '', recordingId = 0;
 let listenerActive = false;
 let currentTranscriptId = null;
 const status = (text, kind='') => { $('status').textContent = text; $('status').className = kind; };
+async function prepareRecognition() {
+  const model=$('model').value,device=$('device').value;
+  try {
+    const response=await fetch('/api/app');
+    if(!response.ok)return;
+    const app=await response.json();
+    await fetch('/api/recognition/prepare',{method:'POST',
+      headers:{'Content-Type':'application/json','X-Local-Token':app.csrf},
+      body:JSON.stringify({model,device})});
+  }catch{
+    // Preloading is optional; normal transcription reports loading failures.
+  }
+}
+window.HlasRecognition={prepare:prepareRecognition};
 function buttons() {
   window.dispatchEvent(new CustomEvent('hlas:manual-audio-state',{detail:{busy:recording||busy||preparing}}));
   $('connect').disabled = busy || recording || preparing || listenerActive;
@@ -35,6 +49,7 @@ async function release() {
 }
 async function connect() {
   preparing = true; buttons();
+  prepareRecognition();
   try {
     await release();
     const id = $('microphone').value;
@@ -175,7 +190,7 @@ async function runTranscription() {
     const response=await fetch('/api/transcribe?'+query,{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav});
     const body=await response.json(); if(!response.ok) throw new Error(body.error);
     while(true) {
-      await new Promise(resolve=>setTimeout(resolve,700));
+      await new Promise(resolve=>setTimeout(resolve,100));
       const res=await fetch('/api/status'); if(!res.ok) throw new Error('The server is not responding.');
       const state=await res.json(); status(state.message,state.phase==='error'?'error':'busy');
       if(state.job_id!==body.job_id)throw new Error('Another request took over transcription. Try again.');

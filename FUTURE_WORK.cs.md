@@ -98,3 +98,49 @@ Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 - Vyřešit překlad při postupném předčítání, pořadí úseků, přerušení a opakované přehrání; posoudit prodlevu a zachování významu při překladu po větách.
 - Případné časování či zvýrazňování českého textu podle cizojazyčného audia navrhnout později; překlad může změnit délku a členění vět.
 - Zachovat rozhodnutí neukládat audio trvale; při opakovaném přehrání respektovat aktuální jazyk a hlas.
+
+## Tanec avatara podle živé hudby
+
+Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budoucnu, nikoli v rámci tohoto zápisu.
+
+- Nechat Miku tančit podle skutečně přehrávané hudby: průběžně odhadovat rytmus, tempo, energii a frekvenční pásma a podle nich řídit načasování, intenzitu a kombinace pohybů místo pouhého přehrávání stále stejné smyčky.
+- Podporovat mikrofon pro hudbu v místnosti a interní zachytávání zvuku počítače nebo vybrané aplikace/karty pro poslech do sluchátek; nabídnout výběr zdroje.
+- Navázat na současný webový projekt, Web Audio a Three.js/VRM animace; samostatná Windows aplikace není podmínkou. Ověřit sdílení zvuku v podporovaných prohlížečích včetně uživatelského potvrzení a omezení dostupných zdrojů; pro případné přímé zachytávání na Windows zvážit WASAPI loopback v místním backendu.
+- Kombinovat více tanečních prvků s plynulými přechody a reakcemi na tiché pasáže, výrazné nástupy i zastavení hudby; samotná hlasitost nemá být jediným řídicím signálem.
+- Řešit synchronizaci pohybů se slyšenou hudbou, včetně nastavitelného časového posunu pro Bluetooth sluchátka.
+- Analyzovat hudbu místně bez nutnosti STT, LLM, odesílání audia do cloudu nebo jeho trvalého ukládání; podle potřeby předávat animaci pouze odvozené hudební parametry.
+- Vyřešit souběh s hlasovým rozhovorem, artikulací a existujícími ručními i automatickými animacemi; umožnit taneční režim snadno zapnout a zastavit.
+
+## Směr avatarů: zachovat VRM, MMD pouze jako budoucí možnost
+
+Rozhodnutí z dohody s uživatelem 7. listopadu 2026; nejde o zadání podpory MMD ani přepisu aplikace.
+
+- Zachovat VRM/VRMA jako základ Miky. Pro osobního asistenta, mimiku, gesta a plánovaný tanec podle živé hudby jde o vhodný směr; samotný tanec není důvodem přecházet na MMD.
+- Rozlišovat možnosti VRM od současných omezení přehrávače. VRM kostru lze řídit i procedurálně, vrstvit pohyby a doplnit IK; VRMA klipy nejsou jediným možným zdrojem pohybu.
+- Při rozvoji tance oddělit analýzu hudby od avatara a obecné chování od konkrétního přehrávače. Navrhnout priority pohybových vrstev a brzy ověřit přechody, kontakt chodidel s podlahou a různé proporce postav, aby se problémy odhalily před rozsáhlou implementací.
+- Případná budoucí podpora MMD modelů i animací vedle VRM je technicky možná, ale vyžadovala by samostatnou integraci a ověření vhodného runtime. MMD a VRM nejsou přímo zaměnitelné; přenos pohybu vyžaduje přizpůsobení kostry, IK a proporcí, mimika vlastní mapování a fyzika se automaticky nepřenáší.
+- Existující babylon-mmd dokládá možnost přenosu animací mezi MMD a humanoidními postavami, ale není přímo zapojený do současného Three.js přehrávače. Nejde o záruku kompatibility každého modelu nebo animace.
+- MMD samo neřeší generování tance podle libovolné živé hudby. Případné doplnění či změna systému by byly náročnější, nikoli principiálně nemožné; nyní nejsou plánované a nejsou podmínkou rozvoje Miky.
+
+## Samostatné zahájení rozhovoru podle kontextu
+
+Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budoucnu, nikoli v rámci tohoto zápisu.
+
+- Umožnit Mice občas samostatně zahájit běžný rozhovor, nejen připomínat úkoly: navázat na dřívější téma, zeptat se na výsledek, nabídnout zajímavost nebo hravou otázku podle zájmů uživatele.
+- Využívat relevantní historii, dostupnou paměť a skutečně známé události; nepředstírat znalost okolí, činnosti uživatele nebo obsahu hudby bez příslušného zdroje.
+- Oddělit rozhodování aplikace o vhodné chvíli od návrhu promluvy modelem; model smí zvolit i mlčení. Nevolat LLM nepřetržitě a nespouštět promluvu povinně při každém uplynutí intervalu.
+- Zohlednit nedávno použitá témata, aby se neopakovala. Při nezájmu či chybějící odpovědi uživatele nepokračovat v pobízení a nevyžadovat pozornost.
+- Nabídnout nastavitelnou míru iniciativy, četnost, klidové hodiny a snadné dočasné i trvalé vypnutí, včetně hlasového povelu typu „Miko, teď mě neruš“.
+- Koordinovat iniciativu s nasloucháním, hlasovým i textovým rozhovorem, TTS a animacemi; nemluvit přes uživatele ani probíhající odpověď. Návrh musí fungovat v Mice bez závislosti na plánovaných úlohách přímo v ChatGPT.
+
+## Krátké spontánní průpovídky a hlasové projevy
+
+Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budoucnu, nikoli v rámci tohoto zápisu.
+
+- Vedle kontextových rozhovorů umožnit krátké samostatné projevy bez návaznosti na úkol nebo předchozí konverzaci, například „Dnes mám ale dobrou náladu“, „Tak co bych tak provedla?“ nebo „Tádidídadá“; cílem je živější osobnost avatara.
+- Začít knihovnou lokalizovaných hlášek a drobných hlasových projevů bez nutnosti volat LLM při každém spuštění; případně doplnit občasné generování nových variant.
+- Propojit projevy s úsměvem, gestem, pohupováním nebo tanečními prvky. Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prvky, protože běžné TTS nemusí zpívanou podobu podat vhodně.
+- Rozlišit stylizovanou náladu postavy od faktických tvrzení: například „Venku je hezky“ použít jen s odpovídajícími údaji o počasí, jinak zvolit nefaktickou formulaci.
+- Umožnit tuto funkci nastavit a vypnout nezávisle na kontextovém zahajování rozhovorů; řídit četnost, náhodné rozestupy, klidové hodiny a dlouhý odstup opakování stejné hlášky.
+- Průpovídka nevyžaduje odpověď a sama nezahajuje aktivní hlasový rozhovor; zabránit tomu, aby vlastní zvuk Miky spouštěl rozpoznávání nebo povely. Respektovat probíhající práci hlasového režimu a společná pravidla nerušení.
+- Případné připravené zvukové prvky vést jako samostatné prostředky postavy; zachovat rozhodnutí neukládat trvale vygenerované audio odpovědí ani nezavádět audiohistorii.

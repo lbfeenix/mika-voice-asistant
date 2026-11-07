@@ -7,7 +7,8 @@ const VoiceRouting=require('../web/voice-routing.js');
 const nodes=new Map(),handlers=new Map(),events=[],calls=[];
 const el=id=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false,disabled:false});return nodes.get(id);};
 for(const [id,value]of Object.entries({assistantAddress:'Miko',wakePhrase:'Ahoj',stopPhrase:'Konec',listenTimeout:'20',listenThreshold:'-42',listenSilence:'2000',model:'turbo',device:'cuda'}))el(id).value=value;
-let worklet,clock,now=10000,stopped=false,nextText='',job=0,rejected=false;
+let worklet,clock,now=10000,stopped=false,nextText='',job=0,rejected=false,preparations=0;
+let snapshotId=0,validSnapshot=null,statusWait=null,heldStatus=null;
 const stream={getTracks:()=>[{stop(){stopped=true;}}],getAudioTracks:()=>[{label:'Test headset'}]};
 class Context{
   constructor(){this.sampleRate=16000;this.state='running';this.audioWorklet={addModule:async()=>{}};}
@@ -16,21 +17,27 @@ class Context{
   createGain(){return{gain:{value:0},connect(){}};}
   createMediaStreamSource(){return{connect(){}};}
 }
-class Worklet{constructor(){this.commands=[];this.port={postMessage:message=>this.commands.push(message)};worklet=this;}connect(){}}
+class Worklet{constructor(){this.commands=[];this.port={postMessage:message=>{
+  this.commands.push(message);
+  if(message.type==='finalize')setImmediate(()=>this.port.onmessage({data:{type:'finalized',id:message.id,valid:message.id===validSnapshot}}));
+}};worklet=this;}connect(){}}
 class Offline{
   constructor(){this.samples=new Float32Array(16000);}
   createBuffer(){return{copyToChannel:samples=>this.samples=samples};}
   createBufferSource(){return{connect(){},start(){}};}
   async startRendering(){return{getChannelData:()=>this.samples};}
 }
-const window={addEventListener(name,fn){if(!handlers.has(name))handlers.set(name,[]);handlers.get(name).push(fn);},
+const window={HlasRecognition:{prepare(){preparations++;}},addEventListener(name,fn){if(!handlers.has(name))handlers.set(name,[]);handlers.get(name).push(fn);},
   dispatchEvent(event){events.push(event);for(const fn of handlers.get(event.type)||[])fn(event);}};
 const fire=(type,detail)=>window.dispatchEvent({type,detail});
 async function fetch(path,options={}){
   calls.push(path);
-  if(path.startsWith('/api/transcribe')){const hints=JSON.parse(decodeURIComponent(options.headers['X-STT-Hints']));assert.ok(hints.includes('Miko'));assert.ok(hints.includes('Ahoj Miko'));assert.ok(hints.includes('Konec Miko'));}
+  if(path.startsWith('/api/transcribe')){const hints=JSON.parse(decodeURIComponent(options.headers['X-STT-Hints']));assert.ok(hints.includes('Miko'));assert.ok(hints.includes('Ahoj Miko'));assert.ok(hints.includes('Konec Miko'));assert.ok(hints.includes('Miko Ahoj'));assert.ok(hints.includes('Miko Konec'));}
   if(path.startsWith('/api/transcribe')){job++;return{ok:true,json:async()=>({job_id:String(job)})};}
-  if(path==='/api/status')return{ok:true,json:async()=>({job_id:String(job),phase:'done',result:{text:nextText,rejected}})};
+  if(path==='/api/status'){
+    if(statusWait){const wait=statusWait;statusWait=null;await wait;}
+    return{ok:true,json:async()=>({job_id:String(job),phase:'done',result:{text:nextText,rejected}})};
+  }
   throw new Error('Unexpected request: '+path);
 }
 const sandbox=vm.createContext({document:{getElementById:el},window,VoiceRouting,fetch,
@@ -40,27 +47,39 @@ const sandbox=vm.createContext({document:{getElementById:el},window,VoiceRouting
   Date:{now:()=>now},setInterval:fn=>{clock=fn;return 1;},clearInterval(){},
   setTimeout:fn=>{setImmediate(fn);return 1;},console});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
-async function clip(text){nextText=text;worklet.port.onmessage({data:{type:'speech-start'}});
-  worklet.port.onmessage({data:{type:'segment',blocks:[new Float32Array(16000)],voicedMs:700,limit:false}});
-  for(let i=0;i<6;i++)await settle();}
+function onset(){validSnapshot=null;worklet.port.onmessage({data:{type:'speech-start'}});}
+function snapshot(seconds=1,limit=false){validSnapshot=++snapshotId;worklet.port.onmessage({data:{type:'segment',id:validSnapshot,blocks:[new Float32Array(16000*seconds)],voicedMs:700,limit}});}
+async function drain(){for(let i=0;i<12;i++)await settle();}
+async function clip(text){nextText=text;onset();snapshot();await drain();}
 (async()=>{
   vm.runInContext(fs.readFileSync('web/listen.js','utf8'),sandbox);
   el('continuousListen').checked=true;await el('continuousListen').onchange();
+  assert.equal(preparations,1,'Start loading recognition while connecting the microphone');
   assert.equal(worklet.commands.at(-1).value,true);
+  const micState=()=>events.filter(e=>e.type==='hlas:microphone-state').at(-1).detail;
+  assert.equal(micState().state,'standby');
+  worklet.port.onmessage({data:{type:'speech-start'}});
+  worklet.port.onmessage({data:{type:'level',db:-25,recordingSeconds:46.8}});
+  assert.equal(micState().state,'recording');assert.equal(micState().seconds,46);
   await clip('Petře podej mi knihu.');
+  assert.equal(micState().state,'standby','Room speech does not open a conversation');
   assert.equal(events.filter(e=>e.type==='hlas:transcript').length,0,'Room speech must not be forwarded');
   assert.equal(events.filter(e=>e.type==='hlas:avatar-cue').length,0,'Unaddressed speech must not trigger gestures');
   await clip('Ahoj Miko, kolik je hodin?');
+  assert.equal(micState().state,'listening','The start phrase opens the green conversation state');
   const submitted=events.filter(e=>e.type==='hlas:transcript');
   assert.equal(submitted.length,1);
   assert.equal(submitted[0].detail.text,'kolik je hodin?');
+  assert.equal(events.filter(e=>e.type==='hlas:listener-activity').at(-1).detail.busy,false,'Release microphone activity after STT commits');
   assert.deepEqual(events.filter(e=>e.type==='hlas:avatar-cue').map(e=>e.detail.kind),['wake','question-end']);
   await clip('Konec Miko');
+  assert.equal(micState().state,'standby','Stopping the conversation keeps the microphone in gray standby');
   assert.equal(events.filter(e=>e.type==='hlas:avatar-cue').at(-1).detail.kind,'stop');
   await clip('Přines mi prosím vodu.');
   assert.equal(events.filter(e=>e.type==='hlas:transcript').length,1);
   fire('hlas:chat-state',{busy:true});
   assert.equal(worklet.commands.at(-1).value,false);
+  assert.equal(micState().state,'paused');
   const before=calls.length;await clip('Ahoj Miko nesmí se zpracovat');
   assert.equal(calls.length,before,'Do not recognize incoming audio during assistant response');
   fire('hlas:chat-state',{busy:false});
@@ -122,20 +141,76 @@ async function clip(text){nextText=text;worklet.port.onmessage({data:{type:'spee
   await clip('Miko proč říkáš ukloň se?');assert.equal(transcriptBefore(),outsideCount+1,'Addressed normal question stays a question');
   fire('hlas:chat-state',{busy:false});fire('hlas:speech-state',{busy:false});now+=700;clock();
   now+=21000;clock();
+  assert.equal(micState().state,'standby','Conversation timeout returns to gray standby');
   await clip('Miko otázka po nečinnosti');assert.equal(transcriptBefore(),outsideCount+1,'Timeout requires a new start phrase');
   const typed=text=>{const event=new sandbox.CustomEvent('hlas:text-command',{cancelable:true,detail:{text}});window.dispatchEvent(event);return event;};
   assert.equal(typed('Konec Miko').defaultPrevented,true);
   const typedBefore=transcriptBefore();
   await clip('Miko otázka mimo rozhovor');assert.equal(transcriptBefore(),typedBefore);
   assert.equal(typed('Ahoj Miko').defaultPrevented,true);
+  assert.equal(micState().state,'listening','A typed start also opens the green state');
   await clip('Miko otázka po textovém startu');assert.equal(transcriptBefore(),typedBefore+1,'Text start opens the same voice session');
   assert.equal(typed('Konec Miko').defaultPrevented,true);
+  assert.equal(micState().state,'standby','A typed stop returns to gray standby');
   await clip('Miko otázka po textovém konci');assert.equal(transcriptBefore(),typedBefore+1,'Text stop closes the same voice session');
+  assert.equal(typed('Miko ahoj').defaultPrevented,true);
+  assert.equal(typed('Miko konec').defaultPrevented,true);
+  const reverseBefore=transcriptBefore();
+  const cuesBefore=events.filter(event=>event.type==='hlas:avatar-cue'&&event.detail.kind==='wake').length;
+  await clip('Miko ahoj, what time is it?');
+  assert.equal(transcriptBefore(),reverseBefore+1);
+  assert.equal(events.filter(event=>event.type==='hlas:transcript').at(-1).detail.text,'what time is it?');
+  assert.equal(events.filter(event=>event.type==='hlas:avatar-cue'&&event.detail.kind==='wake').length,cuesBefore+1,'Reversed greeting triggers the greeting gesture');
+  await clip('Miko konec');
+  await clip('Miko question outside the session');
+  assert.equal(transcriptBefore(),reverseBefore+1,'Reversed stop returns to local standby');
+
+  // Keep STT in flight while speech continues repeatedly. Only the latest
+  // cumulative snapshot may be submitted, with no parallel HTTP jobs.
+  const cumulativeBefore=transcriptBefore(),jobsBefore=job;
+  statusWait=new Promise(resolve=>{heldStatus=resolve;});
+  nextText='Ahoj Miko incomplete';onset();snapshot();await drain();
+  assert.equal(job,jobsBefore+1);
+  assert.equal(micState().state,'transcribing');
+  assert.equal(worklet.commands.filter(m=>m.type==='enable').at(-1).value,true,'Capture stays enabled during STT');
+  onset();snapshot(2);onset();snapshot(3);onset();snapshot(4);
+  assert.equal(job,jobsBefore+1,'Do not queue concurrent recognition requests');
+  nextText='Ahoj Miko the complete question';heldStatus();await drain();
+  assert.equal(job,jobsBefore+2,'Skip intermediate snapshots and transcribe only the latest audio');
+  assert.equal(transcriptBefore(),cumulativeBefore+1,'Send the cumulative question once');
+  assert.equal(events.filter(e=>e.type==='hlas:transcript').at(-1).detail.text,'the complete question');
+  assert.equal(events.filter(e=>e.type==='hlas:listener-result').at(-1).detail.duration,4,'Final transcript uses the full cumulative recording');
+
+  // The first STT can finish before the continuation reaches its next pause.
+  const activeBefore=transcriptBefore(),activeJobs=job;
+  statusWait=new Promise(resolve=>{heldStatus=resolve;});
+  nextText='Miko stale';onset();snapshot();await drain();onset();heldStatus();await drain();
+  assert.equal(transcriptBefore(),activeBefore,'Do not route a stale result while the user is still speaking');
+  assert.equal(job,activeJobs+1,'Wait for the next pause before another STT request');
+  assert.equal(micState().state,'recording','Continued speech takes priority over obsolete STT');
+  assert.equal(events.filter(e=>e.type==='hlas:listener-activity').at(-1).detail.busy,true,'Keep activity busy while speech continues after stale STT');
+  nextText='Miko complete continuation';snapshot(3);await drain();
+  assert.equal(transcriptBefore(),activeBefore+1);
+  await clip('');
+  assert.ok(!el('listenStatus').textContent.includes('Recognizing'),'An empty result leaves the recognizing status');
+  assert.equal(events.filter(e=>e.type==='hlas:listener-activity').at(-1).detail.busy,false);
+  const limitBefore=transcriptBefore();nextText='Miko incomplete long question';onset();snapshot(55,true);await drain();
+  assert.equal(transcriptBefore(),limitBefore,'Never automatically send a question at the recording limit');
+  assert.ok(events.some(e=>e.type==='hlas:microphone-state'&&e.detail.alert==='limit'&&e.detail.seconds===55));
+
+  statusWait=new Promise(resolve=>{heldStatus=resolve;});
+  onset();snapshot();await drain();onset();snapshot(2);
+  const stoppedJobs=job,stoppedTranscripts=transcriptBefore();
+  el('continuousListen').checked=false;await el('continuousListen').onchange();heldStatus();await drain();
+  assert.equal(job,stoppedJobs,'Stopping drops the pending replacement snapshot');
+  assert.equal(transcriptBefore(),stoppedTranscripts,'Stopping suppresses in-flight results');
+  el('continuousListen').checked=true;await el('continuousListen').onchange();
   fire('hlas:speech-state',{busy:true});
   el('listenWhileSpeaking').checked=false;el('listenWhileSpeaking').onchange();
   assert.equal(worklet.commands.at(-1).value,false,'Turning headset option off restores output gating');
   el('continuousListen').checked=false;await el('continuousListen').onchange();
   assert.equal(stopped,true);
-  assert.equal(events.at(-1).type,'hlas:listener-stop');
+  assert.equal(micState().state,'off');
+  assert.ok(events.some(e=>e.type==='hlas:listener-stop'));
   console.log('OK: local-only standby, addressed-question routing, end phrase, LLM/TTS pause, cooldown and microphone release.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

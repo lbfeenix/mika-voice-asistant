@@ -62,3 +62,27 @@ reactions.clear();reactions.request('curious',10);const curiousDirection=reactio
 reactions.clear();reactions.request('curious',20);assert.equal(reactions.sample(21).direction,-curiousDirection);
 assert.equal(reactions.sample(21).face,undefined,'Curiosity does not override speech expressions');
 console.log('OK: welcome/amusement smile and curiosity alternates sides.');
+
+{
+  const repeated=new AvatarGestures(),duration=gestureDuration('bow');
+  repeated.request('bow',0,3);
+  assert.equal(repeated.sample(duration+.2).kind,'bow');
+  assert.ok(Math.abs(repeated.sample(duration+.2).age-.2)<1e-6);
+  assert.equal(repeated.sample(duration*2+.2).remaining,1);
+  assert.equal(repeated.sample(duration*3),null);
+  repeated.request('wake',20,2);repeated.request('question-end',20.1);
+  assert.equal(repeated.sample(20+gestureDuration('wave')+.1).side,'right','Queued acknowledgement must wait for all greeting cycles');
+  assert.equal(repeated.sample(20+gestureDuration('wave')*2+.1).side,'left');
+  repeated.clear();assert.equal(repeated.sample(100),null);
+  console.log('OK: built-in cycles run consecutively, retain queued cues and cancel as one sequence.');
+}
+
+{
+  const corrected=new AvatarGestures();corrected.request('bow',0,2,10.4);
+  assert.equal(corrected.sample(1).heightOffsetCm,10.4);
+  assert.equal(corrected.sample(gestureDuration('bow')+1).heightOffsetCm,10.4);
+  corrected.clear();corrected.request('wake',10,1,-5);
+  assert.equal(corrected.sample(11).heightOffsetCm,-5);
+  corrected.clear();corrected.request('nod',20);
+  assert.equal(corrected.sample(20.5).heightOffsetCm,0,'Unconfigured gestures remain unchanged');
+}

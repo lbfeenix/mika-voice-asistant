@@ -80,6 +80,30 @@ class Speech:
         finally:
             self.lock.release()
 
+    def _load_voice(self, voice_id):
+        """Load the selected model while the caller holds the speech lock."""
+        from piper import PiperVoice
+        path = self.directory / (voice_id + ".onnx")
+        if not path.is_file() or not path.with_suffix('.onnx.json').is_file():
+            raise ValueError("The voice is not installed. Run setup.cmd and restart the app.")
+        if self.voice_id != voice_id:
+            self.voice = None
+            self.voice_id = None
+            self.voice = PiperVoice.load(path, use_cuda=False)
+            self.voice_id = voice_id
+
+    def prepare(self, voice_id):
+        """Preload a voice without generating or playing audio."""
+        self.library.item(voice_id)
+        if not self.lock.acquire(blocking=False):
+            raise SpeechBusy("The previous speech is still being generated. Try again in a moment.")
+        try:
+            started = time.perf_counter()
+            self._load_voice(voice_id)
+            return {"load_seconds": round(time.perf_counter() - started, 2)}
+        finally:
+            self.lock.release()
+
     def synthesize(self, text, voice_id, speed=1.0):
         self.library.item(voice_id)
         if isinstance(speed, bool) or not isinstance(speed, (float, int)) or not .5 <= speed <= 1.5:
@@ -103,16 +127,9 @@ class Speech:
         if not self.lock.acquire(blocking=False):
             raise SpeechBusy("The previous speech is still being generated. Try again in a moment.")
         try:
-            from piper import PiperVoice, SynthesisConfig
-            path = self.directory / (voice_id + ".onnx")
-            if not path.is_file() or not path.with_suffix('.onnx.json').is_file():
-                raise ValueError("The voice is not installed. Run setup.cmd and restart the app.")
+            from piper import SynthesisConfig
             started = time.perf_counter()
-            if self.voice_id != voice_id:
-                self.voice = None
-                self.voice_id = None
-                self.voice = PiperVoice.load(path, use_cuda=False)
-                self.voice_id = voice_id
+            self._load_voice(voice_id)
             loaded = time.perf_counter() - started
             started = time.perf_counter()
             output = io.BytesIO()

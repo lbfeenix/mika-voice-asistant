@@ -10,7 +10,7 @@ const DEFAULT_COMMANDS={wake:['zamávej','zamávej pravou rukou'],'question-end'
 const EN_COMMANDS={wake:['wave','wave your right hand'],'question-end':['wave your left hand'],waveBoth:['wave both hands'],nod:['nod'],shake:['shake your head'],think:['think'],explain:['explain with your right hand'],explainLeft:['explain with your left hand'],explainBoth:['explain with both hands'],shrug:['shrug'],bow:['bow'],welcome:['greet me'],amused:['laugh'],curious:['be curious']};
 export function systemAnimations(saved={},autoGestures=false,legacyIntensity=1,language='cs'){
   return SYSTEM_ANIMATIONS.map(([kind,label,events])=>{
-    const defaults={name:label,description:'',idleEnabled:false,events:['think','explain'].includes(kind)&&!autoGestures?[]:events,cooldown:0,intensity:1,clickEnabled:false,clickParts:[],commands:DEFAULT_COMMANDS[kind]||[]};
+    const defaults={name:label,description:'',idleEnabled:false,events:['think','explain'].includes(kind)&&!autoGestures?[]:events,cooldown:0,repeatCount:1,heightOffsetCm:null,intensity:1,clickEnabled:false,clickParts:[],commands:DEFAULT_COMMANDS[kind]||[]};
     const stored=saved[kind]||{};
     const commandsByLanguage={cs:stored.commandsByLanguage?.cs||stored.commands||DEFAULT_COMMANDS[kind]||[],en:stored.commandsByLanguage?.en||EN_COMMANDS[kind]||[]};
     const rules={...defaults,intensity:legacyIntensity,...stored,commandsByLanguage,commands:commandsByLanguage[language]};

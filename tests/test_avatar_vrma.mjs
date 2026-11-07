@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import {sampleRig} from './vrma_fixture.mjs';
-import {exportGestureVRMA,loadVRMA,inspectVRMA,VRMAPlayback} from '../web/avatar-vrma.mjs';
+import {exportGestureVRMA,loadVRMA,inspectVRMA,normalizeVRMA,VRMAPlayback} from '../web/avatar-vrma.mjs';
 import {applyArmPose,applyGesturePose} from '../web/avatar-pose.mjs';
 import {AvatarGestures} from '../web/avatar-gestures.mjs';
 if(!globalThis.ProgressEvent)globalThis.ProgressEvent=class{constructor(type,options){Object.assign(this,{type},options);}};
@@ -117,3 +117,89 @@ assert.ok(Math.abs(composite.duration-6.8)<.001,'Complete gesture test can be do
 const compositeLeft=composite.humanoidTracks.rotation.get('leftUpperArm').createInterpolant();
 assert.ok(new THREE.Quaternion().fromArray(compositeLeft.evaluate(3.8)).angleTo(new THREE.Quaternion().fromArray(compositeLeft.evaluate(0)))>.5,'Composite export includes the left-hand wave');
 console.log('OK: full gesture test is exported as a complete 6.8-second VRMA.');
+
+// Repair metadata only; keep the binary motion data intact and reject explicit versions.
+{
+  const original=exportGestureVRMA(vrm,'bow',1),doc=inspectVRMA(original);
+  const tail=new Uint8Array(original,20+new DataView(original).getUint32(12,true));
+  function pack(value){
+    const json=new TextEncoder().encode(JSON.stringify(value)),size=Math.ceil(json.length/4)*4;
+    const buffer=new ArrayBuffer(20+size+tail.length),view=new DataView(buffer),bytes=new Uint8Array(buffer);
+    bytes.set(new Uint8Array(original,0,20));view.setUint32(8,buffer.byteLength,true);view.setUint32(12,size,true);
+    bytes.fill(32,20,20+size);bytes.set(json,20);bytes.set(tail,20+size);return buffer;
+  }
+  delete doc.extensions.VRMC_vrm_animation.specVersion;
+  const missing=pack(doc),fixed=normalizeVRMA(missing);
+  assert.equal(inspectVRMA(fixed).extensions.VRMC_vrm_animation.specVersion,'1.0');
+  assert.deepEqual(new Uint8Array(fixed,20+new DataView(fixed).getUint32(12,true)),tail);
+  assert.equal(normalizeVRMA(original),original);
+  assert.ok((await loadVRMA(missing)).humanoidTracks.rotation.size);
+  for(const version of [null,'1.0-draft','2.0']){
+    doc.extensions.VRMC_vrm_animation.specVersion=version;
+    assert.throws(()=>normalizeVRMA(pack(doc)));
+  }
+  delete doc.extensions.VRMC_vrm_animation.specVersion;
+  doc.buffers[0].uri='external.bin';
+  assert.throws(()=>normalizeVRMA(pack(doc)));
+  console.log('OK: missing VRMA version repaired, motion bytes preserved, explicit unsupported versions and external references rejected.');
+}
+
+{
+  let ended=0;
+  const motion=new VRMAPlayback(()=>ended++),animation=await loadVRMA(bow);
+  motion.play(animation,vrm,0);
+  const sample=t=>{
+    vrm.humanoid.resetNormalizedPose();bones.head.quaternion.copy(liveIdle);
+    motion.apply(t);return bones.head.quaternion.clone();
+  };
+  const beforeStop=sample(1.5);motion.stop(1.5);
+  assert.ok(sample(1.5).angleTo(beforeStop)<1e-6,'Stopping must start from the current pose');
+  const half=sample(1.75),almost=sample(1.99);
+  assert.ok(half.angleTo(liveIdle)<beforeStop.angleTo(liveIdle),'Stop fades toward idle');
+  assert.ok(almost.angleTo(liveIdle)<half.angleTo(liveIdle),'Stop fade continues smoothly');
+  motion.stop(1.8);sample(2);
+  assert.equal(motion.playing,false);assert.equal(ended,1,'Repeated stop cannot delay completion');
+  assert.ok(bones.head.quaternion.angleTo(liveIdle)<1e-6);
+  motion.clear();assert.equal(ended,1,'Completion notification fires once');
+  motion.play(animation,vrm,3);motion.apply(3+animation.duration+.01);assert.equal(ended,2,'Normal completion updates controls');
+  motion.play(animation,vrm,10);motion.clear();assert.equal(ended,3,'External interruptions update controls');
+  console.log('OK: manual stop fades from the current pose to idle and reports completion, normal end and external interruption.');
+}
+
+{
+  let ended=0;
+  const animation=await loadVRMA(bow),motion=new VRMAPlayback(()=>ended++),duration=animation.duration;
+  motion.play(animation,vrm,0,3);
+  const sample=t=>{vrm.humanoid.resetNormalizedPose();motion.apply(t);return bones.head.quaternion.clone();};
+  const first=sample(.7),second=sample(duration+.7);
+  assert.ok(first.angleTo(second)<1e-6,'Each cycle samples the same clip');
+  assert.equal(motion.playing,true);assert.equal(ended,0);
+  sample(duration*2+.7);assert.equal(motion.playing,true);
+  sample(duration*3+.01);assert.equal(motion.playing,false);assert.equal(ended,1,'Only the entire series completes playback');
+  motion.play(animation,vrm,0,20);sample(duration*2+.7);motion.stop(duration*2+.7);
+  sample(duration*2+1.2+.001);assert.equal(motion.playing,false);assert.equal(ended,2,'Stop cancels all remaining cycles');
+  motion.play(animation,vrm,0,20);sample(duration*21);assert.equal(motion.playing,false);assert.equal(ended,3,'A delayed frame cannot replay missed cycles');
+  console.log('OK: VRMA repeat cycles, sequence completion, stop during later cycles and delayed frames.');
+}
+
+{
+  const animation=await loadVRMA(bow),duration=animation.duration;
+  const base=new VRMAPlayback(),corrected=new VRMAPlayback();
+  const hips=vrm.humanoid.getNormalizedBoneNode('hips');
+  function sample(motion,t){vrm.humanoid.resetNormalizedPose();motion.apply(t);return hips.position.y;}
+  for(const offset of [-100,-5.5,0,10.4,100]){
+    base.play(animation,vrm,0,3);corrected.play(animation,vrm,0,3,offset);
+    assert.ok(Math.abs(sample(corrected,0)-sample(base,0))<1e-6,'Correction fades in');
+    for(const t of [.7,duration+.7,duration*2+.7]){
+      assert.ok(Math.abs(sample(corrected,t)-sample(base,t)-offset/100)<1e-6,'Centimeter offset remains constant across cycles');
+    }
+    assert.ok(Math.abs(sample(corrected,duration*3)-sample(base,duration*3))<1e-6,'Correction fades out at completion');
+  }
+  const rotationOnly=await loadVRMA(bow);rotationOnly.humanoidTracks.translation.clear();
+  base.play(rotationOnly,vrm,0);corrected.play(rotationOnly,vrm,0,1,10);
+  assert.ok(Math.abs(sample(corrected,1)-sample(base,1)-.1)<1e-6,'Correction works without a translation track');
+  corrected.stop(1);base.stop(1);
+  assert.ok(Math.abs(sample(corrected,1.25)-sample(base,1.25)-.05)<1e-6,'Stop fades out the height correction');
+  assert.ok(Math.abs(sample(corrected,1.5)-sample(base,1.5))<1e-6,'Stop returns to the original height');
+  console.log('OK: height correction uses centimeters, supports negative values and rotation-only clips, survives repeats and fades on stop/end.');
+}

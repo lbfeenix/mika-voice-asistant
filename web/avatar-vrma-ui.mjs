@@ -5,7 +5,7 @@ import {animationDurationLabel} from './avatar-gestures.mjs';
 export class VRMAUI {
   constructor({document,fetch,exportGesture,loadAnimation,playAnimation,stopAnimation,playSystem}){
     Object.assign(this,{document,exportGesture,loadAnimation,playAnimation,stopAnimation,playSystem});
-    this.fetch=fetch.bind(document.defaultView);this.ready=false;this.busy=false;this.items=[];this.systemRules={};this.systemItems=[];this.cache=new Map();
+    this.fetch=fetch.bind(document.defaultView);this.ready=false;this.busy=false;this.items=[];this.systemRules={};this.systemItems=[];this.cache=new Map();this.playingId=null;
     this.el=id=>document.getElementById(id);
     document.defaultView.addEventListener('hlas:communication-language',()=>{this.refreshSystem();this.render();document.defaultView.dispatchEvent(new document.defaultView.CustomEvent('hlas:animation-rules'));});
     document.defaultView.addEventListener('hlas:ui-language',()=>{this.refreshSystem();this.render();});
@@ -39,11 +39,12 @@ export class VRMAUI {
     const sorted=items=>[...items].sort((a,b)=>byName.compare(a.name,b.name)||a.id.localeCompare(b.id));
     for(const item of [...sorted(this.systemItems),...sorted(this.items)]){
       const title=item.system?'Built-in animations':'Uploaded animations';
-      if(group!==title){const heading=this.document.createElement('h4');heading.textContent=title;heading.className='vrma-group-title';list.append(heading);group=title;}
+      if(group!==title){const heading=this.document.createElement('h4'),label=this.document.createElement('span');label.textContent=title;heading.append(label,` (${item.system?this.systemItems.length:this.items.length})`);heading.className='vrma-group-title';list.append(heading);group=title;}
       const row=this.document.createElement('div');row.className='vrma-item';
       const label=item.name+(Number.isFinite(item.duration)?` (${animationDurationLabel(item.duration)})`:'');
       const play=this.document.createElement('button');play.type='button';play.className='vrma-icon';this.actionIcon(play,'Play',item.name,'M8 5v14l11-7z');play.disabled=!this.ready||this.busy;
-      play.onclick=()=>this.play(item);
+      play.dataset.playAnimation=item.id;this.playIcon(play,item);
+      play.onclick=()=>{if(!item.system&&this.playingId===item.id){this.stopAnimation(true);return;}return this.play(item);};
       const download=this.document.createElement('a');download.className='vrma-icon';this.actionIcon(download,'Download',item.name,'M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5');download.href=item.url||'#';download.download=item.name+'.vrma';if(item.system)download.onclick=event=>{event.preventDefault();this.export(item.kind,item.name);};
       const remove=this.document.createElement('button');remove.type='button';remove.className='vrma-icon';this.actionIcon(remove,'Delete',item.name,'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7');remove.disabled=this.busy;
       remove.setAttribute('aria-label','Delete animation '+item.name);remove.onclick=()=>this.remove(item);
@@ -52,6 +53,18 @@ export class VRMAUI {
       row.append(this.ruleEditor(item,label),heading);list.append(row);
     }
     this.document.defaultView.dispatchEvent(new this.document.defaultView.CustomEvent('hlas:local-commands-changed'));
+  }
+  setPlaying(id){
+    this.playingId=id;
+    for(const item of [...this.systemItems,...this.items]){
+      const button=[...this.el('vrmaItems').querySelectorAll('[data-play-animation]')].find(node=>node.dataset.playAnimation===item.id);
+      if(button)this.playIcon(button,item);
+    }
+  }
+  playIcon(button,item){
+    const stopping=!item.system&&this.playingId===item.id;
+    this.actionIcon(button,stopping?'Stop':'Play',item.name,stopping?'M6 6h12v12H6z':'M8 5v14l11-7z');
+    if(!item.system)button.setAttribute('aria-pressed',String(stopping));
   }
   refreshSystem(){this.systemItems=systemAnimations(this.systemRules,!!this.el('avatarAutoGestures')?.checked,this.legacyIntensity,this.document.getElementById('communicationLanguage')?.value||'cs');}
   actionIcon(node,action,name,path){
@@ -96,7 +109,7 @@ export class VRMAUI {
       let animation=this.cache.get(item.id);
       if(!animation){animation=await this.loadAnimation(await this.buffer(item.url));this.cache.set(item.id,animation);}
       if(options.valid&&!options.valid())return false;
-      this.playAnimation(animation,{...options,item});this.note('Playing: '+item.name+'.');return true;
+      this.playAnimation(animation,{...options,item});this.setPlaying(item.id);this.note('Playing: '+item.name+'.');return true;
     }catch(error){this.note('Playback failed: '+error.message,true);return false;}
     finally{if(!automatic){this.busy=false;this.render();}}
   }
@@ -142,13 +155,16 @@ export class VRMAUI {
     const idle=d.createElement('input');idle.name='idleEnabled';idle.type='checkbox';idle.checked=rules.idleEnabled;
     const idleLabel=field('Use when idle ',idle);idleLabel.parentElement.className='checkbox';
     const selected=[];
-    for(const [event,text] of [['wake','When addressed'],['question-end','When a voice question ends'],['stop','On the stop phrase'],['thinking','While waiting for a response'],['speaking','During spoken responses']]){
+    for(const [event,text] of [['wake','After the start phrase'],['question-end','When a voice question ends'],['stop','After the stop phrase'],['thinking','While waiting for a response'],['speaking','During spoken responses']]){
       const input=d.createElement('input');input.dataset.event=event;input.type='checkbox';input.checked=rules.events.includes(event);selected.push([event,input]);
       field(text+' ',input).parentElement.className='checkbox';
     }
     const cooldown=field('Minimum repeat interval (seconds)',d.createElement('input'));cooldown.name='cooldown';cooldown.type='number';cooldown.min=0;cooldown.max=3600;cooldown.step=1;cooldown.value=rules.cooldown;
+    const repeats=field('Repeat count (1–20)',d.createElement('input'));repeats.name='repeatCount';repeats.type='number';repeats.min=1;repeats.max=20;repeats.step=1;repeats.value=rules.repeatCount??1;
+    const height=field('Height correction (cm)',d.createElement('input'));height.name='heightOffsetCm';height.type='number';height.min=-100;height.max=100;height.step='any';height.value=rules.heightOffsetCm??'';
+    const timing=d.createElement('div');timing.className='appearance-grid animation-timing';detail.insertBefore(timing,cooldown.parentElement);timing.append(cooldown.parentElement,repeats.parentElement,height.parentElement);
     const save=d.createElement('button');save.type='button';save.className='secondary';save.textContent='Save animation';save.disabled=this.busy;
-    save.onclick=()=>this.saveRules(item,{id:item.id,name:title.value,description:description.value,idleEnabled:idle.checked,events:selected.filter(([,input])=>input.checked).map(([event])=>event),cooldown:Number(cooldown.value),commandsByLanguage:{...commandsByLanguage,[language]:commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean)},clickEnabled:clickEnabled.checked,clickParts:clickParts.filter(([,input])=>input.checked).map(([part])=>part),commands:commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean),...(item.system?{intensity:Number(intensity.value)}:{})});
+    save.onclick=()=>{if(!repeats.reportValidity()||!cooldown.reportValidity()||!height.reportValidity())return;return this.saveRules(item,{id:item.id,name:title.value,description:description.value,idleEnabled:idle.checked,events:selected.filter(([,input])=>input.checked).map(([event])=>event),cooldown:Number(cooldown.value),repeatCount:Number(repeats.value),heightOffsetCm:height.value===''?null:Number(height.value),commandsByLanguage:{...commandsByLanguage,[language]:commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean)},clickEnabled:clickEnabled.checked,clickParts:clickParts.filter(([,input])=>input.checked).map(([part])=>part),commands:commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean),...(item.system?{intensity:Number(intensity.value)}:{})});};
     detail.append(save);
     return detail;
   }

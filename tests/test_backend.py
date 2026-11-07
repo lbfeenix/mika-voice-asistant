@@ -75,7 +75,7 @@ class HttpBoundary(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertIn(b'<body class="conversation-page">', response.read())
         for route, kind in [('/i18n.js', 'text/javascript'),('/locales/en.json','application/json'),('/locales/cs.json','application/json'),('/settings.js', 'text/javascript'), ('/time.js', 'text/javascript'), ('/attachments.js', 'text/javascript'), ('/boot.js', 'text/javascript'), ('/library.js', 'text/javascript'), ('/conversation.js', 'text/javascript'),
-                            ('/theme.js', 'text/javascript'), ('/theme.css', 'text/css'), ('/vendor/avatar.bundle.js', 'text/javascript'), ('/vendor/markdown.bundle.js', 'text/javascript'), ('/assets/avatar.vrm', 'model/gltf-binary')]:
+                            ('/microphone-indicator.js', 'text/javascript'), ('/theme.js', 'text/javascript'), ('/theme.css', 'text/css'), ('/vendor/avatar.bundle.js', 'text/javascript'), ('/vendor/markdown.bundle.js', 'text/javascript'), ('/assets/avatar.vrm', 'model/gltf-binary')]:
             with self.subTest(route=route), urlopen(self.url + route) as response:
                 self.assertEqual(response.headers.get_content_type(), kind)
                 self.assertGreater(len(response.read()), 100)
@@ -116,6 +116,9 @@ class ChatHttpFlow(unittest.TestCase):
         storage_patch = patch.object(server, 'DATA', server.Store(directory.name))
         storage_patch.start()
         self.addCleanup(storage_patch.stop)
+        home_patch = patch.object(server, 'HOME_SETTINGS', server.ConnectionSettings(directory.name))
+        home_patch.start()
+        self.addCleanup(home_patch.stop)
         self.fake = Mock()
         self.fake.catalog = [{'id':'test-model', 'name':'Test'}]
         self.fake.public_status.return_value = {'connected':True, 'plan_enabled':True, 'pending':False}

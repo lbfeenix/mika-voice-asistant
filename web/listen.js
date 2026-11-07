@@ -4,29 +4,49 @@
   let enabled=false,starting=false,stream=null,context=null,node=null,sink=null;
   let router=null,localPending=false,chatBusy=false,speechBusy=false,lastGate=null,capturing=false;
   let controller=null,run=0,sequence=0,clock=null,cooldownUntil=0;
+  let queuedSegment=null,finalization=null;
+  let recordingSeconds=0,lastIndicator='';
   const settings=['assistantAddress','wakePhrase','stopPhrase','listenTimeout','listenSilence','listenThreshold'];
   const duplex=()=>el('listenWhileSpeaking').checked;
   const interruptEnabled=()=>duplex()&&el('interruptOnQuestion').checked;
   const outputBlocked=()=>!duplex()&&(chatBusy||speechBusy||Date.now()<cooldownUntil);
   let activityBusy=false,lastCommandStatus='';
-  function status(text,error=false){
-    el('listenStatus').textContent=text;el('listenStatus').className=error?'error':'';
+  function updateIndicator(alert){
+    const conversationActive=router&&router.deadline>(router.pausedAt??Date.now());
+    const state=starting?'connecting':!enabled?'off':outputBlocked()?'paused':capturing?'recording':localPending?'transcribing':conversationActive?'listening':'standby';
+    const detail={state,seconds:Math.min(55,Math.floor(recordingSeconds)),limit:55};
+    if(alert)detail.alert=alert;
+    const key=JSON.stringify(detail);
+    if(key!==lastIndicator){lastIndicator=key;window.dispatchEvent(new CustomEvent('hlas:microphone-state',{detail}));}
+  }
+  function updateActivity(){
     const busy=capturing||localPending;
     if(busy!==activityBusy){activityBusy=busy;window.dispatchEvent(new CustomEvent('hlas:listener-activity',{detail:{busy}}));}
+    updateIndicator();
+  }
+  function status(text,error=false){
+    el('listenStatus').textContent=text;el('listenStatus').className=error?'error':'';
+    updateActivity();
   }
   function waitingText(){const waiting=router.deadline>Date.now()?`Conversation active — begin your question with “${router.address}”.`:`Waiting for “${router.wake}”.`;return waiting+(lastCommandStatus?' '+lastCommandStatus:'');}
   function gate() {
     if(!enabled||!node||!router)return;
-    const blocked=localPending||outputBlocked();
+    const blocked=outputBlocked();
     if(localPending||chatBusy||speechBusy||Date.now()<cooldownUntil||capturing)router.pause(Date.now());else router.resume(Date.now());
     const value=!blocked;
-    if(value!==lastGate){node.port.postMessage({type:'enable',value});lastGate=value;if(value)idleStatus();else capturing=false;}
+    if(value!==lastGate){
+      node.port.postMessage({type:'enable',value});lastGate=value;
+      if(value)idleStatus();else{capturing=false;recordingSeconds=0;queuedSegment=null;finalization?.resolve(false);finalization=null;}
+    }
     if((chatBusy||speechBusy)&&!localPending&&!capturing)status(lastCommandStatus||(duplex()?(interruptEnabled()?'Listening during the reply; address the assistant to interrupt.':'Listening during the reply; subsequent answers will be prepared and played in order.'):'The assistant is responding; microphone input is paused.'));
     else if(!localPending&&!duplex()&&Date.now()<cooldownUntil)status('Waiting for the assistant\'s speech to finish…');
+    updateIndicator();
   }
   function idleStatus(){if(enabled&&!localPending&&!outputBlocked())status(waitingText());}
   async function stop(error=null) {
     run++;enabled=false;starting=false;controller?.abort();controller=null;localPending=false;capturing=false;
+    queuedSegment=null;finalization?.resolve(false);finalization=null;
+    recordingSeconds=0;
     clearInterval(clock);clock=null;
     stream?.getTracks().forEach(track=>track.stop());stream=null;
     if(context&&context.state!=='closed')await context.close();
@@ -35,6 +55,7 @@
     el('listenLevel').textContent='Voice-mode microphone is off.';
     window.dispatchEvent(new CustomEvent('hlas:listener-stop'));
     status(error||'Listening is off.',!!error);
+    if(error)updateIndicator('error');
   }
   async function encode(blocks,rate) {
     const length=blocks.reduce((sum,b)=>sum+b.length,0),merged=new Float32Array(length);
@@ -46,12 +67,16 @@
     return {blob:makeWav(result.getChannelData(0)),duration:length/rate};
   }
   async function segment(data) {
-    if(!enabled||localPending||outputBlocked()||lastGate!==true)return;
+    if(!enabled||outputBlocked()||lastGate!==true)return;
+    if(localPending){queuedSegment=data;return;}
     const generation=run,rate=context.sampleRate;
     capturing=false;localPending=true;gate();status('Recognizing speech locally…');
     controller=new AbortController();const signal=controller.signal;
     try {
-      if(data.voicedMs<250)return;
+      if(data.voicedMs<250){
+        if(await finalize(data.id)&&enabled&&generation===run)status(waitingText());
+        return;
+      }
       const {blob,duration}=await encode(data.blocks,rate);
       if(!enabled||generation!==run)return;
       // Silero filters non-speech before Whisper. Segmentation itself is based
@@ -59,7 +84,7 @@
       const query=new URLSearchParams({model:el('model').value,device:el('device').value,vad:'true',automatic:'true',quality:el('sttStrictness').value||'strict',language:!el('recognitionLanguage')?.value||el('recognitionLanguage').value==='communication'?(el('communicationLanguage')?.value||'cs'):el('recognitionLanguage').value});
       const vocabulary=new CustomEvent('hlas:animation-vocabulary',{detail:{phrases:[]}});window.dispatchEvent(vocabulary);
       const phrases=[];let hintLength=0;
-      for(const phrase of [router.address,router.wake,router.stop,...vocabulary.detail.phrases]){
+      for(const phrase of [router.address,...router.wakePhrases,...router.stopPhrases,...vocabulary.detail.phrases]){
         if(typeof phrase!=='string')continue;const text=phrase.trim();
         if(!text||text.length>200||phrases.includes(text))continue;
         if(phrases.length>=40||hintLength+text.length+2>1000)break;
@@ -69,7 +94,7 @@
       const accepted=await response.json();if(!response.ok)throw new Error(accepted.error);
       let result;
       while(enabled&&generation===run){
-        await new Promise(resolve=>setTimeout(resolve,250));
+        await new Promise(resolve=>setTimeout(resolve,100));
         const reply=await fetch('/api/status',{signal});if(!reply.ok)throw new Error('The server is not responding.');
         const state=await reply.json();
         if(state.job_id!==accepted.job_id)throw new Error('Another tab took over transcription. Use one tab for voice mode.');
@@ -77,18 +102,21 @@
         if(state.phase==='done'){result=state.result;break;}
       }
       if(!enabled||generation!==run||!result)return;
+      // The audio thread decides whether speech resumed, including messages
+      // still in flight when the HTTP result arrived. Never route stale text.
+      if(!await finalize(data.id)||!enabled||generation!==run||outputBlocked())return;
       if(result.rejected){status('Uncertain transcript or non-speech audio — not sent. '+waitingText());return;}
-      if(!result.text.trim()){idleStatus();return;}
+      if(!result.text.trim()){status(waitingText());return;}
       router.resume(Date.now());
       const routed=router.route(result.text,Date.now());
       if(['question','addressed-command'].includes(routed.kind)&&!data.limit){
-        const command=new CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:routed.text,allowSimilar:routed.kind==='addressed-command'||VoiceRouting.afterPrefix(result.text,router.address)!==null||VoiceRouting.afterPrefix(result.text,router.wake)!==null}});
+        const command=new CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:routed.text,allowSimilar:routed.kind==='addressed-command'||VoiceRouting.afterPrefix(result.text,router.address)!==null||router.afterWake(result.text)!==null}});
         window.dispatchEvent(command);
         if(command.defaultPrevented){if(router.deadline>Date.now())router.deadline=Date.now()+router.timeoutMs;lastCommandStatus=command.detail.status||'Voice command submitted to animation.';status(lastCommandStatus);return;}
       }
       if(routed.kind==='addressed-command'){lastCommandStatus=`Command “${routed.text.slice(0,120)}” does not match any animation.`;status(waitingText());return;}
       lastCommandStatus='';
-      if(['wake','question'].includes(routed.kind)&&VoiceRouting.afterPrefix(result.text,router.wake)!==null){
+      if(['wake','question'].includes(routed.kind)&&router.afterWake(result.text)!==null){
         window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'wake'}}));
       }
       if(interruptEnabled()&&['wake','question','stop'].includes(routed.kind)){
@@ -112,11 +140,20 @@
         status(el('autoSendSTT').checked?'Addressed question queued for sending.':'The question is in the ChatGPT field. Automatic sending is off.');
       }else status(`Unaddressed speech was not sent to ChatGPT. Waiting for “${router.wake}”.`);
     }catch(error){if(generation===run&&error.name!=='AbortError')await stop(error.message);}
-    finally{if(generation===run){localPending=false;controller=null;gate();}}
+    finally{if(generation===run){
+      localPending=false;controller=null;gate();
+      const next=queuedSegment;queuedSegment=null;
+      if(next)segment(next);
+      updateActivity();
+    }}
+  }
+  function finalize(id){
+    return new Promise(resolve=>{finalization={id,resolve};node.port.postMessage({type:'finalize',id});});
   }
   async function start() {
     if(enabled||starting)return;
     starting=true;lastCommandStatus='';const generation=++run;
+    window.HlasRecognition?.prepare();
     try {
       router=new VoiceRouting({address:el('assistantAddress').value.trim(),wake:el('wakePhrase').value.trim(),stop:el('stopPhrase').value.trim(),
         timeoutMs:Number(el('listenTimeout').value)*1000});
@@ -135,9 +172,22 @@
       context.createMediaStreamSource(stream).connect(node);node.connect(sink);sink.connect(context.destination);
       node.port.onmessage=({data})=>{
         if(generation!==run)return;
-        if(data.type==='level')el('listenLevel').textContent=`Microphone: ${Math.round(data.db)} dBFS`;
-        else if(data.type==='speech-start'&&lastGate===true&&!localPending&&!outputBlocked()){capturing=true;router.pause(Date.now());status('Speech detected — waiting for a pause…');}
-        else if(data.type==='segment')segment(data);
+        if(data.type==='level'){
+          el('listenLevel').textContent=`Microphone: ${Math.round(data.db)} dBFS`;
+          recordingSeconds=data.recordingSeconds||0;updateIndicator();
+        }
+        else if(data.type==='finalized'&&finalization?.id===data.id){
+          if(data.valid)recordingSeconds=0;
+          const pending=finalization;finalization=null;pending.resolve(data.valid);
+        }
+        else if(data.type==='speech-start'&&lastGate===true&&!outputBlocked()){
+          queuedSegment=null;capturing=true;router.pause(Date.now());status('Speech detected — waiting for a pause…');
+        }
+        else if(data.type==='segment'){
+          capturing=false;
+          if(data.limit){recordingSeconds=55;updateIndicator('limit');}
+          segment(data);
+        }
       };
       node.port.postMessage({type:'configure',threshold:Number(el('listenThreshold').value),silenceMs:Number(el('listenSilence').value)});
       enabled=true;starting=false;lastGate=null;gate();idleStatus();
@@ -151,7 +201,7 @@
     const text=event.detail.text?.trim();if(!text)return;
     let routing;
     try{routing=enabled&&router?router:new VoiceRouting({address:el('assistantAddress').value.trim(),wake:el('wakePhrase').value.trim(),stop:el('stopPhrase').value.trim(),timeoutMs:Number(el('listenTimeout').value)*1000});}catch{return;}
-    const wake=VoiceRouting.afterPrefix(text,routing.wake),ending=VoiceRouting.afterPrefix(text,routing.stop);
+    const wake=routing.afterWake(text),ending=routing.afterStop(text);
     if(wake===''||ending===''){
       event.preventDefault();if(event.detail.probe)return;
       router=routing;
@@ -179,6 +229,7 @@
   });
   window.addEventListener('hlas:communication-language',()=>{if(enabled||starting)stop();});
   el('continuousListen').checked=false;
+  updateIndicator();
   el('continuousListen').onchange=()=>el('continuousListen').checked?start():stop();
   el('listenWhileSpeaking').onchange=()=>{cooldownUntil=0;gate();};
   el('interruptOnQuestion').onchange=()=>gate();

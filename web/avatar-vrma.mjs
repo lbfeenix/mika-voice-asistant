@@ -7,7 +7,7 @@ import {AvatarTest} from './avatar-test.mjs';
 import {AvatarGestures,gestureDuration} from './avatar-gestures.mjs';
 
 export const MAX_VRMA_BYTES=10*1024*1024;
-export function inspectVRMA(buffer){
+export function inspectVRMA(buffer,allowMissingVersion=false){
   if(!(buffer instanceof ArrayBuffer)||buffer.byteLength<20||buffer.byteLength>MAX_VRMA_BYTES)throw Error('VRMA must not exceed 10 MiB.');
   const view=new DataView(buffer);
   if(view.getUint32(0,true)!==0x46546c67||view.getUint32(4,true)!==2||view.getUint32(8,true)!==buffer.byteLength)throw Error('The file is not binary VRMA/glTF 2.0.');
@@ -15,7 +15,7 @@ export function inspectVRMA(buffer){
   if(size>2*1024*1024||size%4||20+size>buffer.byteLength||view.getUint32(16,true)!==0x4e4f534a)throw Error('Invalid VRMA JSON chunk.');
   const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,size)));
   const ext=doc.extensions?.VRMC_vrm_animation;
-  if(doc.asset?.version!=='2.0'||ext?.specVersion!=='1.0'||!ext.humanoid?.humanBones?.hips)throw Error('The file must contain humanoid VRMA 1.0.');
+  if(doc.asset?.version!=='2.0'||(ext?.specVersion!=='1.0'&&!(allowMissingVersion&&ext&&!Object.hasOwn(ext,'specVersion')))||!ext.humanoid?.humanBones?.hips)throw Error('The file must contain humanoid VRMA 1.0.');
   if(!Array.isArray(doc.nodes)||!doc.nodes.length||doc.nodes.length>512||!Array.isArray(doc.animations)||!doc.animations.length||doc.animations.length>20)throw Error('Invalid number of VRMA nodes or clips.');
   if(doc.meshes?.length||doc.images?.length||doc.textures?.length)throw Error('Select a standalone animation without a model or textures.');
   const visiting=new Set(),visited=new Set(),parents=new Set();
@@ -37,6 +37,20 @@ export function inspectVRMA(buffer){
     }
   };walk(doc);
   return doc;
+}
+
+
+export function normalizeVRMA(buffer){
+  const doc=inspectVRMA(buffer,true),ext=doc.extensions.VRMC_vrm_animation;
+  if(Object.hasOwn(ext,'specVersion'))return buffer;
+  ext.specVersion='1.0';
+  const json=new TextEncoder().encode(JSON.stringify(doc)),size=Math.ceil(json.length/4)*4;
+  const oldSize=new DataView(buffer).getUint32(12,true),tail=new Uint8Array(buffer,20+oldSize);
+  const result=new ArrayBuffer(20+size+tail.length),view=new DataView(result),bytes=new Uint8Array(result);
+  bytes.set(new Uint8Array(buffer,0,20));view.setUint32(8,result.byteLength,true);view.setUint32(12,size,true);
+  bytes.fill(32,20,20+size);bytes.set(json,20);bytes.set(tail,20+size);
+  inspectVRMA(result);
+  return result;
 }
 
 function exportRig(vrm){
@@ -156,11 +170,12 @@ async function normalizeArmRestPose(animation,gltf,doc){
 }
 
 export async function loadVRMA(buffer){
+  buffer=normalizeVRMA(buffer);
   const doc=inspectVRMA(buffer);
   const loader=new GLTFLoader();loader.register(parser=>new VRMAnimationLoaderPlugin(parser));
   const gltf=await loader.parseAsync(buffer,'');
   const animation=gltf.userData.vrmAnimations?.[0];
-  if(!animation||!Number.isFinite(animation.duration)||animation.duration<=0||animation.duration>120)throw Error('Animation duration must be 0–120 seconds.');
+  if(!animation||!Number.isFinite(animation.duration)||animation.duration<=0||animation.duration>120)throw Error('Animation duration must be 1–120 seconds.');
   if(!animation.humanoidTracks.rotation.size)throw Error('VRMA neobsahuje pohyb kostry.');
   if([...animation.humanoidTracks.translation.values()].length&&animation.restHipsPosition.y<.001)throw Error('VRMA has an invalid initial hip height.');
   for(const track of [...animation.humanoidTracks.rotation.values(),...animation.humanoidTracks.translation.values()]){
@@ -171,10 +186,11 @@ export async function loadVRMA(buffer){
 }
 
 export class VRMAPlayback {
-  constructor(){this.clear();}
-  clear(){this.tracks=[];this.start=null;this.duration=0;}
+  constructor(onEnd=null){this.clear();this.onEnd=onEnd;}
+  clear(){const wasPlaying=typeof this.start==='number';this.tracks=[];this.start=null;this.duration=0;this.stopping=null;if(wasPlaying)this.onEnd?.();}
+  stop(now){if(this.playing&&!this.stopping)this.stopping={at:now,time:Math.max(0,now-this.start)};}
   get playing(){return this.start!==null;}
-  play(animation,vrm,now){
+  play(animation,vrm,now,repeatCount=1,heightOffsetCm=0){
     const converted=createVRMAnimationHumanoidTracks(animation,vrm.humanoid,vrm.meta.metaVersion);
     this.tracks=[];
     for(const [name,track] of converted.rotation){
@@ -187,15 +203,19 @@ export class VRMAPlayback {
       const bone=vrm.humanoid.getNormalizedBoneNode(name);
       if(bone)this.tracks.push({bone,rotation:false,rest:new THREE.Vector3().fromArray(vrm.humanoid.normalizedRestPose[name].position),interpolant:track.createInterpolant()});
     }
-    this.duration=animation.duration;this.start=now;
+    this.hips=vrm.humanoid.getNormalizedBoneNode('hips');this.heightOffset=heightOffsetCm/100;
+    this.clipDuration=animation.duration;this.duration=animation.duration*repeatCount;this.start=now;this.stopping=null;
   }
   apply(now,liveIdle=null){
     if(this.start===null)return false;
-    const t=Math.max(0,now-this.start);
-    if(t>this.duration){this.clear();return false;}
+    const elapsed=this.stopping?this.stopping.time:Math.max(0,now-this.start);
+    const t=elapsed%this.clipDuration;
+    if(this.stopping&&now-this.stopping.at>=.5){this.clear();return false;}
+    if(elapsed>this.duration){this.clear();return false;}
     // Blend against the live idle pose, rather than stopping it at the center.
-    const fade=Math.min(.5,this.duration/4),ramp=Math.max(0,Math.min(1,t/fade,(this.duration-t)/fade));
-    const weight=ramp*ramp*(3-2*ramp);
+    const fade=Math.min(.5,this.clipDuration/4),ramp=Math.max(0,Math.min(1,elapsed/fade,(this.duration-elapsed)/fade));
+    const stopRamp=this.stopping?Math.max(0,1-(now-this.stopping.at)/.5):1;
+    const weight=ramp*ramp*(3-2*ramp)*stopRamp*stopRamp*(3-2*stopRamp);
     const identity=new THREE.Quaternion();
     if(liveIdle){
       const animated=new Set(this.tracks.filter(item=>item.rotation).map(item=>item.bone));
@@ -213,6 +233,7 @@ export class VRMAPlayback {
       }
       else item.bone.position.y=THREE.MathUtils.lerp(item.rest.y,values[1],weight);
     }
+    if(this.hips)this.hips.position.y+=this.heightOffset*weight;
     return true;
   }
 }

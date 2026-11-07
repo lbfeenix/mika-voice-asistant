@@ -5,14 +5,14 @@ import math
 import re
 import struct
 import uuid
-from storage import now, valid_animation_commands, valid_commands_by_language
+from storage import now, valid_animation_commands, valid_commands_by_language, valid_height_offset
 
 MAX_ANIMATION_BYTES = 10 * 1024 * 1024
 ANIMATION_EVENTS = {'wake', 'stop', 'question-end', 'thinking', 'speaking'}
-DEFAULT_RULES = {'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 30, 'commands': [], 'clickEnabled': False, 'clickParts': [], 'commandsByLanguage': {}}
+DEFAULT_RULES = {'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 30, 'repeatCount': 1, 'heightOffsetCm': None, 'commands': [], 'clickEnabled': False, 'clickParts': [], 'commandsByLanguage': {}}
 
 
-def animation_metadata(data):
+def animation_metadata(data, *, allow_missing_version=False):
     try:
         if not 20 <= len(data) <= MAX_ANIMATION_BYTES:
             raise ValueError('VRMA must not exceed 10 MiB.')
@@ -35,7 +35,7 @@ def animation_metadata(data):
                 raise ValueError('Multiple VRMA JSON chunks.')
             offset += size
         ext = doc['extensions']['VRMC_vrm_animation']
-        if doc['asset']['version'] != '2.0' or ext['specVersion'] != '1.0':
+        if doc['asset']['version'] != '2.0' or ext.get('specVersion', '1.0' if allow_missing_version else None) != '1.0':
             raise ValueError('VRMA 1.0 is supported.')
         nodes, animations = doc['nodes'], doc['animations']
         if not 1 <= len(nodes) <= 512 or not 1 <= len(animations) <= 20:
@@ -98,6 +98,23 @@ def animation_metadata(data):
         raise ValueError('Invalid or incomplete VRMA file.') from None
 
 
+def normalize_animation(data):
+    # Validate every existing constraint before repairing missing version metadata.
+    animation_metadata(data, allow_missing_version=True)
+    size = struct.unpack_from('<I', data, 12)[0]
+    doc = json.loads(data[20:20+size])
+    ext = doc['extensions']['VRMC_vrm_animation']
+    if 'specVersion' in ext:
+        return data
+    ext['specVersion'] = '1.0'
+    payload = json.dumps(doc, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    payload += b' ' * (-len(payload) % 4)
+    tail = data[20+size:]
+    normalized = struct.pack('<4sIIII', b'glTF', 2, 20+len(payload)+len(tail), len(payload), 0x4E4F534A) + payload + tail
+    animation_metadata(normalized)
+    return normalized
+
+
 class AnimationLibrary:
     def __init__(self, store):
         self.store = store
@@ -118,6 +135,7 @@ class AnimationLibrary:
     def upload(self, name, data):
         if not isinstance(name, str) or not re.fullmatch(r'[^/\\\x00-\x1f]{1,160}\.vrma', name, re.I):
             raise ValueError('Select a .vrma file with a filename without a directory.')
+        data = normalize_animation(data)
         meta = animation_metadata(data)
         with self.store.lock:
             with self.store.connection() as db:
@@ -139,6 +157,12 @@ class AnimationLibrary:
         description, idle = body.get('description', ''), body.get('idleEnabled', False)
         events, cooldown = body.get('events', []), body.get('cooldown', 30)
         commands = body.get('commands', [])
+        height_offset = body.get('heightOffsetCm')
+        if not valid_height_offset(height_offset):
+            raise ValueError('Height correction must be between -100 and 100 cm or left blank.')
+        repeat_count = body.get('repeatCount', 1)
+        if type(repeat_count) is not int or not 1 <= repeat_count <= 20:
+            raise ValueError('Repeat count must be an integer from 1 to 20.')
         if not valid_click_rules(body):
             raise ValueError('Invalid avatar double-click assignment.')
         if not valid_commands_by_language(body.get('commandsByLanguage', {})):
@@ -159,7 +183,7 @@ class AnimationLibrary:
                 if row is None:
                     raise ValueError('Animation not found.')
                 meta=json.loads(row['meta'])
-                meta['rules']={'description':description, 'idleEnabled':idle, 'events':events, 'cooldown':cooldown, 'commands':[text.strip() for text in commands], 'clickEnabled':body.get('clickEnabled',False), 'clickParts':body.get('clickParts',[]), 'commandsByLanguage':body.get('commandsByLanguage',{})}
+                meta['rules']={'description':description, 'idleEnabled':idle, 'events':events, 'cooldown':cooldown, 'repeatCount':repeat_count, 'heightOffsetCm':height_offset, 'commands':[text.strip() for text in commands], 'clickEnabled':body.get('clickEnabled',False), 'clickParts':body.get('clickParts',[]), 'commandsByLanguage':body.get('commandsByLanguage',{})}
                 db.execute('UPDATE avatar_animations SET name=?,meta=? WHERE id=?',(name.strip(),json.dumps(meta,ensure_ascii=False),identifier))
             self.store.backup_safe()
 

@@ -10,6 +10,27 @@ Volitelný rozhovor používá oficiální Sign in with ChatGPT a dostupné limi
 Zvuk se neposílá do cloudu. Tlačítko **Odeslat otázku** pošle do OpenAI text otázky a historii tohoto rozhovoru.
 První použití rozpoznávače stahuje váhy vybraného modelu z Hugging Face.
 
+Tlačítko **Nápověda** v horní liště je dostupné na obou obrazovkách (na stránce rozhovoru vedle **Laboratoř**). Otevře posuvné okno s tímto README v jazyce rozhraní a nabídkou kapitol. Zavřete ho tlačítkem **Zavřít** nebo klávesou Escape. Obsah se načítá přímo z `README.md` nebo `README.cs.md`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
+
+
+## Rychlost odezvy
+
+Připojení mikrofonu v laboratoři nebo zapnutí trvalého naslouchání spustí volitelné načítání vybraného
+rozpoznávacího modelu na vybraném zařízení na pozadí. Používají se pouze již stažené váhy; chybějící model
+stáhne až běžný požadavek na přepis. Načítání se překrývá s připojováním mikrofonu a mluvením.
+Časný požadavek na přepis počká na stejný zámek modelu; přednačtení nemůže vyměnit model během rozpoznávání.
+Přednačtení nevytváří úlohu přepisu ani nepřepisuje její výsledek. Model zůstává v paměti do ukončení serveru
+nebo výběru jiného modelu/zařízení; samotné obnovení stránky jej neuvolní.
+
+Dokončení přepisu se v obou režimech kontroluje každých 100 ms, příchozí text LLM během odpovídání každých 150 ms
+(plus čas místního požadavku a vykreslení). Tím se zkracuje čekání na kontrolu bez změny přesnosti rozpoznávání či vybraného LLM.
+Pauza ukončující otázku zůstává nastavitelná na 1–3 sekundy. Její zkrácení může rozdělit otázku při přirozené odmlce.
+Poloha z prohlížeče může před odesláním čekat až 8 sekund; webové vyhledávání a volání nástrojů Home Assistant mohou
+přidat další síťovou práci a práci modelu. Čas prvního textu a celé odpovědi LLM se zobrazuje odděleně od načítání a přepisu řeči.
+
+Ověření: `python -m unittest tests.test_recognition_prepare tests.test_backend tests.test_stt_quality tests.test_languages`,
+`node tests/test_recognition_prepare.cjs`, `node tests/test_listen_frontend.cjs`.
+
 ## Čeština a angličtina
 
 V bloku **Jazyky** (laboratoř nebo Nastavení rozhovoru) se samostatně volí jazyk
@@ -61,6 +82,82 @@ git push
 Předchozí commity zůstávají v historii. Na jiném počítači nejprve repozitář stáhni přes `git clone`
 do nového adresáře a pokračuj instalací níže. Hotové webové balíčky jsou součástí repozitáře;
 Node.js je potřeba jen pro jejich změny a JavaScriptové testy.
+
+## Diagnostika místních nástrojů (příprava Home Assistanta)
+
+Spusť z kořene projektu:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/check_local_tools.py --live
+```
+
+Diagnostika využije uložené připojení **Sign in with ChatGPT** a limity předplatného pro nejvýše tři
+syntetické požadavky. Vybere uložený `chatModel`, nebo první dostupný model, pokud výběr není uložený;
+`--model MODEL_ID` jej přepíše. Před spuštěním dokonči aktivní odpověď Miky. Přihlašovací údaje využívají
+stávající ochranu Windows a běžnou obnovu tokenu; nikdy se nevypisují.
+
+Ověří skutečné volání zkušebního teploměru ve jmenném prostoru, zkontroluje název nástroje a prázdné argumenty,
+vrátí syntetickou teplotu a nově vygenerované náhodné potvrzení a ověří obě hodnoty v odpovědi modelu.
+Zkontroluje také obecnou otázku bez nástroje. Neznámé nástroje, neúplné odpovědi a vymyšlený úspěch znamenají
+neúspěch diagnostiky. Vypisuje se pouze model a výsledky kontrol. Neodesílá se historie rozhovorů, profil,
+přílohy ani údaje HA; neukládá se rozhovor a nemění se nastavení.
+
+Úspěch potvrzuje vykonávání funkčních nástrojů pro testovaný účet/model, nikoli skutečné připojení k HA.
+Místní MCP integrace popsaná níže využívá tento mechanismus funkcí vykonávaných aplikací.
+
+Tento způsob přihlášení podporuje funkční/vlastní nástroje ve jmenných prostorech, ale ne hostované MCP/konektory:
+[oficiální omezení](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+Testy bez sítě: `python -m unittest tests.test_local_tools_probe -v`.
+Živé ověření 7. listopadu 2026 s `gpt-6.1-sol`: všechny tři kontroly prošly; HA nebyl kontaktován.
+
+## Home Assistant přes místní MCP
+
+Mika obsahuje místního MCP klienta pro Streamable HTTP. Model vybírá domácí nástroje při běžném psaném
+i hlasovém rozhovoru; zvláštní fráze ani domácí režim nejsou potřeba. Obecné otázky může zodpovědět bez
+nástrojů. Není potřeba plugin ChatGPT, veřejná adresa HA, tunel OpenAI ani samostatný API klíč OpenAI.
+Počítač s Mikou musí dosáhnout na HA po LAN nebo přes Tailscale. Rozpoznávání i syntéza řeči zůstávají místní;
+definice nástrojů, argumenty a vrácené údaje domácnosti zpracovává při zapnuté integraci OpenAI.
+
+1. V HA zapni oficiální integraci **Model Context Protocol** a zpřístupni požadovaná zařízení pro Assist.
+2. V uživatelském profilu HA vytvoř **dlouhodobý přístupový token** uživatele s přístupem k těmto zařízením.
+3. Po aktualizaci závislostí (`.\.venv\Scripts\python.exe -m pip install -r requirements.txt`) restartuj Miku,
+   obnov stránku a v rozhovoru otevři **Nastavení → Home Assistant**. Stejný panel je i v laboratoři.
+   Zadej skutečnou základní adresu HA (včetně portu, pokud je potřeba) a token.
+4. Zaškrtni **Povolit nástroje Home Assistanta v rozhovorech**, potom **Uložit připojení** a **Ověřit připojení**.
+   Ověření inicializuje MCP a načte nástroje; neovládá zařízení. Před dalším ověřením ulož případné úpravy.
+5. Nejdřív se zeptej na teplotu, potom vyzkoušej jedno světlo a navazující „Ztlum ho na polovinu“.
+   Skutečné možnosti závisejí na nástrojích a zařízeních zpřístupněných v HA. U nejasného požadavku se má model doptat.
+
+Adresa se upraví na `/api/mcp/assist`; širší správcovské sady nástrojů zde nejsou podporované.
+HA musí toto rozhraní podporovat. Přihlášení používá bearer token, nikoli OAuth. Podporované jsou HTTP odpovědi
+JSON a SSE, hlavičky relace, vyjednání protokolu a stránkované seznamy nástrojů. Starší rozhraní HTTP+SSE
+podporované není. Token je uložený v `.local/home-assistant.dpapi`, chráněný pro aktuálního uživatele Windows,
+vynechaný ze záloh aplikace i Gitu a nikdy se nevrací prohlížeči ani modelu. Prázdné pole tokenu ponechá uložený
+token; změna adresy vyžaduje nový token. Odstranění připojení smaže uložený soubor.
+Po obnově zálohy dat nebo přesunu na jiný počítač nastav připojení znovu.
+
+Nastavení platí od další otázky. Domácí povely se mohou provádět okamžitě, včetně povelů automaticky odeslaných
+hlasovým režimem. **Zastavit vše** zabrání dalším voláním nástrojů, ale nevrátí již odeslanou akci.
+Neúspěšná či přerušená akce mohla proběhnout: před opakováním ověř zařízení.
+Klient neúspěšné akce neopakuje. Kontroluje názvy nástrojů i argumenty podle JSON Schema, omezuje každou
+odpověď na šest kol modelu a dvanáct volání a odmítá přesměrování. Pokud selže načtení nástrojů, běžný rozhovor
+zůstává dostupný a model dostane informaci o nedostupnosti domácnosti.
+
+Chyby čtecích dotazů se vracejí modelu, aby mohl vysvětlit chybějící entitu nebo opravit filtr;
+chyby nástrojů měnících zařízení nadále ukončí odpověď bez opakování. Pokud chybí průběžné textové úseky,
+přijímají se i dokončené položky zpráv a koncové textové události. Prázdná odpověď modelu dovoluje jedno omezené
+pokračování; po provedení domácího nástroje toto pokračování zakáže nástroje a pouze sestaví konečnou odpověď.
+
+Při zapnutých domácích nástrojích se text odpovědi předá k zobrazení a přehrání teprve po dokončení kola modelu
+bez volání nástroje, aby se průvodní text nástroje nepřečetl jako dokončená akce. Výměny nástrojů a uvažování
+zůstávají pouze v rámci aktuální odpovědi; do historie se ukládá konečná odpověď. Navazující otázky využívají
+tento text rozhovoru a mohou znovu zjistit aktuální stav domácnosti.
+
+Ověření: `python -m unittest tests.test_home_assistant -v` a `node tests/test_home_assistant_ui.cjs`.
+Automatické testy používají místní simulovaný MCP server; skutečné připojení k HA ještě vyžaduje adresu/token uživatele.
+Produkční cyklus nástrojů byl 7. listopadu 2026 ověřen také skutečným modelem `gpt-6.1-sol`
+a místním SSE MCP simulátorem: prošel právě jeden povel simulovanému světlu i konečná odpověď, bez kontaktování HA.
+[Oficiální dokumentace HA MCP](https://www.home-assistant.io/integrations/mcp_server/).
 
 ## Spuštění
 
@@ -449,7 +546,10 @@ Pod rozhovorem je **Hlas odpovědi**. TTS běží lokálně na CPU přes Piper; 
 6. Zvuk můžeš přehrát znovu ovladačem přehrávače nebo ručně uložit jako WAV.
 
 Pokud prohlížeč nepovolí automatické spuštění zvuku, klikni na ▶ v přehrávači.
-První načtení vybraného hlasu chvíli trvá; měří se odděleně od syntézy. Při přepnutí hlasu se model načítá znovu.
+Vybraný hlas se tiše načítá předem při otevření stránky a při změně hlasu, takže se načítání modelu může
+překrýt s nahráváním nebo čekáním na LLM. V paměti zůstává jediný model. Pokud čtení začne před dokončením
+načítání, počká na stejný zámek syntézy; při selhání přednačtení se model načte běžně při syntéze.
+Načítání modelu se měří odděleně od syntézy. Bezprostředně po spuštění nebo změně hlasu může čtení stále zdržet.
 Rušení čekání nezastaví již běžící výpočet na CPU, ale jeho výsledek se nepřehraje. Pokud zkusíš nový hlas příliš rychle,
 aplikace oznámí, že předchozí se ještě připravuje.
 Čtení vynechává Markdown formátování, webové adresy a bloky zdrojového kódu. Nemění samotný text v historii.
@@ -592,7 +692,7 @@ odesláním odstraní. Věty bez úvodního oslovení se ignorují i během rozh
 a neprodlužují jeho časový limit. Pouhá zmínka jména uprostřed věty nestačí.
 Start lze spojit s první otázkou, například **„Ahoj Miko, kolik je hodin?“**.
 
-**„Konec Miko“** nebo uplynutí nastaveného intervalu nečinnosti rozhovor zavře.
+**„Konec Miko“**, **„Miko konec“** nebo uplynutí nastaveného intervalu nečinnosti rozhovor zavře.
 Během zpracování a přehrávání odpovědi se časový limit pozastavuje jako dosud.
 Další běžná otázka potom vyžaduje nový start. Oslovený povel animace, například
 **„Miko ukloň se“**, funguje i mimo rozhovor a sám jej neotevírá.
@@ -608,7 +708,7 @@ Interval nečinnosti lze zvolit 10, 20, 30, 45, 60, 90, 120 nebo 180 sekund.
 
 ### Místní povely z textového chatu
 
-Do pole otázky lze napsat **Ahoj Miko**, **Konec Miko** nebo oslovený známý povel,
+Do pole otázky lze napsat **Ahoj Miko** / **Miko ahoj**, **Konec Miko** / **Miko konec** nebo oslovený známý povel,
 například **Miko ukloň se**, a potvrdit běžným odesláním. Tyto přesné povely se
 zpracují místně před přípravou požadavku do LLM, bez předávání modelu a bez
 vytvoření chatového tahu. Fungují i bez přihlášeného ChatGPT a lze je zadat během
@@ -622,6 +722,39 @@ odesílají do LLM. Pouhá zmínka povelu uvnitř delší otázky se jako povel 
 U psaného textu se nepoužívá přibližné porovnávání pro chyby STT.
 
 ### Jak se řeč zachytává
+
+Puntík v levém horním rohu avatara zůstává viditelný i při skrytém pravém panelu chatu.
+
+| Vzhled puntíku | Stav | Význam |
+| --- | --- | --- |
+| Černý | Vypnuto | Hlasové naslouchání je úplně vypnuté. |
+| Šedý | Pohotovost | Mikrofon je zapnutý; čeká na zahajovací frázi, například „Ahoj Miko“. |
+| Zelený | Aktivní rozhovor | Čeká na další oslovenou otázku. |
+| Modrý | Nahrávání | Zachytává otázku včetně pauz a pokračování řeči. |
+| Pomalu pulzující modrý | Přepis | Probíhá STT a mikrofon naslouchá případnému pokračování. |
+| Střídání modré a oranžové | Blíží se limit | Od 45 sekund ukazuje zbývající čas do společného limitu nahrávky 55 sekund. |
+| Oranžový | Připojování | Probíhá připojování mikrofonu. |
+| Oranžový | Pozastaveno | Zachytávání je pozastavené během odpovědi asistenta nebo krátce po doznění hlasu. |
+| Červený na 5 sekund | Dosažen limit nahrávky | Nahrávka dosáhla 55 sekund; otázka se automaticky neodešle. |
+| Červený na 5 sekund | Chyba | Nastala chyba mikrofonu nebo přepisu; podrobnosti jsou ve stavovém řádku. |
+
+Uvnitř puntíku nejsou žádné ikony. Po najetí myší nebo zaměření klávesnicí se zobrazí popis
+a délka nahrávky; při omezení animací se varování zobrazí staticky. Indikátor popisuje průběžné
+hlasové naslouchání nezávisle na animaci avatara a viditelnosti panelu chatu.
+
+Po nastavené pauze (včetně volby 1 sekundy) začne STT a mikrofon dál ukládá zvuk stejné promluvy
+do bufferu. Pokud před potvrzením přepisu pokračuje souvislá řeč, původní výsledek se nepoužije.
+Po další pauze se znovu přepíše celé dosud nasbírané audio; postup se může opakovat.
+Současně běží nejvýše jeden požadavek STT a uchovává se pouze nejnovější čekající snímek audia.
+Před přijetím přepisu, hlasového povelu nebo gesta zvukový procesor ověří, že nezačalo pokračování.
+Nepřidává se další pevná čekací doba. Krátká kliknutí se nepovažují za souvislé pokračování řeči.
+Po potvrzení výsledku začne pozdější řeč novou promluvu. Celá spojená nahrávka má stále limit
+55 sekund; při jeho dosažení se otázka automaticky neodešle. Vypnutí naslouchání vymaže buffer.
+
+Chyba LLM nebo Home Assistantu ukončí daný požadavek, ale neblokuje nové hlasové otázky.
+Neúspěšný hlasový příkaz se nevrací do pole otázky a otázky zařazené před chybou se zahodí,
+aby se automaticky neopakovaly. Chyba zůstane ve stavovém řádku; rozepsaný text uživatele
+a neúspěšné ruční otázky zůstávají chráněné ve vstupním poli.
 
 Trvalé naslouchání před automatickým předáním přepisu kontroluje také jistotu rozpoznání,
 odhad zvuku bez řeči a opakování textu. Jednoslovné přepisy mají přísnější práh, aby zakašlání
@@ -640,12 +773,13 @@ Ve výsledku API je zvolený režim jako `quality_level`. Ruční srovnávací p
 
 - Není použit cloudový rozpoznávač ani samostatný neuronový detektor wake wordu.
   Krátké úseky se přepisují lokálním Whisperem i během čekání na oslovení. Do OpenAI se bez oslovení nepředávají.
-- V prohlížeči se řeč zachytí podle úrovně signálu a rozdělí po pauze (výchozí 1,4 s).
+- V prohlížeči se řeč zachytí podle úrovně signálu a rozdělí po nastavené pauze.
   Zachová se až 0,5 s zvuku před rozpoznaným začátkem. Následný přepis používá Silero VAD z faster-whisper.
 - Při vynechávání tichého hlasu sniž práh (např. -48 dBFS). Při častém spouštění hlukem jej zvyš.
-  Při předčasném dělení během přemýšlení prodluž pauzu na 2 nebo 2,8 s.
+  Při předčasném dělení během přemýšlení prodluž pauzu.
+  Dřívější poznámky uváděly výchozí 1,4 s a delší příklad 2,8 s; aktuální volby jsou 0,5, 1, 1,5, 2, 2,5 a 3 s.
 - Úsek má limit 55 s. Při jeho dosažení se automaticky nepředává neúplná otázka; zkus kratší otázku.
-- Během rozpoznávání, čekání na odpověď a přípravy/přehrávání hlasu se nové úseky nezachytávají ani neřadí do fronty.
+- Během čekání na odpověď a přípravy/přehrávání hlasu se v základním režimu nové úseky nezachytávají ani neřadí do fronty.
   Po doznění hlasu se vyčká ještě 650 ms. Toto je výchozí režim; souběh lze zapnout volbou pro headset níže.
 - Čas do automatického ukončení konverzačního režimu neběží během řeči ani odpovědi asistenta.
 - Neoslovená řeč se neukládá do porovnání nahrávek; poslední lokální přepis může zůstat dočasně v paměti serveru.
@@ -654,9 +788,11 @@ Ve výsledku API je zvolený režim jako `quality_level`. Ruční srovnávací p
 - Automatické odeslání nepřepíše rozepsanou otázku. Přepis pak můžeš převzít a odeslat ručně.
   Opakované přepisy stejné nahrávky se automaticky znovu neposílají; síťová chyba se automaticky neopakuje.
 
-Ověření bez mikrofonu: `node tests/test_voice_routing.cjs`, `node tests/test_segmenter.cjs`, `node tests/test_listen_frontend.cjs`.
+Ověření bez mikrofonu: `node tests/test_microphone_indicator.cjs`, `node tests/test_voice_routing.cjs`, `node tests/test_segmenter.cjs`, `node tests/test_listen_frontend.cjs`.
 Testují oslovení, timeouty, konverzační režim, zachování začátku řeči, pauzy, ignorování neoslovených úseků,
-pozastavení při odpovědi a uvolnění mikrofonu. Skutečná citlivost headsetu a detekce pauz čekají na poslechový test uživatele.
+pozastavení při odpovědi, opakované pokračování během STT, potlačení zastaralých výsledků,
+potvrzení ve zvukovém procesoru, limity nahrávky a uvolnění mikrofonu.
+Skutečná citlivost headsetu a detekce pauz čekají na poslechový test uživatele.
 
 ### Souběžné naslouchání s headsetem
 
@@ -846,6 +982,8 @@ výdrží; začátek a konec se plynule prolínají s plným idle. Vypnutí klid
 vypne i tuto vrstvu. Export VRMA dál obsahuje pouze vlastní gesto bez idle.
 
 
+Při importu se chybějící `specVersion` doplní na `1.0` až po kontrole struktury; výslovně uvedené nepodporované verze se stále odmítají.
+
 ### Náhodné a situační VRMA animace
 
 V **Avatar → Knihovna animací · VRMA** zapni **Povolit automatické animace** a nastav
@@ -854,6 +992,26 @@ stavu je režim vypnutý. U každé animace klikni na její název:
 změň název, případně popis, označ **Používat při nečinnosti** a klikni na
 **Uložit animaci**. Neoznačené soubory se náhodně nespouštějí. Volby a pravidla
 se ukládají na serveru a jsou společné pro laboratoř i rozhovor, včetně záloh.
+
+Časování řídí dvě různé podmínky, které musí být splněné současně:
+
+| Nastavení | Význam |
+|---|---|
+| **Interval nečinnosti od / do (sekund)** | Rozmezí, ze kterého se losuje pauza před další náhodnou animací. Pauza se počítá po dokončení předchozí animace nebo po aktivitě, jakmile je aplikace opět nečinná. |
+| **Minimální odstup opakování (sekund)** | Omezení pro konkrétní animaci: automatika ji smí znovu vybrat až po uplynutí této doby od jejího posledního spuštění, nikoli od konce. Platí pro nečinnost i situační události. |
+
+Tyto časy se nesčítají. Interval nečinnosti určuje, **kdy se losuje**;
+minimální odstup určuje, **které animace se mohou losování účastnit**.
+Například při nečinnosti 15–30 s a animaci dlouhé 45 s se další animace spustí
+přibližně 60–75 s od začátku předchozí, pokud nečinnost nic nepřeruší a je dostupná
+vhodná animace. Délka animace se nezkracuje; při více opakováních se čeká na dokončení
+všech opakování a teprve potom začíná pauza.
+
+Má-li tato animace minimální odstup 120 s, do uplynutí 120 s od jejího posledního
+spuštění se vynechá a může se vybrat jiná. Odstup 30 s u 45sekundové animace uplyne
+už během přehrávání; hodnota 0 s časové omezení vypíná. Ruční přehrání a hlasový povel
+odstup neblokuje, ale jeho odpočet spustí znovu. Uplynutí odstupu samo animaci nespustí,
+pouze ji znovu zpřístupní automatickému výběru.
 
 Interval se losuje znovu po aktivitě a po dokončení jiné animace. Náhodná animace
 se nespustí při nahrávání či přepisu, práci LLM, přípravě nebo přehrávání hlasu,
@@ -869,11 +1027,11 @@ zůstanou uložená. Ruční přehrávání, klidové pohyby, mrkání, výrazy 
 a artikulace zůstávají nezávislé. Dosavadní uložená hodnota přepínače se zachová.
 
 Situační přiřazení u každé animace zahrnuje:
-**Po oslovení**, **Po dokončení hlasové otázky**, **Při ukončovací frázi**,
+**Po startovní frázi**, **Po dokončení hlasové otázky**, **Po ukončovací frázi**,
 **Při čekání na odpověď** a **Při přehrávání hlasové odpovědi**. Pokud odpovídá více
 souborů, zvolí se náhodně jeden. Stejná animace se při dostupné alternativě
 neopakuje hned po sobě. **Minimální odstup opakování** se vztahuje na automatická
-spuštění (výchozí 30 s); ruční přehrání je možné kdykoli a odstup také obnoví.
+spuštění (výchozí 30 s u nahraných animací, 0 s u systémových); ruční přehrání je možné kdykoli a odstup také obnoví.
 Výběr zahrnuje vestavěné i nahrané animace podle jejich přiřazení. Bez vhodné
 animace se žádné gesto nespustí; neexistuje skryté náhradní přiřazení. Gesto čekání a mluvení se vybírá nejvýše jednou v souvislé fázi
 čekání či přehrávání, bez předbíhání ručních gest. Dokončení otázky po přivítání
@@ -895,8 +1053,10 @@ hlasové spuštění vypne. Nahrané animace začínají bez povelů.
 V nastavení hlasového režimu jsou samostatné **Oslovení asistenta** (výchozí
 **Miko**), **Startovací fráze** (**Ahoj**) a **Ukončovací fráze** (**Konec**).
 Jde o jinou hodnotu než jméno asistenta: Mika může být oslovována Miko.
-Start i konec se skládají jako fráze + oslovení: **Ahoj Miko**, **Konec Miko**.
-Povel animace má opačné pořadí: **Miko ukloň se**. U animace ukládej pouze
+Start i konec přijímají obě pořadí: **Ahoj Miko** / **Miko ahoj**, **Konec Miko** / **Miko konec**.
+Platí to i pro vlastní fráze, oslovení a angličtinu, hlasem i v textovém chatu. Start může pokračovat otázkou,
+například **Miko ahoj, kolik je hodin?**. Porovnání probíhá místně bez dalšího volání modelu.
+Povel animace má pořadí **Miko ukloň se**. U animace ukládej pouze
 **ukloň se**, oslovení se doplní při rozpoznávání. Změna oslovení platí pro
 všechny tyto situace. Staré uložené fráze se při prvním načtení stránky převedou
 jednorázově, aby se oslovení nezdvojovalo; výsledek lze upravit v nastavení.
@@ -939,17 +1099,23 @@ Pravidla se ukládají na serveru a zálohují společně s ostatními pravidly 
 Při nedostupném avatarovi či chybě přehrání se zobrazí stav/chyba, povel se do
 LLM jako náhradní otázka neodesílá. Přiřazuj proto krátké a jednoznačné věty.
 
+U přehrávané nahrané animace se šipka změní na čtvereček pro zastavení. Dalším kliknutím animaci ukončíš s plynulým návratem do idle. Po skončení nebo přerušení se ikona vrátí na šipku.
+
+Každá vestavěná i nahraná animace má vedle minimálního odstupu počet opakování od 1 do 20 (výchozí 1). Jedno spuštění přehraje zvolený počet cyklů ihned za sebou, bez čekání na odstup mezi cykly. Platí pro ruční přehrání, hlasové povely, dvojklik i automatické spouštění. Zastavení ukončí celou sérii; minimální odstup dál řídí samostatná automatická spuštění.
+
+Každá animace má vedle počtu opakování také volitelnou **Korekci výšky (cm)**: −100 až +100 cm, výchozí pole je prázdné (bez korekce). Kladná hodnota avatara zvedne, záporná sníží. Korekce platí jen během dané animace včetně všech opakování a při skončení či zastavení plynule zmizí. Nemění nahraný soubor ani klidovou polohu avatara.
+
 ### Kde hledat bezplatné animace
 
 Uživatelem doporučený zdroj (poznámka z 6. listopadu 2026):
-[BOOTH – 3D Motion & Animation zdarma](https://booth.pm/en/browse/3D%20Motion%20%26%20Animation?max_price=0).
+[BOOTH – 3D Motion & Animation zdarma](https://booth.pm/en/browse/3D%20Motion%20&%20Animation?max_price=0&q=vrma).
+[BOOTH – Yatsuhashi Maron's shop](https://maronvtuber.booth.pm/items).
 
-Pro náš postup vybírat animace **bez značky VRCHAT** a ověřit, že obsahují použitelný
-soubor VRMA. Před nahráním do aplikace je prohnat přes Blender s doplňkem
-**VRM format**: importovat a znovu exportovat jako VRMA. Původní stažené soubory
-nemusí jít přímo naimportovat. Jde o praktický postup pro tento projekt, nikoli
-záruku kompatibility všech položek v uvedené kategorii. U každé animace zkontrolovat
-podmínky použití autora.
+Stažené soubory VRMA importuj přímo do aplikace. Chybějící `specVersion` se po kontrole
+struktury automaticky doplní na `1.0`; převod přes Blender kvůli této chybě není potřeba.
+Přímý import původní animace TikTok_Dance Motion37 byl ověřen i uživatelem.
+Ostatní kontroly formátu a limity importu zůstávají v platnosti; nejde o záruku
+kompatibility všech položek v uvedené kategorii. U každé animace zkontroluj podmínky použití autora.
 
 
 ### Kde hledat avatary

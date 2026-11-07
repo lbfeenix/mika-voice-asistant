@@ -118,6 +118,20 @@
     if(!automatic)stop(false);
     const s=begin('single',turn,messageKey);s.text.push(text);pump();
   }
+  async function prepareVoice(){
+    const voice=el('speechVoice').value;
+    if(!voice||session)return;
+    try{
+      const response=await fetch('/api/app');
+      if(!response.ok||voice!==el('speechVoice').value||session)return;
+      const app=await response.json();
+      await fetch('/api/speech/prepare',{method:'POST',
+        headers:{'Content-Type':'application/json','X-Local-Token':app.csrf},
+        body:JSON.stringify({voice})});
+    }catch{
+      // Preloading is optional; synthesis reports any actual voice errors.
+    }
+  }
   async function loadVoices(persistFallback=false){
     const previous=el('speechVoice').value;
     try{
@@ -129,10 +143,12 @@
       window.HlasSettings?.restoreSelect('speechVoice');
       if(persistFallback&&previous!==el('speechVoice').value)el('speechVoice').dispatchEvent(new Event('change'));
       if(!el('speechVoice').value)throw new Error('Download a voice from the voice library.');
+      prepareVoice();
       status('Choose a voice and play a sample.');
     }catch(error){status(error.message,true);}finally{buttons();}
   }
   window.addEventListener('hlas:communication-language',()=>{stop(false);loadVoices();});
+  el('speechVoice').addEventListener('change',prepareVoice);
   player.addEventListener('playing',buttons);player.addEventListener('pause',buttons);
   player.addEventListener('ended',()=>{
     const s=session;

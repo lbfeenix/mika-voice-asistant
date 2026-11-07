@@ -27,8 +27,10 @@ from stt_quality import transcription_quality, QUALITY_LEVELS
 from stt_hints import decode_stt_hints
 from avatar_library import AvatarLibrary, MAX_AVATAR_BYTES
 from animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
+from home_assistant import ConnectionSettings, AssistClient
 
 ROOT = Path(__file__).resolve().parent
+HOME_SETTINGS = ConnectionSettings(ROOT / '.local')
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 DLL_HANDLES = []
@@ -42,6 +44,7 @@ if os.name == "nt":
 STATE = {"phase": "idle", "message": "Ready to transcribe.", "result": None, "job_id": None}
 STATE_LOCK = threading.Lock()
 JOB_LOCK = threading.Lock()
+MODEL_LOCK = threading.Lock()
 MODEL = None
 MODEL_KEY = None
 MODELS = {"turbo", "large-v3"}
@@ -102,6 +105,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
     checkpoint_at = 0
     sources = []
     db_turn = None
+    home_client = None
     try:
         with CHAT_STATE_LOCK:
             history = [dict(item) for item in CHAT["history"]]
@@ -159,6 +163,22 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
         if location is not None:
             options['location'] = location
         values = data_store().settings()['values']
+        home = HOME_SETTINGS.snapshot()
+        if home['enabled']:
+            try:
+                home_client = AssistClient(home, CHAT_CANCEL)
+                home_tools = home_client.discover()
+                options.update(home_client=home_client, home_tools=home_tools)
+                def home_update(message):
+                    with CHAT_STATE_LOCK:
+                        CHAT['message'] = message
+                options['on_home'] = home_update
+            except RequestCancelled:
+                raise
+            except ChatGPTError:
+                home_client.close()
+                home_client = None
+                options['home_unavailable'] = True
         profile = profile_from_settings(values)
         if profile:
             options['profile'] = profile
@@ -207,6 +227,8 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
             else:
                 CHAT.update(phase="error", message=message)
     finally:
+        if home_client is not None:
+            home_client.close()
         CHAT_LOCK.release()
 
 
@@ -231,29 +253,49 @@ def validate_wav(data):
         raise ValueError("The file is not a valid PCM WAV recording.") from exc
 
 
-def transcribe(data, model_name, device, vad, automatic=False, quality='strict', hints=None, language='cs'):
+def load_recognition_model(model_name, device, cached_only=False):
+    """Load under MODEL_LOCK; optional preloading never downloads weights."""
     global MODEL, MODEL_KEY
+    from faster_whisper import WhisperModel
+    from faster_whisper.utils import download_model
+    key = (model_name, device)
+    if MODEL_KEY == key:
+        return
     try:
-        from faster_whisper import WhisperModel
-        from faster_whisper.utils import download_model
-        key = (model_name, device)
-        started = time.perf_counter()
-        if MODEL_KEY != key:
+        model_path = download_model(model_name, local_files_only=True)
+    except Exception:
+        model_path = None
+    if model_path is None or not (Path(model_path) / "model.bin").is_file():
+        if cached_only:
+            return
+        model_path = download_model(model_name)
+    MODEL = None
+    MODEL_KEY = None
+    gc.collect()
+    MODEL = WhisperModel(model_path, device=device,
+                         compute_type="int8_float16" if device == "cuda" else "int8",
+                         cpu_threads=4, num_workers=1)
+    MODEL_KEY = key
+
+
+def prepare_recognition(model_name, device):
+    """Best-effort preload; the HTTP handler has already acquired MODEL_LOCK."""
+    try:
+        load_recognition_model(model_name, device, cached_only=True)
+    except Exception:
+        # Actual transcription reports loading errors and retains download behavior.
+        pass
+    finally:
+        MODEL_LOCK.release()
+
+
+def transcribe(data, model_name, device, vad, automatic=False, quality='strict', hints=None, language='cs'):
+    started = time.perf_counter()
+    MODEL_LOCK.acquire()
+    try:
+        if MODEL_KEY != (model_name, device):
             update(phase="loading", message="Loading model. First use downloads it from Hugging Face; progress is shown in the server window.")
-            MODEL = None
-            MODEL_KEY = None
-            gc.collect()
-            # Use cached weights without contacting Hugging Face on every launch.
-            try:
-                model_path = download_model(model_name, local_files_only=True)
-            except Exception:
-                model_path = None
-            if model_path is None or not (Path(model_path) / "model.bin").is_file():
-                model_path = download_model(model_name)
-            MODEL = WhisperModel(model_path, device=device,
-                                 compute_type="int8_float16" if device == "cuda" else "int8",
-                                 cpu_threads=4, num_workers=1)
-            MODEL_KEY = key
+        load_recognition_model(model_name, device)
         load_seconds = time.perf_counter() - started
         update(phase="transcribing", message="Transcribing recording…")
         started = time.perf_counter()
@@ -283,6 +325,7 @@ def transcribe(data, model_name, device, vad, automatic=False, quality='strict',
             message += " | NVIDIA library missing. Run setup.cmd and restart the server."
         update(phase="error", message=message, result=None)
     finally:
+        MODEL_LOCK.release()
         JOB_LOCK.release()
 
 
@@ -340,6 +383,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == '/api/home-assistant':
+            try:
+                self.reply(200, {**HOME_SETTINGS.public_status(), 'csrf': APP_TOKEN})
+            except ChatGPTError as exc:
+                self.reply(400, {'error': str(exc)})
+            return
         if route in ('/api/animations', '/api/animations/file'):
             try:
                 library = AnimationLibrary(data_store())
@@ -432,9 +481,14 @@ class Handler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 state = dict(STATE)
             self.reply(200, state)
+        elif route in ("/README.md", "/README.cs.md"):
+            try:
+                self.reply(200, (ROOT / route[1:]).read_bytes(), "text/markdown; charset=utf-8")
+            except OSError:
+                self.reply(404, {"error": "Help could not be loaded."})
         elif route == "/assets/avatar.vrm":
             self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
-        elif route in ("/", "/conversation", "/app.js", "/chat.js", "/speech.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
+        elif route in ("/", "/conversation", "/app.js", "/chat.js", "/speech.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
             name = "index.html" if route in ("/", "/conversation") else route[1:]
             kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()
@@ -453,6 +507,48 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == '/api/recognition/prepare':
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            try:
+                body = self.json_body()
+                model, device = body.get('model'), body.get('device')
+                if not isinstance(model, str) or model not in MODELS or device not in ('cpu', 'cuda'):
+                    raise ValueError('Unknown recognition model or device.')
+            except ValueError as exc:
+                self.reply(400, {'error': str(exc)})
+                return
+            if not MODEL_LOCK.acquire(blocking=False):
+                self.reply(200, {'accepted': False})
+                return
+            threading.Thread(target=prepare_recognition, args=(model, device), daemon=True).start()
+            self.reply(202, {'accepted': True})
+            return
+        if route.startswith('/api/home-assistant'):
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            try:
+                body = self.json_body()
+                if route == '/api/home-assistant':
+                    self.reply(200, HOME_SETTINGS.save(body))
+                elif route == '/api/home-assistant/test':
+                    client = AssistClient(HOME_SETTINGS.snapshot())
+                    try:
+                        tools = client.discover()
+                    finally:
+                        client.close()
+                    self.reply(200, {'tool_count': len(tools[0]['tools']), 'message': 'Home Assistant connection verified. No action was executed.'})
+                elif route == '/api/home-assistant/delete':
+                    self.reply(200, HOME_SETTINGS.delete())
+                else:
+                    self.reply(404, {'error': 'Not found'})
+            except (ChatGPTError, ValueError) as exc:
+                self.reply(400, {'error': str(exc)})
+            except Exception:
+                self.reply(500, {'error': 'Could not update the Home Assistant connection.'})
+            return
         if route.startswith('/api/animations/'):
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Reload the page and try again.'})
@@ -535,12 +631,15 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self.reply(500,{'error':'Could not update the voice library. Check your connection and free disk space.'})
             return
-        if route == "/api/speech/synthesize":
+        if route in ("/api/speech/synthesize", "/api/speech/prepare"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 body = self.json_body()
+                if route == "/api/speech/prepare":
+                    self.reply(200, SPEECH.prepare(body.get("voice")))
+                    return
                 data, metrics = SPEECH.synthesize(body.get("text"), body.get("voice"), body.get("speed", 1.0))
                 self.reply(200, data, "audio/wav", {"X-Synthesis-Seconds": metrics["synthesis_seconds"],
                            "X-Voice-Load-Seconds": metrics["load_seconds"], "X-Audio-Seconds": metrics["audio_seconds"]})
