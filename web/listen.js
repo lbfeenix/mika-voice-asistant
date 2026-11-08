@@ -10,7 +10,8 @@
   const settings=['assistantAddress','wakePhrase','stopPhrase','listenTimeout','listenSilence','listenThreshold'];
   const duplex=()=>el('listenWhileSpeaking').checked;
   const interruptEnabled=()=>duplex()&&el('interruptOnQuestion').checked;
-  const outputBlocked=()=>!duplex()&&(chatBusy||speechBusy||Date.now()<cooldownUntil);
+  let remarkBusy=false,remarkCooldownUntil=0;
+  const outputBlocked=()=>remarkBusy||Date.now()<remarkCooldownUntil||!duplex()&&(chatBusy||speechBusy||Date.now()<cooldownUntil);
   let activityBusy=false,lastCommandStatus='';
   function updateIndicator(alert){
     const conversationActive=router&&router.deadline>(router.pausedAt??Date.now());
@@ -39,7 +40,9 @@
       node.port.postMessage({type:'enable',value});lastGate=value;
       if(value)idleStatus();else{capturing=false;recordingSeconds=0;queuedSegment=null;finalization?.resolve(false);finalization=null;}
     }
-    if((chatBusy||speechBusy)&&!localPending&&!capturing)status(lastCommandStatus||(duplex()?(interruptEnabled()?'Listening during the reply; address the assistant to interrupt.':'Listening during the reply; subsequent answers will be prepared and played in order.'):'The assistant is responding; microphone input is paused.'));
+    if(remarkBusy)status('Microphone input is paused during a remark.');
+    else if(Date.now()<remarkCooldownUntil)status('Waiting for the remark audio to finish…');
+    else if((chatBusy||speechBusy)&&!localPending&&!capturing)status(lastCommandStatus||(duplex()?(interruptEnabled()?'Listening during the reply; address the assistant to interrupt.':'Listening during the reply; subsequent answers will be prepared and played in order.'):'The assistant is responding; microphone input is paused.'));
     else if(!localPending&&!duplex()&&Date.now()<cooldownUntil)status('Waiting for the assistant\'s speech to finish…');
     updateIndicator();
   }
@@ -244,8 +247,11 @@
   el('listenThreshold').oninput=()=>el('listenThresholdValue').textContent=`${el('listenThreshold').value} dBFS`;
   window.addEventListener('hlas:chat-state',event=>{chatBusy=event.detail.busy;gate();});
   window.addEventListener('hlas:speech-state',event=>{
+    if(remarkBusy&&!event.detail.remark)remarkCooldownUntil=Date.now()+Math.max(650,tuning().outputCooldownMs??650);
+    remarkBusy=!!event.detail.remark;
     if(speechBusy&&!event.detail.busy)cooldownUntil=Date.now()+(tuning().outputCooldownMs??650);
     speechBusy=event.detail.busy;gate();
   });
   window.addEventListener('beforeunload',()=>{controller?.abort();stream?.getTracks().forEach(track=>track.stop());});
+  window.HlasListener={get occupied(){return starting||capturing||localPending||!!(router&&router.deadline>(router.pausedAt??Date.now()));}};
 })();

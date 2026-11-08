@@ -881,6 +881,98 @@ Voices and licenses:
 - Model cards are in `models/piper/*.MODEL_CARD`.
 - Piper runtime: [OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl), GPL-3.0.
 
+## Short spontaneous remarks
+
+The only enable switch, **Play remarks automatically while idle**, controls automatic playback and is off
+by default. It is saved in `.local/config.json` as `remarksAutomatic`; the default lives in
+`config.defaults.json`. Disabling cancels the currently prepared or playing automatic remark.
+Manual previews require no enable checkbox and work with automatic playback off.
+
+**Settings → Spontaneous remarks** contains a manual preview library of 18 Czech/English character lines:
+cheerful, playful, thoughtful and small vocal expressions. Filter by mood, choose a line or use
+**Choose another remark**, then **Preview remark**. The text follows the conversation language independently
+of the interface language. Playback uses the current response voice and speed, facial cues and optional gestures;
+the gesture preference is saved on the server. An installed voice is required. TTS humming is experimental,
+not a prepared musical recording.
+
+Preview is available while idle: finish an active voice conversation first. Answer generation, microphone
+recording/transcription, current speech, music analysis/dancing and avatar animation take priority.
+**Stop remark**, **Stop all**, a new conversation/activity or changing the conversation language cancels a preview,
+including pending synthesis. Speech recognition is paused even with simultaneous listening enabled and resumes
+after a short speaker-tail guard. The remark does not activate a conversation or require an answer.
+
+No LLM is called, no remark is added to chat history, and generated audio is held only temporarily in memory
+and released after completion/cancellation.
+Default lines express the character's stylized mood rather than an observed state of the surroundings;
+they require no weather data or knowledge of the user's activity.
+
+**Automatic remarks** have a separate switch, off by default. The default randomized interval is
+8–15 minutes of suitable idle time (configurable from 1–1440 minutes), with at least 120 minutes before
+repeating a line (configurable from 1–10080 minutes). When another eligible line exists, the last one is avoided.
+Manual previews also count as use; browser local storage retains only IDs and timestamps, never audio.
+Automatic selection uses the complete library; the mood filter only limits the manual list.
+
+Automatic playback requires a visible, focused page and enabled avatar, without an open dialog,
+typed draft, active voice conversation, transcription, response or music. Manual animations take priority;
+ordinary random idle animations can yield to a remark. Page activity, losing focus or returning from system
+sleep starts a fresh interval. Missed remarks are skipped. Eligibility is checked again before playing
+prepared audio. The browser may require a manual preview before allowing the first automatic playback.
+
+**Quiet hours** default to 22:00–08:00 in the browser's local time, including overnight ranges;
+equal start and end times mean the entire day. They restrict automatic playback while manual previews remain available.
+To disable automatic remarks, use **Play remarks automatically while idle**.
+**Stop all** cancels the currently prepared or playing line and starts a fresh ordinary interval;
+it does not apply a timed pause. A separate do-not-disturb state, timed pauses and pause/resume commands
+are not part of remarks. This is intentional user preference rather than a missing feature. Old saved values
+for these options and the original master switch are removed when configuration is loaded.
+Contextual conversation initiation, LLM-generated variants and actual humming audio assets
+are not implemented yet.
+
+The library lives in configuration rather than application code. The 18 default entries are in
+`config.defaults.json` under `settings.remarkLibrary`. A custom list belongs in `.local/config.json`
+under `values.remarkLibrary`; when absent, the defaults apply. A custom list replaces the entire default
+list, without merging by ID. `[]` represents an intentionally empty library.
+New distribution entries do not overwrite a custom library. In settings, expand **Add or edit remark**,
+enter Czech and English texts, mood, expression and an optional gesture, then press **Add remark**.
+The new item is saved and selected for preview. To remove an item, select it in the list and use
+**Remove selected remark**. Saving is immediate; a failure leaves the list unchanged and preserves draft texts.
+To change an existing item, use **Edit selected remark**, change its fields and press
+**Save remark changes**; its ID is preserved. **Cancel editing** returns the form to adding mode.
+Library management works with automatic playback disabled; adding or editing does not start speech.
+The first change saves a complete custom list including retained defaults; the final remark can also be removed.
+
+Stop the server before manual editing so that a later settings save cannot overwrite file changes.
+Copy the default list into the existing `values` object in `.local/config.json`, then add, edit or delete
+entries there. Preserve other values and configuration metadata. The following example shows only
+content for the `values` object, not the complete file:
+
+```json
+{
+  "remarkLibrary": [
+    {
+      "id": "my-remark",
+      "mood": "Playful",
+      "emotion": "happy",
+      "gesture": "amused",
+      "text": {
+        "cs": "Dnes mám rozpustilou náladu.",
+        "en": "I am feeling mischievous today."
+      }
+    }
+  ]
+}
+```
+
+Each item defines a unique `id` (1–80 lowercase English letters, digits, hyphens or underscores;
+starting with a letter or digit), `mood` (`Cheerful`, `Playful`, `Thoughtful`, `Vocal expressions`),
+`emotion` (for example `happy`, `relaxed`, `wink`, or `null`), `gesture` (for example `nod`, `amused`,
+`curious`, `think`, or `null`), and `text` with nonempty `cs` and `en` values (at most 1000 characters each).
+A library can contain at most 500 entries. Keep valid JSON; configuration is validated when loaded and saved.
+Then restart the server and reload the page. Text follows the conversation language (default `cs`),
+independently of the interface language; there is no automatic translation.
+
+Verification: `node tests/test_remarks_scheduler.cjs`, `node tests/test_remarks_automatic.cjs`, `node tests/test_remarks_editor.cjs`, `node tests/test_remarks.cjs`, `node tests/test_listen_frontend.cjs` and `node tests/test_speech_queue.cjs`.
+
 ## First test (about 10 minutes plus the initial download)
 
 1. Click **Record sentence**, read the sample naturally, then **Stop recording**.

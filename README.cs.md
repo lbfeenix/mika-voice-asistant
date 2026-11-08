@@ -878,6 +878,98 @@ Hlasy a licence:
 - Modelové karty jsou uloženy v `models/piper/*.MODEL_CARD`.
 - Piper runtime: [OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl), GPL-3.0.
 
+## Krátké spontánní průpovídky
+
+Jediný přepínač **Přehrávat průpovídky automaticky v klidu** ovládá automatiku a je ve výchozím
+stavu vypnutý. Volba se ukládá do `.local/config.json` jako `remarksAutomatic`; výchozí hodnota je v
+`config.defaults.json`. Vypnutí zruší právě připravovanou nebo přehrávanou automatickou hlášku.
+Ruční náhled žádný povolovací checkbox nepotřebuje a funguje i při vypnuté automatice.
+
+**Nastavení → Spontánní průpovídky** obsahuje knihovnu 18 českých/anglických průpovídek pro ruční náhled:
+spokojené, hravé, zamyšlené a drobné hlasové projevy. Vyfiltruj náladu, vyber hlášku nebo použij
+**Vybrat jinou průpovídku** a potom **Vyzkoušet průpovídku**. Text odpovídá jazyku komunikace nezávisle
+na jazyku rozhraní. Přehrání používá aktuální hlas odpovědi a rychlost, mimiku a volitelná gesta;
+volba gest se ukládá na serveru. Je potřeba nainstalovaný hlas. Pobrukování přes TTS je pokusné,
+nejde o připravenou hudební nahrávku.
+
+Náhled je dostupný v klidu: nejprve ukonči aktivní hlasový rozhovor. Generování odpovědi, nahrávání/přepis
+mikrofonu, probíhající řeč, analýza hudby/tanec a animace avatara mají přednost.
+**Zastavit průpovídku**, **Vše zastavit**, nový rozhovor/činnost nebo změna jazyka komunikace náhled zruší,
+včetně rozpracované syntézy. Rozpoznávání řeči se pozastaví i při souběžném naslouchání a obnoví se
+po krátké ochraně před dozvukem reproduktoru. Průpovídka neaktivuje rozhovor ani nevyžaduje odpověď.
+
+Nevolá se LLM, průpovídka se nezapisuje do historie chatu a vygenerované audio je jen dočasně v paměti;
+po dokončení/zrušení se uvolní.
+Výchozí hlášky vyjadřují stylizovanou náladu postavy, nikoli zjištěný stav okolí; nevyžadují údaje
+o počasí ani znalost uživatelovy činnosti.
+
+**Automatické průpovídky** mají samostatný přepínač, ve výchozím stavu vypnutý. Výchozí náhodný
+rozestup je 8–15 minut vhodného klidu (nastavitelné 1–1440 minut), opakování stejné hlášky nejdříve
+za 120 minut (nastavitelné 1–10080 minut). Je-li dostupná jiná vhodná hláška, neopakuje se poslední.
+Předchozí použití se zaznamenává i při ručním náhledu; v místním úložišti prohlížeče jsou pouze ID a časy,
+nikoli audio. Výběr automatiky zahrnuje celou knihovnu; filtr nálady omezuje pouze ruční seznam.
+
+Automatika běží pouze na viditelné stránce s fokusem a zapnutým avatarem, bez otevřeného dialogu,
+rozepsané otázky, aktivního hlasového rozhovoru, přepisu, odpovědi nebo hudby. Ruční animace mají přednost;
+běžné náhodné animace v klidu mohou průpovídce ustoupit. Aktivita na stránce, ztráta fokusu nebo návrat
+po uspání počítače zahájí nový rozestup. Zmeškané hlášky se nedohánějí. Vhodnost chvíle se znovu ověřuje
+před přehráním připraveného audia. Prohlížeč může před prvním automatickým přehráním vyžadovat ruční náhled.
+
+**Klidové hodiny** jsou výchozí 22:00–08:00 v místním čase prohlížeče; přes půlnoc fungují také,
+stejný začátek a konec znamená celý den. Omezují automatiku, ruční náhled zůstává dostupný.
+Pro vypnutí automatických průpovídek použij **Přehrávat průpovídky automaticky v klidu**.
+**Vše zastavit** zruší právě připravovanou či přehrávanou hlášku a zahájí nový běžný rozestup;
+nezavádí časovanou pauzu. Samostatné nerušení, časované pozastavení ani povely pozastavení/obnovení
+nejsou součástí průpovídek. Jde o záměr uživatele, nikoli chybějící funkci. Staré uložené hodnoty
+těchto voleb i původního hlavního přepínače se při načtení konfigurace odstraní.
+Kontextové zahajování rozhovoru, generování nových variant přes LLM a skutečné zvukové nahrávky
+pobrukování zatím nejsou implementované.
+
+Knihovna je v konfiguraci, nikoli v aplikačním kódu. Výchozích 18 položek je v
+`config.defaults.json` pod `settings.remarkLibrary`. Vlastní seznam patří do `.local/config.json`
+pod `values.remarkLibrary`; není-li uvedený, použijí se výchozí položky. Vlastní seznam nahrazuje celý
+výchozí seznam, neslučuje se podle ID. Hodnota `[]` znamená záměrně prázdnou knihovnu.
+Nové distribuční položky nepřepisují vlastní knihovnu. Přímo v nastavení rozbal **Přidat nebo upravit průpovídku**,
+vyplň český i anglický text, náladu, výraz a volitelné gesto a stiskni **Přidat průpovídku**.
+Nová položka se uloží a vybere k náhledu. Pro odstranění vyber hlášku v seznamu a použij
+**Odebrat vybranou průpovídku**. Ukládání je okamžité, při chybě se seznam nezmění a rozepsané texty zůstanou.
+Pro změnu existující položky použij **Upravit vybranou průpovídku**, uprav údaje a stiskni
+**Uložit změny průpovídky**; její ID se zachová. **Zrušit úpravy** vrátí formulář do režimu přidávání.
+Úprava knihovny funguje i při vypnuté automatice; přidání ani úprava samy nespouští řeč.
+Po první změně se uloží vlastní celý seznam včetně ponechaných výchozích položek; lze odebrat i poslední hlášku.
+
+Před ruční úpravou zastav server, aby pozdější uložení nastavení nepřepsalo změny v souboru.
+Zkopíruj výchozí seznam do existujícího objektu `values` v `.local/config.json` a tam položky přidávej,
+upravuj nebo maž. Ostatní hodnoty a metadata konfigurace zachovej. Následující ukázka zobrazuje pouze
+obsah určený do objektu `values`, nikoli celý soubor:
+
+```json
+{
+  "remarkLibrary": [
+    {
+      "id": "my-remark",
+      "mood": "Playful",
+      "emotion": "happy",
+      "gesture": "amused",
+      "text": {
+        "cs": "Dnes mám rozpustilou náladu.",
+        "en": "I am feeling mischievous today."
+      }
+    }
+  ]
+}
+```
+
+Každá položka obsahuje jedinečné `id` (1–80 malých anglických písmen, číslic, pomlček či podtržítek;
+začíná písmenem nebo číslicí), `mood` (`Cheerful`, `Playful`, `Thoughtful`, `Vocal expressions`),
+`emotion` (například `happy`, `relaxed`, `wink`, případně `null`), `gesture` (například `nod`, `amused`,
+`curious`, `think`, případně `null`) a `text` s neprázdnými `cs` a `en` (nejvýše 1000 znaků každý).
+Knihovna může mít nejvýše 500 položek. Zachovej platný JSON; konfigurace se ověřuje při načtení i ukládání.
+Potom server znovu spusť a obnov stránku. Text se vybírá podle jazyka komunikace (výchozí `cs`),
+nezávisle na jazyku rozhraní; automatický překlad se neprovádí.
+
+Ověření: `node tests/test_remarks_scheduler.cjs`, `node tests/test_remarks_automatic.cjs`, `node tests/test_remarks_editor.cjs`, `node tests/test_remarks.cjs`, `node tests/test_listen_frontend.cjs` a `node tests/test_speech_queue.cjs`.
+
 ## První test (přibližně 10 minut + první stažení)
 
 1. Klikni **Nahrát větu**, přečti nabízenou větu přirozeným hlasem, potom **Ukončit nahrávání**.

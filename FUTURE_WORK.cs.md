@@ -140,12 +140,12 @@ Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budou
 
 ## Krátké spontánní průpovídky a hlasové projevy
 
-Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budoucnu, nikoli v rámci tohoto zápisu.
+Aktuální chování a nastavení popisuje [README – Krátké spontánní průpovídky](README.cs.md#krátké-spontánní-průpovídky).
 
-- Vedle kontextových rozhovorů umožnit krátké samostatné projevy bez návaznosti na úkol nebo předchozí konverzaci, například „Dnes mám ale dobrou náladu“, „Tak co bych tak provedla?“ nebo „Tádidídadá“; cílem je živější osobnost avatara.
-- Začít knihovnou lokalizovaných hlášek a drobných hlasových projevů bez nutnosti volat LLM při každém spuštění; případně doplnit občasné generování nových variant.
-- Propojit projevy s úsměvem, gestem, pohupováním nebo tanečními prvky. Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prvky, protože běžné TTS nemusí zpívanou podobu podat vhodně.
-- Rozlišit stylizovanou náladu postavy od faktických tvrzení: například „Venku je hezky“ použít jen s odpovídajícími údaji o počasí, jinak zvolit nefaktickou formulaci.
-- Umožnit tuto funkci nastavit a vypnout nezávisle na kontextovém zahajování rozhovorů; řídit četnost, náhodné rozestupy, klidové hodiny a dlouhý odstup opakování stejné hlášky.
-- Průpovídka nevyžaduje odpověď a sama nezahajuje aktivní hlasový rozhovor; zabránit tomu, aby vlastní zvuk Miky spouštěl rozpoznávání nebo povely. Respektovat probíhající práci hlasového režimu a společná pravidla nerušení.
-- Případné připravené zvukové prvky vést jako samostatné prostředky postavy; zachovat rozhodnutí neukládat trvale vygenerované audio odpovědí ani nezavádět audiohistorii.
+Zbývá:
+
+- Používáním doladit četnost, pestrost hlášek a jejich podání zvoleným hlasem.
+- Volitelně doplnit občasné generování nových variant přes LLM.
+- Případně rozšířit pohybový doprovod o pohupování nebo taneční prvky.
+- Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prostředky postavy; nezavádět trvalé ukládání generovaných odpovědí ani audiohistorii.
+- Případné faktické hlášky (například o počasí) podmínit odpovídajícím zdrojem dat.

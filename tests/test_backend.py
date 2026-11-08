@@ -80,7 +80,7 @@ class HttpBoundary(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertIn(b'<body class="conversation-page">', response.read())
         for route, kind in [('/music-timing.mjs', 'text/javascript'),('/music-periodicity.mjs', 'text/javascript'),('/music-tempo.mjs', 'text/javascript'),('/music-ui.mjs', 'text/javascript'),('/music-input.mjs', 'text/javascript'),('/music-analysis.mjs', 'text/javascript'),('/i18n.js', 'text/javascript'),('/locales/en.json','application/json'),('/locales/cs.json','application/json'),('/settings.js', 'text/javascript'), ('/time.js', 'text/javascript'), ('/attachments.js', 'text/javascript'), ('/boot.js', 'text/javascript'), ('/library.js', 'text/javascript'), ('/conversation.js', 'text/javascript'),
-                            ('/microphone-indicator.js', 'text/javascript'), ('/theme.js', 'text/javascript'), ('/theme.css', 'text/css'), ('/vendor/avatar.bundle.js', 'text/javascript'), ('/vendor/markdown.bundle.js', 'text/javascript'), ('/assets/avatar.vrm', 'model/gltf-binary')]:
+                            ('/remarks.js', 'text/javascript'), ('/microphone-indicator.js', 'text/javascript'), ('/theme.js', 'text/javascript'), ('/theme.css', 'text/css'), ('/vendor/avatar.bundle.js', 'text/javascript'), ('/vendor/markdown.bundle.js', 'text/javascript'), ('/assets/avatar.vrm', 'model/gltf-binary')]:
             with self.subTest(route=route), urlopen(self.url + route) as response:
                 self.assertEqual(response.headers.get_content_type(), kind)
                 self.assertGreater(len(response.read()), 100)
@@ -292,6 +292,21 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(error.exception.code,403)
         with self.assertRaises(HTTPError):
             self.post('/api/settings',{'values':{'microphone':'not-shared'}})
+
+    def test_remark_library_settings_roundtrip(self):
+        remark = json.loads(json.dumps(server.DATA.defaults['settings']['remarkLibrary'][0]))
+        remark['id'] = 'custom-remark'
+        remark['text'] = {'cs': 'Moje vlastní hláška.', 'en': 'My custom remark.'}
+        self.post('/api/settings', {'values': {'remarkLibrary': [remark]}})
+        with urlopen(self.url + '/api/settings') as response:
+            settings = json.load(response)
+        self.assertEqual(settings['values']['remarkLibrary'], [remark])
+        with self.assertRaises(HTTPError) as error:
+            self.post('/api/settings', {'values': {'remarkLibrary': [remark, remark]}})
+        self.assertEqual(error.exception.code, 400)
+        self.assertEqual(server.DATA.effective_settings()['remarkLibrary'], [remark])
+        self.post('/api/settings', {'values': {'remarkLibrary': []}})
+        self.assertEqual(server.DATA.effective_settings()['remarkLibrary'], [])
 
     def test_attachment_and_browser_clock_roundtrip(self):
         received=[]

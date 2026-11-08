@@ -513,7 +513,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
         elif route == "/assets/avatar.vrm":
             self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
-        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
+        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
             name = "index.html" if route == "/conversation" else route[1:]
             kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()

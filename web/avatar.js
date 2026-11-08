@@ -68,6 +68,17 @@ function avatarCue(kind){
   else gestures.clear();
 }
 window.addEventListener('hlas:avatar-cue',event=>avatarCue(event.detail?.kind));
+let remarkGesture=null;
+window.HlasAvatarRemarks={
+  get busy(){return !!vrm&&(!active()||!!gestures.sample(gestureTime())||importedMotion.playing||demo.startTime!==null||gestureTime()<manualUntil||vrmaUI?.busy||automation?.pending||dance.enabled||dance.running);},
+  get initiativeBusy(){return !vrm||!active()||demo.startTime!==null||gestureTime()<manualUntil||vrmaUI?.busy||dance.enabled||dance.running||automation?.origin!=='idle'&&(!!gestures.sample(gestureTime())||importedMotion.playing||automation?.pending);},
+  prepare(){if(this.initiativeBusy)return false;automation?.activity();return true;},
+  play(kind){
+    if(!active()||!vrm||!kind||this.busy)return;
+    automation?.activity();gestures.request(kind,gestureTime());remarkGesture=gestures.current;
+  },
+  stop(){if(remarkGesture&&gestures.current===remarkGesture)gestures.clear();remarkGesture=null;}
+};
 for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,()=>automation?.activity(),true);
 window.addEventListener('hlas:animation-rules',()=>{musicAnimations?.cancel();automation?.cancel();if(automation)automation.seen={thinking:false,speaking:false};});
 el('avatarRandomIdle').addEventListener('change',()=>{

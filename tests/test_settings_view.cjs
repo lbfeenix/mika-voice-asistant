@@ -49,6 +49,13 @@ async function page(conversation=false,legacy=null){
   el('avatarIdleMax').value='45';el('avatarIdleMax').dispatchEvent(new w.Event('change'));
   await w.HlasSettings.flush();assert.equal(config.values.avatarRandomIdle,true);assert.equal(config.values.avatarIdleMin,15);assert.equal(config.values.avatarIdleMax,45);
   assert.equal(el('avatarAutoGestures').checked,false);
+  assert.equal(el('remarkGestures').checked,true);
+  assert.equal(el('remarksEnabled'),null);
+  assert.equal(el('remarksAutomatic').checked,false);
+  el('remarksAutomatic').checked=true;el('remarksAutomatic').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();assert.equal(config.values.remarksAutomatic,true,'Save automatic remark playback');
+  el('remarkGestures').checked=false;el('remarkGestures').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();assert.equal(config.values.remarkGestures,false,'Save the separate remark gesture preference');
   el('avatarAutoGestures').checked=true;el('avatarAutoGestures').dispatchEvent(new w.Event('change'));
   el('avatarGestureIntensity').value='0.5';el('avatarGestureIntensity').dispatchEvent(new w.Event('change'));
   await w.HlasSettings.flush();

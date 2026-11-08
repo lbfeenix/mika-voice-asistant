@@ -87,6 +87,14 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   fire('hlas:speech-state',{busy:false});assert.equal(worklet.commands.at(-1).value,false);
   now+=700;clock();assert.equal(worklet.commands.at(-1).value,true,'Wait for speaker tail before re-enabling input');
   el('listenWhileSpeaking').checked=true;el('listenWhileSpeaking').onchange();
+  fire('hlas:speech-state',{busy:true,remark:true});
+  assert.equal(worklet.commands.at(-1).value,false,'Remarks suppress recognition even in headset mode');
+  const beforeRemark=calls.length;await clip('Ahoj Miko vlastní hlas');
+  assert.equal(calls.length,beforeRemark,'Remark audio must never enter transcription or routing');
+  fire('hlas:speech-state',{busy:false,remark:false});
+  el('listenWhileSpeaking').onchange();
+  assert.equal(worklet.commands.at(-1).value,false,'Changing duplex preferences cannot bypass the remark tail guard');
+  now+=700;clock();assert.equal(worklet.commands.at(-1).value,true,'Restore duplex listening after the remark tail');
   fire('hlas:chat-state',{busy:true});fire('hlas:speech-state',{busy:true});
   assert.equal(worklet.commands.at(-1).value,true,'Headset mode keeps input active during LLM and TTS');
   const interruptCount=events.filter(e=>e.type==='hlas:interrupt').length;

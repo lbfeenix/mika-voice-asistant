@@ -139,12 +139,12 @@ Confirmed plan agreed with the user on November 7, 2026; implement in the future
 
 ## Short spontaneous remarks and vocal expressions
 
-Confirmed plan agreed with the user on November 7, 2026; implement in the future, not as part of recording this note.
+Current behavior and settings are described in [README – Short spontaneous remarks](README.md#short-spontaneous-remarks).
 
-- Alongside contextual conversations, allow brief standalone expressions unrelated to a task or prior conversation, such as “I am in a good mood today”, “What shall I get up to?” or “La-di-da”; the goal is a livelier avatar personality.
-- Start with a library of localized remarks and small vocal expressions without requiring an LLM call on each occurrence; optionally add occasional generation of new variants.
-- Pair expressions with a smile, gesture, swaying or dance elements. Consider separate short audio assets for genuinely musical humming, since ordinary TTS may not deliver a suitable sung rendition.
-- Distinguish the character's stylized mood from factual claims: use remarks such as “The weather is lovely outside” only with supporting weather data; otherwise choose a nonfactual phrasing.
-- Allow configuration and disabling independently of contextual conversation initiation; control frequency, randomized intervals, quiet hours and a long cooldown before repeating the same remark.
-- A remark does not require an answer or itself start an active voice conversation; prevent Mika's own audio from triggering recognition or commands. Respect ongoing voice-mode activity and shared do-not-disturb rules.
-- Treat any prepared audio assets as separate character resources; preserve the decision not to persist generated response audio or introduce audio history.
+Remaining work:
+
+- Tune frequency, line variety and delivery with the selected voice through use.
+- Optionally add occasional generation of new variants through an LLM.
+- Consider expanding movement accompaniment with swaying or dance elements.
+- Consider separate short character audio assets for genuinely musical humming; do not introduce permanent storage of generated responses or audio history.
+- Require an appropriate data source for any factual remarks, such as weather statements.

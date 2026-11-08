@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const scripts=[];let release;
 const window={HlasSettings:{ready:new Promise(r=>release=r)}};
 const document={createElement:()=>({}),body:{append(node){scripts.push(node);setImmediate(()=>node.onload());}},getElementById:()=>({textContent:''})};
-const settle=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r));};
+const settle=async()=>{for(let i=0;i<40;i++)await new Promise(r=>setImmediate(r));};
 (async()=>{
   vm.runInNewContext(fs.readFileSync('web/boot.js','utf8'),{window,document});
   await settle();assert.deepEqual(scripts.map(s=>s.src),['/i18n.js','/settings.js'],'No microphone/chat controller may start before restored settings');

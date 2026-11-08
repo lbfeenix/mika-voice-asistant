@@ -1,5 +1,5 @@
 """Local configuration, transactional chat history and bounded daily backups."""
-from config_defaults import load_defaults, merge_defaults, validate_recognition
+from config_defaults import load_defaults, merge_defaults, validate_recognition, validate_remark_library, validate_remark_schedule
 from animation_interactions import valid_click_rules
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -20,7 +20,7 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
-          'autoSpeak', 'streamSpeech', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled'}
+          'autoSpeak', 'streamSpeech', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled'}
 CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'musicDanceIntensity': {'0.5', '1', '1.5', '2'}, 'musicDanceRhythm': {'half', 'every'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
@@ -64,17 +64,25 @@ def valid_commands_by_language(value):
     return isinstance(value, dict) and set(value) <= {'cs','en'} and all(valid_animation_commands(commands) for commands in value.values())
 
 
-def validated_settings(values):
+def validated_settings(values, *, discard_removed=False):
     if not isinstance(values, dict):
         raise ValueError('Settings must be an object.')
     result = {}
     for key, value in values.items():
+        if discard_removed and key in {'remarksEnabled', 'doNotDisturb', 'remarksSnoozedUntil', 'remarkCommands'}:
+            continue  # Retire saved remark master/pause settings without rejecting older configurations.
         if key == 'avatarGestureIntensity' and value == '1.3':
             value = '1.5'
         if key == 'listenSilence' and isinstance(value, str):
             value = {'1400': '1500', '2800': '3000'}.get(value, value)
         valid = False
-        if key == 'speechRecognition':
+        if key == 'remarkLibrary':
+            validate_remark_library(value)
+            valid = True
+        elif key in {'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd'}:
+            validate_remark_schedule({key: value}, partial=True)
+            valid = True
+        elif key == 'speechRecognition':
             validate_recognition(value, partial=True)
             valid = True
         elif key == 'systemAnimationRules':
@@ -170,8 +178,8 @@ class Store:
     def __init__(self, directory, defaults_path=None):
         try:
             self.defaults = load_defaults(defaults_path)
-            expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCameras', 'avatarModel', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
-            expected |= set(RUNTIME_OPTIONS)
+            expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCameras', 'avatarModel', 'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
+            expected |= set(RUNTIME_OPTIONS) | {'remarkLibrary'}
             if set(self.defaults['settings']) != expected:
                 raise ValueError('Distribution defaults must define every shared setting exactly once.')
             validated_settings(self.defaults['settings'])
@@ -209,8 +217,9 @@ class Store:
                 self.config = json.loads(self.config_path.read_text(encoding='utf-8'))
                 if self.config.get('version') != 1 or not isinstance(self.config.get('migrated'), bool):
                     raise ValueError()
-                normalized = validated_settings(self.config['values'])
+                normalized = validated_settings(self.config['values'], discard_removed=True)
                 validate_runtime(merge_defaults(self.defaults['settings'], normalized))
+                validate_remark_schedule(merge_defaults(self.defaults['settings'], normalized))
                 validate_recognition(merge_defaults(self.defaults['speechRecognition'], normalized.get('speechRecognition', {})))
                 if normalized != self.config['values']:
                     self.config['values'] = normalized
@@ -343,6 +352,7 @@ class Store:
                 validate_recognition(merge_defaults(self.defaults['speechRecognition'], values['speechRecognition']))
             updated['values'].update(values)
             validate_runtime(merge_defaults(self.defaults['settings'], updated['values']))
+            validate_remark_schedule(merge_defaults(self.defaults['settings'], updated['values']))
             updated.update(migrated=True, revision=updated['revision'] + 1, updated_at=now())
             self._write_config(updated)
             self.config = updated

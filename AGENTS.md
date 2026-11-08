@@ -10,3 +10,9 @@
 
 - Communicate with the user in Czech.
 - Write all text in code, including comments, docstrings, messages and other string literals, strictly in English, except for explicit translations and localized content.
+
+## Oddělení dat od kódu
+
+- Upravitelná obsahová data (například knihovny průpovídek, texty postavy a jejich překlady) neukládej přímo do zdrojového kódu.
+- Pro sdílená konfigurační data používej uživatelské hodnoty v `.local/config.json` a distribuční výchozí hodnoty v `config.defaults.json`; jiné obsahové prostředky patří do samostatných datových souborů.
+- Zachovej uživatelské úpravy a explicitní prázdné hodnoty při použití výchozích hodnot. Přidání, úprava ani odstranění obsahových položek nesmí vyžadovat změnu aplikačního kódu.

@@ -2,10 +2,58 @@
 from copy import deepcopy
 import json
 import math
+import re
 from pathlib import Path
 from runtime_options import validate_runtime
 
 DEFAULTS_PATH = Path(__file__).resolve().parent / 'config.defaults.json'
+
+
+def validate_remark_schedule(values, partial=False):
+    limits = {'remarkIntervalMin': (1, 1440), 'remarkIntervalMax': (1, 1440),
+              'remarkRepeatMinutes': (1, 10080)}
+    for key, (lower, upper) in limits.items():
+        if partial and key not in values:
+            continue
+        if type(values.get(key)) is not int or not lower <= values[key] <= upper:
+            raise ValueError('Invalid remark scheduling value: ' + key)
+    for key in ('remarkQuietStart', 'remarkQuietEnd'):
+        if partial and key not in values:
+            continue
+        if not isinstance(values.get(key), str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', values[key]):
+            raise ValueError('Invalid remark quiet-hours time: ' + key)
+    if {'remarkIntervalMin', 'remarkIntervalMax'} <= values.keys() and values['remarkIntervalMin'] > values['remarkIntervalMax']:
+        raise ValueError('Minimum remark interval must not exceed maximum.')
+
+
+def validate_remark_library(items):
+    """Validate a complete library, including an intentionally empty override."""
+    if not isinstance(items, list) or len(items) > 500:
+        raise ValueError('remarkLibrary must be an array of at most 500 remarks.')
+    identifiers = set()
+    moods = {'Cheerful', 'Playful', 'Thoughtful', 'Vocal expressions'}
+    emotions = {None, 'happy', 'sad', 'angry', 'surprised', 'relaxed', 'wink'}
+    gestures = {None, 'nod', 'shake', 'think', 'explain', 'explainLeft', 'shrug',
+                'explainBoth', 'bow', 'welcome', 'amused', 'curious', 'wake', 'waveBoth', 'question-end', 'stop'}
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {'id', 'mood', 'emotion', 'gesture', 'text'}:
+            raise ValueError('Each remark must define id, mood, emotion, gesture and text.')
+        identifier = item['id']
+        if (not isinstance(identifier, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,79}', identifier)
+                or identifier in identifiers):
+            raise ValueError('Remark IDs must be unique lowercase identifiers of at most 80 characters.')
+        identifiers.add(identifier)
+        if (not isinstance(item['mood'], str) or item['mood'] not in moods
+                or item['emotion'] is not None and not isinstance(item['emotion'], str)
+                or item['gesture'] is not None and not isinstance(item['gesture'], str)):
+            raise ValueError('Invalid remark mood, emotion or gesture.')
+        if item['emotion'] not in emotions or item['gesture'] not in gestures:
+            raise ValueError('Unsupported remark emotion or gesture.')
+        texts = item['text']
+        if (not isinstance(texts, dict) or set(texts) != {'cs', 'en'}
+                or any(not isinstance(text, str) or not text.strip() or len(text) > 1000
+                       or any(ord(char) < 32 for char in text) for text in texts.values())):
+            raise ValueError('Each remark needs nonempty cs and en texts of at most 1000 characters without control characters.')
 
 
 def validate_recognition(options, partial=False):
@@ -70,6 +118,8 @@ def load_defaults(path=None):
                 raise ValueError('Invalid section: ' + section)
         validate_recognition(document['speechRecognition'])
         validate_runtime(document['settings'])
+        validate_remark_library(document['settings']['remarkLibrary'])
+        validate_remark_schedule(document['settings'])
         port = document['server']['port']
         if type(port) is not int or not 1 <= port <= 65535:
             raise ValueError('Invalid server port.')

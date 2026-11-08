@@ -1,10 +1,10 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
-  const checks=['vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
+  const checks=['vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
   const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
-  const texts=['assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
-  const numberLimits={avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
+  const texts=['remarkQuietStart','remarkQuietEnd','assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
+  const numberLimits={remarkIntervalMin:[1,1440,true],remarkIntervalMax:[1,1440,true],remarkRepeatMinutes:[1,10080,true],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
   const numbers=Object.keys(numberLimits);
   const ids=[...numbers,...checks,...selects,...texts,'listenThreshold'];
   const deviceIds=new Set(['microphone','browserLocation','musicSource','musicOutput']);
@@ -45,7 +45,7 @@
     const phrases=value.split(/\r?\n/).map(phrase=>phrase.trim()).filter(Boolean);
     return phrases.length<=10&&phrases.every(phrase=>phrase.length<=80)&&!/[\x00-\x09\x0b-\x1f]/.test(value.replace(/\r\n/g,'\n'))&&(!['wakePhrase','stopPhrase'].includes(id)||phrases.length>0);
   };
-  const valid=(id,value)=>checks.includes(id)?typeof value==='boolean':numbers.includes(id)?Number.isFinite(value)&&(!numberLimits[id][2]||Number.isInteger(value))&&value>=numberLimits[id][0]&&value<=numberLimits[id][1]:id==='listenThreshold'?typeof value==='number'&&value>=-60&&value<=-20:typeof value==='string'&&value.length<=(limits[id]||(selects.includes(id)?256:80))&&(!fixedSelects.has(id)||Array.from(el(id).options).some(o=>o.value===value))&&(!phraseFields.includes(id)||validPhrases(id,value))&&(id!=='assistantAddress'||!!value.trim());
+  const valid=(id,value)=>checks.includes(id)?typeof value==='boolean':numbers.includes(id)?Number.isFinite(value)&&(!numberLimits[id][2]||Number.isInteger(value))&&value>=numberLimits[id][0]&&value<=numberLimits[id][1]:id==='listenThreshold'?typeof value==='number'&&value>=-60&&value<=-20:typeof value==='string'&&value.length<=(limits[id]||(selects.includes(id)?256:80))&&(!fixedSelects.has(id)||Array.from(el(id).options).some(o=>o.value===value))&&(!phraseFields.includes(id)||validPhrases(id,value))&&(!['remarkQuietStart','remarkQuietEnd'].includes(id)||/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))&&(id!=='assistantAddress'||!!value.trim());
   for(const id of deviceIds){const value=id in device?device[id]:legacy[id];if(valid(id,value)){values[id]=value;explicit.add(id);}}
   try{localStorage.setItem(deviceKey,JSON.stringify({version:1,values}));}catch{/* Server settings remain usable without browser storage. */}
   function restoreSelect(id){
@@ -80,6 +80,12 @@
       if(numbers.includes(id)&&node.value==='')return;
       const value=checks.includes(id)?node.checked:(id==='listenThreshold'||numbers.includes(id))?Number(node.value):node.value;
       if(!valid(id,value))return;
+      if(['remarkIntervalMin','remarkIntervalMax'].includes(id)){
+        const minimum=Number(el('remarkIntervalMin').value),maximum=Number(el('remarkIntervalMax').value);
+        if(!el('remarkIntervalMin').value||!el('remarkIntervalMax').value||!valid('remarkIntervalMin',minimum)||!valid('remarkIntervalMax',maximum)||minimum>maximum){note('Minimum remark interval must not exceed maximum.',true);return;}
+        values.remarkIntervalMin=minimum;values.remarkIntervalMax=maximum;
+        outbox.remarkIntervalMin=minimum;outbox.remarkIntervalMax=maximum;
+      }
       const previousLanguage=values.communicationLanguage||'cs';
       values[id]=value;explicit.add(id);
       if(id==='uiLanguage')window.HlasI18n?.setLanguage(value);
@@ -109,7 +115,19 @@
     if(texts.includes(id)||id==='listenThreshold')node.addEventListener('input',save);
   }
   window.addEventListener('pagehide',flush);
-  const api={get:id=>values[id],get speechRecognition(){return recognition;},get defaults(){return defaults;},restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>explicit.has(id),flush,beforeSend:async()=>{
+  const api={get:id=>values[id],get speechRecognition(){return recognition;},get defaults(){return defaults;},restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>explicit.has(id),flush,
+    async saveRemarkLibrary(library){
+      if(!loaded||!Array.isArray(library))throw new Error('The remark library could not be saved.');
+      const next=JSON.parse(JSON.stringify(library));
+      await flush();
+      const operation=chain.catch(()=>{}).then(async()=>{
+        await request('/api/settings',{values:{remarkLibrary:next}});
+        values.remarkLibrary=next;explicit.add('remarkLibrary');
+        return JSON.parse(JSON.stringify(next));
+      });
+      chain=operation.catch(()=>{});
+      return operation;
+    },beforeSend:async()=>{
     await flush();
     if(!loaded||runtimeInvalid||Object.keys(outbox).length)throw new Error('Settings or profile could not be saved. Your question remains in the input; check the server and try again.');
   }};window.HlasSettings=api;
@@ -297,6 +315,9 @@
     if(!Object.hasOwn(config.values||{},'assistantAddress')&&(Object.hasOwn(config.values||{},'wakePhrase')||Object.hasOwn(config.values||{},'stopPhrase')))config=await request('/api/settings',{values:splitLegacyPhrases(config.values||{})});
     for(const [id,value] of Object.entries(config.values||{}))if(ids.includes(id)&&!deviceIds.has(id)&&valid(id,value)){values[id]=value;explicit.add(id);}
     values.speechRecognition=config.values?.speechRecognition||{};
+    const remarkLibrary=Object.hasOwn(config.values||{},'remarkLibrary')?config.values.remarkLibrary:defaults.remarkLibrary;
+    if(!Array.isArray(remarkLibrary))throw new Error('Invalid remark library configuration.');
+    values.remarkLibrary=JSON.parse(JSON.stringify(remarkLibrary));
     values.languageProfiles=Object.fromEntries(Object.entries(defaults.languageProfiles).map(([language,profile])=>[language,{...profile,...config.values?.languageProfiles?.[language]}]));
     setupRuntime(runtimeSchema,config.values||{});setupRecognition();apply();loaded=true;for(const [id,value] of disabled)el(id).disabled=value;
     if(config.warning)note(config.warning,true);

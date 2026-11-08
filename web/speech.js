@@ -16,10 +16,11 @@
     el('speechVoice').disabled=busy||!ready;el('speechSpeed').disabled=busy;
     el('streamSpeech').disabled=busy;
     el('stopSpeech').disabled=!busy&&player.paused;
-    window.dispatchEvent(new CustomEvent('hlas:speech-state',{detail:{busy:busy||!player.paused}}));
+    window.dispatchEvent(new CustomEvent('hlas:speech-state',{detail:{busy:busy||!player.paused,remark:session?.kind==='remark'}}));
   }
   function stop(showMessage=true){
     const old=sessions.splice(0);
+    for(const s of old)if(s.kind==='remark')s.onEnd?.(s.error);
     for(const s of old){if(s.kind==='stream')suppressedTurns.add(s.turn);s.controller.abort();}
     generation++;session=null;
     player.pause();player.removeAttribute('src');player.load();player.hidden=true;
@@ -31,7 +32,7 @@
   }
   function begin(kind,turn=null,messageKey=null){
     const s={kind,turn,messageKey,generation,voice:el('speechVoice').value,speed:Number(el('speechSpeed').value),
-      parser:new SpeechChunks(preference('speechChunkChars',320)),text:[],ready:[],current:null,producing:false,final:kind==='single',
+      parser:new SpeechChunks(preference('speechChunkChars',320)),text:[],ready:[],current:null,producing:false,final:kind!=='stream',
       produced:0,played:0,urls:new Set(),controller:new AbortController()};
     sessions.push(s);session=sessions[0];
     if(session===s){el('speechMetrics').textContent='';if(kind==='stream')status('Waiting for the first complete response sentence…');}
@@ -39,6 +40,7 @@
   }
   function fail(s,error){
     if(!valid(s))return;
+    s.error=error;
     discard(s);status(error.message||'Unable to prepare speech.',true);
   }
   function discard(s){
@@ -50,6 +52,12 @@
   function finish(s){
     if(!valid(s)||s!==session||!s.final||s.producing||s.text.length||s.ready.length||s.current)return;
     sessions.shift();for(const url of s.urls)if(url!==retainedUrl)URL.revokeObjectURL(url);
+    if(s.kind==='remark'){
+      player.pause();player.removeAttribute('src');player.load();player.hidden=true;
+      if(retainedUrl)URL.revokeObjectURL(retainedUrl);retainedUrl=null;
+      window.dispatchEvent(new CustomEvent('hlas:speech-target',{detail:{messageKey:null,active:false}}));
+      s.onEnd?.();
+    }
     session=sessions[0]||null;
     if(session){playNext(session);finish(session);pump();}
     else status(s.played?'Reading complete.':'The response contains no text to read.');
@@ -57,7 +65,7 @@
   }
   async function synthesize(s,text){
     await window.HlasSettings?.beforeSend?.();
-    const cues=window.AvatarExpressions?.parse(SpeechChunks.clean(text)).cues||[];
+    const cues=s.cues||window.AvatarExpressions?.parse(SpeechChunks.clean(text)).cues||[];
     const signal=s.controller.signal;
     const appResponse=await fetch('/api/app',{signal});
     if(!appResponse.ok)throw new Error('Server unavailable.');
@@ -82,17 +90,18 @@
   }
   function playNext(s){
     if(!valid(s)||s!==session||s.current||!s.ready.length)return;
+    if(s.kind==='remark'&&s.canPlay&&!s.canPlay()){stop(false);return;}
     const item=s.ready.shift();s.current=item;
-    window.dispatchEvent(new CustomEvent('hlas:speech-target',{detail:{messageKey:s.messageKey,active:true}}));
+    window.dispatchEvent(new CustomEvent('hlas:speech-target',{detail:{messageKey:s.messageKey,active:s.kind!=='remark'}}));
     if(retainedUrl){for(const pending of sessions)pending.urls.delete(retainedUrl);URL.revokeObjectURL(retainedUrl);}
     retainedUrl=item.url;player.src=item.url;player.hidden=false;
     window.dispatchEvent(new CustomEvent('hlas:speech-clip',{detail:{url:item.url,blob:item.blob,cues:item.cues}}));
     el('downloadSpeech').href=item.url;el('downloadSpeech').download=s.kind==='stream'?`hlas-usek-${item.index}.wav`:'hlas-odpovedi.wav';
     el('downloadSpeech').textContent=s.kind==='stream'?'Save this segment as WAV':'Save speech as WAV';
-    el('downloadSpeech').hidden=false;
+    el('downloadSpeech').hidden=s.kind==='remark';
     el('speechMetrics').textContent=`${s.kind==='stream'?`Segment ${item.index} · `:''}synthesis: ${item.synthesis} s · voice loading: ${item.load} s · audio: ${item.duration} s`;
-    player.play().then(()=>{if(valid(s)&&s.current===item)status(s.kind==='stream'?`Playing segment ${item.index}; preparing the next segments.`:'Playing response.');})
-      .catch(()=>{if(valid(s)&&s.current===item)status('Audio is ready. Click ▶ in the player to continue the queue.');});
+    player.play().then(()=>{if(valid(s)&&s.current===item){status(s.kind==='stream'?`Playing segment ${item.index}; preparing the next segments.`:'Playing response.');if(s.kind==='remark')s.onPlay?.();}})
+      .catch(()=>{if(valid(s)&&s.current===item){if(s.kind==='remark')fail(s,new Error('Playback was blocked. Try the remark again.'));else status('Audio is ready. Click ▶ in the player to continue the queue.');}});
     buttons();
   }
   async function pump(){
@@ -117,6 +126,7 @@
     }finally{if(pumpingGeneration===run){pumpingGeneration=null;finish(session);buttons();}}
   }
   function speak(text,turn=null,automatic=false,messageKey=null){
+    if(automatic&&session?.kind==='remark')stop(false);
     if(!automatic)stop(false);
     const s=begin('single',turn,messageKey);s.text.push(text);pump();
   }
@@ -168,6 +178,7 @@
       return;
     }
     if(!own||!el('autoSpeak').checked||!el('streamSpeech').checked||!el('speechVoice').value||suppressedTurns.has(turn))return;
+    if(session?.kind==='remark')stop(false);
     let s=sessions.find(candidate=>candidate.turn===turn&&candidate.kind==='stream');
     if(!s){
       if(streamedTurns.has(turn))return;
@@ -191,6 +202,11 @@
   window.addEventListener('hlas:microphone-start',()=>stop());
   window.addEventListener('hlas:speech-stop',()=>stop(false));
   window.addEventListener('beforeunload',()=>{for(const s of sessions){s.controller.abort();for(const url of s.urls)URL.revokeObjectURL(url);}if(retainedUrl)URL.revokeObjectURL(retainedUrl);});
-  window.HlasSpeech={reloadVoices:loadVoices};
+  window.HlasSpeech={reloadVoices:loadVoices,get busy(){return !!session||!player.paused;},
+    previewRemark({text,emotion,onPlay,onEnd,canPlay}){
+      if(session||!player.paused||!el('speechVoice').value)return false;
+      const s=begin('remark');s.cues=emotion?[{emotion,at:0}]:[];s.onPlay=onPlay;s.onEnd=onEnd;s.canPlay=canPlay;
+      s.text.push(text);pump();return true;
+    },stopRemark(){if(session?.kind==='remark')stop(false);}};
   loadVoices();
 })();

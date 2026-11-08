@@ -1,5 +1,6 @@
 """Distribution defaults and user overrides must remain independent."""
 import json
+from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
@@ -43,6 +44,91 @@ class DistributionDefaults(unittest.TestCase):
         self.assertEqual(reloaded.config_path.read_bytes(), original)
         values['languageProfiles']['en']['stopPhrase'] = 'Mutated'
         self.assertEqual(reloaded.effective_settings()['languageProfiles']['en']['stopPhrase'], 'Bye')
+
+    def test_remark_gestures_preserve_explicit_false(self):
+        store = self.store()
+        self.assertIs(store.effective_settings()['remarkGestures'], True)
+        store.patch_settings({'remarkGestures': False})
+        self.assertIs(self.store().effective_settings()['remarkGestures'], False)
+        with self.assertRaises(ValueError):
+            store.patch_settings({'remarkGestures': 'false'})
+
+    def test_remark_automatic_switch_persists(self):
+        store = self.store()
+        self.assertIs(store.effective_settings()['remarksAutomatic'], False)
+        store.patch_settings({'remarksAutomatic': True})
+        self.assertIs(self.store().effective_settings()['remarksAutomatic'], True)
+        store.patch_settings({'remarksAutomatic': False})
+        self.assertIs(self.store().effective_settings()['remarksAutomatic'], False)
+        with self.assertRaises(ValueError):
+            store.patch_settings({'remarksAutomatic': 'true'})
+
+    def test_remark_library_defaults_overrides_and_empty_survive_restart(self):
+        store = self.store()
+        original = store.config_path.read_bytes()
+        self.assertEqual(store.effective_settings()['remarkLibrary'], self.document['settings']['remarkLibrary'])
+        self.assertNotIn('remarkLibrary', store.settings()['values'])
+        self.assertEqual(store.config_path.read_bytes(), original)
+        custom = deepcopy(self.document['settings']['remarkLibrary'][0])
+        custom.update(id='custom-remark', text={'cs': 'Vlastní hláška.', 'en': 'Custom remark.'})
+        store.patch_settings({'remarkLibrary': [custom]})
+        self.document['settings']['remarkLibrary'].append({**deepcopy(custom), 'id': 'new-default'})
+        self.write()
+        self.assertEqual(self.store().effective_settings()['remarkLibrary'], [custom])
+        store.patch_settings({'remarkLibrary': []})
+        self.assertEqual(self.store().effective_settings()['remarkLibrary'], [])
+        self.assertEqual(self.store().public_settings()['values']['remarkLibrary'], [])
+
+    def test_remark_timing_and_quiet_hours_persist(self):
+        store = self.store()
+        settings = {'remarksAutomatic': True, 'remarkIntervalMin': 2, 'remarkIntervalMax': 4,
+                    'remarkRepeatMinutes': 180, 'remarkQuietHours': True, 'remarkQuietStart': '23:00',
+                    'remarkQuietEnd': '07:00'}
+        store.patch_settings(settings)
+        for key, value in settings.items():
+            self.assertEqual(self.store().effective_settings()[key], value)
+        original = store.config_path.read_bytes()
+        for invalid in ({'remarkIntervalMin': 5}, {'remarkIntervalMax': 0},
+                        {'remarkRepeatMinutes': 0}, {'remarkQuietStart': '24:00'},
+                        {'remarksAutomatic': 'true'}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                store.patch_settings(invalid)
+            self.assertEqual(store.config_path.read_bytes(), original)
+
+    def test_remark_library_validation_does_not_overwrite_saved_values(self):
+        store = self.store()
+        item = deepcopy(self.document['settings']['remarkLibrary'][0])
+        original = store.config_path.read_bytes()
+        invalid = [None, {}, [item, item], [{**item, 'id': '../invalid'}],
+                   [{**item, 'text': {'cs': 'Missing translation.'}}],
+                   [{**item, 'text': {'cs': '', 'en': 'Empty translation.'}}],
+                   [{**item, 'gesture': 'unknown'}], [{**item, 'emotion': {}}],
+                   [{**item, 'mood': 'unknown'}], [{**item, 'extra': True}]]
+        for library in invalid:
+            with self.subTest(library=library), self.assertRaises(ValueError):
+                store.patch_settings({'remarkLibrary': library})
+            self.assertEqual(store.config_path.read_bytes(), original)
+        self.document['settings']['remarkLibrary'] = [item, item]
+        self.write()
+        with self.assertRaises(StorageError):
+            self.store()
+        self.assertEqual(store.config_path.read_bytes(), original)
+
+    def test_retired_remark_pause_settings_are_removed_on_load(self):
+        store = self.store()
+        saved = store.settings()
+        saved['values'].update(remarksEnabled=False, remarksAutomatic=True, remarkQuietHours=True,
+                               doNotDisturb=True, remarksSnoozedUntil=1900000000000,
+                               remarkCommands={'cs': {'pause': ['legacy'], 'resume': []}})
+        store.config_path.write_text(json.dumps(saved), encoding='utf-8')
+        reloaded = self.store()
+        for key in ('remarksEnabled', 'doNotDisturb', 'remarksSnoozedUntil', 'remarkCommands'):
+            self.assertNotIn(key, reloaded.effective_settings())
+            self.assertNotIn(key, json.loads(reloaded.config_path.read_text(encoding='utf-8'))['values'])
+            with self.assertRaises(ValueError):
+                reloaded.patch_settings({key: True})
+        self.assertTrue(reloaded.effective_settings()['remarksAutomatic'])
+        self.assertTrue(reloaded.effective_settings()['remarkQuietHours'])
 
     def test_music_command_phrases_persist_and_can_be_disabled(self):
         store = self.store()

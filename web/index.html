@@ -232,6 +232,41 @@
       <p class="hint">Reads the assistant's response. Speech stops before a new recording. Code blocks and web addresses are skipped; use the sample to judge voice quality.</p>
   </details>
   <dialog id="planWelcome"><h2>Uses your ChatGPT plan</h2><p>Supported requests in this app share your subscription limits. Manage usage and app access in ChatGPT settings.</p><button id="welcomeOk">Understood</button></dialog>
+  <details class="card settings-panel remarks-panel" aria-label="Spontaneous remarks">
+    <summary>Spontaneous remarks</summary>
+    <label class="checkbox"><input id="remarksAutomatic" type="checkbox"> Play remarks automatically while idle</label>
+    <p class="hint">Remarks use the current voice and speed, without an LLM or starting a conversation. Automatic playback is off by default and requires a visible, focused page with no active conversation or draft.</p>
+    <div class="recognition-tuning-grid">
+      <div><label for="remarkIntervalMin">Minimum interval (minutes)</label><input id="remarkIntervalMin" type="number" min="1" max="1440"></div>
+      <div><label for="remarkIntervalMax">Maximum interval (minutes)</label><input id="remarkIntervalMax" type="number" min="1" max="1440"></div>
+      <div><label for="remarkRepeatMinutes">Repeat cooldown (minutes)</label><input id="remarkRepeatMinutes" type="number" min="1" max="10080"></div>
+    </div>
+    <label class="checkbox"><input id="remarkQuietHours" type="checkbox" checked> Respect quiet hours</label>
+    <div class="recognition-tuning-grid"><div><label for="remarkQuietStart">Quiet hours start</label><input id="remarkQuietStart" type="time"></div><div><label for="remarkQuietEnd">Quiet hours end</label><input id="remarkQuietEnd" type="time"></div></div>
+    <p class="hint">Quiet hours use your browser's local time and apply to automatic remarks. Equal start and end times mean all day. Missed remarks are skipped.</p>
+    <p id="remarkAutomaticStatus" class="hint" role="status" aria-live="polite"></p>
+    <label for="remarkMood">Remark mood</label><select id="remarkMood"><option value="">All moods</option><option value="Cheerful">Cheerful</option><option value="Playful">Playful</option><option value="Thoughtful">Thoughtful</option><option value="Vocal expressions">Vocal expressions</option></select>
+    <label for="remarkChoice">Remark</label><select id="remarkChoice" data-i18n-ignore></select>
+    <p id="remarkText" data-i18n-ignore></p>
+    <button id="removeRemark" type="button" class="secondary" disabled>Remove selected remark</button>
+    <button id="editRemark" type="button" class="secondary" disabled>Edit selected remark</button>
+    <details id="remarkEditor" class="recognition-tuning-group"><summary>Add or edit remark</summary>
+      <label for="newRemarkCs">Czech text</label><textarea id="newRemarkCs" rows="2" maxlength="1000" required></textarea>
+      <label for="newRemarkEn">English text</label><textarea id="newRemarkEn" rows="2" maxlength="1000" required></textarea>
+      <div class="recognition-tuning-grid">
+        <div><label for="newRemarkMood">Remark mood</label><select id="newRemarkMood"><option value="Cheerful">Cheerful</option><option value="Playful">Playful</option><option value="Thoughtful">Thoughtful</option><option value="Vocal expressions">Vocal expressions</option></select></div>
+        <div><label for="newRemarkEmotion">Facial expression</label><select id="newRemarkEmotion"><option value="">None</option><option value="happy" selected>Happy</option><option value="relaxed">Relaxed</option><option value="wink">Wink</option><option value="sad">Sad</option><option value="surprised">Surprised</option><option value="angry">Angry</option></select></div>
+        <div><label for="newRemarkGesture">Accompanying gesture</label><select id="newRemarkGesture"><option value="">None</option><option value="nod">Nod</option><option value="amused">Amusement</option><option value="curious">Curiosity</option><option value="think">Thinking (animation)</option></select></div>
+      </div>
+      <button id="addRemark" type="button">Add remark</button>
+      <button id="cancelRemarkEdit" type="button" class="secondary" hidden>Cancel editing</button>
+      <p class="hint">Provide both language versions. Adding or removing a remark saves your own library; the default library stays unchanged.</p>
+    </details>
+    <label class="checkbox"><input id="remarkGestures" type="checkbox" checked> Accompany remarks with gestures</label>
+    <div class="speech-actions"><button id="previewRemark" type="button" disabled>Preview remark</button><button id="randomRemark" type="button" class="secondary">Choose another remark</button><button id="stopRemark" type="button" class="secondary" disabled>Stop remark</button></div>
+    <p id="remarkStatus" role="status" aria-live="polite">Choose a remark to try.</p>
+    <p class="hint">Remarks follow the conversation language. Finish an active voice conversation before previewing. Speech recognition pauses during remarks, including in simultaneous listening mode. Humming is an experimental TTS rendition.</p>
+  </details>
   <details class="card settings-panel avatar-panel" aria-label="3D avatar"><summary>Avatar</summary>
     <div class="section-title"><span class="badge">3D · VRM</span></div>
     <div class="avatar-layout">
