@@ -10,7 +10,7 @@ scheduler.tick(30);await flush();assert.deepEqual(played.at(-1),['a','idle']);
 scheduler.tick(31);scheduler.tick(61);await flush();assert.deepEqual(played.at(-1),['b','idle'],'Avoid immediate repeat when another animation is available');
 state.microphone=true;scheduler.activity();scheduler.tick(70);assert.equal(scheduler.nextAt,null);assert.ok(stopped>0);
 state.microphone=false;scheduler.tick(100);assert.equal(scheduler.nextAt,130,'Activity restarts the full timer');
-for(const flag of ['thinking','speaking','speechBusy','microphone','uiBusy','editing','manual','occupied']){
+for(const flag of ['dancing','thinking','speaking','speechBusy','microphone','uiBusy','editing','manual','occupied']){
   state[flag]=true;assert.equal(scheduler.allowed('idle'),false,flag);state[flag]=false;
 }
 state.active=false;scheduler.tick(1000);assert.equal(scheduler.nextAt,null);state.active=true;scheduler.tick(1001);assert.equal(scheduler.nextAt,1031,'No catch-up burst after hidden tab');

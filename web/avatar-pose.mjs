@@ -7,6 +7,24 @@ export function waveAmount(seconds){
   const ramp=Math.max(0,Math.min(1,seconds/.4,(2.6-seconds)/.4));
   return ramp*ramp*(3-2*ramp);
 }
+
+// A loose resting hand: increasing curl toward the little finger, not a fist.
+// Normalized fingers point along +/-X and the palm faces -Y, so flex on Z.
+function relaxedHand(bones,side,amount=1){
+  const sign=side==='left'?-1:1;
+  const set=(part,x=0,y=0,z=0)=>bones[side+part]?.rotation.set(x,y,z);
+  const curls={Index:[10,15,8],Middle:[12,18,10],Ring:[15,20,12],Little:[18,24,14]};
+  for(const [finger,angles] of Object.entries(curls)){
+    for(const [i,joint] of ['Proximal','Intermediate','Distal'].entries()){
+      set(finger+joint,0,0,sign*angles[i]*Math.PI/180*amount);
+    }
+  }
+  // Bring the thumb inward across the palm and softly curl its two joints.
+  set('ThumbMetacarpal',0,-sign*.35*amount,sign*.18*amount);
+  set('ThumbProximal',0,-sign*.08*amount,sign*.28*amount);
+  set('ThumbDistal',0,0,sign*.22*amount);
+}
+
 export function applyArmPose(bones, waveSeconds = null, side = 'right', intensity = 1) {
   const set = (name, x=0, y=0, z=0) => bones[name]?.rotation.set(x, y, z);
   set('leftUpperArm', 0, 0, -1.28);
@@ -15,10 +33,13 @@ export function applyArmPose(bones, waveSeconds = null, side = 'right', intensit
   set('rightLowerArm', 0, 0, .12);
   set('rightHand');
   set('leftHand');
+  relaxedHand(bones,'left');relaxedHand(bones,'right');
   if(waveSeconds === null || waveSeconds < 0 || waveSeconds >= 2.6)return;
   const amount = waveAmount(waveSeconds)*intensity;
   for(const arm of side==='both'?['left','right']:[side]){
   const sign=arm==='left'?-1:1;
+  // Open the greeting hand while retaining a soft bend in the fingers.
+  relaxedHand(bones,arm,1-.65*waveAmount(waveSeconds));
   // Bend the elbow in the front-facing XY plane; a large Y rotation
   // would swing the forearm behind the body instead of raising the hand.
   set(arm+'UpperArm', 0, sign*.12*amount, sign*(1.28+(.25-1.28)*amount));

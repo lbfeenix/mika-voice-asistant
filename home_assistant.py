@@ -1,4 +1,5 @@
 """Local Home Assistant Assist MCP transport and Windows-protected connection settings."""
+from config_defaults import load_defaults
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -41,7 +42,7 @@ class ConnectionSettings:
     def snapshot(self):
         with self.lock:
             if not self.path.exists():
-                return {'url': '', 'token': '', 'enabled': False}
+                return load_defaults()['homeAssistant']
             try:
                 value = json.loads(protect(self.path.read_bytes(), decrypt=True))
                 if (not isinstance(value, dict) or not isinstance(value.get('token'), str)
@@ -63,7 +64,7 @@ class ConnectionSettings:
             current = self.snapshot()
             url = endpoint(value.get('url', current['url']))
             token = value.get('token', '')
-            enabled = value.get('enabled', False)
+            enabled = value.get('enabled', current['enabled'])
             if not isinstance(token, str) or len(token) > 8192 or any(ord(c) < 33 for c in token):
                 raise ValueError('Invalid Home Assistant access token.')
             if type(enabled) is not bool:

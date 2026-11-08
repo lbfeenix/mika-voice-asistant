@@ -1,4 +1,5 @@
 """Local configuration, transactional chat history and bounded daily backups."""
+from config_defaults import load_defaults, merge_defaults
 from animation_interactions import valid_click_rules
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -18,8 +19,9 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
-          'autoSpeak', 'streamSpeech', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'webSearch', 'profileEnabled', 'assistantEnabled'}
+          'autoSpeak', 'streamSpeech', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled'}
 CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
+           'musicDanceIntensity': {'0.5', '1', '1.5', '2'}, 'musicDanceRhythm': {'half', 'every'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
            'responseFormat': {'plain', 'markdown', 'markdown-extended'},
@@ -118,6 +120,11 @@ def validated_settings(values):
             valid = isinstance(value, str) and len(value) <= TEXTS[key] and not any(ord(c) < 32 and not (key in ('profileAbout', 'profileInstructions', 'assistantPersona') and c in '\n\r\t') for c in value)
             if key in ('assistantAddress', 'wakePhrase', 'stopPhrase'):
                 valid = valid and bool(value.strip())
+        elif key in ('musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease'):
+            lower, upper = {'musicTempoHold': (0, 60), 'musicTempoFade': (.1, 30), 'musicDanceAttack': (.1, 5), 'musicDanceRelease': (.1, 5)}[key]
+            valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
+        elif key == 'musicBpmTolerance':
+            valid = type(value) is int and 0 <= value <= 50
         elif key in ('avatarIdleMin', 'avatarIdleMax'):
             valid = type(value) is int and 5 <= value <= 3600
         elif key == 'listenThreshold':
@@ -135,7 +142,35 @@ def now():
 
 
 class Store:
-    def __init__(self, directory):
+    def __init__(self, directory, defaults_path=None):
+        try:
+            self.defaults = load_defaults(defaults_path)
+            expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCameras', 'avatarModel', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
+            if set(self.defaults['settings']) != expected:
+                raise ValueError('Distribution defaults must define every shared setting exactly once.')
+            validated_settings(self.defaults['settings'])
+            rules = self.defaults['animationRules']
+            required = {'description', 'idleEnabled', 'events', 'cooldown', 'repeatCount', 'heightOffsetCm', 'commands', 'clickEnabled', 'clickParts', 'commandsByLanguage', 'danceEnabled', 'danceBpm'}
+            if set(rules) != required:
+                raise ValueError('Distribution defaults must define every uploaded animation rule.')
+            validated_settings({'systemAnimationRules': {'bow': {
+                'name': 'Default animation', **{key: value for key, value in rules.items() if key not in ('danceEnabled', 'danceBpm')}}}})
+            bpm = rules['danceBpm']
+            if (type(rules['danceEnabled']) is not bool
+                    or bpm is not None and (type(bpm) not in (int, float) or not math.isfinite(bpm) or not 30 <= bpm <= 300)
+                    or rules['danceEnabled'] and bpm is None):
+                raise ValueError('Invalid default dance animation rules.')
+            profiles = self.defaults['settings']['languageProfiles']
+            if set(profiles) != {'cs', 'en'} or any(set(profile) != {'assistantAddress', 'wakePhrase', 'stopPhrase', 'speechVoice'} for profile in profiles.values()):
+                raise ValueError('Distribution defaults must define both complete language profiles.')
+            if set(self.defaults['settings']['systemAnimationRules']) != {'waveBoth','explainLeft','wake','question-end','nod','shake','think','explain','shrug','explainBoth','bow','welcome','amused','curious'}:
+                raise ValueError('Distribution defaults must define every built-in animation.')
+            required_system = (required - {'danceEnabled', 'danceBpm', 'commands'}) | {'name', 'intensity'}
+            for rule in self.defaults['settings']['systemAnimationRules'].values():
+                if not required_system <= set(rule) or set(rule['commandsByLanguage']) != {'cs', 'en'}:
+                    raise ValueError('Distribution defaults must define complete built-in animation rules and both command languages.')
+        except ValueError as error:
+            raise StorageError(str(error)) from error
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.config_path = self.directory / 'config.json'
@@ -256,6 +291,13 @@ class Store:
     def settings(self):
         with self.lock:
             return json.loads(json.dumps(self.config))
+
+    def effective_settings(self):
+        return merge_defaults(self.defaults['settings'], self.settings()['values'])
+
+    def public_settings(self):
+        return {**self.settings(), 'defaults': self.defaults['settings'],
+                'deviceDefaults': self.defaults['device']}
 
     def patch_settings(self, values, migrate=False):
         values = validated_settings(values)

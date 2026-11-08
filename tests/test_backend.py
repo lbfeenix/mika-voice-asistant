@@ -74,7 +74,7 @@ class HttpBoundary(unittest.TestCase):
         with urlopen(self.url + '/conversation') as response:
             self.assertEqual(response.status, 200)
             self.assertIn(b'<body class="conversation-page">', response.read())
-        for route, kind in [('/i18n.js', 'text/javascript'),('/locales/en.json','application/json'),('/locales/cs.json','application/json'),('/settings.js', 'text/javascript'), ('/time.js', 'text/javascript'), ('/attachments.js', 'text/javascript'), ('/boot.js', 'text/javascript'), ('/library.js', 'text/javascript'), ('/conversation.js', 'text/javascript'),
+        for route, kind in [('/music-timing.mjs', 'text/javascript'),('/music-periodicity.mjs', 'text/javascript'),('/music-tempo.mjs', 'text/javascript'),('/music-ui.mjs', 'text/javascript'),('/music-input.mjs', 'text/javascript'),('/music-analysis.mjs', 'text/javascript'),('/i18n.js', 'text/javascript'),('/locales/en.json','application/json'),('/locales/cs.json','application/json'),('/settings.js', 'text/javascript'), ('/time.js', 'text/javascript'), ('/attachments.js', 'text/javascript'), ('/boot.js', 'text/javascript'), ('/library.js', 'text/javascript'), ('/conversation.js', 'text/javascript'),
                             ('/microphone-indicator.js', 'text/javascript'), ('/theme.js', 'text/javascript'), ('/theme.css', 'text/css'), ('/vendor/avatar.bundle.js', 'text/javascript'), ('/vendor/markdown.bundle.js', 'text/javascript'), ('/assets/avatar.vrm', 'model/gltf-binary')]:
             with self.subTest(route=route), urlopen(self.url + route) as response:
                 self.assertEqual(response.headers.get_content_type(), kind)
@@ -158,7 +158,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_complete_reply_and_followup_history(self):
         seen_history = []
-        def answer(model, history, on_delta, cancel_event=None):
+        def answer(model, history, on_delta, cancel_event=None, profile=None):
             seen_history.append([dict(item) for item in history])
             on_delta('Dobrý ')
             on_delta('den.')
@@ -180,7 +180,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_failed_reply_is_not_committed(self):
         from chatgpt import ConnectionError
-        def fail(model, history, on_delta, cancel_event=None):
+        def fail(model, history, on_delta, cancel_event=None, profile=None):
             on_delta('Nedokončený text')
             raise ConnectionError('Interrupted connection')
         self.fake.answer.side_effect = fail
@@ -194,7 +194,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_web_sources_preserved_but_not_sent_as_api_history_fields(self):
         calls=[]
-        def answer(model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None):
+        def answer(model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None, profile=None):
             calls.append(history)
             self.assertTrue(web_search)
             self.assertEqual(location,{'mode':'static','text':'Brno'})
@@ -249,6 +249,8 @@ class ChatHttpFlow(unittest.TestCase):
         self.post('/api/settings', {'values':{'device':'cpu'}})
         with urlopen(self.url+'/api/settings') as response:
             settings=json.load(response)
+        self.assertEqual(settings['defaults'], server.DATA.defaults['settings'])
+        self.assertEqual(settings['deviceDefaults'], server.DATA.defaults['device'])
         self.assertEqual(settings['values'],{'speechSpeed':'1.15','staticLocation':'Brno','device':'cpu'})
         with self.assertRaises(HTTPError) as error:
             self.post('/api/settings', {'values':{'device':'cuda'}}, token=False)
@@ -258,7 +260,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_attachment_and_browser_clock_roundtrip(self):
         received=[]
-        def answer(model,history,on_delta,cancel_event=None,client_clock=None):
+        def answer(model,history,on_delta,cancel_event=None,client_clock=None, profile=None):
             received.append((history,client_clock));return 'Přečteno.',None
         self.fake.answer.side_effect=answer
         self.post('/api/chat/send',{'question':'','model':'test-model','attachments':[
@@ -300,17 +302,17 @@ class ChatHttpFlow(unittest.TestCase):
             self.post('/api/chat/reset',{})
             self.post('/api/chat/send',{'question':'Jak mě oslovíš?','model':'test-model'})
             self.assertEqual(self.wait()['phase'],'done')
-        self.assertEqual(seen,[({'address':'Anno','form_of_address':'informal'},{'name':'Mika'})]*2)
+        self.assertEqual(seen,[({'address':'Anno','form_of_address':'informal','language':'Czech'},{'name':'Mika'})]*2)
         self.post('/api/settings',{'values':{'profileEnabled':False}})
         self.post('/api/chat/send',{'question':'Bez profilu','model':'test-model'})
-        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],(None,{'name':'Mika'}))
+        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],({'language':'Czech'},{'name':'Mika'}))
         self.post('/api/settings',{'values':{'assistantEnabled':False}})
         self.post('/api/chat/send',{'question':'Bez postavy','model':'test-model'})
-        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],(None,None))
+        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],({'language':'Czech'},None))
 
     def test_interrupt_discards_partial_and_accepts_next_question(self):
         started = threading.Event()
-        def interrupted(model, history, on_delta, cancel_event=None):
+        def interrupted(model, history, on_delta, cancel_event=None, profile=None):
             on_delta('Část původní odpovědi')
             started.set()
             self.assertTrue(cancel_event.wait(2))
@@ -330,7 +332,7 @@ class ChatHttpFlow(unittest.TestCase):
         for _ in range(100):
             if not server.CHAT_LOCK.locked():break
             time.sleep(.01)
-        def reply(model, history, on_delta, cancel_event=None):
+        def reply(model, history, on_delta, cancel_event=None, profile=None):
             self.assertFalse(cancel_event.is_set())
             on_delta('Nová odpověď')
             return 'Nová odpověď',None

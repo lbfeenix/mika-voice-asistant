@@ -17,6 +17,7 @@ from chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancelled
 from speech import Speech, SpeechBusy
 from voice_library import VoiceLibraryBusy
 from location_context import validate_location
+from config_defaults import load_defaults
 from storage import Store, StorageError, recent_context
 from profile_context import profile_from_settings
 from assistant_context import assistant_from_settings
@@ -28,6 +29,7 @@ from stt_hints import decode_stt_hints
 from avatar_library import AvatarLibrary, MAX_AVATAR_BYTES
 from animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 from home_assistant import ConnectionSettings, AssistClient
+from music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
 
 ROOT = Path(__file__).resolve().parent
 HOME_SETTINGS = ConnectionSettings(ROOT / '.local')
@@ -49,6 +51,7 @@ MODEL = None
 MODEL_KEY = None
 MODELS = {"turbo", "large-v3"}
 APP_TOKEN = secrets.token_urlsafe(32)
+MUSIC_CAPTURE = MusicCapture()
 SPEECH = Speech(ROOT / "models" / "piper")
 AUTH = None
 AUTH_INIT_LOCK = threading.Lock()
@@ -162,7 +165,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
         options = {'web_search': True, 'on_web': web_update} if web_search else {}
         if location is not None:
             options['location'] = location
-        values = data_store().settings()['values']
+        values = data_store().effective_settings()
         home = HOME_SETTINGS.snapshot()
         if home['enabled']:
             try:
@@ -333,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # Callback query strings contain authorization codes. Never log them.
         route = urlparse(self.path).path
-        if route not in ("/api/status", "/api/chat/status", "/api/app", "/api/speech/library"):
+        if route not in ("/api/status", "/api/chat/status", "/api/app", "/api/speech/library", "/api/music/frame"):
             print(f"{self.command} {route}", file=sys.stderr, flush=True)
 
     def local_request(self):
@@ -383,6 +386,18 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route in ('/api/music/sources', '/api/music/frame'):
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            try:
+                result = MUSIC_CAPTURE.sources() if route.endswith('/sources') else MUSIC_CAPTURE.snapshot(self.headers.get('X-Music-Session', ''), self.headers.get('X-Music-After'))
+                self.reply(200, result)
+            except (MusicCaptureError, ValueError) as exc:
+                self.reply(400, {'error': str(exc)})
+            except Exception:
+                self.reply(500, {'error': 'Native music capture failed. Stop and start the analysis again.'})
+            return
         if route == '/api/home-assistant':
             try:
                 self.reply(200, {**HOME_SETTINGS.public_status(), 'csrf': APP_TOKEN})
@@ -417,7 +432,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == '/api/settings':
             try:
-                self.reply(200, {**data_store().settings(), 'csrf': APP_TOKEN, 'warning': data_store().warning})
+                self.reply(200, {**data_store().public_settings(), 'csrf': APP_TOKEN, 'warning': data_store().warning})
             except (StorageError, OSError) as exc:
                 self.reply(500, {'error': str(exc) if isinstance(exc, StorageError) else 'Storage unavailable.'})
             return
@@ -486,6 +501,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, (ROOT / route[1:]).read_bytes(), "text/markdown; charset=utf-8")
             except OSError:
                 self.reply(404, {"error": "Help could not be loaded."})
+        elif route in ("/music-ui.mjs", "/music-input.mjs", "/music-analysis.mjs", "/music-native.mjs", "/music-sources.mjs", "/music-tempo.mjs", "/music-periodicity.mjs", "/music-timing.mjs"):
+            self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
         elif route == "/assets/avatar.vrm":
             self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
         elif route in ("/", "/conversation", "/app.js", "/chat.js", "/speech.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
@@ -507,6 +524,19 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route in ('/api/music/start', '/api/music/stop'):
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            try:
+                body = self.json_body(2048)
+                result = MUSIC_CAPTURE.stop(body.get('session')) if route.endswith('/stop') else MUSIC_CAPTURE.start(body.get('session'), body.get('source'), body.get('deviceId', ''))
+                self.reply(200, result)
+            except MusicCaptureBusy as exc:
+                self.reply(409, {'error': str(exc)})
+            except (MusicCaptureError, ValueError) as exc:
+                self.reply(400, {'error': str(exc)})
+            return
         if route == '/api/recognition/prepare':
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Reload the page and try again.'})
@@ -640,7 +670,7 @@ class Handler(BaseHTTPRequestHandler):
                 if route == "/api/speech/prepare":
                     self.reply(200, SPEECH.prepare(body.get("voice")))
                     return
-                data, metrics = SPEECH.synthesize(body.get("text"), body.get("voice"), body.get("speed", 1.0))
+                data, metrics = SPEECH.synthesize(body.get("text"), body.get("voice"), body.get("speed", float(data_store().effective_settings()["speechSpeed"])))
                 self.reply(200, data, "audio/wav", {"X-Synthesis-Seconds": metrics["synthesis_seconds"],
                            "X-Voice-Load-Seconds": metrics["load_seconds"], "X-Audio-Seconds": metrics["audio_seconds"]})
             except SpeechBusy as exc:
@@ -765,13 +795,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             query = parse_qs(urlparse(self.path).query)
-            model = query.get("model", ["turbo"])[0]
-            device = query.get("device", ["cuda"])[0]
-            vad = query.get("vad", ["false"])[0] == "true"
+            defaults = data_store().effective_settings()
+            model = query.get("model", [defaults["model"]])[0]
+            device = query.get("device", [defaults["device"]])[0]
+            vad = query.get("vad", [str(defaults["vad"]).lower()])[0] == "true"
             automatic = query.get("automatic", ["false"])[0] == "true"
-            language=query.get('language',['cs'])[0]
+            language=query.get('language',[defaults['communicationLanguage'] if defaults['recognitionLanguage'] == 'communication' else defaults['recognitionLanguage']])[0]
             if language not in ('cs','en','auto'): raise ValueError('Invalid transcription language.')
-            quality = query.get('quality', ['strict'])[0]
+            quality = query.get('quality', [defaults['sttStrictness']])[0]
             hints = decode_stt_hints(self.headers.get('X-STT-Hints')) if automatic else None
             if quality not in QUALITY_LEVELS:
                 raise ValueError('Invalid transcription strictness.')
@@ -798,7 +829,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--open", action="store_true")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=load_defaults()["server"]["port"])
     args = parser.parse_args()
     ensure_chat()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
@@ -812,4 +843,5 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        MUSIC_CAPTURE.close()
         server.server_close()

@@ -16,7 +16,7 @@ const fetch=async function(path,options={}){
   if(path==='/api/settings'){if(options.method)systemRules=JSON.parse(options.body).values.systemAnimationRules;result={values:{systemAnimationRules:systemRules}};}
   else if(path==='/api/animations')result={items};
   else if(path.startsWith('/api/animations/upload?')){items.push({id:'one',name:'<img onerror=evil>',url:'/file'});result={id:'one'};}
-  else if(path==='/api/animations/update'){const body=JSON.parse(options.body);items[0]={...items[0],name:body.name,rules:{description:body.description,idleEnabled:body.idleEnabled,events:body.events,cooldown:body.cooldown,repeatCount:body.repeatCount??1,heightOffsetCm:body.heightOffsetCm??null,commands:body.commands||[],clickEnabled:!!body.clickEnabled,clickParts:body.clickParts||[]}};result={items};}
+  else if(path==='/api/animations/update'){const body=JSON.parse(options.body);items[0]={...items[0],name:body.name,rules:{description:body.description,idleEnabled:body.idleEnabled,events:body.events,cooldown:body.cooldown,repeatCount:body.repeatCount??1,heightOffsetCm:body.heightOffsetCm??null,commands:body.commands||[],clickEnabled:!!body.clickEnabled,clickParts:body.clickParts||[],danceEnabled:!!body.danceEnabled,danceBpm:body.danceBpm??null}};result={items};}
   else if(path==='/api/animations/delete'){items=[];result={items};}
   else if(path==='/file')return{ok:true,arrayBuffer:async()=>new ArrayBuffer(30)};
   else throw Error(path);
@@ -63,7 +63,7 @@ choose.click();assert.equal(systemRow.querySelector('.animation-click-options').
 systemRow.querySelector('[data-click-part=head]').checked=true;systemRow.querySelector('[data-click-part=outside]').checked=true;
 clickEnabled.checked=false;clickEnabled.onchange();assert.equal(choose.disabled,true);assert.equal(systemRow.querySelector('[data-click-part=head]').checked,true,'Disabling preserves selected areas');
 clickEnabled.checked=true;clickEnabled.onchange();
-await [...systemRow.querySelectorAll('button')].find(button=>button.textContent==='Save animation').onclick();
+systemRow.querySelector('[name=heightOffsetCm]').dispatchEvent(new w.Event('change',{bubbles:true}));await ui.flush();
 assert.equal(systemRules.bow.clickEnabled,true);assert.deepEqual(systemRules.bow.clickParts,['head','outside']);assert.equal(systemRules.bow.repeatCount,1);assert.equal(systemRules.bow.heightOffsetCm,-5.5);assert.equal(systemRules.bow.intensity,2,'Per-animation intensity is saved');assert.deepEqual(systemRules.bow.commands,['ukloň se']);
 
 await ui.play(ui.systemItems.find(item=>item.kind==='bow'));assert.equal(systemPlayed,1);
@@ -74,6 +74,12 @@ assert.equal(ui.systemItems.find(item=>item.kind==='bow').name,'System - Moje ú
 assert.equal([...d.querySelectorAll('#vrmaItems button')].some(button=>button.textContent==='Obnovit výchozí přiřazení'),false);
 const reset=d.getElementById('resetSystemAnimations');
 const uploadedEditor=d.querySelector('[data-animation-id=one]');
+assert.equal(systemRow.querySelector('[name=danceEnabled]'),null,'System animations cannot be marked as dance clips');
+const danceFlag=uploadedEditor.querySelector('[name=danceEnabled]'),danceBpm=uploadedEditor.querySelector('[name=danceBpm]');
+assert.equal(danceBpm.disabled,true);danceFlag.checked=true;danceFlag.onchange();
+assert.equal(danceBpm.disabled,false);assert.equal(danceBpm.required,true);assert.equal(danceBpm.checkValidity(),false,'Dance clips require BPM');
+assert.equal(danceFlag.closest('.animation-dance'),danceBpm.closest('.animation-dance'),'The single dance checkbox and BPM share a row');
+danceBpm.value='126.5';
 uploadedEditor.querySelector('[name=clickEnabled]').checked=true;uploadedEditor.querySelector('[data-click-part=any]').checked=true;
 uploadedEditor.querySelector('[name=repeatCount]').value='20';
 const height=uploadedEditor.querySelector('[name=heightOffsetCm]');
@@ -82,11 +88,14 @@ assert.equal(height.parentElement.parentElement,uploadedEditor.querySelector('[n
 height.value='10.4';
 assert.equal(uploadedEditor.querySelector('[name=cooldown]').parentElement.parentElement,uploadedEditor.querySelector('[name=repeatCount]').parentElement.parentElement,'Repeat count is beside cooldown');
 uploadedEditor.querySelector('[name=commands]').value='  zamávej  \npozdrav mě';
-await [...uploadedEditor.querySelectorAll('button')].find(button=>button.textContent==='Save animation').onclick();
+uploadedEditor.querySelector('[name=commands]').dispatchEvent(new w.Event('change',{bubbles:true}));await ui.flush();
 assert.equal(ui.items[0].rules.heightOffsetCm,10.4);assert.equal(ui.items[0].rules.repeatCount,20);assert.deepEqual(ui.items[0].rules.commands,['zamávej','pozdrav mě']);assert.equal(ui.items[0].rules.clickEnabled,true);assert.deepEqual(ui.items[0].rules.clickParts,['any']);
+assert.equal(ui.items[0].rules.danceEnabled,true);assert.equal(ui.items[0].rules.danceBpm,126.5);
 const cleared=d.querySelector('[data-animation-id=one]');cleared.querySelector('[name=heightOffsetCm]').value='';
-await [...cleared.querySelectorAll('button')].find(button=>button.textContent==='Save animation').onclick();
+const disabledDance=cleared.querySelector('[name=danceEnabled]');disabledDance.checked=false;disabledDance.onchange();
+cleared.querySelector('[name=heightOffsetCm]').dispatchEvent(new w.Event('change',{bubbles:true}));await ui.flush();
 assert.equal(ui.items[0].rules.heightOffsetCm,null,'Clearing the field removes correction');
+assert.equal(ui.items[0].rules.danceEnabled,false);assert.equal(ui.items[0].rules.danceBpm,126.5,'Disabling dance preserves its BPM');
 const uploadedBeforeReset=JSON.stringify(ui.items);
 await reset.onclick();assert.equal(Object.keys(systemRules).length,14);assert.equal(JSON.stringify(ui.items),uploadedBeforeReset,'Reset must preserve uploaded rules');assert.deepEqual(systemRules.bow.events,[]);assert.equal(systemRules.bow.name,'Bow');assert.equal(systemRules.bow.intensity,1);assert.equal(systemRules.bow.repeatCount,1);assert.equal(systemRules.bow.heightOffsetCm,null);
 invalid=true;await ui.upload();assert.equal(items.length,1,'Invalid animation must not be stored');assert.ok(d.getElementById('vrmaStatus').classList.contains('error'));

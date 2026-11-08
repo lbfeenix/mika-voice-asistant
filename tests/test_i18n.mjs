@@ -11,6 +11,7 @@ assert.equal(en.Languages,'Languages');assert.equal(cs.Languages,'Jazyky');
 assert.equal(cs['Thinking'],'Přemýšlí');assert.equal(cs['Thinking (animation)'],'Zamyšlení');
 
 for(const [key,value] of Object.entries(en))assert.deepEqual((key.match(/\{\d+\}/g)||[]).sort(),(value.match(/\{\d+\}/g)||[]).sort(),key);
+const distributionDefaults=JSON.parse(fs.readFileSync('config.defaults.json','utf8'));
 let config={migrated:true,values:{assistantAddress:'Anno',wakePhrase:'Zdravím',stopPhrase:'Konec',speechVoice:'cs_CZ-kasandra-medium',uiLanguage:'cs',communicationLanguage:'cs'}};
 async function page(){
  const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://127.0.0.1:8765',runScripts:'outside-only'}),w=dom.window;
@@ -18,7 +19,7 @@ async function page(){
   if(path==='/locales/en.json')return{ok:true,json:async()=>en};
   if(path==='/locales/cs.json')return{ok:true,json:async()=>cs};
   assert.equal(path,'/api/settings');if(options.method)config={...config,values:{...config.values,...JSON.parse(options.body).values}};
-  return{ok:true,json:async()=>({...config,csrf:'token'})};
+  return{ok:true,json:async()=>({...config,defaults:distributionDefaults.settings,deviceDefaults:distributionDefaults.device,csrf:'token'})};
  };
  w.eval(fs.readFileSync('web/i18n.js','utf8'));await w.HlasI18n.ready;
  w.eval(fs.readFileSync('web/settings.js','utf8'));await w.HlasSettings.ready;
@@ -72,10 +73,11 @@ assert.equal(ui.systemItems.find(item=>item.kind==='bow').name,'System - Bow');
 assert.deepEqual(ui.systemItems.find(item=>item.kind==='bow').rules.commands,['bow']);
 assert.equal(d.querySelector('[data-animation-id="custom"] summary').textContent,'Nastavení (2 s)');
 assert.equal(d.querySelector('[data-animation-id="custom"] [name=commands]').value,'turn around');
-let editor=d.querySelector('[data-animation-id="system-bow"] details');editor.querySelector('[name=commands]').value='bend forward';[...editor.querySelectorAll('button')].at(-1).click();await settle();
+let editor=d.querySelector('[data-animation-id="system-bow"] details');editor.open=true;editor.querySelector('[name=commands]').value='bend forward';editor.querySelector('[name=commands]').dispatchEvent(new w.Event('change',{bubbles:true}));await ui.flush();await settle();
 assert.deepEqual(systemRules.bow.commandsByLanguage.cs,['pokloň se']);assert.deepEqual(systemRules.bow.commandsByLanguage.en,['bend forward']);
 await change('uiLanguage','cs');await settle();assert.equal(el('languageHeading').textContent,'Jazyky');assert.equal(w.HlasI18n.sourceText(el('listenStatus')),'Zachycena řeč — čekám na pauzu…');
 assert.equal(ui.systemItems.find(item=>item.kind==='bow').name,'System - Úklona');
+assert.equal(editor.open,true);assert.equal(editor.querySelector('.animation-save-status').textContent,w.HlasI18n.t('Animation settings saved.'));
 await change('communicationLanguage','cs');assert.deepEqual(ui.systemItems.find(item=>item.kind==='bow').rules.commands,['pokloň se']);
 assert.deepEqual(systemAnimations({bow:{commandsByLanguage:{cs:[],en:[]}}},false,1,'en').find(item=>item.kind==='bow').rules.commands,[]);
 // Voice routing uses the same English start/address/stop structure and does not accept unaddressed speech.

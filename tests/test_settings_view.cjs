@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {JSDOM}=require('jsdom');
+const distributionDefaults=JSON.parse(fs.readFileSync('config.defaults.json','utf8'));
 const html=fs.readFileSync('web/index.html','utf8'),settings=fs.readFileSync('web/settings.js','utf8'),view=fs.readFileSync('web/conversation.js','utf8');
 let config={version:1,revision:0,migrated:false,values:{}},rejectSave=false;
 const patches=[];
@@ -15,7 +16,7 @@ async function page(conversation=false,legacy=null){
       if(rejectSave)return{ok:false,json:async()=>({error:'disk full'})};
       if(!path.endsWith('/migrate')||!config.migrated)config={...config,revision:config.revision+1,migrated:true,values:{...config.values,...values}};
     }
-    return {ok:true,json:async()=>({...config,csrf:'test'})};
+    return {ok:true,json:async()=>({...config,defaults:distributionDefaults.settings,deviceDefaults:distributionDefaults.device,csrf:'test'})};
   };
   w.eval(fs.readFileSync('web/theme.js','utf8'));w.eval(settings);await w.HlasSettings.ready;return dom;
 }

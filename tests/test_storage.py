@@ -43,6 +43,26 @@ class Persistence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.store.patch_settings(invalid)
 
+    def test_music_preferences_survive_restart(self):
+        values = {'musicDance': True, 'musicDanceIntensity': '2', 'musicDanceRhythm': 'every', 'musicBpmTolerance': 15, 'musicTempoHold': 12.5, 'musicTempoFade': 4.2, 'musicDanceAttack': .6, 'musicDanceRelease': 1.2}
+        self.store.patch_settings(values)
+        self.assertEqual(Store(self.root).settings()['values'], values)
+        self.store.patch_settings({'musicDanceRhythm': 'half', 'musicDance': False})
+        self.assertEqual(Store(self.root).settings()['values']['musicDanceRhythm'], 'half')
+        for invalid in ({'musicDance': 'true'}, {'musicDanceIntensity': '9'}, {'musicDanceRhythm': 'bad'}, {'musicSource': 'microphone'}, {'musicOutput': 'speakers'}):
+            with self.subTest(values=invalid), self.assertRaises(ValueError):
+                self.store.patch_settings(invalid)
+        for invalid in (-1, 51, True, 1.5, '10'):
+            with self.subTest(tolerance=invalid), self.assertRaises(ValueError):
+                self.store.patch_settings({'musicBpmTolerance': invalid})
+        for value in (0, 50):
+            self.store.patch_settings({'musicBpmTolerance': value})
+            self.assertEqual(Store(self.root).settings()['values']['musicBpmTolerance'], value)
+        for key, low, high in [('musicTempoHold', 0, 60), ('musicTempoFade', .1, 30), ('musicDanceAttack', .1, 5), ('musicDanceRelease', .1, 5)]:
+            for invalid in (low-1, high+1, True, '1', float('nan'), float('inf')):
+                with self.subTest(key=key, value=invalid), self.assertRaises(ValueError):
+                    self.store.patch_settings({key: invalid})
+
     def test_system_animation_rules_validation_and_restart(self):
         rules = {'bow': {'name': 'Úklona', 'description': 'Při pozdravu', 'idleEnabled': True, 'events': ['wake'], 'cooldown': 25, 'intensity': 2, 'commands': ['ukloň se'], 'clickEnabled': True, 'clickParts': ['any','outside']}}
         self.store.patch_settings({'systemAnimationRules': rules})

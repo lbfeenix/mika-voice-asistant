@@ -9,7 +9,6 @@ from storage import now, valid_animation_commands, valid_commands_by_language, v
 
 MAX_ANIMATION_BYTES = 10 * 1024 * 1024
 ANIMATION_EVENTS = {'wake', 'stop', 'question-end', 'thinking', 'speaking'}
-DEFAULT_RULES = {'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 30, 'repeatCount': 1, 'heightOffsetCm': None, 'commands': [], 'clickEnabled': False, 'clickParts': [], 'commandsByLanguage': {}}
 
 
 def animation_metadata(data, *, allow_missing_version=False):
@@ -128,7 +127,7 @@ class AnimationLibrary:
                     meta = {**meta, **animation_metadata(self.store.files.read(row))}
                     db.execute('UPDATE avatar_animations SET meta=? WHERE id=?', (json.dumps(meta), row['id']))
                 items.append({'id': row['id'], 'name': row['name'], 'size': row['size'],
-                              **meta, 'rules': {**DEFAULT_RULES, **meta.get('rules', {})}, 'url': '/api/animations/file?id='+row['id']})
+                              **meta, 'rules': {**self.store.defaults['animationRules'], **meta.get('rules', {})}, 'url': '/api/animations/file?id='+row['id']})
             return {'items': items}
 
 
@@ -153,19 +152,27 @@ class AnimationLibrary:
             return identifier
 
     def update(self, body):
+        body = {**self.store.defaults['animationRules'], **body}
         identifier, name = body.get('id'), body.get('name')
-        description, idle = body.get('description', ''), body.get('idleEnabled', False)
-        events, cooldown = body.get('events', []), body.get('cooldown', 30)
-        commands = body.get('commands', [])
-        height_offset = body.get('heightOffsetCm')
+        description, idle = body['description'], body['idleEnabled']
+        events, cooldown = body['events'], body['cooldown']
+        commands = body['commands']
+        height_offset = body['heightOffsetCm']
         if not valid_height_offset(height_offset):
             raise ValueError('Height correction must be between -100 and 100 cm or left blank.')
-        repeat_count = body.get('repeatCount', 1)
+        repeat_count = body['repeatCount']
+        dance_enabled, dance_bpm = body['danceEnabled'], body['danceBpm']
+        if type(dance_enabled) is not bool:
+            raise ValueError('Invalid dance animation selection.')
+        if dance_bpm is not None and (type(dance_bpm) not in (int, float) or not math.isfinite(dance_bpm) or not 30 <= dance_bpm <= 300):
+            raise ValueError('Dance BPM must be between 30 and 300 or left blank.')
+        if dance_enabled and dance_bpm is None:
+            raise ValueError('Enter BPM for the dance animation.')
         if type(repeat_count) is not int or not 1 <= repeat_count <= 20:
             raise ValueError('Repeat count must be an integer from 1 to 20.')
         if not valid_click_rules(body):
             raise ValueError('Invalid avatar double-click assignment.')
-        if not valid_commands_by_language(body.get('commandsByLanguage', {})):
+        if not valid_commands_by_language(body['commandsByLanguage']):
             raise ValueError('Invalid command language variants.')
         if not valid_animation_commands(commands):
             raise ValueError('Enter up to 12 voice commands of 1–120 characters each.')
@@ -183,7 +190,7 @@ class AnimationLibrary:
                 if row is None:
                     raise ValueError('Animation not found.')
                 meta=json.loads(row['meta'])
-                meta['rules']={'description':description, 'idleEnabled':idle, 'events':events, 'cooldown':cooldown, 'repeatCount':repeat_count, 'heightOffsetCm':height_offset, 'commands':[text.strip() for text in commands], 'clickEnabled':body.get('clickEnabled',False), 'clickParts':body.get('clickParts',[]), 'commandsByLanguage':body.get('commandsByLanguage',{})}
+                meta['rules']={'description':description, 'idleEnabled':idle, 'events':events, 'cooldown':cooldown, 'repeatCount':repeat_count, 'heightOffsetCm':height_offset, 'commands':[text.strip() for text in commands], 'clickEnabled':body['clickEnabled'], 'clickParts':body['clickParts'], 'commandsByLanguage':body['commandsByLanguage'], 'danceEnabled':dance_enabled, 'danceBpm':dance_bpm}
                 db.execute('UPDATE avatar_animations SET name=?,meta=? WHERE id=?',(name.strip(),json.dumps(meta,ensure_ascii=False),identifier))
             self.store.backup_safe()
 

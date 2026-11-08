@@ -188,9 +188,9 @@ export async function loadVRMA(buffer){
 export class VRMAPlayback {
   constructor(onEnd=null){this.clear();this.onEnd=onEnd;}
   clear(){const wasPlaying=typeof this.start==='number';this.tracks=[];this.start=null;this.duration=0;this.stopping=null;if(wasPlaying)this.onEnd?.();}
-  stop(now){if(this.playing&&!this.stopping)this.stopping={at:now,time:Math.max(0,now-this.start)};}
+  stop(now,duration=.5){if(this.playing&&!this.stopping)this.stopping={at:now,time:Math.max(0,now-this.start),duration:Number.isFinite(duration)?Math.max(.1,Math.min(5,duration)):.5};}
   get playing(){return this.start!==null;}
-  play(animation,vrm,now,repeatCount=1,heightOffsetCm=0){
+  play(animation,vrm,now,repeatCount=1,heightOffsetCm=0,rate=1){
     const converted=createVRMAnimationHumanoidTracks(animation,vrm.humanoid,vrm.meta.metaVersion);
     this.tracks=[];
     for(const [name,track] of converted.rotation){
@@ -204,17 +204,18 @@ export class VRMAPlayback {
       if(bone)this.tracks.push({bone,rotation:false,rest:new THREE.Vector3().fromArray(vrm.humanoid.normalizedRestPose[name].position),interpolant:track.createInterpolant()});
     }
     this.hips=vrm.humanoid.getNormalizedBoneNode('hips');this.heightOffset=heightOffsetCm/100;
-    this.clipDuration=animation.duration;this.duration=animation.duration*repeatCount;this.start=now;this.stopping=null;
+    this.rate=Number.isFinite(rate)?Math.max(.25,Math.min(4,rate)):1;
+    this.clipDuration=animation.duration;this.duration=animation.duration*repeatCount/this.rate;this.start=now;this.stopping=null;
   }
   apply(now,liveIdle=null){
     if(this.start===null)return false;
     const elapsed=this.stopping?this.stopping.time:Math.max(0,now-this.start);
-    const t=elapsed%this.clipDuration;
-    if(this.stopping&&now-this.stopping.at>=.5){this.clear();return false;}
+    const t=(elapsed*this.rate)%this.clipDuration;
+    if(this.stopping&&now-this.stopping.at>=this.stopping.duration){this.clear();return false;}
     if(elapsed>this.duration){this.clear();return false;}
     // Blend against the live idle pose, rather than stopping it at the center.
-    const fade=Math.min(.5,this.clipDuration/4),ramp=Math.max(0,Math.min(1,elapsed/fade,(this.duration-elapsed)/fade));
-    const stopRamp=this.stopping?Math.max(0,1-(now-this.stopping.at)/.5):1;
+    const fade=Math.min(.5,this.clipDuration/this.rate/4),ramp=Math.max(0,Math.min(1,elapsed/fade,(this.duration-elapsed)/fade));
+    const stopRamp=this.stopping?Math.max(0,1-(now-this.stopping.at)/this.stopping.duration):1;
     const weight=ramp*ramp*(3-2*ramp)*stopRamp*stopRamp*(3-2*stopRamp);
     const identity=new THREE.Quaternion();
     if(liveIdle){

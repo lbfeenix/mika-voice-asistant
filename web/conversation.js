@@ -11,7 +11,8 @@
   [...main.children].forEach(node=>laboratory.append(node));main.append(laboratory);
   const shell=document.createElement('div');shell.className='companion-shell';
   shell.innerHTML=`
-    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation">Turn listening on</button><button id="stopConversation" class="secondary">Stop all</button><button id="openSettings" class="secondary">Settings</button><button id="openAvatarSettings" class="secondary" aria-controls="avatarSettings" aria-haspopup="dialog">Avatar</button><a class="nav-button" href="/">Laboratory</a></nav></header>
+    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation">Turn listening on</button><button id="stopConversation" class="secondary">Stop all</button><button id="musicToggle" class="secondary" type="button" aria-pressed="false" aria-controls="musicPanel" disabled>Music analysis</button><button id="openSettings" class="secondary">Settings</button><button id="openAvatarSettings" class="secondary" aria-controls="avatarSettings" aria-haspopup="dialog">Avatar</button><a class="nav-button" href="/">Laboratory</a></nav></header>
+    <p id="conversationMusicStatus" class="hint music-toolbar-status" role="status" aria-live="polite" data-i18n-ignore hidden></p>
     <div class="companion-grid"><div id="companionVisual" class="companion-visual"></div><div id="companionChat" class="companion-chat"></div></div>
     <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>
     <dialog id="avatarSettings" class="conversation-settings" aria-labelledby="avatarSettingsHeading"><div class="settings-heading"><h2 id="avatarSettingsHeading">Avatar</h2><button id="closeAvatarSettings" class="secondary">Close</button></div><div id="avatarSettingsBody"></div></dialog>`;
@@ -25,6 +26,9 @@
   const micHeading=document.createElement('h3');micHeading.textContent='Microphone';mic.append(micHeading);
   const micSelect=el('microphone');mic.append(document.querySelector('label[for="microphone"]'),micSelect);
   mic.append(document.querySelector('.listen-panel'));drawer.append(mic);
+  // Keep diagnostic readings and laboratory transport controls out of settings.
+  for(const id of ['musicTransport','musicLaboratoryHelp','musicDiagnostics'])laboratory.append(el(id));
+  const music=el('musicPanel');music.classList.add('settings-section');drawer.append(music);
   const switches=document.createElement('section');switches.id='conversationSwitches';switches.className='settings-section';
   const switchesHeading=document.createElement('h3');switchesHeading.textContent='Automatic behavior';switches.append(switchesHeading);
   switches.append(el('autoSendSTT').closest('label'),el('autoSpeak').closest('label'),el('webSearch').closest('label'));drawer.append(switches);
@@ -149,6 +153,7 @@
   el('startConversation').onclick=()=>toggleListening(!el('continuousListen').checked);
   el('stopConversation').onclick=()=>{
     toggleListening(false);
+    el('musicStop').click();
     window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
     window.dispatchEvent(new CustomEvent('hlas:interrupt'));
   };

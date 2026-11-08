@@ -1,0 +1,401 @@
+{
+  "version": 1,
+  "settings": {
+    "vad": false,
+    "autoTranscribe": false,
+    "autoSendSTT": false,
+    "listenWhileSpeaking": false,
+    "interruptOnQuestion": false,
+    "autoSpeak": false,
+    "streamSpeech": true,
+    "avatarEnabled": true,
+    "avatarIdle": true,
+    "avatarLookAt": false,
+    "avatarEmotions": true,
+    "avatarAutoGestures": false,
+    "avatarRandomIdle": false,
+    "musicDance": false,
+    "webSearch": true,
+    "profileEnabled": true,
+    "assistantEnabled": true,
+    "uiLanguage": "cs",
+    "communicationLanguage": "cs",
+    "recognitionLanguage": "communication",
+    "model": "turbo",
+    "device": "cuda",
+    "listenTimeout": "20",
+    "listenSilence": "2000",
+    "speechVoice": "",
+    "speechSpeed": "1",
+    "chatModel": "",
+    "avatarView": "portrait",
+    "profileAddress": "auto",
+    "profileResponseLength": "auto",
+    "profileGender": "auto",
+    "assistantGender": "auto",
+    "responseFormat": "markdown-extended",
+    "sttStrictness": "strict",
+    "themeMode": "dark",
+    "themeColor": "green",
+    "avatarGestureIntensity": "1",
+    "musicDanceIntensity": "1",
+    "musicDanceRhythm": "every",
+    "assistantAddress": "Miko",
+    "wakePhrase": "Ahoj",
+    "stopPhrase": "Konec",
+    "staticLocation": "",
+    "profileDisplayName": "",
+    "profileName": "",
+    "profileAbout": "",
+    "profileInstructions": "",
+    "assistantName": "",
+    "assistantRole": "",
+    "assistantPersona": "",
+    "listenThreshold": -42,
+    "avatarIdleMin": 30,
+    "avatarIdleMax": 90,
+    "musicBpmTolerance": 10,
+    "musicTempoHold": 10,
+    "musicTempoFade": 6,
+    "musicDanceAttack": 0.3,
+    "musicDanceRelease": 0.5,
+    "followupMode": false,
+    "avatarModel": "builtin",
+    "avatarCameras": {},
+    "systemAnimationRules": {
+      "wake": {
+        "name": "Right-hand wave",
+        "description": "",
+        "idleEnabled": false,
+        "events": [
+          "wake"
+        ],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "zamávej",
+            "zamávej pravou rukou"
+          ],
+          "en": [
+            "wave",
+            "wave your right hand"
+          ]
+        }
+      },
+      "waveBoth": {
+        "name": "Wave with both hands",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "zamávej oběma rukama"
+          ],
+          "en": [
+            "wave both hands"
+          ]
+        }
+      },
+      "question-end": {
+        "name": "Left-hand acknowledgement",
+        "description": "",
+        "idleEnabled": false,
+        "events": [
+          "question-end",
+          "stop"
+        ],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "zamávej levou rukou"
+          ],
+          "en": [
+            "wave your left hand"
+          ]
+        }
+      },
+      "nod": {
+        "name": "Nod",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "přikývni"
+          ],
+          "en": [
+            "nod"
+          ]
+        }
+      },
+      "shake": {
+        "name": "Head shake",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "zavrť hlavou"
+          ],
+          "en": [
+            "shake your head"
+          ]
+        }
+      },
+      "think": {
+        "name": "Thinking (animation)",
+        "description": "",
+        "idleEnabled": false,
+        "events": [
+          "thinking"
+        ],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "zamysli se"
+          ],
+          "en": [
+            "think"
+          ]
+        }
+      },
+      "explain": {
+        "name": "Explaining with right hand",
+        "description": "",
+        "idleEnabled": false,
+        "events": [
+          "speaking"
+        ],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "vysvětluj pravou rukou"
+          ],
+          "en": [
+            "explain with your right hand"
+          ]
+        }
+      },
+      "explainLeft": {
+        "name": "Explaining with left hand",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "vysvětluj levou rukou"
+          ],
+          "en": [
+            "explain with your left hand"
+          ]
+        }
+      },
+      "shrug": {
+        "name": "Shrug",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "pokrč rameny"
+          ],
+          "en": [
+            "shrug"
+          ]
+        }
+      },
+      "explainBoth": {
+        "name": "Explaining with both hands",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "vysvětluj oběma rukama"
+          ],
+          "en": [
+            "explain with both hands"
+          ]
+        }
+      },
+      "bow": {
+        "name": "Bow",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "ukloň se"
+          ],
+          "en": [
+            "bow"
+          ]
+        }
+      },
+      "welcome": {
+        "name": "Welcome",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "přivítej mě"
+          ],
+          "en": [
+            "greet me"
+          ]
+        }
+      },
+      "amused": {
+        "name": "Amusement",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "zasměj se"
+          ],
+          "en": [
+            "laugh"
+          ]
+        }
+      },
+      "curious": {
+        "name": "Curiosity",
+        "description": "",
+        "idleEnabled": false,
+        "events": [],
+        "cooldown": 0,
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1,
+        "clickEnabled": false,
+        "clickParts": [],
+        "commandsByLanguage": {
+          "cs": [
+            "buď zvědavá"
+          ],
+          "en": [
+            "be curious"
+          ]
+        }
+      }
+    },
+    "languageProfiles": {
+      "cs": {
+        "assistantAddress": "Miko",
+        "wakePhrase": "Ahoj",
+        "stopPhrase": "Konec",
+        "speechVoice": "cs_CZ-jirka-medium"
+      },
+      "en": {
+        "assistantAddress": "Mika",
+        "wakePhrase": "Hello",
+        "stopPhrase": "Goodbye",
+        "speechVoice": "en_US-lessac-medium"
+      }
+    }
+  },
+  "device": {
+    "browserLocation": false,
+    "microphone": "",
+    "musicSource": "microphone",
+    "musicOutput": ""
+  },
+  "server": {
+    "port": 8765
+  },
+  "homeAssistant": {
+    "url": "",
+    "token": "",
+    "enabled": false
+  },
+  "animationRules": {
+    "description": "",
+    "idleEnabled": false,
+    "events": [],
+    "cooldown": 30,
+    "repeatCount": 1,
+    "heightOffsetCm": null,
+    "commands": [],
+    "clickEnabled": false,
+    "clickParts": [],
+    "commandsByLanguage": {},
+    "danceEnabled": false,
+    "danceBpm": null
+  }
+}

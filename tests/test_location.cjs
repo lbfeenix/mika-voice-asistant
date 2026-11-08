@@ -1,12 +1,13 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {JSDOM}=require('jsdom');
+const distributionDefaults=JSON.parse(fs.readFileSync('config.defaults.json','utf8'));
 const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://127.0.0.1:8765/',runScripts:'outside-only'});
 const w=dom.window,el=id=>w.document.getElementById(id);let requests=[];
 Object.defineProperty(w.navigator,'geolocation',{value:{getCurrentPosition(success,error,options){requests.push({success,error,options});}}});
 let config={migrated:true,values:{},csrf:'test'};
 w.fetch=async(path,options={})=>{
   if(options.body)Object.assign(config.values,JSON.parse(options.body).values);
-  return{ok:true,json:async()=>config};
+  return{ok:true,json:async()=>({...config,defaults:distributionDefaults.settings,deviceDefaults:distributionDefaults.device})};
 };
 w.eval(fs.readFileSync('web/settings.js','utf8'));
 const settle=()=>new Promise(r=>setImmediate(r));

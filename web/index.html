@@ -70,6 +70,62 @@
       <div id="status" role="status" aria-live="polite">Record a test sentence first.</div>
     </section>
   </div>
+  <section id="musicPanel" class="card music-panel" aria-labelledby="musicHeading">
+    <div class="section-title"><h2 id="musicHeading">Music analysis</h2></div>
+    <label for="musicSource">Music source</label>
+    <select id="musicSource"><option value="microphone">Microphone selected above</option><option value="shared">Shared tab or computer audio</option><option value="windows-loopback">Computer audio through Windows (WASAPI)</option></select>
+    <div id="musicNativeControls" hidden>
+      <label for="musicOutput">Audio output to analyze</label>
+      <select id="musicOutput" data-i18n-ignore><option value="">System default audio output</option></select>
+      <button id="musicRefreshOutputs" class="text-button">Refresh audio outputs</button>
+      <p id="musicNativeStatus" class="hint" role="status"></p>
+      <p class="hint">Windows capture works with Firefox and headphones without sharing the screen. Choose the output that plays your music. All sound on that output is analyzed, including notifications and the assistant's voice.</p>
+    </div>
+    <p id="musicSharedHelp" class="hint" hidden>Firefox currently does not provide shared audio. Use Windows audio capture, or open this page in Chrome or Edge and enable audio sharing in the source picker.</p>
+    <p class="hint">For headphones, choose shared audio and enable audio sharing in the browser picker. Available sources depend on the browser. For room music, use the microphone selected under Microphone and recording.</p>
+    <div id="musicTransport">
+      <div class="record-row"><button id="musicStart">Start music analysis</button><button id="musicStop" class="secondary" disabled>Stop music analysis</button></div>
+      <p id="musicStatus" class="hint" role="status" aria-live="polite">Music analysis is off.</p>
+    </div>
+    <label class="checkbox"><input id="musicDance" type="checkbox"> Let the avatar move to the music</label>
+    <label for="musicDanceIntensity">Music movement intensity</label>
+    <select id="musicDanceIntensity"><option value="0.5">Gentle</option><option value="1" selected>Normal</option><option value="1.5">Lively</option><option value="2">Very lively</option></select>
+    <label for="musicDanceRhythm">Dance rhythm</label>
+    <select id="musicDanceRhythm"><option value="half">Every other beat (slower)</option><option value="every" selected>Every beat</option></select>
+    <label for="musicBpmTolerance">Dance animation BPM tolerance (± %)</label>
+    <input id="musicBpmTolerance" type="number" min="0" max="50" step="1" value="10" required>
+    <p class="hint">Maximum tempo difference relative to the animation BPM. For a 120 BPM animation, 10% allows music from 108 to 132 BPM. Applies to all uploaded dance animations.</p>
+    <div class="appearance-grid">
+      <div><label for="musicTempoHold">Remember tempo after rhythm loss (seconds)</label><input id="musicTempoHold" type="number" min="0" max="60" step="any" value="10" required></div>
+      <div><label for="musicTempoFade">Fade after tempo hold (seconds)</label><input id="musicTempoFade" type="number" min="0.1" max="30" step="any" value="6" required></div>
+      <div><label for="musicDanceAttack">Dance start time (seconds)</label><input id="musicDanceAttack" type="number" min="0.1" max="5" step="any" value="0.3" required></div>
+      <div><label for="musicDanceRelease">Dance stop time (seconds)</label><input id="musicDanceRelease" type="number" min="0.1" max="5" step="any" value="0.5" required></div>
+    </div>
+    <p class="hint">Hold applies while audible music loses a reliable beat. Fade controls how gradually movement weakens afterwards. Start time controls the response to a reliable beat; stop time controls fading when music ends or movement is switched off. Priority actions and lost input still take precedence.</p>
+    <p class="hint">Uploaded dance animations use the idle animation interval from Avatar settings and each clip's minimum repeat interval. Between clips, the avatar uses procedural music movement.</p>
+    <div id="musicLaboratoryHelp">
+    <p class="hint">Start analysis, enable music movement, then scroll to the avatar. Use Full body framing to see the gentle stance, hip sway and knee bends. Voice activity and other animations take priority. Music movement is independent of idle body movement.</p>
+    <a class="text-button" href="#avatarStage">Show avatar ↓</a>
+    </div>
+    <div id="musicDiagnostics">
+    <dl class="music-readings">
+      <div><dt>Input level</dt><dd id="musicLevel" data-i18n-ignore>—</dd></div>
+      <div><dt>Estimated tempo</dt><dd id="musicTempo" data-i18n-ignore>—</dd></div>
+      <div><dt>Tempo confidence</dt><dd id="musicConfidence" data-i18n-ignore>—</dd></div>
+      <div><dt>Onset candidates</dt><dd id="musicOnsets" data-i18n-ignore>0</dd></div>
+      <div><dt>Processed frames</dt><dd id="musicFrames" data-i18n-ignore>0</dd></div>
+      <div><dt>Analyzed duration</dt><dd id="musicDuration" data-i18n-ignore>0 s</dd></div>
+    </dl>
+    <p id="musicTempoStatus" class="hint" data-i18n-ignore>Tempo analysis is waiting for audio.</p>
+    <div class="music-bands">
+      <label><span>Energy</span><meter id="musicEnergy" min="0" max="1" value="0"></meter></label>
+      <label><span>Bass</span><meter id="musicBass" min="0" max="1" value="0"></meter></label>
+      <label><span>Midrange</span><meter id="musicMid" min="0" max="1" value="0"></meter></label>
+      <label><span>Treble</span><meter id="musicTreble" min="0" max="1" value="0"></meter></label>
+    </div>
+    <p class="hint">The counters and meters show local processing. Tempo needs several regular onsets and may be inaccurate; speech can also trigger onsets. Band meters show relative power. Audio is not recorded or sent anywhere. The test stops when you leave or hide this page.</p>
+    </div>
+  </section>
   <section class="card results"><div class="section-title"><h2>Results for the same recording</h2><button id="export" class="text-button" disabled>Save results as JSON</button></div>
     <label for="reference">What did you actually say? <span class="optional">Optional — for an approximate word error rate.</span></label>
     <textarea id="reference" rows="2" placeholder="Enter the exact wording. Spell out numbers for a fair comparison."></textarea>
@@ -182,6 +238,7 @@
         <p class="hint">The avatar looks at the scene camera even when rotated. Head rotation is limited; head gestures and imported animations take priority. Eye movement requires Look At support in the model.</p>
         <label class="checkbox"><input type="checkbox" id="avatarEmotions" checked> Facial expressions from response emoji</label>
         <p id="avatarStatus" class="hint" role="status">Loading local model…</p>
+        <div class="music-avatar-controls"><p id="avatarMusicStatus" class="hint" role="status">Music movement is off.</p><button id="avatarStopMusicDance" class="secondary" disabled>Stop dancing</button> <a class="text-button" href="#musicPanel">Music controls ↑</a></div>
         <p class="hint">Left-drag to orbit, right-drag to pan, and use the middle button or wheel to zoom. Views are saved per avatar. Changing framing preserves your pan, orientation and relative zoom. Reset position restores the default view for the current framing. Facial expression support depends on the model.</p>
         <p class="hint">Fallback sample avatar: pixiv Inc. · <a href="https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models" target="_blank" rel="noopener noreferrer">source</a> · <a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener noreferrer">VRM 1.0 license</a>.</p>
         </div>

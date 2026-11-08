@@ -1,0 +1,174 @@
+import {MusicSources} from './music-sources.mjs';
+import {MUSIC_TIMING_DEFAULTS,musicTiming} from './music-timing.mjs';
+
+export function mountMusicPanel(document,window,input=new MusicSources(window)){
+  if(!document.getElementById('musicPanel'))return ()=>{};
+  const el=id=>document.getElementById(id),start=el('musicStart'),stop=el('musicStop'),source=el('musicSource');
+  const t=text=>window.HlasI18n?.t(text)||text;
+  let version=0,frameId=null,frames=0,onsets=0,firstTime=null,lastPaint=-Infinity,lastSampleAt=-Infinity,features=null;
+  let statusKey='Music analysis is off.',errorText='',isError=false,starting=false;
+  const native=()=>!['microphone','shared'].includes(source.value);
+  let outputVersion=0,nativeReady=true,nativeText='',disposed=false;
+  const output=el('musicOutput'),refresh=el('musicRefreshOutputs');
+  const dance=el('musicDance'),danceIntensity=el('musicDanceIntensity'),stopDance=el('avatarStopMusicDance');
+  const danceRhythm=el('musicDanceRhythm');
+  const timingFields={hold:'musicTempoHold',fade:'musicTempoFade',attack:'musicDanceAttack',release:'musicDanceRelease'};
+  const readTiming=(previous=MUSIC_TIMING_DEFAULTS)=>musicTiming(Object.fromEntries(Object.entries(timingFields).map(([key,id])=>[key,el(id).validity.valid?Number(el(id).value):previous[key]])));
+  let timing=readTiming();
+  const timingChange=()=>{timing=readTiming(timing);publishState();};
+  const toggle=el('musicToggle'),toolbarStatus=el('conversationMusicStatus');
+  function syncToggle(){
+    if(!toggle)return;
+    const active=starting||input.running;
+    toggle.textContent=t(active?'Stop music':'Music analysis');
+    toggle.disabled=!active&&start.disabled;
+    toggle.classList.toggle('secondary',!active);
+    toggle.setAttribute('aria-pressed',String(active));toggle.setAttribute('aria-busy',String(starting));
+    toggle.title=t(active?'Stop music analysis':native()&&!nativeReady?nativeText:'Start music analysis');
+    if(toolbarStatus){
+      toolbarStatus.hidden=!isError&&!starting;
+      toolbarStatus.textContent=t(statusKey)+(errorText?' '+t(errorText):'');
+      toolbarStatus.classList.toggle('error',isError);
+    }
+  }
+  function publishState(){
+    const running=input.running;
+    stopDance.disabled=!running||!dance.checked;
+    window.dispatchEvent(new window.CustomEvent('hlas:music-state',{detail:{running,dance:dance.checked,intensity:Number(danceIntensity.value),rhythm:danceRhythm.value,timing}}));
+    syncToggle();
+  }
+  const stopDancing=()=>{dance.checked=false;dance.dispatchEvent(new window.Event('change',{bubbles:true}));};
+  function addSources(catalog){
+    for(const item of catalog.sources)if(![...source.options].some(option=>option.value===item.id))source.add(new window.Option(item.label,item.id));
+  }
+  async function discoverSources(){
+    try{
+      const catalog=await input.catalog();
+      if(disposed)return;
+      const selected=source.value;
+      addSources(catalog);window.HlasSettings?.restoreSelect('musicSource');
+      if(source.value!==selected)sourceHint();
+    }catch{}
+  }
+  async function refreshOutputs(){
+    const current=++outputVersion,id=source.value;
+    start.disabled=true;refresh.disabled=true;nativeReady=false;
+    nativeText='Loading audio outputs…';el('musicNativeStatus').textContent=t(nativeText);
+    syncToggle();
+    try{
+      const catalog=await input.catalog();
+      if(current!==outputVersion||id!==source.value)return;
+      addSources(catalog);
+      const item=catalog.sources.find(item=>item.id===id),selected=output.value;
+      output.replaceChildren(new window.Option(t('System default audio output'),''));
+      for(const device of item?.devices||[])output.add(new window.Option(device.name,device.id));
+      if([...output.options].some(option=>option.value===selected))output.value=selected;
+      window.HlasSettings?.restoreSelect('musicOutput');
+      nativeReady=!!item?.available;
+      nativeText=nativeReady?'Audio output list is ready.':item?.error||'Native music source is unavailable.';
+    }catch(error){
+      if(current!==outputVersion)return;
+      nativeText=error.message;
+    }finally{
+      if(current===outputVersion){
+        el('musicNativeStatus').textContent=t(nativeText);refresh.disabled=!stop.disabled;
+        start.disabled=!stop.disabled||!nativeReady;
+        syncToggle();
+      }
+    }
+  }
+  const sourceHint=()=>{
+    outputVersion++;el('musicSharedHelp').hidden=source.value!=='shared';el('musicNativeControls').hidden=!native();
+    nativeReady=!native();start.disabled=!stop.disabled;
+    if(native())void refreshOutputs();
+    syncToggle();
+  };
+  function status(key,error=false,detail=''){
+    statusKey=key;isError=error;errorText=detail;
+    const text=t(key)+(detail?' '+t(detail):'');
+    if(el('musicStatus').textContent!==text)el('musicStatus').textContent=text;
+    el('musicStatus').className=error?'hint error':'hint';
+    syncToggle();
+  }
+  function readings(){
+    const format=(value,digits=0)=>value.toLocaleString(window.HlasI18n?.locale||'en-US',{maximumFractionDigits:digits});
+    el('musicLevel').textContent=features?format(20*Math.log10(Math.max(features.rms,1e-6)),1)+' dBFS':'—';
+    el('musicTempo').textContent=features?.bpm?format(features.bpm,1)+' BPM':'—';
+    el('musicConfidence').textContent=features?format(features.confidence*100)+' %':'—';
+    const tempoText=!features?'Tempo analysis is waiting for audio.':features.tempoState==='coasting'?'Tempo is being confirmed after an irregular or missing beat.':Number.isFinite(features.bpm)?'Tempo is tracking the detected beat.':'Searching for a regular beat.';
+    const tempoStatus=t(tempoText);if(el('musicTempoStatus').textContent!==tempoStatus)el('musicTempoStatus').textContent=tempoStatus;
+    el('musicFrames').textContent=format(frames);el('musicOnsets').textContent=format(onsets);
+    el('musicDuration').textContent=format(features?features.time-firstTime:0,1)+' s';
+    for(const [id,value] of [['musicEnergy',features?.energy],['musicBass',features?.bands.bass],['musicMid',features?.bands.mid],['musicTreble',features?.bands.treble]])el(id).value=value||0;
+  }
+  function finish(key='Music analysis is off.'){
+    version++;starting=false;input.stop();window.cancelAnimationFrame(frameId);frameId=null;
+    start.disabled=native()&&!nativeReady;stop.disabled=true;source.disabled=false;output.disabled=false;refresh.disabled=false;
+    features=null;frames=0;onsets=0;firstTime=null;lastPaint=-Infinity;lastSampleAt=-Infinity;readings();status(key);publishState();
+  }
+  function tick(now){
+    if(!input.running){finish('Music sharing ended.');return;}
+    try{
+      const next=input.sample();
+      if(next){
+        features=next;lastSampleAt=now;firstTime??=next.time;frames++;if(next.onset)onsets++;
+        publishState();window.dispatchEvent(new window.CustomEvent('hlas:music-features',{detail:{features:next}}));
+      }
+      if(now-lastPaint>=100){
+        readings();lastPaint=now;
+        status(now-lastSampleAt>500?(native()?'Waiting for native audio data…':'Audio processing is paused by the browser.'):features?.silent?'Analyzing locally · silence or very quiet input.':'Analyzing audio locally.');
+      }
+    }catch(error){finish();status('Music analysis failed.',true,error.message);return;}
+    frameId=window.requestAnimationFrame(tick);
+  }
+  async function begin(){
+    finish();const current=version;starting=true;
+    start.disabled=true;source.disabled=true;stop.disabled=false;output.disabled=true;refresh.disabled=true;
+    status(native()?'Starting local audio capture…':'Choose or allow a music audio source…');
+    try{
+      const options=native()?{outputId:output.value}:{deviceId:el('microphone')?.value||undefined};
+      const ready=await input.start(source.value,options);
+      if(current!==version)return;
+      if(!ready){finish();return;}
+      if(document.hidden){finish('Music analysis stopped because the page is hidden.');return;}
+      status('Analyzing audio locally.');publishState();frameId=window.requestAnimationFrame(tick);
+    }catch(error){
+      if(current!==version)return;
+      finish();
+      const detail=['NotAllowedError','SecurityError'].includes(error.name)?'Audio access was denied. Allow access and try again.':error.name==='NotFoundError'?'No audio input device was found.':error.name==='AbortError'?'Audio source selection was cancelled.':error.message;
+      status('Music analysis failed.',true,detail);
+    }finally{
+      if(current===version){starting=false;syncToggle();}
+    }
+  }
+  // A source picker may temporarily hide this page. Keep its result/error visible
+  // instead of cancelling the pending request before we can inspect its tracks.
+  const stopClick=()=>finish(),hide=()=>{if(document.hidden&&!starting&&!stop.disabled)finish('Music analysis stopped because the page is hidden.');};
+  const toggleClick=()=>{if(starting||input.running)finish();else if(!start.disabled)void begin();};
+  const leave=()=>finish(),language=()=>{
+    readings();status(statusKey,isError,errorText);el('musicNativeStatus').textContent=t(nativeText);
+    if(output.options[0])output.options[0].textContent=t('System default audio output');
+  };
+  start.addEventListener('click',begin);stop.addEventListener('click',stopClick);
+  toggle?.addEventListener('click',toggleClick);
+  source.addEventListener('change',sourceHint);sourceHint();
+  refresh.addEventListener('click',refreshOutputs);
+  dance.addEventListener('change',publishState);danceIntensity.addEventListener('change',publishState);stopDance.addEventListener('click',stopDancing);
+  danceRhythm.addEventListener('change',publishState);
+  for(const id of Object.values(timingFields))el(id).addEventListener('change',timingChange);
+  if(input.catalog)void discoverSources();
+  document.addEventListener('visibilitychange',hide);window.addEventListener('pagehide',leave);window.addEventListener('hlas:ui-language',language);
+  language();publishState();
+  return ()=>{
+    finish();start.removeEventListener('click',begin);stop.removeEventListener('click',stopClick);
+    toggle?.removeEventListener('click',toggleClick);
+    source.removeEventListener('change',sourceHint);
+    disposed=true;outputVersion++;refresh.removeEventListener('click',refreshOutputs);
+    dance.removeEventListener('change',publishState);danceIntensity.removeEventListener('change',publishState);stopDance.removeEventListener('click',stopDancing);
+    danceRhythm.removeEventListener('change',publishState);
+    for(const id of Object.values(timingFields))el(id).removeEventListener('change',timingChange);
+    document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',leave);window.removeEventListener('hlas:ui-language',language);
+  };
+}
+
+if(typeof document!=='undefined')mountMusicPanel(document,window);

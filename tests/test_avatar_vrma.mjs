@@ -20,7 +20,7 @@ for(const kind of ['bow','wake','waveBoth','explain','explainLeft','explainBoth'
   vrm.humanoid.resetNormalizedPose();
   const gestures=new AvatarGestures();gestures.request(kind,0);const gesture=gestures.sample(1.5);
   applyArmPose(bones,gesture?.kind==='wave'?gesture.age:null,gesture?.side,1);applyGesturePose(bones,gesture,1);
-  for(const name of ['head','neck','spine','leftUpperArm','rightUpperArm','rightHand','leftLowerArm','leftHand']){
+  for(const name of ['head','neck','spine','leftUpperArm','rightUpperArm','rightHand','leftLowerArm','leftHand','leftIndexProximal','rightLittleDistal','leftThumbProximal']){
     assert.ok(actual[name].angleTo(bones[name].quaternion)<.001,`${kind}: roundtrip ${name}`);
   }
   assert.equal(player.apply(200),false);assert.equal(player.playing,false);
@@ -29,6 +29,14 @@ for(const kind of ['bow','wake','waveBoth','explain','explainLeft','explainBoth'
 vrm.humanoid.resetNormalizedPose();
 assert.deepEqual(Object.fromEntries(Object.entries(bones).map(([name,node])=>[name,node.quaternion.toArray()])),before);
 const bow=exportGestureVRMA(vrm,'bow',1);
+{
+  const authored=await loadVRMA(bow),player=new VRMAPlayback();
+  const target=new THREE.Quaternion().setFromEuler(new THREE.Euler(.1,.2,-.5));
+  authored.humanoidTracks.rotation.set('rightIndexProximal',new THREE.QuaternionKeyframeTrack('rightIndexProximal.quaternion',[0,authored.duration],[...target.toArray(),...target.toArray()]));
+  player.play(authored,vrm,0);vrm.humanoid.resetNormalizedPose();applyArmPose(bones);player.apply(1.5);
+  assert.ok(bones.rightIndexProximal.quaternion.angleTo(target)<1e-6,'Authored finger motion overrides the relaxed hand pose');
+  player.clear();vrm.humanoid.resetNormalizedPose();
+}
 fs.mkdirSync('test-output/vrma',{recursive:true});fs.writeFileSync('test-output/vrma/mika-bow.vrma',Buffer.from(bow));
 assert.throws(()=>inspectVRMA(new ArrayBuffer(20)));
 const tampered=inspectVRMA(bow);tampered.buffers[0].uri='https://example.com/file';
@@ -49,6 +57,21 @@ const stationary=new VRMAPlayback();stationary.play(rooted,vrm,0);stationary.app
 assert.equal(hips.position.x,rest.x);assert.equal(hips.position.z,rest.z);
 assert.ok(hips.position.y<rest.y,'Vertical hips movement remains available without horizontal travel');
 console.log('OK: export leaves live pose untouched; playback preserves vertical hip motion but locks horizontal movement.');
+{
+  const clip=await loadVRMA(bow),scaled=new VRMAPlayback(),reference=new VRMAPlayback();
+  for(const rate of [1.05,.525]){
+    scaled.play(clip,vrm,0,2,0,rate);
+    assert.ok(Math.abs(scaled.duration-clip.duration*2/rate)<1e-10,'Music playback rate scales duration and repeats');
+    vrm.humanoid.resetNormalizedPose();applyArmPose(bones);scaled.apply(1);
+    const actual=bones.spine.quaternion.clone();
+    vrm.humanoid.resetNormalizedPose();applyArmPose(bones);reference.play(clip,vrm,0,2);reference.apply(rate);
+    assert.ok(actual.angleTo(bones.spine.quaternion)<1e-6,'Music clips sample the correct authored frame at every-beat/half speed');
+    scaled.stop(1);assert.equal(scaled.apply(1.51),false,'Rate-scaled clips still stop smoothly in wall-clock time');
+  }
+  scaled.play(clip,vrm,0,2);scaled.stop(1,2);
+  assert.equal(scaled.apply(2),true,'A configured longer music stop keeps fading');
+  assert.equal(scaled.apply(3),false,'The configured music stop ends at its selected duration');
+}
 
 // Reproduce an authoring export whose rest skeleton already has its arms down.
 function relaxedRestFile(removeStaticTracks=false){

@@ -92,7 +92,7 @@ class AvatarLibrary:
             for row in db.execute('SELECT id,name,size,meta FROM avatar_models ORDER BY created_at,id'):
                 items.append({'id': row['id'], 'name': row['name'], 'size': row['size'],
                               **json.loads(row['meta']), 'builtin': False, 'url': '/api/avatars/model?id='+row['id']})
-            values = self.store.settings()['values']
+            values = self.store.effective_settings()
             for item in items:
                 item['camera'] = values.get('avatarCameras', {}).get(item['id'])
             selected = values.get('avatarModel', 'builtin')

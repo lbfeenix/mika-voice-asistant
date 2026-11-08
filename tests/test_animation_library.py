@@ -96,14 +96,20 @@ class AnimationFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store=Store(folder);library=AnimationLibrary(store)
             identifier=library.upload('original.vrma',glb(document()))
-            body={'id':identifier,'name':'Pozdrav','description':'Přátelské zamávání','idleEnabled':True,'events':['wake','speaking'],'cooldown':45,'repeatCount':3,'heightOffsetCm':10.4,'commands':['zamávej','pozdrav mě'],'commandsByLanguage':{'cs':['zamávej','pozdrav mě'],'en':['wave']},'clickEnabled':True,'clickParts':['head','outside']}
+            body={'id':identifier,'name':'Pozdrav','description':'Přátelské zamávání','idleEnabled':True,'events':['wake','speaking'],'cooldown':45,'repeatCount':3,'heightOffsetCm':10.4,'commands':['zamávej','pozdrav mě'],'commandsByLanguage':{'cs':['zamávej','pozdrav mě'],'en':['wave']},'clickEnabled':True,'clickParts':['head','outside'],'danceEnabled':True,'danceBpm':123.5}
             library.update(body)
             restored=AnimationLibrary(Store(folder)).catalog()['items'][0]
             self.assertEqual(restored['name'],'Pozdrav')
-            self.assertEqual(restored['rules'],{key:body[key] for key in ('description','idleEnabled','events','cooldown','repeatCount','heightOffsetCm','commands','commandsByLanguage','clickEnabled','clickParts')})
+            self.assertEqual(restored['rules'],{key:body[key] for key in ('description','idleEnabled','events','cooldown','repeatCount','heightOffsetCm','commands','commandsByLanguage','clickEnabled','clickParts','danceEnabled','danceBpm')})
+            for patch in ({'danceEnabled': 'true'}, {'danceBpm': None}, {'danceBpm': True}, {'danceBpm': 29}, {'danceBpm': 301}, {'danceBpm': float('nan')}, {'danceBpm': float('inf')}):
+                with self.subTest(patch=patch), self.assertRaises(ValueError):
+                    library.update({**body, **patch})
             for patch in ({'repeatCount':0},{'repeatCount':21},{'repeatCount':True},{'repeatCount':1.5},{'name':''},{'events':['unknown']},{'events':['wake','wake']},{'cooldown':-1},{'idleEnabled':'yes'},{'clickEnabled':'yes'},{'clickParts':['invalid']},{'clickParts':['head','head']},{'commands':'zamávej'},{'commands':['!']},{'commands':['a']*13},{'commands':['x'*121]}):
                 with self.assertRaises(ValueError):library.update({**body,**patch})
             store.patch_settings({'avatarRandomIdle':True,'avatarIdleMin':15,'avatarIdleMax':45})
+            library.update({**body, 'danceEnabled': False})
+            self.assertEqual(library.catalog()['items'][0]['rules']['danceBpm'], 123.5)
+            library.update(body)
             self.assertEqual(Store(folder).settings()['values']['avatarIdleMin'],15)
             with self.assertRaises(ValueError):store.patch_settings({'avatarIdleMin':0})
             backup=store.backup()
@@ -117,6 +123,8 @@ class AnimationFiles(unittest.TestCase):
             library = AnimationLibrary(store)
             identifier = library.upload('repeat.vrma', glb(document()))
             self.assertEqual(library.catalog()['items'][0]['rules']['repeatCount'], 1)
+            self.assertFalse(library.catalog()['items'][0]['rules']['danceEnabled'])
+            self.assertIsNone(library.catalog()['items'][0]['rules']['danceBpm'])
             rule = {'name': 'Repeat test', 'description': '', 'idleEnabled': False, 'events': [], 'cooldown': 0}
             for count in (1, 20):
                 library.update({'id': identifier, **rule, 'repeatCount': count})

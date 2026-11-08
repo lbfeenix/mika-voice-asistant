@@ -9,6 +9,7 @@
     await script('/settings.js');await window.HlasSettings.ready;
     await script('/vendor/markdown.bundle.js');
     for(const name of ['conversation','microphone-indicator','home-assistant','help','time','location','attachments','expressions','voice-routing','speech-chunks','app','listen','speech','voice-library','chat','library','lip-sync'])await script('/'+name+'.js');
+    await script('/music-ui.mjs',true);
     await script('/vendor/avatar.bundle.js',true);
   }catch(error){
     document.getElementById('settingsStatus').hidden=false;

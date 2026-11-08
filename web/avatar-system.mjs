@@ -6,19 +6,18 @@ export const SYSTEM_ANIMATIONS=[
   ['explain','Explaining with right hand',['speaking']],['explainLeft','Explaining with left hand',[]],['shrug','Shrug',[]],['explainBoth','Explaining with both hands',[]],
   ['bow','Bow',[]],['welcome','Welcome',[]],['amused','Amusement',[]],['curious','Curiosity',[]]
 ];
-const DEFAULT_COMMANDS={wake:['zamávej','zamávej pravou rukou'],'question-end':['zamávej levou rukou'],waveBoth:['zamávej oběma rukama'],nod:['přikývni'],shake:['zavrť hlavou'],think:['zamysli se'],explain:['vysvětluj pravou rukou'],explainLeft:['vysvětluj levou rukou'],explainBoth:['vysvětluj oběma rukama'],shrug:['pokrč rameny'],bow:['ukloň se'],welcome:['přivítej mě'],amused:['zasměj se'],curious:['buď zvědavá']};
-const EN_COMMANDS={wake:['wave','wave your right hand'],'question-end':['wave your left hand'],waveBoth:['wave both hands'],nod:['nod'],shake:['shake your head'],think:['think'],explain:['explain with your right hand'],explainLeft:['explain with your left hand'],explainBoth:['explain with both hands'],shrug:['shrug'],bow:['bow'],welcome:['greet me'],amused:['laugh'],curious:['be curious']};
-export function systemAnimations(saved={},autoGestures=false,legacyIntensity=1,language='cs'){
+import distributionDefaults from '../config.defaults.json' with {type:'json'};
+export function systemAnimations(saved={},autoGestures=false,legacyIntensity=undefined,language='cs',configuredDefaults=globalThis.window?.HlasSettings?.defaults?.systemAnimationRules||distributionDefaults.settings.systemAnimationRules){
   return SYSTEM_ANIMATIONS.map(([kind,label,events])=>{
-    const defaults={name:label,description:'',idleEnabled:false,events:['think','explain'].includes(kind)&&!autoGestures?[]:events,cooldown:0,repeatCount:1,heightOffsetCm:null,intensity:1,clickEnabled:false,clickParts:[],commands:DEFAULT_COMMANDS[kind]||[]};
+    const defaults=structuredClone(configuredDefaults[kind]);
+    if(['think','explain'].includes(kind)&&!autoGestures)defaults.events=[];
     const stored=saved[kind]||{};
-    const commandsByLanguage={cs:stored.commandsByLanguage?.cs||stored.commands||DEFAULT_COMMANDS[kind]||[],en:stored.commandsByLanguage?.en||EN_COMMANDS[kind]||[]};
-    const rules={...defaults,intensity:legacyIntensity,...stored,commandsByLanguage,commands:commandsByLanguage[language]};
-    defaults.commandsByLanguage={cs:DEFAULT_COMMANDS[kind]||[],en:EN_COMMANDS[kind]||[]};defaults.commands=defaults.commandsByLanguage[language];
+    const commandsByLanguage={cs:stored.commandsByLanguage?.cs||stored.commands||defaults.commandsByLanguage.cs,en:stored.commandsByLanguage?.en||defaults.commandsByLanguage.en};
+    const rules={...defaults,intensity:legacyIntensity??defaults.intensity,...stored,commandsByLanguage,commands:commandsByLanguage[language]};
+    defaults.commands=defaults.commandsByLanguage[language];
     const translate=text=>globalThis.window?.HlasI18n?.t(text)||text;
     const translated=translate(label);
-    if(!stored.name||[label,translated,globalThis.window?.HlasI18n?.english(label),czechLabels[label],...(kind==='explain'?['Explaining',czechLabels.Explaining]:[])].includes(stored.name))rules.name=translated;
-    defaults.name=label;
+    if((!stored.name&&defaults.name===label)||(stored.name&&[label,translated,globalThis.window?.HlasI18n?.english(label),czechLabels[label],...(kind==='explain'?['Explaining',czechLabels.Explaining]:[])].includes(stored.name)))rules.name=translated;
     return {id:'system-'+kind,kind,system:true,name:'System - '+rules.name,duration:gestureDuration(kind),rules,defaults};
   });
 }

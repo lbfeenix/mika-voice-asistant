@@ -30,6 +30,46 @@ node tests/test_avatar_pose.mjs
 Testy používají syntetické odpovědi a dočasné úložiště; nepřihlašují uživatele a neposílají požadavky do OpenAI.
 Testy přihlášení ověřují Windows DPAPI pod aktuálním uživatelem a mohou vyžadovat oprávnění prostředí k jeho použití.
 
+`test_config_defaults.py` a `test_config_defaults.cjs` ověřují upravitelné distribuční defaulty, migraci bez kopírování defaultů, přednost uložených hodnot (včetně prázdného textu, false a nuly), vnořené jazykové profily, volby konkrétního prohlížeče, defaulty animací a neplatný či chybějící soubor defaultů.
+
 Jazyky ověřují `tests/test_i18n.mjs` (rozhraní, jazykové profily, povely a ochrana
 uživatelského obsahu) a `tests/test_languages.py` (uložení, STT, kontext LLM a TTS).
 Fronta hlasu zahrnuje také přepnutí českých/anglických hlasů a ukázky.
+
+Nativní zachytávání hudby: `python -m unittest tests.test_music_capture`, `node tests/test_music_native.mjs`
+a `node tests/test_music_ui.mjs`. Používají syntetická zařízení/snímky; nezachytávají živý zvuk počítače.
+Testy rozhraní pokrývají i přepínač v hlavičce rozhovoru, nastavení bez diagnostiky, viditelné chyby zachytávání, zrušení výběru zdroje a Zastavit vše.
+`node tests/test_music_conversation_runtime.mjs` ověřuje skutečné rozložení rozhovoru, hudební panel a animační smyčku
+na dodané kostře: nepotvrzený zvuk v mikrofonu musí umožnit tanec, zatímco oslovené povely,
+generování/příprava/přehrávání odpovědi a ruční nahrávání mají přednost a po skončení pohyb zase uvolní.
+Stejný integrační test načítá i VRMA klip s BPM, ověřuje začátek na následujícím beatu, rychlost podle tempa,
+poloviční rytmus, přerušení odpovědí a zachování ručně spuštěných klipů.
+`node tests/test_music_animations.mjs` ověřuje vhodnost BPM, společné intervaly nečinnosti/opakování, alternativy,
+podmínky tempa/životního cyklu a zrušení čekajících načítání. Testy knihovny pokrývají validaci BPM, restart a zálohu;
+testy VRMA/editoru ověřují časování podle rychlosti a jediný taneční checkbox vedle BPM pouze u nahraných klipů.
+`node tests/test_avatar_animation_autosave.mjs` ověřuje odklad při psaní, okamžité změny, zachované rozbalení/fokus/kurzor,
+slučované postupné zápisy, souběh systémových pravidel, neplatné formuláře, opakování zápisu, jazykové varianty, opuštění stránky a mazání.
+
+`node tests/test_music_preferences.mjs` ověřuje uložené hudební volby po obnovení stránky, rozdělení mezi server a prohlížeč,
+obnovení poskytovatelů/výstupů po asynchronním načtení, chybějící zařízení, neplatné/nedostupné úložiště, uložené zastavení tance a žádné automatické zachytávání.
+Hudební testy ověřují i hranice společné tolerance BPM (0–50 %), uložení mezi pohledy, neplatné/prázdné hodnoty a vyřazení nevyhovujícího klipu za běhu.
+`node tests/test_music_timing.mjs` ověřuje nastavitelné podržení/zeslabování a vypršení, živé změny, přednost ticha a skutečný náběh/zastavení pohybu.
+Testy nastavení/backendu pokrývají uložení desetinného časování, validaci a předání avatarovi. Testy VRMA a rozhovoru ověřují nastavitelné zastavení klipů bez zdržení přednostních akcí.
+
+Kvalita pohybu podle hudby: `node tests/test_music_motion_quality.mjs` ověřuje plynulou spodní polohu podřepu,
+rozsah podle důvěry, konzistenci při různých FPS a všechny čtyři intenzity bez živého zvuku.
+
+`node tests/test_music_tempo_memory.mjs` ověřuje zapamatované tempo při částečném/úplném poklesu důvěry,
+reset při ztišení/pauze a souměrnost párových pohybů těla, paží a podřepů.
+
+`node tests/test_music_tempo.mjs` ověřuje stabilní BPM při vynechaných/přidaných úderech a časových odchylkách vstupu;
+testy kvality pohybu navíc vyžadují rychlý, ale plynulý náběh při čerstvém beatu s vysokou důvěrou.
+
+`node tests/test_music_real_excerpt.mjs` přehrává odvozené obálky nástupů ve třech pásmech ze skladby
+[Alok – Love Again](https://www.youtube.com/watch?v=m9qSjxDefus), čas nahrávky 0:40–1:07, včetně hlášené chyby v 0:55.
+Testovací data neobsahují audio; očekávaný pulz je přibližně 128 BPM oproti reprodukovaným 192 BPM.
+Testy tempa ověřují i soupeřící rytmy basů/výšek a skutečné pulzy 60–200 BPM. Nativní testy pokrývají
+pořadí dávek nepřečtených snímků, pořadové ukazatele, jejich neplatné hodnoty a přetečení omezené fronty.
+
+`node tests/test_music_dance_rhythm.mjs` porovnává styly na každý beat a každý druhý beat, zdrojové BPM,
+přepínání za běhu, rozsah podřepu a levopravou souměrnost při třech FPS. Testy kostry ověřují oba styly při nejvyšší intenzitě.

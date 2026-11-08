@@ -186,6 +186,11 @@ Automatic reading of multiple answers preserves the order of all their sentences
 player attached to its answer.
 
 Both screens save shared settings on the server in `.local/config.json`.
+
+Distribution defaults are in [`config.defaults.json`](config.defaults.json), included in the repository alongside `server.py`. Edit this file to change defaults without editing Python, JavaScript or rebuilding the avatar bundle; restart the server and reload the page afterwards. `settings` contains all shared preferences, language profiles and built-in animation rules; `device` contains browser-specific preferences; `animationRules` contains uploaded animation defaults; `server.port` controls the default port (`--port` takes precedence); `homeAssistant` contains initial connection options. Never put access tokens in this distributed file: use the protected Home Assistant connection form.
+
+Saved values in `.local/config.json` (and browser storage for device preferences) take precedence. Only missing keys inherit defaults; `false`, `0`, empty strings and empty arrays remain explicit user values. Nested objects inherit missing fields, while arrays replace the default array. Defaults are not copied into user configuration during first-run migration, so later changes also apply to existing installations wherever a preference has not been saved. To restore inheritance, remove the corresponding key from the saved configuration with the server stopped. Existing saved preferences remain unchanged. The defaults file must remain complete and valid; a missing or invalid file reports an error instead of silently using hardcoded values. Active listening, recording, music capture and sign-in are session actions and are never automatically started by restoring preferences.
+
 These include recognition model and compute device, VAD, automation, start/stop phrases, listening rules,
 sensitivity and pauses, voice and speed, sentence streaming, LLM model, static location and avatar options.
 Voice, model and microphone lists load asynchronously; saved selections are restored when available.
@@ -454,6 +459,174 @@ After changing avatar sources, run `npm ci` once and `npm run build:avatar`; the
 
 Settings/layout verification without a real browser: `node tests/test_settings_view.cjs`.
 Resting arms and wave verification on the bundled rig: `node tests/test_avatar_pose.mjs`.
+
+### Live-music analysis and first avatar movement
+
+The **Music analysis** panel in the Laboratory provides audio-source settings, optional avatar movement and live diagnostics.
+On the conversation page, **Settings → Music analysis** contains the same source, output, movement, intensity and rhythm controls.
+The top header's **Music analysis** button starts capture and becomes **Stop music** while active or selecting a source.
+It can also cancel a pending source selection. **Stop all** releases music capture as well as stopping the conversation.
+Startup errors appear on the conversation page even with Settings closed. Meters, BPM, energy, bands and counters remain Laboratory-only.
+After updating, reload the page. In the Laboratory, the panel is below the recording/transcription cards.
+Choose **Microphone selected above** for music in the room (select the device under **Microphone and recording**),
+or **Shared tab or computer audio** for headphone listening. Click **Start music analysis** and allow access;
+for shared audio, choose a playing source and enable audio sharing in the browser picker.
+Firefox currently provides screen capture without the audio track required by this test
+([Mozilla tracking issue](https://bugzilla.mozilla.org/show_bug.cgi?id=1541425)).
+Open the page in Chrome or Edge for shared audio. To capture a tab, play music in that same browser;
+for other Windows applications, select an entire screen and enable system audio sharing if offered.
+The application requests system audio as a hint; the browser still decides which sources are available
+([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia)).
+The panel explains when a selected source returns only video and releases that unused capture.
+Temporarily hiding the Laboratory during the source picker no longer cancels the pending request;
+after the picker succeeds, an already hidden page still stops the test.
+Watch processed frames, analyzed duration, input dBFS, energy and relative frequency-band meters.
+Tempo and confidence appear after several regular onsets; a dash means no usable tempo estimate yet.
+Silence still produces processed frames, so an increasing counter confirms that analysis is running.
+**Stop music analysis**, ending browser sharing, hiding the page or leaving it releases the capture and clears the readings.
+Music analysis is available on both pages and does not start voice recognition; detailed diagnostics are only in the Laboratory.
+To try motion, enable **Let the avatar move to the music** and use **Show avatar ↓** in the Laboratory or the conversation avatar.
+Choose **Gentle**, **Normal**, **Lively** or **Very lively** intensity (0.5×, 1×, 1.5×, 2×).
+Under **Dance rhythm**, choose **Every other beat (slower)** for the existing style or **Every beat** for double movement speed.
+**Every beat** is the default; an explicitly saved slower choice is preserved. Switching rhythm preserves the current movement phase and keeps audio capture running;
+it does not change the detected BPM. Rhythm and intensity can be changed independently during the test.
+Movement permission, intensity and rhythm are saved with the server settings. Music source and native audio output
+are saved in this browser, alongside other device preferences. All music selections are restored after reload;
+a missing output falls back to the system default while its saved selection is retained for reconnection.
+Restoring preferences never starts audio capture: press **Start music analysis** explicitly. **Stop dancing** also saves movement as disabled.
+Analysis alone leaves the avatar unchanged; enabling movement never starts audio capture automatically.
+Use **Stop dancing** beside the avatar to stop only movement, or stop analysis to end both.
+
+The procedural layer sways the spine/chest, adds head accents and alternates arm movements.
+The underlying upper-body multiplier is 1.5, with smoothed onset accents and confidence-based attenuation.
+Hips sway and turn gently, the pelvis lowers into beat-driven knee bends, and the feet ease into a slightly wider stance.
+In the slower style, each squat spans two beats and the complete left/right pair spans four beats.
+Every-beat mode performs the same pattern twice as fast: one beat per squat and two beats per pair.
+Both retain a broad, softly rounded bottom and a damped response scaled to the selected movement speed.
+Lateral sway and twist share the same phase; mirrored arms and a shared energy/band sample for each pair keep both halves balanced.
+Unrelated idle body movement fades out while dancing. Quiet passages bypass the shared-pair hold.
+Detected onset accents affect the upper body rather than abruptly driving the pelvis down.
+Choose **Full body** under **Framing** to see the leg movement.
+Energy controls amplitude, frequency bands affect accents and arm motion, and confident BPM gradually aligns movement timing.
+Forearms bend gently forward at the elbows with increasing dance strength (energy, intensity and tempo confidence), capped at 45° on both sides.
+Palms also turn upward at the wrists around the forearm axis with the same strength scaling and a 45° cap.
+Wrist roll uses a stronger gain than elbow bending so it remains visible at typical music levels. Both gains are increased
+(elbow 0.50, wrist 1.35 times dance amount), with separate smoothing (0.12 seconds for elbows, 0.16 for wrists) and the same 45° caps.
+Smoothed tempo confidence scales motion parameters quadratically from 8% at no confidence to 100% at full confidence,
+including upper-body amplitude, hip movement, knee-dip depth and stance width.
+A reliable estimate (confidence at least 50%) is remembered for ten seconds by default when confidence drops, including partial drops.
+After that its strength decays gradually (a default six-second decay constant); unconfirmed tempo expires after thirty seconds at the defaults.
+The oscillator keeps the remembered BPM and free-runs through uncertain phases instead of switching immediately to fallback speed.
+A sustained level drop below 40% of the recent RMS baseline bypasses the hold after 0.25 seconds;
+silence starts fading motion immediately, and a quiet/silent gap of 1.5 seconds clears the old tempo.
+Lost/stale input or stopping capture also clears the memory. A newly confirmed tempo change replaces the stored estimate.
+A fresh reliable estimate (at least 60%) uses a faster, still blended startup;
+synthetic tests reach over 80% of the final range within 0.3 seconds at the defaults. Uncertain/remembered estimates retain the gentler startup.
+The following shared **Music analysis** values save automatically and apply in both views without restarting capture:
+
+| Timing | Default | Range |
+|---|---|---|
+| Remember tempo after rhythm loss | 10 s | 0–60 s |
+| Fade after tempo hold | 6 s | 0.1–30 s |
+| Dance start time | 0.3 s | 0.1–5 s |
+| Dance stop time | 0.5 s | 0.1–5 s |
+
+Hold/fade apply to uncertain tempo in still-audible music; quiet gaps and stale input continue to clear history.
+Fade is an exponential response time scale rather than a fixed clip duration. Final memory expiry scales as hold + (20/6) × fade.
+Start/stop times are approximate procedural response times; joint damping and pose blending remain active.
+Stopping music-owned uploaded clips uses the selected stop duration. Confirmed priority actions can interrupt them immediately.
+Without a reliable recent estimate, only small residual movement remains, even at **Very lively**.
+The analysis panel still shows measured BPM/confidence; **Moving to the remembered tempo.** beside the avatar indicates extrapolation.
+Silence or stale audio frames fade movement out.
+`web/avatar-music-legs.mjs` solves both legs with two-bone IK after the normal pose blend.
+It preserves bone lengths and the calibrated foot height/orientation during swaying and squatting.
+Each foot moves outward by at most 4.5% of leg length as the stance opens, typically a few centimeters;
+the stance narrows again as motion fades. Movement scales to the measured leg lengths.
+Models without complete leg chains retain upper-body movement without pelvis displacement.
+Walking steps, alternating foot lifts and more elaborate choreography remain future work.
+The layer is independent of **Idle body movement** and has its own explicit opt-in.
+Manual/VRMA/test animations, explicit manual recording, speech preparation/playback and response generation take priority;
+music motion resumes smoothly afterwards if enabled and fresh audible input is present.
+Random idle animations are suspended while music movement is enabled. Listening standby and unconfirmed microphone sound
+do not block music movement: background music may itself trigger speech capture or local transcription before an address is recognized.
+Confirmed animation commands and response processing still take priority, and dancing resumes afterwards.
+The status beside the avatar explains pauses and waiting for audio. Offscreen/disabled avatars do not animate;
+scrolling to the avatar resumes the layer without replaying old beats. Hiding the browser page still stops capture.
+The motion layer is `web/avatar-music.mjs`, connected through local `hlas:music-state` and `hlas:music-features` events.
+
+**Uploaded dance animations:** expand a non-system animation in the Avatar library, enable **Dance animation**,
+enter **Animation BPM** (30–300, decimals allowed). Changes save automatically; disabling dance keeps its BPM for later use.
+There is one dance checkbox; **Use when idle** and **Enable automatic animations** are not required for music playback.
+Music analysis and **Let the avatar move to the music** must be running, with audible input and a confident live tempo.
+The scheduler chooses uniformly from matching uploaded clips, avoiding the last clip when alternatives exist.
+**Music analysis → Dance animation BPM tolerance (± %)** sets the shared tolerance for every uploaded dance clip:
+0–50%, default 10%, saved automatically on the server and available in both views. The difference is measured against
+the animation's BPM: 120 BPM at 10% accepts music from 108 to 132 BPM. Zero requires an exact tempo match.
+Changing the tolerance takes effect immediately, including validation of loading/playing music-owned clips.
+It reuses the existing minimum/maximum idle interval as a random pause before the first clip and after each completed clip.
+Each clip's existing **Minimum repeat interval** also applies, sharing history with manual and other automatic playback.
+There is no additional probability or frequency setting. Between clips, or when no eligible clip matches, procedural dancing continues.
+Playback speed is set from the detected BPM when a clip starts; **Every other beat** halves that speed. A style change returns to procedural movement
+before scheduling another clip. Loaded clips start on the next detected beat; their authored first beat should be at time zero.
+Repeat count and height correction still apply. BPM alone cannot repair a mismatched loop boundary or detect the first beat inside a clip.
+Quiet/stale audio, stopped dancing/capture, major tempo changes, hidden avatars and higher-priority actions release music-owned clips.
+Manual playback remains at its authored speed and is not cancelled by stopping music.
+
+The third source, **Computer audio through Windows (WASAPI)**, works even when both Mika and music are in Firefox.
+Choose this source, select the headphones/speakers that actually play the music (or the system default), then start analysis.
+No screen sharing is needed. **Refresh audio outputs** reloads the device list after connecting headphones or changing devices.
+The default output is resolved when capture starts; an active capture stays on that output until stopped.
+It includes all sound on the selected output, including notifications and Mika's speech.
+Existing installations need `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`, followed by a server restart.
+`setup.cmd` also installs the Windows-only `PyAudioWPatch==0.2.12.9` dependency.
+
+`music_capture.py` captures Windows audio in memory and sends only RMS, sample rate, session time and a bounded spectrum
+to the browser. `web/music-native.mjs` feeds these into the same local feature analysis as browser inputs.
+One native capture is allowed at a time; another tab cannot read or stop its owner's session.
+Stop/navigation sends a release request; a five-second polling lease also releases capture after a crash or lost connection.
+The Windows adapter uses [WASAPI loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording).
+The provider registry in `MusicCapture` and router in `web/music-sources.mjs` allow additional native sources without
+changing the analysis or panel. A future Linux provider can use a PulseAudio monitor source or PipeWire sink capture
+([PulseAudio](https://wiki.freedesktop.org/www/Software/PulseAudio/FAQ/), [PipeWire example](https://github.com/PipeWire/pipewire/blob/master/src/examples/audio-capture.c));
+Linux capture is not implemented yet and no working Linux option is advertised.
+
+The analysis layer is in `web/music-analysis.mjs`, browser capture in `web/music-input.mjs`, and the panel in `web/music-ui.mjs`.
+No capture starts automatically. `MusicInput.start('microphone', {deviceId})` or `start('shared')`
+must be invoked from an explicit user action; `stop()` releases the tracks and audio context.
+Shared capture requires the browser's source picker and an audio track; a source without shared audio is rejected.
+The shared video track is kept alive for the capture session but its frames are not read.
+Actual audio-sharing availability still needs browser and device verification.
+
+`sample()` returns local features or `null` when inactive, suspended or already sampled at the same audio timestamp.
+Features contain time in seconds (browser audio context or native session), RMS, smoothed energy (0–1), silence,
+relative bass/mid/treble power, onset candidates, provisional BPM, confidence (0–1) and beat phase (0–1 or `null`).
+Tempo estimation in `web/music-tempo.mjs` combines weighted beat grids with autocorrelation of continuous attack envelopes
+in `web/music-periodicity.mjs` (bass, 100–250 Hz and broadband). Independent band detectors prevent bright hits
+from suppressing a following bass attack. Normalized periodicity and a broad, soft preference around 120 BPM help
+resolve competing subdivisions; this is not a fixed tempo or a hard limit. Initial acquisition requires at least
+2.5 seconds of spectral history and four onset candidates. Missing beats and extra hits preserve interval history.
+WASAPI keeps up to 96 derived spectral frames in memory and transfers all unread frames in order using a sequence cursor,
+so HTTP polling does not discard intervening attacks. Backlog overflow is counted in `droppedFrames`; no PCM is queued.
+Continuity favors the current grid, and a different tempo needs repeated supporting evidence before replacing it.
+Brief uncertainty retains a provisional BPM with falling confidence; no supporting beat for two seconds clears it.
+The Laboratory reports whether tempo is tracking, being confirmed after an irregular/missing beat, or still being searched for.
+Sampling interruptions up to 0.75 seconds preserve history; a long-gap frame cannot manufacture an onset.
+This remains a heuristic rather than a music/speech classifier; dense syncopation, half/double-tempo ambiguity
+and other recordings still need evaluation. A regression from Alok's *Love Again* around 0:55 now measures approximately
+128 BPM instead of the reproduced 192 BPM. The fixture stores only derived attack envelopes and timestamps, without audio.
+Synthetic tests also cover competing 120/192 BPM layers and genuine pulses across 60–200 BPM.
+The graph is muted to prevent feedback and uses neither STT nor cloud requests or persistent audio storage.
+
+Next: richer dance elements, stepping and foot-lift transitions, checks on additional character proportions,
+real-music rhythm tuning and an adjustable synchronization offset. The motion adapter consumes derived features
+separately from audio capture; future choreography can build on that boundary.
+Verification: `python -m unittest tests.test_music_capture tests.test_backend`, `node tests/test_music_native.mjs`,
+`node tests/test_music_analysis.mjs`, `node tests/test_music_input.mjs`, `node tests/test_music_ui.mjs`,
+`node tests/test_avatar_music.mjs` (including foot contact/orientation, knee direction, arm bounds and changed leg proportions at three scales), `npm run test:js`.
+`node tests/test_music_motion_quality.mjs` checks confidence attenuation, smooth squat bottoms at 30/60/120 FPS and the fourth intensity level.
+`node tests/test_music_tempo_memory.mjs` checks dropout grace/decay, quiet/pause reset, retained speed and mirrored body/arm/squat pairs.
+`node tests/test_music_tempo.mjs` checks continuous BPM through missing/extra onsets, timing jitter, brief sampling gaps and real tempo changes.
+`node tests/test_music_dance_rhythm.mjs` checks double cadence, unchanged source BPM, smooth live style switching and symmetry at 30/60/120 FPS.
 
 ## Connecting ChatGPT and getting a first response
 
@@ -847,7 +1020,7 @@ Real-headset concurrency requires user verification.
 ### Triggering animations with a double-click
 
 In a system or uploaded animation's expanded settings, enable **Avatar click**, open **Choose areas**,
-select one or more body areas and click **Save animation**. Disabling the checkbox retains the selection
+select one or more body areas; changes save automatically. Disabling the checkbox retains the selection
 but disables triggering. All animations initially have this off with no assigned areas.
 
 - **Anywhere on avatar** means a hit on the model, never the background.
@@ -922,6 +1095,11 @@ Uploaded motions have their intensity authored in the file. Different avatar pro
 
 During import, a missing `specVersion` is filled in as `1.0` only after structural validation; explicitly specified unsupported versions are still rejected.
 
+Hands use a relaxed default pose in idle, gestures and dancing: slightly curled finger joints, progressively more curl
+toward the little finger, and a thumb brought inward toward the palm with softly bent joints. Greeting hands open more while retaining a soft bend.
+Missing finger bones are supported. Authored finger tracks in imported VRMA take priority over this baseline;
+system-animation exports include the relaxed fingers. `node tests/test_avatar_hands.mjs` checks the real model's finger geometry.
+
 ### Blender: VRMA export and import
 
 Each built-in animation has a VRMA download icon at the right of its row.
@@ -968,8 +1146,14 @@ VRMA exports still contain only the authored gesture without idle motion.
 
 Under **Avatar → Animation library · VRMA**, enable **Enable automatic animations** and set an idle interval range
 (default 30–90 seconds, individual limits 5–3600 s). The mode is off by default.
-Click each animation's name, change its name/description if needed, select **Use when idle**, and **Save animation**.
+Click each animation's name, change its name/description if needed, and select **Use when idle**; changes save automatically.
 Unselected animations do not play randomly. Options/rules are stored on the server, shared by both views and backed up.
+
+System and uploaded animation settings autosave after a short typing pause (400 ms); checkboxes and selects save immediately.
+The editor stays expanded, with its draft, focus and caret preserved through saves and playback.
+Its status indicates pending/saving/saved values. Incomplete or invalid values remain editable and are not sent;
+if a request fails, the draft stays in place and **Retry saving** repeats it. Writes are serialized and newer queued
+changes replace older queued snapshots, including separate command-language variants. No **Save animation** button is needed.
 
 Timing has two separate conditions that must both be satisfied:
 
@@ -1021,7 +1205,7 @@ Scheduler verification: `node tests/test_avatar_automation.mjs`.
 ### Animation voice commands
 
 Click any animation's name and edit **Voice commands**: one per line, up to 12 commands of 120 characters each.
-Confirm with **Save animation**. System animations have defaults such as **ukloň se**, **přikývni**,
+Changes save automatically. System animations have defaults such as **ukloň se**, **přikývni**,
 **zamávej oběma rukama** or **vysvětluj levou rukou** in Czech mode; English mode has its own defaults.
 An empty field disables voice triggering. Uploaded animations start without commands.
 
