@@ -7,10 +7,32 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from storage import Store, StorageError, recent_context
+from storage import Store, StorageError, recent_context, PHRASE_FIELDS, validated_settings
 
 
 class Persistence(unittest.TestCase):
+    def test_phrase_alternatives_survive_restart_and_validation(self):
+        phrases = 'First phrase\n\nSecond phrase\r\nThird phrase'
+        values = {key: phrases for key in PHRASE_FIELDS}
+        values['languageProfiles'] = {'en': {'wakePhrase': 'Hello\nHi', 'stopPhrase': 'Bye\nGoodbye', 'assistantAddress': 'Mika'}}
+        self.store.patch_settings(values)
+        self.assertEqual(Store(self.root).settings()['values'], values)
+        for key in PHRASE_FIELDS:
+            for invalid in ('x'*81, '\n'.join(['phrase']*11), 'hello\tthere', 'hello\rthere', 'hello\x00there', ['hello']):
+                with self.subTest(key=key, value=invalid), self.assertRaises(ValueError):
+                    validated_settings({key: invalid})
+            boundary = '\n'.join(['x'*80]*10)
+            self.assertEqual(validated_settings({key: boundary})[key], boundary)
+            if key.startswith('music'):
+                self.assertEqual(validated_settings({key: ''})[key], '')
+            else:
+                with self.assertRaises(ValueError):
+                    validated_settings({key: '\n  \n'})
+        with self.assertRaises(ValueError):
+            validated_settings({'languageProfiles': {'en': {'stopPhrase': 'x'*81}}})
+        with self.assertRaises(ValueError):
+            validated_settings({'assistantAddress': 'Mika\nAnna'})
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -67,7 +89,14 @@ class Persistence(unittest.TestCase):
         rules = {'bow': {'name': 'Úklona', 'description': 'Při pozdravu', 'idleEnabled': True, 'events': ['wake'], 'cooldown': 25, 'intensity': 2, 'commands': ['ukloň se'], 'clickEnabled': True, 'clickParts': ['any','outside']}}
         self.store.patch_settings({'systemAnimationRules': rules})
         self.assertEqual(Store(self.root).settings()['values']['systemAnimationRules'], rules)
-        for value in ([], {'bow': {**rules['bow'], 'clickEnabled': 1}}, {'bow': {**rules['bow'], 'clickParts': ['bad']}}, {'bow': {**rules['bow'], 'clickParts': ['head','head']}}, {'bad': {}}, {'bow': {**rules['bow'], 'events': ['invalid']}}, {'bow': {**rules['bow'], 'cooldown': True}}, {'bow': {**rules['bow'], 'intensity': True}}, {'bow': {**rules['bow'], 'intensity': 2.5}}, {'bow': {**rules['bow'], 'commands': ['x'*121]}}, {'bow': {**rules['bow'], 'commands': ['!']}}, {'bow': {**rules['bow'], 'commands': 'pozdrav'}}):
+        boundary = ['x'*80]*10
+        for field in ('commands', 'commandsByLanguage'):
+            value = boundary if field == 'commands' else {'en': boundary}
+            self.store.patch_settings({'systemAnimationRules': {'bow': {**rules['bow'], field: value}}})
+            for invalid in (['x'*80]*11, ['x'*81]):
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    self.store.patch_settings({'systemAnimationRules': {'bow': {**rules['bow'], field: invalid if field == 'commands' else {'en': invalid}}}})
+        for value in ([], {'bow': {**rules['bow'], 'clickEnabled': 1}}, {'bow': {**rules['bow'], 'clickParts': ['bad']}}, {'bow': {**rules['bow'], 'clickParts': ['head','head']}}, {'bad': {}}, {'bow': {**rules['bow'], 'events': ['invalid']}}, {'bow': {**rules['bow'], 'cooldown': True}}, {'bow': {**rules['bow'], 'intensity': True}}, {'bow': {**rules['bow'], 'intensity': 2.5}}, {'bow': {**rules['bow'], 'commands': ['x'*81]}}, {'bow': {**rules['bow'], 'commands': ['!']}}, {'bow': {**rules['bow'], 'commands': 'pozdrav'}}):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 self.store.patch_settings({'systemAnimationRules': value})
 

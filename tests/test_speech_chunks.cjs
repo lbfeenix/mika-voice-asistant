@@ -1,5 +1,10 @@
 const assert=require('node:assert/strict');
 const SpeechChunks=require('../web/speech-chunks.js');
+const shortChunks=new SpeechChunks(80);
+const longChunks=new SpeechChunks(500);
+const longText='word '.repeat(40);
+assert.ok(shortChunks.push(longText).length>0,'Custom shorter segments emit before sentence punctuation');
+assert.equal(longChunks.push(longText).length,0,'Custom longer segments keep the same text pending');
 let chunks=new SpeechChunks();
 assert.deepEqual(chunks.push('První věta.'),[]);
 assert.deepEqual(chunks.push('První věta. Dru'),['První věta.']);

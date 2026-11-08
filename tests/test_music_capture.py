@@ -1,5 +1,6 @@
 """Synthetic native capture and HTTP checks; no real sound device is opened."""
 import json
+from concurrent.futures import ThreadPoolExecutor
 import threading
 import unittest
 from unittest.mock import Mock, patch
@@ -59,6 +60,38 @@ class CaptureTests(unittest.TestCase):
         self.provider.handle.close.assert_called_once()
         with self.assertRaises(MusicCaptureError):
             self.capture.snapshot(SESSION)
+
+    def test_discovery_waits_for_other_native_operations(self):
+        entered = threading.Event()
+        original = self.provider.devices
+
+        def devices():
+            entered.set()
+            return original()
+
+        self.provider.devices = devices
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            for operation in (self.capture.sources, self.start):
+                entered.clear()
+                attempted = threading.Event()
+
+                def discover():
+                    attempted.set()
+                    return self.capture.sources()
+
+                # start/stop already hold this lock while operating on PortAudio.
+                with self.capture.lock:
+                    future = workers.submit(discover)
+                    self.assertTrue(attempted.wait(1))
+                    try:
+                        self.assertFalse(entered.wait(.1), 'Device discovery must wait for native operations')
+                        operation()
+                    finally:
+                        entered.clear()
+                self.assertTrue(future.result(timeout=2)['sources'][0]['available'])
+                self.assertTrue(entered.is_set())
+
+        self.capture.stop(SESSION)
 
     def test_lease_silence_and_late_callbacks(self):
         self.start()

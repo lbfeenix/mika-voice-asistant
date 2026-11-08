@@ -51,6 +51,17 @@ change('one','name','Temporary name');await settle();change('one','name',savedNa
 await release();assert.equal(el.value,savedName,'Reverting to the previous saved name is also a newer draft');
 const reverted=ui.flush();await settle();await release();await reverted;assert.equal(items[0].name,savedName);
 
+for(const id of ['one','system-bow']){
+  assert.equal(field(id,'commands').maxLength,809);
+  change(id,'commands',Array(10).fill('x'.repeat(80)).join('\n'));await settle();
+  assert.equal(pending.length,1,'Ten commands of eighty characters can be saved');
+  await release();await ui.flush();
+  for(const invalid of [Array(11).fill('short command').join('\n'),'x'.repeat(81)]){
+    change(id,'commands',invalid);await settle();
+    assert.equal(pending.length,0,'Invalid command count or length stays as an editable draft');
+  }
+  change(id,'commands','');await settle();await release();await ui.flush();
+}
 change('one','cooldown','10');await settle();
 change('one','repeatCount','2');change('one','repeatCount','3');change('two','cooldown','15');
 assert.equal(pending.length,1,'Writes are serialized across animations');
@@ -70,6 +81,24 @@ assert.match(row('one').querySelector('.animation-save-status').textContent,/val
 change('one','danceBpm','25');await settle();assert.equal(pending.length,0,'Out-of-range BPM stays as an editable draft');
 change('one','danceBpm','126.5');await settle();await release();await ui.flush();
 assert.equal(items[0].rules.danceEnabled,true);assert.equal(items[0].rules.danceBpm,126.5);
+
+const bpmError=row('one').querySelector('.animation-bpm-error');
+change('one','danceBpm','','input');
+assert.equal(bpmError.hidden,false,'Clearing BPM immediately shows an inline warning');
+assert.equal(field('one','danceBpm').getAttribute('aria-invalid'),'true');
+await ui.flush();await settle();
+assert.equal(pending.length,0,'Clearing required BPM cannot overwrite the saved dance settings');
+assert.equal(items[0].rules.danceEnabled,true);assert.equal(items[0].rules.danceBpm,126.5);
+ui.render();assert.equal(bpmError.hidden,false,'Rendering retains the warning and empty draft');
+assert.equal(field('one','danceBpm').value,'');
+change('one','danceEnabled',false);await settle();
+assert.equal(bpmError.hidden,true,'Disabling dance clears the validation warning');
+assert.equal(field('one','danceBpm').getAttribute('aria-invalid'),'false');
+assert.equal(pending[0].body.danceEnabled,false);assert.equal(pending[0].body.danceBpm,null);
+await release();await ui.flush();
+assert.equal(items[0].rules.danceEnabled,false);assert.equal(items[0].rules.danceBpm,null);
+change('one','danceBpm','126.5','input');change('one','danceEnabled',true);await settle();
+await release();await ui.flush();
 
 change('one','heightOffsetCm','9');await settle();await release('Disk unavailable');
 assert.equal(field('one','heightOffsetCm').value,'9');assert.equal(detail.open,true);

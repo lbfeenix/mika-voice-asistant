@@ -18,7 +18,11 @@ async function page(conversation=false,legacy=null){
     }
     return {ok:true,json:async()=>({...config,defaults:distributionDefaults.settings,deviceDefaults:distributionDefaults.device,csrf:'test'})};
   };
-  w.eval(fs.readFileSync('web/theme.js','utf8'));w.eval(settings);await w.HlasSettings.ready;return dom;
+  w.eval(fs.readFileSync('web/theme.js','utf8'));w.eval(settings);await w.HlasSettings.ready;
+  const sourceIds=[...w.document.querySelectorAll('[id]')].map(node=>node.id);
+  w.eval(view);
+  for(const id of sourceIds)assert.equal(w.document.querySelectorAll(`[id="${id}"]`).length,1,id+' survives in the single interface');
+  return dom;
 }
 (async()=>{
   const legacy={version:1,values:{model:'large-v3',speechVoice:'jirka',chatModel:'preferred-model',microphone:'headset-id',listenThreshold:-38,wakePhrase:'Ahoj Anno',autoSendSTT:true,autoSpeak:true,avatarView:'body',avatarIdle:false,webSearch:false,browserLocation:true,continuousListen:true,question:'Do not restore'}};
@@ -68,23 +72,59 @@ async function page(conversation=false,legacy=null){
   assert.equal(ce('sttStrictness').value,'very-strict','Recognition strictness must persist across views');
   assert.equal(ce('themeMode').value,'light');assert.equal(cw.document.documentElement.dataset.color,'blue');
   assert.equal(patches.filter(p=>p.path.endsWith('/migrate')).length,1,'Migrate once');
-  const ids=[...cw.document.querySelectorAll('[id]')].map(n=>n.id);cw.eval(view);
+  const ids=[...cw.document.querySelectorAll('[id]')].map(n=>n.id);
   for(const id of ids)assert.equal(cw.document.querySelectorAll(`[id="${id}"]`).length,1);
   assert.equal(ce('avatarCanvas').closest('[hidden]'),null);assert.equal(ce('question').closest('[hidden]'),null);
   assert.ok(ce('speechVoice').closest('#conversationSettings'));assert.ok(ce('webSearch').closest('#conversationSettings'));
   assert.ok(ce('autoSendSTT').closest('#conversationSettings'));assert.ok(ce('autoSpeak').closest('#conversationSettings'));
+  for(const document of [w.document,cw.document]){
+    for(const [selector,title] of [['.recognition-settings','Speech to text (STT)'],['.connection-panel','AI model and chat'],['.speech-panel','Response voice (TTS)'],['.appearance-panel','Appearance'],['.language-panel','Languages'],['.address-panel','Addressing'],['.microphone-panel','Microphone'],['.music-panel','Music analysis']]){
+      const panel=document.querySelector(selector);
+      assert.equal(panel.tagName,'DETAILS');assert.equal(panel.open,false);
+      assert.ok(panel.querySelector(':scope > summary').textContent.startsWith(title));
+    }
+    for(const id of ['autoSendSTT','webSearch'])assert.ok(document.getElementById(id).closest('.connection-panel'));
+    assert.ok(document.getElementById('autoSpeak').closest('.speech-panel'));
+    assert.equal(document.querySelector('#conversationSwitches'),null);
+  }
+  const settleToggle=()=>new Promise(resolve=>setTimeout(resolve,10));
+  for(const document of [w.document,cw.document]){
+    assert.equal(document.querySelector('main > [hidden]'),null,'No hidden laboratory remains');
+    assert.equal(document.querySelector('a[href="/"]'),null,'No laboratory navigation remains');
+    for(const [id,parent] of [['record','.microphone-panel'],['playback','#recordingTest'],['download','#recordingTest'],['reference','#recognitionComparison'],['results','#recognitionComparison'],['export','#recognitionComparison'],['transcribe','#recognitionComparison'],['musicTempo','#musicDiagnostics'],['avatarState','#avatarStage']]){
+      assert.ok(document.getElementById(id).closest(parent),id+' belongs to its diagnostic section');
+      assert.equal(document.getElementById(id).parentElement.closest('[hidden]'),null,id+' is available');
+    }
+  }
+  for(const selector of ['.conversation','.avatar-panel'])assert.equal(cw.document.querySelector(selector).tagName,'SECTION','Conversation content stays expanded');
+  const sections=[...cw.document.querySelectorAll('#sharedSettings > details')];
+  assert.ok(sections.length>=10);
+  for(const section of sections){
+    assert.equal(section.getAttribute('name'),'conversation-settings-sections');section.open=true;await settleToggle();
+    assert.equal(sections.filter(panel=>panel.open).length,1);assert.equal(section.open,true);
+  }
+  const connection=cw.document.querySelector('.speech-panel');connection.open=true;await settleToggle();
+  const nested=connection.querySelector('details');nested.open=true;await settleToggle();
+  assert.equal(connection.open,true,'Nested settings do not close their main section');
+  connection.open=false;await settleToggle();assert.equal(sections.filter(panel=>panel.open).length,0,'The open main section can be closed');
   assert.equal(ce('companionWake').closest('.companion-status').nextElementSibling.className,'chat-library');
   assert.equal(ce('chatStatus').hidden,true);
   assert.ok(ce('profileAbout').closest('#conversationSettings'));
   assert.ok(ce('browserLocation').closest('.profile-panel'));assert.ok(ce('staticLocation').closest('.profile-panel'));
   assert.ok(ce('assistantPersona').closest('#conversationSettings'));
-  assert.equal(ce('avatarLookAt').checked,true);assert.ok(ce('avatarLookAt').closest('#avatarSettings'));
-  assert.ok(ce('avatarEnabled').closest('#avatarSettings'));assert.equal(ce('avatarEnabled').closest('#conversationSettings'),null);
-  assert.equal(ce('listenTimeout').closest('details'),null,'Voice settings are always visible');
+  assert.equal(ce('avatarLookAt').checked,true);assert.ok(ce('avatarLookAt').closest('#animationSettingsSection'));
+  assert.ok(ce('avatarEnabled').closest('#avatarSettingsSection'));assert.ok(ce('avatarEnabled').closest('#conversationSettings'));
+  assert.equal(ce('openAvatarSettings'),null);assert.equal(ce('avatarSettings'),null);
+  for(const id of ['avatarModel','avatarUpload','avatarDelete','avatarView','avatarResetPosition','avatarStatus'])assert.ok(ce(id).closest('#avatarSettingsSection'),id+' belongs to Avatar settings');
+  assert.equal(ce('avatarDiagnostics'),null,'Avatar diagnostics has no settings section');
+  assert.ok(ce('avatarState').classList.contains('avatar-state'),'Avatar diagnostics keeps its overlay style');
+  assert.equal(ce('avatarState').hidden,false,'Avatar diagnostics stays visible over the preview');
+  for(const id of ['avatarIdle','avatarEmotions','avatarStopMusicDance','vrmaUpload','vrmaItems','resetSystemAnimations','avatarRandomIdle','avatarIdleMin','avatarIdleMax'])assert.ok(ce(id).closest('#animationSettingsSection'),id+' belongs to Animation settings');
+  assert.ok(ce('listenTimeout').closest('details').classList.contains('microphone-panel'),'Listening settings belong to the collapsible microphone panel');
   assert.equal(w.document.querySelectorAll('.section-title>.step').length,0);
-  assert.ok(w.document.querySelector('main>section').classList.contains('appearance-panel'),'Appearance must be the first laboratory block');
+  assert.ok(w.document.querySelector('#sharedSettings > details').classList.contains('appearance-panel'),'Appearance must be the first settings section');
   assert.equal(ce('avatarRandomIdle').checked,true);assert.equal(ce('avatarIdleMin').value,'15');assert.equal(ce('avatarIdleMax').value,'45');
-  assert.ok(ce('avatarAutoGestures').closest('#avatarSettings'));assert.equal(ce('avatarAutoGestures').checked,true);
+  assert.ok(ce('avatarAutoGestures').closest('#animationSettingsSection'));assert.equal(ce('avatarAutoGestures').checked,true);
   assert.equal(ce('avatarGestureIntensity').value,'0.5');
   assert.ok(ce('themeMode').closest('#conversationSettings'));assert.ok(ce('themeColor').closest('.appearance-panel'));
   el('profileDisplayName').value='Anna';el('profileDisplayName').dispatchEvent(new w.Event('input'));

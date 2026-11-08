@@ -29,6 +29,10 @@ const dom=await page(),w=dom.window,d=w.document,el=id=>d.getElementById(id),set
 const change=async(id,value)=>{el(id).value=value;el(id).dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();await settle();};
 el('speechVoice').replaceChildren(new w.Option('Kasandra','cs_CZ-kasandra-medium'),new w.Option('Lessac','en_US-lessac-medium'));w.HlasSettings.restoreSelect('speechVoice');
 assert.equal(w.HlasI18n.t('Languages'),'Jazyky');
+for(const [selector,title] of [['.recognition-settings','Přepis řeči na text (STT)'],['.connection-panel','AI model a chat'],['.speech-panel','Hlas odpovědi (TTS)']]){
+ assert.ok(d.querySelector(selector+'>summary').textContent.startsWith(title));
+}
+
 assert.equal(w.HlasI18n.t('Waiting for “Mika”.'),'Čekám na „Mika“.');
 assert.equal(w.HlasI18n.t('Unknown future key'),'Unknown future key');
 assert.equal(w.HlasI18n.t('The attachment is corrupt or was modified outside the app.'),'Příloha je poškozená nebo byla změněna mimo aplikaci.');
@@ -38,6 +42,9 @@ assert.equal(w.HlasI18n.t('Playing: Settings.'),'Přehrávám: Settings.','Anima
 assert.equal(w.HlasI18n.t('4 messages'),'4 zpráv');
 await change('uiLanguage','en');
 assert.equal(w.HlasI18n.t('Načtení / stažení:'),'Loading / download:');assert.equal(d.documentElement.lang,'en');assert.equal(el('languageHeading').textContent,'Languages');
+for(const [selector,title] of [['.recognition-settings','Speech to text (STT)'],['.connection-panel','AI model and chat'],['.speech-panel','Response voice (TTS)']]){
+ assert.ok(d.querySelector(selector+'>summary').textContent.startsWith(title));
+}
 assert.equal(el('assistantAddress').value,'Anno');assert.equal(el('communicationLanguage').value,'cs');
 assert.equal(w.HlasI18n.t('Čekám na „Ahoj [Mika]“.'),'Waiting for “Ahoj [Mika]”.');
 assert.equal(w.HlasI18n.t('Mikrofon: -42 dBFS'),'Microphone: -42 dBFS');
@@ -55,10 +62,10 @@ assert.equal(el('question').placeholder,en["Type a question or insert the latest
 await change('communicationLanguage','en');
 assert.equal(el('wakePhrase').value,'Hello');assert.equal(el('stopPhrase').value,'Goodbye');assert.equal(el('speechVoice').value,'en_US-lessac-medium');
 assert.equal(config.values.languageProfiles.cs.assistantAddress,'Anno');
-await change('assistantAddress','Amy');await change('wakePhrase','Hi');
+await change('assistantAddress','Amy');await change('wakePhrase','Hi\nHello there');await change('stopPhrase','Bye\nStop now');
 await change('communicationLanguage','cs');
 assert.equal(el('assistantAddress').value,'Anno');assert.equal(el('wakePhrase').value,'Zdravím');assert.equal(el('speechVoice').value,'cs_CZ-kasandra-medium');
-await change('communicationLanguage','en');assert.equal(el('assistantAddress').value,'Amy');assert.equal(el('wakePhrase').value,'Hi');
+await change('communicationLanguage','en');assert.equal(el('assistantAddress').value,'Amy');assert.equal(el('wakePhrase').value,'Hi\nHello there');assert.equal(el('stopPhrase').value,'Bye\nStop now');
 // Default labels follow UI language, custom labels and per-language commands survive.
 globalThis.window=w;
 let items=[{id:'custom',name:'Nastavení',duration:2,rules:{commands:['otoč se'],commandsByLanguage:{cs:['otoč se'],en:['turn around']},events:[]}}];

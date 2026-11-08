@@ -6,8 +6,8 @@ const vm=require('node:vm');
 const VoiceRouting=require('../web/voice-routing.js');
 const nodes=new Map(),handlers=new Map(),events=[],calls=[];
 const el=id=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false,disabled:false});return nodes.get(id);};
-for(const [id,value]of Object.entries({assistantAddress:'Miko',wakePhrase:'Ahoj',stopPhrase:'Konec',listenTimeout:'20',listenThreshold:'-42',listenSilence:'2000',model:'turbo',device:'cuda'}))el(id).value=value;
-let worklet,clock,now=10000,stopped=false,nextText='',job=0,rejected=false,preparations=0;
+for(const [id,value]of Object.entries({assistantAddress:'Miko',wakePhrase:'Ahoj\nHello there',stopPhrase:'Konec\nGoodbye now',listenTimeout:'20',listenThreshold:'-42',listenSilence:'2000',model:'turbo',device:'cuda'}))el(id).value=value;
+let worklet,clock,now=10000,stopped=false,nextText='',job=0,rejected=false,preparations=0,microphoneOptions;
 let snapshotId=0,validSnapshot=null,statusWait=null,heldStatus=null;
 const stream={getTracks:()=>[{stop(){stopped=true;}}],getAudioTracks:()=>[{label:'Test headset'}]};
 class Context{
@@ -33,7 +33,7 @@ const fire=(type,detail)=>window.dispatchEvent({type,detail});
 async function fetch(path,options={}){
   calls.push(path);
   if(path.startsWith('/api/transcribe')){const hints=JSON.parse(decodeURIComponent(options.headers['X-STT-Hints']));assert.ok(hints.includes('Miko'));assert.ok(hints.includes('Ahoj Miko'));assert.ok(hints.includes('Konec Miko'));assert.ok(hints.includes('Miko Ahoj'));assert.ok(hints.includes('Miko Konec'));}
-  if(path.startsWith('/api/transcribe')){job++;return{ok:true,json:async()=>({job_id:String(job)})};}
+  if(path.startsWith('/api/transcribe')){const hints=JSON.parse(decodeURIComponent(options.headers['X-STT-Hints']));assert.ok(hints.includes('Hello there Miko'));assert.ok(hints.includes('Miko Goodbye now'));assert.equal(hints.some(phrase=>phrase.includes('\n')),false);job++;return{ok:true,json:async()=>({job_id:String(job)})};}
   if(path==='/api/status'){
     if(statusWait){const wait=statusWait;statusWait=null;await wait;}
     return{ok:true,json:async()=>({job_id:String(job),phase:'done',result:{text:nextText,rejected}})};
@@ -41,7 +41,7 @@ async function fetch(path,options={}){
   throw new Error('Unexpected request: '+path);
 }
 const sandbox=vm.createContext({document:{getElementById:el},window,VoiceRouting,fetch,
-  navigator:{mediaDevices:{getUserMedia:async()=>stream}},AudioContext:Context,
+  navigator:{mediaDevices:{getUserMedia:async options=>{microphoneOptions=options;return stream;}}},AudioContext:Context,
   AudioWorkletNode:Worklet,OfflineAudioContext:Offline,makeWav:()=>new Blob(['test']),
   Blob,AbortController,URLSearchParams,CustomEvent:function(type,options){this.type=type;this.detail=options?.detail;this.cancelable=!!options?.cancelable;this.defaultPrevented=false;this.preventDefault=()=>{if(this.cancelable)this.defaultPrevented=true;};},
   Date:{now:()=>now},setInterval:fn=>{clock=fn;return 1;},clearInterval(){},
@@ -111,6 +111,14 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   assert.ok(calls.filter(path=>path.startsWith('/api/transcribe?')).at(-1).includes('quality=very-strict'),'Apply strictness to the next clip without restarting listening');
   assert.deepEqual(events.filter(e=>e.type==='hlas:avatar-cue').slice(cueCount).map(e=>e.detail.kind),['wake','question-end']);
   const commands=[];
+  const musicCommands=[];
+  window.addEventListener('hlas:music-command',event=>{
+    if(event.detail.text==='poslouchej hudbu'){event.preventDefault();musicCommands.push(event.detail.text);event.detail.status='Music analysis requested.';}
+  });
+  const beforeMusic=events.filter(event=>event.type==='hlas:transcript').length;
+  await clip('Miko poslouchej hudbu');assert.equal(musicCommands.length,1);
+  assert.equal(events.filter(event=>event.type==='hlas:transcript').length,beforeMusic,'Music commands never reach the LLM');
+  await clip('poslouchej hudbu');assert.equal(musicCommands.length,1,'Music commands require an address');
   window.addEventListener('hlas:animation-vocabulary',event=>{event.detail.phrases=['ukloň se'];});
   window.addEventListener('hlas:animation-command',event=>{
     if(event.detail.text.toLowerCase().replace(/[.!?]/g,'')==='ukloň se'){
@@ -164,6 +172,11 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   await clip('Miko konec');
   await clip('Miko question outside the session');
   assert.equal(transcriptBefore(),reverseBefore+1,'Reversed stop returns to local standby');
+  await clip('Miko Hello there, alternative greeting question');
+  assert.equal(events.filter(event=>event.type==='hlas:transcript').at(-1).detail.text,'alternative greeting question');
+  await clip('Goodbye now Miko');assert.equal(micState().state,'standby');
+  assert.equal(typed('Hello there Miko').defaultPrevented,true);
+  assert.equal(typed('Miko Goodbye now').defaultPrevented,true);
 
   // Keep STT in flight while speech continues repeatedly. Only the latest
   // cumulative snapshot may be submitted, with no parallel HTTP jobs.
@@ -212,5 +225,22 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   assert.equal(stopped,true);
   assert.equal(micState().state,'off');
   assert.ok(events.some(e=>e.type==='hlas:listener-stop'));
+  window.HlasSettings={speechRecognition:{preRollMs:800,startMs:200,continuationMs:180,minVoicedMs:900,
+    automaticVad:false,outputCooldownMs:1200,microphone:{listener:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}}}};
+  fire('hlas:speech-state',{busy:false});now+=2000;
+  el('continuousListen').checked=true;await el('continuousListen').onchange();
+  assert.equal(microphoneOptions.audio.autoGainControl,true);
+  assert.equal(microphoneOptions.audio.echoCancellation,false);
+  const configuration=worklet.commands.find(m=>m.type==='configure');
+  assert.equal(configuration.preRollMs,800);assert.equal(configuration.startMs,200);assert.equal(configuration.continuationMs,180);
+  const customJobs=job;await clip('Ahoj Miko');
+  assert.equal(job,customJobs,'Configured minimum voice rejects short clips before HTTP');
+  window.HlasSettings.speechRecognition.minVoicedMs=0;
+  await clip('Ahoj Miko');assert.equal(job,customJobs+1);
+  assert.ok(calls.filter(p=>p.startsWith('/api/transcribe')).at(-1).includes('vad=false'));
+  fire('hlas:speech-state',{busy:true});fire('hlas:speech-state',{busy:false});
+  now+=700;clock();assert.equal(worklet.commands.at(-1).value,false,'Custom cooldown still blocks after 700 ms');
+  now+=500;clock();assert.equal(worklet.commands.at(-1).value,true);
+  el('continuousListen').checked=false;await el('continuousListen').onchange();
   console.log('OK: local-only standby, addressed-question routing, end phrase, LLM/TTS pause, cooldown and microphone release.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,5 +1,29 @@
 import {Quaternion,Vector3,Matrix4} from 'three';
 
+// Allocate pose snapshots when the model changes, then reuse them each frame.
+export class AvatarPoseFrame {
+  constructor(){this.bind({});}
+  bind(bones){
+    this.entries=Object.entries(bones).filter(([,bone])=>bone).map(([name,bone])=>({name,bone,previous:new Quaternion()}));
+    this.hips=bones.hips||null;this.previousHips=new Vector3();this.target=new Quaternion();
+    this.liveIdle=new Map(['spine','chest','head'].filter(name=>bones[name]).map(name=>[bones[name],new Quaternion()]));
+  }
+  capture(){
+    for(const entry of this.entries)entry.previous.copy(entry.bone.quaternion);
+    if(this.hips)this.previousHips.copy(this.hips.position);
+  }
+  captureIdle(){
+    for(const [bone,rotation] of this.liveIdle)rotation.copy(bone.quaternion);
+    return this.liveIdle;
+  }
+  blend(amount){
+    if(this.hips)this.hips.position.lerpVectors(this.previousHips,this.hips.position,amount);
+    for(const {bone,previous} of this.entries){
+      this.target.copy(bone.quaternion);bone.quaternion.slerpQuaternions(previous,this.target,amount);
+    }
+  }
+}
+
 // VRM 1 normalized T-pose: left arm points +X, right arm -X.
 // Lowering the arms therefore needs negative Z on the left, positive on the right.
 export function waveAmount(seconds){

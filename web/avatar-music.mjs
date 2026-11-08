@@ -6,13 +6,14 @@ const TAU=Math.PI*2;
 // Renderer-independent music parameters; a separate rig adapter solves the legs.
 export class MusicDance {
   constructor(){
-    this.enabled=false;this.intensity=1;this.rhythm='every';this.features=null;this.received=-Infinity;
+    this.running=false;this.enabled=false;this.intensity=1;this.rhythm='every';this.features=null;this.received=-Infinity;
     this.lastOnset=-Infinity;this.lastTime=null;this.cycle=0;this.frequency=1.3;
     this.weight=0;this.energy=0;this.bass=0;this.treble=0;this.accent=0;
     this.confidence=0;this.drop=0;this.dropVelocity=0;this.palmRoll=0;this.elbowTurn=0;
     this.timing=musicTiming();this.tempoMemory=new TempoMemory();this.pair=null;this.motionCycle=0;
   }
   configure({running=false,dance=false,intensity=1,rhythm='every',timing={}}={}){
+    this.running=!!running;
     const enabled=!!running&&!!dance;
     if(!enabled&&this.enabled){this.features=null;this.received=-Infinity;this.lastOnset=-Infinity;this.tempoMemory.reset();this.pair=null;}
     this.enabled=enabled;

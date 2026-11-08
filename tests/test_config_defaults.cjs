@@ -8,7 +8,7 @@ async function page(device=null){
   if(device)w.localStorage.setItem('hlas.device.v1',JSON.stringify({values:device}));
   w.fetch=async(path,options={})=>{
     if(options.method){config={...config,migrated:true,values:{...config.values,...JSON.parse(options.body).values}};}
-    return {ok:true,json:async()=>({...config,defaults,deviceDefaults,csrf:'test'})};
+    return {ok:true,json:async()=>({...config,defaults,deviceDefaults,speechRecognition:distribution.speechRecognition,csrf:'test'})};
   };
   w.eval(script);await w.HlasSettings.ready;return dom;
 }
@@ -18,6 +18,8 @@ async function page(device=null){
   assert.equal(el('listenTimeout').value,'90');assert.equal(el('autoSpeak').checked,true);
   assert.equal(el('musicTempoHold').value,'22');assert.equal(el('musicSource').value,'shared');
   assert.equal(w.HlasSettings.has('avatarIdle'),false,'Inherited defaults are not explicit accessibility preferences');
+  assert.equal(w.HlasSettings.speechRecognition.preRollMs,500);
+  assert.equal(w.HlasSettings.speechRecognition.microphone.listener.echoCancellation,true);
   assert.deepEqual(config.values,{},'First-run migration must never save distribution defaults as overrides');
   assert.deepEqual(JSON.parse(w.localStorage.getItem('hlas.device.v1')).values,{});
   el('communicationLanguage').value='en';defaults.languageProfiles.en.wakePhrase='Welcome';

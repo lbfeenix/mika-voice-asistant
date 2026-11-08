@@ -18,7 +18,7 @@ class Languages(unittest.TestCase):
    library=AnimationLibrary(store);identifier=library.upload('wave.vrma',glb(document()))
    library.update({'id':identifier,'name':'Custom','description':'','idleEnabled':False,'events':[],'cooldown':0,'commands':['zamávej'],'commandsByLanguage':{'cs':['zamávej'],'en':['wave']}})
    self.assertEqual(AnimationLibrary(Store(folder)).catalog()['items'][0]['rules']['commandsByLanguage'],{'cs':['zamávej'],'en':['wave']})
-  for values in ({'uiLanguage':'bad'},{'recognitionLanguage':'xx'},{'languageProfiles':{'fr':{}}},{'languageProfiles':{'en':{'assistantAddress':''}}},{'languageProfiles':{'en':{'wakePhrase':'a\nb'}}}):
+  for values in ({'uiLanguage':'bad'},{'recognitionLanguage':'xx'},{'languageProfiles':{'fr':{}}},{'languageProfiles':{'en':{'assistantAddress':''}}},{'languageProfiles':{'en':{'assistantAddress':'a\nb'}}}):
    with self.subTest(values=values),self.assertRaises(ValueError):validated_settings(values)
  def test_language_controls_llm_even_without_profile(self):
   self.assertEqual(profile_from_settings({'profileEnabled':False,'communicationLanguage':'en'}),{'language':'English'})

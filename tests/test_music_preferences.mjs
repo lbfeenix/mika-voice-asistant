@@ -37,9 +37,17 @@ async function page(device=null,{blocked=false,conversation=false}={}){
   first.change('musicOutput','speakers');first.change('musicDance',true);
   first.change('musicDanceIntensity','1.5');first.change('musicDanceRhythm','half');
   first.change('musicBpmTolerance','15');
+  first.change('musicStartPhrase','analyze music\nlisten to music');first.change('musicStopPhrase','stop music\nend analysis');
+  first.change('musicDanceStartPhrase','dance to music\nstart dancing');first.change('musicDanceStopPhrase','');
   const timing={musicTempoHold:12.5,musicTempoFade:4.2,musicDanceAttack:.6,musicDanceRelease:1.2};
   for(const [id,value] of Object.entries(timing))first.change(id,String(value));
   await first.w.HlasSettings.flush();
+  const savedStart=values.musicStartPhrase;
+  first.change('musicStartPhrase','x'.repeat(81));await first.w.HlasSettings.flush();
+  assert.equal(values.musicStartPhrase,savedStart,'Reject an alternative over the per-line limit');
+  first.change('musicStartPhrase',Array(11).fill('short phrase').join('\n'));await first.w.HlasSettings.flush();
+  assert.equal(values.musicStartPhrase,savedStart,'Reject more than ten alternatives');
+  first.change('musicStartPhrase',savedStart);
   assert.equal(values.musicDance,true);assert.equal(values.musicDanceIntensity,'1.5');assert.equal(values.musicDanceRhythm,'half');
   assert.equal(values.musicBpmTolerance,15);
   for(const [id,value] of Object.entries(timing))assert.equal(values[id],value);
@@ -54,7 +62,8 @@ async function page(device=null,{blocked=false,conversation=false}={}){
   assert.equal(reloaded.el('musicBpmTolerance').value,'15');assert.ok(reloaded.el('musicBpmTolerance').closest('#musicPanel'));
   for(const [id,value] of Object.entries(timing)){assert.equal(reloaded.el(id).value,String(value));assert.ok(reloaded.el(id).closest('#musicPanel'));}
   assert.equal(reloaded.input.calls.length,0,'Restoring an enabled dance never starts audio capture');
-  reloaded.el('musicToggle').click();await settle();
+  for(const [id,value] of Object.entries({musicStartPhrase:'analyze music\nlisten to music',musicStopPhrase:'stop music\nend analysis',musicDanceStartPhrase:'dance to music\nstart dancing',musicDanceStopPhrase:''}))assert.equal(reloaded.el(id).value,value,'Command phrases persist, including disabled empty phrases');
+  reloaded.el('musicAnalysis').click();await settle();
   assert.deepEqual(reloaded.input.calls,[['windows-loopback',{outputId:'speakers'}]]);
   reloaded.el('avatarStopMusicDance').click();await reloaded.w.HlasSettings.flush();
   assert.equal(values.musicDance,false,'Stop dancing also persists the disabled preference');

@@ -20,7 +20,9 @@
         try{
           navigator.geolocation.getCurrentPosition(
             position=>resolve({position}),error=>resolve({error}),
-            {enableHighAccuracy:true,timeout:8000,maximumAge:30000});
+            {enableHighAccuracy:window.HlasSettings?.get?.('locationHighAccuracy')??true,
+              timeout:window.HlasSettings?.get?.('locationTimeoutMs')??8000,
+              maximumAge:window.HlasSettings?.get?.('locationMaxAgeMs')??30000});
         }catch(error){resolve({error:{code:0}});}
       }).finally(()=>{pending=null;});
     }

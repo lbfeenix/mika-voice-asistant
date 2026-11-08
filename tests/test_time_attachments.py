@@ -7,7 +7,8 @@ import tempfile
 import unittest
 import zipfile
 
-from attachments import decode_attachments, model_input, MAX_FILE
+from attachments import decode_attachments, model_input
+from config_defaults import load_defaults
 from storage import Store
 from time_context import validate_clock, clock_instructions
 from file_storage import restore_backup
@@ -39,7 +40,7 @@ class TimeAndAttachments(unittest.TestCase):
         self.assertEqual(files[1]['text_content'],'Český dokument')
         for invalid in [[encoded('script.exe',b'abc')],[encoded('fake.png',b'not an image')],
                         [encoded('bad.pdf',b'not pdf')],[encoded('bad.txt',b'\xff\xff')],
-                        [encoded('large.txt',b'x'*(MAX_FILE+1))], [encoded('x.txt',b'x')]*5]:
+                        [encoded('large.txt',b'x'*(load_defaults()['settings']['attachmentMaxFileMiB']*1048576+1))], [encoded('x.txt',b'x')]*5]:
             with self.subTest(name=invalid[0]['name']),self.assertRaises(ValueError):decode_attachments(invalid)
 
     def test_binary_storage_restart_backup_and_delete(self):

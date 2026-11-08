@@ -1,44 +1,56 @@
 (() => {
   'use strict';
-  if(!document.body.classList.contains('conversation-page')){
-    document.title='Mika - laboratory';
-    return;
-  }
+  document.title='Mika - conversation';
   const el=id=>document.getElementById(id),main=document.querySelector('main');
-  // Keep one set of controllers and controls. The laboratory remains intact at /;
-  // this view relocates the same elements rather than cloning IDs or using iframes.
-  const laboratory=document.createElement('div');laboratory.hidden=true;
-  [...main.children].forEach(node=>laboratory.append(node));main.append(laboratory);
+  // Chat and avatar stay expanded on the conversation page.
+  for(const selector of ['.conversation','.avatar-panel']){
+    const panel=document.querySelector(selector),section=document.createElement('section');
+    for(const attribute of panel.attributes)if(attribute.name!=='open')section.setAttribute(attribute.name,attribute.value);
+    section.classList.remove('settings-panel');panel.querySelector(':scope > summary').remove();
+    section.append(...panel.childNodes);panel.replaceWith(section);
+  }
   const shell=document.createElement('div');shell.className='companion-shell';
   shell.innerHTML=`
-    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation">Turn listening on</button><button id="stopConversation" class="secondary">Stop all</button><button id="musicToggle" class="secondary" type="button" aria-pressed="false" aria-controls="musicPanel" disabled>Music analysis</button><button id="openSettings" class="secondary">Settings</button><button id="openAvatarSettings" class="secondary" aria-controls="avatarSettings" aria-haspopup="dialog">Avatar</button><a class="nav-button" href="/">Laboratory</a></nav></header>
+    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation">Turn listening on</button><button id="stopConversation" class="secondary">Stop all</button><button id="openSettings" class="secondary">Settings</button></nav></header>
     <p id="conversationMusicStatus" class="hint music-toolbar-status" role="status" aria-live="polite" data-i18n-ignore hidden></p>
     <div class="companion-grid"><div id="companionVisual" class="companion-visual"></div><div id="companionChat" class="companion-chat"></div></div>
-    <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>
-    <dialog id="avatarSettings" class="conversation-settings" aria-labelledby="avatarSettingsHeading"><div class="settings-heading"><h2 id="avatarSettingsHeading">Avatar</h2><button id="closeAvatarSettings" class="secondary">Close</button></div><div id="avatarSettingsBody"></div></dialog>`;
+    <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>`;
   main.append(shell);
   window.HlasSettings?.updateBrand();
   const drawer=el('sharedSettings');
   drawer.append(el('settingsStatus'));
   drawer.append(document.querySelector('.appearance-panel'),document.querySelector('.language-panel'));
   const address=document.querySelector('.address-panel');address.classList.add('settings-section');drawer.append(address);
-  const mic=document.createElement('section');mic.className='settings-section';
-  const micHeading=document.createElement('h3');micHeading.textContent='Microphone';mic.append(micHeading);
-  const micSelect=el('microphone');mic.append(document.querySelector('label[for="microphone"]'),micSelect);
-  mic.append(document.querySelector('.listen-panel'));drawer.append(mic);
-  // Keep diagnostic readings and laboratory transport controls out of settings.
-  for(const id of ['musicTransport','musicLaboratoryHelp','musicDiagnostics'])laboratory.append(el(id));
+  const mic=document.querySelector('.microphone-panel');
+  mic.append(document.querySelector('.listen-panel'),el('microphoneProcessingFields'),el('recordingTest'));
+  drawer.append(mic);
+  const recognition=document.querySelector('.recognition-settings');
+  const comparison=el('recognitionComparison');
+  comparison.append(document.querySelector('.results'));
+  recognition.append(comparison);
   const music=el('musicPanel');music.classList.add('settings-section');drawer.append(music);
-  const switches=document.createElement('section');switches.id='conversationSwitches';switches.className='settings-section';
-  const switchesHeading=document.createElement('h3');switchesHeading.textContent='Automatic behavior';switches.append(switchesHeading);
-  switches.append(el('autoSendSTT').closest('label'),el('autoSpeak').closest('label'),el('webSearch').closest('label'));drawer.append(switches);
-  const recognition=el('model').closest('.card');recognition.classList.add('recognition-settings');drawer.append(recognition);
-  const account=document.createElement('section');account.className='settings-section';
-  const accountHeading=document.createElement('h3');accountHeading.textContent='Connection and model';account.append(accountHeading,document.querySelector('.account-panel'),document.querySelector('.chat-settings'));drawer.append(account);
+  drawer.append(document.querySelector('.recognition-settings'),document.querySelector('.connection-panel'));
+  document.querySelector('.connection-panel').append(document.querySelector('.manage-usage'));
   drawer.append(document.querySelector('.home-assistant-panel'),document.querySelector('.profile-panel'),document.querySelector('.assistant-panel'));
   const speech=document.querySelector('.speech-panel');drawer.append(speech);
   const avatarControls=document.querySelector('.avatar-controls');
-  el('avatarSettingsBody').append(avatarControls);
+  const avatarSection=document.createElement('details'),animationSection=document.createElement('details');
+  avatarSection.id='avatarSettingsSection';avatarSection.className='settings-panel';
+  animationSection.id='animationSettingsSection';animationSection.className='settings-panel';
+  avatarSection.innerHTML='<summary>Avatar</summary>';
+  animationSection.innerHTML='<summary>Animations</summary><div class="avatar-controls"></div>';
+  const animationControls=animationSection.querySelector('.avatar-controls');
+  animationControls.append(document.querySelector('.avatar-motion-controls'),document.querySelector('.music-avatar-controls'),document.querySelector('.avatar-animations'));
+  el('avatarView').after(animationControls.querySelector('#avatarResetPosition'));
+  avatarSection.append(avatarControls);
+  drawer.append(avatarSection,animationSection);
+  const settingsSections=[...drawer.querySelectorAll(':scope > details')];
+  for(const section of settingsSections){
+    section.setAttribute('name','conversation-settings-sections');
+    section.addEventListener('toggle',()=>{
+      if(section.open)for(const other of settingsSections)if(other!==section)other.open=false;
+    });
+  }
   el('companionVisual').append(document.querySelector('.avatar-panel'));
   const chatToggle=document.createElement('button');chatToggle.id='toggleChat';chatToggle.type='button';chatToggle.className='avatar-chat-toggle';
   chatToggle.innerHTML='<span class="chat-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>';
@@ -51,12 +63,11 @@
     el('companionVisual').closest('.companion-grid').classList.toggle('chat-hidden',hidden);
     if(hidden)scrollBeforeHide=window.scrollY;
     document.body.classList.toggle('avatar-focus',hidden);
-    const label=hidden?'Zobrazit chat':'Hide chat';chatToggle.setAttribute('aria-label',label);chatToggle.title=label;
+    const label=hidden?'Show chat':'Hide chat';chatToggle.setAttribute('aria-label',label);chatToggle.title=label;
     chatToggle.classList.toggle('secondary',hidden);chatToggle.setAttribute('aria-expanded',String(!hidden));chatToggle.setAttribute('aria-pressed',String(!hidden));
     if(hidden&&window.scrollY)window.scrollTo(0,0);
     else if(!hidden&&scrollBeforeHide)window.scrollTo(0,scrollBeforeHide);
   };
-  el('avatarState').hidden=true;
   el('companionChat').append(document.querySelector('.conversation'));
   const chat=document.querySelector('.conversation');
   chat.querySelector('.section-title').hidden=true;
@@ -100,7 +111,8 @@
   window.addEventListener('hlas:speech-target',event=>{audioKey=event.detail.messageKey;audioPanel.hidden=event.detail.active===false;attachAudio();});
   el('autoSendSTT').closest('label').lastChild.textContent=' Automatically send addressed questions';
   el('autoSpeak').closest('label').lastChild.textContent=' Read responses aloud';
-  const welcome=el('planWelcome');main.append(welcome);
+  const welcome=el('planWelcome');
+  main.replaceChildren(shell,welcome);
   function setupSettingsDialog(dialog,openId,closeId){
   const heading=dialog.querySelector('.settings-heading');
   heading.title='Drag the header to move this window';
@@ -143,7 +155,6 @@
   el(closeId).onclick=()=>dialog.close();
   }
   setupSettingsDialog(el('conversationSettings'),'openSettings','closeSettings');
-  setupSettingsDialog(el('avatarSettings'),'openAvatarSettings','closeAvatarSettings');
   function toggleListening(value){
     const control=el('continuousListen');
     if(control.disabled&&value)return;
@@ -153,6 +164,7 @@
   el('startConversation').onclick=()=>toggleListening(!el('continuousListen').checked);
   el('stopConversation').onclick=()=>{
     toggleListening(false);
+    window.dispatchEvent(new CustomEvent('hlas:stop-all'));
     el('musicStop').click();
     window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
     window.dispatchEvent(new CustomEvent('hlas:interrupt'));
@@ -175,7 +187,8 @@
     const details=[listenerText,source('chatStatus')];
     if(speechBusy||playing||el('speechStatus').classList.contains('error'))details.push(source('speechStatus'));
     el('companionDetail').textContent=[...new Set(details.filter(Boolean))].join(' · ');
-    el('companionWake').textContent=`Start: “${el('wakePhrase').value.trim()} ${el('assistantAddress').value.trim()}” · stop: “${el('stopPhrase').value.trim()} ${el('assistantAddress').value.trim()}”`;
+    const addressedPhrases=id=>el(id).value.split(/\r?\n/).map(phrase=>phrase.trim()).filter(Boolean).map(phrase=>`“${phrase} ${el('assistantAddress').value.trim()}”`).join(' / ');
+    el('companionWake').textContent=`Start: ${addressedPhrases('wakePhrase')} · stop: ${addressedPhrases('stopPhrase')}`;
   }
   window.addEventListener('hlas:chat-state',event=>{chatBusy=event.detail.busy;refresh();});
   window.addEventListener('hlas:speech-state',event=>{speechBusy=event.detail.busy;refresh();});

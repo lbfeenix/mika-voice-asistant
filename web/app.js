@@ -6,7 +6,11 @@ let started = 0, wav = null, audioUrl = null, results = [];
 let audioStats = {}, frozenStats = {}, recordedDevice = '', recordingId = 0;
 let listenerActive = false;
 let currentTranscriptId = null;
-const status = (text, kind='') => { $('status').textContent = text; $('status').className = kind; };
+const status = (text, kind='') => {
+  for (const id of ['status','recordingStatus']) {
+    $(id).textContent = text; $(id).className = kind;
+  }
+};
 async function prepareRecognition() {
   const model=$('model').value,device=$('device').value;
   try {
@@ -51,11 +55,12 @@ async function connect() {
   preparing = true; buttons();
   prepareRecognition();
   try {
+    await window.HlasSettings?.beforeSend?.();
     await release();
     const id = $('microphone').value;
     stream = await navigator.mediaDevices.getUserMedia({audio:{
       deviceId:id ? {exact:id} : undefined, channelCount:1,
-      echoCancellation:false, noiseSuppression:false, autoGainControl:false
+      ...(window.HlasSettings?.speechRecognition?.microphone?.manual||{echoCancellation:false,noiseSuppression:false,autoGainControl:false})
     }});
     recordedDevice = stream.getAudioTracks()[0].label;
     context = new AudioContext(); await context.resume();
@@ -120,7 +125,7 @@ async function startRecording() {
     if (seconds >= 60) stopRecording();
   },100);
 }
-async function stopRecording() {
+async function stopRecording(options = {}) {
   if (!recording) return;
   recording = false; preparing = true; clearInterval(timer); buttons();
   document.body.classList.remove('recording');
@@ -152,7 +157,7 @@ async function stopRecording() {
     status(frozenStats.peak < .015 ? 'The voice is very quiet. Listen to the recording first.' : frozenStats.clips > 0 ? 'Possible clipping detected. Listen to the recording.' : 'Recording ready. Listen to it before transcribing.');
   } catch (e) { await release(); status(e.message,'error'); }
   finally { preparing = false; buttons(); }
-  if(created && $('autoTranscribe').checked)await runTranscription();
+  if(created && options.transcribe !== false && $('autoTranscribe').checked)await runTranscription();
 }
 function words(text) { return (text.toLocaleLowerCase('cs').match(/[\p{L}\p{N}]+/gu)||[]); }
 function wer(reference,hypothesis) {
@@ -185,6 +190,7 @@ async function runTranscription() {
   if (!wav || busy) return;
   $('playback').pause(); busy=true; buttons(); status('Preparing transcription…','busy');
   try {
+    await window.HlasSettings?.beforeSend?.();
     const query=new URLSearchParams({model:$('model').value,device:$('device').value,vad:String($('vad').checked)});
     query.set('language',$('recognitionLanguage')?.value==='auto'?'auto':['cs','en'].includes($('recognitionLanguage')?.value)?$('recognitionLanguage').value:$('communicationLanguage')?.value||'cs');
     const response=await fetch('/api/transcribe?'+query,{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav});
@@ -216,6 +222,10 @@ $('export').onclick=()=> {
   const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download='vysledky-prepisu.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
+window.addEventListener('hlas:stop-all',()=>{
+  if(recording)void stopRecording({transcribe:false});
+  else if(connected)void release().then(buttons);
+});
 window.addEventListener('beforeunload',()=>stream?.getTracks().forEach(t=>t.stop()));
 window.addEventListener('hlas:listener-start',()=>{listenerActive=true;release().then(buttons);buttons();});
 window.addEventListener('hlas:listener-stop',()=>{listenerActive=false;buttons();});

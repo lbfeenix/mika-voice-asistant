@@ -25,7 +25,7 @@ export class AnimationAutomation {
   allowed(event){
     const state=this.state();
     if(!state.enabled||!state.active||state.editing||state.manual||state.uiBusy)return false;
-    if(event==='idle')return !state.dancing&&!state.occupied&&!state.thinking&&!state.speaking&&!state.speechBusy&&!state.microphone&&!state.uiBusy;
+    if(event==='idle')return !state.dancing&&!state.musicAnalyzing&&!state.occupied&&!state.thinking&&!state.speaking&&!state.speechBusy&&!state.microphone&&!state.uiBusy;
     if(event==='thinking')return state.thinking&&!state.speaking&&!state.occupied&&!state.microphone;
     if(event==='speaking')return state.speaking&&!state.occupied&&!state.microphone;
     return true;

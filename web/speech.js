@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),player=el('speechPlayer');
+  const preference=(key,fallback)=>window.HlasSettings?.get?.(key)??fallback;
   let lastAnswer='',lastAnswerKey=null,session=null,generation=0,retainedUrl=null;
   const sessions=[];
   let pumpingGeneration=null;
@@ -30,7 +31,7 @@
   }
   function begin(kind,turn=null,messageKey=null){
     const s={kind,turn,messageKey,generation,voice:el('speechVoice').value,speed:Number(el('speechSpeed').value),
-      parser:new SpeechChunks(),text:[],ready:[],current:null,producing:false,final:kind==='single',
+      parser:new SpeechChunks(preference('speechChunkChars',320)),text:[],ready:[],current:null,producing:false,final:kind==='single',
       produced:0,played:0,urls:new Set(),controller:new AbortController()};
     sessions.push(s);session=sessions[0];
     if(session===s){el('speechMetrics').textContent='';if(kind==='stream')status('Waiting for the first complete response sentence…');}
@@ -55,6 +56,7 @@
     buttons();
   }
   async function synthesize(s,text){
+    await window.HlasSettings?.beforeSend?.();
     const cues=window.AvatarExpressions?.parse(SpeechChunks.clean(text)).cues||[];
     const signal=s.controller.signal;
     const appResponse=await fetch('/api/app',{signal});
@@ -98,11 +100,11 @@
     if(pumpingGeneration===run)return;
     pumpingGeneration=run;
     try{
-      // Prioritize the playing answer, then prepare future answers. Bound WAV
-      // buffering to eight clips in total and two waiting clips per answer.
+      // Prioritize the playing answer, then prepare future answers within the
+      // configured total and per-answer WAV buffering limits.
       while(run===generation){
-        if(sessions.reduce((count,s)=>count+s.ready.length+(s.current?1:0),0)>=8)break;
-        const s=sessions.find(candidate=>candidate.text.length&&candidate.ready.length<2);
+        if(sessions.reduce((count,s)=>count+s.ready.length+(s.current?1:0),0)>=preference('speechBufferTotal',8))break;
+        const s=sessions.find(candidate=>candidate.text.length&&candidate.ready.length<preference('speechBufferPerAnswer',2));
         if(!s)break;
         s.producing=true;buttons();
         try{

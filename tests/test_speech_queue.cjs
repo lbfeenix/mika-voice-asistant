@@ -119,6 +119,18 @@ const stream=(turn,text,phase='answering')=>fire('hlas:answer-stream',{turn,mess
   for(let turn=20;turn<32;turn++)stream(turn,`Odpověď číslo ${turn}.`,'done');
   await settle();assert.equal(calls.length-bufferedBefore,8,'Bound precomputed WAVs across all future answers');
   fire('hlas:speech-stop');
+  const customSettings={speechBufferTotal:2,speechBufferPerAnswer:1,speechChunkChars:100};
+  context.window.HlasSettings={get:key=>customSettings[key]};
+  const customBefore=calls.length;
+  stream(40,'First custom sentence. Second custom sentence. Third custom sentence. Fourth custom sentence.','done');
+  await settle();assert.equal(calls.length-customBefore,2,'Configured prefetch is one waiting clip plus the playing clip');
+  fire('hlas:speech-stop');
+  customSettings.speechBufferTotal=3;
+  const totalBefore=calls.length;
+  for(let turn=41;turn<47;turn++)stream(turn,`Custom answer ${turn}.`,'done');
+  await settle();assert.equal(calls.length-totalBefore,3,'Configured total buffering spans future answers');
+  fire('hlas:speech-stop');
+  delete context.window.HlasSettings;
   el('communicationLanguage').value='en';fire('hlas:communication-language');await settle();
   assert.equal(el('speechVoice').value,'en-voice');
   el('voiceSample').onclick();await settle();assert.ok(calls.at(-1).startsWith('Hello,'));

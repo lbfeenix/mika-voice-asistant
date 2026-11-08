@@ -2,18 +2,20 @@
 // may be handed to the chat. Prefix matching avoids activation by a quoted name.
 class VoiceRouting {
   constructor({wake='Ahoj',stop='Konec',address='Miko',timeoutMs=20000}={}) {
-    this.address=address.trim();this.wake=[wake.trim(),this.address].join(' ');this.stop=[stop.trim(),this.address].join(' ');this.timeoutMs=timeoutMs;
-    this.wakePhrases=[...new Set([this.wake,[this.address,wake.trim()].join(' ')])];
-    this.stopPhrases=[...new Set([this.stop,[this.address,stop.trim()].join(' ')])];
+    this.address=address.trim();this.timeoutMs=timeoutMs;
+    const starts=VoiceRouting.phrases(wake),ends=VoiceRouting.phrases(stop);
+    const addressed=phrases=>[...new Set(phrases.flatMap(phrase=>[`${phrase} ${this.address}`,`${this.address} ${phrase}`]))];
+    this.wakePhrases=addressed(starts);this.stopPhrases=addressed(ends);
+    this.wake=this.wakePhrases[0];this.stop=this.stopPhrases[0];
     this.deadline=0;this.pausedAt=null;
-    const a=VoiceRouting.tokens(this.wake),b=VoiceRouting.tokens(this.stop);
-    if(!VoiceRouting.tokens(address).length||!VoiceRouting.tokens(wake).length||!VoiceRouting.tokens(stop).length||a.length>20||b.length>20)throw new Error('Enter short start and stop phrases.');
+    if(!VoiceRouting.tokens(address).length||!starts.length||!ends.length||starts.length>10||ends.length>10||[...starts,...ends].some(phrase=>phrase.length>80||!VoiceRouting.tokens(phrase).length)||[...this.wakePhrases,...this.stopPhrases].some(phrase=>VoiceRouting.tokens(phrase).length>20))throw new Error('Enter short start and stop phrases.');
     const prefix=(x,y)=>x.every((token,i)=>token.word===y[i]?.word);
     if(this.wakePhrases.some(start=>this.stopPhrases.some(end=>{
       const x=VoiceRouting.tokens(start),y=VoiceRouting.tokens(end);
       return prefix(x,y)||prefix(y,x);
     })))throw new Error('Start and stop phrases must not overlap.');
   }
+  static phrases(text){return [...new Set(text.split(/\r?\n/).map(phrase=>phrase.trim()).filter(Boolean))];}
   static tokens(text) {
     return [...text.matchAll(/[\p{L}\p{N}]+/gu)].map(match=>({
       word:match[0].toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu,''),
@@ -29,7 +31,8 @@ class VoiceRouting {
   afterWake(text){return this.afterPhrases(text,this.wakePhrases);}
   afterStop(text){return this.afterPhrases(text,this.stopPhrases);}
   afterPhrases(text,phrases){
-    for(const phrase of phrases){
+    // Prefer the longest alternative so a shorter prefix cannot enter the question.
+    for(const phrase of [...phrases].sort((a,b)=>VoiceRouting.tokens(b).length-VoiceRouting.tokens(a).length)){
       const rest=VoiceRouting.afterPrefix(text,phrase);
       if(rest!==null)return rest;
     }

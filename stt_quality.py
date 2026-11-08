@@ -5,21 +5,18 @@ for diagnostics and leave the manual transcription benchmark unfiltered.
 """
 import math
 import re
+from config_defaults import load_defaults
 
-# no-speech / log-probability limits for a single word, then longer text,
-# followed by the repetition limit. Scores are model heuristics, not calibrated
-# probabilities. "normal" preserves the original unattended-send thresholds.
-QUALITY_LEVELS = {
-    'relaxed': (.50, -.85, .75, -1.20, 2.6),
-    'normal': (.35, -.65, .60, -1.00, 2.4),
-    'strict': (.22, -.50, .50, -.85, 2.2),
-    'very-strict': (.12, -.35, .35, -.70, 2.0),
-}
+QUALITY_LEVELS = ('relaxed', 'normal', 'strict', 'very-strict')
 
-def transcription_quality(segments, level='strict'):
+def transcription_quality(segments, level='strict', thresholds=None):
     if level not in QUALITY_LEVELS:
         raise ValueError('Invalid transcription strictness.')
-    word_silence, word_logprob, silence, logprob, repetition = QUALITY_LEVELS[level]
+    if thresholds is None:
+        thresholds = load_defaults()['speechRecognition']['qualityLevels']
+    limits = thresholds[level]
+    word_silence, word_logprob, silence, logprob, repetition = (
+        limits[key] for key in ('wordNoSpeech', 'wordLogprob', 'noSpeech', 'logprob', 'compressionRatio'))
     parts = []
     for segment in segments:
         if not segment.text.strip():

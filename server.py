@@ -160,13 +160,15 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
                 CHAT['sources'] = list(sources)
 
         # Display-only source metadata must not become extra API input fields.
-        context = recent_context(history[:-1]) + [history[-1]]
-        prompt_history = model_input(context, data_store().attachment)
+        values = data_store().effective_settings()
+        context = recent_context(history[:-1], values['contextMaxMessages'], values['contextMaxChars']) + [history[-1]]
+        prompt_history = model_input(context, data_store().attachment, limits=values)
         options = {'web_search': True, 'on_web': web_update} if web_search else {}
         if location is not None:
             options['location'] = location
-        values = data_store().effective_settings()
-        home = HOME_SETTINGS.snapshot()
+        if values['chatTimeoutSeconds'] != 120:
+            options['network_timeout'] = values['chatTimeoutSeconds']
+        home = {**HOME_SETTINGS.snapshot(), 'timeoutSeconds': values['homeTimeoutSeconds']}
         if home['enabled']:
             try:
                 home_client = AssistClient(home, CHAT_CANCEL)
@@ -292,10 +294,11 @@ def prepare_recognition(model_name, device):
         MODEL_LOCK.release()
 
 
-def transcribe(data, model_name, device, vad, automatic=False, quality='strict', hints=None, language='cs'):
+def transcribe(data, model_name, device, vad, automatic=False, quality='strict', hints=None, language='cs', tuning=None):
     started = time.perf_counter()
     MODEL_LOCK.acquire()
     try:
+        tuning = tuning if tuning is not None else load_defaults()['speechRecognition']
         if MODEL_KEY != (model_name, device):
             update(phase="loading", message="Loading model. First use downloads it from Hugging Face; progress is shown in the server window.")
         load_recognition_model(model_name, device)
@@ -303,13 +306,15 @@ def transcribe(data, model_name, device, vad, automatic=False, quality='strict',
         update(phase="transcribing", message="Transcribing recording…")
         started = time.perf_counter()
         segments, info = MODEL.transcribe(io.BytesIO(data), language=None if language=="auto" else language, task="transcribe",
-                                         beam_size=5, temperature=0,
+                                         beam_size=tuning['beamSize'], temperature=tuning['temperature'],
                                          **({'hotwords': hints} if automatic and hints else {}),
-                                         condition_on_previous_text=False,
+                                         condition_on_previous_text=tuning['conditionOnPreviousText'],
                                          vad_filter=vad,
-                                         vad_parameters={"min_silence_duration_ms": 700,
-                                                         "speech_pad_ms": 300})
-        parts, quality_warning = transcription_quality(segments, quality)
+                                         vad_parameters={"threshold": tuning['vadThreshold'],
+                                                         "min_speech_duration_ms": tuning['vadMinSpeechMs'],
+                                                         "min_silence_duration_ms": tuning['vadSilenceMs'],
+                                                         "speech_pad_ms": tuning['vadSpeechPadMs']})
+        parts, quality_warning = transcription_quality(segments, quality, tuning['qualityLevels'])
         raw_text = " ".join(p["text"] for p in parts)
         rejected = automatic and quality_warning is not None
         elapsed = time.perf_counter() - started
@@ -491,7 +496,10 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 if AUTH is not None:
                     AUTH.message = str(exc) if isinstance(exc, ChatGPTError) else "Could not complete sign-in. Try again."
-            self.redirect("/?auth=returned")
+            self.redirect("/conversation?auth=returned")
+        elif route == "/":
+            query = urlparse(self.path).query
+            self.redirect("/conversation" + ("?" + query if query else ""))
         elif route == "/api/status":
             with STATE_LOCK:
                 state = dict(STATE)
@@ -501,16 +509,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, (ROOT / route[1:]).read_bytes(), "text/markdown; charset=utf-8")
             except OSError:
                 self.reply(404, {"error": "Help could not be loaded."})
-        elif route in ("/music-ui.mjs", "/music-input.mjs", "/music-analysis.mjs", "/music-native.mjs", "/music-sources.mjs", "/music-tempo.mjs", "/music-periodicity.mjs", "/music-timing.mjs"):
+        elif route in ("/music-ui.mjs", "/music-input.mjs", "/music-analysis.mjs", "/music-native.mjs", "/music-sources.mjs", "/music-tempo.mjs", "/music-periodicity.mjs", "/music-timing.mjs", "/avatar-commands.mjs"):
             self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
         elif route == "/assets/avatar.vrm":
             self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
-        elif route in ("/", "/conversation", "/app.js", "/chat.js", "/speech.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
-            name = "index.html" if route in ("/", "/conversation") else route[1:]
+        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
+            name = "index.html" if route == "/conversation" else route[1:]
             kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()
-            if route == "/conversation":
-                content = content.replace(b"<body>", b'<body class="conversation-page">')
             self.reply(200, content, kind + "; charset=utf-8")
         else:
             self.reply(404, {"error": "Not found"})
@@ -564,7 +570,7 @@ class Handler(BaseHTTPRequestHandler):
                 if route == '/api/home-assistant':
                     self.reply(200, HOME_SETTINGS.save(body))
                 elif route == '/api/home-assistant/test':
-                    client = AssistClient(HOME_SETTINGS.snapshot())
+                    client = AssistClient({**HOME_SETTINGS.snapshot(), 'timeoutSeconds': data_store().effective_settings()['homeTimeoutSeconds']})
                     try:
                         tools = client.discover()
                     finally:
@@ -670,7 +676,9 @@ class Handler(BaseHTTPRequestHandler):
                 if route == "/api/speech/prepare":
                     self.reply(200, SPEECH.prepare(body.get("voice")))
                     return
-                data, metrics = SPEECH.synthesize(body.get("text"), body.get("voice"), body.get("speed", float(data_store().effective_settings()["speechSpeed"])))
+                values = data_store().effective_settings()
+                data, metrics = SPEECH.synthesize(body.get("text"), body.get("voice"), body.get("speed", float(values['speechSpeed'])),
+                                                  lead_in_ms=values['speechLeadInMs'])
                 self.reply(200, data, "audio/wav", {"X-Synthesis-Seconds": metrics["synthesis_seconds"],
                            "X-Voice-Load-Seconds": metrics["load_seconds"], "X-Audio-Seconds": metrics["audio_seconds"]})
             except SpeechBusy as exc:
@@ -685,7 +693,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
-                data = self.json_body(15_000_000 if route == '/api/chat/send' else 160_000)
+                values = data_store().effective_settings()
+                # Base64 expands binary attachments by roughly one third.
+                request_limit = max(15_000_000, values['attachmentMaxTotalMiB'] * 1048576 * 4 // 3 + 1000000)
+                data = self.json_body(request_limit if route == '/api/chat/send' else 160_000)
                 if route in ('/api/settings', '/api/settings/migrate'):
                     result = data_store().patch_settings(data.get('values'), migrate=route.endswith('/migrate'))
                     self.reply(200, result)
@@ -708,7 +719,7 @@ class Handler(BaseHTTPRequestHandler):
                     web_search = data.get('web_search', False)
                     location = validate_location(data.get('location'))
                     client_clock = validate_clock(data.get('client_clock'))
-                    attachments = decode_attachments(data.get('attachments'))
+                    attachments = decode_attachments(data.get('attachments'), limits=values)
                     if isinstance(question, str) and not question.strip() and attachments:
                         question = 'Describe or summarize the attached files.'
                     if not isinstance(web_search, bool):
@@ -822,7 +833,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         job_id=secrets.token_urlsafe(16)
         update(phase="loading", message="Preparing transcription…", result=None, job_id=job_id)
-        threading.Thread(target=transcribe, args=(data, model, device, vad, automatic, quality, hints, language), daemon=True).start()
+        threading.Thread(target=transcribe, args=(data, model, device, vad, automatic, quality, hints, language,
+                                                data_store().recognition_settings()), daemon=True).start()
         self.reply(202, {"accepted": True, "job_id": job_id})
 
 

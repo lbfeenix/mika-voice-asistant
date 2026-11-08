@@ -10,12 +10,21 @@ Volitelný rozhovor používá oficiální Sign in with ChatGPT a dostupné limi
 Zvuk se neposílá do cloudu. Tlačítko **Odeslat otázku** pošle do OpenAI text otázky a historii tohoto rozhovoru.
 První použití rozpoznávače stahuje váhy vybraného modelu z Hugging Face.
 
-Tlačítko **Nápověda** v horní liště je dostupné na obou obrazovkách (na stránce rozhovoru vedle **Laboratoř**). Otevře posuvné okno s tímto README v jazyce rozhraní a nabídkou kapitol. Zavřete ho tlačítkem **Zavřít** nebo klávesou Escape. Obsah se načítá přímo z `README.md` nebo `README.cs.md`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
+Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno s tímto README v jazyce rozhraní a nabídkou kapitol. Zavřete ho tlačítkem **Zavřít** nebo klávesou Escape. Obsah se načítá přímo z `README.md` nebo `README.cs.md`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
 
+
+## Testy nahrávání a diagnostika
+
+- **Nastavení → Mikrofon → Test nahrávání:** ruční záznam do 60 sekund, úroveň mikrofonu a indikace přebuzení, vzorová/referenční věta, přehrání a stažení WAV. Před nahráváním vypni trvalé naslouchání.
+- **Nastavení → Přepis řeči na text (STT) → Test a porovnání přepisů:** přepis stejné nahrávky s různými modely, na CPU/GPU a s různým nastavením VAD; porovnání přepisů, času načítání modelu a přepisu, RTF a přibližné slovní chybovosti proti očekávanému textu; export výsledků do JSON. Poslední oslovená hlasová nahrávka je také dostupná pro přehrání, stažení WAV a porovnání po vypnutí naslouchání.
+- **Nastavení → Analýza hudby → Diagnostika hudby:** úroveň vstupu, BPM, jistota/stav tempa, počítadla nástupů a snímků, délka analýzy, energie a frekvenční pásma. Ve stejné sekci zůstává ovládání spuštění a zastavení analýzy.
+- **Bublina vlevo dole přes avatara:** aktuální stav avatara a poslední část těla zasažená dvojklikem. Spouštění animací dvojklikem nadále funguje.
+
+Diagnostika avatara je přímo v náhledu; ostatní diagnostika zůstává v Nastavení. Pro sledování avatara zavři Nastavení; analýza hudby pokračuje, dokud je stránka viditelná.
 
 ## Rychlost odezvy
 
-Připojení mikrofonu v laboratoři nebo zapnutí trvalého naslouchání spustí volitelné načítání vybraného
+Připojení mikrofonu v **Nastavení → Mikrofon → Test nahrávání** nebo zapnutí trvalého naslouchání spustí volitelné načítání vybraného
 rozpoznávacího modelu na vybraném zařízení na pozadí. Používají se pouze již stažené váhy; chybějící model
 stáhne až běžný požadavek na přepis. Načítání se překrývá s připojováním mikrofonu a mluvením.
 Časný požadavek na přepis počká na stejný zámek modelu; přednačtení nemůže vyměnit model během rozpoznávání.
@@ -33,7 +42,7 @@ Ověření: `python -m unittest tests.test_recognition_prepare tests.test_backen
 
 ## Čeština a angličtina
 
-V bloku **Jazyky** (laboratoř nebo Nastavení rozhovoru) se samostatně volí jazyk
+V bloku **Jazyky** v Nastavení rozhovoru se samostatně volí jazyk
 rozhraní a komunikace. Rozpoznávání řeči může používat jazyk komunikace, konkrétně
 češtinu/angličtinu nebo automatickou detekci; pro krátké povely doporučujeme konkrétní jazyk.
 Změna jazyka komunikace zastaví probíhající naslouchání a hlasovou frontu; naslouchání potom znovu zapni.
@@ -121,7 +130,7 @@ definice nástrojů, argumenty a vrácené údaje domácnosti zpracovává při 
 1. V HA zapni oficiální integraci **Model Context Protocol** a zpřístupni požadovaná zařízení pro Assist.
 2. V uživatelském profilu HA vytvoř **dlouhodobý přístupový token** uživatele s přístupem k těmto zařízením.
 3. Po aktualizaci závislostí (`.\.venv\Scripts\python.exe -m pip install -r requirements.txt`) restartuj Miku,
-   obnov stránku a v rozhovoru otevři **Nastavení → Home Assistant**. Stejný panel je i v laboratoři.
+   obnov stránku a v rozhovoru otevři **Nastavení → Home Assistant**.
    Zadej skutečnou základní adresu HA (včetně portu, pokud je potřeba) a token.
 4. Zaškrtni **Povolit nástroje Home Assistanta v rozhovorech**, potom **Uložit připojení** a **Ověřit připojení**.
    Ověření inicializuje MCP a načte nástroje; neovládá zařízení. Před dalším ověřením ulož případné úpravy.
@@ -172,9 +181,10 @@ Server ukonči Ctrl+C v jeho okně. Není nutné instalovat Ollama, Piper, FFmpe
 
 ## Rozhovor s velkým avatarem a společná nastavení
 
-- Testovací laboratoř zůstává na http://127.0.0.1:8765/.
-- Obrazovka pro běžný rozhovor je na http://127.0.0.1:8765/conversation. Mezi stránkami jsou odkazy.
+- Jediná obrazovka rozhovoru je na http://127.0.0.1:8765/conversation. Kořenová adresa `/` na ni přesměruje se zachováním parametrů dotazu.
+- Samostatná stránka Laboratoř byla odstraněna. Všechny testy nahrávání, porovnání přepisů a diagnostika jsou dostupné v Nastavení.
 - Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat oslovené otázky** a **Přehrávat hlas odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
+- V **Nastavení → Avatar** najdeš modely, zobrazení, záběr, reset pozice. **Nastavení → Animace** obsahuje pohyby, sledování kamery, výrazy, zastavení tance a knihovnu animací s jejich spouštěči. Samostatné tlačítko a dialog Avatar byly odstraněny.
 - **Zastavit vše** vypne naslouchání, zastaví hlas a požádá o přerušení rozpracované odpovědi. Textovou otázku lze odeslat tlačítkem nebo Ctrl+Enter.
 
 Na stránce rozhovoru jsou volby automatického odesílání, hlasu a hledání na webu v Nastavení → Automatické chování.
@@ -190,6 +200,74 @@ Distribuční výchozí hodnoty jsou v [`config.defaults.json`](config.defaults.
 
 Uložené hodnoty v `.local/config.json` (u předvoleb zařízení v úložišti prohlížeče) mají přednost. Default se použije jen pro chybějící klíč; `false`, `0`, prázdný text i prázdné pole zůstávají explicitní uživatelskou hodnotou. Vnořené objekty přebírají chybějící položky, pole nahrazují celé výchozí pole. Při prvotní migraci se defaulty nekopírují do uživatelské konfigurace, takže jejich pozdější změna platí i pro existující instalace všude, kde předvolba nebyla uložená. Pro obnovení dědění odstraňte příslušný klíč z uložené konfigurace při vypnutém serveru. Dosavadní uložené předvolby zůstávají zachované. Soubor defaultů musí zůstat úplný a platný; při chybějícím nebo neplatném souboru se ohlásí chyba místo tichého použití hodnot z kódu. Aktivní naslouchání, nahrávání, zachytávání hudby a přihlášení jsou akce relace a obnovení předvoleb je nikdy automaticky nespouští.
 
+Provozní předvolby lze upravovat v **Konverzace, ukládání a výkon**, v Nastavení konverzace.
+Kontext a počet záloh jsou vidět rovnou; přehrávání hlasu, čekání na síť, poloha prohlížeče a přílohy jsou v rozbalovacích skupinách.
+Změny se automaticky ukládají jako jednotlivá přepsání pod `values` v `.local/config.json`; neupravené volby dál přebírají `settings` ze souboru `config.defaults.json`.
+Po aktualizaci jednou restartujte server a obnovte stránku. Další změny v rozhraní restart nevyžadují; platí pro nové požadavky a délka hlasového úseku se převezme při zahájení odpovědi.
+
+| Nastavení | Výchozí hodnota | Povolený rozsah |
+| --- | --- | --- |
+| `contextMaxMessages` · Předchozí zprávy odesílané modelu | 48 | 0–2000 |
+| `contextMaxChars` · Znaky předchozí konverzace | 100000 | 0–2000000 |
+| `backupRetentionCount` · Počet uchovávaných dat záloh | 7 | 1–365 |
+| `speechLeadInMs` · Ticho před každým hlasovým úsekem (ms) | 250 | 0–2000 |
+| `speechChunkChars` · Délka dlouhého hlasového úseku (znaky) | 320 | 80–4000 |
+| `speechBufferTotal` · Celkový počet připravených hlasových úseků | 8 | 1–32 |
+| `speechBufferPerAnswer` · Čekající hlasové úseky na odpověď | 2 | 1–16 |
+| `chatTimeoutSeconds` · Čekání na data odpovědi chatu (sekundy) | 120 | 5–600 |
+| `homeTimeoutSeconds` · Čekání na požadavek Home Assistant (sekundy) | 20 | 1–120 |
+| `locationHighAccuracy` · Požadovat vysokou přesnost polohy | true | true / false |
+| `locationTimeoutMs` · Čekání na určení polohy (ms) | 8000 | 1000–60000 |
+| `locationMaxAgeMs` · Maximální stáří uložené polohy (ms) | 30000 | 0–3600000 |
+| `attachmentMaxFiles` · Soubory na otázku | 4 | 1–16 |
+| `attachmentMaxFileMiB` · Maximální velikost souboru (MiB) | 5 | 1–20 |
+| `attachmentMaxTotalMiB` · Celková velikost souborů na otázku (MiB) | 10 | 1–50 |
+| `attachmentMaxTextChars` · Extrahovaný text na soubor (znaky) | 60000 | 1–500000 |
+| `attachmentMaxTotalTextChars` · Extrahovaný text na otázku (znaky) | 100000 | 1–1000000 |
+| `contextAttachmentMiB` · Velikost příloh v kontextu konverzace (MiB) | 20 | 1–100 |
+| `contextAttachmentTextChars` · Text příloh v kontextu konverzace (znaky) | 100000 | 1–2000000 |
+
+Kontext obsahuje celé dvojice otázka/odpověď; nula u kteréhokoli limitu historie odešle jen aktuální otázku. Archiv se tím nemaže.
+Snížení počtu záloh odstraní starší data záloh při příští úspěšné záloze, včetně zálohy vyvolané uložením nastavení.
+Celková zásoba hlasu zahrnuje i právě přehrávaný úsek, počet na odpověď jen čekající úseky. Změna těchto voleb neupravuje existující PCM.
+Čekání chatu je limit jednotlivého čtení ze sítě, nikoli celé průběžně přijímané odpovědi. Akce Home Assistant se po vypršení čekání neopakují.
+Nastavení polohy platí pro požadavky prohlížeče; nadále vyžaduje oprávnění k poloze a souřadnice se neukládají.
+Limity příloh na soubor se musí vejít do limitů na otázku a ty do limitů kontextu; stejná validace běží v rozhraní i na serveru.
+Rozpočet příloh v kontextu zahrnuje i soubory starších ponechaných zpráv. Při překročení zkraťte historii nebo začněte další konverzaci.
+Ochranné stropy zůstávají pevné v `runtime_options.py`; změna předvoleb neobchází kontrolu formátu souborů ani limity služby/modelu. Velikosti jsou v MiB (1 048 576 bajtů).
+
+Pokročilé ladění mikrofonu a STT je v hlavní sekci `speechRecognition` souboru `config.defaults.json`.
+Všechny tyto volby lze upravovat také v **Pokročilém rozpoznávání řeči**, v Nastavení konverzace.
+Čtyři rozbalovací skupiny obsahují zpracování mikrofonu, detekci/časování řeči, dekodér/filtr Silero a všechny čtyři profily kvality.
+Změny se automaticky ukládají do `.local/config.json` pod `values.speechRecognition`; distribuční defaulty přepisují jen změněné položky.
+Platí od dalšího záznamu/přepisu bez restartu serveru. Ovladače jsou během naslouchání nebo nahrávání zamčené;
+před úpravou tuto činnost zastavte. Po změně zpracování již připojeného mikrofonu ručního nahrávání jej znovu připojte.
+Úprava distribučních defaultů v souboru nadále vyžaduje restart serveru a obnovení stránky prohlížeče. Výchozí hodnoty zachovávají dosavadní odladěné chování.
+Měňte vždy jednu hodnotu a v diagnostice porovnávejte stejnou nahrávku. Neplatná nebo neúplná konfigurace zabrání spuštění.
+
+| Volba | Výchozí hodnota; povolený rozsah | Vliv a směr ladění |
+| --- | --- | --- |
+| `microphone.manual` / `microphone.listener` | `echoCancellation`, `noiseSuppression`, `autoGainControl`: booleany | Ruční nahrávání má vše vypnuté; naslouchání zapíná potlačení echa a šumu, automatické zesílení je vypnuté. Pokud mizí tiché slabiky, zkuste vypnout potlačení šumu; pro kolísavou hlasitost zapnout zesílení. Skutečné zpracování závisí na podpoře prohlížeče. Po změně znovu připojte mikrofon ručního nahrávání. |
+| `preRollMs` | 500 ms; 0–3000, alespoň `startMs` | Zvuk uchovaný před potvrzením řeči. Zvyšte, pokud mizí začátky slov. |
+| `startMs` | 160 ms; 10–1000 | Souvislý zvuk nutný pro zahájení řeči. Zvyšte proti nárazům; snižte pro krátké, tiché povely. |
+| `continuationMs` | 120 ms; 10–1000 | Souvislý zvuk nutný pro obnovení koncové pauzy. Zvyšte proti kliknutí; snižte, pokud systém přehlíží krátká pokračování. |
+| `minVoicedMs` | 250 ms; 0–3000 | Minimum hlasu nad prahem před automatickým STT. Zvyšte proti ruchům; snižte, pokud krátké odpovědi vůbec nedojdou do STT. |
+| `outputCooldownMs` | 650 ms; 0–5000 | Čekání po přehrávání před obnovením mikrofonu, pokud je naslouchání během odpovědi vypnuté. Zvyšte, pokud mikrofon zachytává konec hlasu asistenta. |
+| `automaticVad` | `true` | Filtr Silero v automatickém hlasovém režimu. Ruční diagnostika používá dosavadní checkbox VAD. Vypnutí může propustit ruchy a vymyšlené přepisy. |
+| `vadThreshold` | 0.5; 0–1 | Práh řeči Silero. Nižší hodnota propustí tišší řeč i více šumu; vyšší odmítne více zvuku. |
+| `vadMinSpeechMs` | 0 ms; 0–3000 | Zahodí úseky řeči Silero kratší než tato doba. Zvyšujte opatrně: mohou mizet krátké povely. |
+| `vadSilenceMs` | 700 ms; 0–5000 | Ticho oddělující úseky Silero uvnitř odeslaného audia; jde o jinou hodnotu než koncovou pauzu promluvy v prohlížeči. |
+| `vadSpeechPadMs` | 300 ms na každé straně; 0–3000 | Rezerva kolem úseků řeči Silero. Zvyšte, pokud filtr ořezává okraje slov. |
+| `beamSize` | 5; celé číslo 1–20 | Šířka hledání dekodéru. Nižší hodnota může zkrátit výpočet; vyšší zvětší hledání a může změnit přesnost. |
+| `temperature` | 0; 0–1 | Vzorkování dekodéru. Nula upřednostňuje opakovatelné výsledky; nenulové hodnoty přidávají variabilitu. |
+| `conditionOnPreviousText` | `false` | Využití textu předchozích oken dekodéru v jedné nahrávce, nikdy předchozích konverzací. Zapnutí může pomoci návaznosti, ale také šířit opakování. |
+| `qualityLevels` | Čtyři pojmenované profily odpovídající výběru přísnosti | Každý profil má `wordNoSpeech` a `wordLogprob` pro jednoslovné přepisy, `noSpeech` a `logprob` pro delší přepisy a `compressionRatio` pro opakování. Zvýšení maxim absence řeči (0–1), snížení minim logaritmické pravděpodobnosti (−10–0) nebo zvýšení maxima komprese (1–10) propustí více přepisů. Opačná změna více odmítá. Skóre jsou heuristiky, nikoli kalibrované pravděpodobnosti. |
+
+Volby dekodéru a Silero platí pro ruční i automatický přepis; odmítání podle kvality platí jen pro automatické odesílání.
+Ruční diagnostika uchovává původní přepis, skóre jistoty segmentů i upozornění na kvalitu.
+Dosavadní `settings.listenThreshold` (dBFS), `settings.listenSilence` (ms), model, jazyk a `sttStrictness` zůstávají dostupné v rozhraní;
+jejich uložené hodnoty mají přednost před distribučními defaulty. Ochranné limity délky záznamu, formátu WAV a velikosti požadavku zůstávají pevné.
+
 Sdílejí rozpoznávací model a výpočet, VAD, automatické kroky, startovací a ukončovací frázi,
 pravidla naslouchání, citlivost a pauzu, hlas a rychlost čtení, čtení po větách, LLM model, statickou lokalitu a volby avatara.
 Seznam hlasů, modelů a mikrofonů se doplní asynchronně a uložený výběr se obnoví, pokud je dostupný.
@@ -204,7 +282,7 @@ Textové rozhovory se ukládají do SQLite; dlouhodobá paměť zůstává odlo�
 
 ## Vzhled aplikace
 
-V laboratoři je jako první blok **Vzhled aplikace**, na stránce rozhovoru je stejný blok v **Nastavení**.
+Na stránce rozhovoru otevři **Nastavení → Vzhled aplikace**.
 Vyber **Tmavý / Světlý** motiv a barevnou variantu **Zelená, Modrá, Fialová, Růžová nebo Jantarová**.
 Změna se projeví hned v celé aplikaci včetně formulářů, chatu, Markdownu, stavů, notifikací a pozadí avatara.
 Nemění osvětlení ani materiály samotného VRM modelu.
@@ -235,7 +313,7 @@ U otázky lze vybrat **Přiložit obrázek nebo dokument** v obou obrazovkách. 
 - DOCX jako lokálně získaný text (bez vložených obrázků); pro vizuální obsah použij PDF.
 - TXT, Markdown, CSV a JSON v UTF-8 jako text.
 
-Limit je 4 soubory k otázce, 5 MB na soubor a 10 MB dohromady. Textové přílohy mají navíc limit 60 000 znaků
+Výchozí limit je 4 soubory k otázce, 5 MiB na soubor a 10 MiB dohromady; limity lze měnit v Nastavení. Textové přílohy mají navíc limit 60 000 znaků
 na soubor a 100 000 znaků dohromady. Před odesláním lze přílohy odebrat. Otázka může být i prázdná;
 pak se doplní žádost o popis/shrnutí souborů. Automatické odeslání hlasové otázky zahrne právě vybrané přílohy.
 
@@ -243,7 +321,7 @@ Přílohy se ukládají do `.local/files/RRRR/MM/` pod názvem s časem UTC a n�
 SQLite obsahuje jejich původní názvy, relativní cesty, velikosti, kontrolní součty a vazby na zprávy.
 Uloží se spolu s otázkou, i když odpověď později selže.
 V historii je lze stáhnout kliknutím na název. Po znovuotevření rozhovoru je model dostane znovu,
-pokud je původní výměna stále v používaném kontextu. Pro přílohy v jednom kontextu platí limit 20 MB a 100 000 znaků textu.
+pokud je původní výměna stále v používaném kontextu. Pro přílohy v jednom kontextu výchozí limit činí 20 MiB a 100 000 znaků textu; oba rozpočty lze nastavit.
 Přílohy jsou součástí zálohování a smazání rozhovoru odstraní jejich živé soubory; starší zálohy zůstávají.
 Export JSON/Markdown uvádí metadata a názvy příloh, ne jejich binární obsah; pro úplnou obnovu použij zálohu včetně složky `objects`.
 
@@ -282,7 +360,7 @@ Hlavičky používají aktuální nastavená jména i v uložených rozhovorech.
 časovým údajem je místní čas prohlížeče; u zpráv z jiného místního dne také datum.
 Uložené časy zůstávají po obnovení stránky. Starším zprávám bez platného údaje se čas nevymýšlí.
 
-V laboratoři je pod historií rozhovoru rozbalovací panel **Základní profil a způsob odpovědí**.
+V Nastavení rozhovoru je rozbalovací panel **Základní profil a způsob odpovědí**.
 U velkého avatara je stejný panel v **Nastavení**. Nabízí oslovení, tykání/vykání,
 délku odpovědí, informace o uživateli a další pokyny. Jazyk odpovědí určuje nastavení „Jazyk komunikace“.
 Oslovení lze zadat rovnou ve tvaru, který má asistent používat, například „Anno“.
@@ -323,7 +401,7 @@ Při úpravě rendereru vytvoř balíček pomocí `npm.cmd run build:markdown`; 
 
 ## Postava asistenta
 
-Panel **Postava asistenta · jméno, role a vyjadřování** je v laboratoři u rozhovoru a u velkého avatara v Nastavení.
+Panel **Postava asistenta · jméno, role a vyjadřování** je v Nastavení rozhovoru.
 Samostatně určuje jméno asistenta, konverzační roli, povahu a rod, ve kterém o sobě mluví.
 Například jméno **Mika**, role **přátelská virtuální společnice**, ženský rod a klidný přímý styl.
 Ženský rod vede k tvarům „ráda“, „připravená“; mužský k „rád“, „připravený“.
@@ -368,11 +446,11 @@ poslední zlomek sekundy při tvrdém pádu nemusí být zachován. Po novém st
 stav `interrupted` a zobrazí se jako **NEDOKONČENO**. Přerušené a chybové výměny jsou v archivu,
 ale nepřidávají se do kontextu pro model. Ukládání běží lokálně i při výpadku připojení k OpenAI.
 
-Archiv nemá původní limit 25 výměn. Model dostane posledních nejvýše 24 dokončených výměn do 100 000 znaků
+Archiv nemá původní limit 25 výměn. Model ve výchozím nastavení dostane posledních nejvýše 24 dokončených výměn do 100 000 znaků
 a aktuální otázku. Starší části zůstávají uložené; zatím se automaticky neshrnují ani nevyhledávají jako paměť.
 
 Po spuštění, změně nastavení a dokončení/přerušení odpovědi se aktualizuje dnešní záloha přes SQLite backup API.
-Uchovává se posledních 7 dnů, ve kterých záloha vznikla. Tlačítko **Zálohovat nyní** ji aktualizuje ručně.
+Ve výchozím nastavení se uchovává posledních 7 dat, ve kterých záloha vznikla; počet lze nastavit. Tlačítko **Zálohovat nyní** ji aktualizuje ručně.
 Denní ZIP obsahuje databázi, konfiguraci a seznam souborů s kontrolními součty. Samotné přílohy jsou v `backups/objects/`;
 stejný obsah se uloží jen jednou a odstraní se až tehdy, když jej nepotřebuje žádná uchovávaná záloha.
 **Samotný ZIP nestačí: při přenosu záloh zachovej i celou složku `objects`.**
@@ -398,7 +476,7 @@ Testy: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ### Vlastní postavy a výběr
 
-V laboratoři v bloku **Avatar**, případně na stránce rozhovoru v **Nastavení → Avatar**, je knihovna postav:
+V sekci **Nastavení → Avatar** je knihovna postav:
 
 1. Pomocí **Přidat vlastní postavy VRM** vyber jeden nebo více souborů `.vrm`.
 2. V seznamu **Vybraná postava** zvol model. Načte se do náhledu a úspěšný výběr se uloží na server.
@@ -425,7 +503,7 @@ Použij model, jehož podmínky ti dovolují zamýšlené použití. Autor a lic
 Modely zůstávají lokálně v `.local/files/`, jejich metadata jsou v tabulce `avatar_models` a výběr v `config.json` jako `avatarModel`.
 Neodesílají se do LLM. Jsou zahrnuté do denních záloh a obnovy stejně jako přílohy; opakované zálohy neduplikují stejný obsah.
 Smazání modelu z knihovny nemaže starší uchovávané zálohy, které ho ještě obsahují.
-Stejný výběr se načte při otevření laboratoře i rozhovoru; druhá již otevřená karta ho převezme až po obnovení.
+Uložený výběr se načte při otevření rozhovoru; druhá již otevřená karta ho převezme až po obnovení.
 
 Ověření: `python -m unittest tests.test_avatar_library`; `node tests/test_avatar_library_ui.mjs`.
 
@@ -438,7 +516,7 @@ Pokud oslovení i otázka přijdou v jednom úseku, gesta proběhnou postupně. 
 Gesta čekají na potvrzení lokálním Whisperem po pauze, nejde o průběžnou detekci oslovení uprostřed nahrávky.
 Tato potvrzovací gesta jsou nezávislá na klidových pohybech a na volbě výrazů podle emoji.
 Pohyb úst vychází z amplitudové obálky přehrávaného WAVu asistenta, respektuje pauzu, posun i větnou frontu.
-Každý hlasový WAV má před řečí 250 ms ticha. To poskytne přehrávači a zvukovému zařízení čas
+Každý hlasový WAV má před řečí nastavitelnou rezervu ticha, výchozí hodnota je 250 ms. To poskytne přehrávači a zvukovému zařízení čas
 na rozběh a omezuje useknutí prvního slova při spouštění jednotlivých vět. Původní zvukové vzorky se neořezávají;
 délka WAVu i animace úst zahrnují toto úvodní ticho. Na konkrétním headsetu je potřeba výsledek ověřit poslechem.
 Nejde zatím o přesné rozpoznávání hlásek; mikrofon pohyb úst neřídí.
@@ -448,7 +526,7 @@ V textu chatu zůstávají. Známé smajlíky během přehrávání vyvolají ú
 překvapení, klidný výraz nebo mrknutí. Ostatní emoji se pouze vynechají z hlasu.
 Poloha výrazu se odhaduje z polohy smajlíku v úseku; nejde o přesné časování ke slovům.
 Samotný smajlík se přehraje jako 1,6 s tichý úsek s výrazem. Pauza či zastavení výrazy vypne.
-Volba **Výrazy obličeje podle smajlíků v odpovědi** je v nastavení avatara, výchozí stav je zapnuto a ukládá se společně s dalšími volbami.
+Volba **Výrazy obličeje podle smajlíků v odpovědi** je v **Nastavení → Animace**, výchozí stav je zapnuto a ukládá se společně s dalšími volbami.
 
 Model `VRM1_Constraint_Twist_Sample` v1.0.1: © 2022 pixiv Inc.,
 [zdroj](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
@@ -459,14 +537,27 @@ Při změně zdrojů avatara spusť `npm ci` (poprvé) a `npm run build:avatar`;
 Ověření nastavení a rozmístění ovládání bez skutečného prohlížeče: `node tests/test_settings_view.cjs`.
 Ověření klidových paží a zamávání na kostře dodaného modelu: `node tests/test_avatar_pose.mjs`.
 
-### Analýza živé hudby a první pohyb avatara
+### Tanec avatara podle živé hudby
 
-Panel **Analýza hudby** v Laboratoři nabízí nastavení zvukového zdroje, volitelný pohyb avatara a živou diagnostiku.
-Na stránce rozhovoru obsahuje **Nastavení → Analýza hudby** stejné volby zdroje, výstupu, pohybu, intenzity a rytmu.
-Tlačítko **Analýza hudby** v horní hlavičce spustí zachytávání a během běhu či výběru zdroje se změní na **Ukončit hudbu**.
-Lze jím zrušit i čekající výběr zdroje. **Zastavit vše** kromě rozhovoru uvolní také zachytávání hudby.
-Chyby spuštění se zobrazí na stránce rozhovoru i při zavřeném Nastavení. Měřáky, BPM, energie, pásma a počítadla zůstávají jen v Laboratoři.
-Po aktualizaci obnov stránku. V Laboratoři je panel pod kartami nahrávání a přepisu.
+Implementováno v rozhovoru: místní analýza hudby ze tří zdrojů (mikrofon, sdílený zvuk a Windows WASAPI),
+procedurální tanec s IK nohou a nahrané taneční klipy vybírané podle BPM. K dispozici jsou čtyři intenzity,
+dva rytmy pohybu, nastavitelné časování odezvy a společná tolerance BPM; volby se ukládají.
+Analýza nevyžaduje STT, LLM, odesílání audia do cloudu ani jeho trvalé ukládání. Zachytávání se vždy spouští výslovně.
+
+**Nastavení → Analýza hudby** nabízí volby zdroje a výstupu zvuku, pohybu avatara, intenzity a rytmu a rozbalovací živou **Diagnostiku hudby**.
+Zaškrtávací pole **Zapnout analýzu hudby** v nastavení spouští a zastavuje zachytávání; odškrtnutím lze zrušit i čekající výběr zdroje.
+Horní tlačítko bylo odstraněno. **Zastavit vše** kromě rozhovoru uvolní také zachytávání hudby. Dokončí také ruční nahrávku a uvolní připojený testovací mikrofon.
+Vedle přepínačů analýzy a pohybu jsou upravitelné zapínací a vypínací fráze, které se automaticky ukládají na server.
+Startovací a ukončovací fráze, povely analýzy hudby a povely tance přijímají jednu alternativu na řádek (nejvýše 10 frází po 80 znacích). Oslovení asistenta zůstává jedinou hodnotou. Prázdné řádky se ignorují; vymazání povelu hudby nebo tance jej vypne. Dosavadní jednotlivé fráze fungují dál.
+
+Výchozí místní hlasové/textové povely jsou **Miko, poslouchej hudbu**, **Miko, neposlouchej hudbu**,
+**Miko, tanči podle hudby** a **Miko, přestaň tančit** (použij své nastavené oslovení).
+Taneční povel zapne pohyb i analýzu; zastavení tance nechá analýzu běžet. Opakovaný zapínací povel zachytávání nerestartuje.
+Prázdná fráze příslušný povel vypne. Fráze se shodují jako celek bez ohledu na velikost písmen, diakritiku a interpunkci.
+Hlasové povely vyžadují zapnuté naslouchání, textové fungují i bez něj a bez ChatGPT.
+Přístup ke zvuku může vyžadovat povolení prohlížeče; pro hlasové spuštění je vhodné zachytávání Windows nebo už povolený mikrofon.
+Chyby spuštění se zobrazí na stránce rozhovoru i při zavřeném Nastavení. Měřáky, BPM, energie, pásma a počítadla jsou v **Nastavení → Analýza hudby → Diagnostika hudby**.
+Po aktualizaci obnov stránku a otevři **Nastavení → Analýza hudby**.
 Pro hudbu v místnosti vyber **Mikrofon vybraný výše** (zařízení zvol v části **Mikrofon a nahrávání**),
 pro poslech do sluchátek **Sdílený zvuk karty nebo počítače**. Klikni na **Spustit analýzu hudby** a povol přístup;
 u sdíleného zvuku vyber přehrávající zdroj a ve výběru prohlížeče zapni sdílení zvuku.
@@ -477,14 +568,14 @@ pro jiné aplikace ve Windows vyber celou obrazovku a zapni sdílení systémov�
 Aplikace žádá o systémový zvuk jako doporučení; dostupné zdroje nadále určuje prohlížeč
 ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia)).
 Panel vysvětlí, když vybraný zdroj vrátí jen obraz, a toto nevyužité sdílení uvolní.
-Dočasné skrytí Laboratoře během výběru zdroje už neruší čekající požadavek;
+Dočasné skrytí stránky během výběru zdroje už neruší čekající požadavek;
 pokud je stránka skrytá i po úspěšném výběru, test se nadále zastaví.
 Sleduj zpracované snímky, dobu analýzy, vstupní dBFS, energii a relativní ukazatele frekvenčních pásem.
 Tempo a důvěra se objeví po několika pravidelných nástupech; pomlčka znamená, že zatím není použitelný odhad tempa.
 I při tichu přibývají zpracované snímky, takže rostoucí počítadlo potvrzuje běžící analýzu.
 **Zastavit analýzu hudby**, ukončení sdílení v prohlížeči, skrytí stránky nebo její opuštění uvolní vstup a vynuluje údaje.
-Analýza hudby je dostupná na obou stránkách a nespouští rozpoznávání řeči; podrobná diagnostika je jen v Laboratoři.
-Pro vyzkoušení pohybu zapni **Pohyb avatara podle hudby** a použij **Zobrazit avatara ↓** v Laboratoři nebo avatara v rozhovoru.
+Analýza hudby nespouští rozpoznávání řeči; podrobná diagnostika je v **Nastavení → Analýza hudby → Diagnostika hudby**.
+Pro vyzkoušení pohybu zapni **Pohyb avatara podle hudby** a po zavření Nastavení sleduj avatara v rozhovoru.
 Vyber intenzitu **Jemná**, **Normální**, **Výrazná** nebo **Velmi výrazná** (0,5×, 1×, 1,5×, 2×).
 V části **Rytmus tance** vyber **Na každý druhý beat (pomaleji)** pro dosavadní styl nebo **Na každý beat** pro dvojnásobnou rychlost pohybu.
 Výchozí je **Na každý beat**; výslovně uložená pomalejší volba zůstane zachována. Přepnutí rytmu zachovává aktuální fázi pohybu a nechává zachytávání zvuku běžet;
@@ -492,8 +583,8 @@ nemění odhadované BPM. Rytmus i intenzitu lze při testu měnit nezávisle.
 Povolení pohybu, intenzita a rytmus se ukládají do nastavení serveru. Zdroj hudby a nativní zvukový výstup
 se ukládají v tomto prohlížeči spolu s ostatními volbami zařízení. Po obnovení se načtou všechny hudební volby;
 při chybějícím výstupu se použije výchozí výstup systému, uložená volba se zachová pro opětovné připojení.
-Obnovení nastavení nikdy nespouští zachytávání: je potřeba výslovně stisknout **Spustit analýzu hudby**. **Zastavit tanec** také uloží vypnutí pohybu.
-Samotná analýza avatara nemění; zapnutí pohybu nikdy automaticky nespouští zachytávání zvuku.
+Obnovení nastavení nikdy nespouští zachytávání: zapni **Zapnout analýzu hudby**, použij místní povel nebo v Nastavení stiskni **Spustit analýzu hudby**. **Zastavit tanec** také uloží vypnutí pohybu.
+Samotná analýza avatara nemění; samotný přepínač pohybu zachytávání nespouští, taneční povel zapne obojí.
 Tlačítkem **Zastavit tanec** u avatara zastavíš pouze pohyb, zastavením analýzy ukončíš obojí.
 
 Procedurální vrstva pohupuje páteří/hrudníkem, přidává akcenty hlavou a střídá pohyby paží.
@@ -521,7 +612,7 @@ při tichu začne pohyb okamžitě slábnout a tichá pasáž/pauza trvající 1
 Paměť vymaže také ztracený/zastaralý vstup nebo zastavení zachytávání. Nově potvrzená změna tempa nahradí uložený odhad.
 Čerstvý spolehlivý odhad (alespoň 60 %) využívá rychlejší, stále plynulý náběh;
 syntetické testy při výchozích hodnotách dosahují přes 80 % konečného rozsahu do 0,3 sekundy. Nejisté/zapamatované odhady zachovávají jemnější rozběh.
-Následující společné hodnoty v **Analýze hudby** se ukládají automaticky a platí v obou pohledech bez restartu zachytávání:
+Následující společné hodnoty v **Analýze hudby** se ukládají automaticky a platí bez restartu zachytávání:
 
 | Časování | Výchozí hodnota | Rozsah |
 |---|---|---|
@@ -553,13 +644,17 @@ Stav u avatara vysvětluje pozastavení a čekání na zvuk. Avatar mimo viditel
 posunutí stránky k avatarovi vrstvu obnoví bez přehrávání starých rytmů. Skrytí stránky prohlížeče nadále zastaví vstup.
 Pohybová vrstva je v `web/avatar-music.mjs`, připojená místními událostmi `hlas:music-state` a `hlas:music-features`.
 
+Po celou dobu běžící analýzy hudby se náhodné animace při nečinnosti nespouštějí, ani v tichu nebo při vypnutém pohybu podle hudby.
+Spuštění analýzy přeruší i právě běžící animaci při nečinnosti; po zastavení analýzy začne nový interval nečinnosti.
+Ruční spuštění, hlasové povely a situační animace při komunikaci mají nadále přednost.
+
 **Nahrané taneční animace:** v knihovně Avatara rozbal nesystémovou animaci, zapni **Taneční animace**,
 zadej **BPM animace** (30–300, lze i desetinné hodnoty). Změny se ukládají automaticky; vypnutí tance zachová její BPM pro pozdější použití.
 Je zde jediný taneční checkbox; **Používat při nečinnosti** ani **Povolit automatické animace** nejsou pro přehrávání do hudby nutné.
 Musí běžet analýza hudby i **Pohyb avatara podle hudby**, se slyšitelným vstupem a dostatečně jistým živým tempem.
 Plánovač rovnoměrně vybírá z vhodných nahraných klipů a neopakuje poslední klip, pokud existují alternativy.
 **Analýza hudby → Tolerance BPM tanečních animací (± %)** nastavuje společnou toleranci všech nahraných tanečních klipů:
-0–50 %, výchozí 10 %, s automatickým ukládáním na server a dostupností v obou pohledech. Rozdíl se měří vůči
+0–50 %, výchozí 10 %, s automatickým ukládáním na server a dostupností v Nastavení. Rozdíl se měří vůči
 BPM animace: 120 BPM při 10 % přijme hudbu od 108 do 132 BPM. Nula vyžaduje přesnou shodu tempa.
 Změna tolerance platí okamžitě, včetně ověření načítaných/přehrávaných klipů spuštěných hudbou.
 Používá stávající minimální/maximální interval nečinnosti jako náhodnou pauzu před prvním klipem a po dokončení každého klipu.
@@ -594,7 +689,9 @@ Zachytávání se nespouští automaticky. `MusicInput.start('microphone', {devi
 musí vyvolat výslovná akce uživatele; `stop()` uvolní stopy i zvukový kontext.
 Sdílený vstup vyžaduje výběr zdroje v prohlížeči a zvukovou stopu; zdroj bez sdíleného zvuku je odmítnut.
 Sdílená obrazová stopa zůstává po dobu zachytávání aktivní, její snímky se však nečtou.
-Skutečnou dostupnost sdílení zvuku je ještě potřeba ověřit v prohlížečích a na zařízeních.
+Dosavadní uživatelské ověření potvrdilo mikrofon a Windows WASAPI. V Chromu fungovalo zachytávání při výběru aplikace
+nebo celé obrazovky, nikoli vybraného okna YouTube; sdílení obrazovky ve Firefoxu neposkytlo použitelnou zvukovou stopu.
+Jde o dosavadní výsledky konkrétních zkoušek; další kombinace prohlížečů a zařízení vyžadují ověření.
 
 `sample()` vrací místně odvozené parametry, případně `null` při neaktivitě, pozastavení nebo opakovaném čtení stejného zvukového času.
 Parametry obsahují čas v sekundách (zvukový kontext prohlížeče nebo nativní relace), RMS, vyhlazenou energii (0–1), ticho,
@@ -608,7 +705,7 @@ WASAPI drží v paměti nejvýše 96 odvozených spektrálních snímků a před
 takže dotazování HTTP nezahazuje mezilehlé nástupy. Přetečení fronty se počítá v `droppedFrames`; PCM se do fronty neukládá.
 Návaznost zvýhodňuje současnou mřížku a jiné tempo potřebuje před nahrazením opakované potvrzení.
 Krátká nejistota ponechá předběžné BPM s klesající důvěrou; dvě sekundy bez podporujícího beatu jej vymažou.
-Laboratoř hlásí, zda tempo sleduje rytmus, ověřuje jej po nepravidelném/vynechaném beatu, nebo jej teprve hledá.
+**Diagnostika hudby** hlásí, zda tempo sleduje rytmus, ověřuje jej po nepravidelném/vynechaném beatu, nebo jej teprve hledá.
 Výpadky vzorkování do 0,75 sekundy zachovávají historii; snímek po dlouhém výpadku nesmí vytvořit falešný nástup.
 Stále jde o heuristiku, nikoli rozpoznávání hudby oproti řeči; husté synkopy, nejednoznačnost polovičního/dvojnásobného tempa
 a další nahrávky ještě vyžadují vyhodnocení. Regresní vzorek ze skladby Alok – *Love Again* kolem 0:55 nyní dává přibližně
@@ -616,9 +713,10 @@ a další nahrávky ještě vyžadují vyhodnocení. Regresní vzorek ze skladby
 Syntetické testy pokrývají také soupeřící vrstvy 120/192 BPM a skutečné pulzy v rozsahu 60–200 BPM.
 Zvukový graf je ztlumený proti zpětné vazbě a nepoužívá STT, cloudové požadavky ani trvalé ukládání audia.
 
-Další kroky: bohatší taneční prvky, kroky a přechody se zvedáním chodidel, ověření dalších proporcí postav,
-ladění rytmu na skutečné hudbě a nastavitelný časový posun synchronizace. Pohybový adaptér přijímá odvozené parametry
-odděleně od zachytávání zvuku; na tomto rozhraní může stavět další choreografie.
+Vizuální ověření rozšířeného pohybu a doladění podřepů, důvěry a souměrnosti na uživatelově avatarovi zůstává otevřené;
+první pohyb už uživatel potvrdil jako dobře sledující beaty. Automatické testy nenahrazují toto posouzení.
+Zbývající rozšíření a ověření sleduje [FUTURE_WORK – Tanec avatara podle živé hudby](FUTURE_WORK.cs.md#tanec-avatara-podle-živé-hudby).
+Pohybový adaptér přijímá odvozené parametry odděleně od zachytávání zvuku; na tomto rozhraní může stavět další choreografie.
 Ověření: `python -m unittest tests.test_music_capture tests.test_backend`, `node tests/test_music_native.mjs`,
 `node tests/test_music_analysis.mjs`, `node tests/test_music_input.mjs`, `node tests/test_music_ui.mjs`,
 `node tests/test_avatar_music.mjs` (včetně kontaktu/orientace chodidel, směru kolen, mezí paží a změněných proporcí nohou ve třech měřítkách), `npm run test:js`.
@@ -632,7 +730,7 @@ Ověření: `python -m unittest tests.test_music_capture tests.test_backend`, `n
 ### Aktuální informace z internetu
 
 Volba **Povolit hledání aktuálních informací na internetu** je výchozí zapnutá a ukládá se společně
-s ostatním nastavením. Je dostupná v laboratoři i nad velkým avatarem. Pro novou otázku aplikace
+s ostatním nastavením. Je dostupná v Nastavení rozhovoru. Pro novou otázku aplikace
 předá modelu nástroj `web_search`; model rozhoduje o jeho použití podle otázky. Instrukce požadují
 vyhledání aktuálních informací, například předpovědi počasí, zpráv, cen nebo otevírací doby.
 Do kontextu se předává i aktuální místní datum a čas. U počasí je potřeba určit město nebo obec.
@@ -649,7 +747,7 @@ Použití nástroje: [oficiální dokumentace OpenAI](https://developers.openai.
 
 ### Výchozí a aktuální poloha
 
-U rozhovoru v laboratoři je panel s checkboxem **Používat aktuální polohu z prohlížeče** a polem
+V Nastavení rozhovoru v základním profilu je panel s checkboxem **Používat aktuální polohu z prohlížeče** a polem
 **Výchozí obec nebo adresa**. Na obrazovce s velkým avatarem je stejný panel v Nastavení, u připojení a modelu.
 Checkbox je při prvním použití vypnutý. Jeho stav patří konkrétnímu prohlížeči; statické místo je ve společné konfiguraci serveru.
 
@@ -732,7 +830,7 @@ mezi nimi mohou být drobné mezery a intonace nemusí být tak souvislá jako u
 
 ### Stahování a mazání hlasových modelů
 
-V laboratoři nebo nastavení rozhovoru otevři **Hlas odpovědi → Knihovna hlasů · stažení a mazání modelů**.
+V Nastavení rozhovoru otevři **Hlas odpovědi → Knihovna hlasů · stažení a mazání modelů**.
 Výběr obsahuje nainstalované i nestažené modely pro aktuální jazyk komunikace.
 Přibalený katalog Piperu zahrnuje 38 anglických a 3 české varianty. U položky je stav instalace,
 přibližná velikost a odkaz na informace o modelu a podmínky použití. **Obnovit katalog** výslovně
@@ -936,8 +1034,7 @@ nebo šum méně často vytvořily samostatnou otázku. Při odmítnutí se nic 
 i nezřetelně vyslovené slovo a nezachytí každý falešný přepis. Ruční test přepisu zůstává nefiltrovaný;
 výsledek API obsahuje původní text, metriky segmentů a případný důvod odmítnutí pro ladění.
 
-Přísnost je nastavitelná v laboratoři pod **Nastavení hlasového režimu → Přísnost kontroly přepisu**,
-u avatara v **Nastavení → Mikrofon a oslovení → Nastavení hlasového režimu**.
+Přísnost je nastavitelná v **Nastavení → Mikrofon → Přísnost kontroly přepisu**.
 Volby jsou **Mírná**, **Běžná** (původní prahy), **Přísná** (nově výchozí) a **Velmi přísná**.
 Volba se ukládá na server jako `sttStrictness` a další zaznamenaný úsek ji použije i bez vypnutí naslouchání.
 Vyšší přísnost odmítá více nejistých výsledků, ale může odmítnout i skutečné krátké či nezřetelné odpovědi.
@@ -1030,20 +1127,20 @@ Výchozí stav všech animací je vypnutý, bez přiřazení.
 - Obě možnosti lze kombinovat s konkrétními oblastmi.
 - **Hlava** zahrnuje vlasy a obličej; **Trup** hrudník, břicho, záda a zadek.
 
-Dvojklik funguje v laboratoři i v rozhovoru. Z odpovídajících animací se vybere
+Dvojklik funguje na avatarovi v rozhovoru. Z odpovídajících animací se vybere
 jedna náhodně a při dostupné alternativě se neopakuje bezprostředně stejná.
 Jde o výslovný ruční povel: funguje i při vypnutých automatických animacích,
 nečeká na automatický odstup opakování a může nahradit aktuální animaci.
 Pohyb myší pro otáčení či posun se za dvojklik nepovažuje. Pravidla se ukládají
 stejně jako ostatní volby animací: systémové do konfigurace, nahrané do SQLite,
-včetně záloh. Bublinka zásahu zůstává zobrazovaná pouze v laboratoři.
+včetně záloh. Diagnostika zásahu se zobrazuje v překryvné bublině vlevo dole přes avatara.
 
 ### Test dvojkliku na postavu
 
-V laboratoři dvojklik levým tlačítkem do náhledu doplní bublinku stavu o poslední
+Dvojklik levým tlačítkem na avatara doplní překryvnou bublinu vlevo dole přes avatara o poslední
 zásah: **vlasy**, **obličej** (případně obecná **hlava**), **hrudník**, **břicho**, **záda**, **zadek**, případně **ocas**, **levá/pravá ruka**, **levá/pravá noha** nebo **mimo**.
 Strany odpovídají tělu postavy, nikoli levé a pravé straně monitoru. Výsledek
-zůstane do dalšího dvojkliku nebo výměny modelu. V rozhovoru se tento test nezobrazuje.
+zůstane do dalšího dvojkliku nebo výměny modelu. Výsledek je viditelný přímo přes avatara i při zavřeném Nastavení.
 
 Vlasy a obličej se rozlišují podle materiálu zasaženého trojúhelníku nebo názvu
 části modelu (např. VRoid Hair, Face, Eye). Pokud tyto údaje nejsou jednoznačné,
@@ -1067,7 +1164,7 @@ zatím neprovádí žádnou další akci.
 
 ### Sledování kamery
 
-V dialogu **Avatar** i v laboratoři je volba **Sledovat kameru očima a hlavou**,
+V **Nastavení → Animace** je volba **Sledovat kameru očima a hlavou**,
 výchozí vypnutá. Model plynule udržuje pohled ke kameře scény při mírném otáčení
 pohledu; hlava s krkem mají omezený rozsah (celkem přibližně 32° vodorovně
 a 14° svisle). Při pohledu zezadu se hlava nekroutí za kamerou.
@@ -1081,7 +1178,7 @@ je místem pozorovatele; funkce nezjišťuje skutečnou polohu člověka.
 
 ### Testovací animace a automatická gesta
 
-V laboratoři i nastavení rozhovoru je společná **Knihovna animací · VRMA**.
+V **Nastavení → Animace** je **Knihovna animací · VRMA**.
 Nahoře jsou vestavěná gesta s automatickým prefixem **System - **, pod odděleným
 nadpisem nahrané animace s vlastními názvy. Ikony slouží k přehrání a stažení;
 smazat lze pouze nahrané animace. Kliknutí na název rozbalí editor názvu,
@@ -1164,12 +1261,12 @@ Při importu se chybějící `specVersion` doplní na `1.0` až po kontrole stru
 
 ### Náhodné a situační VRMA animace
 
-V **Avatar → Knihovna animací · VRMA** zapni **Povolit automatické animace** a nastav
+V **Nastavení → Animace → Knihovna animací · VRMA** zapni **Povolit automatické animace** a nastav
 interval od–do (výchozí 30–90 sekund, jednotlivé hodnoty 5–3600 s). Ve výchozím
 stavu je režim vypnutý. U každé animace klikni na její název:
 změň název, případně popis, a označ **Používat při nečinnosti**; změny se ukládají
 automaticky. Neoznačené soubory se náhodně nespouštějí. Volby a pravidla
-se ukládají na serveru a jsou společné pro laboratoř i rozhovor, včetně záloh.
+se ukládají na serveru a platí pro rozhovor, včetně záloh.
 
 Nastavení systémových i nahraných animací se ukládá po krátké pauze při psaní (400 ms); checkboxy a výběry hned.
 Editor zůstává rozbalený a při ukládání i přehrávání zachovává rozepsané hodnoty, fokus a pozici kurzoru.
@@ -1229,7 +1326,7 @@ Popis je pro orientaci. LLM animace podle textu zatím nevybírá a nepřidávaj
 ### Hlasové povely animací
 
 U každé animace otevři název a pole **Hlasové povely**. Každý povel patří na
-samostatný řádek (nejvýše 12, každý do 120 znaků); změny se ukládají automaticky.
+samostatný řádek (nejvýše 10, každý do 80 znaků); změny se ukládají automaticky.
 Systémové animace mají základní povely, například **ukloň se**, **přikývni**,
 **zamávej oběma rukama** nebo **vysvětluj levou rukou**. Prázdné pole jejich
 hlasové spuštění vypne. Nahrané animace začínají bez povelů.

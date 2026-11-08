@@ -80,6 +80,13 @@ class TransportTests(unittest.TestCase):
                 self.assertEqual(headers['Authorization'], 'Bearer synthetic-secret')
                 self.assertEqual(headers['Mcp-Session-Id'], 'fixture-session')
 
+    def test_configured_timeout_reaches_transport(self):
+        self.client.timeout = 37
+        with patch.object(self.client.opener, 'open', wraps=self.client.opener.open) as transport:
+            self.client.discover()
+        self.assertTrue(transport.call_args_list)
+        self.assertTrue(all(call.kwargs['timeout'] == 37 for call in transport.call_args_list))
+
     def test_invalid_arguments_and_unknown_tools_never_reach_server(self):
         self.client.discover()
         count = len(self.server.received)

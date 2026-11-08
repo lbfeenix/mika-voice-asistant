@@ -20,20 +20,22 @@ EMOJI = re.compile(r"(?:[#*0-9]\ufe0f?\u20e3)|[\U0001f000-\U0001faff\u2600-\u27b
 EMOTICON = re.compile(r"(?<![\w:/])(?:[:;=][-^']?[)(DPpOo]|<3)(?!\w)")
 
 
-def add_audio_lead_in(data):
-    """Give the playback device 250 ms to open before the first speech sample.
+def add_audio_lead_in(data, milliseconds=250):
+    """Give the playback device the configured lead-in before speech starts.
 
     Piper can start speaking almost immediately. Each sentence starts a separate
     media resource, so this belongs in every WAV, not just the first answer clip.
     Keep the original PCM untouched; lip-sync reads the same padded waveform.
     """
+    if type(milliseconds) is not int or not 0 <= milliseconds <= 2000:
+        raise ValueError('Invalid speech lead-in duration.')
     with wave.open(io.BytesIO(data), 'rb') as source:
         params = source.getparams()
         frames = source.readframes(source.getnframes())
     output = io.BytesIO()
     with wave.open(output, 'wb') as target:
         target.setparams(params)
-        target.writeframes(b'\0' * (round(params.framerate * .25) * params.nchannels * params.sampwidth))
+        target.writeframes(b'\0' * (round(params.framerate * milliseconds / 1000) * params.nchannels * params.sampwidth))
         target.writeframes(frames)
     return output.getvalue()
 
@@ -104,7 +106,7 @@ class Speech:
         finally:
             self.lock.release()
 
-    def synthesize(self, text, voice_id, speed=1.0):
+    def synthesize(self, text, voice_id, speed=1.0, lead_in_ms=250):
         self.library.item(voice_id)
         if isinstance(speed, bool) or not isinstance(speed, (float, int)) or not .5 <= speed <= 1.5:
             raise ValueError("Speech speed must be between 0.5 and 1.5.")
@@ -136,7 +138,7 @@ class Speech:
             with wave.open(output, 'wb') as audio:
                 self.voice.synthesize_wav(text, audio, syn_config=SynthesisConfig(length_scale=1.0/speed))
             elapsed = time.perf_counter() - started
-            data = add_audio_lead_in(output.getvalue())
+            data = add_audio_lead_in(output.getvalue(), lead_in_ms)
             with wave.open(io.BytesIO(data), 'rb') as audio:
                 seconds = audio.getnframes() / audio.getframerate()
             return data, {"load_seconds": round(loaded, 2), "synthesis_seconds": round(elapsed, 2),

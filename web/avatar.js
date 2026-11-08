@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {VRMLoaderPlugin, VRMUtils} from '@pixiv/three-vrm';
-import {applyArmPose,applyGesturePose} from './avatar-pose.mjs';
+import {applyArmPose,applyGesturePose,AvatarPoseFrame} from './avatar-pose.mjs';
 import {AvatarGestures} from './avatar-gestures.mjs';
 import {AvatarLibraryUI} from './avatar-library.mjs';
 import {AvatarTest} from './avatar-test.mjs';
@@ -32,7 +32,7 @@ const importedMotion=new VRMAPlayback(()=>{vrmaUI?.setPlaying(null);importedOrig
 let vrmaUI,automation,lastPick='';
 const dance=new MusicDance();
 const musicLegs=new MusicLegs();
-const releaseMusic=bindMusicDance(window,dance,gestureTime,enabled=>{if(enabled)automation?.activity();});
+const releaseMusic=bindMusicDance(window,dance,gestureTime,()=>{if(dance.running)automation?.activity();});
 window.addEventListener('beforeunload',releaseMusic,{once:true});
 let microphoneBusy=false,manualAudioBusy=false,speechBusy=false,pendingQuestionEnd=false;
 let visible=true,failed=false,modelHeight=1.6;
@@ -41,6 +41,7 @@ let cameraState=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 if(reduced.matches&&!window.HlasSettings?.has('avatarIdle'))el('avatarIdle').checked=false;
 const bones={};
+const poseFrame=new AvatarPoseFrame();
 const status=(text,error=false)=>{el('avatarStatus').textContent=text;el('avatarStatus').className=error?'hint error':'hint';};
 const active=()=>el('avatarEnabled').checked&&visible&&!document.hidden&&!failed;
 
@@ -122,7 +123,7 @@ function animate(now){
   // Accepted gestures/questions, response playback and explicit recording retain priority.
   const waitingForMusicBeat=importedOrigin==='music'&&now/1000<importedMotion.start;
   const music=dance.sample(now/1000,{blocked:!!gesture||importedMotion.playing&&!waitingForMusicBeat||demo.startTime!==null||now/1000<manualUntil||thinking||speechBusy||playing||manualAudioBusy||vrmaUI?.busy});
-  const previous=Object.fromEntries(Object.entries(bones).filter(([,bone])=>bone).map(([name,bone])=>[name,bone.quaternion.clone()]));
+  poseFrame.capture();
   const target=window.AvatarLipSync.sample(clip,player.currentTime,playing&&player.src===clipUrl);
   mouth=playing?THREE.MathUtils.lerp(mouth,target,1-Math.exp(-dt*24)):0;
   expression('aa',mouth*.85);expression('oh',mouth*.12);
@@ -138,14 +139,13 @@ function animate(now){
   if(time>=nextBlink){blinkStart=time;nextBlink=time+2.7+Math.random()*3;}
   const b=(time-blinkStart)/.17;if(b>=0&&b<1)blink=Math.sin(Math.PI*b);
   expression('blink',blink);
-  const previousHips=bones.hips?.position.clone();
   for(const [name,bone] of Object.entries(bones)){bone.quaternion.identity();bone.position.copy(restPositions[name]);}
   const idleScale=(gesture?.kind==='bow'?1-.5*gesture.weight:1)*(1-music.weight);
   const sway=moving?Math.sin(time*.85):0;
   pose('spine',0,0,sway*.030*idleScale);pose('chest',moving?Math.sin(time*1.8)*.018*idleScale:0,0,0);
   pose('neck');
   pose('head',moving?((thinking?.055:0)+Math.sin(time*.7)*.045)*idleScale:0,moving?Math.sin(time*.45)*.075*idleScale:0,moving?sway*.035*idleScale:0);
-  const liveIdle=new Map(['spine','chest','head'].filter(name=>bones[name]).map(name=>[bones[name],bones[name].quaternion.clone()]));
+  const liveIdle=poseFrame.captureIdle();
   pose('leftShoulder');pose('rightShoulder');
   applyArmPose(bones,gesture?.kind==='wave'?gesture.age:null,gesture?.side,intensity);
   applyGesturePose(bones,gesture,intensity);
@@ -157,15 +157,13 @@ function animate(now){
   gaze.update({vrm,bones,camera,enabled:el('avatarLookAt').checked,gesture,imported,dt});
   // Smooth interruptions and resets as well as the start/end of every gesture.
   const blend=1-Math.exp(-dt*14*(music.rate||1));
-  if(bones.hips&&previousHips)bones.hips.position.lerpVectors(previousHips,bones.hips.position,blend);
-  for(const [name,from] of Object.entries(previous)){
-    const target=bones[name].quaternion.clone();
-    bones[name].quaternion.slerpQuaternions(from,target,blend);
-  }
+  poseFrame.blend(blend);
   musicLegs.solve(music.lowerBody);
   vrm.update(dt);renderer.render(scene,camera);
   const state=playing?'I am speaking':thinking?'Preparing response':listening?'Listening is on':'I am here';
-  el('avatarState').textContent=state+(lastPick?' · Double-click: '+(window.HlasI18n?.t(lastPick)||lastPick):'');
+  const stateText=state+(lastPick?' · Double-click: '+(window.HlasI18n?.t(lastPick)||lastPick):'');
+  const translatedState=window.HlasI18n?.t(stateText)||stateText;
+  if(el('avatarState').textContent!==translatedState)el('avatarState').textContent=translatedState;
 }
 async function loadModel(url,item){
   status('Loading avatar model…');
@@ -188,6 +186,7 @@ async function loadModel(url,item){
     if(old)scene.remove(old.scene);
     vrm=candidate;lastPick='';gaze.reset();dance.pause();scene.add(vrm.scene);candidateScene=null;
     for(const name of Object.keys(bones))delete bones[name];Object.assign(bones,nextBones);
+    poseFrame.bind(bones);
     for(const name of Object.keys(restPositions))delete restPositions[name];
     for(const [name,bone] of Object.entries(bones))restPositions[name]=bone.position.clone();
     musicLegs.bind(bones,candidate.meta?.metaVersion==='0'?-1:1);
@@ -238,7 +237,7 @@ async function init(){
   const picker=new AvatarPicker();
   const disposePicking=bindAvatarDoubleClick(el('avatarCanvas'),{window,
     pick:(x,y)=>vrm&&el('avatarEnabled').checked?picker.pick(x,y,el('avatarCanvas'),vrm,camera):null,
-    show:result=>{if(result){if(!document.body.classList.contains('conversation-page')){lastPick=result.label;el('avatarState').textContent='Double-click: '+lastPick;}window.dispatchEvent(new CustomEvent('hlas:avatar-double-click',{detail:result}));}}
+    show:result=>{if(result){lastPick=result.label;el('avatarState').textContent='Double-click: '+lastPick;window.dispatchEvent(new CustomEvent('hlas:avatar-double-click',{detail:result}));}}
   });
   window.addEventListener('beforeunload',disposePicking);
 }
@@ -299,7 +298,7 @@ vrmaUI=new VRMAUI({document,fetch,exportGesture:kind=>exportGestureVRMA(vrm,kind
   },stopAnimation:(smooth=false)=>{automation?.cancel();pendingQuestionEnd=false;manualUntil=0;if(smooth)importedMotion.stop(gestureTime());else importedMotion.clear();}});
 automation=new AnimationAutomation({items:()=>[...vrmaUI.systemItems,...vrmaUI.items],state:()=>({
   active:!!vrm&&active(),occupied:importedMotion.playing||!!gestures.sample(gestureTime())||demo.startTime!==null,
-  manual:gestureTime()<manualUntil,dancing:dance.enabled,thinking,speaking:!player.paused&&!player.ended,speechBusy,
+  manual:gestureTime()<manualUntil,dancing:dance.enabled,musicAnalyzing:dance.running,thinking,speaking:!player.paused&&!player.ended,speechBusy,
   microphone:microphoneBusy||manualAudioBusy,uiBusy:vrmaUI.busy,
   editing:!!document.activeElement?.closest('.vrma-rules'),
   enabled:el('avatarRandomIdle').checked,min:Number(el('avatarIdleMin').value),max:Number(el('avatarIdleMax').value)
@@ -320,6 +319,7 @@ musicAnimations=new MusicAnimations({items:()=>vrmaUI.items,lastPlayed:automatio
 const commandItems=()=>[...vrmaUI.systemItems,...vrmaUI.items.map(item=>({...item,rules:{...item.rules,commands:item.rules?.commandsByLanguage?.[el('communicationLanguage')?.value||'cs']||((el('communicationLanguage')?.value||'cs')==='cs'?item.rules?.commands:[])}}))];
 const clickAnimations=new AnimationClicks({items:()=>[...vrmaUI.systemItems,...vrmaUI.items]});
 const voiceCommands=new AnimationCommands({items:commandItems});
+window.addEventListener('hlas:command-catalog',event=>{event.detail.items.push(...commandItems());event.detail.ready=true;});
 let voiceCommandVersion=0;
 for(const name of ['hlas:listener-stop','hlas:animation-rules','hlas:interrupt','hlas:avatar-cue'])window.addEventListener(name,()=>{voiceCommandVersion++;});
 window.addEventListener('hlas:avatar-double-click',event=>{
@@ -328,7 +328,7 @@ window.addEventListener('hlas:avatar-double-click',event=>{
   const version=++voiceCommandVersion;
   vrmaUI.play(item,{valid:()=>version===voiceCommandVersion&&active()}).then(ok=>{if(!ok&&version===voiceCommandVersion)window.HlasSettings?.notify('Unable to play the double-click animation.',true);});
 });
-window.addEventListener('hlas:animation-vocabulary',event=>{event.detail.phrases=[...new Set(commandItems().flatMap(item=>item.rules?.commands||[]))];});
+window.addEventListener('hlas:animation-vocabulary',event=>{event.detail.phrases.push(...new Set(commandItems().flatMap(item=>item.rules?.commands||[])));});
 window.addEventListener('hlas:animation-command',event=>{
   const item=voiceCommands.match(event.detail.text,{allowSimilar:!!event.detail.allowSimilar,peek:!!event.detail.probe});if(!item)return;
   event.preventDefault();

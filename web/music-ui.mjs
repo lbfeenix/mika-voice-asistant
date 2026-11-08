@@ -1,5 +1,6 @@
 import {MusicSources} from './music-sources.mjs';
 import {MUSIC_TIMING_DEFAULTS,musicTiming} from './music-timing.mjs';
+import {commandText} from './avatar-commands.mjs';
 
 export function mountMusicPanel(document,window,input=new MusicSources(window)){
   if(!document.getElementById('musicPanel'))return ()=>{};
@@ -16,14 +17,13 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
   const readTiming=(previous=MUSIC_TIMING_DEFAULTS)=>musicTiming(Object.fromEntries(Object.entries(timingFields).map(([key,id])=>[key,el(id).validity.valid?Number(el(id).value):previous[key]])));
   let timing=readTiming();
   const timingChange=()=>{timing=readTiming(timing);publishState();};
-  const toggle=el('musicToggle'),toolbarStatus=el('conversationMusicStatus');
+  const toggle=el('musicAnalysis'),toolbarStatus=el('conversationMusicStatus');
   function syncToggle(){
     if(!toggle)return;
     const active=starting||input.running;
-    toggle.textContent=t(active?'Stop music':'Music analysis');
+    toggle.checked=active;
     toggle.disabled=!active&&start.disabled;
-    toggle.classList.toggle('secondary',!active);
-    toggle.setAttribute('aria-pressed',String(active));toggle.setAttribute('aria-busy',String(starting));
+    toggle.setAttribute('aria-busy',String(starting));
     toggle.title=t(active?'Stop music analysis':native()&&!nativeReady?nativeText:'Start music analysis');
     if(toolbarStatus){
       toolbarStatus.hidden=!isError&&!starting;
@@ -145,12 +145,32 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
   // instead of cancelling the pending request before we can inspect its tracks.
   const stopClick=()=>finish(),hide=()=>{if(document.hidden&&!starting&&!stop.disabled)finish('Music analysis stopped because the page is hidden.');};
   const toggleClick=()=>{if(starting||input.running)finish();else if(!start.disabled)void begin();};
+  const commandFields=['musicStopPhrase','musicDanceStopPhrase','musicDanceStartPhrase','musicStartPhrase'];
+  const commandPhrases=id=>el(id).value.split(/\r?\n/).map(phrase=>phrase.trim()).filter(Boolean);
+  const commandsChanged=()=>window.dispatchEvent(new window.Event('hlas:local-commands-changed'));
+  const vocabulary=event=>{for(const id of commandFields)event.detail.phrases.push(...commandPhrases(id));};
+  const command=event=>{
+    const text=commandText(event.detail.text);if(!text)return;
+    const id=commandFields.find(id=>commandPhrases(id).some(phrase=>commandText(phrase)===text));if(!id)return;
+    event.preventDefault();
+    event.detail.status=t(id==='musicStopPhrase'?'Music analysis is off.':id==='musicDanceStopPhrase'?'Music movement is off.':'Music analysis requested.');
+    if(event.detail.probe)return;
+    if(id==='musicStopPhrase'){finish();return;}
+    if(id==='musicDanceStopPhrase'){stopDancing();return;}
+    if(!starting&&!input.running&&start.disabled){
+      event.detail.status=t(nativeText||'Native music source is unavailable.');window.HlasSettings?.notify?.(event.detail.status,true);return;
+    }
+    if(id==='musicDanceStartPhrase'){dance.checked=true;dance.dispatchEvent(new window.Event('change',{bubbles:true}));}
+    if(!starting&&!input.running)void begin();
+  };
   const leave=()=>finish(),language=()=>{
     readings();status(statusKey,isError,errorText);el('musicNativeStatus').textContent=t(nativeText);
     if(output.options[0])output.options[0].textContent=t('System default audio output');
   };
   start.addEventListener('click',begin);stop.addEventListener('click',stopClick);
-  toggle?.addEventListener('click',toggleClick);
+  toggle?.addEventListener('change',toggleClick);
+  window.addEventListener('hlas:music-command',command);window.addEventListener('hlas:animation-vocabulary',vocabulary);
+  for(const id of commandFields)el(id).addEventListener('input',commandsChanged);
   source.addEventListener('change',sourceHint);sourceHint();
   refresh.addEventListener('click',refreshOutputs);
   dance.addEventListener('change',publishState);danceIntensity.addEventListener('change',publishState);stopDance.addEventListener('click',stopDancing);
@@ -161,7 +181,9 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
   language();publishState();
   return ()=>{
     finish();start.removeEventListener('click',begin);stop.removeEventListener('click',stopClick);
-    toggle?.removeEventListener('click',toggleClick);
+    toggle?.removeEventListener('change',toggleClick);
+    window.removeEventListener('hlas:music-command',command);window.removeEventListener('hlas:animation-vocabulary',vocabulary);
+    for(const id of commandFields)el(id).removeEventListener('input',commandsChanged);
     source.removeEventListener('change',sourceHint);
     disposed=true;outputVersion++;refresh.removeEventListener('click',refreshOutputs);
     dance.removeEventListener('change',publishState);danceIntensity.removeEventListener('change',publishState);stopDance.removeEventListener('click',stopDancing);

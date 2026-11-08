@@ -82,8 +82,10 @@ def file_manifest(connection):
     return [dict(zip(('id','path','size','sha256'), row)) for row in connection.execute(query)]
 
 
-def backup_files(directory, connection, config, files):
+def backup_files(directory, connection, config, files, retain_dates=7):
     """Publish an atomic ZIP snapshot referring to immutable, shared SHA-256 objects."""
+    if type(retain_dates) is not int or not 1 <= retain_dates <= 365:
+        raise ValueError('Invalid backup retention count.')
     directory = Path(directory)
     folder = directory / 'backups'
     objects = folder / 'objects'
@@ -110,9 +112,9 @@ def backup_files(directory, connection, config, files):
     finally:
         database.unlink(missing_ok=True)
         temporary.unlink(missing_ok=True)
-    # Retain seven backup dates, including old self-contained SQLite snapshots.
+    # Retain the configured number of dates, including old SQLite snapshots.
     dates = sorted({p.name[:10] for p in folder.iterdir() if re.fullmatch(r'\d{4}-\d{2}-\d{2}\.(?:zip|sqlite3)', p.name)}, reverse=True)
-    for day in dates[7:]:
+    for day in dates[retain_dates:]:
         for suffix in ('.zip', '.sqlite3', '.config.json'):
             (folder / (day + suffix)).unlink(missing_ok=True)
     referenced = set()

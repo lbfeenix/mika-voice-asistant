@@ -1,6 +1,6 @@
 // Incremental sentence boundaries over cumulative LLM snapshots.
 class SpeechChunks {
-  constructor(){this.text='';this.offset=0;this.finished=false;}
+  constructor(maxChars=320){this.maxChars=maxChars;this.text='';this.offset=0;this.finished=false;}
   static clean(text){
     return text.replace(/(`{3,})[\s\S]*?(?:\1|$)/g,' ')
       .replace(/!\[[^\]]*\]\([^)]*\)/g,' ')
@@ -47,7 +47,7 @@ class SpeechChunks {
           if(/^(?:např|tzn|tj|atd|apod|resp|př|č|str|odst|ing|mgr|dr|ph\.d|bc|mudr|prof|doc|sv|ul|hod|min|mil|tis|cca|mr|mrs|ms|sr|jr|st|vs|etc|e\.g|i\.e)$/u.test(token)||/^\d+$/u.test(token)||/^[\p{L}]$/u.test(token))continue;
         }
         emit(end);i=end-1;
-      }else if(i-this.offset>=320&&/\s/u.test(char))emit(i+1);
+      }else if(i-this.offset>=this.maxChars&&/\s/u.test(char))emit(i+1);
     }
     if(final){emit(snapshot.length);this.finished=true;}
     return result;

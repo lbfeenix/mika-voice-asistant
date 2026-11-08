@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id);
+  const tuning=()=>window.HlasSettings?.speechRecognition||{};
   let enabled=false,starting=false,stream=null,context=null,node=null,sink=null;
   let router=null,localPending=false,chatBusy=false,speechBusy=false,lastGate=null,capturing=false;
   let controller=null,run=0,sequence=0,clock=null,cooldownUntil=0;
@@ -73,7 +74,7 @@
     capturing=false;localPending=true;gate();status('Recognizing speech locally…');
     controller=new AbortController();const signal=controller.signal;
     try {
-      if(data.voicedMs<250){
+      if(data.voicedMs<(tuning().minVoicedMs??250)){
         if(await finalize(data.id)&&enabled&&generation===run)status(waitingText());
         return;
       }
@@ -81,7 +82,7 @@
       if(!enabled||generation!==run)return;
       // Silero filters non-speech before Whisper. Segmentation itself is based
       // on input level and pauses, not semantic sentence boundaries.
-      const query=new URLSearchParams({model:el('model').value,device:el('device').value,vad:'true',automatic:'true',quality:el('sttStrictness').value||'strict',language:!el('recognitionLanguage')?.value||el('recognitionLanguage').value==='communication'?(el('communicationLanguage')?.value||'cs'):el('recognitionLanguage').value});
+      const query=new URLSearchParams({model:el('model').value,device:el('device').value,vad:String(tuning().automaticVad??true),automatic:'true',quality:el('sttStrictness').value||'strict',language:!el('recognitionLanguage')?.value||el('recognitionLanguage').value==='communication'?(el('communicationLanguage')?.value||'cs'):el('recognitionLanguage').value});
       const vocabulary=new CustomEvent('hlas:animation-vocabulary',{detail:{phrases:[]}});window.dispatchEvent(vocabulary);
       const phrases=[];let hintLength=0;
       for(const phrase of [router.address,...router.wakePhrases,...router.stopPhrases,...vocabulary.detail.phrases]){
@@ -110,6 +111,8 @@
       router.resume(Date.now());
       const routed=router.route(result.text,Date.now());
       if(['question','addressed-command'].includes(routed.kind)&&!data.limit){
+        const music=new CustomEvent('hlas:music-command',{cancelable:true,detail:{text:routed.text}});window.dispatchEvent(music);
+        if(music.defaultPrevented){if(router.deadline>Date.now())router.deadline=Date.now()+router.timeoutMs;lastCommandStatus=music.detail.status;status(lastCommandStatus);return;}
         const command=new CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:routed.text,allowSimilar:routed.kind==='addressed-command'||VoiceRouting.afterPrefix(result.text,router.address)!==null||router.afterWake(result.text)!==null}});
         window.dispatchEvent(command);
         if(command.defaultPrevented){if(router.deadline>Date.now())router.deadline=Date.now()+router.timeoutMs;lastCommandStatus=command.detail.status||'Voice command submitted to animation.';status(lastCommandStatus);return;}
@@ -155,6 +158,8 @@
     starting=true;lastCommandStatus='';const generation=++run;
     window.HlasRecognition?.prepare();
     try {
+      await window.HlasSettings?.beforeSend?.();
+      if(generation!==run)return;
       router=new VoiceRouting({address:el('assistantAddress').value.trim(),wake:el('wakePhrase').value.trim(),stop:el('stopPhrase').value.trim(),
         timeoutMs:Number(el('listenTimeout').value)*1000});
       settings.forEach(id=>el(id).disabled=true);
@@ -163,7 +168,7 @@
       status('Connecting microphone for continuous listening…');
       const id=el('microphone').value;
       const acquired=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,channelCount:1,
-        echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
+        ...(tuning().microphone?.listener||{echoCancellation:true,noiseSuppression:true,autoGainControl:false})}});
       if(generation!==run){acquired.getTracks().forEach(track=>track.stop());return;}
       stream=acquired;context=new AudioContext();await context.resume();
       await context.audioWorklet.addModule('/recorder.js');
@@ -189,7 +194,8 @@
           segment(data);
         }
       };
-      node.port.postMessage({type:'configure',threshold:Number(el('listenThreshold').value),silenceMs:Number(el('listenSilence').value)});
+      node.port.postMessage({type:'configure',threshold:Number(el('listenThreshold').value),silenceMs:Number(el('listenSilence').value),
+        preRollMs:tuning().preRollMs??500,startMs:tuning().startMs??160,continuationMs:tuning().continuationMs??120});
       enabled=true;starting=false;lastGate=null;gate();idleStatus();
       clock=setInterval(()=>{
         if(router.expire(Date.now()))idleStatus();
@@ -220,6 +226,8 @@
     }
     const commandText=wake!==null?wake:VoiceRouting.afterPrefix(text,routing.address);
     if(!commandText)return;
+    const music=new CustomEvent('hlas:music-command',{cancelable:true,detail:{text:commandText,probe:!!event.detail.probe}});window.dispatchEvent(music);
+    if(music.defaultPrevented){event.preventDefault();event.detail.status=music.detail.status;if(!event.detail.probe){lastCommandStatus=music.detail.status;status(lastCommandStatus);}return;}
     const animation=new CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:commandText,probe:!!event.detail.probe,allowSimilar:false}});
     window.dispatchEvent(animation);
     if(animation.defaultPrevented){
@@ -236,7 +244,7 @@
   el('listenThreshold').oninput=()=>el('listenThresholdValue').textContent=`${el('listenThreshold').value} dBFS`;
   window.addEventListener('hlas:chat-state',event=>{chatBusy=event.detail.busy;gate();});
   window.addEventListener('hlas:speech-state',event=>{
-    if(speechBusy&&!event.detail.busy)cooldownUntil=Date.now()+650;
+    if(speechBusy&&!event.detail.busy)cooldownUntil=Date.now()+(tuning().outputCooldownMs??650);
     speechBusy=event.detail.busy;gate();
   });
   window.addEventListener('beforeunload',()=>{controller?.abort();stream?.getTracks().forEach(track=>track.stop());});

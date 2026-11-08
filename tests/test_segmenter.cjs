@@ -20,6 +20,17 @@ const pcm=segments[0].blocks.flatMap(block=>Array.from(block));
 assert.ok(pcm.length>=16000*2);
 assert.ok(pcm.filter(v=>v>.05).length>=16000*.69,'Speech onset must be retained in pre-roll');
 assert.ok(pcm.findIndex(v=>v>.05)>16000*.2,'Pre-roll must include silence before voice');
+
+// Longer onset rejects a noise burst; extra pre-roll still retains its audio.
+const tuned=new Segmenter();
+tuned.port.onmessage({data:{type:'configure',threshold:-42,silenceMs:500,preRollMs:900,startMs:300,continuationMs:250}});
+enable(tuned);frames(tuned,.6,silence);frames(tuned,.2,signal);
+assert.equal(tuned.active,false,'Custom onset must reject a 200 ms sound');
+frames(tuned,.11,signal);assert.equal(tuned.active,true);
+frames(tuned,.4,silence);frames(tuned,.15,signal);frames(tuned,.01,silence);
+assert.equal(tuned.messages.filter(m=>m.type==='segment').length,1,'Sub-threshold continuation does not restart the pause');
+const tunedPcm=tuned.messages.find(m=>m.type==='segment').blocks.flatMap(b=>Array.from(b));
+assert.ok(tunedPcm.findIndex(v=>v>.05)>16000*.55,'Configured pre-roll retains earlier silence');
 frames(node,1,signal);frames(node,2,silence);
 assert.equal(node.messages.filter(m=>m.type==='segment').length,2,'Continued speech produces a cumulative replacement snapshot');
 segments=node.messages.filter(m=>m.type==='segment');

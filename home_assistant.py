@@ -98,6 +98,7 @@ class AssistClient:
     def __init__(self, settings, cancel_event=None):
         self.url = endpoint(settings['url'])
         self.token = settings['token']
+        self.timeout = settings.get('timeoutSeconds', 20)
         self.cancel_event = cancel_event
         self.session = None
         self.version = '2025-06-18'
@@ -135,7 +136,7 @@ class AssistClient:
             headers['Mcp-Session-Id'] = self.session
         try:
             req = Request(self.url, data=json.dumps(payload).encode(), headers=headers, method='POST')
-            with self.opener.open(req, timeout=20) as response:
+            with self.opener.open(req, timeout=self.timeout) as response:
                 session = response.headers.get('Mcp-Session-Id')
                 if session:
                     if len(session) > 512 or any(not 32 <= ord(c) < 127 for c in session):

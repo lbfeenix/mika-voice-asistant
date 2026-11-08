@@ -175,7 +175,7 @@ class AnimationLibrary:
         if not valid_commands_by_language(body['commandsByLanguage']):
             raise ValueError('Invalid command language variants.')
         if not valid_animation_commands(commands):
-            raise ValueError('Enter up to 12 voice commands of 1–120 characters each.')
+            raise ValueError('Enter up to 10 voice commands of 1–80 characters each.')
         if not isinstance(identifier, str) or not isinstance(name, str) or not 1 <= len(name.strip()) <= 160 or any(ord(c)<32 for c in name):
             raise ValueError('Animation name must contain 1–160 characters.')
         if not isinstance(description, str) or len(description)>1000 or any(ord(c)<32 and c not in '\n\r\t' for c in description):

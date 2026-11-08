@@ -335,7 +335,7 @@ class ChatGPT:
                 raise ConnectionError("The account returned no available models for this app.")
             return self.catalog
 
-    def answer(self, model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None, profile=None, persona=None, client_clock=None, home_client=None, home_tools=None, home_unavailable=False, on_home=None):
+    def answer(self, model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None, profile=None, persona=None, client_clock=None, home_client=None, home_tools=None, home_unavailable=False, on_home=None, network_timeout=120):
         if cancel_event is not None and cancel_event.is_set():
             raise RequestCancelled("The response was interrupted.")
         if model not in [item["id"] for item in self.catalog]:
@@ -395,7 +395,7 @@ class ChatGPT:
             streamed_items = {}
             finished_text = {}
             round_text = ''
-            with request(RESOURCE + "/responses", body=body, token=self.token(), timeout=120) as response:
+            with request(RESOURCE + "/responses", body=body, token=self.token(), timeout=network_timeout) as response:
                 for event in sse_events(response):
                     if cancel_event is not None and cancel_event.is_set():
                         raise RequestCancelled("The response was interrupted by new voice input.")

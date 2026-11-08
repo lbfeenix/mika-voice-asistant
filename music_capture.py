@@ -115,16 +115,19 @@ class MusicCapture:
         self.frames = deque(maxlen=96)
 
     def sources(self):
-        result = []
-        for identifier, provider in self.providers.items():
-            try:
-                devices = provider.devices()
-                result.append({'id': identifier, 'label': provider.label, 'available': bool(devices), 'devices': devices,
-                               'error': '' if devices else 'No loopback audio outputs were found.'})
-            except Exception as exc:
-                result.append({'id': identifier, 'label': provider.label, 'available': False, 'devices': [],
-                               'error': str(exc) if isinstance(exc, MusicCaptureError) else 'Could not list Windows audio outputs.'})
-        return {'sources': result}
+        # PortAudio initialization/termination must not overlap across HTTP requests,
+        # including device discovery while capture starts or stops.
+        with self.lock:
+            result = []
+            for identifier, provider in self.providers.items():
+                try:
+                    devices = provider.devices()
+                    result.append({'id': identifier, 'label': provider.label, 'available': bool(devices), 'devices': devices,
+                                   'error': '' if devices else 'No loopback audio outputs were found.'})
+                except Exception as exc:
+                    result.append({'id': identifier, 'label': provider.label, 'available': False, 'devices': [],
+                                   'error': str(exc) if isinstance(exc, MusicCaptureError) else 'Could not list Windows audio outputs.'})
+            return {'sources': result}
 
     def start(self, session_id, source, device_id=''):
         if not isinstance(session_id, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{16,128}', session_id):

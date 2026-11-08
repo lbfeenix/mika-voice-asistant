@@ -3,7 +3,7 @@
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
   const checks=['vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
   const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
-  const texts=['assistantAddress','wakePhrase','stopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
+  const texts=['assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
   const numberLimits={avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
   const numbers=Object.keys(numberLimits);
   const ids=[...numbers,...checks,...selects,...texts,'listenThreshold'];
@@ -13,7 +13,7 @@
     for(const node of document.querySelectorAll('.brand-name'))node.textContent=name;
   }
   const explicit=new Set();
-  let defaults={},values={},csrf='',outbox={},timer,chain=Promise.resolve(),loaded=false;
+  let defaults={},values={},recognition={},csrf='',outbox={},timer,chain=Promise.resolve(),loaded=false,runtimeInvalid=false;
   const disabled=new Map();
   for(const id of ids){const node=el(id);if(node){disabled.set(id,node.disabled);node.disabled=true;}}
   let toastTimer;
@@ -39,7 +39,13 @@
   const fixedSelects=new Set(['uiLanguage','communicationLanguage','recognitionLanguage','model','device','listenTimeout','listenSilence','speechSpeed','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicDanceIntensity','musicDanceRhythm']);
   const applyTheme=()=>window.HlasTheme?.apply(el('themeMode').value,el('themeColor').value);
   const limits={staticLocation:300,profileAbout:2000,profileInstructions:3000,assistantRole:300,assistantPersona:2000};
-  const valid=(id,value)=>checks.includes(id)?typeof value==='boolean':numbers.includes(id)?Number.isFinite(value)&&(!numberLimits[id][2]||Number.isInteger(value))&&value>=numberLimits[id][0]&&value<=numberLimits[id][1]:id==='listenThreshold'?typeof value==='number'&&value>=-60&&value<=-20:typeof value==='string'&&value.length<=(limits[id]||(selects.includes(id)?256:80))&&(!fixedSelects.has(id)||Array.from(el(id).options).some(o=>o.value===value))&&(!['assistantAddress','wakePhrase','stopPhrase'].includes(id)||!!value.trim());
+  const phraseFields=['wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase'];
+  for(const id of phraseFields)limits[id]=809;
+  const validPhrases=(id,value)=>{
+    const phrases=value.split(/\r?\n/).map(phrase=>phrase.trim()).filter(Boolean);
+    return phrases.length<=10&&phrases.every(phrase=>phrase.length<=80)&&!/[\x00-\x09\x0b-\x1f]/.test(value.replace(/\r\n/g,'\n'))&&(!['wakePhrase','stopPhrase'].includes(id)||phrases.length>0);
+  };
+  const valid=(id,value)=>checks.includes(id)?typeof value==='boolean':numbers.includes(id)?Number.isFinite(value)&&(!numberLimits[id][2]||Number.isInteger(value))&&value>=numberLimits[id][0]&&value<=numberLimits[id][1]:id==='listenThreshold'?typeof value==='number'&&value>=-60&&value<=-20:typeof value==='string'&&value.length<=(limits[id]||(selects.includes(id)?256:80))&&(!fixedSelects.has(id)||Array.from(el(id).options).some(o=>o.value===value))&&(!phraseFields.includes(id)||validPhrases(id,value))&&(id!=='assistantAddress'||!!value.trim());
   for(const id of deviceIds){const value=id in device?device[id]:legacy[id];if(valid(id,value)){values[id]=value;explicit.add(id);}}
   try{localStorage.setItem(deviceKey,JSON.stringify({version:1,values}));}catch{/* Server settings remain usable without browser storage. */}
   function restoreSelect(id){
@@ -73,7 +79,7 @@
     const save=event=>{
       if(numbers.includes(id)&&node.value==='')return;
       const value=checks.includes(id)?node.checked:(id==='listenThreshold'||numbers.includes(id))?Number(node.value):node.value;
-      if(!valid(id,value)||(['assistantAddress','wakePhrase','stopPhrase'].includes(id)&&!value.trim()))return;
+      if(!valid(id,value))return;
       const previousLanguage=values.communicationLanguage||'cs';
       values[id]=value;explicit.add(id);
       if(id==='uiLanguage')window.HlasI18n?.setLanguage(value);
@@ -103,9 +109,9 @@
     if(texts.includes(id)||id==='listenThreshold')node.addEventListener('input',save);
   }
   window.addEventListener('pagehide',flush);
-  const api={get:id=>values[id],get defaults(){return defaults;},restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>explicit.has(id),flush,beforeSend:async()=>{
+  const api={get:id=>values[id],get speechRecognition(){return recognition;},get defaults(){return defaults;},restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>explicit.has(id),flush,beforeSend:async()=>{
     await flush();
-    if(!loaded||Object.keys(outbox).length)throw new Error('Settings or profile could not be saved. Your question remains in the input; check the server and try again.');
+    if(!loaded||runtimeInvalid||Object.keys(outbox).length)throw new Error('Settings or profile could not be saved. Your question remains in the input; check the server and try again.');
   }};window.HlasSettings=api;
   function splitLegacyPhrases(source){
     if(Object.hasOwn(source,'assistantAddress'))return {};
@@ -124,9 +130,155 @@
     else if(normalize(stop[0])==='miko'&&stop.length>1)stop=stop.slice(1);
     return {assistantAddress:address,wakePhrase:start||'Ahoj',stopPhrase:stop.join(' ')||'Konec'};
   }
+  function setupRuntime(schema,overrides){
+    if(!schema)return;
+    const controls=[],groups=new Map();
+    const status=document.createElement('p');status.id='applicationOptionsStatus';status.className='hint';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    document.querySelector('.connection-panel').append(status);
+    const targets={
+      'Conversation context and backups':'.connection-panel',
+      'Speech playback':'.speech-panel',
+      'Browser location':'.location-settings',
+      'Attachments':'.connection-panel'
+    };
+    for(const [key,spec] of Object.entries(schema)){
+      const timeout=spec.group==='Network timeouts';
+      const groupKey=timeout?key:spec.group;
+      if(!groups.has(groupKey)){
+        const target=document.querySelector(timeout?(key==='homeTimeoutSeconds'?'.home-assistant-panel':'.connection-panel'):targets[spec.group]);
+        const group=document.createElement(timeout?'div':spec.group==='Conversation context and backups'?'section':'details');
+        group.dataset.runtimeGroup=groupKey;
+        group.className=timeout?'runtime-options-fields':'recognition-tuning-group';
+        if(!timeout){
+          const title=document.createElement(group.tagName==='DETAILS'?'summary':'h3');title.textContent=spec.group;group.append(title);
+        }
+        const grid=document.createElement('div');grid.className='recognition-tuning-grid';group.append(grid);
+        target.append(group);groups.set(groupKey,grid);
+      }
+      const container=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),hint=document.createElement('p');
+      const boolean=spec.min===null;
+      const valid=value=>boolean?typeof value==='boolean':Number.isInteger(value)&&value>=spec.min&&value<=spec.max;
+      if(!valid(values[key]))throw new Error('Invalid distribution default: '+key);
+      if(Object.hasOwn(overrides,key)&&valid(overrides[key])){values[key]=overrides[key];explicit.add(key);}
+      input.id=key;input.dataset.runtimeOption=key;input.type=boolean?'checkbox':'number';label.htmlFor=key;label.textContent=spec.label;
+      if(boolean){input.checked=values[key];label.className='checkbox';label.prepend(input);container.append(label);}
+      else{input.min=spec.min;input.max=spec.max;input.step=1;input.value=values[key];container.append(label,input);}
+      hint.id=key+'-help';hint.className='hint';hint.textContent=spec.help;
+      if(!boolean){const range=document.createElement('span'),title=document.createElement('span');range.className='recognition-range';title.textContent='Allowed range';range.append(title,`: ${spec.min} – ${spec.max}`);hint.append(range);}
+      container.append(hint);input.setAttribute('aria-describedby',hint.id);groups.get(groupKey).append(container);controls.push(input);
+      input.addEventListener('change',()=>{
+        const next={};
+        input.closest('[data-runtime-group]').append(status);
+        for(const control of controls)control.removeAttribute('aria-invalid');
+        const fail=(message,control)=>{runtimeInvalid=true;status.textContent=message;status.classList.add('error');control?.setAttribute('aria-invalid','true');};
+        for(const control of controls){
+          if(control.type==='number'&&(control.value===''||!control.checkValidity())){fail('Not saved. Use a value within the displayed range.',control);return;}
+          next[control.id]=control.type==='checkbox'?control.checked:Number(control.value);
+        }
+        for(const [small,large] of [['speechBufferPerAnswer','speechBufferTotal'],['attachmentMaxFileMiB','attachmentMaxTotalMiB'],['attachmentMaxTotalMiB','contextAttachmentMiB'],['attachmentMaxTextChars','attachmentMaxTotalTextChars'],['attachmentMaxTotalTextChars','contextAttachmentTextChars']]){
+          if(next[small]>next[large]){fail('The per-item limit must not exceed its combined limit.',el(small));return;}
+        }
+        runtimeInvalid=false;
+        for(const [id,value] of Object.entries(next))if(values[id]!==value){values[id]=value;outbox[id]=value;explicit.add(id);}
+        status.textContent='Settings will be used by the next request or backup.';status.classList.remove('error');
+        window.dispatchEvent(new CustomEvent('hlas:runtime-settings'));flush();
+      });
+    }
+  }
+  function setupRecognition(){
+    const holder=el('recognitionTuningFields');
+    if(!holder||!recognition.microphone)return;
+    const controls=[];
+    const at=(object,path)=>path.split('.').reduce((value,key)=>value?.[key],object);
+    function put(object,path,value){
+      const keys=path.split('.'),last=keys.pop();
+      for(const key of keys)object=object[key]??={};
+      object[last]=value;
+    }
+    function group(title,help,parent=holder,collapsible=true){
+      const details=document.createElement(collapsible?'details':'section'),summary=document.createElement(collapsible?'summary':'h3');
+      details.className='recognition-tuning-group';summary.textContent=title;details.append(summary);
+      const hint=document.createElement('p');hint.className='hint';hint.textContent=help;details.append(hint);parent.append(details);
+      const grid=document.createElement('div');grid.className='recognition-tuning-grid';details.append(grid);return grid;
+    }
+    function field(parent,path,title,min,max,step,help){
+      const container=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
+      input.id='recognition-'+path.replaceAll('.','-');input.dataset.recognition=path;label.htmlFor=input.id;label.textContent=title;
+      const checkbox=typeof at(recognition,path)==='boolean';input.type=checkbox?'checkbox':'number';
+      if(checkbox){input.checked=at(recognition,path);label.className='checkbox';label.prepend(input);container.append(label);}
+      else{input.min=min;input.max=max;input.step=path==='beamSize'?step:'any';input.value=at(recognition,path);container.append(label,input);}
+      if(help){
+        const hint=document.createElement('p');hint.id=input.id+'-help';hint.className='hint';hint.textContent=help;
+        if(!checkbox){const range=document.createElement('span'),title=document.createElement('span');range.className='recognition-range';title.textContent='Allowed range';range.append(title,`: ${min} – ${max}`);hint.append(range);}
+        container.append(hint);input.setAttribute('aria-describedby',hint.id);
+      }
+      parent.append(container);controls.push(input);input.addEventListener('change',saveRecognition);
+    }
+    const microphone=group('Microphone processing','Your browser may not support every processing option. Noise suppression can remove quiet syllables; automatic gain can also amplify background noise.',el('microphoneProcessingFields'),false);
+    for(const [mode,title] of [['listener','Continuous listening'],['manual','Manual recording']]){
+      const box=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=title;box.append(legend);microphone.append(box);
+      for(const [key,label] of [['echoCancellation','Echo cancellation'],['noiseSuppression','Noise suppression'],['autoGainControl','Automatic microphone gain']])field(box,'microphone.'+mode+'.'+key,label);
+    }
+    const segmentation=group('Speech detection and timing','These values control the microphone before STT. The speech threshold and end-of-question pause remain in the listening settings.');
+    for(const row of [
+      ['preRollMs','Audio retained before speech (ms)',0,3000,10,'Increase this if the beginnings of words disappear. Must cover speech confirmation.'],
+      ['startMs','Speech confirmation (ms)',10,1000,10,'Increase to ignore bumps; decrease for brief speech.'],
+      ['continuationMs','Continuation confirmation (ms)',10,1000,10,'Increase to ignore clicks; decrease if short continuations are missed.'],
+      ['minVoicedMs','Minimum voiced audio (ms)',0,3000,10,'Decrease if short answers never reach transcription.'],
+      ['outputCooldownMs','Wait after assistant playback (ms)',0,5000,10,'Increase if the microphone captures the end of the assistant voice.']
+    ])field(segmentation,...row);
+    const decoder=group('Decoder and speech filter','Decoder and Silero values apply to the next manual or automatic transcription. Automatic VAD is independent of the manual VAD checkbox.');
+    for(const row of [
+      ['beamSize','Decoder search width',1,20,1,'Lower values can reduce processing time; higher values explore more alternatives.'],
+      ['temperature','Decoder temperature',0,1,.01,'Zero favors repeatable results. Nonzero values introduce variation.'],
+      ['vadThreshold','Silero speech threshold',0,1,.01,'Lower values admit quieter speech and more noise.'],
+      ['vadMinSpeechMs','Silero minimum speech (ms)',0,3000,10,'Shorter speech chunks are discarded. Increase cautiously for brief commands.'],
+      ['vadSilenceMs','Silero separation silence (ms)',0,5000,10,'Separates speech chunks inside uploaded audio; not the end-of-question pause.'],
+      ['vadSpeechPadMs','Silero padding on each side (ms)',0,3000,10,'Increase if filtering clips word boundaries.']
+    ])field(decoder,...row);
+    field(decoder,'automaticVad','Use Silero VAD for automatic listening');
+    field(decoder,'conditionOnPreviousText','Reuse text from previous decoder windows',null,null,null,'Applies within one recording. May improve continuity but propagate repetitions.');
+    const quality=group('Transcript quality thresholds','Only automatic submissions are rejected by these thresholds. Manual diagnostics retain raw text and confidence scores. Scores are heuristics, not calibrated probabilities.');
+    quality.classList.add('recognition-quality-groups');
+    for(const [level,title] of [['relaxed','Relaxed'],['normal','Normal'],['strict','Strict'],['very-strict','Very strict']]){
+      const profile=group(title,'This profile is used when selected in Transcription strictness.',quality);
+      for(const row of [
+        ['wordNoSpeech','Single word: maximum no-speech score',0,1,.01,'Increase to admit more uncertain single-word transcripts.'],
+        ['wordLogprob','Single word: minimum log probability',-10,0,.01,'Decrease to admit more uncertain single-word transcripts.'],
+        ['noSpeech','Longer text: maximum no-speech score',0,1,.01,'Increase to admit more uncertain longer transcripts.'],
+        ['logprob','Longer text: minimum log probability',-10,0,.01,'Decrease to admit more uncertain longer transcripts.'],
+        ['compressionRatio','Maximum repetition ratio',1,10,.1,'Increase to admit more repetition; decrease to reject repetitive text.']
+      ])field(profile,'qualityLevels.'+level+'.'+row[0],...row.slice(1));
+    }
+    function saveRecognition(event){
+      const next=JSON.parse(JSON.stringify(recognition)),status=el('recognitionTuningStatus');
+      event.target.closest('.recognition-tuning-group').append(status);
+      for(const input of controls){input.setCustomValidity('');input.removeAttribute('aria-invalid');}
+      for(const input of controls){
+        if(input.type==='number'&&(input.value===''||!input.checkValidity())){
+          input.setAttribute('aria-invalid','true');status.textContent='Not saved. Use a value within the displayed range.';status.classList.add('error');return;
+        }
+        put(next,input.dataset.recognition,input.type==='checkbox'?input.checked:Number(input.value));
+      }
+      if(next.preRollMs<next.startMs){
+        el('recognition-preRollMs').setAttribute('aria-invalid','true');status.textContent='Not saved. Retained audio must cover speech confirmation.';status.classList.add('error');return;
+      }
+      const overrides=JSON.parse(JSON.stringify(values.speechRecognition||{}));
+      for(const input of controls){const path=input.dataset.recognition;if(at(next,path)!==at(recognition,path))put(overrides,path,at(next,path));}
+      recognition=next;values.speechRecognition=overrides;outbox.speechRecognition=overrides;
+      status.textContent='Speech recognition changes apply to the next recording or transcription.';status.classList.remove('error');flush();
+    }
+    let listening=false,manualBusy=false;
+    const lock=()=>{for(const input of controls)input.disabled=listening||manualBusy;};
+    window.addEventListener('hlas:listener-start',()=>{listening=true;lock();});
+    window.addEventListener('hlas:listener-stop',()=>{listening=false;lock();});
+    window.addEventListener('hlas:manual-audio-state',event=>{manualBusy=!!event.detail.busy;lock();});
+  }
   api.ready=(async()=>{
     let config=await request('/api/settings');csrf=config.csrf;
+    const runtimeSchema=config.runtimeOptions;
     defaults=config.defaults;
+    recognition=config.speechRecognition||{};
     if(!defaults||!config.deviceDefaults)throw new Error('Distribution defaults are missing.');
     const deviceOverrides={...values};
     values={...defaults,...config.deviceDefaults,...deviceOverrides};
@@ -144,8 +296,9 @@
     }
     if(!Object.hasOwn(config.values||{},'assistantAddress')&&(Object.hasOwn(config.values||{},'wakePhrase')||Object.hasOwn(config.values||{},'stopPhrase')))config=await request('/api/settings',{values:splitLegacyPhrases(config.values||{})});
     for(const [id,value] of Object.entries(config.values||{}))if(ids.includes(id)&&!deviceIds.has(id)&&valid(id,value)){values[id]=value;explicit.add(id);}
+    values.speechRecognition=config.values?.speechRecognition||{};
     values.languageProfiles=Object.fromEntries(Object.entries(defaults.languageProfiles).map(([language,profile])=>[language,{...profile,...config.values?.languageProfiles?.[language]}]));
-    apply();loaded=true;for(const [id,value] of disabled)el(id).disabled=value;
+    setupRuntime(runtimeSchema,config.values||{});setupRecognition();apply();loaded=true;for(const [id,value] of disabled)el(id).disabled=value;
     if(config.warning)note(config.warning,true);
   })();
 })();

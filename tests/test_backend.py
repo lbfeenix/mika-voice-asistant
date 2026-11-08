@@ -2,12 +2,14 @@
 import io
 import base64
 import json
+import re
 import threading
 import time
 import unittest
 import tempfile
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
+from urllib.parse import urljoin, urlparse
 from urllib.request import Request, urlopen
 import wave
 
@@ -58,7 +60,10 @@ class HttpBoundary(unittest.TestCase):
     def test_page_and_status(self):
         with urlopen(self.url + '/') as response:
             self.assertEqual(response.status, 200)
+            self.assertEqual(response.geturl(), self.url + '/conversation')
             self.assertIn(b'Continue with ChatGPT', response.read())
+        with urlopen(self.url + '/?auth=returned') as response:
+            self.assertEqual(response.geturl(), self.url + '/conversation?auth=returned')
         with urlopen(self.url + '/api/status') as response:
             self.assertEqual(json.load(response)['phase'], 'idle')
 
@@ -83,6 +88,21 @@ class HttpBoundary(unittest.TestCase):
             with self.subTest(route=route), self.assertRaises(HTTPError) as error:
                 urlopen(self.url + route)
             self.assertEqual(error.exception.code, 404)
+
+    def test_boot_module_dependencies_are_served(self):
+        pending = ['/music-ui.mjs', '/vendor/avatar.bundle.js']
+        visited = set()
+        while pending:
+            route = pending.pop()
+            if route in visited:
+                continue
+            visited.add(route)
+            with self.subTest(route=route), urlopen(self.url + route) as response:
+                self.assertEqual(response.headers.get_content_type(), 'text/javascript')
+                source = response.read().decode('utf-8')
+            for dependency in re.findall(r'^import\s+.*?\bfrom\s+[\'\"]([^\'\"]+)[\'\"]', source, re.MULTILINE):
+                self.assertTrue(dependency.startswith('.'), 'Browser modules must use local dependencies')
+                pending.append(urlparse(urljoin(self.url + route, dependency)).path)
 
     def test_reject_concurrent_job_without_loading_model(self):
         server.JOB_LOCK.acquire()
@@ -155,6 +175,21 @@ class ChatHttpFlow(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             urlopen(Request(self.url+'/api/app', headers={'Host':'attacker.example'}))
         self.assertEqual(error.exception.code, 403)
+
+    def test_configured_context_and_network_timeout_reach_answer(self):
+        server.DATA.patch_settings({'contextMaxMessages': 0, 'chatTimeoutSeconds': 45})
+        received = []
+        def reply(model, history, on_delta, **options):
+            received.append((history, options))
+            on_delta('Answer')
+            return 'Answer', None
+        self.fake.answer.side_effect = reply
+        for question in ('First', 'Second'):
+            self.post('/api/chat/send', {'question': question, 'model': 'test-model'})
+            self.assertEqual(self.wait()['phase'], 'done')
+        self.assertEqual([len(history) for history, options in received], [1, 1])
+        self.assertEqual(received[-1][1]['network_timeout'], 45)
+        self.assertEqual(len(server.DATA.history(server.DATA.active())), 4)
 
     def test_complete_reply_and_followup_history(self):
         seen_history = []

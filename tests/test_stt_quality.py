@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from stt_quality import transcription_quality
+from config_defaults import load_defaults
 from tests.test_backend import silence
 import server
 
@@ -13,6 +14,24 @@ def segment(text, probability=0.02, logprob=-0.2, compression=1.0):
 
 
 class RecognitionQuality(unittest.TestCase):
+    def test_custom_decoder_vad_and_quality_options_reach_model(self):
+        tuning = load_defaults()['speechRecognition']
+        tuning.update(beamSize=2, temperature=.2, conditionOnPreviousText=True,
+                      vadThreshold=.7, vadMinSpeechMs=150, vadSilenceMs=900, vadSpeechPadMs=450)
+        tuning['qualityLevels']['strict']['wordNoSpeech'] = .8
+        model = Mock()
+        model.transcribe.return_value = (iter([segment('Konec.', probability=.5)]), None)
+        with patch.object(server, 'MODEL', model), patch.object(server, 'MODEL_KEY', ('turbo', 'cpu')), patch.object(server, 'update') as update:
+            server.JOB_LOCK.acquire()
+            server.transcribe(silence(), 'turbo', 'cpu', True, True, tuning=tuning)
+        options = model.transcribe.call_args.kwargs
+        self.assertEqual(options['beam_size'], 2)
+        self.assertEqual(options['temperature'], .2)
+        self.assertTrue(options['condition_on_previous_text'])
+        self.assertEqual(options['vad_parameters'], {'threshold': .7, 'min_speech_duration_ms': 150,
+                                                     'min_silence_duration_ms': 900, 'speech_pad_ms': 450})
+        self.assertFalse(update.call_args.kwargs['result']['rejected'])
+
     def test_configurable_strictness_and_clear_short_answers(self):
         borderline=[segment('Konec.', probability=.3, logprob=-.4)]
         self.assertIsNone(transcription_quality(borderline,'normal')[1])

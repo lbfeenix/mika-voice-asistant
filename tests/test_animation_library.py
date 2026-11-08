@@ -104,7 +104,7 @@ class AnimationFiles(unittest.TestCase):
             for patch in ({'danceEnabled': 'true'}, {'danceBpm': None}, {'danceBpm': True}, {'danceBpm': 29}, {'danceBpm': 301}, {'danceBpm': float('nan')}, {'danceBpm': float('inf')}):
                 with self.subTest(patch=patch), self.assertRaises(ValueError):
                     library.update({**body, **patch})
-            for patch in ({'repeatCount':0},{'repeatCount':21},{'repeatCount':True},{'repeatCount':1.5},{'name':''},{'events':['unknown']},{'events':['wake','wake']},{'cooldown':-1},{'idleEnabled':'yes'},{'clickEnabled':'yes'},{'clickParts':['invalid']},{'clickParts':['head','head']},{'commands':'zamávej'},{'commands':['!']},{'commands':['a']*13},{'commands':['x'*121]}):
+            for patch in ({'repeatCount':0},{'repeatCount':21},{'repeatCount':True},{'repeatCount':1.5},{'name':''},{'events':['unknown']},{'events':['wake','wake']},{'cooldown':-1},{'idleEnabled':'yes'},{'clickEnabled':'yes'},{'clickParts':['invalid']},{'clickParts':['head','head']},{'commands':'zamávej'},{'commands':['!']},{'commands':['a']*11},{'commands':['x'*81]}):
                 with self.assertRaises(ValueError):library.update({**body,**patch})
             store.patch_settings({'avatarRandomIdle':True,'avatarIdleMin':15,'avatarIdleMax':45})
             library.update({**body, 'danceEnabled': False})

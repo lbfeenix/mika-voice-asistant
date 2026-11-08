@@ -23,9 +23,14 @@ registerProcessor('voice-recorder', Recorder);
 
 class Segmenter extends AudioWorkletProcessor {
   constructor() {
-    super();this.enabled=false;this.threshold=-42;this.silenceMs=2000;this.levelFrames=0;this.serial=0;this.reset();
+    super();this.enabled=false;this.threshold=-42;this.silenceMs=2000;
+    this.preRollMs=500;this.startMs=160;this.continuationMs=120;
+    this.levelFrames=0;this.serial=0;this.reset();
     this.port.onmessage=({data})=>{
-      if(data.type==='configure'){this.threshold=data.threshold;this.silenceMs=data.silenceMs;}
+      if(data.type==='configure'){
+        this.threshold=data.threshold;this.silenceMs=data.silenceMs;
+        for(const key of ['preRollMs','startMs','continuationMs'])if(Number.isFinite(data[key]))this[key]=data[key];
+      }
       if(data.type==='enable'){this.enabled=!!data.value;this.reset();}
       if(data.type==='finalize'){this.finalizing=data.id;this.finalize();}
     };
@@ -54,9 +59,9 @@ class Segmenter extends AudioWorkletProcessor {
     const audible=db>=this.threshold;
     if(!this.active){
       this.pre.push(mono);this.preFrames+=mono.length;
-      while(this.preFrames>sampleRate*.5&&this.pre.length>1)this.preFrames-=this.pre.shift().length;
+      while(this.preFrames>sampleRate*this.preRollMs/1000&&this.pre.length>1)this.preFrames-=this.pre.shift().length;
       this.candidate=audible?this.candidate+mono.length:0;
-      if(this.candidate>=sampleRate*.16){
+      if(this.candidate>=sampleRate*this.startMs/1000){
         this.active=true;this.blocks=this.pre;this.pre=[];this.total=this.preFrames;
         this.preFrames=0;this.voiced=this.candidate;this.candidate=0;this.quiet=0;
         this.port.postMessage({type:'speech-start'});
@@ -68,7 +73,7 @@ class Segmenter extends AudioWorkletProcessor {
         this.voiced+=mono.length;this.candidate+=mono.length;
         // A click or short bump must not restart the entire end-of-utterance pause.
         // Require a sustained continuation, as we already do for speech onset.
-        if(this.candidate>=sampleRate*.12){
+        if(this.candidate>=sampleRate*this.continuationMs/1000){
           this.quiet=0;
           if(this.snapshot!==null&&!this.continued){
             this.continued=true;

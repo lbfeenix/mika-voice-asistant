@@ -7,7 +7,7 @@ import {mountMusicPanel} from '../web/music-ui.mjs';
 import {MusicDance,applyMusicPose,bindMusicDance} from '../web/avatar-music.mjs';
 import {MusicLegs} from '../web/avatar-music-legs.mjs';
 import {MusicAnimations} from '../web/music-animations.mjs';
-import {applyArmPose,applyGesturePose} from '../web/avatar-pose.mjs';
+import {applyArmPose,applyGesturePose,AvatarPoseFrame} from '../web/avatar-pose.mjs';
 import {AvatarGestures} from '../web/avatar-gestures.mjs';
 import {AvatarTest} from '../web/avatar-test.mjs';
 import {AvatarGaze} from '../web/avatar-gaze.mjs';
@@ -28,6 +28,7 @@ Object.defineProperty(w.performance,'now',{value:()=>clock});
 w.requestAnimationFrame=callback=>{callbacks.set(++serial,callback);return serial;};
 w.cancelAnimationFrame=id=>callbacks.delete(id);
 const rig=sampleRig();rig.update=()=>rig.humanoid.update();
+Object.assign(w,{AvatarPoseFrame});
 Object.assign(w,{THREE,testRig:rig,MusicDance,applyMusicPose,bindMusicDance,MusicLegs,MusicAnimations,applyArmPose,applyGesturePose,
   AvatarGestures,AvatarTest,AvatarGaze,AvatarPicker,bindAvatarDoubleClick,AnimationClicks,AnimationCommands,
   AnimationAutomation,systemGestureIntensity,VRMAPlayback,loadVRMA,exportGestureVRMA,VRMAUI,
@@ -42,6 +43,7 @@ source=source.replace('vrmaUI.start();\ninit();',`window.testReady=vrmaUI.start(
   renderer={render(){}};controls={update(){}};
   Object.assign(bones,Object.fromEntries(Object.entries(vrm.humanoid.normalizedHumanBones).map(([name,{node}])=>[name,node])));
   for(const [name,bone] of Object.entries(bones))restPositions[name]=bone.position.clone();
+  poseFrame.bind(bones);
   musicLegs.bind(bones,1);vrmaUI.setReady(true);
   window.testAnimations=vrmaUI;window.testImported=importedMotion;
   const sample=dance.sample.bind(dance);dance.sample=(...args)=>{window.testMusic=sample(...args);return window.testMusic;};
@@ -56,9 +58,12 @@ const dispose=mountMusicPanel(w.document,w,input);
 const event=(name,detail={})=>w.dispatchEvent(new w.CustomEvent(name,{detail}));
 const frames=count=>{for(let i=0;i<count;i++){clock+=1000/60;const pending=[...callbacks.values()];callbacks.clear();for(const callback of pending)callback(clock);}};
 el('musicDance').checked=true;el('musicDance').dispatchEvent(new w.Event('change'));
-el('musicToggle').click();await new Promise(resolve=>setImmediate(resolve));
+el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));
 event('hlas:listener-start');event('hlas:listener-activity',{busy:true});
 frames(120);
+const stateNode=el('avatarState').firstChild;
+frames(2);
+assert.equal(el('avatarState').firstChild,stateNode,'Unchanged avatar state must retain its text node across frames');
 assert.ok(w.testMusic.rotations&&w.testMusic.weight>.9,'Background sound in the listening microphone must not suppress conversation music movement');
 assert.ok(w.testMusic.lowerBody.drop>.01,'The real conversation render loop lowers the hips to music');
 assert.ok(Math.abs(rig.humanoid.getNormalizedBoneNode('leftHand').rotation.x)>.1,'The actual wrist receives the dance pose');
@@ -77,11 +82,11 @@ const command=new w.CustomEvent('hlas:animation-command',{cancelable:true,detail
 w.dispatchEvent(command);await new Promise(resolve=>setImmediate(resolve));frames(2);
 assert.equal(command.defaultPrevented,true);assert.equal(w.testMusic.rotations,null,'An addressed animation command retains priority');
 frames(360);assert.ok(w.testMusic.rotations,'Dancing resumes after the command while background microphone activity continues');
-el('musicToggle').click();frames(180);assert.equal(w.testMusic.rotations,null);assert.equal(input.running,false);
+el('musicAnalysis').click();frames(180);assert.equal(w.testMusic.rotations,null);assert.equal(input.running,false);
 danceFile=exportGestureVRMA(rig,'bow');musicBpm=126;
 w.testAnimations.items=[{id:'dance-test',name:'Dance test',url:'/test-dance.vrma',rules:{danceEnabled:true,danceBpm:120,cooldown:0,repeatCount:2}}];
 el('avatarIdleMin').value='5';el('avatarIdleMax').value='5';
-el('musicToggle').click();await new Promise(resolve=>setImmediate(resolve));frames(319);
+el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));frames(319);
 for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
 assert.equal(w.testImported.playing,true,'The real avatar starts a matching uploaded dance after the shared idle interval');
 assert.ok(Math.abs(w.testImported.rate-1.05)<1e-6,'A 120 BPM clip follows 126 BPM music at 1.05 speed');
@@ -89,11 +94,11 @@ assert.ok(w.testImported.start>=clock/1000-1e-8&&w.testImported.start<=clock/100
 if(w.testImported.start-clock/1000>.05){frames(1);assert.ok(w.testMusic.rotations,'Procedural dancing continues while waiting for the start beat');}
 frames(40);assert.equal(w.testMusic.rotations,null,'Uploaded dance playback owns the pose while its clip is active');
 el('musicDanceRelease').value='2';el('musicDanceRelease').dispatchEvent(new w.Event('change'));
-el('musicToggle').click();frames(1);
+el('musicAnalysis').click();frames(1);
 assert.equal(w.testImported.stopping.duration,2,'Stopping music forwards the configured fade to music-owned clips');
 frames(60);assert.equal(w.testImported.playing,true,'A longer configured music stop keeps fading');
 event('hlas:chat-state',{busy:true});frames(1);assert.equal(w.testImported.playing,false,'A priority response can still preempt a long stop fade');
-event('hlas:chat-state',{busy:false});el('musicToggle').click();await new Promise(resolve=>setImmediate(resolve));
+event('hlas:chat-state',{busy:false});el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));
 frames(319);for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));frames(40);
 el('musicBpmTolerance').value='3';frames(1);
 assert.equal(w.testImported.playing,false,'Narrowing the global BPM tolerance releases a clip that no longer matches');
@@ -107,6 +112,28 @@ event('hlas:chat-state',{busy:true});frames(1);assert.equal(w.testImported.playi
 event('hlas:chat-state',{busy:false});frames(90);assert.ok(w.testMusic.rotations,'Procedural dancing resumes after the interaction');
 await w.testAnimations.play({id:'manual-test',name:'Manual test',url:'/test-dance.vrma',rules:{repeatCount:1}});frames(2);
 assert.equal(w.testImported.playing,true);assert.equal(w.testImported.rate,1,'Manual playback retains the authored speed');
-el('musicToggle').click();frames(2);assert.equal(w.testImported.playing,true,'Stopping music cannot cancel a manually started clip');
+el('musicAnalysis').click();frames(2);assert.equal(w.testImported.playing,true,'Stopping music cannot cancel a manually started clip');
+
+w.testAnimations.stopAnimation();event('hlas:listener-activity',{busy:false});event('hlas:listener-stop');
+w.testAnimations.items=[{id:'idle-test',name:'Idle test',url:'/test-dance.vrma',rules:{idleEnabled:true,danceEnabled:false,cooldown:0}}];
+const automaticOrigins=[],play=w.testAnimations.play.bind(w.testAnimations);
+w.testAnimations.play=(item,options={})=>{if(options.automatic)automaticOrigins.push(options.origin);return play(item,options);};
+el('avatarRandomIdle').checked=true;
+el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));
+frames(660);await new Promise(resolve=>setImmediate(resolve));
+assert.deepEqual(automaticOrigins,[],'Music movement cannot trigger an unrelated idle clip');
+el('musicDance').checked=false;el('musicDance').dispatchEvent(new w.Event('change'));
+frames(660);await new Promise(resolve=>setImmediate(resolve));
+assert.deepEqual(automaticOrigins,[],'Running analysis blocks idle clips even when music movement is disabled');
+const audibleSample=input.sample;input.sample=()=>({...audibleSample(),rms:0,energy:0,silent:true});
+frames(660);await new Promise(resolve=>setImmediate(resolve));
+assert.deepEqual(automaticOrigins,[],'Silence during running analysis cannot start idle clips');
+el('musicAnalysis').click();frames(319);
+for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
+assert.deepEqual(automaticOrigins,['idle'],'Stopping analysis starts a fresh idle interval and restores idle playback');
+assert.equal(w.testImported.playing,true,'Idle playback still works after analysis stops');
+
+el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));frames(1);
+assert.equal(w.testImported.playing,false,'Starting analysis also stops an already playing idle clip');
 dispose();dom.window.close();
 console.log('OK: conversation header → music features → real avatar render, background microphone tolerance and interaction priorities.');

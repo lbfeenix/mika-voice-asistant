@@ -175,12 +175,22 @@ export class VRMAUI {
       danceBpm=field('Animation BPM',d.createElement('input'));danceBpm.name='danceBpm';danceBpm.type='number';danceBpm.min=30;danceBpm.max=300;danceBpm.step='any';danceBpm.value=rules.danceBpm??'';
       const row=d.createElement('div');row.className='appearance-grid animation-dance';detail.insertBefore(row,danceEnabled.parentElement);
       row.append(danceEnabled.parentElement,danceBpm.parentElement);
-      danceEnabled.onchange=()=>{danceBpm.disabled=!danceEnabled.checked;danceBpm.required=danceEnabled.checked;};danceEnabled.onchange();
+      const bpmControl=d.createElement('span'),bpmBeat=d.createElement('span');bpmControl.className='animation-bpm-control';bpmBeat.className='animation-bpm-beat';bpmBeat.setAttribute('aria-hidden','true');
+      danceBpm.parentElement.append(bpmControl);bpmControl.append(danceBpm,bpmBeat);
+      const bpmError=d.createElement('span');bpmError.className='animation-bpm-error';bpmError.id='animation-bpm-error-'+item.id;bpmError.setAttribute('role','alert');bpmError.textContent='Changes are not saved. Enter BPM between 30 and 300, or disable Dance animation.';bpmError.hidden=true;
+      bpmControl.parentElement.append(bpmError);danceBpm.setAttribute('aria-describedby',bpmError.id);
+      const updateBeat=()=>{
+        const bpm=Number(danceBpm.value),valid=!danceBpm.disabled&&Number.isFinite(bpm)&&bpm>=30&&bpm<=300;
+        bpmBeat.style.animationDuration=valid?(60/bpm)+'s':'';bpmBeat.classList.toggle('active',valid);
+        bpmError.hidden=danceBpm.disabled||valid;danceBpm.setAttribute('aria-invalid',String(!bpmError.hidden));
+      };
+      danceBpm.addEventListener('input',updateBeat);danceBpm.addEventListener('change',updateBeat);
+      danceEnabled.onchange=()=>{danceBpm.disabled=!danceEnabled.checked;danceBpm.required=danceEnabled.checked;updateBeat();};danceEnabled.onchange();
       const hint=d.createElement('p');hint.className='hint';hint.textContent='The BPM tolerance in Music analysis controls which dance animations match. The idle animation interval controls the pause between clips; minimum repeat interval also applies.';detail.append(hint);
     }
     const description=field('Popis (pro orientaci)',d.createElement('textarea'));description.name='description';description.value=rules.description;description.maxLength=1000;
-    const commands=field('Voice commands (one per line)',d.createElement('textarea'));commands.name='commands';commands.rows=2;commands.maxLength=1451;commands.value=(rules.commands||[]).join('\n');
-    const commandHint=d.createElement('p');commandHint.className='hint';commandHint.textContent='Up to 12 commands of 120 characters each. Say the address followed by a command (e.g. Mika, bow). Commands match the whole phrase, ignoring case, accents and punctuation. Shared commands choose one animation at random. Clear the field to disable voice activation.';detail.append(commandHint);
+    const commands=field('Voice commands (one per line)',d.createElement('textarea'));commands.name='commands';commands.rows=2;commands.maxLength=809;commands.value=(rules.commands||[]).join('\n');
+    const commandHint=d.createElement('p');commandHint.className='hint';commandHint.textContent='Up to 10 commands of 80 characters each. Say the address followed by a command (e.g. Mika, bow). Commands match the whole phrase, ignoring case, accents and punctuation. Shared commands choose one animation at random. Clear the field to disable voice activation.';detail.append(commandHint);
     const clickPicker=d.createElement('div');clickPicker.className='animation-click-picker';
     const clickRow=d.createElement('div');clickRow.className='animation-click-row';
     const clickLabel=d.createElement('label');clickLabel.className='checkbox';
@@ -219,7 +229,7 @@ export class VRMAUI {
     editor.signature=(body=editor.read())=>{const {commandsByLanguage,...values}=body;return JSON.stringify({...values,language:editor.language});};
     editor.valid=()=>{
       const entries=commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean);
-      return !!title.value.trim()&&entries.length<=12&&entries.every(text=>text.length<=120&&/[\p{L}\p{N}]/u.test(text)&&!/[\u0000-\u001f]/.test(text))
+      return !!title.value.trim()&&entries.length<=10&&entries.every(text=>text.length<=80&&/[\p{L}\p{N}]/u.test(text)&&!/[\u0000-\u001f]/.test(text))
         &&[...detail.querySelectorAll('input,textarea,select')].every(node=>node.checkValidity())
         &&(!danceBpm||danceBpm.value===''||Number.isFinite(Number(danceBpm.value))&&Number(danceBpm.value)>=30&&Number(danceBpm.value)<=300);
     };

@@ -1,38 +1,38 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mika - voice avatar</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/theme.css"></head>
-<body>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mika - conversation</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/theme.css"></head>
+<body class="conversation-page">
 <div id="settingsToast" class="settings-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 <main>
-  <header><a class="brand" href="/"><strong class="brand-name">Test</strong><span> / laboratory</span></a><nav class="page-nav"><a class="nav-button" href="/conversation">Conversation</a></nav></header>
   <p id="settingsStatus" class="hint" role="alert" hidden></p>
   <p class="hint companion-wake">Recognize speech on your computer. Send a question to ChatGPT and continue the conversation.</p>
-  <section class="card appearance-panel" aria-labelledby="appearanceHeading">
-    <div class="section-title"><h2 id="appearanceHeading">Appearance</h2></div>
+  <details class="card settings-panel appearance-panel" aria-labelledby="appearanceHeading"><summary id="appearanceHeading">Appearance</summary>
     <div class="appearance-grid"><div><label for="themeMode">Theme</label><select id="themeMode"><option value="dark" selected>Dark</option><option value="light">Light</option></select></div>
       <div><label for="themeColor">Color variant</label><select id="themeColor"><option value="green" selected>Green</option><option value="blue">Blue</option><option value="violet">Purple</option><option value="rose">Rose</option><option value="amber">Amber</option></select></div></div>
-    <p class="hint">Changes apply immediately. The selection is shared by the laboratory and conversation pages.</p>
-  </section>
-  <section class="card language-panel" aria-labelledby="languageHeading">
-    <div class="section-title"><h2 id="languageHeading">Languages</h2></div>
+    <p class="hint">Changes apply immediately and are saved automatically.</p>
+  </details>
+  <details class="card settings-panel language-panel" aria-labelledby="languageHeading"><summary id="languageHeading">Languages</summary>
     <div class="appearance-grid"><div><label for="uiLanguage">Interface language</label><select id="uiLanguage"><option value="cs">Czech</option><option value="en">English</option></select></div>
     <div><label for="communicationLanguage">Conversation language</label><select id="communicationLanguage"><option value="cs">Czech</option><option value="en">English</option></select></div>
     <div><label for="recognitionLanguage">Speech recognition language</label><select id="recognitionLanguage"><option value="communication">Match conversation language</option><option value="cs">Czech</option><option value="en">English</option><option value="auto">Detect language automatically</option></select></div></div>
     <p class="hint">Interface and conversation languages are independent. Each language has its own address, phrases, voice and commands. For short commands, selecting a language is more accurate than automatic detection.</p>
-  </section>
-  <section class="card address-panel" aria-labelledby="addressHeading">
-    <div class="section-title"><h2 id="addressHeading">Addressing</h2></div>
+  </details>
+  <details class="card settings-panel address-panel" aria-labelledby="addressHeading"><summary id="addressHeading">Addressing</summary>
     <div class="listen-settings address-fields">
       <div><label for="assistantAddress">Assistant's form of address</label><input id="assistantAddress" type="text" maxlength="80" value="Miko"></div>
-      <div><label for="wakePhrase">Start phrase (without address)</label><input id="wakePhrase" type="text" maxlength="80" value="Ahoj"></div>
-      <div><label for="stopPhrase">Stop phrase (without address)</label><input id="stopPhrase" type="text" maxlength="80" value="Konec"></div>
+      <div><label for="wakePhrase">Start phrase (without address)</label><textarea id="wakePhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint">Ahoj</textarea></div>
+      <div><label for="stopPhrase">Stop phrase (without address)</label><textarea id="stopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint">Konec</textarea></div>
     </div>
+    <p id="voicePhraseHint" class="hint">Enter one alternative per line, up to 10 phrases of 80 characters each. This also applies to music and dance commands. The assistant address remains a single value.</p>
     <p class="hint">Start and stop accept both orders: ”Hello Mika” / ”Mika Hello”, ”Goodbye Mika” / ”Mika Goodbye”. Animation: address + command (e.g. ”Mika bow”).</p>
     <p class="hint">The start phrase opens a conversation. Each following utterance must begin with the assistant's address. The stop phrase or inactivity closes the conversation. Addressed animation commands also work outside conversations.</p>
-  </section>
+  </details>
   <div class="layout">
-    <section class="card"><div class="section-title"><h2>Microphone and recording</h2></div>
-      <label for="microphone">Input device</label><div class="mic-row"><select id="microphone"><option value="">System default microphone</option></select><button id="connect" class="secondary">Connect microphone</button></div>
+    <details class="card settings-panel microphone-panel"><summary>Microphone</summary>
+      <label for="microphone">Input device</label><select id="microphone"><option value="">System default microphone</option></select>
+      <details id="recordingTest" class="diagnostic-panel"><summary>Test recording</summary>
+      <button id="connect" class="secondary">Connect microphone</button>
+      <p id="recordingStatus" class="hint" role="status" aria-live="polite">Record a test sentence first.</p>
       <div class="meter" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="level"></div></div>
       <div class="meter-label"><span id="levelText">Microphone is not connected yet</span><span id="timer">00:00</span></div>
       <div class="record-row"><button id="record" disabled><span class="record-dot"></span>Record a sentence</button><button id="stop" class="secondary" disabled>Stop recording</button></div>
@@ -40,6 +40,7 @@
       <audio id="playback" controls hidden></audio>
       <div class="file-row"><span id="audioInfo">Recordings are limited to 60 seconds.</span><a id="download" hidden>Save WAV</a></div>
       <p class="hint">Check that the recording is clear, loud enough, and includes the start and end of the sentence. The microphone is released after recording.</p>
+      </details>
       <div class="listen-panel">
         <label class="checkbox"><input id="continuousListen" type="checkbox"> Continuous listening with a start phrase</label>
         <label class="checkbox"><input id="listenWhileSpeaking" type="checkbox"> Keep listening during responses with a headset</label>
@@ -58,20 +59,38 @@
         <p id="listenStatus" role="status" aria-live="polite">Listening is off.</p><p id="listenLevel" class="hint">Voice-mode microphone is off.</p>
         <p class="hint">While waiting for the phrase, short speech segments are transcribed locally. Only addressed questions are sent to ChatGPT when automatic sending is enabled. Without headset mode, listening pauses during AI responses and speech.</p>
       </div>
-    </section>
-    <section class="card"><div class="section-title"><h2>Speech transcription</h2></div>
+      <div id="microphoneProcessingFields" class="microphone-processing"></div>
+    </details>
+    <details class="card settings-panel recognition-settings"><summary>Speech to text (STT)</summary>
       <label for="model">Recognition model</label><select id="model"><option value="turbo">Whisper large-v3-turbo · first test</option><option value="large-v3">Whisper large-v3 · accuracy comparison</option></select>
       <label for="device">Compute device</label><select id="device"><option value="cuda">NVIDIA GPU · INT8 / FP16</option><option value="cpu">CPU · INT8 (slower)</option></select>
       <label class="checkbox"><input id="vad" type="checkbox"> Filter silence with VAD</label>
       <p class="hint">Leave the filter off for the first test. Then repeat the same recording with the filter on.</p>
+      <details id="recognitionComparison" class="diagnostic-panel"><summary>Transcription test and comparison</summary>
+      <p class="hint">Create a recording under Microphone → Test recording. Turn listening off, then transcribe the same recording with different settings to compare results.</p>
       <button id="transcribe" disabled>Transcribe recording <span>↗</span></button>
       <label class="checkbox"><input id="autoTranscribe" type="checkbox"> Automatically transcribe manual recordings when finished</label>
       <p class="hint">First use downloads the model (about 1.5–3 GB). Later transcriptions use it from disk. Loading time is measured separately.</p>
       <div id="status" role="status" aria-live="polite">Record a test sentence first.</div>
-    </section>
+      </details>
+      <div id="recognitionTuningFields">
+        <p class="hint">Changes are saved automatically. Stop listening or recording to edit. Reconnect an already connected manual microphone after changing its processing.</p>
+        <p id="recognitionTuningStatus" class="hint" role="status" aria-live="polite"></p>
+      </div>
+    </details>
   </div>
-  <section id="musicPanel" class="card music-panel" aria-labelledby="musicHeading">
-    <div class="section-title"><h2 id="musicHeading">Music analysis</h2></div>
+  <details id="musicPanel" class="card settings-panel music-panel" aria-labelledby="musicHeading"><summary id="musicHeading">Music analysis</summary>
+    <div class="music-command-row">
+      <label class="checkbox"><input id="musicAnalysis" type="checkbox"> Enable music analysis</label>
+      <div><label for="musicStartPhrase">Analysis start phrase</label><textarea id="musicStartPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>poslouchej hudbu</textarea></div>
+      <div><label for="musicStopPhrase">Analysis stop phrase</label><textarea id="musicStopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>neposlouchej hudbu</textarea></div>
+    </div>
+    <div class="music-command-row">
+      <label class="checkbox"><input id="musicDance" type="checkbox"> Let the avatar move to the music</label>
+      <div><label for="musicDanceStartPhrase">Dance start phrase</label><textarea id="musicDanceStartPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>tanči podle hudby</textarea></div>
+      <div><label for="musicDanceStopPhrase">Dance stop phrase</label><textarea id="musicDanceStopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>přestaň tančit</textarea></div>
+    </div>
+    <p class="hint">Use your assistant's address before a voice or text command. Starting dance also starts analysis; stopping dance leaves analysis running. Empty phrases disable the corresponding commands. Audio access may require browser permission.</p>
     <label for="musicSource">Music source</label>
     <select id="musicSource"><option value="microphone">Microphone selected above</option><option value="shared">Shared tab or computer audio</option><option value="windows-loopback">Computer audio through Windows (WASAPI)</option></select>
     <div id="musicNativeControls" hidden>
@@ -87,7 +106,6 @@
       <div class="record-row"><button id="musicStart">Start music analysis</button><button id="musicStop" class="secondary" disabled>Stop music analysis</button></div>
       <p id="musicStatus" class="hint" role="status" aria-live="polite">Music analysis is off.</p>
     </div>
-    <label class="checkbox"><input id="musicDance" type="checkbox"> Let the avatar move to the music</label>
     <label for="musicDanceIntensity">Music movement intensity</label>
     <select id="musicDanceIntensity"><option value="0.5">Gentle</option><option value="1" selected>Normal</option><option value="1.5">Lively</option><option value="2">Very lively</option></select>
     <label for="musicDanceRhythm">Dance rhythm</label>
@@ -103,11 +121,7 @@
     </div>
     <p class="hint">Hold applies while audible music loses a reliable beat. Fade controls how gradually movement weakens afterwards. Start time controls the response to a reliable beat; stop time controls fading when music ends or movement is switched off. Priority actions and lost input still take precedence.</p>
     <p class="hint">Uploaded dance animations use the idle animation interval from Avatar settings and each clip's minimum repeat interval. Between clips, the avatar uses procedural music movement.</p>
-    <div id="musicLaboratoryHelp">
-    <p class="hint">Start analysis, enable music movement, then scroll to the avatar. Use Full body framing to see the gentle stance, hip sway and knee bends. Voice activity and other animations take priority. Music movement is independent of idle body movement.</p>
-    <a class="text-button" href="#avatarStage">Show avatar ↓</a>
-    </div>
-    <div id="musicDiagnostics">
+    <details id="musicDiagnostics" class="diagnostic-panel"><summary>Music diagnostics</summary>
     <dl class="music-readings">
       <div><dt>Input level</dt><dd id="musicLevel" data-i18n-ignore>—</dd></div>
       <div><dt>Estimated tempo</dt><dd id="musicTempo" data-i18n-ignore>—</dd></div>
@@ -124,16 +138,16 @@
       <label><span>Treble</span><meter id="musicTreble" min="0" max="1" value="0"></meter></label>
     </div>
     <p class="hint">The counters and meters show local processing. Tempo needs several regular onsets and may be inaccurate; speech can also trigger onsets. Band meters show relative power. Audio is not recorded or sent anywhere. The test stops when you leave or hide this page.</p>
-    </div>
-  </section>
-  <section class="card results"><div class="section-title"><h2>Results for the same recording</h2><button id="export" class="text-button" disabled>Save results as JSON</button></div>
+    </details>
+  </details>
+  <details class="card settings-panel results"><summary>Results for the same recording</summary><div class="section-title"><button id="export" class="text-button" disabled>Save results as JSON</button></div>
     <label for="reference">What did you actually say? <span class="optional">Optional — for an approximate word error rate.</span></label>
     <textarea id="reference" rows="2" placeholder="Enter the exact wording. Spell out numbers for a fair comparison."></textarea>
     <div id="results"><p class="empty">Transcripts and measured times will appear here.</p></div>
     <p class="hint">Error rate ignores capitalization and punctuation, but does not normalize numbers or abbreviations. A lower RTF means faster transcription, not the total conversation latency.</p>
-  </section>
-  <section class="card conversation" aria-label="ChatGPT conversation">
-    <div class="section-title"><h2>ChatGPT response</h2><a href="https://chatgpt.com/#settings/Usage" target="_blank" rel="noopener noreferrer" class="text-button manage-usage">Manage usage ↗</a></div>
+  </details>
+  <details class="card settings-panel conversation" aria-label="ChatGPT conversation"><summary>ChatGPT response</summary>
+    <div class="section-title"><a href="https://chatgpt.com/#settings/Usage" target="_blank" rel="noopener noreferrer" class="text-button manage-usage">Manage usage ↗</a></div>
     <details class="chat-library"><summary>Saved conversations</summary>
       <label for="conversationPicker">Conversation on this server</label><select id="conversationPicker"><option value="">Loading conversations…</option></select>
       <div class="speech-actions" id="libraryActions"><button id="openConversation" class="secondary" disabled>Open</button><button id="deleteConversation" class="secondary" disabled>Delete</button></div>
@@ -141,12 +155,17 @@
       <div class="library-exports"><a id="exportConversationJson" hidden>Export JSON</a><a id="exportConversationMd" hidden>Export Markdown</a><button id="backupData" class="text-button">Back up now</button></div>
       <p id="libraryStatus" class="hint" role="status">Conversations are saved on this computer.</p>
     </details>
+    <details class="settings-panel connection-panel"><summary>AI model and chat</summary>
     <div class="account-panel">
       <div class="account-info"><strong id="accountStatus">Loading connection…</strong><p class="hint" id="accountNote">Signing in uses the available limits of your ChatGPT subscription.</p></div>
       <div class="account-actions"><select id="accountPicker" aria-label="ChatGPT connection"><option value="">Connect another account / workspace</option></select><button id="chatLogin" class="chatgpt-login" data-oai-siwc-button>Continue with ChatGPT</button><button id="cancelLogin" class="text-button" hidden>Cancel sign-in</button><button id="chatLogout" class="text-button" hidden>Sign out</button></div>
     </div>
     <p class="hint">Submitting sends OpenAI the question, relevant history, attachments, enabled profile, local time and optional location. Audio is not sent. This connection does not import your ChatGPT conversations or memories.</p>
     <div class="chat-settings"><div><label for="chatModel">Model available to your account</label><select id="chatModel" disabled><option value="">Connect ChatGPT first</option></select></div><button id="reloadModels" class="secondary" disabled>Refresh models</button><button id="newChat" class="secondary" disabled>New conversation</button></div>
+    <label class="checkbox"><input id="autoSendSTT" type="checkbox"> Automatically send new transcribed questions to ChatGPT</label>
+    <p class="hint">When enabled, new questions are sent automatically and count against subscription limits. Repeating a test of the same manual recording does not send it again.</p>
+    <label class="checkbox"><input id="webSearch" type="checkbox" checked> Allow web search for current information</label>
+    </details>
     <div id="chatMessages" class="chat-messages" aria-label="Conversation history"><p class="empty">After signing in, send your first question by typing or speaking.</p></div>
     <details class="home-assistant-panel"><summary>Home Assistant</summary>
       <p class="hint">Connect over your local network or Tailscale. No ChatGPT plugin or public address is required.</p>
@@ -181,19 +200,16 @@
       <label for="assistantPersona">Personality and manner</label><textarea id="assistantPersona" rows="3" maxlength="2000" placeholder="E.g. calm, direct, with gentle humor; does not reintroduce itself in every answer."></textarea>
       <p class="hint">This is the assistant persona; your own details belong in the basic profile. It is saved automatically and applies to new chats too. Voice, avatar appearance and start phrases are configured separately.</p>
     </details>
-    <label class="checkbox"><input id="webSearch" type="checkbox" checked> Allow web search for current information</label>
     <label for="question">Your question</label><textarea id="question" rows="3" maxlength="12000" placeholder="Type a question or insert the latest voice transcript."></textarea>
-    <div class="attachment-compose"><label for="attachFiles">Attach an image or document</label><input id="attachFiles" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"><p id="attachmentStatus" class="hint" role="status"></p><div id="attachmentList"></div><p class="hint">Up to 4 files, 5 MB each and 10 MB total. DOCX is read as text; use PDF for embedded images. Attachments are saved with the conversation and sent to the model.</p></div>
-    <label class="checkbox"><input id="autoSendSTT" type="checkbox"> Automatically send new transcribed questions to ChatGPT</label>
-    <p class="hint">When enabled, new questions are sent automatically and count against subscription limits. Repeating a test of the same manual recording does not send it again.</p>
+    <div class="attachment-compose"><label for="attachFiles">Attach an image or document</label><input id="attachFiles" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"><p id="attachmentStatus" class="hint" role="status"></p><div id="attachmentList"></div><p id="attachmentLimits" class="hint"></p><p class="hint">DOCX is read as text; use PDF for embedded images. Attachments are saved with the conversation and sent to the model.</p></div>
     <div class="chat-compose-actions"><button id="useTranscript" class="text-button" disabled>Use latest transcript ↑</button><button id="sendQuestion" disabled>Send question ↗</button></div>
     <div id="chatStatus" role="status" aria-live="polite">The connection requires sign-in and permission to use subscription limits.</div>
     <p id="voiceQueueStatus" class="hint" role="status" aria-live="polite"></p>
     <button id="clearVoiceQueue" class="text-button" hidden>Cancel queued voice questions</button>
     <p class="hint" id="chatTiming"></p>
-  </section>
-  <section class="card speech-panel" aria-label="Response voice">
-      <div class="section-title"><h2>Response voice</h2><span class="badge">LOCAL · NO FEES</span></div>
+  </details>
+  <details class="card speech-panel settings-panel" aria-label="Response voice (TTS)">
+      <summary>Response voice (TTS) <span class="badge">LOCAL · NO FEES</span></summary>
       <div class="speech-settings"><div><label for="speechVoice">Response voice</label><select id="speechVoice" disabled><option value="">Loading voices…</option></select></div><div><label for="speechSpeed">Speech speed</label><select id="speechSpeed"><option value="0.5">Slowest · 0.5×</option><option value="0.7">Slower · 0.7×</option><option value="0.85">Slow · 0.85×</option><option value="1" selected>Normal · 1×</option><option value="1.15">Fast · 1.15×</option><option value="1.3">Faster · 1.3×</option><option value="1.5">Fastest · 1.5×</option></select></div></div>
       <details id="voiceLibrary" class="voice-library">
         <summary>Voice library · download and delete models</summary>
@@ -214,10 +230,10 @@
       <div class="file-row"><span id="speechMetrics"></span><a id="downloadSpeech" hidden>Save speech as WAV</a></div>
       <p id="speechStatus" role="status" aria-live="polite">Loading voice list.</p>
       <p class="hint">Reads the assistant's response. Speech stops before a new recording. Code blocks and web addresses are skipped; use the sample to judge voice quality.</p>
-  </section>
+  </details>
   <dialog id="planWelcome"><h2>Uses your ChatGPT plan</h2><p>Supported requests in this app share your subscription limits. Manage usage and app access in ChatGPT settings.</p><button id="welcomeOk">Understood</button></dialog>
-  <section class="card avatar-panel" aria-label="3D avatar">
-    <div class="section-title"><h2>Avatar</h2><span class="badge">3D · VRM</span></div>
+  <details class="card settings-panel avatar-panel" aria-label="3D avatar"><summary>Avatar</summary>
+    <div class="section-title"><span class="badge">3D · VRM</span></div>
     <div class="avatar-layout">
       <div class="avatar-stage" id="avatarStage"><canvas id="avatarCanvas" aria-label="Animated 3D character. Drag with the mouse to orbit the view."></canvas><div id="microphoneIndicator" class="microphone-indicator" data-state="off" data-i18n-ignore tabindex="0" role="img" aria-label="Voice listening is off"><span class="microphone-dot" aria-hidden="true"></span><span id="microphoneCountdown" class="microphone-countdown" aria-hidden="true" hidden></span><span id="microphoneTooltip" class="microphone-tooltip" aria-hidden="true">Voice listening is off</span></div><span id="avatarState" class="avatar-state">Loading avatar…</span></div>
       <div class="avatar-controls">
@@ -233,12 +249,14 @@
         </div>
         <label for="avatarView">Framing</label><select id="avatarView"><option value="portrait">Portrait</option><option value="body">Full body</option></select>
         <label class="checkbox"><input type="checkbox" id="avatarEnabled" checked> Show avatar</label>
+        <div class="avatar-motion-controls">
         <label class="checkbox"><input type="checkbox" id="avatarIdle" checked> Idle body movement</label>
         <label class="checkbox"><input type="checkbox" id="avatarLookAt"> Follow the camera with eyes and head</label>
         <p class="hint">The avatar looks at the scene camera even when rotated. Head rotation is limited; head gestures and imported animations take priority. Eye movement requires Look At support in the model.</p>
         <label class="checkbox"><input type="checkbox" id="avatarEmotions" checked> Facial expressions from response emoji</label>
+        </div>
         <p id="avatarStatus" class="hint" role="status">Loading local model…</p>
-        <div class="music-avatar-controls"><p id="avatarMusicStatus" class="hint" role="status">Music movement is off.</p><button id="avatarStopMusicDance" class="secondary" disabled>Stop dancing</button> <a class="text-button" href="#musicPanel">Music controls ↑</a></div>
+        <div class="music-avatar-controls"><p id="avatarMusicStatus" class="hint" role="status">Music movement is off.</p><button id="avatarStopMusicDance" class="secondary" disabled>Stop dancing</button></div>
         <p class="hint">Left-drag to orbit, right-drag to pan, and use the middle button or wheel to zoom. Views are saved per avatar. Changing framing preserves your pan, orientation and relative zoom. Reset position restores the default view for the current framing. Facial expression support depends on the model.</p>
         <p class="hint">Fallback sample avatar: pixiv Inc. · <a href="https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models" target="_blank" rel="noopener noreferrer">source</a> · <a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener noreferrer">VRM 1.0 license</a>.</p>
         </div>
@@ -261,7 +279,7 @@
         </fieldset>
       </div>
     </div>
-  </section>
+  </details>
   <footer><span>Speech recognition and animations run locally. Submitted text is processed by OpenAI.</span><span>Voice · conversation · character</span></footer>
 </main><script src="/boot.js"></script>
 </body></html>

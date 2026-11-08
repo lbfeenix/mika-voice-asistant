@@ -44,6 +44,18 @@ class DistributionDefaults(unittest.TestCase):
         values['languageProfiles']['en']['stopPhrase'] = 'Mutated'
         self.assertEqual(reloaded.effective_settings()['languageProfiles']['en']['stopPhrase'], 'Bye')
 
+    def test_music_command_phrases_persist_and_can_be_disabled(self):
+        store = self.store()
+        phrases = {'musicStartPhrase': 'analyze music', 'musicStopPhrase': 'stop music',
+                   'musicDanceStartPhrase': 'dance to music', 'musicDanceStopPhrase': ''}
+        store.patch_settings(phrases)
+        restored = self.store().effective_settings()
+        for key, value in phrases.items():
+            self.assertEqual(restored[key], value)
+            for invalid in (True, 123, 'x' * 81):
+                with self.subTest(key=key, invalid=invalid), self.assertRaises(ValueError):
+                    store.patch_settings({key: invalid})
+
     def test_missing_invalid_and_incomplete_defaults_fail_without_writing(self):
         store = self.store()
         original = store.config_path.read_bytes()
@@ -88,3 +100,58 @@ class DistributionDefaults(unittest.TestCase):
         item = AnimationLibrary(store).catalog()['items'][0]
         self.assertEqual(item['rules']['cooldown'], 77)
         self.assertEqual(item['rules']['events'], [])
+
+    def test_recognition_tuning_reaches_browser_after_restart(self):
+        self.document['speechRecognition']['preRollMs'] = 900
+        self.document['speechRecognition']['microphone']['listener']['autoGainControl'] = True
+        self.write()
+        public = self.store().public_settings()
+        self.assertEqual(public['speechRecognition']['preRollMs'], 900)
+        self.assertTrue(public['speechRecognition']['microphone']['listener']['autoGainControl'])
+        self.assertNotIn('speechRecognition', public['values'])
+
+    def test_shared_recognition_overrides_are_sparse_merged_and_validated(self):
+        store = self.store()
+        store.patch_settings({'speechRecognition': {'preRollMs': 900,
+                              'microphone': {'listener': {'noiseSuppression': False}}}})
+        store.patch_settings({'speechRecognition': {'startMs': 600,
+                              'qualityLevels': {'strict': {'wordNoSpeech': .4}}}})
+        restarted = self.store()
+        options = restarted.recognition_settings()
+        self.assertEqual(options['startMs'], 600)
+        self.assertFalse(options['microphone']['listener']['noiseSuppression'])
+        self.assertTrue(options['microphone']['listener']['echoCancellation'])
+        self.assertEqual(options['qualityLevels']['strict']['wordNoSpeech'], .4)
+        self.assertEqual(options['qualityLevels']['normal'], self.document['speechRecognition']['qualityLevels']['normal'])
+        self.assertNotIn('beamSize', restarted.settings()['values']['speechRecognition'])
+        self.document['speechRecognition']['beamSize'] = 3
+        self.write()
+        self.assertEqual(self.store().recognition_settings()['beamSize'], 3)
+        original = restarted.config_path.read_bytes()
+        for patch in ({'preRollMs': 100}, {'beamSize': 2.5}, {'automaticVad': 'false'},
+                      {'microphone': {'listener': {'unknown': False}}},
+                      {'qualityLevels': {'strict': {'logprob': 1}}}):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                restarted.patch_settings({'speechRecognition': patch})
+            self.assertEqual(restarted.config_path.read_bytes(), original)
+        self.assertEqual(restarted.public_settings()['speechRecognition'], options)
+
+    def test_invalid_recognition_tuning_fails_before_storage_changes(self):
+        store = self.store()
+        original = store.config_path.read_bytes()
+        for key, value in [('beamSize', True), ('beamSize', 1.5), ('temperature', float('nan')),
+                           ('vadThreshold', 1.1), ('startMs', 0), ('preRollMs', 100),
+                           ('continuationMs', -1), ('automaticVad', 'true'),
+                           ('microphone', {}), ('qualityLevels', {}), ('unknown', 1)]:
+            with self.subTest(key=key, value=value):
+                self.document = load_defaults()
+                self.document['speechRecognition'][key] = value
+                self.write()
+                with self.assertRaises(StorageError):
+                    self.store()
+                self.assertEqual(store.config_path.read_bytes(), original)
+        self.document = load_defaults()
+        self.document['speechRecognition']['qualityLevels']['strict']['logprob'] = 1
+        self.write()
+        with self.assertRaises(StorageError):
+            self.store()

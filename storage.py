@@ -1,5 +1,5 @@
 """Local configuration, transactional chat history and bounded daily backups."""
-from config_defaults import load_defaults, merge_defaults
+from config_defaults import load_defaults, merge_defaults, validate_recognition
 from animation_interactions import valid_click_rules
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -12,6 +12,7 @@ import sqlite3
 import threading
 import uuid
 from file_storage import DiskFiles, backup_files
+from runtime_options import RUNTIME_OPTIONS, validate_runtime, public_runtime_options
 
 
 class StorageError(RuntimeError):
@@ -31,8 +32,21 @@ CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'rec
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
            'assistantGender': {'auto', 'feminine', 'masculine', 'neutral'}}
 TEXTS = {'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
+         'musicStartPhrase': 80, 'musicStopPhrase': 80, 'musicDanceStartPhrase': 80, 'musicDanceStopPhrase': 80,
          'profileDisplayName': 80, 'profileName': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
          'assistantName': 80, 'assistantRole': 300, 'assistantPersona': 2000}
+PHRASE_FIELDS = {'wakePhrase', 'stopPhrase', 'musicStartPhrase', 'musicStopPhrase', 'musicDanceStartPhrase', 'musicDanceStopPhrase'}
+TEXTS.update(dict.fromkeys(PHRASE_FIELDS, 809))
+
+
+def valid_phrases(value, required=False):
+    if not isinstance(value, str):
+        return False
+    normalized = value.replace('\r\n', '\n')
+    phrases = [line.strip() for line in normalized.split('\n') if line.strip()]
+    return (len(normalized) <= 809 and len(phrases) <= 10 and (bool(phrases) or not required)
+            and all(len(phrase) <= 80 for phrase in phrases)
+            and not any(ord(c) < 32 and c != '\n' for c in normalized))
 
 
 def valid_height_offset(value):
@@ -40,8 +54,8 @@ def valid_height_offset(value):
 
 
 def valid_animation_commands(commands):
-    return (isinstance(commands, list) and len(commands) <= 12
-            and all(isinstance(text, str) and 1 <= len(text.strip()) <= 120
+    return (isinstance(commands, list) and len(commands) <= 10
+            and all(isinstance(text, str) and 1 <= len(text.strip()) <= 80
                     and not any(ord(c) < 32 for c in text)
                     and any(c.isalnum() for c in text) for text in commands))
 
@@ -60,7 +74,10 @@ def validated_settings(values):
         if key == 'listenSilence' and isinstance(value, str):
             value = {'1400': '1500', '2800': '3000'}.get(value, value)
         valid = False
-        if key == 'systemAnimationRules':
+        if key == 'speechRecognition':
+            validate_recognition(value, partial=True)
+            valid = True
+        elif key == 'systemAnimationRules':
             kinds = {'waveBoth','explainLeft','wake','question-end','nod','shake','think','explain','shrug','explainBoth','bow','welcome','amused','curious'}
             valid = isinstance(value, dict) and set(value) <= kinds
             if valid:
@@ -88,8 +105,11 @@ def validated_settings(values):
                     valid = isinstance(profile, dict) and set(profile) <= {'assistantAddress','wakePhrase','stopPhrase','speechVoice'}
                     if not valid: break
                     for field, text in profile.items():
-                        valid = isinstance(text,str) and len(text) <= (256 if field == 'speechVoice' else 80) and not any(ord(c)<32 for c in text)
-                        if field != 'speechVoice': valid = valid and bool(text.strip())
+                        if field in PHRASE_FIELDS:
+                            valid = valid_phrases(text, required=True)
+                        else:
+                            valid = isinstance(text,str) and len(text) <= (256 if field == 'speechVoice' else 80) and not any(ord(c)<32 for c in text)
+                            if field != 'speechVoice': valid = valid and bool(text.strip())
                         if not valid: break
                     if not valid: break
         elif key == 'avatarCameras':
@@ -112,10 +132,15 @@ def validated_settings(values):
                         break
         elif key == 'avatarModel':
             valid = isinstance(value, str) and bool(re.fullmatch(r'builtin|[0-9a-f]{32}', value))
+        elif key in RUNTIME_OPTIONS:
+            validate_runtime({key: value}, partial=True)
+            valid = True
         elif key in CHECKS:
             valid = isinstance(value, bool)
         elif key in CHOICES:
             valid = isinstance(value, str) and value in CHOICES[key]
+        elif key in PHRASE_FIELDS:
+            valid = valid_phrases(value, required=key in ('wakePhrase', 'stopPhrase'))
         elif key in TEXTS:
             valid = isinstance(value, str) and len(value) <= TEXTS[key] and not any(ord(c) < 32 and not (key in ('profileAbout', 'profileInstructions', 'assistantPersona') and c in '\n\r\t') for c in value)
             if key in ('assistantAddress', 'wakePhrase', 'stopPhrase'):
@@ -146,6 +171,7 @@ class Store:
         try:
             self.defaults = load_defaults(defaults_path)
             expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCameras', 'avatarModel', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
+            expected |= set(RUNTIME_OPTIONS)
             if set(self.defaults['settings']) != expected:
                 raise ValueError('Distribution defaults must define every shared setting exactly once.')
             validated_settings(self.defaults['settings'])
@@ -184,6 +210,8 @@ class Store:
                 if self.config.get('version') != 1 or not isinstance(self.config.get('migrated'), bool):
                     raise ValueError()
                 normalized = validated_settings(self.config['values'])
+                validate_runtime(merge_defaults(self.defaults['settings'], normalized))
+                validate_recognition(merge_defaults(self.defaults['speechRecognition'], normalized.get('speechRecognition', {})))
                 if normalized != self.config['values']:
                     self.config['values'] = normalized
                     self._write_config(self.config)
@@ -295,9 +323,14 @@ class Store:
     def effective_settings(self):
         return merge_defaults(self.defaults['settings'], self.settings()['values'])
 
+    def recognition_settings(self):
+        return merge_defaults(self.defaults['speechRecognition'], self.settings()['values'].get('speechRecognition', {}))
+
     def public_settings(self):
         return {**self.settings(), 'defaults': self.defaults['settings'],
-                'deviceDefaults': self.defaults['device']}
+                'deviceDefaults': self.defaults['device'],
+                'speechRecognition': self.recognition_settings(),
+                'runtimeOptions': public_runtime_options()}
 
     def patch_settings(self, values, migrate=False):
         values = validated_settings(values)
@@ -305,7 +338,11 @@ class Store:
             if migrate and self.config['migrated']:
                 return self.settings()
             updated = self.settings()
+            if 'speechRecognition' in values:
+                values['speechRecognition'] = merge_defaults(updated['values'].get('speechRecognition', {}), values['speechRecognition'])
+                validate_recognition(merge_defaults(self.defaults['speechRecognition'], values['speechRecognition']))
             updated['values'].update(values)
+            validate_runtime(merge_defaults(self.defaults['settings'], updated['values']))
             updated.update(migrated=True, revision=updated['revision'] + 1, updated_at=now())
             self._write_config(updated)
             self.config = updated
@@ -454,7 +491,8 @@ class Store:
     def backup(self):
         with self.lock:
             with self.connection() as source:
-                return backup_files(self.directory, source, self.config, self.files)
+                return backup_files(self.directory, source, self.config, self.files,
+                                    retain_dates=self.effective_settings()['backupRetentionCount'])
 
     def export(self, identifier, format):
         if format not in ('json', 'md'):

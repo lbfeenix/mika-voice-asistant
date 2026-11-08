@@ -153,8 +153,9 @@ class ConnectionTests(unittest.TestCase):
         with patch('chatgpt.request',return_value=io.BytesIO(data)) as network:
             answer,_=self.auth.answer('test-model',history,chunks.append,web_search=True,on_web=web_events.append,
                                      location={'mode':'static','text':'Brno','timezone':'Europe/Prague'},profile={'address':'Anno','language':'čeština'},persona={'name':'Mika','role':'Virtuální společnice'},
-                                     client_clock={'local':'2026-11-06T13:30:00+14:00','timezone':'Pacific/Kiritimati'})
+                                     client_clock={'local':'2026-11-06T13:30:00+14:00','timezone':'Pacific/Kiritimati'},network_timeout=45)
             sent=network.call_args.kwargs['body']
+            self.assertEqual(network.call_args.kwargs['timeout'],45)
         self.assertEqual(answer,'Dobrý den.')
         self.assertEqual(chunks,['Dobrý ','den.'])
         self.assertIs(sent['store'],False)

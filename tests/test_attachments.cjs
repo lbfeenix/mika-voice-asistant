@@ -35,5 +35,12 @@ const settle=async()=>{for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r)
   select([new w.File(['abc'],'bad.exe')]);assert.equal(w.HlasAttachments.hasFiles(),false);
   select([new w.File(['x'],'again.txt')]);el('attachmentList').querySelector('button').click();assert.equal(w.HlasAttachments.hasFiles(),false);
   select([new w.File(['x'],'draft.txt')]);w.dispatchEvent(new w.CustomEvent('hlas:chat-view',{detail:{id:'different-chat'}}));assert.equal(w.HlasAttachments.hasFiles(),false);
+  const limits={attachmentMaxFiles:1,attachmentMaxFileMiB:3,attachmentMaxTotalMiB:3};
+  w.HlasSettings={get:key=>limits[key]};w.dispatchEvent(new w.CustomEvent('hlas:runtime-settings'));
+  assert.match(el('attachmentLimits').textContent,/1 files, 3 MiB/);
+  select([new w.File(['a'],'a.txt'),new w.File(['b'],'b.txt')]);assert.equal(w.HlasAttachments.hasFiles(),false,'Configured file count is enforced locally');
+  select([new w.File([new Uint8Array(2*1048576)],'large.pdf')]);assert.equal(w.HlasAttachments.hasFiles(),true,'Configured file sizes are used locally');
+  w.HlasAttachments.clear();limits.attachmentMaxFileMiB=1;
+  select([new w.File([new Uint8Array(2*1048576)],'large.pdf')]);assert.equal(w.HlasAttachments.hasFiles(),false,'A lowered file limit rejects a larger file');
   dom.window.close();console.log('OK: browser clock without location, file selection/encoding, attachment-only send, history links, validation and draft cleanup.');
 })().catch(e=>{dom.window.close();console.error(e);process.exitCode=1;});

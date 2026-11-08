@@ -53,4 +53,17 @@ const accented=new VoiceRouting();
 assert.equal(accented.route('MÍKO, AHOJ!',1).kind,'wake');
 assert.equal(accented.route('MÍKO, KONEC!',2).kind,'stop');
 assert.throws(()=>new VoiceRouting({wake:'Hello',stop:'Mika Hello',address:'Mika'}),'Reject cross-order prefix conflicts');
+const alternatives=new VoiceRouting({address:'Mika',wake:'Hello\r\n\nHi\nHi there',stop:'Goodbye\nStop now'});
+for(const start of ['Hello Mika','Mika Hi','Hi there Mika','Mika Hi there']){
+  assert.deepEqual(alternatives.route(`${start}, what time is it?`,1),{kind:'question',text:'what time is it?'});
+  assert.equal(alternatives.route('Mika Stop now',2).kind,'stop');
+}
+assert.equal(alternatives.route('Goodbye Mika',3).kind,'stop');
+assert.equal(alternatives.route('Someone said Hi Mika',4).kind,'ignore');
+assert.ok(alternatives.wakePhrases.includes('Hi there Mika'));
+assert.ok(alternatives.stopPhrases.includes('Mika Stop now'));
+assert.throws(()=>new VoiceRouting({wake:'Hello\nStop',stop:'Goodbye\nStop now'}),'Check conflicts between every alternative');
+assert.throws(()=>new VoiceRouting({wake:'\n \n'}));
+assert.throws(()=>new VoiceRouting({wake:'x'.repeat(81)}));
+assert.throws(()=>new VoiceRouting({wake:Array.from({length:11},(_,i)=>`Hello ${i}`).join('\n')}));
 console.log('OK: explicit start, every question addressed, room speech ignored, outside-session commands, stop, timeout and paused deadlines.');

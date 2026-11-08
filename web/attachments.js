@@ -1,7 +1,13 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),allowed=/\.(png|jpe?g|webp|pdf|docx|txt|md|csv|json)$/i;
+  const preference=(key,fallback)=>window.HlasSettings?.get?.(key)??fallback;
   let files=[],busy=false,lastConversation;
+  function updateLimits(){
+    const hint=el('attachmentLimits');
+    if(hint)hint.textContent=`Attachment limits: ${preference('attachmentMaxFiles',4)} files, ${preference('attachmentMaxFileMiB',5)} MiB per file, ${preference('attachmentMaxTotalMiB',10)} MiB total.`;
+  }
+  window.addEventListener('hlas:runtime-settings',updateLimits);updateLimits();
   function render(){
     el('attachmentList').replaceChildren();
     files.forEach((file,index)=>{
@@ -15,8 +21,8 @@
   }
   el('attachFiles').onchange=()=>{
     const next=[...files,...el('attachFiles').files];el('attachFiles').value='';
-    if(next.length>4||next.some(f=>!allowed.test(f.name)||f.size<=0||f.size>5*1024*1024)||next.reduce((n,f)=>n+f.size,0)>10*1024*1024){
-      el('attachmentStatus').textContent='Choose up to 4 supported files, up to 5 MB each and 10 MB in total.';return;
+    if(next.length>preference('attachmentMaxFiles',4)||next.some(f=>!allowed.test(f.name)||f.size<=0||f.size>preference('attachmentMaxFileMiB',5)*1048576)||next.reduce((n,f)=>n+f.size,0)>preference('attachmentMaxTotalMiB',10)*1048576){
+      el('attachmentStatus').textContent='Choose supported files within the configured attachment count and size limits.';return;
     }
     files=next;el('attachmentStatus').textContent='Attachments will be saved and sent with the question.';render();
   };

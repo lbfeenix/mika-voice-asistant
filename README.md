@@ -10,12 +10,21 @@ Optional conversations use official Sign in with ChatGPT and the available limit
 Audio is not sent to the cloud. **Send question** sends the question text and this conversation's history to OpenAI.
 The recognizer downloads the selected model's weights from Hugging Face on first use.
 
-The **Help** button in the top bar is available on both screens (beside **Laboratory** on the conversation screen). It opens a scrollable window with this README in the interface language and a section menu. Close it with **Close** or Escape. The content comes directly from `README.md` or `README.cs.md`, so documentation updates also update the in-app help.
+The **Help** button is available in the conversation top bar. It opens a scrollable window with this README in the interface language and a section menu. Close it with **Close** or Escape. The content comes directly from `README.md` or `README.cs.md`, so documentation updates also update the in-app help.
 
+
+## Recording tests and diagnostics
+
+- **Settings → Microphone → Test recording:** manual recording up to 60 seconds, microphone level and clipping indication, sample/reference sentence, playback and WAV download. Stop continuous listening before recording.
+- **Settings → Speech to text (STT) → Transcription test and comparison:** transcribe the same recording with different models, CPU/GPU and VAD settings; compare transcripts, model loading and transcription times, RTF and approximate word error rate against an expected transcript; export results as JSON. The most recent addressed voice recording is also available for playback, WAV download and comparison after listening is stopped.
+- **Settings → Music analysis → Music diagnostics:** input level, BPM, tempo confidence/status, onset and frame counters, analyzed duration, energy and frequency bands. Start/stop analysis controls remain available in the same section.
+- **Bubble over the avatar at the bottom left:** current avatar state and the most recent body part hit by double-click. Double-click animation triggers continue to work.
+
+Avatar diagnostics appears directly in the preview; other diagnostics remain in Settings. Close Settings to watch the avatar; music analysis continues while the page stays visible.
 
 ## Response latency
 
-Connecting the laboratory microphone or enabling continuous listening starts optional background loading of the
+Connecting the microphone under **Settings → Microphone → Test recording** or enabling continuous listening starts optional background loading of the
 selected recognition model on the selected device. Only already downloaded weights are used; missing models
 are downloaded by the normal transcription request. Loading overlaps with microphone setup and speaking.
 An early transcription waits for the same model lock; active inference cannot be replaced by preloading.
@@ -33,7 +42,7 @@ Verification: `python -m unittest tests.test_recognition_prepare tests.test_back
 
 ## Czech and English
 
-The **Languages** section (in the laboratory or Conversation settings) provides separate interface and
+The **Languages** section in conversation Settings provides separate interface and
 conversation language choices. Speech recognition can follow the conversation language, use Czech or English
 explicitly, or detect the language automatically. An explicit language is recommended for short commands.
 Changing the conversation language stops listening and clears the speech queue; enable listening again afterwards.
@@ -118,8 +127,7 @@ tool definitions, arguments, and returned home data are processed by OpenAI when
 1. Enable the official **Model Context Protocol** integration in HA and expose the intended devices to Assist.
 2. In your HA user profile, create a **long-lived access token** for a user with access to those devices.
 3. Restart Mika after updating dependencies (`.\.venv\Scripts\python.exe -m pip install -r requirements.txt`),
-   reload the page, and open **Settings → Home Assistant** on the conversation page. The laboratory has the
-   same panel. Enter your actual HA base address (including the port when needed) and the token.
+   reload the page, and open **Settings → Home Assistant** on the conversation page. Enter your actual HA base address (including the port when needed) and the token.
 4. Select **Enable Home Assistant tools in conversations**, then **Save connection** and **Test connection**.
    Testing initializes MCP and lists tools; it does not operate a device. Save edits before testing again.
 5. Ask for a temperature first, then try one light and a follow-up such as “Dim it to half brightness.”
@@ -169,11 +177,12 @@ Stop the server with Ctrl+C in its window. No separate installation of Ollama, P
 
 ## Avatar conversation and shared settings
 
-- The test laboratory remains at http://127.0.0.1:8765/.
-- The everyday conversation screen is at http://127.0.0.1:8765/conversation. Navigation links connect both pages.
+- The single conversation screen is at http://127.0.0.1:8765/conversation. The root URL `/` redirects there, preserving query parameters.
+- The separate Laboratory page has been removed. All recording tests, transcription comparisons and diagnostics are available in Settings.
 - Open **Settings** on the conversation screen and check the ChatGPT connection and microphone.
   Enable automatic sending of addressed questions and reading responses aloud as needed.
   Listening starts separately using its button; opening the page does not enable it.
+- **Settings → Avatar** contains models, visibility, framing, position reset. **Settings → Animations** contains movement, camera tracking, expressions, stopping dance and the animation library with its triggers. The separate Avatar button and dialog have been removed.
 - **Stop all** disables listening, stops speech and requests cancellation of an unfinished response.
   Send a text question using the button or Ctrl+Enter.
 
@@ -191,6 +200,74 @@ Distribution defaults are in [`config.defaults.json`](config.defaults.json), inc
 
 Saved values in `.local/config.json` (and browser storage for device preferences) take precedence. Only missing keys inherit defaults; `false`, `0`, empty strings and empty arrays remain explicit user values. Nested objects inherit missing fields, while arrays replace the default array. Defaults are not copied into user configuration during first-run migration, so later changes also apply to existing installations wherever a preference has not been saved. To restore inheritance, remove the corresponding key from the saved configuration with the server stopped. Existing saved preferences remain unchanged. The defaults file must remain complete and valid; a missing or invalid file reports an error instead of silently using hardcoded values. Active listening, recording, music capture and sign-in are session actions and are never automatically started by restoring preferences.
 
+Runtime preferences are editable in **Conversation, storage and performance**, in conversation Settings.
+Context and backup retention are always visible; speech playback, network waits, browser location and attachments use collapsible groups.
+Changes save automatically as individual overrides under `values` in `.local/config.json`; untouched options continue to inherit `settings` in `config.defaults.json`.
+Restart the server and reload the page once after upgrading. Subsequent UI changes need no restart; new requests use them, and speech segment length is captured when an answer starts.
+
+| Setting | Default | Allowed range |
+| --- | --- | --- |
+| `contextMaxMessages` · Previous messages sent to the model | 48 | 0–2000 |
+| `contextMaxChars` · Previous conversation characters | 100000 | 0–2000000 |
+| `backupRetentionCount` · Backup dates to retain | 7 | 1–365 |
+| `speechLeadInMs` · Silence before each speech clip (ms) | 250 | 0–2000 |
+| `speechChunkChars` · Long speech segment length (characters) | 320 | 80–4000 |
+| `speechBufferTotal` · Total buffered speech clips | 8 | 1–32 |
+| `speechBufferPerAnswer` · Waiting speech clips per answer | 2 | 1–16 |
+| `chatTimeoutSeconds` · Chat response read timeout (seconds) | 120 | 5–600 |
+| `homeTimeoutSeconds` · Home Assistant request timeout (seconds) | 20 | 1–120 |
+| `locationHighAccuracy` · Request high-accuracy location | true | true / false |
+| `locationTimeoutMs` · Location request timeout (ms) | 8000 | 1000–60000 |
+| `locationMaxAgeMs` · Maximum cached location age (ms) | 30000 | 0–3600000 |
+| `attachmentMaxFiles` · Files per question | 4 | 1–16 |
+| `attachmentMaxFileMiB` · Maximum file size (MiB) | 5 | 1–20 |
+| `attachmentMaxTotalMiB` · Combined file size per question (MiB) | 10 | 1–50 |
+| `attachmentMaxTextChars` · Extracted text per file (characters) | 60000 | 1–500000 |
+| `attachmentMaxTotalTextChars` · Extracted text per question (characters) | 100000 | 1–1000000 |
+| `contextAttachmentMiB` · Attachment bytes in conversation context (MiB) | 20 | 1–100 |
+| `contextAttachmentTextChars` · Attachment text in conversation context (characters) | 100000 | 1–2000000 |
+
+Context includes complete question/answer pairs; setting either history limit to zero sends only the current question. This does not delete the archive.
+Lowering backup retention removes older backup dates during the next successful backup, including the backup triggered by saving settings.
+Speech buffers include the current clip in the total and only waiting clips in the per-answer count. Existing PCM is not modified when changing these options.
+Chat timeout is a network-read timeout, not a deadline for the entire streamed answer. Home Assistant actions are not retried after a timeout.
+Location settings apply to browser requests; location permission is still required and coordinates are not persisted.
+Attachment per-file limits must fit in per-question limits, which must fit in context limits; the same validation runs in the UI and on the server.
+Context attachment budgets include files from retained older messages. Lower the history window or start another conversation if old files exceed them.
+Resource ceilings remain fixed in `runtime_options.py`; changing preferences does not bypass file-format checks or service/model limits. Size units are MiB (1,048,576 bytes).
+
+Advanced microphone and STT tuning lives in the top-level `speechRecognition` section of `config.defaults.json`.
+All these options are also editable in **Advanced speech recognition**, in conversation Settings.
+The four collapsible groups cover microphone processing, speech detection/timing, the decoder/Silero filter and all four quality profiles.
+Changes save automatically to `.local/config.json` under `values.speechRecognition`; only changed fields override the distribution defaults.
+They apply to the next recording/transcription without restarting the server. Controls are locked while listening or recording is active;
+stop that activity before editing. Reconnect an already connected manual microphone after changing its processing.
+File edits to distribution defaults still require restarting the server and reloading the browser page. The defaults preserve the previously tuned behavior.
+Change one value at a time and compare the same recording in the diagnostics view. Invalid or incomplete tuning prevents startup.
+
+| Option | Default; allowed range | Effect and tuning direction |
+| --- | --- | --- |
+| `microphone.manual` / `microphone.listener` | `echoCancellation`, `noiseSuppression`, `autoGainControl`: booleans | Manual recording defaults to all off; listening enables echo cancellation and noise suppression, with automatic gain off. Try disabling suppression if it removes quiet syllables; enable gain for uneven volume. Browser support determines the actual processing. Reconnect the manual microphone after changing these options. |
+| `preRollMs` | 500 ms; 0–3000, at least `startMs` | Audio retained before speech confirmation. Increase if word beginnings disappear. |
+| `startMs` | 160 ms; 10–1000 | Sustained sound required to start speech. Increase to ignore bumps; decrease for short, quiet commands. |
+| `continuationMs` | 120 ms; 10–1000 | Sustained sound required to restart the end pause. Increase to ignore clicks; decrease if short continuations are missed. |
+| `minVoicedMs` | 250 ms; 0–3000 | Minimum above-threshold voice before automatic STT. Increase to reject noises; decrease if brief answers never reach STT. |
+| `outputCooldownMs` | 650 ms; 0–5000 | Wait after playback before listening resumes when listening during replies is off. Increase if the microphone captures the end of the assistant's voice. |
+| `automaticVad` | `true` | Silero filtering in automatic voice mode. Manual diagnostics use the existing VAD checkbox. Disabling this may admit noise and invented transcripts. |
+| `vadThreshold` | 0.5; 0–1 | Silero speech threshold. Lower values admit quieter speech and more noise; higher values reject more audio. |
+| `vadMinSpeechMs` | 0 ms; 0–3000 | Discard Silero speech chunks shorter than this. Increase cautiously: short commands can disappear. |
+| `vadSilenceMs` | 700 ms; 0–5000 | Silence separating Silero chunks inside uploaded audio; this is separate from the browser's end-of-utterance pause. |
+| `vadSpeechPadMs` | 300 ms on each side; 0–3000 | Padding around Silero speech chunks. Increase if filtering clips word boundaries. |
+| `beamSize` | 5; integer 1–20 | Decoder search width. Lower values can reduce processing time; higher values increase search work and may change accuracy. |
+| `temperature` | 0; 0–1 | Decoder sampling. Zero favors repeatable results; nonzero values introduce variation. |
+| `conditionOnPreviousText` | `false` | Reuse previous decoder-window text within one recording, never previous conversations. Enabling can help continuity but also propagate repetitions. |
+| `qualityLevels` | Four named profiles matching the strictness selector | Each profile has `wordNoSpeech` and `wordLogprob` for single-word transcripts, `noSpeech` and `logprob` for longer transcripts, and `compressionRatio` for repetition. Increase no-speech maxima (0–1), decrease log-probability minima (−10–0), or increase the compression maximum (1–10) to admit more transcripts. Reverse those changes to reject more. Scores are heuristics, not calibrated probabilities. |
+
+Decoder and Silero options apply to manual and automatic transcription; quality rejection applies only to automatic submissions.
+Manual diagnostics retain raw text, segment confidence scores and the quality warning.
+The existing `settings.listenThreshold` (dBFS), `settings.listenSilence` (ms), model, language and `sttStrictness` remain available in the UI;
+their saved values take precedence over distribution defaults. Recording length, WAV format and request-size safety limits remain fixed.
+
 These include recognition model and compute device, VAD, automation, start/stop phrases, listening rules,
 sensitivity and pauses, voice and speed, sentence streaming, LLM model, static location and avatar options.
 Voice, model and microphone lists load asynchronously; saved selections are restored when available.
@@ -205,7 +282,7 @@ Text conversations are saved in SQLite; long-term memory remains deferred in [FU
 
 ## Appearance
 
-The laboratory starts with an **Appearance** section; the conversation page provides it under **Settings**.
+Open **Settings → Appearance** on the conversation page.
 Choose a **Dark / Light** theme and **Green, Blue, Violet, Rose or Amber** palette.
 Changes immediately affect forms, chat, Markdown, statuses, notifications and the avatar background.
 They do not alter the VRM model's lighting or materials.
@@ -236,7 +313,7 @@ Both screens offer **Attach an image or document**. Supported formats:
 - DOCX as locally extracted text without embedded images; use PDF for visual content.
 - UTF-8 TXT, Markdown, CSV and JSON as text.
 
-Limits are four files per question, 5 MB per file and 10 MB total. Text attachments are additionally limited to
+Default limits are four files per question, 5 MiB per file and 10 MiB total; these are configurable in Settings. Text attachments are additionally limited to
 60,000 characters per file and 100,000 total. Remove attachments before sending if needed.
 An empty question is allowed and receives a request to describe/summarize the files.
 Automatically sent voice questions include the currently selected attachments.
@@ -245,7 +322,7 @@ Attachments are stored in `.local/files/YYYY/MM/` with UTC timestamps and random
 SQLite stores original names, relative paths, sizes, checksums and message associations.
 They are saved with the question even if the answer later fails.
 Click their names in history to download them. Reopening a conversation includes them for the model again
-if the original exchange is still in context. Attachments in one context are limited to 20 MB and 100,000 text characters.
+if the original exchange is still in context. By default, attachments in one context are limited to 20 MiB and 100,000 text characters; both budgets are configurable.
 Backups include attachments. Deleting a conversation removes its live files; older backups remain.
 JSON/Markdown exports include metadata and names, not binary content; full restoration requires the backup and its `objects` folder.
 
@@ -284,7 +361,7 @@ Headers show the current configured names, including in saved conversations. Eac
 shows its local browser time; messages from another local day also show the date. Stored timestamps
 are retained after reloading. Legacy messages without a valid timestamp do not receive an invented time.
 
-The laboratory has a collapsible **Basic profile and response preferences** panel below conversation history.
+Conversation Settings contains a collapsible **Basic profile and response preferences** panel.
 The same panel appears in **Settings** beside the large avatar. It offers the user's form of address,
 informal/formal address, response length,
 user information and additional instructions. The response language is controlled by the conversation language setting. Set the address exactly as the assistant should use it, such as “Anno”.
@@ -325,7 +402,7 @@ After changing the renderer, run `npm.cmd run build:markdown`; licenses are in `
 
 ## Assistant persona
 
-**Assistant persona · name, role and expression** is beside the laboratory chat and in conversation Settings.
+**Assistant persona · name, role and expression** is in conversation Settings.
 It independently controls the assistant's name, conversational role, personality and grammatical gender when speaking about itself.
 For example: **Mika**, a **friendly virtual companion**, feminine gender and a calm, direct style.
 Feminine Czech forms include “ráda”, “připravená”; masculine forms include “rád”, “připravený”.
@@ -370,12 +447,12 @@ a hard crash may lose the last fraction of a second. On restart, unfinished mess
 and display **INCOMPLETE**. Interrupted and failed exchanges stay in the archive but are excluded from model context.
 Local saving continues even when the OpenAI connection fails.
 
-The archive no longer has the original 25-exchange limit. The model receives up to the last 24 completed
+The archive no longer has the original 25-exchange limit. By default, the model receives up to the last 24 completed
 exchanges within 100,000 characters plus the current question. Older content remains stored;
 automatic summaries and memory retrieval are not implemented yet.
 
 Today's backup is updated using the SQLite backup API at startup, after settings changes and when responses
-finish or are interrupted. The last seven days on which backups were created are retained.
+finish or are interrupted. By default, the last seven dates on which backups were created are retained; retention is configurable.
 **Back up now** updates today's backup manually. The daily ZIP contains the database, configuration and
 file manifest with checksums. Attachment data is in `backups/objects/`; identical content is stored once
 and removed only when no retained backup needs it.
@@ -403,7 +480,7 @@ Tests: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ### Custom avatars and selection
 
-The laboratory's **Avatar** section and the conversation screen's avatar settings contain the avatar library:
+The **Settings → Avatar** section contains the avatar library:
 
 1. Use **Add VRM avatars** to select one or more `.vrm` files.
 2. Choose a model under **Selected avatar**. It loads into the preview and a successful selection is saved on the server.
@@ -429,7 +506,7 @@ Use models whose terms permit your intended use. Author and license metadata app
 Models stay local in `.local/files/`, with metadata in `avatar_models` and selection in `config.json` as `avatarModel`.
 They are not sent to the LLM. Daily backups and restoration include them like attachments, without duplicating
 identical content. Deleting a model does not remove older retained backups containing it.
-Both pages load the same selection when opened; another already-open tab adopts it after reloading.
+The page loads the saved selection when opened; another already-open tab adopts it after reloading.
 
 Verification: `python -m unittest tests.test_avatar_library`; `node tests/test_avatar_library_ui.mjs`.
 
@@ -441,7 +518,7 @@ When the greeting and question arrive together, gestures play sequentially. Unad
 Gestures wait for local Whisper confirmation after a pause, rather than detecting a name partway through recording.
 Acknowledgement gestures are independent of idle motion and emoji expression settings.
 Lip movement follows the amplitude envelope of the assistant's WAV, including pauses, seeking and the sentence queue.
-Each voice WAV starts with 250 ms of silence to let the player and audio device start, reducing clipped first words
+By default, each voice WAV starts with a configurable 250 ms of silence to let the player and audio device start, reducing clipped first words
 between sentences. Original samples are not trimmed; WAV duration and lip animation include that silence.
 Check the result on the actual headset. This is not phoneme-level lip sync; microphone input does not move the mouth.
 
@@ -449,7 +526,7 @@ Emoji and common text emoticons (`:)`, `:-(`, `;-)`, etc.) are not spoken, but r
 Recognized emoticons trigger smiles, sadness, anger, surprise, calm expressions or winks during playback.
 Other emoji are simply omitted from speech. Timing is estimated from position within the segment, not aligned to words.
 An emoji-only response becomes a 1.6-second silent expression segment. Pausing or stopping clears expressions.
-**Facial expressions from response emoji** is enabled by default in avatar settings and saved with the other options.
+**Facial expressions from response emoji** is enabled by default in **Settings → Animations** and saved with the other options.
 
 Model `VRM1_Constraint_Twist_Sample` v1.0.1: © 2022 pixiv Inc.,
 [source](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
@@ -460,14 +537,27 @@ After changing avatar sources, run `npm ci` once and `npm run build:avatar`; the
 Settings/layout verification without a real browser: `node tests/test_settings_view.cjs`.
 Resting arms and wave verification on the bundled rig: `node tests/test_avatar_pose.mjs`.
 
-### Live-music analysis and first avatar movement
+### Avatar dancing to live music
 
-The **Music analysis** panel in the Laboratory provides audio-source settings, optional avatar movement and live diagnostics.
-On the conversation page, **Settings → Music analysis** contains the same source, output, movement, intensity and rhythm controls.
-The top header's **Music analysis** button starts capture and becomes **Stop music** while active or selecting a source.
-It can also cancel a pending source selection. **Stop all** releases music capture as well as stopping the conversation.
-Startup errors appear on the conversation page even with Settings closed. Meters, BPM, energy, bands and counters remain Laboratory-only.
-After updating, reload the page. In the Laboratory, the panel is below the recording/transcription cards.
+Implemented in the conversation: local music analysis from three sources (microphone, shared audio and Windows WASAPI),
+procedural dancing with leg IK and uploaded dance clips selected by BPM. Four intensity levels,
+two movement rhythms, configurable response timing and shared BPM tolerance are available, with persistent preferences.
+Analysis requires no STT, LLM, cloud audio uploads or permanent audio storage. Capture always starts explicitly.
+
+**Settings → Music analysis** provides audio-source and output settings, optional avatar movement, intensity and rhythm controls, and collapsible live **Music diagnostics**.
+The **Enable music analysis** checkbox in settings starts and stops capture; unchecking it also cancels a pending source selection.
+The header button has been removed. **Stop all** releases music capture as well as stopping the conversation. It also finishes a manual recording and releases a connected test microphone.
+Editable start and stop phrases beside the analysis and movement checkboxes save automatically on the server.
+Start and stop phrases, music analysis commands and dance commands accept one alternative per line (up to 10 phrases of 80 characters each). The assistant address remains a single value. Empty lines are ignored; clearing a music or dance command disables it. Existing single phrases continue to work.
+
+The default local voice/text commands are **Miko, poslouchej hudbu**, **Miko, neposlouchej hudbu**,
+**Miko, tanči podle hudby** and **Miko, přestaň tančit** (use your configured assistant address).
+The dance command enables both movement and analysis; stopping dance leaves analysis running. Repeated start commands do not restart capture.
+An empty phrase disables that command. Phrases match in full, ignoring case, accents and punctuation.
+Voice commands require listening to be enabled; text commands work without listening or ChatGPT.
+Audio access may require browser permission; Windows capture or an already permitted microphone is suitable for voice activation.
+Startup errors appear on the conversation page even with Settings closed. Meters, BPM, energy, bands and counters are available under **Settings → Music analysis → Music diagnostics**.
+After updating, reload the page and open **Settings → Music analysis**.
 Choose **Microphone selected above** for music in the room (select the device under **Microphone and recording**),
 or **Shared tab or computer audio** for headphone listening. Click **Start music analysis** and allow access;
 for shared audio, choose a playing source and enable audio sharing in the browser picker.
@@ -478,14 +568,14 @@ for other Windows applications, select an entire screen and enable system audio 
 The application requests system audio as a hint; the browser still decides which sources are available
 ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia)).
 The panel explains when a selected source returns only video and releases that unused capture.
-Temporarily hiding the Laboratory during the source picker no longer cancels the pending request;
+Temporarily hiding the page during the source picker no longer cancels the pending request;
 after the picker succeeds, an already hidden page still stops the test.
 Watch processed frames, analyzed duration, input dBFS, energy and relative frequency-band meters.
 Tempo and confidence appear after several regular onsets; a dash means no usable tempo estimate yet.
 Silence still produces processed frames, so an increasing counter confirms that analysis is running.
 **Stop music analysis**, ending browser sharing, hiding the page or leaving it releases the capture and clears the readings.
-Music analysis is available on both pages and does not start voice recognition; detailed diagnostics are only in the Laboratory.
-To try motion, enable **Let the avatar move to the music** and use **Show avatar ↓** in the Laboratory or the conversation avatar.
+Music analysis does not start voice recognition; detailed diagnostics are in **Settings → Music analysis → Music diagnostics**.
+To try motion, enable **Let the avatar move to the music** and watch the conversation avatar after closing Settings.
 Choose **Gentle**, **Normal**, **Lively** or **Very lively** intensity (0.5×, 1×, 1.5×, 2×).
 Under **Dance rhythm**, choose **Every other beat (slower)** for the existing style or **Every beat** for double movement speed.
 **Every beat** is the default; an explicitly saved slower choice is preserved. Switching rhythm preserves the current movement phase and keeps audio capture running;
@@ -493,8 +583,8 @@ it does not change the detected BPM. Rhythm and intensity can be changed indepen
 Movement permission, intensity and rhythm are saved with the server settings. Music source and native audio output
 are saved in this browser, alongside other device preferences. All music selections are restored after reload;
 a missing output falls back to the system default while its saved selection is retained for reconnection.
-Restoring preferences never starts audio capture: press **Start music analysis** explicitly. **Stop dancing** also saves movement as disabled.
-Analysis alone leaves the avatar unchanged; enabling movement never starts audio capture automatically.
+Restoring preferences never starts audio capture: check **Enable music analysis**, use a local command, or press **Start music analysis** in Settings. **Stop dancing** also saves movement as disabled.
+Analysis alone leaves the avatar unchanged; the movement checkbox alone does not start capture, while the dance command enables both.
 Use **Stop dancing** beside the avatar to stop only movement, or stop analysis to end both.
 
 The procedural layer sways the spine/chest, adds head accents and alternates arm movements.
@@ -522,7 +612,7 @@ silence starts fading motion immediately, and a quiet/silent gap of 1.5 seconds 
 Lost/stale input or stopping capture also clears the memory. A newly confirmed tempo change replaces the stored estimate.
 A fresh reliable estimate (at least 60%) uses a faster, still blended startup;
 synthetic tests reach over 80% of the final range within 0.3 seconds at the defaults. Uncertain/remembered estimates retain the gentler startup.
-The following shared **Music analysis** values save automatically and apply in both views without restarting capture:
+The following shared **Music analysis** values save automatically and apply without restarting capture:
 
 | Timing | Default | Range |
 |---|---|---|
@@ -554,13 +644,17 @@ The status beside the avatar explains pauses and waiting for audio. Offscreen/di
 scrolling to the avatar resumes the layer without replaying old beats. Hiding the browser page still stops capture.
 The motion layer is `web/avatar-music.mjs`, connected through local `hlas:music-state` and `hlas:music-features` events.
 
+Random idle animations do not start while music analysis is running, including silence or when music movement is disabled.
+Starting analysis also interrupts an idle animation already playing; stopping analysis starts a fresh idle interval.
+Manual playback, voice commands and communication event animations retain priority.
+
 **Uploaded dance animations:** expand a non-system animation in the Avatar library, enable **Dance animation**,
 enter **Animation BPM** (30–300, decimals allowed). Changes save automatically; disabling dance keeps its BPM for later use.
 There is one dance checkbox; **Use when idle** and **Enable automatic animations** are not required for music playback.
 Music analysis and **Let the avatar move to the music** must be running, with audible input and a confident live tempo.
 The scheduler chooses uniformly from matching uploaded clips, avoiding the last clip when alternatives exist.
 **Music analysis → Dance animation BPM tolerance (± %)** sets the shared tolerance for every uploaded dance clip:
-0–50%, default 10%, saved automatically on the server and available in both views. The difference is measured against
+0–50%, default 10%, saved automatically on the server and available in Settings. The difference is measured against
 the animation's BPM: 120 BPM at 10% accepts music from 108 to 132 BPM. Zero requires an exact tempo match.
 Changing the tolerance takes effect immediately, including validation of loading/playing music-owned clips.
 It reuses the existing minimum/maximum idle interval as a random pause before the first clip and after each completed clip.
@@ -595,7 +689,9 @@ No capture starts automatically. `MusicInput.start('microphone', {deviceId})` or
 must be invoked from an explicit user action; `stop()` releases the tracks and audio context.
 Shared capture requires the browser's source picker and an audio track; a source without shared audio is rejected.
 The shared video track is kept alive for the capture session but its frames are not read.
-Actual audio-sharing availability still needs browser and device verification.
+Existing user verification confirmed microphone and Windows WASAPI capture. In Chrome, capture worked with an application
+or entire screen, but not the selected YouTube window; Firefox screen sharing returned no usable audio track.
+These are the existing results of specific trials; additional browser/device combinations still need verification.
 
 `sample()` returns local features or `null` when inactive, suspended or already sampled at the same audio timestamp.
 Features contain time in seconds (browser audio context or native session), RMS, smoothed energy (0–1), silence,
@@ -609,7 +705,7 @@ WASAPI keeps up to 96 derived spectral frames in memory and transfers all unread
 so HTTP polling does not discard intervening attacks. Backlog overflow is counted in `droppedFrames`; no PCM is queued.
 Continuity favors the current grid, and a different tempo needs repeated supporting evidence before replacing it.
 Brief uncertainty retains a provisional BPM with falling confidence; no supporting beat for two seconds clears it.
-The Laboratory reports whether tempo is tracking, being confirmed after an irregular/missing beat, or still being searched for.
+**Music diagnostics** reports whether tempo is tracking, being confirmed after an irregular/missing beat, or still being searched for.
 Sampling interruptions up to 0.75 seconds preserve history; a long-gap frame cannot manufacture an onset.
 This remains a heuristic rather than a music/speech classifier; dense syncopation, half/double-tempo ambiguity
 and other recordings still need evaluation. A regression from Alok's *Love Again* around 0:55 now measures approximately
@@ -617,9 +713,10 @@ and other recordings still need evaluation. A regression from Alok's *Love Again
 Synthetic tests also cover competing 120/192 BPM layers and genuine pulses across 60–200 BPM.
 The graph is muted to prevent feedback and uses neither STT nor cloud requests or persistent audio storage.
 
-Next: richer dance elements, stepping and foot-lift transitions, checks on additional character proportions,
-real-music rhythm tuning and an adjustable synchronization offset. The motion adapter consumes derived features
-separately from audio capture; future choreography can build on that boundary.
+Visual verification of expanded motion and the squat, confidence and symmetry refinements on the user's avatar remains open;
+the user already confirmed that the first motion follows beats well. Automated tests do not replace this assessment.
+Remaining extensions and verification are tracked in [FUTURE_WORK – Avatar dancing to live music](FUTURE_WORK.md#avatar-dancing-to-live-music).
+The motion adapter consumes derived features separately from audio capture; future choreography can build on that boundary.
 Verification: `python -m unittest tests.test_music_capture tests.test_backend`, `node tests/test_music_native.mjs`,
 `node tests/test_music_analysis.mjs`, `node tests/test_music_input.mjs`, `node tests/test_music_ui.mjs`,
 `node tests/test_avatar_music.mjs` (including foot contact/orientation, knee direction, arm bounds and changed leg proportions at three scales), `npm run test:js`.
@@ -633,7 +730,7 @@ Verification: `python -m unittest tests.test_music_capture tests.test_backend`, 
 ### Current information from the web
 
 **Allow web search for current information** is enabled by default and saved with other settings.
-It is available in the laboratory and avatar conversation settings. For a new question, the app passes
+It is available in conversation Settings. For a new question, the app passes
 `web_search` to the model, which decides whether to use it. Instructions request searches for current information
 such as weather, news, prices and opening hours. Current local date/time is included in context.
 Weather questions need a town or city.
@@ -649,7 +746,7 @@ Tool usage: [official OpenAI documentation](https://developers.openai.com/api/do
 
 ### Default and current location
 
-Location settings provide **Use current browser location** and **Default town or address** in both views.
+Location settings provide **Use current browser location** and **Default town or address** in conversation Settings.
 The checkbox is initially off and belongs to the browser; the static location is shared in server configuration.
 
 - Off: the entered static town/address is sent with the question. An empty field means no default location.
@@ -733,7 +830,7 @@ intonation than a full recording are possible.
 
 ### Downloading and deleting voice models
 
-Open **Response voice → Voice library · download and delete models** in the laboratory or conversation settings.
+Open **Response voice → Voice library · download and delete models** in conversation Settings.
 The model selector lists both installed and uninstalled models for the current conversation language.
 The bundled Piper catalog includes 38 English and 3 Czech model variants. Each entry shows installation status
 and approximate download size; the model card links to source and usage terms. **Refresh catalog** checks the
@@ -939,7 +1036,7 @@ less likely to become questions. Rejected results are not sent to the LLM; the s
 its normal timeout. This heuristic can reject unclear real speech and cannot catch every false transcript.
 Manual transcription tests remain unfiltered. API results include raw text, segment metrics and any rejection reason for debugging.
 
-**Transcription strictness** is configurable in the laboratory's voice settings and conversation microphone settings.
+**Transcription strictness** is configurable in **Settings → Microphone**.
 Choices are **Relaxed**, **Normal** (original thresholds), **Strict** (new default) and **Very strict**.
 The server saves `sttStrictness`; the next captured segment uses it without restarting listening.
 Higher strictness rejects more uncertain results but may also reject real short/unclear answers.
@@ -1028,18 +1125,18 @@ but disables triggering. All animations initially have this off with no assigned
 - Combine these with individual body areas if needed.
 - **Head** includes hair and face; **Torso** includes chest, abdomen, back and buttocks.
 
-Double-click works in both views. One matching animation is chosen at random, avoiding immediate repetition when
+Double-click works in conversation Settings. One matching animation is chosen at random, avoiding immediate repetition when
 an alternative exists. This is an explicit manual command: it works with automatic animations off, bypasses their
 cooldown and may replace the current animation. Orbit/pan dragging is not treated as a double-click.
 System rules are saved in configuration and uploaded rules in SQLite, including backups.
-The hit-diagnostic bubble is shown only in the laboratory.
+Hit diagnostics are displayed in an overlay bubble at the bottom left of the avatar preview.
 
 ### Testing double-click hits
 
-A left-button double-click in the laboratory preview updates the status bubble with the last hit:
+A left-button double-click on the avatar updates the overlay bubble at the bottom left with the last hit:
 **hair**, **face** (or generic **head**), **chest**, **abdomen**, **back**, **buttocks**, **tail** where available,
 **left/right arm**, **left/right leg** or **outside**. Sides refer to the avatar's body, not screen coordinates.
-The result stays until the next double-click or model change. The conversation screen hides this diagnostic.
+The result stays until the next double-click or model change. The result is visible over the avatar even when Settings is closed.
 
 Hair/face detection uses the hit triangle's material or mesh name, such as VRoid Hair, Face or Eye.
 Ambiguous metadata falls back to head; this is not universal semantic recognition across all models.
@@ -1058,7 +1155,7 @@ Orbit/pan dragging is excluded. A single click currently performs no additional 
 
 ### Camera tracking
 
-**Follow the camera with eyes and head** is available in the Avatar dialog and laboratory, off by default.
+**Follow the camera with eyes and head** is available in **Settings → Animations**, off by default.
 The model smoothly looks toward the scene camera during modest view rotations.
 Head/neck motion is limited to about 32° horizontally and 14° vertically in total; viewing from behind does not
 make the head twist around. Head gestures and imported VRMA take priority over head tracking; eyes can continue following.
@@ -1070,7 +1167,7 @@ The scene camera represents the observer; the feature does not detect a real per
 
 ### Test animations and automatic gestures
 
-**Avatar → Animation library · VRMA** lists system animations first with the automatic **System - ** prefix,
+**Settings → Animations → Animation library · VRMA** lists system animations first with the automatic **System - ** prefix,
 then uploaded animations with their custom names under a separate heading.
 Icons play/download animations; only uploaded ones can be deleted.
 Click a name to edit its name, description, events, idle usage and minimum repeat interval.
@@ -1144,10 +1241,10 @@ VRMA exports still contain only the authored gesture without idle motion.
 
 ### Random and event-driven VRMA animations
 
-Under **Avatar → Animation library · VRMA**, enable **Enable automatic animations** and set an idle interval range
+Under **Settings → Animations → Animation library · VRMA**, enable **Enable automatic animations** and set an idle interval range
 (default 30–90 seconds, individual limits 5–3600 s). The mode is off by default.
 Click each animation's name, change its name/description if needed, and select **Use when idle**; changes save automatically.
-Unselected animations do not play randomly. Options/rules are stored on the server, shared by both views and backed up.
+Unselected animations do not play randomly. Options/rules are stored on the server, used by the conversation and backed up.
 
 System and uploaded animation settings autosave after a short typing pause (400 ms); checkboxes and selects save immediately.
 The editor stays expanded, with its draft, focus and caret preserved through saves and playback.
@@ -1204,7 +1301,7 @@ Scheduler verification: `node tests/test_avatar_automation.mjs`.
 
 ### Animation voice commands
 
-Click any animation's name and edit **Voice commands**: one per line, up to 12 commands of 120 characters each.
+Click any animation's name and edit **Voice commands**: one per line, up to 10 commands of 80 characters each.
 Changes save automatically. System animations have defaults such as **ukloň se**, **přikývni**,
 **zamávej oběma rukama** or **vysvětluj levou rukou** in Czech mode; English mode has its own defaults.
 An empty field disables voice triggering. Uploaded animations start without commands.

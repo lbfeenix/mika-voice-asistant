@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {JSDOM}=require('jsdom');
 const distributionDefaults=JSON.parse(fs.readFileSync('config.defaults.json','utf8'));
+Object.assign(distributionDefaults.settings,{locationHighAccuracy:false,locationTimeoutMs:12000,locationMaxAgeMs:90000});
 const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://127.0.0.1:8765/',runScripts:'outside-only'});
 const w=dom.window,el=id=>w.document.getElementById(id);let requests=[];
 Object.defineProperty(w.navigator,'geolocation',{value:{getCurrentPosition(success,error,options){requests.push({success,error,options});}}});
@@ -19,6 +20,8 @@ const settle=()=>new Promise(r=>setImmediate(r));
   assert.equal(el('locationStatus').textContent,'');assert.equal(el('locationStatus').hidden,true);
   el('browserLocation').checked=true;el('browserLocation').dispatchEvent(new w.Event('change'));
   const first=w.HlasLocation.resolve();assert.equal(requests.length,1,'Share an in-progress location request');
+  assert.equal(requests[0].options.enableHighAccuracy,false);
+  assert.equal(requests[0].options.timeout,12000);assert.equal(requests[0].options.maximumAge,90000);
   requests[0].success({coords:{latitude:49.59,longitude:17.25,accuracy:30}});
   const position=await first;assert.equal(position.mode,'browser');assert.equal(position.latitude,49.59);
   assert.equal(position.text,undefined,'Do not attach the home address when travelling');

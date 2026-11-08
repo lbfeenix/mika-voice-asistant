@@ -15,6 +15,10 @@
     "avatarAutoGestures": false,
     "avatarRandomIdle": false,
     "musicDance": false,
+    "musicStartPhrase": "poslouchej hudbu",
+    "musicStopPhrase": "neposlouchej hudbu",
+    "musicDanceStartPhrase": "tanči podle hudby",
+    "musicDanceStopPhrase": "přestaň tančit",
     "webSearch": true,
     "profileEnabled": true,
     "assistantEnabled": true,
@@ -368,7 +372,26 @@
         "stopPhrase": "Goodbye",
         "speechVoice": "en_US-lessac-medium"
       }
-    }
+    },
+    "contextMaxMessages": 48,
+    "contextMaxChars": 100000,
+    "backupRetentionCount": 7,
+    "speechLeadInMs": 250,
+    "speechChunkChars": 320,
+    "speechBufferTotal": 8,
+    "speechBufferPerAnswer": 2,
+    "chatTimeoutSeconds": 120,
+    "homeTimeoutSeconds": 20,
+    "locationHighAccuracy": true,
+    "locationTimeoutMs": 8000,
+    "locationMaxAgeMs": 30000,
+    "attachmentMaxFiles": 4,
+    "attachmentMaxFileMiB": 5,
+    "attachmentMaxTotalMiB": 10,
+    "attachmentMaxTextChars": 60000,
+    "attachmentMaxTotalTextChars": 100000,
+    "contextAttachmentMiB": 20,
+    "contextAttachmentTextChars": 100000
   },
   "device": {
     "browserLocation": false,
@@ -397,5 +420,62 @@
     "commandsByLanguage": {},
     "danceEnabled": false,
     "danceBpm": null
+  },
+  "speechRecognition": {
+    "microphone": {
+      "manual": {
+        "echoCancellation": false,
+        "noiseSuppression": false,
+        "autoGainControl": false
+      },
+      "listener": {
+        "echoCancellation": true,
+        "noiseSuppression": true,
+        "autoGainControl": false
+      }
+    },
+    "preRollMs": 500,
+    "startMs": 160,
+    "continuationMs": 120,
+    "minVoicedMs": 250,
+    "outputCooldownMs": 650,
+    "automaticVad": true,
+    "beamSize": 5,
+    "temperature": 0,
+    "conditionOnPreviousText": false,
+    "vadThreshold": 0.5,
+    "vadMinSpeechMs": 0,
+    "vadSilenceMs": 700,
+    "vadSpeechPadMs": 300,
+    "qualityLevels": {
+      "relaxed": {
+        "wordNoSpeech": 0.5,
+        "wordLogprob": -0.85,
+        "noSpeech": 0.75,
+        "logprob": -1.2,
+        "compressionRatio": 2.6
+      },
+      "normal": {
+        "wordNoSpeech": 0.35,
+        "wordLogprob": -0.65,
+        "noSpeech": 0.6,
+        "logprob": -1.0,
+        "compressionRatio": 2.4
+      },
+      "strict": {
+        "wordNoSpeech": 0.22,
+        "wordLogprob": -0.5,
+        "noSpeech": 0.5,
+        "logprob": -0.85,
+        "compressionRatio": 2.2
+      },
+      "very-strict": {
+        "wordNoSpeech": 0.12,
+        "wordLogprob": -0.35,
+        "noSpeech": 0.35,
+        "logprob": -0.7,
+        "compressionRatio": 2.0
+      }
+    }
   }
 }

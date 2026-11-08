@@ -3,19 +3,20 @@ const {JSDOM}=require('jsdom');
 const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
 (async()=>{
   for(const conversation of [false,true]){
-    const dom=new JSDOM(conversation?'<main><header class="companion-header"><nav class="page-nav"><a>Laboratory</a></nav></header></main>':fs.readFileSync('web/index.html','utf8'),{url:'http://localhost:8765',runScripts:'outside-only'});
+    const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://localhost:8765',runScripts:'outside-only'});
     const w=dom.window,d=w.document;
     w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
     w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
     w.HTMLElement.prototype.scrollIntoView=function(){};
-    w.HlasI18n={language:'cs',t:value=>value};
+    w.HlasI18n={language:'cs',sourceText:node=>node.textContent,t:value=>value};
     const requests=[];
     w.fetch=path=>new Promise(resolve=>requests.push({path,resolve}));
     w.eval(fs.readFileSync('web/vendor/markdown.bundle.js','utf8'));
+    w.eval(fs.readFileSync('web/conversation.js','utf8'));
     w.eval(fs.readFileSync('web/help.js','utf8'));
     const button=d.getElementById('openHelp'),dialog=d.getElementById('helpDialog'),content=d.getElementById('helpContent');
     assert.ok(button,'Help must be present in the page header');
-    assert.equal(button.previousElementSibling.textContent,conversation?'Laboratory':'Conversation');
+    assert.equal(button.previousElementSibling.id,'openSettings');
     button.click();assert.equal(dialog.open,true);assert.equal(requests[0].path,'/README.cs.md');
     w.HlasI18n.language='en';w.dispatchEvent(new w.Event('hlas:ui-language'));
     assert.equal(requests[1].path,'/README.md');
@@ -30,5 +31,5 @@ const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmedia
     assert.match(d.getElementById('helpStatus').textContent,/could not be loaded/);
     dom.window.close();
   }
-  console.log('OK: Help on both pages, README language selection, stale requests, safe Markdown, section menu, close focus and loading errors.');
+  console.log('OK: Help in the unified conversation, README language selection, stale requests, safe Markdown, section menu, close focus and loading errors.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

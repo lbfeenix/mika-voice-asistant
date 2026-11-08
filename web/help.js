@@ -38,3 +38,57 @@
   dialog.addEventListener('close',()=>{revision++;button.focus();});
   window.addEventListener('hlas:ui-language',()=>{if(dialog.open)load();});
 })();
+
+(() => {
+  'use strict';
+  const help=document.getElementById('openHelp');if(!help)return;
+  const el=id=>document.getElementById(id),t=text=>window.HlasI18n?.t(text)||text;
+  const button=document.createElement('button');
+  button.id='openCommands';button.type='button';button.className='secondary';button.textContent='Commands';
+  button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls','commandsDialog');help.after(button);
+  const dialog=document.createElement('dialog');dialog.id='commandsDialog';dialog.className='help-dialog commands-dialog';
+  dialog.setAttribute('aria-labelledby','commandsHeading');
+  dialog.innerHTML='<div class="help-heading"><h2 id="commandsHeading">Commands</h2><button type="button" class="secondary" id="closeCommands" autofocus>Close</button></div><p class="hint">Available commands follow the current conversation language and settings. Enable listening and say the full phrase shown below. Shared animation commands choose one animation at random, avoiding the previous one when possible. Music commands take priority over animation commands.</p><p class="hint">Automatic start and stop animations depend on automatic animation settings, cooldowns and avatar activity. Dance animations depend on the detected tempo; otherwise the avatar uses rhythmic movement.</p><div class="commands-table-scroll"><table class="commands-table"><thead><tr><th scope="col">Voice command</th><th scope="col">Action</th><th scope="col">Assigned animations</th></tr></thead><tbody id="commandsRows" data-i18n-ignore></tbody></table></div><p id="commandsStatus" class="hint" role="status" data-i18n-ignore></p>';
+  document.body.append(dialog);
+  const phrases=id=>[...new Set((el(id)?.value||'').split(/\r?\n/).map(text=>text.trim()).filter(Boolean))];
+  const key=text=>(String(text).toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu,'').match(/[\p{L}\p{N}]+/gu)||[]).join(' ').replace(/^ukloni se$/,'uklon se');
+  function render(){
+    if(!dialog.open)return;
+    const detail={items:[],ready:false};window.dispatchEvent(new CustomEvent('hlas:command-catalog',{detail}));
+    const rows=el('commandsRows');rows.replaceChildren();
+    const address=el('assistantAddress')?.value.trim()||'';
+    const names=items=>[...new Set(items.map(item=>item.name))].join('\n');
+    function row(commands,action,animations){
+      if(!commands.length)return;
+      const tr=document.createElement('tr');
+      for(const value of [commands.join('\n'),t(action),animations||t('None assigned')]){
+        const td=document.createElement('td');td.textContent=value;tr.append(td);
+      }
+      rows.append(tr);
+    }
+    for(const [id,action,event] of [['wakePhrase','Start the conversation','wake'],['stopPhrase','End the conversation and stop speech','stop']]){
+      row(phrases(id).flatMap(phrase=>[`${phrase} ${address}`,`${address} ${phrase}`]),action,
+        el('avatarRandomIdle')?.checked?names(detail.items.filter(item=>item.rules?.events?.includes(event))):t('Automatic animations are off'));
+    }
+    for(const [id,action] of [['musicStopPhrase','Stop music analysis and dancing'],['musicDanceStopPhrase','Stop dancing; keep music analysis running'],['musicDanceStartPhrase','Start dancing and music analysis'],['musicStartPhrase','Start music analysis']]){
+      const dance=id==='musicDanceStartPhrase';
+      row(phrases(id).map(phrase=>`${address}, ${phrase}`),action,dance?
+        [t('Rhythmic movement'),names(detail.items.filter(item=>!item.system&&item.rules?.danceEnabled&&Number.isFinite(item.rules?.danceBpm)))].filter(Boolean).join('\n'):t('No direct animation'));
+    }
+    const groups=new Map();
+    for(const item of detail.items)for(const phrase of item.rules?.commands||[]){
+      const normalized=key(phrase);if(!normalized)continue;
+      if(!groups.has(normalized))groups.set(normalized,{phrases:new Set(),items:new Map()});
+      const group=groups.get(normalized);group.phrases.add(`${address}, ${phrase}`);group.items.set(item.id,item);
+    }
+    for(const group of groups.values())row([...group.phrases],'Play an animation',names([...group.items.values()]));
+    el('commandsStatus').textContent=detail.ready?'':t('Animation commands will appear when the avatar library is loaded.');
+  }
+  button.onclick=()=>{if(!dialog.open){dialog.showModal();render();}};
+  el('closeCommands').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>button.focus());
+  for(const event of ['hlas:local-commands-changed','hlas:animation-rules','hlas:communication-language','hlas:ui-language'])window.addEventListener(event,render);
+  for(const id of ['assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','avatarRandomIdle']){
+    el(id)?.addEventListener('input',render);el(id)?.addEventListener('change',render);
+  }
+})();
