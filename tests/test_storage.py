@@ -55,6 +55,31 @@ class Persistence(unittest.TestCase):
         self.assertEqual(self.store.config_path.read_bytes(), original)
         self.assertEqual(self.store.settings()['values']['speechSpeed'], '1.15')
 
+    def test_volume_settings_preserve_mute_and_validate(self):
+        self.assertEqual(self.store.defaults['settings']['speechVolume'], 100)
+        self.assertEqual(self.store.defaults['settings']['remarkVolume'], 50)
+        self.store.patch_settings({'speechVolume': 0, 'remarkVolume': 27})
+        self.assertEqual(Store(self.root).settings()['values'], {'speechVolume': 0, 'remarkVolume': 27})
+        for key in ('speechVolume', 'remarkVolume'):
+            for value in (-1, 101, True, '50', 1.5, None):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    self.store.patch_settings({key: value})
+
+    def test_automatic_framing_threshold_survives_restart(self):
+        self.assertEqual(self.store.defaults['settings']['avatarAutoMinDuration'], 4)
+        for value in (8.5, 0, 3600):
+            self.store.patch_settings({'avatarAutoMinDuration': value})
+            self.assertEqual(Store(self.root).settings()['values']['avatarAutoMinDuration'], value)
+        for value in (-1, 3601, True, '4', None, float('nan'), float('inf')):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.store.patch_settings({'avatarAutoMinDuration': value})
+
+    def test_automatic_framing_selection_survives_restart(self):
+        self.store.patch_settings({'avatarView': 'auto'})
+        self.assertEqual(Store(self.root).settings()['values']['avatarView'], 'auto')
+        with self.assertRaises(ValueError):
+            self.store.patch_settings({'avatarView': 'unknown'})
+
     def test_avatar_animation_settings_survive_restart(self):
         values = {'avatarAutoGestures': True, 'avatarGestureIntensity': '0.5', 'assistantAddress': 'Miko', 'avatarLookAt': True}
         self.store.patch_settings(values)

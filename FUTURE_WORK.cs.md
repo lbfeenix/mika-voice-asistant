@@ -6,6 +6,14 @@ Poznámka z dohody s uživatelem, 5. listopadu 2026.
 Jde o odložené úkoly k budoucímu řešení, nikoli o zadání k okamžité implementaci.
 Při zápisu této poznámky se aplikační kód nemění.
 
+## Prostorovější osvětlení a stíny avatara
+
+Možné vylepšení zaznamenané 9. listopadu 2026; nízká priorita, po dohodě s uživatelem odloženo, nyní neimplementovat.
+
+- Zvážit úpravu poměru celkového a směrového osvětlení, aby avatar působil méně ploše.
+- Prozkoumat vržené stíny mezi částmi postavy a jemný stín pod nohama; zohlednit materiály konkrétního modelu a dopad na výkon.
+- Konkrétní vzhled a rozsah případné implementace doladit až při návratu k tomuto námětu.
+
 ## Trvalá historie rozhovorů
 
 Základ implementován po následném souhlasu uživatele: SQLite, správa rozhovorů, export JSON/Markdown,

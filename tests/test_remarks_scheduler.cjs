@@ -21,3 +21,8 @@ assert.equal(RemarkScheduler.quiet(13*60,12*60,14*60),true);
 assert.equal(RemarkScheduler.quiet(14*60,12*60,14*60),false);
 assert.equal(RemarkScheduler.quiet(0,60,60),true,'Equal boundaries mean full-day silence');
 console.log('OK: randomized idle intervals, no catch-up, eligibility/cooldowns, alternatives and midnight quiet hours.');
+
+const short=new RemarkScheduler(()=>0);
+const shortSettings={...settings,minMinutes:.5,maxMinutes:.5,repeatMinutes:.5};
+short.tick(0,shortSettings,items);assert.equal(short.nextAt,30000);
+assert.ok(short.tick(30000,shortSettings,items));

@@ -4,26 +4,14 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {AvatarCamera,blockShiftLeftDrag} from '../web/avatar-camera.mjs';
 
-// Browser timer functions reject an instance of AvatarCamera as their receiver.
-const originalSchedule=globalThis.setTimeout,originalCancel=globalThis.clearTimeout;
-let schedules=0,cancels=0;
-globalThis.setTimeout=function(){assert.equal(this,globalThis);schedules++;return 1;};
-globalThis.clearTimeout=function(){assert.equal(this,globalThis);cancels++;};
-try{
-  const controls={addEventListener(){},enableDamping:false,update(){},target:{toArray:()=>[0,0,0]}};
-  const timers=new AvatarCamera({camera:{position:{toArray:()=>[0,0,3]}},controls,view:()=> 'portrait',frame(){},persist:async()=>{}});
-  timers.activate('builtin',null);timers.defer();await timers.flush();
-  assert.ok(schedules>0);assert.ok(cancels>0);
-}finally{globalThis.setTimeout=originalSchedule;globalThis.clearTimeout=originalCancel;}
-
-function fixture(saved=null){
+function fixture(saved=null,initialView='portrait'){
   const dom=new JSDOM('<canvas></canvas>'),canvas=dom.window.document.querySelector('canvas');
   Object.defineProperties(canvas,{clientWidth:{value:640},clientHeight:{value:480}});
   canvas.setPointerCapture=()=>{};canvas.releasePointerCapture=()=>{};
   const camera=new THREE.PerspectiveCamera(28,640/480,.01,30);
   blockShiftLeftDrag(canvas);
   const controls=new OrbitControls(camera,canvas);controls.enablePan=true;controls.enableDamping=true;
-  let view='portrait';const writes=[];
+  let view=initialView;const writes=[];
   const frame=(preset=view)=>{camera.position.set(0,preset==='portrait'?1.3:.8,preset==='portrait'?3:5);controls.target.set(0,preset==='portrait'?1.3:.8,0);controls.update();};
   const state=new AvatarCamera({camera,controls,view:()=>view,frame,
     persist:async(id,pose)=>{writes.push({id,pose:structuredClone(pose)});},schedule:()=>1,cancel:()=>{}});
@@ -34,7 +22,7 @@ function fixture(saved=null){
       Object.defineProperties(event,{pointerId:{value:1},pointerType:{value:'mouse'}});target.dispatchEvent(event);
     };
     fire(canvas,'pointerdown',100,100);fire(dom.window.document,'pointermove',180,140);fire(dom.window.document,'pointerup',180,140);
-    for(let i=0;i<250;i++)controls.update();
+    for(let i=0;i<500;i++)controls.update();
   }
   function click(){
     for(const type of ['pointerdown','pointerup']){
@@ -46,41 +34,131 @@ function fixture(saved=null){
   return{dom,camera,controls,state,writes,drag,click,setView:value=>{view=value;},close:()=>{controls.dispose();dom.window.close();}};
 }
 
-const f=fixture(),target=f.controls.target.clone(),rotation=f.camera.quaternion.clone();
-f.click();f.click();await f.state.flush();assert.equal(f.writes.length,0,'Click or double click without camera motion must not save');assert.equal(f.state.custom,false,'Click must not lock automatic framing');
-f.drag(0,true);await f.state.flush();assert.ok(f.controls.target.distanceTo(target)<1e-6);assert.ok(f.camera.quaternion.angleTo(rotation)<1e-6);assert.equal(f.writes.length,0,'Disabled Shift-left must not move or save the camera');
-f.drag(2);
-assert.ok(f.controls.target.distanceTo(target)>.01,'Right mouse must pan');
-assert.ok(f.camera.quaternion.angleTo(rotation)<1e-6,'Panning must preserve rotation');
-await f.state.flush();assert.equal(f.writes.length,1);assert.equal(f.writes[0].id,'builtin');
-f.click();f.click();await f.state.flush();assert.equal(f.writes.length,1,'Clicks on a saved custom view must not write it again');
-const panned=f.state.capture(),orbitTarget=f.controls.target.clone();
-f.drag(0);assert.ok(f.camera.quaternion.angleTo(rotation)>.01,'Left mouse without Shift must rotate');
-assert.ok(f.controls.target.distanceTo(orbitTarget)<1e-6);
-await f.state.flush();const saved=f.writes.at(-1).pose;
-const reloaded=fixture(saved);assert.ok(reloaded.camera.position.distanceTo(f.camera.position)<1e-6);
-assert.ok(reloaded.camera.quaternion.angleTo(f.camera.quaternion)<1e-6,'Rotation must restore from camera position and target');
-assert.ok(reloaded.controls.target.distanceTo(f.controls.target)<1e-6);
-await f.state.flush();f.state.activate('other-model',null);assert.equal(f.state.custom,false);
-f.state.activate('builtin',panned);assert.ok(f.camera.position.distanceTo(new THREE.Vector3().fromArray(saved.position))<1e-6,'Cached latest pose wins over stale catalog metadata');
-// Switching framing preserves orbit orientation, pan and relative zoom.
-const beforeRotation=f.camera.quaternion.clone(),beforeOrbit=f.camera.position.clone().sub(f.controls.target),beforePan=f.controls.target.clone().sub(new THREE.Vector3(0,1.3,0));
-f.setView('body');await f.state.changeView();
-assert.ok(f.camera.quaternion.angleTo(beforeRotation)<1e-6,'Switching framing must not reset rotation');
-assert.ok(f.controls.target.clone().sub(new THREE.Vector3(0,.8,0)).distanceTo(beforePan)<1e-6,'Switching framing preserves custom pan');
-assert.ok(f.camera.position.clone().sub(f.controls.target).distanceTo(beforeOrbit.clone().multiplyScalar(5/3))<1e-6,'Relative zoom is retained');
-assert.equal(f.writes.at(-1).pose.view,'body');
-f.setView('portrait');await f.state.changeView();assert.ok(f.camera.position.distanceTo(new THREE.Vector3().fromArray(saved.position))<1e-6,'Framing roundtrip preserves the custom view');
-// Reset while damping is still active must not drift back toward the old pose.
-f.controls.dispatchEvent({type:'start'});f.controls.rotateLeft(.4);f.controls.update();
-f.setView('body');await f.state.reset();for(let i=0;i<250;i++)f.controls.update();
-assert.ok(f.camera.position.distanceTo(new THREE.Vector3(0,.8,5))<1e-6);
-assert.ok(f.controls.target.distanceTo(new THREE.Vector3(0,.8,0))<1e-6);
-assert.equal(f.writes.at(-1).pose,null);assert.equal(f.state.custom,false);
-f.state.activate('other-model',null);f.state.activate('builtin',saved);assert.equal(f.state.custom,false,'Reset must survive switching away and back');
-const zoom=fixture(),distance=zoom.camera.position.distanceTo(zoom.controls.target);zoom.drag(1);assert.ok(Math.abs(zoom.camera.position.distanceTo(zoom.controls.target)-distance)>.01,'Middle mouse still zooms');await zoom.state.flush();assert.equal(zoom.writes.length,1);zoom.close();
-const converted=fixture(saved),convertedRotation=converted.camera.quaternion.clone();converted.setView('body');converted.state.activate('builtin',saved);await converted.state.flush();
-assert.ok(converted.camera.quaternion.angleTo(convertedRotation)<1e-6,'Loading a saved camera from another framing does not reset orientation');assert.equal(converted.writes.at(-1).pose.view,'body');converted.close();
-const automatic=fixture();automatic.setView('body');await automatic.state.changeView();assert.equal(automatic.state.custom,false);assert.equal(automatic.writes.length,0,'Default framing switch does not create a custom saved camera');assert.ok(automatic.camera.position.distanceTo(new THREE.Vector3(0,.8,5))<1e-6);automatic.close();
-f.close();reloaded.close();
-console.log('OK: real OrbitControls right-pan/plain rotation/middle zoom and disabled Shift-left, persisted camera orientation and zoom, model-specific cache, preset reset without damping drift.');
+
+function run(f,seconds,activity={}){
+  for(let i=0;i<Math.ceil(seconds*60);i++){
+    f.clock=(f.clock||0)+1/60;f.state.updateAutomatic(f.clock,activity);
+  }
+}
+const distance=f=>f.camera.position.distanceTo(f.controls.target);
+const close=(a,b,message)=>assert.ok(Math.abs(a-b)<1e-6,message);
+const sameAngle=(f,rotation,message)=>assert.ok(f.camera.quaternion.angleTo(rotation)<1e-6,message);
+const front=f=>sameAngle(f,new THREE.Quaternion(),'Reset restores the front angle');
+
+// Native OrbitControls keep all mouse controls in every mode.
+for(const mode of ['portrait','body','free','auto']){
+  const f=fixture(null,mode),initial=f.state.capture(),initialAngle=f.camera.quaternion.clone();
+  f.click();f.drag(0,true);await f.state.flush();assert.equal(f.writes.length,0,'Clicks and disabled Shift-left do not save');
+  f.drag(0);assert.ok(f.camera.quaternion.angleTo(initialAngle)>.01,'Left mouse rotates');
+  const angle=f.camera.quaternion.clone();await f.state.flush();
+  assert.ok(f.writes.at(-1).pose.direction,'Persist a shared direction, not an automatic camera position');
+  f.drag(2);assert.ok(f.controls.target.distanceTo(new THREE.Vector3().fromArray(initial.target))>.01,'Right mouse pans');sameAngle(f,angle,'Pan preserves rotation in '+mode+' ('+f.camera.quaternion.angleTo(angle)+')');
+  const before=distance(f);f.drag(1);assert.ok(Math.abs(distance(f)-before)>.01,'Middle mouse zooms');
+  await f.state.flush();
+  if(mode==='free')assert.ok(f.writes.at(-1).pose.free,'Free stores target and distance');
+  else assert.equal(f.writes.at(-1).pose.free,null,'Temporary pan/zoom never enters the saved record');
+  f.close();
+}
+
+// Default timers must not receive an AvatarCamera instance as their receiver.
+const timerFixture=fixture(),originalSchedule=globalThis.setTimeout,originalCancel=globalThis.clearTimeout;
+let schedules=0,cancels=0;
+globalThis.setTimeout=function(){assert.equal(this,globalThis);schedules++;return 1;};
+globalThis.clearTimeout=function(){assert.equal(this,globalThis);cancels++;};
+try{
+  const timerState=new AvatarCamera({camera:timerFixture.camera,controls:timerFixture.controls,view:()=> 'portrait',frame:()=>{},persist:async()=>{}});
+  timerState.activate('timers',null);timerState.defer();await timerState.flush();
+  assert.ok(schedules>0&&cancels>0);
+}finally{globalThis.setTimeout=originalSchedule;globalThis.clearTimeout=originalCancel;timerFixture.close();}
+
+// Rotation is shared, while Free framing survives visits to every other mode.
+const shared=fixture(null,'free');shared.drag(2);shared.drag(1);shared.drag(0);await shared.state.flush();
+const free=structuredClone(shared.state.state.free),angle=shared.camera.quaternion.clone();
+for(const mode of ['portrait','body','auto','free']){
+  shared.setView(mode);await shared.state.changeView();sameAngle(shared,angle,'Mode switches retain the shared angle');
+  if(mode==='free'){close(distance(shared),free.distance);assert.deepEqual(shared.controls.target.toArray(),free.target);}
+  else{close(distance(shared),mode==='body'?5:3);assert.ok(shared.controls.target.distanceTo(new THREE.Vector3(0,mode==='body'?.8:1.3,0))<1e-6);}
+}
+shared.setView('portrait');await shared.state.changeView();shared.drag(0);await shared.state.flush();
+const newAngle=shared.camera.quaternion.clone(),record=shared.writes.at(-1).pose;
+assert.deepEqual(record.free,free,'Rotation in another mode cannot overwrite Free framing');
+shared.setView('free');await shared.state.changeView();sameAngle(shared,newAngle,'Returning to Free uses the latest shared angle');close(distance(shared),free.distance);
+const reloaded=fixture(record,'free');sameAngle(reloaded,newAngle,'Shared rotation survives restart');close(distance(reloaded),free.distance);assert.deepEqual(reloaded.controls.target.toArray(),free.target);
+shared.close();reloaded.close();
+
+// Legacy poses stay available in Free, but no longer lock portrait framing.
+const legacy={view:'body',position:[3,2,4],target:[.2,.7,.1]},legacyDistance=Math.hypot(2.8,1.3,3.9);
+const migrated=fixture(legacy,'free');close(distance(migrated),legacyDistance);assert.deepEqual(migrated.controls.target.toArray(),legacy.target);
+const legacyAngle=migrated.camera.quaternion.clone();migrated.setView('portrait');await migrated.state.changeView();close(distance(migrated),3);sameAngle(migrated,legacyAngle);
+migrated.setView('free');await migrated.state.changeView();close(distance(migrated),legacyDistance);
+migrated.close();
+
+// Fixed modes allow temporary edits, then restore their own preset on the next action.
+for(const mode of ['portrait','body']){
+  const f=fixture(null,mode);f.drag(0);const rotation=f.camera.quaternion.clone();f.drag(2);f.drag(1);
+  const manual=f.state.capture();run(f,.5);assert.ok(f.state.samePose(manual,f.state.capture()),'No action means no camera reset');
+  run(f,2.2,{animationDuration:8,animationKey:'first'});
+  close(distance(f),mode==='portrait'?3:5,'A long animation restores the selected fixed framing');sameAngle(f,rotation);
+  f.drag(1);const edited=distance(f);run(f,.5,{animationDuration:8,animationKey:'first'});close(distance(f),edited,'The same playing animation must not repeatedly reset manual zoom');
+  run(f,2.2,{animationDuration:8,animationKey:'second'});close(distance(f),mode==='portrait'?3:5,'A new animation resets even when the requested framing is unchanged');
+  f.drag(2);f.state.requestReframe();run(f,2.2,{conversation:true,answerActive:true});
+  close(distance(f),mode==='portrait'?3:5,'Speech restores the fixed mode rather than forcing a portrait');
+  sameAngle(f,rotation);f.close();
+}
+
+// Automatic mode uses activity, keeps silence wide, and resets all temporary pan.
+const auto=fixture(null,'auto');auto.drag(0);const autoAngle=auto.camera.quaternion.clone();
+run(auto,2.2,{animationDuration:4.4,minAnimationSeconds:8});assert.equal(auto.state.lastView,'portrait');
+run(auto,.5,{animationDuration:8,animationKey:'dance'});assert.ok(distance(auto)>3&&distance(auto)<5,'Transitions are gradual');
+run(auto,1,{animationDuration:8,animationKey:'dance'});assert.ok(auto.state.transition,'The transition still runs at 1.5 seconds');
+run(auto,.7,{animationDuration:8,animationKey:'dance'});close(distance(auto),5);
+auto.drag(2);auto.drag(1);const temp=auto.state.capture();
+run(auto,.5,{animationDuration:8,animationKey:'dance'});assert.ok(auto.state.samePose(temp,auto.state.capture()));
+run(auto,2.2,{animationDuration:8,animationKey:'next-dance'});close(distance(auto),5);assert.deepEqual(auto.controls.target.toArray(),[0,.8,0],'An automatic reset clears horizontal and vertical pan');sameAngle(auto,autoAngle);
+auto.drag(1);run(auto,2.2,{conversation:true,answerActive:true});close(distance(auto),3);sameAngle(auto,autoAngle);
+run(auto,2.2,{dancing:true});close(distance(auto),5,'Music mode is wide even without an animation');
+run(auto,1.8);assert.equal(auto.state.lastView,'body','The return delay holds the full body before two seconds');
+run(auto,.4);assert.equal(auto.state.lastView,'portrait','The return to portrait starts after two seconds');
+run(auto,3.2);close(distance(auto),3);
+await auto.state.flush();assert.equal(auto.writes.at(-1).pose.free,null,'Automatic motions and temporary framing are not saved as Free');
+auto.close();
+
+// Zero threshold permits actual short animations, never idle.
+const zero=fixture(null,'auto');run(zero,2.2,{minAnimationSeconds:0});close(distance(zero),3);
+run(zero,2.2,{animationDuration:1.2,minAnimationSeconds:0});close(distance(zero),5);zero.close();
+
+// Free ignores all situation-driven resets, including explicit utterance events.
+const unlocked=fixture(null,'free');unlocked.drag(2);unlocked.drag(1);unlocked.drag(0);const unlockedPose=unlocked.state.capture();
+unlocked.state.requestReframe();run(unlocked,3,{dancing:true,conversation:true,answerActive:true,animationDuration:10});
+assert.ok(unlocked.state.samePose(unlockedPose,unlocked.state.capture()));unlocked.close();
+
+// Pending actions wait for drag release. No automated frame may overwrite stored Free data.
+const handoff=fixture(null,'auto');run(handoff,2.2,{dancing:true});handoff.drag(0);handoff.drag(1);const handoffAngle=handoff.camera.quaternion.clone();
+handoff.controls.dispatchEvent({type:'start'});const held=handoff.state.capture();run(handoff,.5,{conversation:true});assert.ok(handoff.state.samePose(held,handoff.state.capture()));
+handoff.controls.dispatchEvent({type:'end'});run(handoff,2.2,{conversation:true});close(distance(handoff),3);sameAngle(handoff,handoffAngle);
+handoff.drag(1);handoff.state.requestReframe();run(handoff,2.2,{conversation:true});close(distance(handoff),3,'A further utterance during the same conversation resets temporary zoom');handoff.close();
+
+// Reset is complete, stays in the selected mode and does not wait for automatic zoom.
+for(const [mode,activity,expected] of [
+  ['portrait',{dancing:true},3],['body',{conversation:true},5],['free',{},5],
+  ['auto',{dancing:true},5],['auto',{dancing:true,conversation:true},3],['auto',{},3]
+]){
+  const f=fixture(null,mode);run(f,.1,activity);f.drag(2);f.drag(1);f.drag(0);
+  f.controls.dispatchEvent({type:'start'});f.controls.rotateLeft(.4);f.controls.update();
+  await f.state.reset();for(let i=0;i<500;i++)f.controls.update();
+  close(distance(f),expected);front(f);assert.equal(f.state.mode,mode);assert.equal(f.writes.at(-1).pose,null);
+  assert.deepEqual(f.state.state,{direction:[0,0,1],free:null});
+  f.state.activate('other-model',null);f.state.activate('builtin',record);front(f);
+  f.close();
+}
+
+// Model caches and resize preserve only the intended persistent data.
+const cached=fixture(null,'free');cached.drag(0);cached.drag(2);await cached.state.flush();const cacheRecord=cached.writes.at(-1).pose;
+cached.state.activate('other-model',null);front(cached);cached.state.activate('builtin',null);
+assert.deepEqual(cached.state.state,cacheRecord,'Cached latest model state wins over stale metadata');
+const cachedPose=cached.state.capture();cached.state.resize();assert.ok(cached.state.samePose(cachedPose,cached.state.capture()),'Resize preserves a Free view');cached.close();
+console.log('OK: four camera modes, real mouse controls, shared persistent rotation, isolated Free framing, temporary zoom/pan, same-view actions, migration, activity transitions, reset targets and per-model cache.');
+
+const resetIdle=fixture(null,'auto');run(resetIdle,2.2,{dancing:true});run(resetIdle,.2);
+assert.equal(resetIdle.state.lastView,'body','Return delay is still active');
+await resetIdle.state.reset();close(distance(resetIdle),3,'Reset during rest ignores an old return delay');resetIdle.close();

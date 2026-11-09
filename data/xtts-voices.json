@@ -1,0 +1,241 @@
+{
+  "source": "https://huggingface.co/coqui/XTTS-v2",
+  "languages": [
+    "cs",
+    "en"
+  ],
+  "voices": [
+    {
+      "id": "claribel-dervla",
+      "name": "Claribel Dervla"
+    },
+    {
+      "id": "daisy-studious",
+      "name": "Daisy Studious"
+    },
+    {
+      "id": "gracie-wise",
+      "name": "Gracie Wise"
+    },
+    {
+      "id": "tammie-ema",
+      "name": "Tammie Ema"
+    },
+    {
+      "id": "alison-dietlinde",
+      "name": "Alison Dietlinde"
+    },
+    {
+      "id": "ana-florence",
+      "name": "Ana Florence"
+    },
+    {
+      "id": "annmarie-nele",
+      "name": "Annmarie Nele"
+    },
+    {
+      "id": "asya-anara",
+      "name": "Asya Anara"
+    },
+    {
+      "id": "brenda-stern",
+      "name": "Brenda Stern"
+    },
+    {
+      "id": "gitta-nikolina",
+      "name": "Gitta Nikolina"
+    },
+    {
+      "id": "henriette-usha",
+      "name": "Henriette Usha"
+    },
+    {
+      "id": "sofia-hellen",
+      "name": "Sofia Hellen"
+    },
+    {
+      "id": "tammy-grit",
+      "name": "Tammy Grit"
+    },
+    {
+      "id": "tanja-adelina",
+      "name": "Tanja Adelina"
+    },
+    {
+      "id": "vjollca-johnnie",
+      "name": "Vjollca Johnnie"
+    },
+    {
+      "id": "andrew-chipper",
+      "name": "Andrew Chipper"
+    },
+    {
+      "id": "badr-odhiambo",
+      "name": "Badr Odhiambo"
+    },
+    {
+      "id": "dionisio-schuyler",
+      "name": "Dionisio Schuyler"
+    },
+    {
+      "id": "royston-min",
+      "name": "Royston Min"
+    },
+    {
+      "id": "viktor-eka",
+      "name": "Viktor Eka"
+    },
+    {
+      "id": "abrahan-mack",
+      "name": "Abrahan Mack"
+    },
+    {
+      "id": "adde-michal",
+      "name": "Adde Michal"
+    },
+    {
+      "id": "baldur-sanjin",
+      "name": "Baldur Sanjin"
+    },
+    {
+      "id": "craig-gutsy",
+      "name": "Craig Gutsy"
+    },
+    {
+      "id": "damien-black",
+      "name": "Damien Black"
+    },
+    {
+      "id": "gilberto-mathias",
+      "name": "Gilberto Mathias"
+    },
+    {
+      "id": "ilkin-urbano",
+      "name": "Ilkin Urbano"
+    },
+    {
+      "id": "kazuhiko-atallah",
+      "name": "Kazuhiko Atallah"
+    },
+    {
+      "id": "ludvig-milivoj",
+      "name": "Ludvig Milivoj"
+    },
+    {
+      "id": "suad-qasim",
+      "name": "Suad Qasim"
+    },
+    {
+      "id": "torcull-diarmuid",
+      "name": "Torcull Diarmuid"
+    },
+    {
+      "id": "viktor-menelaos",
+      "name": "Viktor Menelaos"
+    },
+    {
+      "id": "zacharie-aimilios",
+      "name": "Zacharie Aimilios"
+    },
+    {
+      "id": "nova-hogarth",
+      "name": "Nova Hogarth"
+    },
+    {
+      "id": "maja-ruoho",
+      "name": "Maja Ruoho"
+    },
+    {
+      "id": "uta-obando",
+      "name": "Uta Obando"
+    },
+    {
+      "id": "lidiya-szekeres",
+      "name": "Lidiya Szekeres"
+    },
+    {
+      "id": "chandra-macfarland",
+      "name": "Chandra MacFarland"
+    },
+    {
+      "id": "szofi-granger",
+      "name": "Szofi Granger"
+    },
+    {
+      "id": "camilla-holmstrom",
+      "name": "Camilla Holmström"
+    },
+    {
+      "id": "lilya-stainthorpe",
+      "name": "Lilya Stainthorpe"
+    },
+    {
+      "id": "zofija-kendrick",
+      "name": "Zofija Kendrick"
+    },
+    {
+      "id": "narelle-moon",
+      "name": "Narelle Moon"
+    },
+    {
+      "id": "barbora-maclean",
+      "name": "Barbora MacLean"
+    },
+    {
+      "id": "alexandra-hisakawa",
+      "name": "Alexandra Hisakawa"
+    },
+    {
+      "id": "alma-maria",
+      "name": "Alma María"
+    },
+    {
+      "id": "rosemary-okafor",
+      "name": "Rosemary Okafor"
+    },
+    {
+      "id": "ige-behringer",
+      "name": "Ige Behringer"
+    },
+    {
+      "id": "filip-traverse",
+      "name": "Filip Traverse"
+    },
+    {
+      "id": "damjan-chapman",
+      "name": "Damjan Chapman"
+    },
+    {
+      "id": "wulf-carlevaro",
+      "name": "Wulf Carlevaro"
+    },
+    {
+      "id": "aaron-dreschner",
+      "name": "Aaron Dreschner"
+    },
+    {
+      "id": "kumar-dahl",
+      "name": "Kumar Dahl"
+    },
+    {
+      "id": "eugenio-matarac",
+      "name": "Eugenio Mataracı"
+    },
+    {
+      "id": "ferran-simen",
+      "name": "Ferran Simen"
+    },
+    {
+      "id": "xavier-hayasaka",
+      "name": "Xavier Hayasaka"
+    },
+    {
+      "id": "luis-moray",
+      "name": "Luis Moray"
+    },
+    {
+      "id": "marcos-rudaski",
+      "name": "Marcos Rudaski"
+    }
+  ]
+}

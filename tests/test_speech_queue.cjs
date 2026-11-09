@@ -19,14 +19,15 @@ const elements=new Map(),handlers=new Map(),calls=[],prepared=[],played=[],blobs
 const el=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
 const fire=(name,detail)=>handlers.get(name)?.({detail});
 el('communicationLanguage').value='cs';el('speechSpeed').value='1';el('autoSpeak').checked=true;el('streamSpeech').checked=true;
-let deferText=null,resolveDeferred=null,busyOnce=false,englishInstalled=true;
+let deferText=null,resolveDeferred=null,busyOnce=false,englishInstalled=true,xttsInstalled=false,xttsError=false;
 const reply=text=>({ok:true,headers:{get:()=>'.1'},blob:async()=>new Blob([text])});
 async function fetch(path,options={}){
-  if(path==='/api/speech/voices')return{ok:true,json:async()=>({voices:[{id:'test-voice',name:'Test',installed:true,language:'cs'},{id:'en-voice',name:'English',installed:englishInstalled,language:'en'}]})};
+  if(path==='/api/speech/voices')return{ok:true,json:async()=>({voices:[{id:'test-voice',name:'Test',installed:true,language:'cs'},{id:'en-voice',name:'English',installed:englishInstalled,language:'en'},{id:'xtts:cs:ana-florence',name:'XTTS · Ana Florence',installed:xttsInstalled,language:'cs'}]})};
   if(path==='/api/app')return{ok:true,json:async()=>({csrf:'test-csrf'})};
   if(path==='/api/speech/prepare'){
     assert.equal(options.headers['X-Local-Token'],'test-csrf');
     prepared.push(JSON.parse(options.body).voice);
+    if(xttsError)return{ok:false,status:400,json:async()=>({error:'CUDA out of memory.'})};
     return{ok:true,json:async()=>({load_seconds:0})};
   }
   if(path==='/api/speech/synthesize'){
@@ -137,9 +138,37 @@ const stream=(turn,text,phase='answering')=>fire('hlas:answer-stream',{turn,mess
   el('communicationLanguage').value='cs';fire('hlas:communication-language');await settle();
   assert.equal(el('speechVoice').value,'test-voice');assert.equal(el('speechPlayer').paused,true);
   el('communicationLanguage').value='en';fire('hlas:communication-language');await settle();
-  let savedVoice=null;el('speechVoice').addEventListener('change',()=>savedVoice=el('speechVoice').value);
+  let savedVoice=null;const prepareSelected=el('speechVoice').handlers.get('change');
+  el('speechVoice').addEventListener('change',()=>{savedVoice=el('speechVoice').value;prepareSelected();});
   englishInstalled=false;await context.window.HlasSpeech.reloadVoices(true);await settle();
-  assert.equal(savedVoice,'','Deleting the last voice must persist an empty fallback selection');
-  assert.equal(el('voiceSample').disabled,true);assert.match(el('speechStatus').textContent,/voice library/);
+  assert.equal(savedVoice,null,'Missing model data must preserve the selected voice instead of saving a fallback');
+  assert.equal(el('speechVoice').value,'en-voice','Uninstalled voices stay selectable for automatic download');
+  assert.equal(el('voiceSample').disabled,true);assert.equal(el('speechVoice').disabled,false);
+  xttsInstalled=true;el('communicationLanguage').value='cs';fire('hlas:communication-language');await settle();
+  assert.equal(el('speechVoice').childNodes.length,2,'Installed XTTS appears beside Piper for the selected language');
+  el('speechVoice').value='xtts:cs:ana-florence';el('speechVoice').dispatchEvent({type:'change'});await settle();
+  assert.match(el('speechStatus').textContent,/XTTS is ready/);
+  el('voiceSample').onclick();await settle();assert.ok(calls.at(-1).startsWith('Ahoj'));
+  fire('hlas:speech-stop');xttsError=true;
+  el('speechVoice').dispatchEvent({type:'change'});await settle();
+  assert.equal(el('speechStatus').textContent,'CUDA out of memory.','XTTS preload errors are visible');
+  xttsError=false;
+  el('speechVolume').value='80';el('remarkVolume').value='35';
+  el('voiceSample').onclick();await settle();
+  assert.equal(el('speechPlayer').volume,.8,'Voice samples use conversation volume');
+  el('remarkVolume').value='20';el('remarkVolume').emit('input');
+  assert.equal(el('speechPlayer').volume,.8,'Changing remark volume must not change an answer');
+  el('speechVolume').value='0';el('speechVolume').emit('input');
+  assert.equal(el('speechPlayer').volume,0,'Conversation can be muted during playback');
+  assert.equal(el('speechVolumeValue').textContent,'0 %');
+  fire('hlas:speech-stop');
+  assert.equal(context.window.HlasSpeech.previewRemark({text:'A quiet remark.'}),true);await settle();
+  assert.equal(el('speechPlayer').volume,.2,'Remarks automatically use their own volume');
+  el('remarkVolume').value='0';el('remarkVolume').emit('input');
+  assert.equal(el('speechPlayer').volume,0,'Remarks can be muted during playback');
+  fire('hlas:speech-stop');
+  el('speechVolume').value='65';el('voiceSample').onclick();await settle();
+  assert.equal(el('speechPlayer').volume,.65,'Returning to conversation restores its volume');
+  fire('hlas:speech-stop');
   console.log('OK: early playback, ordered bounded prefetch, cancellation, stale rejection, busy retry and facial cues in normal/emoji-only clips.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

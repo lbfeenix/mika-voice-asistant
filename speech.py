@@ -6,6 +6,7 @@ import threading
 import time
 import wave
 from voice_library import VoiceLibrary
+from voice_cache import VoiceCache
 
 VOICE_NAMES = {"cs_CZ-kasandra-medium": "Kasandra · female Czech voice",
                "cs_CZ-jirka-medium": "Jirka · male Czech voice",
@@ -57,17 +58,28 @@ def spoken_text(text, language='cs'):
 
 
 class Speech:
-    def __init__(self, directory):
+    def __init__(self, directory, xtts=None):
         self.directory = Path(directory)
         self.library = VoiceLibrary(self.directory)
         self.lock = threading.Lock()
         self.voice = None
         self.voice_id = None
+        self.xtts = xtts
+        self.cache = VoiceCache(self)
+
+    def _item(self, voice_id):
+        if isinstance(voice_id, str) and voice_id.startswith('xtts:') and self.xtts is not None:
+            return self.xtts.item(voice_id)
+        self.library.item(voice_id)
+        return {'engine': 'piper', 'language': 'en' if voice_id.startswith('en_') else 'cs'}
 
     def voices(self):
         voices = self.library.voices()
         for voice in voices:
             voice['name'] = VOICE_NAMES.get(voice['id'],voice['name'])
+            voice['engine'] = 'piper'
+        if self.xtts is not None:
+            voices.extend(self.xtts.voices())
         return voices
 
     def delete_voice(self,identifier):
@@ -84,6 +96,14 @@ class Speech:
 
     def _load_voice(self, voice_id):
         """Load the selected model while the caller holds the speech lock."""
+        if self._item(voice_id)['engine'] == 'xtts':
+            self.voice = None
+            self.voice_id = None
+            self.xtts.prepare(voice_id)
+            self.voice_id = voice_id
+            return
+        if self.xtts is not None:
+            self.xtts.close()
         from piper import PiperVoice
         path = self.directory / (voice_id + ".onnx")
         if not path.is_file() or not path.with_suffix('.onnx.json').is_file():
@@ -96,7 +116,7 @@ class Speech:
 
     def prepare(self, voice_id):
         """Preload a voice without generating or playing audio."""
-        self.library.item(voice_id)
+        self._item(voice_id)
         if not self.lock.acquire(blocking=False):
             raise SpeechBusy("The previous speech is still being generated. Try again in a moment.")
         try:
@@ -107,13 +127,13 @@ class Speech:
             self.lock.release()
 
     def synthesize(self, text, voice_id, speed=1.0, lead_in_ms=250):
-        self.library.item(voice_id)
+        item = self._item(voice_id)
         if isinstance(speed, bool) or not isinstance(speed, (float, int)) or not .5 <= speed <= 1.5:
             raise ValueError("Speech speed must be between 0.5 and 1.5.")
         if not isinstance(text, str) or not 0 < len(text.strip()) <= 16000:
             raise ValueError("Speech requires 1 to 16,000 characters of text.")
         has_emoji = bool(EMOJI.search(text) or EMOTICON.search(text))
-        text = spoken_text(text, "en" if voice_id.startswith("en_") else "cs")
+        text = spoken_text(text, item['language'])
         if not text or (has_emoji and not re.search(r"\w", text)):
             if has_emoji:
                 # An emoji-only answer is a short silent facial cue, not an error
@@ -129,16 +149,20 @@ class Speech:
         if not self.lock.acquire(blocking=False):
             raise SpeechBusy("The previous speech is still being generated. Try again in a moment.")
         try:
-            from piper import SynthesisConfig
             started = time.perf_counter()
             self._load_voice(voice_id)
             loaded = time.perf_counter() - started
             started = time.perf_counter()
-            output = io.BytesIO()
-            with wave.open(output, 'wb') as audio:
-                self.voice.synthesize_wav(text, audio, syn_config=SynthesisConfig(length_scale=1.0/speed))
+            if item['engine'] == 'xtts':
+                raw_audio = self.xtts.synthesize(text, voice_id, speed)
+            else:
+                from piper import SynthesisConfig
+                output = io.BytesIO()
+                with wave.open(output, 'wb') as audio:
+                    self.voice.synthesize_wav(text, audio, syn_config=SynthesisConfig(length_scale=1.0/speed))
+                raw_audio = output.getvalue()
             elapsed = time.perf_counter() - started
-            data = add_audio_lead_in(output.getvalue(), lead_in_ms)
+            data = add_audio_lead_in(raw_audio, lead_in_ms)
             with wave.open(io.BytesIO(data), 'rb') as audio:
                 seconds = audio.getnframes() / audio.getframerate()
             return data, {"load_seconds": round(loaded, 2), "synthesis_seconds": round(elapsed, 2),

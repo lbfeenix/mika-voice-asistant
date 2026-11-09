@@ -19,7 +19,7 @@ class StorageError(RuntimeError):
     pass
 
 
-CHECKS = {'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
+CHECKS = {'autoStartListening', 'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
           'autoSpeak', 'streamSpeech', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled'}
 CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'musicDanceIntensity': {'0.5', '1', '1.5', '2'}, 'musicDanceRhythm': {'half', 'every'},
@@ -27,7 +27,7 @@ CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'rec
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
            'responseFormat': {'plain', 'markdown', 'markdown-extended'},
            'listenTimeout': {'10', '20', '30', '45', '60', '90', '120', '180'}, 'listenSilence': {'500', '1000', '1500', '2000', '2500', '3000'},
-           'speechSpeed': {'0.5', '0.7', '0.85', '1', '1.15', '1.3', '1.5'}, 'avatarView': {'portrait', 'body'},
+           'speechSpeed': {'0.5', '0.7', '0.85', '1', '1.15', '1.3', '1.5'}, 'avatarView': {'portrait', 'body', 'free', 'auto'},
            'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
            'assistantGender': {'auto', 'feminine', 'masculine', 'neutral'}}
@@ -64,6 +64,26 @@ def valid_commands_by_language(value):
     return isinstance(value, dict) and set(value) <= {'cs','en'} and all(valid_animation_commands(commands) for commands in value.values())
 
 
+def valid_camera_pose(pose):
+    """Accept shared model rotation plus optional Free framing, and legacy views."""
+    def vector(value):
+        return (isinstance(value, list) and len(value) == 3
+                and all(type(x) in (int, float) and abs(x) <= 10000 and math.isfinite(x) for x in value))
+
+    if not isinstance(pose, dict):
+        return False
+    if set(pose) == {'direction', 'free'}:
+        if not vector(pose['direction']) or not math.isclose(math.hypot(*pose['direction']), 1, abs_tol=1e-6):
+            return False
+        free = pose['free']
+        return free is None or (isinstance(free, dict) and set(free) == {'distance', 'target'}
+                                and vector(free['target']) and type(free['distance']) in (int, float)
+                                and 0.00001 < free['distance'] <= 10000)
+    return (set(pose) == {'view', 'position', 'target'} and pose['view'] in ('portrait', 'body')
+            and vector(pose['position']) and vector(pose['target'])
+            and 0.00001 < math.dist(pose['position'], pose['target']) <= 10000)
+
+
 def validated_settings(values, *, discard_removed=False):
     if not isinstance(values, dict):
         raise ValueError('Settings must be an object.')
@@ -82,6 +102,8 @@ def validated_settings(values, *, discard_removed=False):
         elif key in {'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd'}:
             validate_remark_schedule({key: value}, partial=True)
             valid = True
+        elif key in {'speechVolume', 'remarkVolume'}:
+            valid = type(value) is int and 0 <= value <= 100
         elif key == 'speechRecognition':
             validate_recognition(value, partial=True)
             valid = True
@@ -125,17 +147,7 @@ def validated_settings(values, *, discard_removed=False):
             if valid:
                 for identifier, pose in value.items():
                     valid = isinstance(identifier, str) and bool(re.fullmatch(r'builtin|[0-9a-f]{32}', identifier))
-                    valid = valid and isinstance(pose, dict) and set(pose) == {'view','position','target'} and pose.get('view') in ('portrait','body')
-                    if not valid:
-                        break
-                    for field in ('position','target'):
-                        vector = pose.get(field)
-                        valid = isinstance(vector, list) and len(vector) == 3 and all(type(x) in (int,float) and abs(x) <= 10000 and math.isfinite(x) for x in vector)
-                        if not valid:
-                            break
-                    if valid:
-                        distance = math.dist(pose['position'], pose['target'])
-                        valid = 0.00001 < distance <= 10000
+                    valid = valid and valid_camera_pose(pose)
                     if not valid:
                         break
         elif key == 'avatarModel':
@@ -158,6 +170,8 @@ def validated_settings(values, *, discard_removed=False):
             valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
         elif key == 'musicBpmTolerance':
             valid = type(value) is int and 0 <= value <= 50
+        elif key == 'avatarAutoMinDuration':
+            valid = type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 3600
         elif key in ('avatarIdleMin', 'avatarIdleMax'):
             valid = type(value) is int and 5 <= value <= 3600
         elif key == 'listenThreshold':
@@ -179,7 +193,7 @@ class Store:
         try:
             self.defaults = load_defaults(defaults_path)
             expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCameras', 'avatarModel', 'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
-            expected |= set(RUNTIME_OPTIONS) | {'remarkLibrary'}
+            expected |= set(RUNTIME_OPTIONS) | {'remarkLibrary', 'speechVolume', 'remarkVolume', 'avatarAutoMinDuration'}
             if set(self.defaults['settings']) != expected:
                 raise ValueError('Distribution defaults must define every shared setting exactly once.')
             validated_settings(self.defaults['settings'])

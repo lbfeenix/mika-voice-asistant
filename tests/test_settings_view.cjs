@@ -30,6 +30,9 @@ async function page(conversation=false,legacy=null){
   assert.equal(el('assistantAddress').value,'Anno');assert.equal(el('wakePhrase').value,'Ahoj');assert.equal(el('stopPhrase').value.toLowerCase(),'konec');
   assert.equal(el('model').value,'large-v3');assert.equal(el('listenThresholdValue').textContent,'-38 dBFS');
   assert.equal(el('autoSpeak').checked,true);assert.equal(el('continuousListen').checked,false);assert.equal(el('question').value,'');
+  assert.equal(el('autoStartListening').checked,false);
+  el('autoStartListening').checked=true;el('autoStartListening').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();assert.equal(config.values.autoStartListening,true);
   assert.equal(config.values.microphone,undefined);assert.equal(config.values.browserLocation,undefined);
   for(const [id,value] of [['speechVoice','jirka'],['chatModel','preferred-model'],['microphone','headset-id']]){
     el(id).replaceChildren(new w.Option('Fallback','fallback'),new w.Option('Preferred',value));
@@ -37,6 +40,27 @@ async function page(conversation=false,legacy=null){
   }
   assert.deepEqual([...el('listenTimeout').options].map(option=>option.value),['10','20','30','45','60','90','120','180']);
   el('listenTimeout').value='180';el('listenTimeout').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();assert.equal(config.values.listenTimeout,'180');
+  assert.equal(el('speechVolume').value,'100');assert.equal(el('remarkVolume').value,'50');
+  assert.equal(Number(el('remarkIntervalMin').value),distributionDefaults.settings.remarkIntervalMin*60);
+  for(const id of ['remarkIntervalMin','remarkIntervalMax','remarkRepeatMinutes']){
+    el(id).value='30';el(id).dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
+    assert.equal(config.values[id],.5,'Persist seconds as compatible fractional minutes');
+  }
+
+  for(const [id,value] of [['speechVolume',0],['remarkVolume',27]]){
+    el(id).value=String(value);el(id).dispatchEvent(new w.Event('input'));await w.HlasSettings.flush();
+    assert.equal(config.values[id],value,'Persist numeric volume including explicit mute');
+  }
+  el('avatarView').value='auto';el('avatarView').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
+  assert.equal(config.values.avatarView,'auto','Automatic framing is saved');
+  assert.deepEqual([...el('avatarView').options].map(option=>option.value),['portrait','body','free','auto']);
+  el('avatarView').value='free';el('avatarView').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
+  assert.equal(config.values.avatarView,'free','Free framing persists');
+  assert.equal(el('avatarAutoMinDuration').value,'4');
+  for(const value of [8.5,0]){
+    el('avatarAutoMinDuration').value=String(value);el('avatarAutoMinDuration').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
+    assert.equal(config.values.avatarAutoMinDuration,value,'Persist fractional framing thresholds and explicit zero');
+  }
   el('speechSpeed').value='1.15';el('speechSpeed').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
   assert.equal(config.values.speechSpeed,'1.15');assert.equal(config.values.speechVoice,'jirka');
   assert.deepEqual(Object.keys(patches.at(-1).values),['speechSpeed'],'Save only changed fields');
@@ -110,7 +134,7 @@ async function page(conversation=false,legacy=null){
     assert.equal(section.getAttribute('name'),'conversation-settings-sections');section.open=true;await settleToggle();
     assert.equal(sections.filter(panel=>panel.open).length,1);assert.equal(section.open,true);
   }
-  const connection=cw.document.querySelector('.speech-panel');connection.open=true;await settleToggle();
+  const connection=cw.document.querySelector('.remarks-panel');connection.open=true;await settleToggle();
   const nested=connection.querySelector('details');nested.open=true;await settleToggle();
   assert.equal(connection.open,true,'Nested settings do not close their main section');
   connection.open=false;await settleToggle();assert.equal(sections.filter(panel=>panel.open).length,0,'The open main section can be closed');

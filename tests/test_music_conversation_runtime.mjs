@@ -8,7 +8,7 @@ import {MusicDance,applyMusicPose,bindMusicDance} from '../web/avatar-music.mjs'
 import {MusicLegs} from '../web/avatar-music-legs.mjs';
 import {MusicAnimations} from '../web/music-animations.mjs';
 import {applyArmPose,applyGesturePose,AvatarPoseFrame} from '../web/avatar-pose.mjs';
-import {AvatarGestures} from '../web/avatar-gestures.mjs';
+import {AvatarGestures,gestureDuration} from '../web/avatar-gestures.mjs';
 import {AvatarTest} from '../web/avatar-test.mjs';
 import {AvatarGaze} from '../web/avatar-gaze.mjs';
 import {AvatarPicker,bindAvatarDoubleClick} from '../web/avatar-picking.mjs';
@@ -30,9 +30,10 @@ w.cancelAnimationFrame=id=>callbacks.delete(id);
 const rig=sampleRig();rig.update=()=>rig.humanoid.update();
 Object.assign(w,{AvatarPoseFrame});
 Object.assign(w,{THREE,testRig:rig,MusicDance,applyMusicPose,bindMusicDance,MusicLegs,MusicAnimations,applyArmPose,applyGesturePose,
-  AvatarGestures,AvatarTest,AvatarGaze,AvatarPicker,bindAvatarDoubleClick,AnimationClicks,AnimationCommands,
+  AvatarGestures,gestureDuration,AvatarTest,AvatarGaze,AvatarPicker,bindAvatarDoubleClick,AnimationClicks,AnimationCommands,
   AnimationAutomation,systemGestureIntensity,VRMAPlayback,loadVRMA,exportGestureVRMA,VRMAUI,
-  HlasSettings:{has:()=>false,updateBrand(){},restoreSelect(){},csrf:'test'},
+  HlasSettings:{has:()=>false,get:key=>key==='avatarAutoMinDuration'?8.5:undefined,updateBrand(){},restoreSelect(){},csrf:'test'},
+  HlasListener:{conversationActive:false},
   AvatarLipSync:{sample:()=>0},matchMedia:()=>({matches:false})});
 let danceFile=null;
 w.fetch=async path=>path==='/test-dance.vrma'?{ok:true,arrayBuffer:async()=>danceFile}:{ok:true,json:async()=>path==='/api/settings'?{values:{assistantAddress:'Miko'}}:{items:[]}};
@@ -41,6 +42,7 @@ let source=fs.readFileSync('web/avatar.js','utf8').replace(/\r\n/g,'\n').replace
 source=source.replace('vrmaUI.start();\ninit();',`window.testReady=vrmaUI.start().then(()=>{
   vrm=window.testRig;scene=vrm.scene;camera=new THREE.PerspectiveCamera();camera.position.set(0,1.5,3);
   renderer={render(){}};controls={update(){}};
+  cameraState={requestReframe(){window.testReframeRequests=(window.testReframeRequests||0)+1;},updateAutomatic(now,activity){window.testFraming=activity;}};
   Object.assign(bones,Object.fromEntries(Object.entries(vrm.humanoid.normalizedHumanBones).map(([name,{node}])=>[name,node])));
   for(const [name,bone] of Object.entries(bones))restPositions[name]=bone.position.clone();
   poseFrame.bind(bones);
@@ -65,11 +67,14 @@ const stateNode=el('avatarState').firstChild;
 frames(2);
 assert.equal(el('avatarState').firstChild,stateNode,'Unchanged avatar state must retain its text node across frames');
 assert.ok(w.testMusic.rotations&&w.testMusic.weight>.9,'Background sound in the listening microphone must not suppress conversation music movement');
+assert.equal(w.testFraming.dancing,true,'Music mode requests a wide automatic view');
+assert.equal(w.testFraming.minAnimationSeconds,8.5,'The saved threshold reaches the camera');
 assert.ok(w.testMusic.lowerBody.drop>.01,'The real conversation render loop lowers the hips to music');
 assert.ok(Math.abs(rig.humanoid.getNormalizedBoneNode('leftHand').rotation.x)>.1,'The actual wrist receives the dance pose');
 for(const name of ['hlas:chat-state','hlas:speech-state','hlas:manual-audio-state']){
   event(name,{busy:true});frames(2);
   assert.equal(w.testMusic.rotations,null,`${name} retains priority over dancing`);
+  assert.equal(w.testFraming.conversation,true,`${name} requests portrait framing`);
   event(name,{busy:false});frames(90);
   assert.ok(w.testMusic.rotations,`Dancing resumes after ${name}`);
 }
@@ -93,6 +98,7 @@ assert.ok(Math.abs(w.testImported.rate-1.05)<1e-6,'A 120 BPM clip follows 126 BP
 assert.ok(w.testImported.start>=clock/1000-1e-8&&w.testImported.start<=clock/1000+.5,'Loaded clips align to the next beat');
 if(w.testImported.start-clock/1000>.05){frames(1);assert.ok(w.testMusic.rotations,'Procedural dancing continues while waiting for the start beat');}
 frames(40);assert.equal(w.testMusic.rotations,null,'Uploaded dance playback owns the pose while its clip is active');
+assert.equal(w.testFraming.dancing,true,'Music clips keep a wide view when procedural motion yields');
 el('musicDanceRelease').value='2';el('musicDanceRelease').dispatchEvent(new w.Event('change'));
 el('musicAnalysis').click();frames(1);
 assert.equal(w.testImported.stopping.duration,2,'Stopping music forwards the configured fade to music-owned clips');
@@ -126,8 +132,18 @@ el('musicDance').checked=false;el('musicDance').dispatchEvent(new w.Event('chang
 frames(660);await new Promise(resolve=>setImmediate(resolve));
 assert.deepEqual(automaticOrigins,[],'Running analysis blocks idle clips even when music movement is disabled');
 const audibleSample=input.sample;input.sample=()=>({...audibleSample(),rms:0,energy:0,silent:true});
+el('musicDance').checked=true;el('musicDance').dispatchEvent(new w.Event('change'));
 frames(660);await new Promise(resolve=>setImmediate(resolve));
 assert.deepEqual(automaticOrigins,[],'Silence during running analysis cannot start idle clips');
+assert.equal(w.testFraming.dancing,true,'Music mode keeps full-body framing even when silence stops all movement');
+assert.equal(w.testFraming.conversation,false,'Standby background microphone activity does not count as conversation');
+w.HlasListener.conversationActive=true;frames(1);
+assert.equal(w.testFraming.conversation,true,'An addressed voice conversation requests portrait framing between answers');
+w.HlasListener.conversationActive=false;
+event('hlas:speech-state',{busy:true,remark:true});frames(1);
+assert.equal(w.testFraming.conversation,false,'A spontaneous remark preserves music framing');
+event('hlas:speech-state',{busy:false});
+
 el('musicAnalysis').click();frames(319);
 for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
 assert.deepEqual(automaticOrigins,['idle'],'Stopping analysis starts a fresh idle interval and restores idle playback');
@@ -141,7 +157,13 @@ assert.equal(w.testImported.playing,false,'Starting analysis also stops an alrea
 el('musicAnalysis').click();w.testAnimations.stopAnimation();event('hlas:listener-stop');
 el('avatarRandomIdle').checked=false;frames(180);
 assert.equal(w.HlasAvatarRemarks.busy,false,'An idle avatar accepts a remark gesture');
-w.HlasAvatarRemarks.play('amused');frames(15);
+Object.defineProperty(w.document,'hidden',{configurable:true,value:true});
+assert.equal(w.HlasAvatarRemarks.initiativeBusy,false,'A background tab does not block spontaneous speech');
+assert.equal(w.HlasAvatarRemarks.prepare(),true,'A background avatar can prepare spontaneous speech');
+Object.defineProperty(w.document,'hidden',{configurable:true,value:false});
+
+w.HlasAvatarRemarks.play('explain');frames(15);
+assert.equal(w.testFraming.animationDuration,0,'A long remark gesture alone does not widen the view');
 assert.equal(w.HlasAvatarRemarks.busy,true,'The remark uses the real gesture controller');
 w.HlasAvatarRemarks.stop();frames(1);
 assert.equal(w.HlasAvatarRemarks.busy,false,'Cancelling a remark releases its gesture');
@@ -150,5 +172,10 @@ el('avatarThink').disabled=false;
 el('avatarThink').click();frames(1);w.HlasAvatarRemarks.stop();
 assert.equal(w.HlasAvatarRemarks.busy,true,'Remark cleanup preserves a newer manually started gesture');
 assert.equal(w.HlasAvatarRemarks.initiativeBusy,true,'Manual gestures retain priority over automatic remarks');
+await w.testAnimations.play({id:'long-test',name:'Long test',url:'/test-dance.vrma',rules:{repeatCount:2}});frames(2);
+assert.ok(w.testFraming.animationDuration>=4,'Long manual animations request full-body framing');
+w.testAnimations.stopAnimation();
+await w.testAnimations.play({id:'speech-test',name:'Speech test',url:'/test-dance.vrma',rules:{repeatCount:2}},{automatic:true,origin:'speaking'});frames(2);
+assert.equal(w.testFraming.animationDuration,0,'Conversation animations keep the portrait even for longer clips');
 dispose();dom.window.close();
 console.log('OK: conversation header → music features → real avatar render, background microphone tolerance and interaction priorities.');

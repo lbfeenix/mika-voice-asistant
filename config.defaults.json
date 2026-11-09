@@ -1,9 +1,27 @@
 {
   "version": 1,
+  "xtts": {
+    "enabled": true,
+    "pythonPath": ".local/xtts-venv/Scripts/python.exe",
+    "modelDirectory": "models/xtts-v2",
+    "requestTimeoutSeconds": 300
+  },
+  "xttsLab": {
+    "modelRevision": "v2.0.2",
+    "modelDirectory": "models/xtts-v2",
+    "outputDirectory": "test-output/xtts",
+    "samplesFile": "data/tts-listening-samples.json",
+    "speakers": ["Ana Florence", "Claribel Dervla", "Barbora MacLean"],
+    "piperVoices": ["cs_CZ-kasandra-medium"],
+    "streaming": true,
+    "speed": 1.0,
+    "seed": 42
+  },
   "settings": {
     "vad": false,
     "autoTranscribe": false,
     "autoSendSTT": false,
+    "autoStartListening": false,
     "listenWhileSpeaking": false,
     "interruptOnQuestion": false,
     "autoSpeak": false,
@@ -32,8 +50,11 @@
     "listenSilence": "2000",
     "speechVoice": "",
     "speechSpeed": "1",
+    "speechVolume": 100,
+    "remarkVolume": 50,
     "chatModel": "",
     "avatarView": "portrait",
+    "avatarAutoMinDuration": 4,
     "profileAddress": "auto",
     "profileResponseLength": "auto",
     "profileGender": "auto",

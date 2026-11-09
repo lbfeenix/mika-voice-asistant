@@ -198,7 +198,9 @@ Obě obrazovky ukládají společné nastavení na server do `.local/config.json
 
 Distribuční výchozí hodnoty jsou v [`config.defaults.json`](config.defaults.json), který je součástí repozitáře vedle `server.py`. Jeho úpravou lze změnit defaulty bez zásahu do Pythonu, JavaScriptu nebo nového sestavení balíčku avatara; poté restartujte server a znovu načtěte stránku. `settings` obsahuje všechny společné předvolby, jazykové profily a pravidla vestavěných animací; `device` předvolby konkrétního prohlížeče; `animationRules` defaulty nahraných animací; `server.port` výchozí port (parametr `--port` má přednost); `homeAssistant` počáteční volby připojení. Do distribuovaného souboru nikdy nevkládejte přístupové tokeny: použijte formulář chráněného připojení Home Assistant.
 
-Uložené hodnoty v `.local/config.json` (u předvoleb zařízení v úložišti prohlížeče) mají přednost. Default se použije jen pro chybějící klíč; `false`, `0`, prázdný text i prázdné pole zůstávají explicitní uživatelskou hodnotou. Vnořené objekty přebírají chybějící položky, pole nahrazují celé výchozí pole. Při prvotní migraci se defaulty nekopírují do uživatelské konfigurace, takže jejich pozdější změna platí i pro existující instalace všude, kde předvolba nebyla uložená. Pro obnovení dědění odstraňte příslušný klíč z uložené konfigurace při vypnutém serveru. Dosavadní uložené předvolby zůstávají zachované. Soubor defaultů musí zůstat úplný a platný; při chybějícím nebo neplatném souboru se ohlásí chyba místo tichého použití hodnot z kódu. Aktivní naslouchání, nahrávání, zachytávání hudby a přihlášení jsou akce relace a obnovení předvoleb je nikdy automaticky nespouští.
+Uložené hodnoty v `.local/config.json` (u předvoleb zařízení v úložišti prohlížeče) mají přednost. Default se použije jen pro chybějící klíč; `false`, `0`, prázdný text i prázdné pole zůstávají explicitní uživatelskou hodnotou. Vnořené objekty přebírají chybějící položky, pole nahrazují celé výchozí pole. Při prvotní migraci se defaulty nekopírují do uživatelské konfigurace, takže jejich pozdější změna platí i pro existující instalace všude, kde předvolba nebyla uložená. Pro obnovení dědění odstraňte příslušný klíč z uložené konfigurace při vypnutém serveru. Dosavadní uložené předvolby zůstávají zachované. Soubor defaultů musí zůstat úplný a platný; při chybějícím nebo neplatném souboru se ohlásí chyba místo tichého použití hodnot z kódu. Nahrávání, zachytávání hudby a přihlášení jsou akce relace a obnovení předvoleb je nikdy automaticky nespouští. Naslouchání se automaticky spouští pouze při zapnuté předvolbě spuštění.
+
+V **Nastavení → Mikrofon** zapněte **Automaticky zapnout naslouchání při spuštění**, aby se aplikace při otevření stránky pokusila zapnout trvalé naslouchání. Volba je ve výchozím stavu vypnutá. Pokud spuštění zabrání oprávnění nebo zvuková omezení prohlížeče, použijte horní tlačítko naslouchání.
 
 Provozní předvolby lze upravovat v **Konverzace, ukládání a výkon**, v Nastavení konverzace.
 Kontext a počet záloh jsou vidět rovnou; přehrávání hlasu, čekání na síť, poloha prohlížeče a přílohy jsou v rozbalovacích skupinách.
@@ -484,15 +486,38 @@ V sekci **Nastavení → Avatar** je knihovna postav:
    pravá ruka s úsměvem, levá ruka bez úsměvu a přikývnutí. Pro ústa spusť hlasovou ukázku v bloku 05.
 4. **Smazat vybranou postavu** odstraní vlastní model a vrátí výběr k záložní postavě. Záložní model smazat nelze.
 
-Pohled ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
-Po dokončení manipulace se poloha kamery a její cíl automaticky uloží pro konkrétní model do `avatarCameras` v `config.json`.
-Společně určují posun, otočení i vzdálenost; obnoví se po restartu a načtou se i na druhé stránce.
-Změna velikosti okna vlastní pohled neruší. Přepnutí **Portrét / Celá postava**
-zachová vlastní natočení, posun vůči středu záběru a poměr přiblížení vůči
-výchozímu rámování. Převedený vlastní pohled se uloží pro aktuální záběr.
-Samostatné tlačítko **Reset pozice**, první v knihovně animací, obnoví výchozí
-pohled aktuálního záběru a odstraní vlastní uložení kamery dané postavy.
-Tlačítko **Návrat do klidu** dál ovládá pouze animace.
+Pohled ve všech režimech ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
+**Natočení se ukládá pro konkrétní postavu a zachovává se při přepínání všech čtyř režimů záběru.**
+
+| Záběr | Přiblížení a posun | Reakce na animaci a hovor |
+|---|---|---|
+| **Portrét** | Dočasné | Další dlouhá animace nebo promluva v hovoru obnoví výchozí portrét. |
+| **Celá postava** | Dočasné | Stejné akce obnoví výchozí celou postavu. |
+| **Volné** | Ukládají se a obnoví se při návratu do režimu i po restartu. | Animace ani hovor záběr nemění. |
+| **Automaticky** | Dočasné | Záběr se obnoví podle situace: dlouhá animace nebo hudba zobrazí celou postavu, hovor a klid portrét. |
+
+Další dlouhá animace či promluva obnoví záběr i tehdy, když je jeho typ stejný jako předtím.
+Pouhé otočení se zachová; dočasný zoom a posun se do další akce drží. Při přechodu mezi režimy se dočasné úpravy zahodí.
+Pokud právě táhneš myší, situační přechod počká na uvolnění. Gesta doprovázející hovor nebo samostatné průpovídky se za dlouhou samostatnou animaci nepovažují.
+
+V nastavení avatara lze upravit **Minimální délku animace pro obnovení záběru** (0–3600 sekund, výchozí 4 sekundy).
+Práh určuje i dlouhé animace, které obnovují dočasný záběr v režimech Portrét a Celá postava.
+Počítá se i opakování; nula povolí každou skutečnou animaci, ale samotný klidový stav obnovu nespustí.
+Hodnota se ukládá v `.local/config.json` jako `avatarAutoMinDuration`.
+V automatickém režimu zapnutá analýza hudby a pohyb podle hudby drží celou postavu i v tichých pasážích, nezávisle na intenzitě tance.
+Aktivní hlasový rozhovor, příprava odpovědi, její přehrávání a ruční nahrávání mají přednost a volí portrét;
+pouhé naslouchání před oslovením ani zachycený zvuk hudby nejsou rozhovor. Samostatná průpovídka hudební záběr nepřeruší.
+Plynulé přechody trvají **2 sekundy**, návrat po skončení pohybu v automatickém režimu má prodlevu **2 sekundy**.
+Celá postava má rezervu nad hlavou a pod chodidly; konkrétní klip přesto může vystoupit z běžného prostoru postavy.
+Výchozí volba zůstává **Portrét**.
+
+**Reset pozice** provede úplný reset pro danou postavu včetně natočení zepředu a odstraní její uložené natočení i volný pohled.
+Režim nemění: Portrét obnoví portrét, Celá postava i Volné obnoví celou postavu a Automaticky zvolí záběr podle aktuální situace (při tanci celou postavu, při hovoru nebo v klidu portrét).
+V automatice tedy reset uprostřed tance neodskočí na portrét. **Návrat do klidu** dál ovládá pouze animace.
+
+Do `avatarCameras` v `.local/config.json` se ukládá společný směr kamery `direction` a samostatný volný pohled `free` (vzdálenost a cíl), nikoli dočasné záběry.
+Starší uložené pozice a cíle se načtou jako pohled režimu Volné a jejich natočení se použije ve všech režimech; při další úpravě se uloží v novém formátu.
+Změna velikosti okna zachovává volný i dočasně upravený pohled, výchozí rámování ostatních záběrů přizpůsobí novým rozměrům.
 
 Podporované jsou samostatné binární VRM 0.x a 1.0, nejvýše 50 MiB na soubor a 50 vlastních modelů.
 Soubory `.vroid`, FBX a běžné GLB bez VRM kostry nejsou podporované. Textury a buffery musí být uvnitř VRM;
@@ -803,8 +828,13 @@ Pokud síťové odhlášení selže, aplikace to oznámí a můžeš připojení
 
 ## Hlas odpovědi
 
-Pod rozhovorem je **Hlas odpovědi**. TTS běží lokálně na CPU přes Piper; nespotřebovává API kredity ani VRAM.
-České hlasy **Kasandra** a **Jirka** jsou již stažené do `models/piper`.
+**Hlasitost rozhovoru** v sekci Hlas odpovědi (TTS) ovládá odpovědi, opakované čtení i ukázky hlasu (výchozí 100 %).
+**Hlasitost průpovídek** v sekci Spontánní průpovídky platí automaticky pro průpovídky i jejich náhledy (výchozí 50 %).
+Obě hodnoty se ukládají na serveru, fungují i během přehrávání a mají rozsah 0–100 %; nula ztlumí zvuk. Systémovou hlasitost nemění.
+
+Pod rozhovorem je **Hlas odpovědi**. TTS běží lokálně: Piper na CPU, volitelné XTTS-v2 na NVIDIA GPU.
+Ani jeden neodesílá text do cloudového TTS ani nespotřebovává API kredity; Piper nespotřebovává VRAM.
+Standardní instalace stahuje české hlasy **Kasandra** a **Jirka** do `models/piper`.
 
 1. Restartuj server po aktualizaci a obnov stránku Ctrl+F5.
 2. Vyber hlas a klikni **Poslechnout ukázku**. Porovnej oba hlasy a případně uprav rychlost (0,5×, 0,7×, 0,85×, 1×, 1,15×, 1,3× nebo 1,5×).
@@ -828,35 +858,131 @@ Limit jednoho čtení je 16 000 znaků. Zvuk se vytváří v paměti, na disk se
 Rytmus a přirozenost těchto výchozích hlasů posuď poslechem. Průběžné čtení vytváří samostatné úseky;
 mezi nimi mohou být drobné mezery a intonace nemusí být tak souvislá jako u celé nahrávky.
 
-### Stahování a mazání hlasových modelů
+### Výběr hlasů XTTS-v2 přímo v aplikaci
 
-V Nastavení rozhovoru otevři **Hlas odpovědi → Knihovna hlasů · stažení a mazání modelů**.
-Výběr obsahuje nainstalované i nestažené modely pro aktuální jazyk komunikace.
-Přibalený katalog Piperu zahrnuje 38 anglických a 3 české varianty. U položky je stav instalace,
-přibližná velikost a odkaz na informace o modelu a podmínky použití. **Obnovit katalog** výslovně
-načte aktuální seznam ze zdroje. Běžný start a procházení přibaleného či uloženého katalogu fungují offline.
+V **Nastavení → Hlas odpovědi** jsou vedle hlasů Piperu položky **XTTS · Ana Florence**, **XTTS · Barbora MacLean** a další
+vestavěné hlasy. Katalog obsahuje 58 mluvčích pro češtinu i angličtinu; nabídka respektuje jazyk komunikace.
+Vyber hlas a klikni **Poslechnout ukázku**. Volba se ukládá stejně jako u Piperu, včetně jazykového profilu.
+Stejný hlas pak používají odpovědi, opakované čtení historie i průpovídky. Rychlost, zastavování přehrávání
+a pohyb úst zůstávají ve společné hlasové frontě.
 
-Vyber model a klikni **Stáhnout data**. Server stáhne model, konfiguraci i modelovou kartu na pozadí
-s ukazatelem průběhu; opuštění stránky stahování nezastaví. Velikosti a kontrolní součty MD5 se ověřují
-proti katalogu a soubory se zpřístupní až po úspěšném stažení všech částí. Neúspěšné stahování se uklidí
-a lze je zopakovat. Internet je potřeba jen pro stažení nebo obnovení katalogu.
+XTTS se načítá tiše už při výběru hlasu. První načtení může trvat přibližně minutu; průběh i chyby jsou vidět
+pod přehrávačem. Jeden oddělený místní proces drží model na GPU a přepíná mluvčí bez opětovného načítání.
+Při návratu na Piper se proces XTTS ukončí a uvolní GPU paměť. Probíhající syntéza se nejprve dokončí;
+zastavení přehrávání zahodí její výsledek a další frontu, ale samo nepřerušuje výpočet.
+Pro aplikaci se generují celé WAV úseky místo postupného dekódování zvuku; průběžné čtení po větách dál řídí prohlížeč.
 
-Po instalaci **Použít hlas** model vybere a běžným způsobem uloží volbu. Původní výběr hlasu dál
-obsahuje jen nainstalované modely. **Smazat data** odstraní soubory `.onnx`, `.onnx.json` a `.MODEL_CARD`
-a uvolní načtený model z paměti. Po smazání vybraného hlasu se zvolí dostupný nainstalovaný náhradní hlas;
-pokud žádný nezůstal, hlasový výstup počká na stažení modelu. Právě používaný hlas nelze v rozhraní
-smazat během aktivní hlasové odpovědi. Server chrání mazání také proti souběžné syntéze a jiným operacím knihovny.
+Model, vestavěné hlasy i samotná syntéza jsou místní. První instalace vyžaduje stažení z internetu. Při syntéze je vypnutý přístup k modelovému hubu
+a telemetrie. Prostředí `.local/xtts-venv` nemění `.venv` pro STT a Piper. Whisper a XTTS však sdílejí VRAM;
+při nedostatku paměti aplikace oznámí chybu a nepřepne tajně hlas ani výpočet do cloudu.
+Všech 58 hlasů XTTS sdílí jediný model; jeho stažení a úklid řídí společná mezipaměť hlasů popsaná níže.
 
-Modely a obnovený katalog (`voice-catalog.json`) jsou v `models/piper/`, mimo Git a zálohy rozhovorů.
-Nevzniká další předplatné, spotřeba API kreditů ani trvalá audiohistorie. Modely s více mluvčími zatím
-používají výchozího mluvčího Piperu; výběr jednotlivých mluvčích není implementovaný. V paměti je jen aktuální hlas.
-Zdroj katalogu: [Piper voices](https://huggingface.co/rhasspy/piper-voices/blob/main/voices.json).
-Ověření: `python -m unittest tests.test_voice_library`, `node tests/test_voice_library.cjs`.
+Katalog mluvčích je v `data/xtts-voices.json`. Výchozí běhové nastavení je v sekci `xtts` v `config.defaults.json`;
+částečné uživatelské přepisy patří do nejvyšší sekce `xtts` v `.local/config.json`.
+`enabled: false` skryje XTTS z nabídky dostupných hlasů, `pythonPath` a `modelDirectory` určují místní instalaci
+a `requestTimeoutSeconds` omezuje jednotlivý požadavek (výchozí 300 s, rozsah 10–900 s).
+Explicitní hodnoty se nepřepisují výchozími; změnu cest použije další požadavek spuštěním nového procesu.
+Při vlastních cestách udržuj `xtts.modelDirectory` shodné s umístěním staženým přes `xttsLab.modelDirectory`.
+Model i jeho výstupy zůstávají pod nekomerční licencí CPML uvedenou níže.
+
+Kontroly: `.venv\Scripts\python.exe -m unittest tests.test_xtts_backend tests.test_speech tests.test_config_defaults -q`,
+`node tests/test_speech_queue.cjs` a `node tests/test_i18n.mjs`.
+Skutečný test GPU a HTTP: `.venv\Scripts\python.exe scripts/check_xtts_app.py`.
+Ověří dostupné hlasy, dvě české syntézy, zachování stejného procesu při změně mluvčího a jeho ukončení po návratu na Piper;
+WAV a výsledky ukládá pouze do `test-output/xtts-app-check/`. Uživatelské nastavení nemění.
+Ověřeno 8. listopadu 2026 na RTX 3070: první načtení 30,5 s, přepnutí mluvčího bez opětovného načtení.
+
+### Samostatný poslechový test XTTS-v2 na NVIDIA GPU
+
+Piper zůstává dostupný vedle volitelného XTTS. Samostatný poslechový test běží v `.local/xtts-venv`,
+nemění hlavní `.venv`, STT ani nastavení hlasu rozhovoru. Slouží k porovnání hlasů mimo rozhovor.
+
+1. Jednou spusť `setup_xtts.cmd`. Stáhne CUDA PyTorch 2.8, Coqui TTS 0.28 a model XTTS-v2
+   do `models/xtts-v2`. Počítej s několika GB stahování a volného místa; internet je potřeba pro instalaci.
+2. Spusť `test_xtts.cmd`. Na GPU vytvoří stejné české ukázky hlasy Ana Florence, Claribel Dervla
+   a Barbora MacLean a přidá srovnání s nainstalovanou Kasandrou z Piperu na CPU.
+3. Otevře místní stránku s přehrávači. Každý běh má vlastní adresář `test-output/xtts/<čas>/`
+   s `index.html`, WAV soubory a `results.json`; poslední úspěšný běh odkazuje `test-output/xtts/latest.html`.
+
+Samotná syntéza běží offline, bez uploadu textů a nahrávek, cloudového API nebo plateb za promluvy.
+Časy zahrnují hotový WAV, první vygenerovaný streamovaný blok a RTF (pod 1 znamená rychlejší než reálný čas).
+První blok není změřené zpoždění slyšitelného přehrávání. Načtení modelu, zahřívací průchod a špička
+paměti přidělené/rezervované PyTorchem se uvádějí odděleně. Test neověřuje souběžný výpočet STT a TTS;
+RTX 3070 sdílí VRAM s Whisperem, avatarem a dalšími aplikacemi. Při nedostatku paměti uvolni GPU a test zopakuj.
+Barvu hlasu, přízvuk a správnost výslovnosti musí posoudit posluchač; lepší výsledek než Piper není zaručený.
+
+Ověřeno 8. listopadu 2026 na RTX 3070: vzniklo 9 WAV ukázek XTTS a 3 srovnávací WAV Piperu.
+Po zahřátí vznikl první blok XTTS za 1,00–1,41 s; RTF streamovaného režimu byl 1,14–1,27,
+tedy zatím mírně pomalejší než reálný čas. Načtení modelu trvalo 30,4 s, zahřívací průchod 13,9 s
+a špička rezervované paměti PyTorchem byla 2634 MiB. To není celková obsazenost GPU ostatními aplikacemi.
+Plynulý rozhovor a souběh s Whisperem vyžadují samostatné ověření před integrací.
+
+Další volby:
+
+```bat
+test_xtts.cmd --speaker "Ana Florence"
+test_xtts.cmd --list-speakers
+test_xtts.cmd --reference "D:\Audio\reference.wav"
+```
+
+Vlastní čistá hlasová nahrávka nahrazuje vestavěné hlasy; použij nahrávku, kterou máš právo použít.
+Upravitelné české texty jsou v `data/tts-listening-samples.json`; přidání nebo odebrání ukázky nevyžaduje změnu kódu.
+Výchozí parametry jsou v sekci `xttsLab` v `config.defaults.json`. Uživatelské přepisy patří do stejnojmenné
+sekce na nejvyšší úrovni existujícího `.local/config.json` (vedle `values`, nikoli dovnitř).
+Test konfiguraci nezapisuje a respektuje i explicitní prázdné seznamy: `piperVoices: []` vypne Piper,
+`speakers: []` vyžaduje výběr přes `--speaker` nebo vlastní nahrávku. Například částečný přepis
+`"xttsLab": {"speakers": ["Ana Florence"], "streaming": false}` porovná jen tento hlas v režimu celého WAV.
+`--no-piper` přeskočí Piper jednorázově. Změnou `samplesFile` lze použít jiný datový soubor.
+
+Model i jeho výstupy podléhají [Coqui Public Model License](https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt),
+která dovoluje nekomerční použití včetně osobního testování. Není to licence pro komerční nasazení.
+Zdroje: [XTTS-v2](https://huggingface.co/coqui/XTTS-v2),
+[dokumentace XTTS](https://coqui-tts.readthedocs.io/en/latest/models/xtts.html),
+[udržovaný Coqui TTS](https://github.com/idiap/coqui-ai-TTS).
+
+Kontroly bez stahování modelu: `.venv\Scripts\python.exe -m unittest tests.test_xtts_lab tests.test_config_defaults -q`.
+
+### Jeden výběr hlasu, automatické stažení a mezipaměť
+
+V **Nastavení → Hlas odpovědi** vyber požadovaný hlas. Jediná nabídka obsahuje připravené i nestažené
+hlasy pro jazyk komunikace, označené **Připravený** nebo **Stáhnout model · velikost**. Druhý výběr modelu,
+**Použít hlas**, ruční stahování a obnovování katalogu už v rozhraní nejsou.
+Přibalený katalog obsahuje 38 anglických a 3 české varianty Piperu a 58 mluvčích XTTS pro oba jazyky.
+Informace o vybraném modelu a podmínky použití jsou dostupné odkazem pod výběrem.
+Výslovně prázdná uložená volba zůstává prázdná. Pokud není zvolený konkrétní hlas ani připravený náhradní model,
+zobrazí se **Vyber hlas…** a samotné otevření nabídky nic nestahuje.
+
+Samotná volba chybějícího hlasu zahájí stahování na pozadí. Pod nabídkou se zobrazí průběh; po dokončení
+se zpřístupní **Poslechnout ukázku** a model se tiše načte. Opuštění stránky, zastavení přehrávání ani výběr
+jiného hlasu serverové stahování nezruší. Stažené modely zůstávají na disku, takže návrat k nim funguje offline.
+Současné požadavky sdílejí stejný přenos, včetně různých hlasů XTTS. Čekající řeč lze zastavit bez pozdějšího
+spuštění jejího zvuku. Při chybě zůstane vybraný hlas zachovaný a lze použít **Zkusit přípravu hlasu znovu**.
+
+První výběr XTTS případně připraví také oddělené prostředí `.local/xtts-venv`; hlavní prostředí STT a Piperu
+se nemění. XTTS model má přibližně 1,87 GB; při první instalaci jeho prostředí se navíc stahuje několik GB
+knihoven CUDA/PyTorch. Všech 58 hlasů sdílí stejný model, takže přepnutí mluvčího nic dalšího nestahuje.
+`setup_xtts.cmd` zůstává volitelnou možností předinstalace. Po instalaci probíhá syntéza plně lokálně.
+
+Přímo v nastavení hlasu lze tlačítkem **Odstranit nepoužívané hlasové modely** výslovně uvolnit disk.
+Úklid zachová aktuální volbu, právě načtený hlas i hlasy uložené v jazykových profilech. Pokud je mezi nimi kterýkoli hlas XTTS,
+zachová celý sdílený model. Neprobíhá během stahování ani syntézy, nemaže hlasové prostředí, uživatelské nahrávky
+ani ostatní soubory a nemění uložené volby. Modely se při běžném přepnutí hlasu nikdy automaticky nemažou.
+Automatický úklid XTTS je omezen na modelové složky uvnitř projektového `models/`.
+
+Piper ověřuje velikosti a kontrolní součty MD5 proti katalogu; XTTS ověřuje velikosti a SHA-256 podle
+`data/xtts-model.json`. Částečné přenosy se nezpřístupní jako připravený model a chybný přenos lze zopakovat.
+Modely jsou v `models/piper/` a `models/xtts-v2/`, mimo Git a zálohy rozhovorů. Běžné procházení katalogu
+ani používání připraveného hlasu nevyžaduje internet. Nevzniká předplatné, spotřeba API kreditů ani trvalá audiohistorie.
+Piper modely s více mluvčími zatím používají výchozího mluvčího. Zdroj katalogu:
+[Piper voices](https://huggingface.co/rhasspy/piper-voices/blob/main/voices.json).
+
+Ověření: `.venv\Scripts\python.exe -m unittest tests.test_voice_cache tests.test_voice_library tests.test_xtts_backend -q`,
+`node tests/test_voice_library.cjs`, `node tests/test_voice_selection.cjs`, `node tests/test_speech_queue.cjs`.
 
 ### Průběžné čtení při generování textu
 
 V bloku 05 zapni automatické čtení a ponech zaškrtnuté **Začít číst průběžně po větách, ještě před dokončením odpovědi**.
-První dokončená věta se předá lokálnímu Piperu bez čekání na celou odpověď LLM.
+První dokončená věta se předá vybranému místnímu hlasovému modulu bez čekání na celou odpověď LLM.
 Při jejím přehrávání se připravují další věty, nejvýše dva hotové zvukové úseky dopředu.
 TTS běží vždy jen jednou a zvuk se přehrává v pořadí bez souběhu jednotlivých úseků.
 Rozpracovaná koncová věta bez tečky se dočte po dokončení odpovědi. Velmi dlouhé věty se dělí na kratší úseky na hranici slov.
@@ -904,16 +1030,17 @@ Výchozí hlášky vyjadřují stylizovanou náladu postavy, nikoli zjištěný 
 o počasí ani znalost uživatelovy činnosti.
 
 **Automatické průpovídky** mají samostatný přepínač, ve výchozím stavu vypnutý. Výchozí náhodný
-rozestup je 8–15 minut vhodného klidu (nastavitelné 1–1440 minut), opakování stejné hlášky nejdříve
-za 120 minut (nastavitelné 1–10080 minut). Je-li dostupná jiná vhodná hláška, neopakuje se poslední.
+rozestup je 8–15 minut vhodného klidu (nastavitelné 1–86400 sekund), opakování stejné hlášky nejdříve
+za 120 minut (nastavitelné 1–604800 sekund). Je-li dostupná jiná vhodná hláška, neopakuje se poslední.
 Předchozí použití se zaznamenává i při ručním náhledu; v místním úložišti prohlížeče jsou pouze ID a časy,
 nikoli audio. Výběr automatiky zahrnuje celou knihovnu; filtr nálady omezuje pouze ruční seznam.
 
-Automatika běží pouze na viditelné stránce s fokusem a zapnutým avatarem, bez otevřeného dialogu,
-rozepsané otázky, aktivního hlasového rozhovoru, přepisu, odpovědi nebo hudby. Ruční animace mají přednost;
-běžné náhodné animace v klidu mohou průpovídce ustoupit. Aktivita na stránce, ztráta fokusu nebo návrat
-po uspání počítače zahájí nový rozestup. Zmeškané hlášky se nedohánějí. Vhodnost chvíle se znovu ověřuje
-před přehráním připraveného audia. Prohlížeč může před prvním automatickým přehráním vyžadovat ruční náhled.
+Automatika vyžaduje zapnutého avatara, bez aktivního hlasového rozhovoru, přepisu, odpovědi nebo hudby.
+Ruční animace mají přednost; běžné náhodné animace v klidu mohou průpovídce ustoupit.
+Přepnutí aplikace či záložky, klikání, psaní, rozepsaná otázka ani otevřený dialog neresetují rozestup
+a nezastavují přehrávání. Přehrávání na pozadí nevyžaduje viditelného avatara. Po omezení časovačů
+prohlížečem nebo uspání počítače se přehraje nejvýše jedna splatná hláška; zmeškané se neřadí do fronty.
+Vhodnost chvíle se znovu ověřuje před přehráním připraveného audia. Prohlížeč může před prvním automatickým přehráním vyžadovat ruční náhled.
 
 **Klidové hodiny** jsou výchozí 22:00–08:00 v místním čase prohlížeče; přes půlnoc fungují také,
 stejný začátek a konec znamená celý den. Omezují automatiku, ruční náhled zůstává dostupný.
@@ -1494,7 +1621,7 @@ kompatibility všech položek v uvedené kategorii. U každé animace zkontroluj
 ### Kde hledat avatary
 
 Tip od uživatele (6. listopadu 2026):
-[VRoid Hub – modely s filtrem použití ostatními uživateli](https://hub.vroid.com/en/models?is_other_users_available=1&characterization_allowed_user=everyone).
+[VRoid Hub – modely s filtrem použití ostatními uživateli](https://hub.vroid.com/en/models?is_other_users_available=1&is_downloadable=1&characterization_allowed_user=everyone).
 
 Možný zdroj bezplatných avatarů pro vyzkoušení. U konkrétního modelu ověřit možnost
 stažení jako VRM a podmínky použití autora; samotný filtr neznamená, že každý model

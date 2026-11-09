@@ -67,6 +67,36 @@ class AvatarFiles(unittest.TestCase):
             with self.assertRaises(ValueError):library.select('missing')
             with self.assertRaises(ValueError):library.upload('../unsafe.vrm',data)
 
+    def test_shared_rotation_and_free_view_validation_and_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory)
+            library = AvatarLibrary(store)
+            library.store.patch_settings({'avatarView': 'free'})
+            for camera in ({'direction': [0, 0, 1], 'free': None},
+                           {'direction': [1, 0, 0], 'free': {'distance': 3.5, 'target': [.2, 1, -.3]}}):
+                library.save_camera('builtin', camera)
+                reloaded = Store(directory)
+                self.assertEqual(reloaded.settings()['values']['avatarCameras']['builtin'], camera)
+                self.assertEqual(reloaded.settings()['values']['avatarView'], 'free')
+            for broken in (
+                {'direction': [0, 0, 0], 'free': None},
+                {'direction': [0, 0, 2], 'free': None},
+                {'direction': [True, 0, 0], 'free': None},
+                {'direction': [float('nan'), 0, 1], 'free': None},
+                {'direction': [10**400, 0, 0], 'free': None},
+                {'direction': [0, 0, 1], 'free': {'distance': 0, 'target': [0, 1, 0]}},
+                {'direction': [0, 0, 1], 'free': {'distance': float('inf'), 'target': [0, 1, 0]}},
+                {'direction': [0, 0, 1], 'free': {'distance': True, 'target': [0, 1, 0]}},
+                {'direction': [0, 0, 1], 'free': {'distance': 3, 'target': [0, 1]}},
+                {'direction': [0, 0, 1], 'free': {'distance': 3, 'target': [0, 1, 0], 'extra': 1}},
+                {'direction': [0, 0, 1], 'free': None, 'extra': 1},
+            ):
+                with self.subTest(broken=broken), self.assertRaises(ValueError):
+                    library.save_camera('builtin', broken)
+                self.assertEqual(store.settings()['values']['avatarCameras']['builtin'], camera)
+            library.save_camera('builtin', None)
+            self.assertEqual(Store(directory).settings()['values']['avatarCameras'], {})
+
     def test_camera_validation_and_reset(self):
         with tempfile.TemporaryDirectory() as directory:
             store=Store(directory);library=AvatarLibrary(store)
@@ -96,6 +126,9 @@ class AvatarHttp(unittest.TestCase):
                     self.assertEqual(error.exception.code,403)
                 with post('/api/avatars/upload?name=test.vrm',glb(document())) as response:identifier=json.load(response)['id']
                 camera={'view':'portrait','position':[.5,1,3],'target':[0,1,0]}
+                with post('/api/avatars/view',json.dumps({'id':identifier,'camera':camera}).encode()) as response:
+                    self.assertEqual(next(item['camera'] for item in json.load(response)['items'] if item['id']==identifier),camera)
+                camera={'direction':[0,0,1],'free':{'distance':4,'target':[.2,1,0]}}
                 with post('/api/avatars/view',json.dumps({'id':identifier,'camera':camera}).encode()) as response:
                     self.assertEqual(next(item['camera'] for item in json.load(response)['items'] if item['id']==identifier),camera)
                 with post('/api/avatars/view',json.dumps({'id':identifier,'camera':None}).encode()) as response:

@@ -29,6 +29,8 @@
   </details>
   <div class="layout">
     <details class="card settings-panel microphone-panel"><summary>Microphone</summary>
+      <label class="checkbox"><input id="autoStartListening" type="checkbox"> Start listening automatically on startup</label>
+      <p class="hint">If the browser blocks automatic startup, use the listening button at the top.</p>
       <label for="microphone">Input device</label><select id="microphone"><option value="">System default microphone</option></select>
       <details id="recordingTest" class="diagnostic-panel"><summary>Test recording</summary>
       <button id="connect" class="secondary">Connect microphone</button>
@@ -211,19 +213,19 @@
   <details class="card speech-panel settings-panel" aria-label="Response voice (TTS)">
       <summary>Response voice (TTS) <span class="badge">LOCAL · NO FEES</span></summary>
       <div class="speech-settings"><div><label for="speechVoice">Response voice</label><select id="speechVoice" disabled><option value="">Loading voices…</option></select></div><div><label for="speechSpeed">Speech speed</label><select id="speechSpeed"><option value="0.5">Slowest · 0.5×</option><option value="0.7">Slower · 0.7×</option><option value="0.85">Slow · 0.85×</option><option value="1" selected>Normal · 1×</option><option value="1.15">Fast · 1.15×</option><option value="1.3">Faster · 1.3×</option><option value="1.5">Fastest · 1.5×</option></select></div></div>
-      <details id="voiceLibrary" class="voice-library">
-        <summary>Voice library · download and delete models</summary>
-        <label for="voiceLibraryModel">Available models for the conversation language</label>
-        <select id="voiceLibraryModel" disabled><option value="">Loading voice library…</option></select>
-        <p id="voiceLibraryDetails" class="hint"></p>
-        <p><a id="voiceLibraryLicense" target="_blank" rel="noopener noreferrer" hidden>Model card and usage terms ↗</a></p>
-        <div class="speech-actions"><button id="voiceLibraryAction" type="button" class="secondary" disabled>Download data</button><button id="voiceLibraryUse" type="button" class="secondary" disabled>Use voice</button><button id="voiceLibraryRefresh" type="button" class="text-button">Refresh catalog</button></div>
-        <progress id="voiceLibraryProgress" max="1" value="0" hidden></progress>
-        <p id="voiceLibraryStatus" class="hint" role="status" aria-live="polite"></p>
-        <p class="hint">Only downloaded voices use disk space. Downloads continue if you leave this page. Multispeaker models currently use their default speaker.</p>
-      </details>
+      <p class="hint">Piper uses the CPU. XTTS uses the NVIDIA GPU and shares one model across its voices. Its first load can take about a minute.</p>
+      <p class="hint">Choose a voice. Missing models download automatically and stay cached for next time.</p>
+      <progress id="voiceCacheProgress" max="1" value="0" hidden></progress>
+      <p id="voiceCacheStatus" class="hint" role="status" aria-live="polite"></p>
+      <button id="voiceCacheRetry" type="button" class="secondary" hidden>Retry voice preparation</button>
+      <p><a id="voiceCacheLicense" target="_blank" rel="noopener noreferrer" hidden>Model card and usage terms ↗</a></p>
+      <p class="hint">Cleanup keeps the current voice and voices saved for each conversation language. All XTTS voices share one model. The local voice engine stays installed.</p>
+      <button id="voiceCacheClean" type="button" class="secondary">Remove unused voice models</button>
       <label class="checkbox"><input id="autoSpeak" type="checkbox"> Automatically read new answers requested from this tab</label>
       <label class="checkbox"><input id="streamSpeech" type="checkbox" checked> Start reading sentence by sentence before the response is complete</label>
+      <label for="speechVolume">Conversation volume</label>
+      <input id="speechVolume" type="range" min="0" max="100" step="1" aria-describedby="speechVolumeHelp"><output id="speechVolumeValue" for="speechVolume" data-i18n-ignore></output>
+      <p id="speechVolumeHelp" class="hint">Applies to answers, repeated reading and voice samples. Zero mutes playback.</p>
       <p class="hint">Automatic reading plays the first complete sentence while preparing the next segments. Stopping speech also clears the queue. Reading the latest response manually generates one complete recording.</p>
       <div class="speech-actions"><button id="voiceSample" class="secondary" disabled>Play sample</button><button id="readAnswer" disabled>Read latest response</button><button id="stopSpeech" class="secondary" disabled>Stop speech</button></div>
       <audio id="speechPlayer" controls hidden></audio>
@@ -234,12 +236,15 @@
   <dialog id="planWelcome"><h2>Uses your ChatGPT plan</h2><p>Supported requests in this app share your subscription limits. Manage usage and app access in ChatGPT settings.</p><button id="welcomeOk">Understood</button></dialog>
   <details class="card settings-panel remarks-panel" aria-label="Spontaneous remarks">
     <summary>Spontaneous remarks</summary>
+    <label for="remarkVolume">Remark volume</label>
+    <input id="remarkVolume" type="range" min="0" max="100" step="1" aria-describedby="remarkVolumeHelp"><output id="remarkVolumeValue" for="remarkVolume" data-i18n-ignore></output>
+    <p id="remarkVolumeHelp" class="hint">Used automatically for spontaneous remarks and their previews. Zero mutes playback.</p>
     <label class="checkbox"><input id="remarksAutomatic" type="checkbox"> Play remarks automatically while idle</label>
-    <p class="hint">Remarks use the current voice and speed, without an LLM or starting a conversation. Automatic playback is off by default and requires a visible, focused page with no active conversation or draft.</p>
+    <p class="hint">Remarks use the current voice and speed, without an LLM or starting a conversation. Automatic playback is off by default. Switching apps or tabs, clicking and typing do not reset the interval or stop playback.</p>
     <div class="recognition-tuning-grid">
-      <div><label for="remarkIntervalMin">Minimum interval (minutes)</label><input id="remarkIntervalMin" type="number" min="1" max="1440"></div>
-      <div><label for="remarkIntervalMax">Maximum interval (minutes)</label><input id="remarkIntervalMax" type="number" min="1" max="1440"></div>
-      <div><label for="remarkRepeatMinutes">Repeat cooldown (minutes)</label><input id="remarkRepeatMinutes" type="number" min="1" max="10080"></div>
+      <div><label for="remarkIntervalMin">Minimum interval (seconds)</label><input id="remarkIntervalMin" type="number" min="1" max="86400" step="1"></div>
+      <div><label for="remarkIntervalMax">Maximum interval (seconds)</label><input id="remarkIntervalMax" type="number" min="1" max="86400" step="1"></div>
+      <div><label for="remarkRepeatMinutes">Repeat cooldown (seconds)</label><input id="remarkRepeatMinutes" type="number" min="1" max="604800" step="1"></div>
     </div>
     <label class="checkbox"><input id="remarkQuietHours" type="checkbox" checked> Respect quiet hours</label>
     <div class="recognition-tuning-grid"><div><label for="remarkQuietStart">Quiet hours start</label><input id="remarkQuietStart" type="time"></div><div><label for="remarkQuietEnd">Quiet hours end</label><input id="remarkQuietEnd" type="time"></div></div>
@@ -282,7 +287,12 @@
           <div class="speech-actions"><button id="avatarDelete" class="secondary" disabled>Delete selected avatar</button></div>
           <p class="hint">VRM 0.x and 1.0, up to 50 MiB per file and 50 custom avatars. Use models you are permitted to use; textures must be embedded. Avatars stay local and are not sent to the LLM.</p>
         </div>
-        <label for="avatarView">Framing</label><select id="avatarView"><option value="portrait">Portrait</option><option value="body">Full body</option></select>
+        <label for="avatarView">Framing</label><select id="avatarView"><option value="portrait">Portrait</option><option value="body">Full body</option><option value="free">Free</option><option value="auto">Automatic</option></select>
+        <p class="hint">Rotation is saved for each avatar in every mode. Free also saves zoom and pan. In other modes, zoom and pan last until the next long animation, conversation utterance or reset. Automatic chooses framing for the situation.</p>
+        <p class="hint">Reset restores the front angle. Free resets to a full-body view; Automatic uses the current situation. The selected mode stays unchanged.</p>
+        <label for="avatarAutoMinDuration">Minimum animation length for restoring framing (seconds)</label>
+        <input id="avatarAutoMinDuration" type="number" min="0" max="3600" step="any" aria-describedby="avatarAutoMinDurationHelp">
+        <p id="avatarAutoMinDurationHelp" class="hint">Applies to Portrait, Full body and Automatic. Includes repeats; zero permits every animation. Free ignores these actions. Music keeps a full-body view in Automatic while analysis and music movement are enabled, including silence. Conversation takes priority.</p>
         <label class="checkbox"><input type="checkbox" id="avatarEnabled" checked> Show avatar</label>
         <div class="avatar-motion-controls">
         <label class="checkbox"><input type="checkbox" id="avatarIdle" checked> Idle body movement</label>

@@ -10,12 +10,12 @@ DEFAULTS_PATH = Path(__file__).resolve().parent / 'config.defaults.json'
 
 
 def validate_remark_schedule(values, partial=False):
-    limits = {'remarkIntervalMin': (1, 1440), 'remarkIntervalMax': (1, 1440),
-              'remarkRepeatMinutes': (1, 10080)}
+    limits = {'remarkIntervalMin': (1 / 60, 1440), 'remarkIntervalMax': (1 / 60, 1440),
+              'remarkRepeatMinutes': (1 / 60, 10080)}
     for key, (lower, upper) in limits.items():
         if partial and key not in values:
             continue
-        if type(values.get(key)) is not int or not lower <= values[key] <= upper:
+        if type(values.get(key)) not in (int, float) or not lower <= values[key] <= upper:
             raise ValueError('Invalid remark scheduling value: ' + key)
     for key in ('remarkQuietStart', 'remarkQuietEnd'):
         if partial and key not in values:

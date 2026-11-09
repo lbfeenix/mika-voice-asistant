@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const el=id=>document.getElementById(id),panel=document.querySelector('.remarks-panel');
+  const el=id=>document.getElementById(id);
   let library=window.HlasSettings.get('remarkLibrary'),saving=false;
   let chatBusy=false,manualBusy=false,listenerBusy=false,previewing=false,lastId=null,automaticPlaying=false,editingId=null,musicBusy=false,lastTick=null;
   const scheduler=new window.RemarkScheduler(),recentKey='hlas.remarks.recent.v1';
@@ -26,15 +26,15 @@
   function quiet(now){const date=new Date(now);return el('remarkQuietHours').checked&&window.RemarkScheduler.quiet(date.getHours()*60+date.getMinutes(),minute(el('remarkQuietStart').value),minute(el('remarkQuietEnd').value));}
   function resetTiming(){scheduler.reset();if(automaticPlaying)stop();}
   const validTiming=()=>['remarkIntervalMin','remarkIntervalMax','remarkRepeatMinutes',...(el('remarkQuietHours').checked?['remarkQuietStart','remarkQuietEnd']:[])].every(id=>el(id).value!==''&&el(id).checkValidity());
-  const automaticEnvironment=(now=Date.now())=>validTiming()&&!document.hidden&&document.hasFocus()&&!document.querySelector('dialog[open]')&&!el('question').value.trim()&&el('avatarEnabled').checked&&!saving&&!chatBusy&&!manualBusy&&!listenerBusy&&!musicBusy&&!window.HlasListener?.occupied&&!quiet(now);
+  const automaticEnvironment=(now=Date.now())=>validTiming()&&el('avatarEnabled').checked&&!saving&&!chatBusy&&!manualBusy&&!listenerBusy&&!musicBusy&&!window.HlasListener?.occupied&&!quiet(now);
   function tick(now=Date.now()){
-    if(lastTick!==null&&(now-lastTick>5000||now<lastTick))scheduler.reset();lastTick=now;
+    if(lastTick!==null&&(now<lastTick))scheduler.reset();lastTick=now;
     const available=automaticEnvironment(now);
     if(automaticPlaying&&!available)stop();
     readRecent();
     const item=scheduler.tick(now,{enabled:el('remarksAutomatic').checked,
       allowed:available&&!previewing&&!busy(true)&&!!el('speechVoice').value&&!!window.HlasAvatarRemarks,
-      minMinutes:Number(el('remarkIntervalMin').value),maxMinutes:Number(el('remarkIntervalMax').value),repeatMinutes:Number(el('remarkRepeatMinutes').value)},library);
+      minMinutes:Number(el('remarkIntervalMin').value)/60,maxMinutes:Number(el('remarkIntervalMax').value)/60,repeatMinutes:Number(el('remarkRepeatMinutes').value)/60},library);
     if(item)preview(item,true);
     refresh();
   }
@@ -135,10 +135,6 @@
   window.addEventListener('hlas:speech-state',refresh);
   window.addEventListener('hlas:microphone-state',refresh);
   el('speechVoice').addEventListener('change',refresh);
-  for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,event=>{scheduler.reset();if(automaticPlaying||previewing&&!panel.contains(event.target))stop();},true);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
-  window.addEventListener('blur',()=>{scheduler.reset();if(automaticPlaying)stop();});
-  window.addEventListener('focus',()=>scheduler.reset());
   // Activity can expire or an avatar animation can finish without a DOM event.
   const timer=setInterval(tick,500);
   window.addEventListener('beforeunload',()=>{clearInterval(timer);stop();});

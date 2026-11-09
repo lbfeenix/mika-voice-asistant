@@ -58,8 +58,10 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   assert.equal(worklet.commands.at(-1).value,true);
   const micState=()=>events.filter(e=>e.type==='hlas:microphone-state').at(-1).detail;
   assert.equal(micState().state,'standby');
+  assert.equal(window.HlasListener.conversationActive,false,'Standby listening is not a conversation');
   worklet.port.onmessage({data:{type:'speech-start'}});
   worklet.port.onmessage({data:{type:'level',db:-25,recordingSeconds:46.8}});
+  assert.equal(window.HlasListener.conversationActive,false,'Raw microphone activity does not start a conversation');
   assert.equal(micState().state,'recording');assert.equal(micState().seconds,46);
   await clip('Petře podej mi knihu.');
   assert.equal(micState().state,'standby','Room speech does not open a conversation');
@@ -67,6 +69,7 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   assert.equal(events.filter(e=>e.type==='hlas:avatar-cue').length,0,'Unaddressed speech must not trigger gestures');
   await clip('Ahoj Miko, kolik je hodin?');
   assert.equal(micState().state,'listening','The start phrase opens the green conversation state');
+  assert.equal(window.HlasListener.conversationActive,true,'Expose the addressed conversation for automatic framing');
   const submitted=events.filter(e=>e.type==='hlas:transcript');
   assert.equal(submitted.length,1);
   assert.equal(submitted[0].detail.text,'kolik je hodin?');
@@ -74,6 +77,7 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   assert.deepEqual(events.filter(e=>e.type==='hlas:avatar-cue').map(e=>e.detail.kind),['wake','question-end']);
   await clip('Konec Miko');
   assert.equal(micState().state,'standby','Stopping the conversation keeps the microphone in gray standby');
+  assert.equal(window.HlasListener.conversationActive,false,'Ending conversation releases music framing');
   assert.equal(events.filter(e=>e.type==='hlas:avatar-cue').at(-1).detail.kind,'stop');
   await clip('Přines mi prosím vodu.');
   assert.equal(events.filter(e=>e.type==='hlas:transcript').length,1);
@@ -249,6 +253,38 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   fire('hlas:speech-state',{busy:true});fire('hlas:speech-state',{busy:false});
   now+=700;clock();assert.equal(worklet.commands.at(-1).value,false,'Custom cooldown still blocks after 700 ms');
   now+=500;clock();assert.equal(worklet.commands.at(-1).value,true);
+  el('continuousListen').checked=false;await el('continuousListen').onchange();
+  handlers.clear();
+  window.HlasSettings={ready:Promise.resolve()};
+  vm.runInContext(fs.readFileSync('web/listen.js','utf8'),sandbox);
+  const beforeDisabled=preparations;fire('hlas:ready');await drain();
+  assert.equal(preparations,beforeDisabled,'Disabled startup does not open the microphone');
+  // Startup must wait for the complete application and loaded preferences.
+  handlers.clear();
+  let readySettings;
+  window.HlasSettings={ready:new Promise(resolve=>{readySettings=resolve;})};
+  el('autoStartListening').checked=true;
+  sandbox.clearTimeout=()=>{};
+  vm.runInContext(fs.readFileSync('web/listen.js','utf8'),sandbox);
+  const beforeStartup=preparations;
+  fire('hlas:ready');await drain();
+  assert.equal(preparations,beforeStartup,'Wait for loaded settings');
+  readySettings();await drain();
+  assert.equal(preparations,beforeStartup+1);
+  assert.equal(el('continuousListen').checked,true);
+  assert.equal(micState().state,'standby');
+  el('continuousListen').checked=false;await el('continuousListen').onchange();
+  handlers.clear();
+  class BlockedContext extends Context{async resume(){return new Promise(()=>{});}}
+  sandbox.AudioContext=BlockedContext;
+  stopped=false;
+  vm.runInContext(fs.readFileSync('web/listen.js','utf8'),sandbox);
+  fire('hlas:ready');await drain();
+  assert.equal(el('continuousListen').checked,false,'Blocked startup restores the manual control');
+  assert.equal(stopped,true,'Blocked startup releases the microphone');
+  sandbox.AudioContext=Context;
+  el('continuousListen').checked=true;await el('continuousListen').onchange();
+  assert.equal(micState().state,'standby','Manual retry works after blocked startup');
   el('continuousListen').checked=false;await el('continuousListen').onchange();
   console.log('OK: local-only standby, addressed-question routing, end phrase, LLM/TTS pause, cooldown and microphone release.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

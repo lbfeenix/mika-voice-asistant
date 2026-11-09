@@ -82,7 +82,7 @@ for(const type of ['hlas:speech-state','hlas:speech-clip','hlas:speech-target','
   rejectPlayback=false;failSynthesis=true;el('previewRemark').click();await settle();
   assert.equal(el('remarkStatus').textContent,'Test synthesis failure');assert.equal(w.HlasSpeech.busy,false);
   failSynthesis=false;el('previewRemark').click();await settle();
-  el('question').dispatchEvent(new w.Event('input',{bubbles:true}));assert.equal(paused,true,'User activity cancels the remark');
+  el('question').dispatchEvent(new w.Event('input',{bubbles:true}));assert.equal(paused,false,'Typing does not cancel the remark');
   el('previewRemark').click();await settle();fire('hlas:stop-all');assert.equal(paused,true);
   assert.ok(gestureStops>0);
   // An ordinary answer retains its replay target and preempts a remark.

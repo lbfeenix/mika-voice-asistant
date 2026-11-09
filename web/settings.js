@@ -1,10 +1,12 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
-  const checks=['vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
+  const checks=['autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
   const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
   const texts=['remarkQuietStart','remarkQuietEnd','assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
-  const numberLimits={remarkIntervalMin:[1,1440,true],remarkIntervalMax:[1,1440,true],remarkRepeatMinutes:[1,10080,true],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
+  const numberLimits={avatarAutoMinDuration:[0,3600,false],speechVolume:[0,100,true],remarkVolume:[0,100,true],remarkIntervalMin:[1/60,1440,false],remarkIntervalMax:[1/60,1440,false],remarkRepeatMinutes:[1/60,10080,false],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
+  const remarkTimings=new Set(['remarkIntervalMin','remarkIntervalMax','remarkRepeatMinutes']);
+  const fromInput=id=>Number(el(id).value)/(remarkTimings.has(id)?60:1);
   const numbers=Object.keys(numberLimits);
   const ids=[...numbers,...checks,...selects,...texts,'listenThreshold'];
   const deviceIds=new Set(['microphone','browserLocation','musicSource','musicOutput']);
@@ -55,7 +57,7 @@
   function apply(){
     for(const id of ids){
       const node=el(id);if(!node||!(id in values))continue;
-      if(checks.includes(id))node.checked=values[id];else if(selects.includes(id))restoreSelect(id);else node.value=String(values[id]);
+      if(checks.includes(id))node.checked=values[id];else if(selects.includes(id))restoreSelect(id);else node.value=String(remarkTimings.has(id)?Math.round(values[id]*60):values[id]);
     }
     if(el('listenThresholdValue'))el('listenThresholdValue').textContent=`${el('listenThreshold').value} dBFS`;
     updateBrand();
@@ -78,10 +80,10 @@
     const node=el(id);if(!node)continue;
     const save=event=>{
       if(numbers.includes(id)&&node.value==='')return;
-      const value=checks.includes(id)?node.checked:(id==='listenThreshold'||numbers.includes(id))?Number(node.value):node.value;
-      if(!valid(id,value))return;
+      const value=checks.includes(id)?node.checked:(id==='listenThreshold'||numbers.includes(id))?fromInput(id):node.value;
+      if(!valid(id,value)||(remarkTimings.has(id)&&!node.checkValidity()))return;
       if(['remarkIntervalMin','remarkIntervalMax'].includes(id)){
-        const minimum=Number(el('remarkIntervalMin').value),maximum=Number(el('remarkIntervalMax').value);
+        const minimum=fromInput('remarkIntervalMin'),maximum=fromInput('remarkIntervalMax');
         if(!el('remarkIntervalMin').value||!el('remarkIntervalMax').value||!valid('remarkIntervalMin',minimum)||!valid('remarkIntervalMax',maximum)||minimum>maximum){note('Minimum remark interval must not exceed maximum.',true);return;}
         values.remarkIntervalMin=minimum;values.remarkIntervalMax=maximum;
         outbox.remarkIntervalMin=minimum;outbox.remarkIntervalMax=maximum;
@@ -112,7 +114,7 @@
       }
     };
     node.addEventListener('change',save);
-    if(texts.includes(id)||id==='listenThreshold')node.addEventListener('input',save);
+    if(texts.includes(id)||id==='listenThreshold'||['speechVolume','remarkVolume'].includes(id))node.addEventListener('input',save);
   }
   window.addEventListener('pagehide',flush);
   const api={get:id=>values[id],get speechRecognition(){return recognition;},get defaults(){return defaults;},restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>explicit.has(id),flush,

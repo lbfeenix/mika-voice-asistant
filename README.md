@@ -198,7 +198,9 @@ Both screens save shared settings on the server in `.local/config.json`.
 
 Distribution defaults are in [`config.defaults.json`](config.defaults.json), included in the repository alongside `server.py`. Edit this file to change defaults without editing Python, JavaScript or rebuilding the avatar bundle; restart the server and reload the page afterwards. `settings` contains all shared preferences, language profiles and built-in animation rules; `device` contains browser-specific preferences; `animationRules` contains uploaded animation defaults; `server.port` controls the default port (`--port` takes precedence); `homeAssistant` contains initial connection options. Never put access tokens in this distributed file: use the protected Home Assistant connection form.
 
-Saved values in `.local/config.json` (and browser storage for device preferences) take precedence. Only missing keys inherit defaults; `false`, `0`, empty strings and empty arrays remain explicit user values. Nested objects inherit missing fields, while arrays replace the default array. Defaults are not copied into user configuration during first-run migration, so later changes also apply to existing installations wherever a preference has not been saved. To restore inheritance, remove the corresponding key from the saved configuration with the server stopped. Existing saved preferences remain unchanged. The defaults file must remain complete and valid; a missing or invalid file reports an error instead of silently using hardcoded values. Active listening, recording, music capture and sign-in are session actions and are never automatically started by restoring preferences.
+Saved values in `.local/config.json` (and browser storage for device preferences) take precedence. Only missing keys inherit defaults; `false`, `0`, empty strings and empty arrays remain explicit user values. Nested objects inherit missing fields, while arrays replace the default array. Defaults are not copied into user configuration during first-run migration, so later changes also apply to existing installations wherever a preference has not been saved. To restore inheritance, remove the corresponding key from the saved configuration with the server stopped. Existing saved preferences remain unchanged. The defaults file must remain complete and valid; a missing or invalid file reports an error instead of silently using hardcoded values. Recording, music capture and sign-in are session actions and are never automatically started by restoring preferences. Listening starts automatically only when its startup preference is enabled.
+
+Under **Settings → Microphone**, enable **Start listening automatically on startup** to try starting continuous listening whenever the page opens. This preference is off by default. If browser permissions or audio restrictions prevent startup, use the listening button at the top.
 
 Runtime preferences are editable in **Conversation, storage and performance**, in conversation Settings.
 Context and backup retention are always visible; speech playback, network waits, browser location and attachments use collapsible groups.
@@ -488,14 +490,38 @@ The **Settings → Avatar** section contains the avatar library:
    wave, a neutral left-hand wave and a nod. Play a voice sample to test lip movement.
 4. **Delete selected avatar** removes a custom model and selects the fallback. The fallback cannot be deleted.
 
-Use the left mouse button to rotate, right button to pan and middle button or wheel to zoom.
-Shift + left button is disabled. After manipulation, camera position and target are saved for each model in
-`avatarCameras` in `config.json`. Together they determine pan, rotation and distance, and are restored after
-restarting or opening the other page. Window resizing preserves the custom view.
-Switching **Portrait / Full body** preserves orientation, pan relative to the frame center and zoom relative to
-the preset framing. The converted view is saved for the current framing.
-**Reset position**, the first button in the animation library, restores the current framing's default view
-and clears the avatar's custom camera save. **Return to rest** continues to control animations only.
+All modes support the left mouse button for rotation, right button for pan and middle button or wheel for zoom. Shift + left button is disabled.
+**Rotation is saved for each avatar and shared across all four framing modes.**
+
+| Framing | Zoom and pan | Animation and conversation behavior |
+|---|---|---|
+| **Portrait** | Temporary | The next long animation or conversation utterance restores the default portrait. |
+| **Full body** | Temporary | The same actions restore the default full-body view. |
+| **Free** | Saved and restored when returning to the mode or restarting. | Animations and conversation do not change framing. |
+| **Automatic** | Temporary | Framing follows the situation: long animation or music uses the full body, conversation and rest use a portrait. |
+
+A further long animation or utterance restores framing even if its type stays the same.
+Rotation is retained; temporary zoom and pan hold until the next action. Switching modes discards temporary framing edits.
+Situation-driven transitions wait for an active mouse drag to end. Gestures accompanying conversation or spontaneous remarks do not count as long standalone animations.
+
+Avatar settings provide **Minimum animation length for restoring framing** (0–3600 seconds, default 4 seconds).
+This threshold also determines which long animations restore temporary framing in Portrait and Full body.
+Repeats count; zero permits every actual animation, but idle alone does not trigger a reset.
+The value is saved in `.local/config.json` as `avatarAutoMinDuration`.
+In Automatic mode, enabled music analysis and music movement keep the full body even during silence, independently of dance intensity.
+An active voice conversation, response preparation, answer playback and manual recording take priority and choose a portrait;
+standby listening before an address and captured music alone do not count as conversation. A spontaneous remark does not interrupt music framing.
+Smooth transitions take **2 seconds**, with a **2-second** return delay after motion ends in Automatic mode.
+Full-body framing leaves room above the head and below the feet; a specific clip can still move outside the character's normal space.
+**Portrait** remains the default.
+
+**Reset position** fully resets the current avatar, including the front-facing angle, and removes its saved rotation and Free view.
+It keeps the selected mode: Portrait restores a portrait, Full body and Free restore the full body, and Automatic chooses framing for the current situation (full body during dancing, portrait during conversation or rest).
+Resetting Automatic during a dance therefore does not jump to a portrait. **Return to rest** continues to control animations only.
+
+`avatarCameras` in `.local/config.json` stores the shared camera `direction` and a separate `free` view (distance and target), never temporary framing.
+Legacy saved positions and targets load as Free framing, with their angle shared across all modes; the next edit saves the new format.
+Window resizing preserves Free and temporarily edited views, while adapting default preset framing to the new dimensions.
 
 Supported files are self-contained binary VRM 0.x and 1.0, up to 50 MiB each and 50 custom models.
 `.vroid`, FBX and ordinary GLB without a VRM rig are unsupported. Textures and buffers must be embedded;
@@ -802,8 +828,13 @@ If network sign-out fails, the app reports it; disconnect the application in Cha
 
 ## Response voice
 
-**Response voice** uses Piper TTS locally on the CPU, consuming neither API credits nor VRAM.
-Czech **Kasandra** and **Jirka** voices are already downloaded to `models/piper`.
+**Conversation volume** in Response voice (TTS) controls answers, repeated reading and voice samples (default 100%).
+**Remark volume** in Spontaneous remarks applies automatically to remarks and their previews (default 50%).
+Both values are saved on the server, work during playback and range from 0–100%; zero mutes audio. They do not change system volume.
+
+**Response voice** runs TTS locally: Piper on the CPU, optional XTTS-v2 on the NVIDIA GPU.
+Neither uploads text to cloud TTS or consumes API credits; Piper does not consume VRAM.
+The standard installation downloads Czech **Kasandra** and **Jirka** voices into `models/piper`.
 
 1. Restart the server after updating and reload with Ctrl+F5.
 2. Select a voice and click **Play sample**. Compare the voices and adjust speed if desired (0.5×, 0.7×, 0.85×, 1×, 1.15×, 1.3× or 1.5×).
@@ -828,36 +859,132 @@ A single reading is limited to 16,000 characters. Audio is generated in memory a
 Judge rhythm and naturalness by listening. Sentence streaming generates separate clips; small gaps and less continuous
 intonation than a full recording are possible.
 
-### Downloading and deleting voice models
+### Selecting XTTS-v2 voices directly in the application
 
-Open **Response voice → Voice library · download and delete models** in conversation Settings.
-The model selector lists both installed and uninstalled models for the current conversation language.
-The bundled Piper catalog includes 38 English and 3 Czech model variants. Each entry shows installation status
-and approximate download size; the model card links to source and usage terms. **Refresh catalog** checks the
-upstream catalog explicitly. Ordinary startup and browsing the bundled/cached catalog work offline.
+**Settings → Response voice** lists **XTTS · Ana Florence**, **XTTS · Barbora MacLean** and the other built-in voices alongside Piper.
+The catalog includes 58 speakers for both Czech and English; the menu follows the conversation language.
+Select a voice and click **Play sample**. The choice is saved just like Piper, including its language profile.
+The same voice is used for answers, replaying history and remarks. Speed, stopping playback and lip movement
+continue to use the shared speech queue.
 
-Choose a model and click **Download data**. Progress is shown while a background server task downloads the
-model, configuration and model card; leaving the page does not stop it. Files are checked against the catalog's
-sizes and MD5 checksums and published only after all downloads pass. Failed downloads are cleaned up and can
-be retried. Internet access is required only to download or refresh the catalog.
+XTTS preloads silently when selected. The first load can take about a minute; progress and errors appear
+below the player. One separate local process holds the model on GPU and changes speakers without reloading it.
+Switching back to Piper terminates the XTTS process and releases GPU memory. Active synthesis finishes first;
+stopping playback discards its result and the remaining queue but does not itself interrupt computation.
+The application generates complete WAV segments instead of incrementally decoding audio; the browser still controls sentence-by-sentence playback.
 
-After installation, **Use voice** selects the model and saves the selection through normal settings.
-The ordinary voice selector continues to list installed voices only. **Delete data** removes that model's
-`.onnx`, `.onnx.json` and `.MODEL_CARD` files and releases its cached runtime instance.
-Deleting the selected voice selects an available installed fallback; if none remains, speech stays unavailable
-until a model is downloaded. The UI prevents deleting the current voice during an active speech session.
-The server also protects deletion against concurrent synthesis and other voice-library operations.
+The model, built-in voices and synthesis are local. Initial installation requires internet downloads. Model hub access and telemetry are disabled
+during synthesis. The `.local/xtts-venv` environment does not change the `.venv` used by STT and Piper.
+Whisper and XTTS do share VRAM; if memory runs out, the application reports an error rather than silently
+changing the voice or moving computation to the cloud. All 58 XTTS voices share one model;
+its download and cleanup use the shared voice cache described below.
 
-Models and the refreshed catalog cache (`voice-catalog.json`) live in `models/piper/`, outside Git and chat backups.
-No subscription/API credits or audio-history storage are added. Multispeaker models currently use Piper's default
-speaker; individual speaker selection is not implemented. Only the current model is loaded in speech memory.
-The catalog is sourced from [Piper voices](https://huggingface.co/rhasspy/piper-voices/blob/main/voices.json).
-Verification: `python -m unittest tests.test_voice_library`, `node tests/test_voice_library.cjs`.
+Speaker definitions live in `data/xtts-voices.json`. Runtime defaults live in the `xtts` section of `config.defaults.json`;
+partial user overrides belong in the top-level `xtts` section of `.local/config.json`.
+`enabled: false` hides XTTS from available voices, `pythonPath` and `modelDirectory` specify the local installation,
+and `requestTimeoutSeconds` bounds each request (300 s by default, range 10–900 s).
+Explicit values are preserved; changing paths starts a new process on the next request.
+With custom paths, keep `xtts.modelDirectory` consistent with the download location in `xttsLab.modelDirectory`.
+The model and its outputs remain subject to the non-commercial CPML license linked below.
+
+Checks: `.venv\Scripts\python.exe -m unittest tests.test_xtts_backend tests.test_speech tests.test_config_defaults -q`,
+`node tests/test_speech_queue.cjs` and `node tests/test_i18n.mjs`.
+Real GPU and HTTP check: `.venv\Scripts\python.exe scripts/check_xtts_app.py`.
+It verifies available voices, two Czech syntheses, process reuse across speaker changes and termination when switching back to Piper;
+WAV files and results are saved only under `test-output/xtts-app-check/`. User settings are not changed.
+Verified on November 8, 2026 with an RTX 3070: first load 30.5 s, speaker changes without reloading the model.
+
+### Standalone XTTS-v2 listening test on NVIDIA GPU
+
+Piper remains available alongside optional XTTS. The standalone listening lab runs in `.local/xtts-venv`,
+without changing the main `.venv`, STT or conversation voice settings. It compares voices outside a conversation.
+
+1. Run `setup_xtts.cmd` once. It downloads CUDA PyTorch 2.8, Coqui TTS 0.28 and the XTTS-v2 model
+   into `models/xtts-v2`. Allow several GB of downloads and free disk space; installation needs internet access.
+2. Run `test_xtts.cmd`. It generates the same Czech samples on GPU using Ana Florence, Claribel Dervla
+   and Barbora MacLean, plus a CPU comparison with the installed Piper Kasandra voice.
+3. A local page with audio players opens. Each run has its own `test-output/xtts/<time>/` directory
+   with `index.html`, WAV files and `results.json`; `test-output/xtts/latest.html` links to the latest successful run.
+
+Synthesis itself runs offline, without uploading text or recordings, cloud APIs or per-utterance charges.
+Measurements cover complete WAV generation, the first generated streaming chunk and RTF (below 1 means faster than real time).
+The first chunk is not measured audible playback latency. Model loading, a warm-up pass and peak memory
+allocated/reserved by PyTorch are reported separately. This test does not verify simultaneous STT and TTS computation;
+the RTX 3070 shares VRAM with Whisper, the avatar and other applications. If memory runs out, free GPU memory and retry.
+The listener must assess voice character, accent and pronunciation; better results than Piper are not guaranteed.
+
+Verified on November 8, 2026 with an RTX 3070: 9 XTTS WAV samples and 3 Piper comparison WAVs were generated.
+After warm-up, the first XTTS chunk took 1.00–1.41 s; streaming RTF was 1.14–1.27,
+so generation was slightly slower than real time. Model loading took 30.4 s, the warm-up pass 13.9 s,
+and peak memory reserved by PyTorch was 2634 MiB. This excludes GPU memory used by other applications.
+Continuous conversation and simultaneous Whisper use require separate verification before integration.
+
+Additional options:
+
+```bat
+test_xtts.cmd --speaker "Ana Florence"
+test_xtts.cmd --list-speakers
+test_xtts.cmd --reference "D:\Audio\reference.wav"
+```
+
+A clean custom voice recording replaces the built-in voices; use a recording you have the right to use.
+Editable Czech texts live in `data/tts-listening-samples.json`; adding or removing a sample requires no code changes.
+Default parameters live in the `xttsLab` section of `config.defaults.json`. User overrides belong in the same-named
+top-level section of the existing `.local/config.json` (beside `values`, not inside it).
+The lab never writes configuration and preserves explicit empty lists: `piperVoices: []` disables Piper,
+and `speakers: []` requires `--speaker` or a custom recording. For example, the partial override
+`"xttsLab": {"speakers": ["Ana Florence"], "streaming": false}` tests just that voice in complete-WAV mode.
+`--no-piper` skips Piper for one run. Change `samplesFile` to use another data file.
+
+The model and its outputs are governed by the [Coqui Public Model License](https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt),
+which permits non-commercial use including personal testing. It is not a license for commercial deployment.
+Sources: [XTTS-v2](https://huggingface.co/coqui/XTTS-v2),
+[XTTS documentation](https://coqui-tts.readthedocs.io/en/latest/models/xtts.html),
+[maintained Coqui TTS](https://github.com/idiap/coqui-ai-TTS).
+
+Checks without downloading the model: `.venv\Scripts\python.exe -m unittest tests.test_xtts_lab tests.test_config_defaults -q`.
+
+### One voice selector, automatic downloads and caching
+
+Choose a voice in **Settings → Response voice**. The single menu includes ready and undownloaded voices
+for the conversation language, marked **Ready to speak** or **Download model · size**. There is no second
+model selector, **Use voice**, manual download action or catalog refresh control in the interface.
+The bundled catalog includes 38 English and 3 Czech Piper variants and 58 XTTS speakers for both languages.
+A link below the selector provides information about the selected model and its usage terms.
+An explicitly empty saved choice remains empty. If no specific voice is selected and no cached fallback is ready,
+the menu shows **Choose a voice…** and opening the selector alone does not download anything.
+
+Selecting a missing voice starts a background download. Progress appears below the menu; once complete,
+**Play sample** becomes available and the model preloads silently. Leaving the page, stopping playback or choosing
+another voice does not cancel the server download. Downloaded models stay on disk, so switching back works offline.
+Concurrent requests share the same transfer, including different XTTS voices. Pending speech can be stopped
+without its audio playing later. Errors preserve the selected voice and expose **Retry voice preparation**.
+
+The first XTTS selection also prepares the separate `.local/xtts-venv` environment if necessary; the main
+STT/Piper environment is unchanged. The XTTS model is approximately 1.87 GB; its first environment installation
+also downloads several GB of CUDA/PyTorch libraries. All 58 voices share the model, so changing speakers downloads
+nothing else. `setup_xtts.cmd` remains an optional preinstallation method. Synthesis runs fully locally after installation.
+
+**Remove unused voice models**, directly in voice settings, explicitly frees disk space.
+Cleanup preserves the current choice, the loaded voice and voices saved in language profiles. If any protected voice uses XTTS,
+the entire shared model is kept. Cleanup does not run during downloads or synthesis, remove the voice environment,
+user recordings or unrelated files, or change saved choices. Ordinary voice changes never automatically delete models.
+Automatic XTTS cleanup is restricted to model directories inside the project's `models/` folder.
+
+Piper verifies sizes and MD5 checksums against its catalog; XTTS verifies sizes and SHA-256 values from
+`data/xtts-model.json`. Partial transfers never become ready models and failed transfers can be retried.
+Models live in `models/piper/` and `models/xtts-v2/`, outside Git and chat backups. Browsing the catalog
+and using a ready voice require no internet. No subscription, API credit use or permanent audio history is added.
+Piper multispeaker models still use their default speaker. Catalog source:
+[Piper voices](https://huggingface.co/rhasspy/piper-voices/blob/main/voices.json).
+
+Verification: `.venv\Scripts\python.exe -m unittest tests.test_voice_cache tests.test_voice_library tests.test_xtts_backend -q`,
+`node tests/test_voice_library.cjs`, `node tests/test_voice_selection.cjs`, `node tests/test_speech_queue.cjs`.
 
 ### Reading while text is generated
 
 Enable automatic reading and leave **Start reading sentence by sentence before the response is complete** checked.
-The first finished sentence goes to local Piper without waiting for the complete LLM response.
+The first finished sentence goes to the selected local speech engine without waiting for the complete LLM response.
 More sentences are prepared during playback, up to two completed clips ahead.
 Only one TTS synthesis runs at a time; clips play sequentially without overlap.
 An unfinished final sentence without punctuation is read after the response completes.
@@ -907,15 +1034,16 @@ Default lines express the character's stylized mood rather than an observed stat
 they require no weather data or knowledge of the user's activity.
 
 **Automatic remarks** have a separate switch, off by default. The default randomized interval is
-8–15 minutes of suitable idle time (configurable from 1–1440 minutes), with at least 120 minutes before
-repeating a line (configurable from 1–10080 minutes). When another eligible line exists, the last one is avoided.
+8–15 minutes of suitable idle time (configurable from 1–86400 seconds), with at least 120 minutes before
+repeating a line (configurable from 1–604800 seconds). When another eligible line exists, the last one is avoided.
 Manual previews also count as use; browser local storage retains only IDs and timestamps, never audio.
 Automatic selection uses the complete library; the mood filter only limits the manual list.
 
-Automatic playback requires a visible, focused page and enabled avatar, without an open dialog,
-typed draft, active voice conversation, transcription, response or music. Manual animations take priority;
-ordinary random idle animations can yield to a remark. Page activity, losing focus or returning from system
-sleep starts a fresh interval. Missed remarks are skipped. Eligibility is checked again before playing
+Automatic playback requires an enabled avatar, without an active voice conversation, transcription,
+response or music. Manual animations take priority; ordinary random idle animations can yield to a remark.
+Switching apps or tabs, clicking, typing, drafts and open dialogs do not reset the interval or stop playback.
+Background playback does not require a visible avatar. After browser timer throttling or system sleep,
+at most one due remark plays; missed remarks are not queued. Eligibility is checked again before playing
 prepared audio. The browser may require a manual preview before allowing the first automatic playback.
 
 **Quiet hours** default to 22:00–08:00 in the browser's local time, including overnight ranges;
@@ -1460,7 +1588,7 @@ in the category. Check each author's usage terms.
 ### Where to find avatars
 
 User tip, November 6, 2026:
-[VRoid Hub – models filtered for use by other users](https://hub.vroid.com/en/models?is_other_users_available=1&characterization_allowed_user=everyone).
+[VRoid Hub – models filtered for use by other users](https://hub.vroid.com/en/models?is_other_users_available=1&is_downloadable=1&characterization_allowed_user=everyone).
 
 A possible source of free avatars to try. Check each model's VRM download availability and author terms;
 the filter alone does not mean every model is downloadable or unrestricted.

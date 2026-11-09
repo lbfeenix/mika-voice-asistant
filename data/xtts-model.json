@@ -1,0 +1,26 @@
+{
+  "repository": "coqui/XTTS-v2",
+  "revision": "v2.0.2",
+  "files": {
+    "config.json": {
+      "size_bytes": 4355,
+      "sha256": "7187e9fb84193c2780769227ba07eeb1b74b474a52cd5f9d537964a566a8dc90"
+    },
+    "vocab.json": {
+      "size_bytes": 335171,
+      "sha256": "df6f3454c184d2d01c5461ac82087da2eacff6aaafc9fdf65b8264550d5cb779"
+    },
+    "model.pth": {
+      "size_bytes": 1863601895,
+      "sha256": "8585e8fb1e62564555ccf4db7ef034c37a10185f612fd507f40622e97670fcef"
+    },
+    "speakers_xtts.pth": {
+      "size_bytes": 7754818,
+      "sha256": "14aec53dbf98ca82d05783785eab4dd2490fe808e391c6c9cda313373afc8801"
+    },
+    "LICENSE.txt": {
+      "size_bytes": 4014,
+      "sha256": "190f6d7c19b8984f91b97712b94ce92d2b2e640fc677dacab966e955ece9d043"
+    }
+  }
+}

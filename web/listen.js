@@ -156,7 +156,7 @@
   function finalize(id){
     return new Promise(resolve=>{finalization={id,resolve};node.port.postMessage({type:'finalize',id});});
   }
-  async function start() {
+  async function start(automatic=false) {
     if(enabled||starting)return;
     starting=true;lastCommandStatus='';const generation=++run;
     window.HlasRecognition?.prepare();
@@ -173,7 +173,16 @@
       const acquired=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,channelCount:1,
         ...(tuning().microphone?.listener||{echoCancellation:true,noiseSuppression:true,autoGainControl:false})}});
       if(generation!==run){acquired.getTracks().forEach(track=>track.stop());return;}
-      stream=acquired;context=new AudioContext();await context.resume();
+      stream=acquired;context=new AudioContext();
+      if(automatic){
+        let timeout;
+        try{
+          await Promise.race([context.resume(),new Promise((resolve,reject)=>{
+            timeout=setTimeout(()=>reject(new Error('Automatic listening could not start. Use the listening button at the top.')),2500);
+          })]);
+        }finally{clearTimeout(timeout);}
+      }else await context.resume();
+      if(generation!==run)return;
       await context.audioWorklet.addModule('/recorder.js');
       if(generation!==run)return;
       node=new AudioWorkletNode(context,'voice-segmenter');sink=context.createGain();sink.gain.value=0;
@@ -242,6 +251,12 @@
   el('continuousListen').checked=false;
   updateIndicator();
   el('continuousListen').onchange=()=>el('continuousListen').checked?start():stop();
+  window.addEventListener('hlas:ready',()=>window.HlasSettings?.ready?.then(()=>{
+    if(el('autoStartListening').checked&&!enabled&&!starting){
+      el('continuousListen').checked=true;
+      return start(true);
+    }
+  }).catch(error=>status(error.message,true)),{once:true});
   el('listenWhileSpeaking').onchange=()=>{cooldownUntil=0;gate();};
   el('interruptOnQuestion').onchange=()=>gate();
   el('listenThreshold').oninput=()=>el('listenThresholdValue').textContent=`${el('listenThreshold').value} dBFS`;
@@ -253,5 +268,5 @@
     speechBusy=event.detail.busy;gate();
   });
   window.addEventListener('beforeunload',()=>{controller?.abort();stream?.getTracks().forEach(track=>track.stop());});
-  window.HlasListener={get occupied(){return starting||capturing||localPending||!!(router&&router.deadline>(router.pausedAt??Date.now()));}};
+  window.HlasListener={get conversationActive(){return !!(router&&router.deadline>(router.pausedAt??Date.now()));},get occupied(){return starting||capturing||localPending||!!(router&&router.deadline>(router.pausedAt??Date.now()));}};
 })();

@@ -6,76 +6,171 @@ export function blockShiftLeftDrag(element){
   return ()=>element.removeEventListener('pointerdown',block,true);
 }
 
-// OrbitControls position + target encode pan, orbit rotation and zoom. Keep
-// camera state separate from the animated humanoid bones.
+// Rotation belongs to the model. Only Free framing persists distance and target.
+const clone=value=>JSON.parse(JSON.stringify(value));
+const defaults=()=>({direction:[0,0,1],free:null});
 export class AvatarCamera {
   constructor({camera,controls,view,frame,persist,notify=()=>{},schedule=(...args)=>globalThis.setTimeout(...args),cancel=(...args)=>globalThis.clearTimeout(...args)}){
     Object.assign(this,{camera,controls,view,frame,persist,notify,schedule,cancel});
-    this.interacting=false;this.lastObserved=null;this.lastView=null;this.id=null;this.cache=new Map();this.dirty=false;this.custom=false;this.timer=null;this.chain=Promise.resolve();
+    this.id=null;this.mode=view();this.state=defaults();this.cache=new Map();this.chain=Promise.resolve();
+    this.timer=null;this.dirty=false;this.interacting=false;this.tracking=false;this.programmatic=false;
+    this.transition=null;this.temporary=false;this.pending=false;this.lastObserved=null;this.lastView='portrait';
+    this.activity={};this.previous={};this.bodyUntil=-Infinity;this.lastTime=null;
     controls.addEventListener('start',()=>{this.interacting=!!this.id;});
     controls.addEventListener('change',()=>{
-      if(!this.id||(!this.interacting&&!this.dirty))return;
+      if(this.programmatic||!this.id||(!this.interacting&&!this.tracking))return;
       const pose=this.capture();
       if(this.samePose(pose,this.lastObserved))return;
-      this.lastObserved=pose;this.dirty=true;this.custom=true;this.defer();
+      const old=this.lastObserved;
+      const moved=!old||pose.target.some((value,i)=>Math.abs(value-old.target[i])>1e-6)
+        ||Math.abs(this.distance(pose)-this.distance(old))>1e-6;
+      this.tracking=true;this.remember();
+      if(this.mode!=='free'){
+        if(moved){this.temporary=true;this.transition=null;}
+        else if(this.transition){
+          // Continue a pending zoom from the newly selected angle after release.
+          this.transition=null;this.pending=true;
+        }
+      }
+      this.lastObserved=this.capture();
     });
     controls.addEventListener('end',()=>{this.interacting=false;if(this.dirty)this.defer();});
   }
-  samePose(a,b){return !!a&&!!b&&a.view===b.view&&['position','target'].every(key=>a[key].every((value,i)=>Math.abs(value-b[key][i])<=1e-6));}
+  samePose(a,b){return !!a&&!!b&&['position','target'].every(key=>a[key].every((value,i)=>Math.abs(value-b[key][i])<=1e-6));}
+  distance(pose){return Math.hypot(...pose.position.map((value,i)=>value-pose.target[i]));}
+  capture(){return {view:this.lastView,position:this.camera.position.toArray(),target:this.controls.target.toArray()};}
+  direction(){return this.camera.position.clone().sub(this.controls.target).normalize().toArray();}
+  remember(schedule=true){
+    const next={direction:this.direction(),free:this.mode==='free'?{distance:this.camera.position.distanceTo(this.controls.target),target:this.controls.target.toArray()}:this.state.free};
+    if(next.direction.every((value,i)=>Math.abs(value-this.state.direction[i])<=1e-10))next.direction=this.state.direction;
+    if(next.free&&this.state.free&&Math.abs(next.free.distance-this.state.free.distance)<=1e-6
+      &&next.free.target.every((value,i)=>Math.abs(value-this.state.free.target[i])<=1e-6))next.free=this.state.free;
+    const changed=JSON.stringify(next)!==JSON.stringify(this.state);
+    if(changed){this.state=next;this.dirty=true;if(schedule)this.defer();}
+  }
   defer(){this.cancel(this.timer);this.timer=this.schedule(()=>this.flush(),750);}
-  capture(){return{view:this.view(),position:this.camera.position.toArray(),target:this.controls.target.toArray()};}
-  write(id,pose){
-    const request=this.chain.then(()=>this.persist(id,pose));
-    this.chain=request.then(()=>{this.notify(pose?'Avatar view saved.':'Avatar view reset.');},error=>{
-      // Retain a failed write for retry on the next interaction/page exit,
-      // without overwriting a newer pose or a reset already queued after it.
-      if(this.id===id&&this.cache.get(id)===pose)this.dirty=true;
+  write(id,record){
+    const request=this.chain.then(()=>this.persist(id,record));
+    this.chain=request.then(()=>this.notify(record?'Avatar view saved.':'Avatar view reset.'),error=>{
+      if(this.id===id&&this.cache.get(id)===record)this.dirty=true;
       this.notify('Could not save avatar view: '+error.message,true);
     });
     return this.chain;
   }
   flush(){
+    if(this.tracking)this.remember(false);
     this.cancel(this.timer);this.timer=null;
     if(!this.dirty||!this.id)return this.chain;
-    this.dirty=false;const pose=this.capture();this.cache.set(this.id,pose);
-    return this.write(this.id,pose);
+    this.dirty=false;const record=clone(this.state);this.cache.set(this.id,record);
+    return this.write(this.id,record);
+  }
+  controlled(change){
+    const previous=this.programmatic;this.programmatic=true;
+    try{return change();}finally{this.programmatic=previous;}
   }
   settle(change){
-    // Drain residual orbit/pan damping before replacing the pose, so a reset
-    // cannot drift back toward the previous rotation on subsequent frames.
-    this.dirty=false;this.interacting=false;
-    const damping=this.controls.enableDamping;this.controls.enableDamping=false;
-    this.controls.update();change();this.controls.update();this.controls.enableDamping=damping;this.lastObserved=this.capture();
+    this.controlled(()=>{
+      const damping=this.controls.enableDamping;this.controls.enableDamping=false;
+      try{
+        this.controls.update();
+        if(this.tracking)this.remember();
+        this.tracking=false;change();this.controls.update();
+      }finally{this.controls.enableDamping=damping;}
+    });
+    this.lastObserved=this.capture();
+  }
+  restore(record){
+    if(!record)return defaults();
+    if(record.direction)return clone(record);
+    // Preserve legacy user views as Free framing, with their angle shared by all modes.
+    const direction=this.camera.position.clone().fromArray(record.position).sub(this.controls.target.clone().fromArray(record.target)).normalize().toArray();
+    return {direction,free:{distance:this.distance(record),target:[...record.target]}};
+  }
+  preset(view){
+    let result;
+    this.controlled(()=>{
+      const position=this.camera.position.clone(),target=this.controls.target.clone();
+      const oldMin=this.controls.minDistance,oldMax=this.controls.maxDistance;
+      const damping=this.controls.enableDamping;this.controls.enableDamping=false;
+      try{
+        this.frame(view);
+        const distance=this.camera.position.distanceTo(this.controls.target);
+        result={view,target:this.controls.target.toArray(),position:this.controls.target.clone().add(this.camera.position.clone().fromArray(this.state.direction).normalize().multiplyScalar(distance)).toArray()};
+        this.controls.minDistance=Math.min(oldMin,this.controls.minDistance);this.controls.maxDistance=Math.max(oldMax,this.controls.maxDistance);
+        this.camera.position.copy(position);this.controls.target.copy(target);this.controls.update();
+      }finally{this.controls.enableDamping=damping;}
+    });
+    return result;
+  }
+  freePose(){
+    if(!this.state.free)return this.preset('body');
+    const {target,distance}=this.state.free;
+    this.controls.minDistance=Math.min(this.controls.minDistance??distance,distance);
+    this.controls.maxDistance=Math.max(this.controls.maxDistance??distance,distance);
+    return {view:'body',target:[...target],position:this.camera.position.clone().fromArray(target).add(this.camera.position.clone().fromArray(this.state.direction).normalize().multiplyScalar(distance)).toArray()};
+  }
+  desiredView(){
+    if(this.mode==='free')return 'body';
+    if(this.mode!=='auto')return this.mode;
+    return !this.activity.conversation&&(this.activity.full||this.activity.now<this.bodyUntil)?'body':'portrait';
+  }
+  apply(pose){
+    this.controlled(()=>{this.camera.position.fromArray(pose.position);this.controls.target.fromArray(pose.target);this.controls.update();});
+    this.lastObserved=this.capture();
+  }
+  reframe(smooth=false){
+    this.settle(()=>{});this.flush();
+    const view=this.desiredView(),from=this.capture(),to=this.mode==='free'?this.freePose():this.preset(view);
+    this.lastView=view;this.temporary=false;this.pending=false;
+    this.transition=smooth&&!this.samePose(from,to)?{from,to,elapsed:0}:null;
+    if(!this.transition)this.apply(to);
   }
   activate(id,saved){
-    this.cancel(this.timer);this.timer=null;this.id=id;this.dirty=false;
+    if(this.id){this.settle(()=>{});this.flush();}
+    this.cancel(this.timer);this.timer=null;this.id=id;this.dirty=false;this.tracking=false;this.interacting=false;
     if(!this.cache.has(id))this.cache.set(id,saved||null);
-    const pose=this.cache.get(id);this.custom=!!pose;this.lastView=pose?.view||this.view();
-    this.settle(()=>{
-      this.frame(this.lastView);
-      if(this.custom){this.camera.position.fromArray(pose.position);this.controls.target.fromArray(pose.target);}
-    });
-    if(this.lastView!==this.view())this.changeView();
+    this.state=this.restore(this.cache.get(id));this.mode=this.view();this.transition=null;this.pending=false;this.lastTime=null;
+    this.reframe();
   }
   changeView(){
-    if(!this.id||this.lastView===this.view())return this.chain;
-    this.cancel(this.timer);this.timer=null;
-    this.settle(()=>{
-      const position=this.camera.position.clone(),target=this.controls.target.clone();
-      this.frame(this.lastView);
-      const pan=target.clone().sub(this.controls.target),oldDistance=this.camera.position.distanceTo(this.controls.target);
-      this.frame(this.view());
-      const ratio=this.camera.position.distanceTo(this.controls.target)/Math.max(1e-8,oldDistance);
-      const orbit=position.sub(target).multiplyScalar(ratio);
-      this.controls.target.add(pan);this.camera.position.copy(this.controls.target).add(orbit);
-    });
-    this.lastView=this.view();
-    if(this.custom){this.dirty=true;return this.flush();}
-    return this.chain;
+    if(!this.id)return this.chain;
+    // Capture a pending Free edit before switching to the new mode.
+    this.settle(()=>{});this.flush();this.mode=this.view();this.transition=null;
+    this.reframe();return this.chain;
+  }
+  requestReframe(){this.pending=true;}
+  updateAutomatic(now,{dancing=false,animationDuration=0,minAnimationSeconds=4,conversation=false,answerActive=false,animationKey=null}={}){
+    const dt=this.lastTime===null?0:Math.max(0,Math.min(.05,now-this.lastTime));this.lastTime=now;
+    const long=animationDuration>0&&animationDuration>=minAnimationSeconds;
+    const key=long?(animationKey??true):null;
+    const action=conversation&&!this.previous.conversation||answerActive&&!this.previous.answerActive
+      ||dancing&&!this.previous.dancing||long&&(!this.previous.long||key!==this.previous.key);
+    this.previous={conversation,answerActive,dancing,long,key};
+    const full=!conversation&&(dancing||long);
+    if(conversation)this.bodyUntil=-Infinity;else if(full)this.bodyUntil=now+2;
+    this.activity={now,conversation,full};
+    if(action)this.pending=true;
+    if(!this.id||this.interacting)return;
+    if(this.mode!==this.view())this.changeView();
+    if(this.mode==='free'){this.pending=false;return;}
+    if(this.pending||this.desiredView()!==this.lastView)this.reframe(true);
+    if(!this.transition)return;
+    const {from,to}=this.transition;
+    this.transition.elapsed+=dt;
+    const progress=Math.min(1,this.transition.elapsed/2),weight=progress*progress*(3-2*progress);
+    const pose={position:from.position.map((value,i)=>value+(to.position[i]-value)*weight),target:from.target.map((value,i)=>value+(to.target[i]-value)*weight)};
+    this.apply(pose);if(progress===1)this.transition=null;
+  }
+  resize(){
+    if(!this.id||this.interacting||this.temporary||this.mode==='free')return;
+    this.reframe();
   }
   reset(){
-    if(!this.id)return;
-    this.cancel(this.timer);this.timer=null;this.custom=false;this.cache.set(this.id,null);
-    this.lastView=this.view();this.settle(()=>this.frame(this.lastView));return this.write(this.id,null);
+    if(!this.id)return this.chain;
+    this.cancel(this.timer);this.timer=null;
+    this.controlled(()=>{const damping=this.controls.enableDamping;this.controls.enableDamping=false;this.controls.update();this.controls.enableDamping=damping;});
+    if(this.mode==='auto')this.bodyUntil=-Infinity;
+    this.state=defaults();this.cache.set(this.id,null);this.dirty=false;this.tracking=false;this.interacting=false;this.transition=null;
+    this.reframe();return this.write(this.id,null);
   }
 }

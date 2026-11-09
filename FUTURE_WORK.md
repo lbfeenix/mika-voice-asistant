@@ -6,6 +6,14 @@ Notes agreed with the user on November 5, 2026.
 These are deferred tasks for future consideration, not instructions for immediate implementation.
 Recording these notes does not change application code.
 
+## More dimensional avatar lighting and shadows
+
+Possible improvement noted November 9, 2026; low priority, deferred by agreement with the user, do not implement now.
+
+- Consider adjusting the balance of overall and directional lighting to make the avatar look less flat.
+- Investigate cast shadows between body parts and a subtle shadow under the feet; account for the specific model's materials and performance impact.
+- Decide the appearance and implementation scope when revisiting this idea.
+
 ## Persistent conversation history
 
 The foundation was implemented after subsequent user approval: SQLite, conversation management,

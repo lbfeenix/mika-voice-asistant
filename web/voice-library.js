@@ -1,93 +1,99 @@
 (() => {
   'use strict';
-  const el=id=>document.getElementById(id),select=el('voiceLibraryModel');
-  let data={voices:[],operation:{phase:'idle'}},working=false,speechBusy=false,timer=null,disposed=false;
-  const t=text=>window.HlasI18n?.t(text)||text;
-  const language=()=>el('communicationLanguage').value||'cs';
-  const megabytes=bytes=>(bytes/1e6).toLocaleString(window.HlasI18n?.locale||'cs-CZ',{minimumFractionDigits:1,maximumFractionDigits:1});
-  const fingerprint=()=>JSON.stringify(data.voices.map(voice=>[voice.id,voice.installed]));
-  const note=(text,error=false)=>{el('voiceLibraryStatus').textContent=text;el('voiceLibraryStatus').className=error?'hint error':'hint';};
-  const selected=()=>data.voices.find(voice=>voice.id===select.value);
+  const el=id=>document.getElementById(id),t=text=>window.HlasI18n?.t(text)||text;
+  let data={voices:[],operation:{phase:'idle'}},working=false,speechBusy=false,timer=null,disposed=false,localError='';
+  const jobs=new Map();
+  const selected=()=>data.voices.find(voice=>voice.id===el('speechVoice').value);
+  const fingerprint=()=>JSON.stringify(data.voices.map(voice=>[voice.id,voice.installed,voice.selectable]));
+  const bytes=value=>value>=1e9?(value/1e9).toFixed(2)+' GB':(value/1e6).toFixed(1)+' MB';
+  const note=(message,error=false)=>{el('voiceCacheStatus').textContent=message;el('voiceCacheStatus').className=error?'hint error':'hint';};
+  const active=()=>['downloading','cleaning'].includes(data.operation.phase);
   function render(){
-    const previous=select.value,current=el('speechVoice').value;
-    select.replaceChildren();
-    for(const voice of data.voices.filter(voice=>voice.language===language())){
-      const label=voice.name+' · '+t(voice.installed?'Installed':'Not downloaded')+' · '+megabytes(voice.size_bytes)+' MB';
-      select.add(new Option(label,voice.id));
-    }
-    if([...select.options].some(option=>option.value===previous))select.value=previous;
-    else if([...select.options].some(option=>option.value===current))select.value=current;
-    const item=selected(),operation=data.operation,busy=working||operation.phase==='downloading';
-    select.disabled=busy||!select.options.length;
-    el('voiceLibraryAction').textContent=item?.installed?'Delete data':'Download data';
-    el('voiceLibraryAction').disabled=busy||!item||(item.installed&&item.id===current&&speechBusy);
-    el('voiceLibraryUse').disabled=busy||!item?.installed||speechBusy;
-    el('voiceLibraryRefresh').disabled=busy;
-    el('voiceLibraryLicense').hidden=!item;
-    if(item){
-      el('voiceLibraryDetails').textContent=item.id+' · '+t(item.num_speakers===1?'1 speaker':`${item.num_speakers} speakers · default speaker`);
-      el('voiceLibraryLicense').href=item.model_card_url;
-    }else el('voiceLibraryDetails').textContent='';
-    const progress=el('voiceLibraryProgress');progress.hidden=operation.phase!=='downloading';
-    progress.max=operation.total||1;progress.value=operation.received||0;
-    if(operation.phase==='downloading')note(`Downloading voice data: ${operation.voice_id} · ${megabytes(operation.received)} / ${megabytes(operation.total)} MB`);
-    else if(operation.phase==='error')note(operation.message,true);
+    const operation=data.operation,item=selected(),progress=el('voiceCacheProgress');
+    el('voiceCacheClean').disabled=working||speechBusy||active()||jobs.size>0;
+    el('voiceCacheRetry').hidden=!item||(!localError&&operation.phase!=='error')||!!item.installed;
+    el('voiceCacheRetry').disabled=working||active();
+    progress.hidden=operation.phase!=='downloading';
+    if(operation.total){progress.max=operation.total;progress.value=operation.received||0;}
+    else progress.removeAttribute('value');
+    const voice=data.voices.find(voice=>voice.id===operation.voice_id);
+    const suffix=operation.phase==='downloading'?(voice?' '+voice.name:'')+(operation.total?' · '+bytes(operation.received||0)+' / '+bytes(operation.total):''):'';
+    note(localError||t(operation.message||'')+suffix,!!localError||operation.phase==='error');
+    const terms=el('voiceCacheLicense');terms.hidden=!item?.model_card_url;
+    if(item?.model_card_url)terms.href=item.model_card_url;
+  }
+  function apply(result){
+    const before=fingerprint();data=result;localError='';render();
+    if(before!==fingerprint())window.HlasSpeech?.reloadVoices(false);
+    schedule();
   }
   async function request(path,body){
     const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':window.HlasSettings.csrf},body:JSON.stringify(body)});
-    const result=await response.json();if(!response.ok)throw Error(result.error||'Could not update the voice library.');return result;
+    const result=await response.json();
+    if(!response.ok)throw Object.assign(new Error(result.error||'Could not update the voice cache.'),{status:response.status});
+    return result;
   }
   function schedule(){
     clearTimeout(timer);timer=null;
-    if(!disposed&&data.operation.phase==='downloading')timer=setTimeout(refresh,700);
+    if(!disposed&&active()&&!jobs.size)timer=setTimeout(refresh,700);
   }
   async function refresh(){
     if(disposed||working)return;
-    const before=fingerprint(),old=data.operation;
-    try{
-      data=await request('/api/speech/library');render();
-      if(before!==fingerprint())await window.HlasSpeech?.reloadVoices(true);
-      if(old.phase==='downloading'&&data.operation.phase==='done'){
-        note('Voice data downloaded.');window.HlasSettings.notify?.('Voice data downloaded.');
-      }
-    }catch(error){note(error.message,true);}
-    finally{schedule();}
+    try{apply(await request('/api/speech/cache'));}
+    catch(error){localError=error.message;render();}
   }
-  el('voiceLibraryAction').onclick=async()=>{
-    const item=selected();if(!item||working||data.operation.phase==='downloading')return;
-    if(item.installed&&item.id===el('speechVoice').value&&speechBusy)return;
+  const stopped=()=>Object.assign(new Error('Speech was stopped.'),{name:'AbortError'});
+  function cancellable(promise,signal){
+    if(!signal)return promise;
+    if(signal.aborted)return Promise.reject(stopped());
+    return new Promise((resolve,reject)=>{
+      const abort=()=>reject(stopped());signal.addEventListener('abort',abort,{once:true});
+      promise.then(value=>{signal.removeEventListener('abort',abort);resolve(value);},error=>{signal.removeEventListener('abort',abort);reject(error);});
+    });
+  }
+  async function prepare(identifier){
+    const key=identifier.startsWith('xtts:')?'xtts':identifier;
+    let started=false;
+    async function begin(){
+      try{apply(await request('/api/speech/ensure',{id:identifier}));started=true;}
+      catch(error){if(error.status!==409)throw error;}
+    }
+    await begin();
+    while(!disposed){
+      if(data.voices.find(voice=>voice.id===identifier)?.installed)return;
+      if(started&&data.operation.phase==='error'&&data.operation.cache_key===key)throw new Error(data.operation.message);
+      if(!active())await begin();
+      await new Promise(resolve=>setTimeout(resolve,700));
+      apply(await request('/api/speech/cache'));
+    }
+    throw stopped();
+  }
+  function ensureReady(identifier,signal){
+    if(signal?.aborted)return Promise.reject(stopped());
+    if(data.voices.find(voice=>voice.id===identifier)?.installed)return Promise.resolve();
+    if(!jobs.has(identifier)){
+      const promise=prepare(identifier).catch(error=>{if(error.name!=='AbortError')localError=error.message;throw error;}).finally(()=>{jobs.delete(identifier);render();schedule();});
+      jobs.set(identifier,promise);render();
+    }
+    return cancellable(jobs.get(identifier),signal);
+  }
+  el('voiceCacheClean').onclick=async()=>{
+    if(working||speechBusy||active()||jobs.size)return;
     working=true;render();
     try{
-      if(item.installed&&item.id===el('speechVoice').value)window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
-      data=await request(item.installed?'/api/speech/delete':'/api/speech/download',{id:item.id});
-      if(item.installed){await window.HlasSpeech?.reloadVoices(true);note('Voice data deleted.');window.HlasSettings.notify?.('Voice data deleted.');}
-    }catch(error){note(error.message,true);}
-    finally{working=false;render();schedule();}
-  };
-  el('voiceLibraryUse').onclick=async()=>{
-    const item=selected();if(!item?.installed||working||speechBusy)return;
-    working=true;render();
-    try{
-      await window.HlasSpeech?.reloadVoices();
-      const voice=el('speechVoice');
-      if(![...voice.options].some(option=>option.value===item.id))throw Error('This voice is not installed.');
-      voice.value=item.id;voice.dispatchEvent(new Event('change'));note('Voice selected. Use Play sample to listen.');
-    }catch(error){note(error.message,true);}
+      await window.HlasSettings.beforeSend?.();
+      apply(await request('/api/speech/clean',{id:el('speechVoice').value}));
+      window.HlasSettings.notify?.('Unused voice models removed.');
+    }catch(error){localError=error.message;}
     finally{working=false;render();}
   };
-  el('voiceLibraryRefresh').onclick=async()=>{
-    if(working||data.operation.phase==='downloading')return;
-    working=true;render();note('Refreshing voice catalog…');
-    try{data=await request('/api/speech/refresh',{});await window.HlasSpeech?.reloadVoices(true);note('Voice catalog refreshed.');}
-    catch(error){note(error.message,true);}
-    finally{working=false;render();schedule();}
-  };
-  select.onchange=()=>{render();if(data.operation.phase!=='downloading')note('');};
-  el('voiceLibrary').addEventListener('toggle',()=>{if(el('voiceLibrary').open)refresh();});
-  window.addEventListener('hlas:communication-language',()=>{select.value='';render();});
+  el('voiceCacheRetry').onclick=()=>ensureReady(el('speechVoice').value).catch(error=>note(error.message,true));
+  el('speechVoice').addEventListener('change',render);
+  window.addEventListener('hlas:voice-list',render);
   window.addEventListener('hlas:ui-language',render);
   window.addEventListener('hlas:speech-state',event=>{speechBusy=!!event.detail.busy;render();});
   window.addEventListener('focus',refresh);
   window.addEventListener('beforeunload',()=>{disposed=true;clearTimeout(timer);});
+  window.HlasVoiceCache={ensureReady,refresh};
   refresh();
 })();

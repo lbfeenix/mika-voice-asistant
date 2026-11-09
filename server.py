@@ -15,6 +15,7 @@ import wave
 import webbrowser
 from chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancelled
 from speech import Speech, SpeechBusy
+from xtts_backend import XttsBackend
 from voice_library import VoiceLibraryBusy
 from location_context import validate_location
 from config_defaults import load_defaults
@@ -52,7 +53,7 @@ MODEL_KEY = None
 MODELS = {"turbo", "large-v3"}
 APP_TOKEN = secrets.token_urlsafe(32)
 MUSIC_CAPTURE = MusicCapture()
-SPEECH = Speech(ROOT / "models" / "piper")
+SPEECH = Speech(ROOT / "models" / "piper", xtts=XttsBackend(ROOT))
 AUTH = None
 AUTH_INIT_LOCK = threading.Lock()
 CHAT_LOCK = threading.Lock()
@@ -341,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # Callback query strings contain authorization codes. Never log them.
         route = urlparse(self.path).path
-        if route not in ("/api/status", "/api/chat/status", "/api/app", "/api/speech/library", "/api/music/frame"):
+        if route not in ("/api/status", "/api/chat/status", "/api/app", "/api/speech/library", "/api/speech/cache", "/api/music/frame"):
             print(f"{self.command} {route}", file=sys.stderr, flush=True)
 
     def local_request(self):
@@ -449,8 +450,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, {"csrf": APP_TOKEN, "auth": {"connected": False, "accounts": [], "message": str(exc)}})
         elif route == "/api/speech/library":
             self.reply(200, SPEECH.library.catalog())
+        elif route == '/api/speech/cache':
+            self.reply(200, SPEECH.cache.catalog())
         elif route == "/api/speech/voices":
-            self.reply(200, {"voices": SPEECH.voices()})
+            self.reply(200, {"voices": SPEECH.cache.catalog()['voices']})
         elif route == "/api/chat/status":
             ensure_chat()
             with CHAT_STATE_LOCK:
@@ -647,6 +650,29 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(400, {'error': str(exc)})
             except (OSError, StorageError):
                 self.reply(500, {'error': 'Could not write avatar library. Check free space and the .local folder.'})
+            return
+        if route in ('/api/speech/ensure', '/api/speech/clean'):
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            try:
+                body = self.json_body()
+                if route.endswith('/ensure'):
+                    self.reply(202, SPEECH.cache.ensure(body.get('id')))
+                else:
+                    values = data_store().effective_settings()
+                    protected = {values.get('speechVoice', '')}
+                    protected.update(profile.get('speechVoice', '') for profile in values.get('languageProfiles', {}).values())
+                    if body.get('id'):
+                        SPEECH._item(body['id'])
+                        protected.add(body['id'])
+                    self.reply(200, SPEECH.cache.clean(protected))
+            except (VoiceLibraryBusy, SpeechBusy) as error:
+                self.reply(409, {'error': str(error)})
+            except ValueError as error:
+                self.reply(400, {'error': str(error)})
+            except Exception:
+                self.reply(500, {'error': 'Could not update the voice cache. Check your connection and free disk space.'})
             return
         if route in ('/api/speech/download','/api/speech/delete','/api/speech/refresh'):
             if not secrets.compare_digest(self.headers.get('X-Local-Token',''),APP_TOKEN):
@@ -855,5 +881,6 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        SPEECH.xtts.shutdown()
         MUSIC_CAPTURE.close()
         server.server_close()

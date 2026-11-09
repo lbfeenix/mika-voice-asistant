@@ -11,7 +11,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {VRMLoaderPlugin, VRMUtils} from '@pixiv/three-vrm';
 import {applyArmPose,applyGesturePose,AvatarPoseFrame} from './avatar-pose.mjs';
-import {AvatarGestures} from './avatar-gestures.mjs';
+import {AvatarGestures,gestureDuration} from './avatar-gestures.mjs';
 import {AvatarLibraryUI} from './avatar-library.mjs';
 import {AvatarTest} from './avatar-test.mjs';
 import {MusicDance,applyMusicPose,bindMusicDance} from './avatar-music.mjs';
@@ -34,7 +34,7 @@ const dance=new MusicDance();
 const musicLegs=new MusicLegs();
 const releaseMusic=bindMusicDance(window,dance,gestureTime,()=>{if(dance.running)automation?.activity();});
 window.addEventListener('beforeunload',releaseMusic,{once:true});
-let microphoneBusy=false,manualAudioBusy=false,speechBusy=false,pendingQuestionEnd=false;
+let microphoneBusy=false,manualAudioBusy=false,speechBusy=false,remarkSpeech=false,pendingQuestionEnd=false;
 let visible=true,failed=false,modelHeight=1.6;
 let viewWidth=0,viewHeight=0;
 let cameraState=null;
@@ -48,6 +48,7 @@ const active=()=>el('avatarEnabled').checked&&visible&&!document.hidden&&!failed
 // Decode only the assistant clip. Playback time remains the source of truth,
 // including seeking, replay, pauses and the sentence queue's source changes.
 window.addEventListener('hlas:speech-clip',async event=>{
+  if(!remarkSpeech)cameraState?.requestReframe();
   const version=++clipVersion;clip=null;clipUrl=event.detail.url;faceCues=event.detail.cues||[];
   try{
     const data=window.AvatarLipSync.envelope(await event.detail.blob.arrayBuffer());
@@ -55,12 +56,13 @@ window.addEventListener('hlas:speech-clip',async event=>{
   }catch(error){status(`The avatar works, but lip movement is unavailable: ${error.message}`,true);}
 });
 window.addEventListener('hlas:chat-state',event=>{thinking=!!event.detail.busy;if(thinking)automation?.activity();});
-window.addEventListener('hlas:speech-state',event=>{speechBusy=!!event.detail.busy;if(speechBusy)automation?.activity();});
+window.addEventListener('hlas:speech-state',event=>{speechBusy=!!event.detail.busy;remarkSpeech=!!event.detail.remark;if(speechBusy)automation?.activity();});
 for(const [name,set] of [['hlas:listener-activity',value=>{microphoneBusy=value;}],['hlas:manual-audio-state',value=>{manualAudioBusy=value;}]])window.addEventListener(name,event=>{set(!!event.detail.busy);if(event.detail.busy)automation?.activity({interrupt:name!=='hlas:listener-activity'});});
 window.addEventListener('hlas:listener-start',()=>{listening=true;});
 window.addEventListener('hlas:interrupt',event=>{if(event.detail?.source==='listener')automation?.activity();else{automation?.cancel();pendingQuestionEnd=false;}importedMotion.clear();});
 window.addEventListener('hlas:listener-stop',()=>{listening=false;automation?.cancel();pendingQuestionEnd=false;demo.clear();gestures.clear();importedMotion.clear();});
 function avatarCue(kind){
+  if(['wake','question-end'].includes(kind))cameraState?.requestReframe();
   if(!el('avatarRandomIdle').checked||!['wake','question-end','stop'].includes(kind))return;
   if(kind==='question-end'&&automation?.origin==='wake'&&(automation.pending||importedMotion.playing||gestures.current)){pendingQuestionEnd=true;return;}
   pendingQuestionEnd=false;demo.clear();importedMotion.clear();manualUntil=0;automation?.cancel();
@@ -71,7 +73,7 @@ window.addEventListener('hlas:avatar-cue',event=>avatarCue(event.detail?.kind));
 let remarkGesture=null;
 window.HlasAvatarRemarks={
   get busy(){return !!vrm&&(!active()||!!gestures.sample(gestureTime())||importedMotion.playing||demo.startTime!==null||gestureTime()<manualUntil||vrmaUI?.busy||automation?.pending||dance.enabled||dance.running);},
-  get initiativeBusy(){return !vrm||!active()||demo.startTime!==null||gestureTime()<manualUntil||vrmaUI?.busy||dance.enabled||dance.running||automation?.origin!=='idle'&&(!!gestures.sample(gestureTime())||importedMotion.playing||automation?.pending);},
+  get initiativeBusy(){return !vrm||!el('avatarEnabled').checked||failed||demo.startTime!==null||gestureTime()<manualUntil||vrmaUI?.busy||dance.enabled||dance.running||automation?.origin!=='idle'&&(!!gestures.sample(gestureTime())||importedMotion.playing||automation?.pending);},
   prepare(){if(this.initiativeBusy)return false;automation?.activity();return true;},
   play(kind){
     if(!active()||!vrm||!kind||this.busy)return;
@@ -89,14 +91,14 @@ for(const id of ['avatarIdleMin','avatarIdleMax'])el(id).addEventListener('chang
 
 
 
-function frameCamera(view=el('avatarView').value){
+function frameCamera(view=el('avatarView').value==='body'?'body':'portrait'){
   if(!camera)return;
   const portrait=view==='portrait';
   const target=new THREE.Vector3(0,modelHeight*(portrait?.83:.51),0);
-  const span=modelHeight*(portrait?.48:1.15),aspect=stage.clientWidth/Math.max(1,stage.clientHeight);
+  const span=modelHeight*(portrait?.333:.98),aspect=stage.clientWidth/Math.max(1,stage.clientHeight);
   const distance=span/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))*Math.max(1,1/aspect);
   controls.target.copy(target);camera.position.set(0,target.y,distance);
-  controls.minDistance=modelHeight*.35;controls.maxDistance=modelHeight*5;controls.update();
+  controls.minDistance=modelHeight*.35;controls.maxDistance=Math.max(modelHeight*5,distance*1.2);controls.update();
 }
 function resize(){
   if(!renderer)return;
@@ -104,7 +106,7 @@ function resize(){
   if(!w||!h||(w===viewWidth&&h===viewHeight))return;
   viewWidth=w;viewHeight=h;
   renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
-  if(!cameraState?.custom)frameCamera();
+  if(cameraState)cameraState.resize();else frameCamera();
 }
 function pose(name,x=0,y=0,z=0){if(bones[name])bones[name].rotation.set(x,y,z);}
 function expression(name,value){vrm.expressionManager?.setValue(name,value);}
@@ -170,6 +172,15 @@ function animate(now){
   const blend=1-Math.exp(-dt*14*(music.rate||1));
   poseFrame.blend(blend);
   musicLegs.solve(music.lowerBody);
+  const conversational=!!remarkGesture&&gestures.current===remarkGesture||['speaking','thinking','wake','question-end','stop'].includes(importedMotion.playing?importedOrigin:automation?.origin);
+  const animationDuration=!conversational?(importedMotion.playing?importedMotion.duration:demo.startTime!==null?6.8:gesture?(gestures.current.framingDuration??=gestureDuration(gesture.kind)*(gesture.remaining??1)):0):0;
+  cameraState?.updateAutomatic(now/1000,{
+    dancing:dance.enabled,animationDuration,
+    animationKey:importedMotion.playing?'clip:'+importedMotion.start:demo.startTime!==null?'test:'+demo.startTime:gestures.current,
+    minAnimationSeconds:window.HlasSettings?.get?.('avatarAutoMinDuration')??4,
+    answerActive:thinking||speechBusy&&!remarkSpeech||playing&&!remarkSpeech,
+    conversation:thinking||speechBusy&&!remarkSpeech||playing&&!remarkSpeech||manualAudioBusy||!!window.HlasListener?.conversationActive
+  });
   vrm.update(dt);renderer.render(scene,camera);
   const state=playing?'I am speaking':thinking?'Preparing response':listening?'Listening is on':'I am here';
   const stateText=state+(lastPick?' · Double-click: '+(window.HlasI18n?.t(lastPick)||lastPick):'');

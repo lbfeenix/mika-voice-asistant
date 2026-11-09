@@ -2,18 +2,35 @@
   'use strict';
   const el=id=>document.getElementById(id),player=el('speechPlayer');
   const preference=(key,fallback)=>window.HlasSettings?.get?.(key)??fallback;
-  let lastAnswer='',lastAnswerKey=null,session=null,generation=0,retainedUrl=null;
+  let lastAnswer='',lastAnswerKey=null,session=null,generation=0,retainedUrl=null,voiceCatalog=[];
   const sessions=[];
+  let playbackKind='single';
+  function updateVolumes(){
+    for(const key of ['speechVolume','remarkVolume']){
+      const node=el(key),output=el(key+'Value');
+      if(output)output.textContent=`${node.value||preference(key,key==='speechVolume'?100:50)} %`;
+    }
+    const key=playbackKind==='remark'?'remarkVolume':'speechVolume';
+    const raw=el(key)?.value;
+    const value=raw!==undefined&&raw!==''?Number(raw):preference(key,key==='speechVolume'?100:50);
+    player.volume=Math.max(0,Math.min(100,Number.isFinite(value)?value:100))/100;
+  }
+  for(const key of ['speechVolume','remarkVolume']){
+    el(key)?.addEventListener('input',updateVolumes);
+    el(key)?.addEventListener('change',updateVolumes);
+  }
+  window.HlasSettings?.ready?.then(updateVolumes);
+
   let pumpingGeneration=null;
   const streamedTurns=new Set(),suppressedTurns=new Set();
   const sampleCs='Ahoj, jsem hlas tvého asistenta. Můžeme si spolu povídat česky. Jak se dnes máš?';
   function status(text,error=false){el('speechStatus').textContent=text;el('speechStatus').className=error?'error':'';}
   function valid(s){return !!s&&sessions.includes(s)&&s.generation===generation;}
   function buttons(){
-    const ready=!!el('speechVoice').value,busy=!!session;
+    const ready=!!el('speechVoice').value&&voiceCatalog.find(voice=>voice.id===el('speechVoice').value)?.installed!==false,busy=!!session;
     el('voiceSample').disabled=!ready||busy;
     el('readAnswer').disabled=!ready||!lastAnswer||busy;
-    el('speechVoice').disabled=busy||!ready;el('speechSpeed').disabled=busy;
+    el('speechVoice').disabled=busy||!(el('speechVoice').options||el('speechVoice').childNodes||[]).length;el('speechSpeed').disabled=busy;
     el('streamSpeech').disabled=busy;
     el('stopSpeech').disabled=!busy&&player.paused;
     window.dispatchEvent(new CustomEvent('hlas:speech-state',{detail:{busy:busy||!player.paused,remark:session?.kind==='remark'}}));
@@ -67,9 +84,10 @@
     await window.HlasSettings?.beforeSend?.();
     const cues=s.cues||window.AvatarExpressions?.parse(SpeechChunks.clean(text)).cues||[];
     const signal=s.controller.signal;
+    await window.HlasVoiceCache?.ensureReady(s.voice,signal);
     const appResponse=await fetch('/api/app',{signal});
     if(!appResponse.ok)throw new Error('Server unavailable.');
-    const app=await appResponse.json(),deadline=Date.now()+30000;
+    const app=await appResponse.json(),deadline=Date.now()+300000;
     while(valid(s)){
       const response=await fetch('/api/speech/synthesize',{method:'POST',signal,
         headers:{'Content-Type':'application/json','X-Local-Token':app.csrf},
@@ -95,6 +113,7 @@
     window.dispatchEvent(new CustomEvent('hlas:speech-target',{detail:{messageKey:s.messageKey,active:s.kind!=='remark'}}));
     if(retainedUrl){for(const pending of sessions)pending.urls.delete(retainedUrl);URL.revokeObjectURL(retainedUrl);}
     retainedUrl=item.url;player.src=item.url;player.hidden=false;
+    playbackKind=s.kind;updateVolumes();
     window.dispatchEvent(new CustomEvent('hlas:speech-clip',{detail:{url:item.url,blob:item.blob,cues:item.cues}}));
     el('downloadSpeech').href=item.url;el('downloadSpeech').download=s.kind==='stream'?`hlas-usek-${item.index}.wav`:'hlas-odpovedi.wav';
     el('downloadSpeech').textContent=s.kind==='stream'?'Save this segment as WAV':'Save speech as WAV';
@@ -132,16 +151,29 @@
   }
   async function prepareVoice(){
     const voice=el('speechVoice').value;
+    buttons();
     if(!voice||session)return;
     try{
+      if(voiceCatalog.find(item=>item.id===voice)?.installed===false){
+        status('Preparing selected voice…');
+        if(!window.HlasVoiceCache)return;
+        await window.HlasVoiceCache.ensureReady(voice);
+        if(voice!==el('speechVoice').value||session)return;
+      }
       const response=await fetch('/api/app');
       if(!response.ok||voice!==el('speechVoice').value||session)return;
       const app=await response.json();
-      await fetch('/api/speech/prepare',{method:'POST',
+      if(voice.startsWith('xtts:'))status('Preparing XTTS on the GPU. The first load can take about a minute…');
+      const prepared=await fetch('/api/speech/prepare',{method:'POST',
         headers:{'Content-Type':'application/json','X-Local-Token':app.csrf},
         body:JSON.stringify({voice})});
-    }catch{
-      // Preloading is optional; synthesis reports any actual voice errors.
+      if(!prepared.ok){
+        if(prepared.status===409)return;
+        const error=await prepared.json();throw new Error(error.error||'Unable to prepare the selected voice.');
+      }
+      if(voice.startsWith('xtts:')&&voice===el('speechVoice').value&&!session)status('XTTS is ready. Play a sample to compare voices.');
+    }catch(error){
+      if(voice.startsWith('xtts:')&&voice===el('speechVoice').value&&!session)status(error.message||'Unable to prepare the selected voice.',true);
     }
   }
   async function loadVoices(persistFallback=false){
@@ -149,16 +181,33 @@
     try{
       const response=await fetch('/api/speech/voices');
       if(!response.ok)throw new Error('Unable to load voices. Restart the updated server.');
-      const data=await response.json();el('speechVoice').replaceChildren();
-      data.voices.filter(voice=>voice.installed&&(!voice.language||voice.language===(el('communicationLanguage')?.value||'cs'))).forEach(voice=>el('speechVoice').add(new Option(voice.name,voice.id)));
+      const data=await response.json();voiceCatalog=data.voices;
+      renderVoiceOptions();
       if(Array.from(el('speechVoice').options||el('speechVoice').childNodes||[]).some(option=>option.value===previous))el('speechVoice').value=previous;
       window.HlasSettings?.restoreSelect('speechVoice');
       if(persistFallback&&previous!==el('speechVoice').value)el('speechVoice').dispatchEvent(new Event('change'));
-      if(!el('speechVoice').value)throw new Error('Download a voice from the voice library.');
-      prepareVoice();
+      if(!(el('speechVoice').options||el('speechVoice').childNodes||[]).length)throw new Error('No voices are available for this conversation language.');
+      if(el('speechVoice').value)prepareVoice();
       status('Choose a voice and play a sample.');
+      window.dispatchEvent(new CustomEvent('hlas:voice-list'));
     }catch(error){status(error.message,true);}finally{buttons();}
   }
+  function renderVoiceOptions(){
+    const selected=el('speechVoice').value,t=text=>window.HlasI18n?.t(text)||text;
+    const choices=voiceCatalog.filter(voice=>voice.selectable!==false&&(!voice.language||voice.language===(el('communicationLanguage')?.value||'cs')));
+    const saved=window.HlasSettings?.get?.('speechVoice');
+    const explicitEmpty=saved===''&&window.HlasSettings?.has?.('speechVoice');
+    const desired=explicitEmpty?'':choices.some(voice=>voice.id===selected)?selected:choices.some(voice=>voice.id===saved)?saved:choices.find(voice=>voice.installed)?.id||'';
+    el('speechVoice').replaceChildren();
+    if(!desired&&choices.length)el('speechVoice').add(new Option(t('Choose a voice…'),''));
+    choices.forEach(voice=>{
+      const size=voice.size_bytes>=1e9?(voice.size_bytes/1e9).toFixed(2)+' GB':(voice.size_bytes/1e6).toFixed(1)+' MB';
+      const availability=t(voice.installed?'Ready to speak':'Download model')+(!voice.installed&&voice.size_bytes?' · '+size:'');
+      el('speechVoice').add(new Option((voice.engine==='piper'?'Piper · ':'')+voice.name+' · '+availability,voice.id));
+    });
+    el('speechVoice').value=desired;
+  }
+  window.addEventListener('hlas:ui-language',renderVoiceOptions);
   window.addEventListener('hlas:communication-language',()=>{stop(false);loadVoices();});
   el('speechVoice').addEventListener('change',prepareVoice);
   player.addEventListener('playing',buttons);player.addEventListener('pause',buttons);

@@ -11,6 +11,7 @@
     for(const name of ['conversation','microphone-indicator','home-assistant','help','time','location','attachments','expressions','voice-routing','speech-chunks','app','listen','speech','voice-library','remarks-scheduler','remarks','chat','library','lip-sync'])await script('/'+name+'.js');
     await script('/music-ui.mjs',true);
     await script('/vendor/avatar.bundle.js',true);
+    window.dispatchEvent(new CustomEvent('hlas:ready'));
   }catch(error){
     document.getElementById('settingsStatus').hidden=false;
     document.getElementById('settingsStatus').textContent=`The app did not start: ${error.message} Check the server and reload the page.`;

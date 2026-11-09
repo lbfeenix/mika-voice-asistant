@@ -6,7 +6,7 @@
     reset(){this.nextAt=null;}
     static quiet(minute,start,end){if(start===end)return true;return start<end?minute>=start&&minute<end:minute>=start||minute<end;}
     tick(now,{enabled,allowed,minMinutes,maxMinutes,repeatMinutes,quiet=false},items){
-      if(!enabled||!allowed||quiet||!items.length||!Number.isInteger(minMinutes)||!Number.isInteger(maxMinutes)||minMinutes<1||maxMinutes<minMinutes||maxMinutes>1440||!Number.isInteger(repeatMinutes)||repeatMinutes<1||repeatMinutes>10080){this.reset();return null;}
+      if(!enabled||!allowed||quiet||!items.length||!Number.isFinite(minMinutes)||!Number.isFinite(maxMinutes)||minMinutes<1/60||maxMinutes<minMinutes||maxMinutes>1440||!Number.isFinite(repeatMinutes)||repeatMinutes<1/60||repeatMinutes>10080){this.reset();return null;}
       const schedule=()=>{this.nextAt=now+(minMinutes+this.random()*(maxMinutes-minMinutes))*60000;};
       if(this.nextAt===null){schedule();return null;}
       if(now<this.nextAt)return null;
