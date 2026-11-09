@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict');
 const SpeechChunks=require('../web/speech-chunks.js');
+const fs=require('node:fs');
 const shortChunks=new SpeechChunks(80);
 const longChunks=new SpeechChunks(500);
 const longText='word '.repeat(40);
@@ -41,3 +42,70 @@ assert.deepEqual(chunks.push('Tady je soubor.\n````file:readme.md\n# Popis\n```p
 
 chunks=new SpeechChunks();
 assert.deepEqual(chunks.push('Dr. Smith met Mr. Brown. They left.',true),['Dr. Smith met Mr. Brown.','They left.']);
+
+function checkBoundaries(text,expected,minClauseChars=0){
+  assert.deepEqual(new SpeechChunks(320,minClauseChars).push(text,true),expected,text);
+  const parser=new SpeechChunks(320,minClauseChars),incremental=[];
+  for(let i=1;i<=text.length;i++)incremental.push(...parser.push(text.slice(0,i),i===text.length));
+  assert.deepEqual(incremental,expected,'Character-by-character streaming: '+text);
+  assert.deepEqual(parser.push(text,true),[],'Final snapshots must not repeat audio');
+}
+checkBoundaries('První část, druhá část; další část: závěr.',
+  ['První část,','druhá část;','další část:','závěr.']);
+checkBoundaries('Řekl: „Ahoj, světe!“ Potom odešel.',
+  ['Řekl:','„Ahoj,','světe!“','Potom odešel.']);
+checkBoundaries('Před závorkou (malá odbočka) pokračujeme dál.',
+  ['Před závorkou','(malá odbočka)','pokračujeme dál.']);
+checkBoundaries('Vnější (první „vnitřní“ druhá) závěr.',
+  ['Vnější','(první','„vnitřní“','druhá)','závěr.']);
+checkBoundaries('He said "don\'t stop" and left. It\'s James\' coat.',
+  ['He said','"don\'t stop"','and left.','It\'s James\' coat.']);
+checkBoundaries('He said ‘don’t stop’ and left. Use \'one\' or «two».',
+  ['He said','‘don’t stop’','and left.','Use',"'one'",'or','«two».']);
+checkBoundaries('Počkej.. Zkusím to... Hotovo… Dál.',
+  ['Počkej..','Zkusím to...','Hotovo…','Dál.']);
+checkBoundaries('Nejdřív začátek — potom pokračování – nakonec konec - hotovo.',
+  ['Nejdřív začátek —','potom pokračování –','nakonec konec -','hotovo.']);
+checkBoundaries('Rozsah 10–20, hodnota 3,14, čas 12:30 a well-known pojem.',
+  ['Rozsah 10–20,','hodnota 3,14,','čas 12:30 a well-known pojem.']);
+checkBoundaries('Např. 3. května přijde Ing. Novák. Další věta.',
+  ['Např. 3. května přijde Ing. Novák.','Další věta.']);
+checkBoundaries('Krátce, ale tato část už je dostatečně dlouhá, potom závěr.',
+  ['Krátce, ale tato část už je dostatečně dlouhá,','potom závěr.'],24);
+checkBoundaries('Před (vsuvka) po.', ['Před','(vsuvka)','po.'],100);
+checkBoundaries('See [the "link", please](https://example.com/a(b):c), then continue.',
+  ['See the "link", please,','then continue.']);
+checkBoundaries('Text <span title="not a clause, or sentence.">inside</span>, then outside.',
+  ['Text inside ,','then outside.']);
+checkBoundaries('Before `"a, b: c"` after, then finish.',
+  ['Before "a, b: c" after,','then finish.']);
+checkBoundaries('Řekl ‚ano‘ a odešel.', ['Řekl','‚ano‘','a odešel.']);
+const quotedLong='Before "'+('word '.repeat(45))+'a clause, then the end" after.';
+const quotedExpected=new SpeechChunks(80,0).push(quotedLong,true);
+const quotedParser=new SpeechChunks(80,0),quotedIncremental=[];
+for(let i=1;i<=quotedLong.length;i++)quotedIncremental.push(...quotedParser.push(quotedLong.slice(0,i),i===quotedLong.length));
+assert.deepEqual(quotedIncremental,quotedExpected,'Keep quote context across word-limit splits');
+assert.equal(quotedIncremental.join(' '),quotedLong);
+console.log('OK: clause punctuation, quote/parenthesis scopes, apostrophes, ellipses, ranges and identical incremental boundaries.');
+const sentencesOnly='He said: "one clause, another clause" (an aside) and left. Next sentence.';
+assert.deepEqual(new SpeechChunks(320,0,false).push(sentencesOnly,true),
+  ['He said: "one clause, another clause" (an aside) and left.','Next sentence.']);
+const sentenceParser=new SpeechChunks(320,0,false),sentenceParts=[];
+for(let i=1;i<=sentencesOnly.length;i++)sentenceParts.push(...sentenceParser.push(sentencesOnly.slice(0,i),i===sentencesOnly.length));
+assert.deepEqual(sentenceParts,['He said: "one clause, another clause" (an aside) and left.','Next sentence.']);
+const linkCases=JSON.parse(fs.readFileSync('tests/fixtures/speech-links.json','utf8'));
+const words=text=>text.match(/[\p{L}\p{N}]+/gu)||[];
+for(const example of linkCases){
+  assert.equal(SpeechChunks.clean(example.text),example.clean,'URL/Markdown cleanup: '+example.text);
+  for(const split of [false,true]){
+    const parser=new SpeechChunks(80,0,split),parts=[];
+    for(let i=1;i<=example.text.length;i++)parts.push(...parser.push(example.text.slice(0,i),i===example.text.length));
+    assert.deepEqual(words(parts.join(' ')),words(example.clean),'No spoken URL fragments during incremental parsing: '+example.text);
+    assert.deepEqual(words(new SpeechChunks(80,0,split).push(example.text,true).join(' ')),words(example.clean),'Saved-answer URL cleanup: '+example.text);
+  }
+}
+const longAddress='Read https://example.org/'+('part.name/').repeat(60)+'?q=one.two, then continue.';
+const longAddressParser=new SpeechChunks(80,0),longAddressParts=[];
+for(let i=1;i<=longAddress.length;i++)longAddressParts.push(...longAddressParser.push(longAddress.slice(0,i),i===longAddress.length));
+assert.deepEqual(words(longAddressParts.join(' ')),['Read','then','continue'],'The length limit must never split a URL');
+console.log('OK: protocols, bare domains, www, URL punctuation/parentheses, nested Markdown links and no partial URLs in incremental speech.');

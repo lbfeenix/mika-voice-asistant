@@ -126,7 +126,7 @@ def render_report(report, path):
 
 def piper_worker(job_path):
     sys.path.insert(0, str(ROOT))
-    from speech import Speech
+    from mika.speech import Speech
     job = read_json(job_path)
     speech = Speech(ROOT / 'models/piper')
     clips = []
@@ -156,6 +156,8 @@ def run(options, args, directory):
     import torch
     from TTS.tts.configs.xtts_config import XttsConfig
     from TTS.tts.models.xtts import Xtts
+    sys.path.insert(0, str(ROOT))
+    from mika.xtts_text import SpeechTokenizer
 
     if not torch.cuda.is_available():
         raise RuntimeError('CUDA is unavailable. Run setup_xtts.cmd with a working NVIDIA driver.')
@@ -173,6 +175,7 @@ def run(options, args, directory):
     config.load_json(str(directory / 'config.json'))
     model = Xtts(config)
     model.load_checkpoint(config, checkpoint_dir=str(directory), eval=True, use_deepspeed=False)
+    model.tokenizer = SpeechTokenizer(model.tokenizer)
     model.to('cuda')
     torch.cuda.synchronize()
     load_seconds = time.perf_counter() - started

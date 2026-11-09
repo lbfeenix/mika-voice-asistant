@@ -5,13 +5,14 @@ import io
 import json
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import Mock, patch
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
-from chatgpt import ChatGPT, ConnectionError, RequestCancelled
-from home_assistant import AssistClient, ConnectionSettings, endpoint
+from mika.chatgpt import ChatGPT, ConnectionError, RequestCancelled
+from mika.home_assistant import AssistClient, AssistConnectionCache, ConnectionSettings, endpoint
 
 
 TOOL = {'name': 'HassTurnOn', 'description': 'Turn on an exposed light.',
@@ -141,6 +142,132 @@ class TransportTests(unittest.TestCase):
                 endpoint(value)
 
 
+class ConnectionCacheTests(unittest.TestCase):
+    def setUp(self):
+        self.cache = AssistConnectionCache()
+        self.settings = {'enabled': True, 'url': 'http://fixture', 'token': 'synthetic', 'timeoutSeconds': 20}
+        self.client = Mock()
+        self.client.discover.return_value = [TOOL]
+        factory = patch('mika.home_assistant.AssistClient', return_value=self.client)
+        self.factory = factory.start()
+        self.addCleanup(factory.stop)
+
+    def ready(self):
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            with self.cache.lock:
+                if not self.cache.pending:
+                    return
+            time.sleep(.001)
+        self.fail('Background discovery did not finish.')
+
+    def test_slow_discovery_does_not_block_chat_and_is_shared(self):
+        entered, finish = threading.Event(), threading.Event()
+        self.addCleanup(finish.set)
+        def discover():
+            entered.set()
+            finish.wait(2)
+            return [TOOL]
+        self.client.discover.side_effect = discover
+        self.assertIsNone(self.cache.acquire(self.settings))
+        self.assertTrue(entered.wait(1))
+        self.assertIsNone(self.cache.acquire(self.settings))
+        self.factory.assert_called_once()
+        finish.set()
+        self.ready()
+        first_cancel = threading.Event()
+        first = self.cache.acquire(self.settings, first_cancel)
+        self.assertIs(first['client'].cancel_event, first_cancel)
+        self.assertIsNone(self.cache.acquire(self.settings))
+        self.cache.release(first)
+        second_cancel = threading.Event()
+        second = self.cache.acquire(self.settings, second_cancel)
+        self.assertIs(second, first)
+        self.assertIs(second['client'].cancel_event, second_cancel)
+        self.client.discover.assert_called_once()
+        self.client.close.assert_not_called()
+        self.cache.release(second)
+
+    def test_failed_discovery_has_backoff_and_recovers_in_background(self):
+        self.client.discover.side_effect = ConnectionError('Unavailable')
+        self.cache.prepare(self.settings)
+        self.ready()
+        self.assertIsNone(self.cache.acquire(self.settings))
+        self.factory.assert_called_once()
+        self.client.discover.side_effect = None
+        self.cache.retry_at = 0
+        self.cache.prepare(self.settings)
+        self.ready()
+        entry = self.cache.acquire(self.settings)
+        self.assertIsNotNone(entry)
+        self.cache.release(entry)
+
+    def test_failed_turn_discards_session_without_replaying_action(self):
+        self.cache.prepare(self.settings)
+        self.ready()
+        entry = self.cache.acquire(self.settings)
+        self.cache.release(entry, failed=True)
+        self.assertIsNone(self.cache.entry)
+        self.client.execute.assert_not_called()
+        self.cache.prepare(self.settings)
+        self.ready()
+        self.assertEqual(self.client.discover.call_count, 2)
+
+    def test_setting_change_does_not_close_borrowed_session(self):
+        self.cache.prepare(self.settings)
+        self.ready()
+        entry = self.cache.acquire(self.settings)
+        self.cache.prepare({**self.settings, 'enabled': False})
+        self.client.close.assert_not_called()
+        self.assertIsNone(self.cache.entry)
+        closed = threading.Event()
+        self.client.close.side_effect = closed.set
+        self.cache.release(entry)
+        self.assertTrue(closed.wait(1))
+
+    def test_settings_change_during_discovery_discards_old_result(self):
+        entered, finish, closed = threading.Event(), threading.Event(), threading.Event()
+        self.addCleanup(finish.set)
+        def discover():
+            entered.set()
+            finish.wait(2)
+            return [TOOL]
+        self.client.discover.side_effect = discover
+        self.client.close.side_effect = closed.set
+        self.cache.prepare(self.settings)
+        self.assertTrue(entered.wait(1))
+        self.cache.prepare({**self.settings, 'enabled': False})
+        finish.set()
+        self.assertTrue(closed.wait(1))
+        self.assertIsNone(self.cache.entry)
+
+    def test_catalog_refresh_keeps_previous_session_available(self):
+        self.cache.prepare(self.settings)
+        self.ready()
+        original = self.cache.entry
+        original['created'] -= 301
+        replacement = Mock()
+        entered, finish = threading.Event(), threading.Event()
+        self.addCleanup(finish.set)
+        def discover():
+            entered.set()
+            finish.wait(2)
+            return [TOOL]
+        replacement.discover.side_effect = discover
+        self.factory.return_value = replacement
+        entry = self.cache.acquire(self.settings)
+        self.assertTrue(entered.wait(1))
+        self.assertIs(entry, original)
+        finish.set()
+        self.ready()
+        self.assertIs(self.cache.entry['client'], replacement)
+        self.client.close.assert_not_called()
+        closed = threading.Event()
+        self.client.close.side_effect = closed.set
+        self.cache.release(entry)
+        self.assertTrue(closed.wait(1))
+
+
 class ProtectedSettingsTests(unittest.TestCase):
     def test_token_is_encrypted_not_returned_and_replacement_requires_new_token(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -175,6 +302,110 @@ class ModelLoopTests(unittest.TestCase):
         self.home.execute.return_value = '{"success":true}'
         self.tools = [{'type': 'namespace', 'name': 'home_assistant', 'tools': []}]
 
+    def test_final_answer_streams_before_completion_with_home_available(self):
+        chunks = []
+        def events(_response):
+            yield {'type': 'response.output_item.added', 'output_index': 0,
+                   'item': {'type': 'message', 'role': 'assistant', 'phase': 'final_answer'}}
+            yield {'type': 'response.output_text.delta', 'output_index': 0, 'delta': 'Hello '}
+            self.assertEqual(chunks, ['Hello '])
+            self.home.execute.assert_not_called()
+            yield {'type': 'response.output_text.delta', 'output_index': 0, 'delta': 'there.'}
+            self.assertEqual(chunks, ['Hello ', 'there.'])
+            yield {'type': 'response.completed', 'response': {}}
+        with patch('mika.chatgpt.request', return_value=io.BytesIO()), patch('mika.chatgpt.sse_events', side_effect=events):
+            text, _ = self.auth.answer('test-model', [], chunks.append, home_client=self.home, home_tools=self.tools)
+        self.assertEqual(text, 'Hello there.')
+        self.assertEqual(''.join(chunks), text)
+
+    def test_commentary_is_hidden_and_final_answer_streams_after_tool_result(self):
+        chunks = []
+        def events(_response):
+            if not self.home.execute.called:
+                yield {'type': 'response.output_item.added', 'output_index': 0,
+                       'item': {'type': 'message', 'phase': 'commentary'}}
+                yield {'type': 'response.output_text.delta', 'output_index': 0, 'delta': 'The light is on.'}
+                self.assertEqual(chunks, [])
+                yield {'type': 'response.completed', 'response': {'output': [CALL]}}
+            else:
+                yield {'type': 'response.output_item.added', 'output_index': 0,
+                       'item': {'type': 'message', 'phase': 'commentary'}}
+                yield {'type': 'response.output_text.delta', 'output_index': 0, 'delta': 'Internal progress.'}
+                yield {'type': 'response.output_item.added', 'output_index': 1,
+                       'item': {'type': 'message', 'phase': 'final_answer'}}
+                yield {'type': 'response.output_text.delta', 'output_index': 1, 'delta': 'Done.'}
+                self.assertEqual(chunks, ['Done.'])
+                self.home.execute.assert_called_once_with(CALL)
+                yield {'type': 'response.completed', 'response': {}}
+        with patch('mika.chatgpt.request', side_effect=lambda *a, **k: io.BytesIO()), patch('mika.chatgpt.sse_events', side_effect=events):
+            text, _ = self.auth.answer('test-model', [], chunks.append, home_client=self.home, home_tools=self.tools)
+        self.assertEqual(text, 'Done.')
+        self.assertEqual(chunks, ['Done.'])
+
+    def test_unlabelled_text_stays_buffered_until_no_tool_calls_are_confirmed(self):
+        chunks = []
+        def events(_response):
+            yield {'type': 'response.output_text.delta', 'delta': 'Legacy answer.'}
+            self.assertEqual(chunks, [])
+            yield {'type': 'response.completed', 'response': {}}
+        with patch('mika.chatgpt.request', return_value=io.BytesIO()), patch('mika.chatgpt.sse_events', side_effect=events):
+            text, _ = self.auth.answer('test-model', [], chunks.append, home_client=self.home, home_tools=self.tools)
+        self.assertEqual(chunks, [text])
+
+    def test_home_call_after_streamed_final_answer_is_never_executed(self):
+        events = [
+            {'type': 'response.output_item.added', 'output_index': 0, 'item': {'type': 'message', 'phase': 'final_answer'}},
+            {'type': 'response.output_text.delta', 'delta': 'Answer.'},
+            {'type': 'response.output_item.done', 'output_index': 1, 'item': CALL},
+            {'type': 'response.completed', 'response': {'output': [CALL]}},
+        ]
+        with patch('mika.chatgpt.request', return_value=io.BytesIO()), patch('mika.chatgpt.sse_events', return_value=iter(events)):
+            with self.assertRaisesRegex(ConnectionError, 'after starting its final answer'):
+                self.auth.answer('test-model', [], lambda _: None, home_client=self.home, home_tools=self.tools)
+        self.home.execute.assert_not_called()
+
+    def test_cancel_during_streamed_final_answer_stops_processing(self):
+        cancel = threading.Event()
+        events = [
+            {'type': 'response.output_item.added', 'output_index': 0, 'item': {'type': 'message', 'phase': 'final_answer'}},
+            {'type': 'response.output_text.delta', 'delta': 'Partial answer.'},
+            {'type': 'response.completed', 'response': {}},
+        ]
+        with patch('mika.chatgpt.request', return_value=io.BytesIO()), patch('mika.chatgpt.sse_events', return_value=iter(events)):
+            with self.assertRaises(RequestCancelled):
+                self.auth.answer('test-model', [], lambda _: cancel.set(), home_client=self.home, home_tools=self.tools, cancel_event=cancel)
+        self.home.execute.assert_not_called()
+
+    def test_pending_home_call_hides_text_even_if_labelled_final(self):
+        chunks = []
+        self.home.execute.side_effect = ConnectionError('Action outcome unknown.')
+        events = [
+            {'type': 'response.output_item.added', 'output_index': 0, 'item': CALL},
+            {'type': 'response.output_item.added', 'output_index': 1, 'item': {'type': 'message', 'phase': 'final_answer'}},
+            {'type': 'response.output_text.delta', 'output_index': 1, 'delta': 'The light is on.'},
+            {'type': 'response.completed', 'response': {'output': [CALL]}},
+        ]
+        with patch('mika.chatgpt.request', return_value=io.BytesIO()), patch('mika.chatgpt.sse_events', return_value=iter(events)):
+            with self.assertRaises(ConnectionError):
+                self.auth.answer('test-model', [], chunks.append, home_client=self.home, home_tools=self.tools)
+        self.assertEqual(chunks, [])
+        self.home.execute.assert_called_once_with(CALL)
+
+    def test_final_text_done_can_complete_partial_deltas_without_duplication(self):
+        final = {'type': 'message', 'phase': 'final_answer', 'content': [{'type': 'output_text', 'text': 'Full answer.'}]}
+        events = [
+            {'type': 'response.output_item.added', 'output_index': 0, 'item': {**final, 'content': []}},
+            {'type': 'response.output_text.delta', 'delta': 'Full '},
+            {'type': 'response.output_text.done', 'text': 'Full answer.'},
+            {'type': 'response.completed', 'response': {'output': [final]}},
+        ]
+        data = ''.join('data: ' + json.dumps(event) + '\n\n' for event in events).encode()
+        chunks = []
+        with patch('mika.chatgpt.request', return_value=io.BytesIO(data)):
+            text, _ = self.auth.answer('test-model', [], chunks.append, home_client=self.home, home_tools=self.tools)
+        self.assertEqual(text, 'Full answer.')
+        self.assertEqual(chunks, ['Full ', 'answer.'])
+
     def test_tool_result_and_reasoning_are_returned_before_final_speech(self):
         reasoning = {'type': 'reasoning', 'id': 'r', 'summary': [], 'encrypted_content': 'synthetic'}
         chunks = []
@@ -183,7 +414,7 @@ class ModelLoopTests(unittest.TestCase):
         def request(*args, **kwargs):
             bodies.append(deepcopy(kwargs['body']))
             return responses.pop(0)
-        with patch('chatgpt.request', side_effect=request):
+        with patch('mika.chatgpt.request', side_effect=request):
             text, _ = self.auth.answer('test-model', [{'role': 'user', 'content': 'Turn on the kitchen light.'}],
                                        chunks.append, home_client=self.home, home_tools=self.tools, web_search=True)
         self.assertEqual(chunks, ['The kitchen light is on.'])
@@ -195,7 +426,7 @@ class ModelLoopTests(unittest.TestCase):
 
     def test_whole_batch_validation_precedes_execution(self):
         self.home.validate_call.side_effect = [None, ConnectionError('invalid')]
-        with patch('chatgpt.request', return_value=stream([CALL, {**CALL, 'call_id': 'second'}])):
+        with patch('mika.chatgpt.request', return_value=stream([CALL, {**CALL, 'call_id': 'second'}])):
             with self.assertRaises(ConnectionError):
                 self.auth.answer('test-model', [], lambda _: None, home_client=self.home, home_tools=self.tools)
         self.home.execute.assert_not_called()
@@ -204,7 +435,7 @@ class ModelLoopTests(unittest.TestCase):
         final = {'type': 'message', 'role': 'assistant', 'content': [
             {'type': 'output_text', 'text': 'The synthetic temperature is 21 C.'}]}
         for home in (None, self.home):
-            with self.subTest(home=home is not None), patch('chatgpt.request', return_value=stream([final])):
+            with self.subTest(home=home is not None), patch('mika.chatgpt.request', return_value=stream([final])):
                 chunks = []
                 text, _ = self.auth.answer('test-model', [], chunks.append,
                                           home_client=home, home_tools=self.tools if home else None)
@@ -217,7 +448,7 @@ class ModelLoopTests(unittest.TestCase):
         events = [{'type': 'response.output_item.done', 'output_index': 0, 'item': CALL},
                   {'type': 'response.completed', 'response': {}}]
         first = io.BytesIO(''.join('data: ' + json.dumps(event) + '\n\n' for event in events).encode())
-        with patch('chatgpt.request', side_effect=[first, stream([final])]):
+        with patch('mika.chatgpt.request', side_effect=[first, stream([final])]):
             text, _ = self.auth.answer('test-model', [], lambda _: None, home_client=self.home, home_tools=self.tools)
         self.assertEqual(text, 'The synthetic temperature is 21 C.')
         self.home.execute.assert_called_once_with(CALL)
@@ -227,7 +458,7 @@ class ModelLoopTests(unittest.TestCase):
                   {'type': 'response.completed', 'response': {}}]
         response = io.BytesIO(''.join('data: ' + json.dumps(event) + '\n\n' for event in events).encode())
         chunks = []
-        with patch('chatgpt.request', return_value=response):
+        with patch('mika.chatgpt.request', return_value=response):
             text, _ = self.auth.answer('test-model', [], chunks.append, home_client=self.home, home_tools=self.tools)
         self.assertEqual(chunks, [text])
         self.assertEqual(text, 'Synthetic reading: 21 C.')
@@ -239,7 +470,7 @@ class ModelLoopTests(unittest.TestCase):
         def request(*args, **kwargs):
             bodies.append(deepcopy(kwargs['body']))
             return responses.pop(0)
-        with patch('chatgpt.request', side_effect=request):
+        with patch('mika.chatgpt.request', side_effect=request):
             text, _ = self.auth.answer('test-model', [], lambda _: None, home_client=self.home, home_tools=self.tools)
         self.assertEqual(text, 'Synthetic reading received.')
         self.assertEqual(bodies[2]['tool_choice'], 'none')
@@ -247,7 +478,7 @@ class ModelLoopTests(unittest.TestCase):
         self.home.execute.assert_called_once()
 
     def test_empty_completion_retry_is_bounded(self):
-        with patch('chatgpt.request', side_effect=[stream([]), stream([])]) as request:
+        with patch('mika.chatgpt.request', side_effect=[stream([]), stream([])]) as request:
             with self.assertRaisesRegex(ConnectionError, 'without a text response'):
                 self.auth.answer('test-model', [], lambda _: None, home_client=self.home, home_tools=self.tools)
         self.assertEqual(request.call_count, 2)
@@ -255,7 +486,7 @@ class ModelLoopTests(unittest.TestCase):
 
     def test_synthesis_continuation_cannot_execute_another_action(self):
         responses = [stream([CALL]), stream([]), stream([{**CALL, 'call_id': 'new_call'}])]
-        with patch('chatgpt.request', side_effect=responses):
+        with patch('mika.chatgpt.request', side_effect=responses):
             with self.assertRaises(ConnectionError):
                 self.auth.answer('test-model', [], lambda _: None, home_client=self.home, home_tools=self.tools)
         self.home.execute.assert_called_once()
@@ -263,7 +494,7 @@ class ModelLoopTests(unittest.TestCase):
     def test_cancel_after_first_call_prevents_second(self):
         cancel = threading.Event()
         self.home.execute.side_effect = lambda call: cancel.set() or '{}'
-        with patch('chatgpt.request', return_value=stream([CALL, {**CALL, 'call_id': 'second'}])):
+        with patch('mika.chatgpt.request', return_value=stream([CALL, {**CALL, 'call_id': 'second'}])):
             with self.assertRaises(RequestCancelled):
                 self.auth.answer('test-model', [], lambda _: None, cancel_event=cancel,
                                  home_client=self.home, home_tools=self.tools)
@@ -271,7 +502,7 @@ class ModelLoopTests(unittest.TestCase):
 
     def test_tool_error_does_not_request_model_retry(self):
         self.home.execute.side_effect = ConnectionError('Action outcome unknown.')
-        with patch('chatgpt.request', return_value=stream([CALL])) as request:
+        with patch('mika.chatgpt.request', return_value=stream([CALL])) as request:
             with self.assertRaises(ConnectionError):
                 self.auth.answer('test-model', [], lambda _: None, home_client=self.home, home_tools=self.tools)
         self.assertEqual(request.call_count, 1)
@@ -279,8 +510,8 @@ class ModelLoopTests(unittest.TestCase):
 
 class HttpSettingsTests(unittest.TestCase):
     def test_api_protects_token_and_requires_local_csrf(self):
-        import server
-        with tempfile.TemporaryDirectory() as directory, patch.object(server, 'HOME_SETTINGS', ConnectionSettings(directory)):
+        from mika import server
+        with tempfile.TemporaryDirectory() as directory, patch.object(server, 'HOME_SETTINGS', ConnectionSettings(directory)), patch.object(server, 'prepare_home_connection'):
             http = ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
             threading.Thread(target=http.serve_forever, daemon=True).start()
             try:

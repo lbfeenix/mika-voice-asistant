@@ -20,7 +20,6 @@
   const drawer=el('sharedSettings');
   drawer.append(el('settingsStatus'));
   drawer.append(document.querySelector('.appearance-panel'),document.querySelector('.language-panel'));
-  const address=document.querySelector('.address-panel');address.classList.add('settings-section');drawer.append(address);
   const mic=document.querySelector('.microphone-panel');
   mic.append(document.querySelector('.listen-panel'),el('microphoneProcessingFields'),el('recordingTest'));
   drawer.append(mic);
@@ -33,7 +32,7 @@
   document.querySelector('.connection-panel').append(document.querySelector('.manage-usage'));
   drawer.append(document.querySelector('.home-assistant-panel'),document.querySelector('.profile-panel'),document.querySelector('.assistant-panel'));
   const speech=document.querySelector('.speech-panel');drawer.append(speech);
-  drawer.append(document.querySelector('.remarks-panel'));
+  drawer.append(document.querySelector('.reactions-panel'),document.querySelector('.remarks-panel'));
   const avatarControls=document.querySelector('.avatar-controls');
   const avatarSection=document.createElement('details'),animationSection=document.createElement('details');
   avatarSection.id='avatarSettingsSection';avatarSection.className='settings-panel';

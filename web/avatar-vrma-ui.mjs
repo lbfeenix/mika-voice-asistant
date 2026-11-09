@@ -1,4 +1,4 @@
-import {CLICK_AREAS} from './avatar-clicks.mjs';
+import {confirmDeletion} from './confirm-deletion.mjs';
 import {systemAnimations} from './avatar-system.mjs';
 import {animationDurationLabel} from './avatar-gestures.mjs';
 
@@ -11,12 +11,6 @@ export class VRMAUI {
     document.defaultView.addEventListener('hlas:communication-language',()=>{this.flush();this.refreshSystem();this.render();document.defaultView.dispatchEvent(new document.defaultView.CustomEvent('hlas:animation-rules'));});
     document.defaultView.addEventListener('hlas:ui-language',()=>{this.refreshSystem();this.render();});
     document.defaultView.addEventListener('hlas:export-animation',event=>this.export(event.detail.kind,event.detail.label));
-    document.addEventListener('click',event=>{
-      for(const picker of this.el('vrmaItems').querySelectorAll('.animation-click-picker'))if(!picker.contains(event.target)){picker.querySelector('.animation-click-options').hidden=true;picker.querySelector('button').setAttribute('aria-expanded','false');}
-    });
-    document.addEventListener('keydown',event=>{
-      const picker=event.target.closest?.('.animation-click-picker');if(event.key==='Escape'&&picker&&!picker.querySelector('.animation-click-options').hidden){picker.querySelector('.animation-click-options').hidden=true;picker.querySelector('button').setAttribute('aria-expanded','false');picker.querySelector('button').focus();event.preventDefault();event.stopPropagation();}
-    });
     this.el('vrmaUpload').onchange=()=>this.upload();
     this.el('resetSystemAnimations').onclick=()=>this.resetSystemRules();
     document.defaultView.addEventListener('pagehide',()=>{void this.flush();});
@@ -29,7 +23,7 @@ export class VRMAUI {
     if(!response.ok)throw Error(body.error||'Request failed.');return body;
   }
   async start(){
-    try{const config=await this.request('/api/settings');this.systemRules=config.values?.systemAnimationRules||{};this.distributionRules=config.defaults?.systemAnimationRules;this.legacyIntensity=config.values?.avatarGestureIntensity===undefined?undefined:Number(config.values.avatarGestureIntensity);this.refreshSystem();this.items=(await this.request('/api/animations')).items;this.render();this.note('Click an animation name to configure triggers. Use the icons to play or download it.');}
+    try{const config=await this.request('/api/settings');this.systemRules=config.values?.systemAnimationRules||{};this.distributionRules=config.defaults?.systemAnimationRules;this.legacyIntensity=config.values?.avatarGestureIntensity===undefined?undefined:Number(config.values.avatarGestureIntensity);this.refreshSystem();this.items=(await this.request('/api/animations')).items;this.render();this.note('Click an animation name to edit its properties. Configure triggers in Event reactions.');}
     catch(error){this.note('Knihovna VRMA: '+error.message,true);}
   }
   render(){
@@ -56,7 +50,7 @@ export class VRMAUI {
       play.onclick=()=>{const current=this.findItem(item.id);if(!current)return;if(!current.system&&this.playingId===current.id){this.stopAnimation(true);return;}return this.play(current);};
       const download=this.document.createElement('a');download.className='vrma-icon';download.dataset.downloadAnimation=item.id;this.actionIcon(download,'Download',item.name,'M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5');download.href=item.url||'#';download.download=item.name+'.vrma';if(item.system)download.onclick=event=>{event.preventDefault();const current=this.findItem(item.id)||item;this.export(current.kind,current.name);};
       const remove=this.document.createElement('button');remove.type='button';remove.className='vrma-icon';this.actionIcon(remove,'Delete',item.name,'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7');remove.disabled=this.busy;
-      remove.dataset.removeAnimation=item.id;remove.setAttribute('aria-label','Delete animation '+item.name);remove.onclick=()=>this.remove(this.findItem(item.id)||item);
+      remove.dataset.removeAnimation=item.id;remove.setAttribute('aria-label','Delete animation '+item.name);remove.onclick=async()=>{const current=this.findItem(item.id)||item;if(await confirmDeletion(this.document,'Delete animation?',current.name))return this.remove(current);};
       row.dataset.animationId=item.id;
       const heading=this.document.createElement('div');heading.className='vrma-item-heading';heading.append(play,download);if(!item.system)heading.append(remove);
       const editor=this.ruleEditor(item,label);editor.open=!!cached?.querySelector('.vrma-rules')?.open;
@@ -137,6 +131,7 @@ export class VRMAUI {
   async play(item,options={}){
     const automatic=!!options.automatic;
     if(this.busy||!this.ready)return false;
+    if(!automatic&&!options.reaction)this.document.defaultView.dispatchEvent(new this.document.defaultView.Event('hlas:before-animation-play'));
     if(!automatic){
       const pending=this.saving||this.pendingSaves.size||[...this.editors.values()].some(editor=>editor.dirty&&editor.valid());
       this.busy=true;if(pending)await this.flush(true);item=this.findItem(item.id)||item;this.render();
@@ -152,7 +147,7 @@ export class VRMAUI {
   }
   ruleEditor(item,label){
     const d=this.document,detail=d.createElement('details'),summary=d.createElement('summary');
-    summary.textContent=label;summary.title=this.document.defaultView.HlasI18n?.t("Edit name and automatic triggers")||'Edit name and automatic triggers';detail.className='vrma-rules';detail.append(summary);
+    summary.textContent=label;summary.title=this.document.defaultView.HlasI18n?.t('Edit animation properties')||'Edit animation properties';detail.className='vrma-rules';detail.append(summary);
     detail.setAttribute('name','avatar-animation-settings');
     summary.addEventListener('click',()=>{
       if(!detail.open)for(const other of this.el('vrmaItems').querySelectorAll('details[open]'))if(other!==detail)other.open=false;
@@ -163,76 +158,46 @@ export class VRMAUI {
     rules.commands=commandsByLanguage[language]||[];
     const field=(title,node)=>{const label=d.createElement('label');label.textContent=title;if(node.type==='checkbox')label.prepend(node);else label.append(node);detail.append(label);return node;};
     const title=field('Name',d.createElement('input'));title.name='name';title.value=item.system?item.rules.name:item.name;title.maxLength=160;title.required=true;
-    let intensity,danceEnabled,danceBpm;
+    let intensity,danceBpm;
     if(item.system){
       intensity=field('Gesture intensity',d.createElement('select'));intensity.name='intensity';
       for(const value of [.5,1,1.5,2]){const option=d.createElement('option');option.value=String(value);option.textContent=(value*100)+' %';intensity.append(option);}
       intensity.value=String(item.rules.intensity);
     }
     if(!item.system){
-      danceEnabled=d.createElement('input');danceEnabled.type='checkbox';danceEnabled.name='danceEnabled';danceEnabled.checked=!!rules.danceEnabled;
-      field('Dance animation',danceEnabled).parentElement.className='checkbox';
       danceBpm=field('Animation BPM',d.createElement('input'));danceBpm.name='danceBpm';danceBpm.type='number';danceBpm.min=30;danceBpm.max=300;danceBpm.step='any';danceBpm.value=rules.danceBpm??'';
-      const row=d.createElement('div');row.className='appearance-grid animation-dance';detail.insertBefore(row,danceEnabled.parentElement);
-      row.append(danceEnabled.parentElement,danceBpm.parentElement);
       const bpmControl=d.createElement('span'),bpmBeat=d.createElement('span');bpmControl.className='animation-bpm-control';bpmBeat.className='animation-bpm-beat';bpmBeat.setAttribute('aria-hidden','true');
       danceBpm.parentElement.append(bpmControl);bpmControl.append(danceBpm,bpmBeat);
-      const bpmError=d.createElement('span');bpmError.className='animation-bpm-error';bpmError.id='animation-bpm-error-'+item.id;bpmError.setAttribute('role','alert');bpmError.textContent='Changes are not saved. Enter BPM between 30 and 300, or disable Dance animation.';bpmError.hidden=true;
+      const bpmError=d.createElement('span');bpmError.className='animation-bpm-error';bpmError.id='animation-bpm-error-'+item.id;bpmError.setAttribute('role','alert');bpmError.textContent='Changes are not saved. Enter BPM between 30 and 300, or clear the field.';bpmError.hidden=true;
       bpmControl.parentElement.append(bpmError);danceBpm.setAttribute('aria-describedby',bpmError.id);
       const updateBeat=()=>{
         const bpm=Number(danceBpm.value),valid=!danceBpm.disabled&&Number.isFinite(bpm)&&bpm>=30&&bpm<=300;
         bpmBeat.style.animationDuration=valid?(60/bpm)+'s':'';bpmBeat.classList.toggle('active',valid);
-        bpmError.hidden=danceBpm.disabled||valid;danceBpm.setAttribute('aria-invalid',String(!bpmError.hidden));
+        bpmError.hidden=!danceBpm.value||valid;danceBpm.setAttribute('aria-invalid',String(!bpmError.hidden));
       };
       danceBpm.addEventListener('input',updateBeat);danceBpm.addEventListener('change',updateBeat);
-      danceEnabled.onchange=()=>{danceBpm.disabled=!danceEnabled.checked;danceBpm.required=danceEnabled.checked;updateBeat();};danceEnabled.onchange();
-      const hint=d.createElement('p');hint.className='hint';hint.textContent='The BPM tolerance in Music analysis controls which dance animations match. The idle animation interval controls the pause between clips; minimum repeat interval also applies.';detail.append(hint);
+      updateBeat();
+      const hint=d.createElement('p');hint.className='hint';hint.textContent='Assign clips to Dance animation pool in Event reactions. Music settings control BPM tolerance and the pause between clips.';detail.append(hint);
     }
-    const description=field('Popis (pro orientaci)',d.createElement('textarea'));description.name='description';description.value=rules.description;description.maxLength=1000;
-    const commands=field('Voice commands (one per line)',d.createElement('textarea'));commands.name='commands';commands.rows=2;commands.maxLength=809;commands.value=(rules.commands||[]).join('\n');
-    const commandHint=d.createElement('p');commandHint.className='hint';commandHint.textContent='Up to 10 commands of 80 characters each. Say the address followed by a command (e.g. Mika, bow). Commands match the whole phrase, ignoring case, accents and punctuation. Shared commands choose one animation at random. Clear the field to disable voice activation.';detail.append(commandHint);
-    const clickPicker=d.createElement('div');clickPicker.className='animation-click-picker';
-    const clickRow=d.createElement('div');clickRow.className='animation-click-row';
-    const clickLabel=d.createElement('label');clickLabel.className='checkbox';
-    const clickEnabled=d.createElement('input');clickEnabled.type='checkbox';clickEnabled.name='clickEnabled';clickEnabled.checked=!!rules.clickEnabled;clickLabel.append(clickEnabled,' Klik na avatara');
-    const choose=d.createElement('button');choose.type='button';choose.className='secondary';choose.setAttribute('aria-expanded','false');
-    const options=d.createElement('fieldset');options.className='animation-click-options';options.id='animationClickParts-'+item.id;options.hidden=true;choose.setAttribute('aria-controls',options.id);
-    const legend=d.createElement('legend');legend.textContent='Oblasti dvojkliku';options.append(legend);
-    const bodyAreas=d.createElement('div');bodyAreas.className='animation-click-body';
-    const specialAreas=d.createElement('div');specialAreas.className='animation-click-specials';
-    options.append(bodyAreas,specialAreas);
-    const clickParts=[];
-    const updateChoice=()=>{choose.textContent='Vybrat oblasti ('+clickParts.filter(([,input])=>input.checked).length+') ▾';};
-    for(const [part,text] of [...CLICK_AREAS].sort((a,b)=>(this.document.defaultView.HlasI18n?.t(a[1])||a[1]).localeCompare(this.document.defaultView.HlasI18n?.t(b[1])||b[1],this.document.defaultView.HlasI18n?.locale||'cs',{sensitivity:'base'}))){const label=d.createElement('label'),input=d.createElement('input');label.className='checkbox';input.type='checkbox';input.dataset.clickPart=part;input.checked=(rules.clickParts||[]).includes(part);input.onchange=updateChoice;label.append(input,' '+text);(['any','outside'].includes(part)?specialAreas:bodyAreas).append(label);clickParts.push([part,input]);}
-    choose.onclick=()=>{options.hidden=!options.hidden;choose.setAttribute('aria-expanded',String(!options.hidden));};
-    const updateEnabled=()=>{choose.disabled=!clickEnabled.checked;options.disabled=!clickEnabled.checked;if(!clickEnabled.checked){options.hidden=true;choose.setAttribute('aria-expanded','false');}};
-    clickEnabled.onchange=updateEnabled;updateChoice();updateEnabled();clickRow.append(clickLabel,choose);clickPicker.append(clickRow,options);
-    const clickHint=d.createElement('p');clickHint.className='hint';clickHint.textContent='Triggered by a left-button double-click. Anywhere means the avatar only; Outside avatar means the preview background. Selected areas are retained when disabled.';clickPicker.append(clickHint);detail.append(clickPicker);
-    const idle=d.createElement('input');idle.name='idleEnabled';idle.type='checkbox';idle.checked=rules.idleEnabled;
-    const idleLabel=field('Use when idle ',idle);idleLabel.parentElement.className='checkbox';
-    const selected=[];
-    for(const [event,text] of [['wake','After the start phrase'],['question-end','When a voice question ends'],['stop','After the stop phrase'],['thinking','While waiting for a response'],['speaking','During spoken responses']]){
-      const input=d.createElement('input');input.dataset.event=event;input.type='checkbox';input.checked=rules.events.includes(event);selected.push([event,input]);
-      field(text+' ',input).parentElement.className='checkbox';
-    }
-    const cooldown=field('Minimum repeat interval (seconds)',d.createElement('input'));cooldown.name='cooldown';cooldown.type='number';cooldown.min=0;cooldown.max=3600;cooldown.step=1;cooldown.value=rules.cooldown;
+    const description=field('Description (for reference)',d.createElement('textarea'));description.name='description';description.value=rules.description;description.maxLength=1000;
     const repeats=field('Repeat count (1–20)',d.createElement('input'));repeats.name='repeatCount';repeats.type='number';repeats.min=1;repeats.max=20;repeats.step=1;repeats.value=rules.repeatCount??1;
     const height=field('Height correction (cm)',d.createElement('input'));height.name='heightOffsetCm';height.type='number';height.min=-100;height.max=100;height.step='any';height.value=rules.heightOffsetCm??'';
-    const timing=d.createElement('div');timing.className='appearance-grid animation-timing';detail.insertBefore(timing,cooldown.parentElement);timing.append(cooldown.parentElement,repeats.parentElement,height.parentElement);
-    cooldown.required=true;repeats.required=true;
+    const timing=d.createElement('div');timing.className='appearance-grid animation-timing';detail.append(timing);timing.append(repeats.parentElement,height.parentElement,(intensity||danceBpm).closest('label'));
+    repeats.required=true;
     const state=d.createElement('p');state.className='hint animation-save-status';state.setAttribute('role','status');state.setAttribute('aria-live','polite');state.dataset.i18nIgnore='';
     const retry=d.createElement('button');retry.type='button';retry.className='text-button';retry.textContent='Retry saving';retry.hidden=true;
     detail.append(state,retry);
     const editor={item,node:detail,title,language,timer:null,dirty:false,failed:false,saved:new Map(),queued:new Map(),drafts:new Map(),errors:new Map(),savedName:title.value};
     editor.status=(text,error=false)=>{editor.statusText=text;editor.statusError=error;const translated=d.defaultView.HlasI18n?.t(text)||text;if(state.textContent!==translated)state.textContent=translated;state.classList.toggle('error',error);retry.hidden=!error;};
-    editor.read=()=>({id:item.id,name:title.value,description:description.value,idleEnabled:idle.checked,events:selected.filter(([,input])=>input.checked).map(([event])=>event),cooldown:Number(cooldown.value),repeatCount:Number(repeats.value),heightOffsetCm:height.value===''?null:Number(height.value),commandsByLanguage:{...commandsByLanguage,[editor.language]:commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean)},clickEnabled:clickEnabled.checked,clickParts:clickParts.filter(([,input])=>input.checked).map(([part])=>part),commands:commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean),...(item.system?{intensity:Number(intensity.value)}:{danceEnabled:danceEnabled.checked,danceBpm:danceBpm.value===''?null:Number(danceBpm.value)})});
+    // Retain historical fields in transport until older configurations have been migrated.
+    editor.read=()=>({id:item.id,name:title.value,description:description.value,
+      idleEnabled:rules.idleEnabled,events:[...rules.events],cooldown:rules.cooldown,
+      repeatCount:Number(repeats.value),heightOffsetCm:height.value===''?null:Number(height.value),
+      commandsByLanguage,commands:commandsByLanguage.cs||rules.commands||[],clickEnabled:!!rules.clickEnabled,clickParts:[...(rules.clickParts||[])],
+      ...(item.system?{intensity:Number(intensity.value)}:{danceEnabled:!!rules.danceEnabled&&danceBpm.value!=='',danceBpm:danceBpm.value===''?null:Number(danceBpm.value)})});
     editor.signature=(body=editor.read())=>{const {commandsByLanguage,...values}=body;return JSON.stringify({...values,language:editor.language});};
-    editor.valid=()=>{
-      const entries=commands.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean);
-      return !!title.value.trim()&&entries.length<=10&&entries.every(text=>text.length<=80&&/[\p{L}\p{N}]/u.test(text)&&!/[\u0000-\u001f]/.test(text))
-        &&[...detail.querySelectorAll('input,textarea,select')].every(node=>node.checkValidity())
-        &&(!danceBpm||danceBpm.value===''||Number.isFinite(Number(danceBpm.value))&&Number(danceBpm.value)>=30&&Number(danceBpm.value)<=300);
-    };
+    editor.valid=()=>!!title.value.trim()&&[...detail.querySelectorAll('input,textarea,select')].every(node=>node.checkValidity())
+      &&(!danceBpm||danceBpm.value===''||Number.isFinite(Number(danceBpm.value))&&Number(danceBpm.value)>=30&&Number(danceBpm.value)<=300);
     editor.save=()=>{
       d.defaultView.clearTimeout(editor.timer);editor.timer=null;
       if(!editor.dirty)return;
@@ -252,9 +217,7 @@ export class VRMAUI {
     editor.switchLanguage=()=>{
       const next=this.document.getElementById('communicationLanguage')?.value||'cs';
       if(next===editor.language)return;
-      editor.drafts.set(editor.language,commands.value);editor.language=next;
-      const current=this.findItem(item.id);
-      commands.value=editor.drafts.get(next)??(current?.rules?.commandsByLanguage?.[next]||commandsByLanguage[next]||[]).join('\n');
+      editor.language=next;
       const signature=editor.signature();
       if(!editor.saved.has(next))editor.saved.set(next,signature);
       editor.failed=editor.errors.has(next);editor.dirty=editor.failed||!editor.valid()||signature!==editor.saved.get(next);
@@ -278,13 +241,14 @@ export class VRMAUI {
     if(this.busy||!this.systemItems.length)return;
     this.busy=true;await this.flush(true);this.el('resetSystemAnimations').disabled=true;
     try{
+      await this.document.defaultView.HlasReactions?.commit?.();
       const next=Object.fromEntries(this.systemItems.map(item=>[item.kind,{...item.defaults}]));
       await this.request('/api/settings',{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':this.document.defaultView.HlasSettings.csrf},body:JSON.stringify({values:{systemAnimationRules:next}})});
       this.systemRules=next;this.refreshSystem();
       for(const item of this.systemItems)this.dropEditor(item.id);
-      this.note('Default assignments restored for all system animations.');
+      this.note('Default properties restored for all system animations.');
       this.document.defaultView.dispatchEvent(new this.document.defaultView.CustomEvent('hlas:animation-rules'));
-      this.document.defaultView.HlasSettings.notify?.('Default assignments restored for all system animations.');
+      this.document.defaultView.HlasSettings.notify?.('Default properties restored for all system animations.');
       this.busy=false;this.render();
     }catch(error){
       this.note('Reset failed: '+error.message,true);
@@ -307,8 +271,8 @@ export class VRMAUI {
         const current=()=>editor&&editor.language===language&&!editor.dirty&&editor.signature()===signature;
         if(current())editor.status('Saving animation settings…');
         try{
+          await this.document.defaultView.HlasReactions?.commit?.();
           let body=job.body;
-          if(language){const latest=this.findItem(item.id)?.rules||{};body={...body,commandsByLanguage:{cs:latest.commands||[],...latest.commandsByLanguage,[language]:body.commands}};}
           const options={method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-Local-Token':this.document.defaultView.HlasSettings.csrf}};
           if(item.system){
             const {id,...rule}=body,next={...this.systemRules,[item.kind]:rule};
@@ -336,6 +300,7 @@ export class VRMAUI {
   async remove(item){
     if(this.busy||item.system)return;this.busy=true;await this.flush(true);this.render();
     try{
+      await this.document.defaultView.HlasReactions?.commit?.();
       this.items=(await this.request('/api/animations/delete',{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':this.document.defaultView.HlasSettings.csrf},body:JSON.stringify({id:item.id})})).items;
       this.dropEditor(item.id);this.cache.delete(item.id);this.stopAnimation();this.note('Animation deleted.');
     }catch(error){this.note('Deletion failed: '+error.message,true);}

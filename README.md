@@ -13,6 +13,10 @@ The recognizer downloads the selected model's weights from Hugging Face on first
 The **Help** button is available in the conversation top bar. It opens a scrollable window with this README in the interface language and a section menu. Close it with **Close** or Escape. The content comes directly from `README.md` or `README.cs.md`, so documentation updates also update the in-app help.
 
 
+## Project structure
+
+Application Python modules live in `mika/`; run the server from the project root with `.\.venv\Scripts\python.exe -m mika.server --open` or `start.cmd`. `web/` contains the browser interface, `data/` editable content resources, `scripts/` maintenance and diagnostic tools, and `tests/` automated tests. Distribution defaults remain in `config.defaults.json`; user data stays in `.local/`.
+
 ## Recording tests and diagnostics
 
 - **Settings → Microphone → Test recording:** manual recording up to 60 seconds, microphone level and clipping indication, sample/reference sentence, playback and WAV download. Stop continuous listening before recording.
@@ -148,6 +152,21 @@ The client does not retry failed actions. It validates tool names and JSON Schem
 answer to six model rounds and twelve calls, and refuses redirects. If discovery fails, general conversation
 remains available and the model is told that home access is unavailable.
 
+MCP sessions and tool catalogs are prepared in the background at server startup and after connection settings
+are saved or tested. Questions reuse the prepared session without waiting for discovery. While a connection
+is still being prepared or is unavailable, general chat proceeds immediately with home tools marked unavailable;
+home commands are not queued for later execution. Ask again once the connection is ready.
+Catalogs refresh in the background after five minutes when another question arrives. Failed discovery has a
+five-second retry backoff; a subsequent question starts another background attempt. Connection changes discard
+the cached session. A failed turn discards its session without replaying any device action. Saving or testing the
+connection forces a fresh background discovery. Device states and tool results are never cached.
+
+With home tools available, text explicitly labelled `final_answer` by the model streams immediately,
+unless that model round has already requested a home tool. Intermediate `commentary` messages are hidden
+and excluded from the saved answer. Tool-round text remains buffered until the tools finish and the model
+produces its final response. Models that omit message phases keep the buffered behavior. Cancellation and
+terminal-success checks still apply; a home call arriving after streamed final text is rejected without execution.
+
 Read-only lookup errors are returned to the model so it can explain a missing entity or correct a filter;
 errors from device-changing tools still stop the answer without retrying. Completed message items and final
 text events are also accepted when text deltas are absent. An empty model answer permits one bounded
@@ -196,7 +215,7 @@ player attached to its answer.
 
 Both screens save shared settings on the server in `.local/config.json`.
 
-Distribution defaults are in [`config.defaults.json`](config.defaults.json), included in the repository alongside `server.py`. Edit this file to change defaults without editing Python, JavaScript or rebuilding the avatar bundle; restart the server and reload the page afterwards. `settings` contains all shared preferences, language profiles and built-in animation rules; `device` contains browser-specific preferences; `animationRules` contains uploaded animation defaults; `server.port` controls the default port (`--port` takes precedence); `homeAssistant` contains initial connection options. Never put access tokens in this distributed file: use the protected Home Assistant connection form.
+Distribution defaults are in [`config.defaults.json`](config.defaults.json), included in the repository root. Edit this file to change defaults without editing Python, JavaScript or rebuilding the avatar bundle; restart the server and reload the page afterwards. `settings` contains all shared preferences, language profiles and built-in animation rules; `device` contains browser-specific preferences; `animationRules` contains uploaded animation defaults; `server.port` controls the default port (`--port` takes precedence); `homeAssistant` contains initial connection options. Never put access tokens in this distributed file: use the protected Home Assistant connection form.
 
 Saved values in `.local/config.json` (and browser storage for device preferences) take precedence. Only missing keys inherit defaults; `false`, `0`, empty strings and empty arrays remain explicit user values. Nested objects inherit missing fields, while arrays replace the default array. Defaults are not copied into user configuration during first-run migration, so later changes also apply to existing installations wherever a preference has not been saved. To restore inheritance, remove the corresponding key from the saved configuration with the server stopped. Existing saved preferences remain unchanged. The defaults file must remain complete and valid; a missing or invalid file reports an error instead of silently using hardcoded values. Recording, music capture and sign-in are session actions and are never automatically started by restoring preferences. Listening starts automatically only when its startup preference is enabled.
 
@@ -214,6 +233,7 @@ Restart the server and reload the page once after upgrading. Subsequent UI chang
 | `backupRetentionCount` · Backup dates to retain | 7 | 1–365 |
 | `speechLeadInMs` · Silence before each speech clip (ms) | 250 | 0–2000 |
 | `speechChunkChars` · Long speech segment length (characters) | 320 | 80–4000 |
+| `speechClauseMinChars` · Minimum clause length for speech (characters) | 24 | 0–4000 |
 | `speechBufferTotal` · Total buffered speech clips | 8 | 1–32 |
 | `speechBufferPerAnswer` · Waiting speech clips per answer | 2 | 1–16 |
 | `chatTimeoutSeconds` · Chat response read timeout (seconds) | 120 | 5–600 |
@@ -418,7 +438,7 @@ Tests: `python -m unittest tests.test_assistant tests.test_backend tests.test_ch
 
 ## Storage, backups and conversation management
 
-Data always lives in `.local` beside `server.py`, regardless of the working directory at launch:
+Data always lives in `.local` in the project root, regardless of the working directory at launch:
 
 ```text
 .local/
@@ -855,6 +875,12 @@ Model loading is measured separately from synthesis. It can still delay speech i
 Cancelling a wait does not stop CPU work already running, but its result will not play.
 Trying another voice too quickly reports that the previous one is still being prepared.
 Reading strips Markdown formatting, web addresses and source-code blocks without changing history text.
+HTTP(S) addresses, `www.` addresses and bare domains with optional paths/query strings are omitted as whole units,
+so dots, slashes, commas or balanced parentheses inside a URL never split it into spoken fragments. Markdown links
+retain descriptive labels; a label that is itself a web address is omitted too. Nested parentheses in link targets
+are handled consistently in browser segmentation and server speech cleanup, for both engines and saved answers.
+Surrounding sentence punctuation remains available for segmentation. Bare-domain recognition is heuristic;
+standalone common filenames such as `README.md` and `config.defaults.json` remain readable.
 A single reading is limited to 16,000 characters. Audio is generated in memory and written to disk only by the save button.
 Judge rhythm and naturalness by listening. Sentence streaming generates separate clips; small gaps and less continuous
 intonation than a full recording are possible.
@@ -867,11 +893,53 @@ Select a voice and click **Play sample**. The choice is saved just like Piper, i
 The same voice is used for answers, replaying history and remarks. Speed, stopping playback and lip movement
 continue to use the shared speech queue.
 
-XTTS preloads silently when selected. The first load can take about a minute; progress and errors appear
-below the player. One separate local process holds the model on GPU and changes speakers without reloading it.
+XTTS preloads silently after the saved voice selection is restored, and when selected manually.
+Preparation loads the model and runs a short silent warm-up through the same inference path as speech,
+once per worker. Warm-up audio is discarded and never played or saved. The first preparation can take about
+a minute; progress and errors appear below the player. “XTTS is ready” appears only after preparation completes.
+Starting playback earlier can still wait for that preparation. One separate local process holds the model on GPU
+and changes speakers without reloading or repeating a successful warm-up.
+Playback shares an ongoing preparation request and shows that it is waiting for preparation rather than synthesis.
+Stopping cancels that playback wait; background preparation may finish normally. If real speech starts without
+preloading, it initializes the model directly without inserting a separate silent warm-up before the requested text.
 Switching back to Piper terminates the XTTS process and releases GPU memory. Active synthesis finishes first;
-stopping playback discards its result and the remaining queue but does not itself interrupt computation.
-The application generates complete WAV segments instead of incrementally decoding audio; the browser still controls sentence-by-sentence playback.
+stopping playback discards its result and the remaining queue. With complete-WAV synthesis, the current computation
+finishes normally. With XTTS audio streaming, disconnecting the stream stops its worker once the disconnect is detected;
+the next request may need to reload the model. The browser controls the shared text-segment playback queue in both modes.
+
+**Settings → Response voice** includes two independent switches:
+
+- **Split sentences into smaller clauses** (`splitSpeechClauses`, on by default) enables comma, quote,
+  parenthesis and similar boundaries for both Piper and XTTS, including saved answers. When off, sentences and
+  the configured long-segment word limit still apply; the minimum-clause-length setting has no effect.
+- **Stream XTTS audio while it is generated** (`xttsAudioStreaming`, off by default) starts playing the first
+  audio block before the complete text segment is generated. It is disabled for Piper without clearing the saved choice.
+
+XTTS streaming uses local `inference_stream`, flushed PCM/WAV packets over HTTP, and Web Audio scheduling through
+the existing player. It preserves volume, pause/resume, stopping, answer order and lip sync. Lead-in silence is added
+once per text segment, not per technical audio block. Seeking and WAV replay/download become available once the
+complete segment arrives. Autoplay restrictions may require clicking ▶. A segment is limited to 64 MiB of PCM;
+incomplete or invalid streams report an error. The total/per-answer clip-buffer limits still apply to text segments.
+Streaming shortens the wait for the first words but can increase total generation time; when synthesis is slower
+than playback, it can still pause while waiting for more audio. Piper keeps the complete-WAV path.
+GPU/HTTP check: `.venv\Scripts\python.exe scripts/check_xtts_stream.py`; it uses temporary settings, plays no audio,
+and writes only to `test-output/xtts-stream-check/`. On November 9, 2026, RTX 3070: first audio after 1.675 s,
+7 packets, total generation 10.583 s for 6.511 s of audio, after separate model loading and warm-up.
+
+**XTTS trailing-period hack:** a sentence-final period can trigger an unpleasant extra sound,
+such as a syllable resembling Czech “čé” or “ké”. This depends on the sentence and is especially disruptive in short remarks;
+listening checks found that removing the final period suppressed the sound while keeping the voice natural.
+XTTS therefore removes trailing periods (including ellipses before closing quotes or brackets) immediately before tokenization,
+after sentence splitting in both the application and XTTS. This works around a model defect rather than fixing its cause.
+Do not remove periods earlier: they are needed to split the text into segments correctly.
+The same preparation applies to complete WAVs, audio streaming and the standalone listening lab;
+displayed/stored text, internal punctuation, question/exclamation marks and Piper input are unchanged.
+
+Czech XTTS input normalizes numeric dates, date ranges and ordinal numbers before Coqui's tokenizer,
+whose bundled Czech num2words implementation cannot expand ordinals. Editable month names and ordinal forms
+live in `data/tts-numbers.cs.json`; known dates use genitive day forms, other known ordinals use basic forms,
+and larger ordinals fall back to cardinal numbers. This is speech preparation, not a complete Czech grammar engine;
+stored chat text and Piper input are unchanged. Empty dependency errors now include an error class or a fallback message.
 
 The model, built-in voices and synthesis are local. Initial installation requires internet downloads. Model hub access and telemetry are disabled
 during synthesis. The `.local/xtts-venv` environment does not change the `.venv` used by STT and Piper.
@@ -883,11 +951,17 @@ Speaker definitions live in `data/xtts-voices.json`. Runtime defaults live in th
 partial user overrides belong in the top-level `xtts` section of `.local/config.json`.
 `enabled: false` hides XTTS from available voices, `pythonPath` and `modelDirectory` specify the local installation,
 and `requestTimeoutSeconds` bounds each request (300 s by default, range 10–900 s).
+`warmupOnPrepare` defaults to `true`; explicit `false` skips warm-up and leaves first-inference initialization
+to the first spoken clip. Editable warm-up phrases live in `data/xtts-warmup.json`.
+Preparation reports `load_seconds` and `warmup_seconds` separately. Normal WAV metrics still show voice-loading
+and synthesis time; preloading moves the initialization cost earlier rather than eliminating it.
+GPU/HTTP verification on November 9, 2026 (RTX 3070): loading 30.83 s, silent warm-up 3.66 s;
+switching speakers reused the worker with no repeated warm-up. Report: `test-output/xtts-app-check/20261109-132514/results.json`.
 Explicit values are preserved; changing paths starts a new process on the next request.
 With custom paths, keep `xtts.modelDirectory` consistent with the download location in `xttsLab.modelDirectory`.
 The model and its outputs remain subject to the non-commercial CPML license linked below.
 
-Checks: `.venv\Scripts\python.exe -m unittest tests.test_xtts_backend tests.test_speech tests.test_config_defaults -q`,
+Checks: `.venv\Scripts\python.exe -m unittest tests.test_xtts_backend tests.test_xtts_worker tests.test_xtts_text tests.test_speech tests.test_config_defaults -q`,
 `node tests/test_speech_queue.cjs` and `node tests/test_i18n.mjs`.
 Real GPU and HTTP check: `.venv\Scripts\python.exe scripts/check_xtts_app.py`.
 It verifies available voices, two Czech syntheses, process reuse across speaker changes and termination when switching back to Piper;
@@ -984,12 +1058,24 @@ Verification: `.venv\Scripts\python.exe -m unittest tests.test_voice_cache tests
 ### Reading while text is generated
 
 Enable automatic reading and leave **Start reading sentence by sentence before the response is complete** checked.
-The first finished sentence goes to the selected local speech engine without waiting for the complete LLM response.
-More sentences are prepared during playback, up to two completed clips ahead.
+The first finished speech segment goes to the selected local speech engine without waiting for the complete LLM response.
+More segments are prepared during playback, up to two completed clips ahead.
 Only one TTS synthesis runs at a time; clips play sequentially without overlap.
 An unfinished final sentence without punctuation is read after the response completes.
-Very long sentences split into shorter segments at word boundaries. Splitting handles common Czech abbreviations,
-numbers and Markdown code, but is not a complete language parser.
+With **Split sentences into smaller clauses** enabled, segments also split at commas, colons, semicolons and dashes.
+Sentence endings and ellipses (`..`, `...`, `…`) remain boundaries with either setting.
+Quoted and parenthesized passages are separated from surrounding text, including nested passages;
+apostrophes within words, decimals, times, numeric ranges and word-internal hyphens do not create boundaries.
+`speechClauseMinChars` (24 by default) avoids tiny clips at commas, colons, semicolons and dashes;
+set it to 0 in **Settings → Conversation, storage and performance** to split even short clauses. Quotes, parentheses and sentence endings
+are independent of that limit. Each clip retains its punctuation and the configured `speechLeadInMs` silence
+(250 ms by default), which also provides a pause between segments. This can shorten the wait for the first words,
+especially with XTTS; more short synthesis requests can increase total generation time.
+Very long segments still split at word boundaries according to `speechChunkChars`. Splitting handles common
+Czech and English abbreviations and Markdown code/links, but is not a complete language parser.
+Manual reading of saved answers and **Read latest response** use the same segment boundaries and playback queue,
+even when automatic reading or reading during text generation is disabled. Older messages do not need conversion;
+their text is split whenever playback is started. Voice samples remain one text segment and can also use XTTS audio streaming.
 
 Stopping speech, a new interrupting question or voice interruption discards the remaining queue and late results
 from the old synthesis. The completed answer is not read again in full. LLM failure/cancellation stops the remaining
@@ -997,8 +1083,9 @@ voice queue; already spoken sentences may have belonged to an answer that never 
 The headset option also applies during queued playback.
 
 If autoplay is blocked, click ▶ once; subsequent clips continue in order.
-**Save this segment as WAV** saves the selected clip. For one complete recording, use **Read latest response**
-after text generation finishes. Verification: `node tests/test_speech_chunks.cjs` and `node tests/test_speech_queue.cjs`.
+**Save this segment as WAV** saves the selected clip, including during manual reading of saved answers;
+it does not combine the entire answer into one recording.
+Verification: `node tests/test_speech_chunks.cjs` and `node tests/test_speech_queue.cjs`.
 
 Voices and licenses:
 
@@ -1141,7 +1228,7 @@ in **Languages**. Models replace each other in memory rather than running simult
 - Missing cuBLAS / cuDNN: finish `setup.cmd` and restart the server. GPU mode does not silently fall back to CPU.
 - Insufficient VRAM: close GPU-heavy applications and use turbo. CPU can be selected manually, but is not a GPU benchmark.
 - First download: watch the server window and wait. No credit purchase is needed.
-- Port occupied: run `.venv\Scripts\python.exe server.py --port 8766 --open`.
+- Port occupied: run `.venv\Scripts\python.exe -m mika.server --port 8766 --open`.
 - Sign-in did not open: allow the local page to open its sign-in window and try again. Do not copy tokens or sign-in URLs elsewhere.
 - Models did not load: check connection status for errors. Click **Refresh models**, or **Continue with ChatGPT** using the same saved account.
 - Subscription use denied/unavailable: check the connection in ChatGPT. Sign-in alone does not authorize subscription usage.
@@ -1336,20 +1423,7 @@ Real-headset concurrency requires user verification.
 
 ### Triggering animations with a double-click
 
-In a system or uploaded animation's expanded settings, enable **Avatar click**, open **Choose areas**,
-select one or more body areas; changes save automatically. Disabling the checkbox retains the selection
-but disables triggering. All animations initially have this off with no assigned areas.
-
-- **Anywhere on avatar** means a hit on the model, never the background.
-- **Outside avatar** means the preview background, never the model.
-- Combine these with individual body areas if needed.
-- **Head** includes hair and face; **Torso** includes chest, abdomen, back and buttocks.
-
-Double-click works in conversation Settings. One matching animation is chosen at random, avoiding immediate repetition when
-an alternative exists. This is an explicit manual command: it works with automatic animations off, bypasses their
-cooldown and may replace the current animation. Orbit/pan dragging is not treated as a double-click.
-System rules are saved in configuration and uploaded rules in SQLite, including backups.
-Hit diagnostics are displayed in an overlay bubble at the bottom left of the avatar preview.
+Configure double-clicks on an event in **Event reactions → Double-click areas**, rather than on an animation. Assign animations and optional authored speech to the event. “Anywhere on avatar” excludes the background; head and torso groups include their corresponding subareas. One matching event is selected so reactions cannot run twice.
 
 ### Testing double-click hits
 
@@ -1461,117 +1535,27 @@ VRMA exports still contain only the authored gesture without idle motion.
 
 ### Random and event-driven VRMA animations
 
-Under **Settings → Animations → Animation library · VRMA**, enable **Enable automatic animations** and set an idle interval range
-(default 30–90 seconds, individual limits 5–3600 s). The mode is off by default.
-Click each animation's name, change its name/description if needed, and select **Use when idle**; changes save automatically.
-Unselected animations do not play randomly. Options/rules are stored on the server, used by the conversation and backed up.
+Assignments belong exclusively to **Event reactions**. System events include idle activity, waiting for a response, speaking, completion of a voice question and dance animations during music. **Enable scheduled event animations** controls automatic scheduling; explicit commands and previews remain independent. The idle interval range still controls gaps between random animations and dance clips. Configure the individual event repeat interval in its definition.
 
-System and uploaded animation settings autosave after a short typing pause (400 ms); checkboxes and selects save immediately.
-The editor stays expanded, with its draft, focus and caret preserved through saves and playback.
-Its status indicates pending/saving/saved values. Incomplete or invalid values remain editable and are not sent;
-if a request fails, the draft stays in place and **Retry saving** repeats it. Writes are serialized and newer queued
-changes replace older queued snapshots, including separate command-language variants. No **Save animation** button is needed.
+The scheduler respects active conversations, manual playback, recording, avatar availability and animation loading. Incidental random gestures do not run during spoken reactions. Uploaded dance clips need BPM in their properties and assignment to **Dance animation pool**. BPM tolerance and rhythmic movement remain in Music settings. Editing animation properties does not change event assignments.
 
-Timing has two separate conditions that must both be satisfied:
+### Event reactions
 
-| Setting | Meaning |
-|---|---|
-| **Idle interval from / to (seconds)** | The range used to draw a random pause before the next random animation. The pause starts after the previous animation finishes or after activity, once the app is idle again. |
-| **Minimum repeat interval (seconds)** | A limit for an individual animation: automatic selection can choose it again only after this time has elapsed since its last start, not its end. This applies to both idle and event animations. |
+**Settings → Event reactions** is a unified list with expandable details. System events have fixed functions and translated names. Custom events have editable names and execute no system operation. Each entry provides enablement, Czech and English trigger phrases and authored lines, animation assignments, random selection of one or sequential playback of all, timing, a repeat interval and optional double-click areas. Arrows reorder selected animations. A system function can have only one definition and a phrase cannot belong to two events.
 
-These times are not added together. The idle interval determines **when selection happens**;
-the minimum repeat interval determines **which animations are eligible for selection**.
-For example, with a 15–30 s idle interval and a 45 s animation, the next animation starts
-approximately 60–75 s after the previous one started, provided nothing interrupts inactivity
-and a suitable animation is available. The animation is not shortened; when repeats are configured,
-all repeats finish before the pause begins.
+Czech and English phrases and responses have separate fields stacked vertically. Commands accept both languages regardless of the communication language; responses use only the communication language, without falling back to the other language when the list is empty. Phrases contain the command without the shared address: up to 10 phrases of 80 characters per language. There are up to 20 authored lines per language, spoken with the selected local TTS voice and response volume without an LLM. The communication language applies. Empty phrases disable voice activation; empty text keeps the event silent, and an empty animation list retains only speech or the system operation. For explicit commands, the repeat interval limits speech, never operation execution. A greeting followed by a question does not insert a separate spoken welcome.
 
-If that animation has a 120 s minimum repeat interval, it is excluded until 120 s after its last
-start, and another animation may be selected. A 30 s repeat interval for a 45 s animation expires
-during playback; 0 s removes the time restriction. Manual playback and voice commands bypass
-the restriction but restart its countdown. Expiry does not itself start an animation;
-it only makes the animation eligible for automatic selection again.
+A command first dispatches its reaction while the system operation may start concurrently. Even “I am listening to the music” may be spoken before source opening finishes. Failure is queued after the entire original line and animation: **Error** indicates technical failure, while **Rejection** indicates a declined or unavailable request. Each has authored speech and animations. Their own failure cannot dispatch further error events. A new question, request, interruption or **Stop all** cancels pending reactions and follow-up corrections; it does not undo operations already performed.
 
-A new interval is drawn after activity and after another animation finishes.
-Random animation does not start during recording/transcription, LLM work, speech preparation/playback,
-a manual test, another gesture, rule editing or when the avatar is not visible.
-A recognized addressed question/command, app interaction or assistant response interrupts random motion.
-A detected sound, cough or rejected/unaddressed transcript alone does not stop an animation already playing;
-new random animations are paused while capturing/transcribing. Hidden pages do not accumulate pending starts.
-Normal VRMA blending and the 50% idle layer apply.
+**Try reaction** plays current speech and motion without executing a system operation or changing real event repeat intervals. Changes save automatically; text edits save after a short typing pause. Animation choices and double-click areas appear side by side. Custom entries can be added and deleted; system entries can be disabled or rebound, but their names are not editable. Animation definitions no longer own phrases or triggers. One activation dispatches one event.
 
-The master **Enable automatic animations** switch controls idle and all event assignments.
-Disabling it stops an active automatic animation and cancels pending starts, retaining rules.
-Manual playback, idle motion, blinking, emoji expressions and lip sync remain independent.
-The previously saved master-switch value is preserved.
-
-Each animation can be assigned to **After the start phrase**, **When a voice question ends**, **After the stop phrase**,
-**While waiting for a response**, and **During spoken responses**.
-If several match, one is chosen at random. Immediate repetition is avoided when an alternative exists.
-**Minimum repeat interval** applies to automatic starts (default 30 s for uploaded animations, 0 s for system animations); manual playback is always possible and also resets the interval.
-Selection includes both built-in and uploaded animations according to their assignments.
-No suitable animation means no gesture; there is no hidden fallback assignment.
-Waiting/speaking gestures are selected at most once per continuous phase, without overriding manual gestures.
-Question completion after a greeting waits for the greeting to end.
-Files are cached in memory after first loading until page reload.
-
-Descriptions are for human reference. The LLM does not select animations from their descriptions yet;
-no additional LLM network requests are made.
-Scheduler verification: `node tests/test_avatar_automation.mjs`.
+The `eventReactions` list uses distribution values in `config.defaults.json` and user overrides in `.local/config.json`. An empty list `[]` explicitly disables assignments instead of restoring defaults. An empty library from an older version without the `eventSchemaVersion: 2` marker is converted to silent events to preserve original animation commands. New saves add this marker. Legacy phrases, assignments, double-clicks and idle/dance pools are converted on loading without overwriting original files. Saving events or first editing animation properties commits that list as the new source of settings. Historical keys may remain in metadata for compatibility, but runtime does not use them as another trigger path. Authored text, empty values and language variants are preserved.
 
 ### Animation voice commands
 
-Click any animation's name and edit **Voice commands**: one per line, up to 10 commands of 80 characters each.
-Changes save automatically. System animations have defaults such as **ukloň se**, **přikývni**,
-**zamávej oběma rukama** or **vysvětluj levou rukou** in Czech mode; English mode has its own defaults.
-An empty field disables voice triggering. Uploaded animations start without commands.
+Configure commands on an event in **Event reactions**. Default custom events include bowing, nodding and waving. An event can have multiple animations. Say **Mika bow**, for example, and enter only **bow** as the phrase. Conversation start and end accept either ordering of the address and phrase. Unaddressed speech or a command mentioned partway through a question cannot activate a custom event. Matching is local without an LLM and ignores case, accents and punctuation. Bounded one-character correction after an explicit address still requires an unambiguous match.
 
-Voice settings separate **Assistant's form of address** (Czech default **Miko**), **Start phrase** (**Ahoj**) and
-**Stop phrase** (**Konec**). Address differs from the assistant's name: Mika can be addressed as Miko.
-Start/stop accept both orders: **Ahoj Miko** / **Miko ahoj**, **Konec Miko** / **Miko konec**.
-This also applies to custom phrases, addresses and English, in voice and text chat. A start can include a question,
-such as **Miko ahoj, kolik je hodin?**. Matching happens locally without another model call.
-Animation commands use **Miko ukloň se**.
-Store only **ukloň se** on the animation; recognition supplies the address.
-Changing the address affects all these situations. Old stored phrases are migrated once on page load to avoid
-duplicating the address; adjust the result in settings if needed.
-
-From standby, say **Miko ukloň se** directly. An unknown addressed command remains local and reports status;
-it neither opens a session nor becomes an LLM question. **Ahoj Miko, ukloň se** also works.
-Alternatively, open a conversation first, then issue an addressed command.
-Every command requires the leading address; **ukloň se** alone is ignored even inside a session.
-Ordinary speech without that prefix cannot trigger it. Matching covers the full phrase, ignoring case, accents and punctuation.
-A question containing command words partway through continues to normal chat.
-
-Short sound spikes during the trailing pause no longer restart its full interval;
-resetting it requires at least 120 ms continuously above the threshold.
-This is still level detection, so sustained noise can delay the segment ending.
-The bow command additionally handles the observed Czech STT substitution **ukloní se** for **ukloň se**;
-other commands still match whole phrases. The result remains in status even after the microphone reopens.
-
-During continuous listening, faster-whisper receives bounded `hotwords` hints from the current address,
-start/stop phrases and all animation commands. Hints are refreshed per segment from the current library,
-do not force transcript content, and do not change quality checks. Manual transcription tests do not use them.
-Limits are 40 phrases / 1000 characters, plus the model's own token limit.
-
-After an explicit address, such as **Miko přikivni** or **Ahoj Miko přikivni**, an unsuccessful exact match can
-try a one-character difference in one longer word. Word counts must match and only one command may qualify.
-Negation, questions, extra words and ambiguity are not accepted this way.
-Without a leading address, the phrase is not handed off as either a question or a command.
-Several animations sharing a command remain one meaning and can be chosen randomly.
-
-Shared commands across system/uploaded animations choose one at random, excluding the last one when alternatives exist.
-Commands are processed locally, never sent to the LLM, and produce neither spoken responses nor acknowledgement gestures.
-They work with automatic animations off, require an enabled/available avatar, and bypass automatic cooldown.
-Rules are saved and backed up with other animation settings.
-Unavailable avatars and playback failures report a status/error; the command is not sent to the LLM as a fallback question.
-Use short, unambiguous phrases.
-
-An uploaded animation’s play button changes to a stop square while it is playing. Click again to stop it with a smooth return to idle. The play icon returns when the animation ends or is interrupted.
-
-Each built-in or uploaded animation has a repeat count from 1 to 20 (default 1), next to the minimum repeat interval. One activation plays that many consecutive cycles, without waiting for the interval between cycles. It applies to manual playback, voice commands, double-clicks and automatic triggers. Stop ends the entire sequence; the minimum interval still controls separate automatic activations.
-
-Each animation also has an optional **Height correction (cm)** next to the repeat count: −100 to +100 cm, blank by default (no correction). Positive values raise the avatar; negative values lower it. The correction applies only during that animation, including every repeat, and fades out on completion or stopping. It does not modify the uploaded file or the avatar’s idle position.
+The animation list contains names, descriptions, built-in gesture intensity, uploaded clip BPM, repeat counts and height correction. Manual playback and events share these properties. A repeat count of 1–20 plays complete cycles consecutively. **Height correction (cm)** accepts −100 to +100 cm or a blank field for no correction. It fades out after motion ends and does not change the file or the avatar’s rest position. Stopping an uploaded animation through its button smoothly returns to idle.
 
 ### Where to find free animations
 

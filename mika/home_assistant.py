@@ -1,17 +1,18 @@
 """Local Home Assistant Assist MCP transport and Windows-protected connection settings."""
-from config_defaults import load_defaults
+from mika.config_defaults import load_defaults
 from copy import deepcopy
 import json
 from pathlib import Path
 import re
 import threading
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 
 from jsonschema import Draft202012Validator
 from referencing import Registry
-from chatgpt import ConnectionError, RequestCancelled, protect, write_atomic
+from mika.chatgpt import ConnectionError, RequestCancelled, protect, write_atomic
 
 MAX_BYTES = 1_000_000
 NAMESPACE = 'home_assistant'
@@ -94,7 +95,7 @@ def cancelled(event):
 
 
 class AssistClient:
-    """One bounded Streamable HTTP MCP session per conversation turn; no action retries."""
+    """A reusable Streamable HTTP MCP session; no action retries."""
     def __init__(self, settings, cancel_event=None):
         self.url = endpoint(settings['url'])
         self.token = settings['token']
@@ -194,6 +195,7 @@ class AssistClient:
                 lines.append(line[5:].lstrip(' '))
 
     def discover(self):
+        self.tools = {}
         initialized = self.rpc('initialize', {'protocolVersion': self.version, 'capabilities': {},
                                              'clientInfo': {'name': 'mika', 'version': '0.1.0'}})
         self.version = initialized.get('protocolVersion')
@@ -252,3 +254,91 @@ class AssistClient:
             raise ConnectionError('Home Assistant reported a tool error. Check the device state before retrying.')
         # Never pass the credential back to the language model, even if echoed by a server.
         return json.dumps(result, ensure_ascii=False).replace(self.token, '[redacted]') if self.token else json.dumps(result)
+
+
+class AssistConnectionCache:
+    """Prepare sessions off the chat path and lend them to one turn at a time."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.key = None
+        self.entry = None
+        self.pending = False
+        self.retry_at = 0
+        self.generation = 0
+
+    @staticmethod
+    def _close(entry):
+        if entry and not entry['borrowed']:
+            threading.Thread(target=entry['client'].close, daemon=True).start()
+
+    def prepare(self, settings, force=False):
+        key = (settings['enabled'], settings['url'], settings['token'], settings.get('timeoutSeconds', 20))
+        with self.lock:
+            if key != self.key or force:
+                old = self.entry
+                self.key = key
+                self.entry = None
+                self.pending = False
+                self.retry_at = 0
+                self.generation += 1
+                self._close(old)
+            if not settings['enabled'] or self.pending or time.monotonic() < self.retry_at:
+                return
+            # Refresh tool definitions periodically without blocking the current turn.
+            if self.entry and time.monotonic() - self.entry['created'] < 300:
+                return
+            self.pending = True
+            generation = self.generation
+            threading.Thread(target=self._connect, args=(dict(settings), generation), daemon=True).start()
+
+    def _connect(self, settings, generation):
+        client = None
+        try:
+            client = AssistClient(settings)
+            tools = client.discover()
+        except Exception:
+            if client:
+                client.close()
+            with self.lock:
+                if generation == self.generation:
+                    self.pending = False
+                    self.retry_at = time.monotonic() + 5
+            return
+        with self.lock:
+            if generation != self.generation:
+                self._close({'client': client, 'borrowed': False})
+                return
+            old = self.entry
+            self.entry = {'client': client, 'tools': tools, 'created': time.monotonic(), 'borrowed': False}
+            self.pending = False
+            self._close(old)
+
+    def acquire(self, settings, cancel_event=None):
+        self.prepare(settings)
+        with self.lock:
+            entry = self.entry
+            key = (settings['enabled'], settings['url'], settings['token'], settings.get('timeoutSeconds', 20))
+            if self.key != key or not entry or entry['borrowed'] or not settings['enabled']:
+                return None
+            entry['borrowed'] = True
+            entry['client'].cancel_event = cancel_event
+            return entry
+
+    def release(self, entry, failed=False):
+        with self.lock:
+            entry['borrowed'] = False
+            entry['client'].cancel_event = None
+            if failed and self.entry is entry:
+                self.entry = None
+            if self.entry is not entry:
+                self._close(entry)
+
+    def close(self):
+        with self.lock:
+            old = self.entry
+            self.entry = None
+            self.key = None
+            self.generation += 1
+            self.pending = False
+            self._close(old)

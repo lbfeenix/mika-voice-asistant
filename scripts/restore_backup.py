@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from file_storage import restore_backup
+from mika.file_storage import restore_backup
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

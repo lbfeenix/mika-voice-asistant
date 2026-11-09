@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from attachments import model_input
-from file_storage import restore_backup
-from generated_files import generated_files
-from storage import Store, StorageError
+from mika.attachments import model_input
+from mika.file_storage import restore_backup
+from mika.generated_files import generated_files
+from mika.storage import Store, StorageError
 
 
 class DiskAndGeneratedFiles(unittest.TestCase):
@@ -40,7 +40,7 @@ class DiskAndGeneratedFiles(unittest.TestCase):
                 db.execute('CREATE TABLE attachments (id TEXT,conversation_id TEXT,turn_id TEXT,name TEXT,mime TEXT,kind TEXT,data BLOB,text_content TEXT)')
                 db.execute('INSERT INTO attachments VALUES (?,?,?,?,?,?,?,?)',('original',conversation,turn,'a.txt','text/plain','text',b'original',None))
                 db.execute('PRAGMA user_version=2')
-            with patch('file_storage.DiskFiles.save',side_effect=OSError('disk full')),self.assertRaises(OSError):Store(directory)
+            with patch('mika.file_storage.DiskFiles.save',side_effect=OSError('disk full')),self.assertRaises(OSError):Store(directory)
             with store.connection() as db:
                 self.assertEqual(db.execute('SELECT data FROM attachments').fetchone()[0],b'original')
                 self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],2)

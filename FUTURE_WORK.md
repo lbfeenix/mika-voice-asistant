@@ -86,6 +86,27 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 - Longer in-clip fades can suppress movement at the start/end; handle short clips and explain effects on overall duration.
 - Interpolation alone does not prevent limb collisions or foot-floor problems; prepare complex transitions/intermediate poses in Blender.
 
+## Third local speech model alongside Piper and XTTS
+
+Idea noted November 9, 2026; deferred by agreement with the user, do not implement now.
+
+- Evaluate multilingual TTS with Czech support: aim for a more natural voice than Piper and shorter waits than XTTS; the Czech-only Pocket TTS Czech model does not meet the multilingual requirement.
+- Compare Supertonic 3, OmniVoice and Chatterbox using the same Czech and other-language samples: naturalness, pronunciation, time to first audio, overall speed and CPU/GPU and memory requirements on the user's computer.
+- For Supertonic 3, account for discontinued official support and check for a successor or maintained community version before selection; for Chatterbox, verify the specific Czech variant and its multilingual capabilities rather than assuming the speed of English Turbo/Nano variants applies to Czech.
+- Chatterbox was the previously discussed project, but the user has no preference for it. Recommend a specific model only after listening and measurement; currently record the idea without installation or integration.
+
+## Generated sets of laughter and other vocal reactions
+
+Idea noted November 9, 2026; the user wants to try this later, do not install or implement now.
+
+- Try Bark, Chatterbox Turbo or another generator for laughter, chuckles, sighs and other nonverbal human sounds; Czech support is not required for this experiment.
+- Generation does not need to happen in real time: prepare a set of multiple variants for the currently selected voice, store it, and reuse and alternate variants during conversations. Release the generator from GPU memory after preparation.
+- The user has no studio or people with matching voices; recording custom samples or sourcing inconsistent downloaded recordings is not the preferred approach.
+- Start with a small listening experiment for one voice. Evaluate naturalness, similarity to the speaking voice, preparation time and disk and CPU/GPU requirements; design automatic set preparation only after evaluating the results.
+- Bark alone does not guarantee a match to the selected Piper or XTTS voice and does not officially support custom voice cloning. Compare suitable voice presets, a generator with voice cloning, or subsequent voice conversion.
+- Consider Bark Small and reuse compatible existing dependencies to avoid another unnecessarily large GPU installation. Verify actual sizes and compatibility before installing.
+- Keep sets and their catalog separate from application code and associate them with a specific voice and settings. These are reusable reactions rather than permanent response audio history; the decision below still applies.
+
 ## Response audio: intentionally not stored permanently
 
 User decision from November 6, 2026. This is desired behavior, not a missing feature.
@@ -156,3 +177,10 @@ Remaining work:
 - Consider expanding movement accompaniment with swaying or dance elements.
 - Consider separate short character audio assets for genuinely musical humming; do not introduce permanent storage of generated responses or audio history.
 - Require an appropriate data source for any factual remarks, such as weather statements.
+
+## Event reactions
+
+The unified system/custom event list, trigger migration from animations and queued Error/Rejection reactions are implemented; see [README – Event reactions](README.md#event-reactions).
+
+- Tune default lines, timing and the scope of automatic events through use.
+- After validating older configuration conversion, consider removing unused historical keys from metadata and language profiles. Retain them for compatibility for now; runtime has one trigger path only.

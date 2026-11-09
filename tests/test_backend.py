@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse
 from urllib.request import Request, urlopen
 import wave
 
-import server
+from mika import server
 
 
 def silence(seconds=1):
@@ -90,7 +90,7 @@ class HttpBoundary(unittest.TestCase):
             self.assertEqual(error.exception.code, 404)
 
     def test_boot_module_dependencies_are_served(self):
-        pending = ['/music-ui.mjs', '/vendor/avatar.bundle.js']
+        pending = ['/reactions.mjs', '/music-ui.mjs', '/vendor/avatar.bundle.js']
         visited = set()
         while pending:
             route = pending.pop()
@@ -191,6 +191,35 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(received[-1][1]['network_timeout'], 45)
         self.assertEqual(len(server.DATA.history(server.DATA.active())), 4)
 
+    def test_home_discovery_cannot_delay_a_general_answer(self):
+        entered, finish = threading.Event(), threading.Event()
+        client = Mock()
+        def discover():
+            entered.set()
+            finish.wait(5)
+            return [{'type': 'namespace', 'name': 'home_assistant', 'tools': []}]
+        client.discover.side_effect = discover
+        settings = {'enabled': True, 'url': 'http://fixture', 'token': 'synthetic'}
+        def reply(model, history, on_delta, **options):
+            self.assertTrue(options['home_unavailable'])
+            self.assertNotIn('home_client', options)
+            on_delta('General answer')
+            return 'General answer', None
+        self.fake.answer.side_effect = reply
+        cache = server.AssistConnectionCache()
+        with patch.object(server, 'HOME_CONNECTION', cache), patch.object(server.HOME_SETTINGS, 'snapshot', return_value=settings), patch('mika.home_assistant.AssistClient', return_value=client):
+            try:
+                self.post('/api/chat/send', {'question': 'Hello', 'model': 'test-model'})
+                self.assertTrue(entered.wait(1))
+                self.assertEqual(self.wait()['phase'], 'done')
+                self.assertFalse(finish.is_set())
+                client.execute.assert_not_called()
+            finally:
+                finish.set()
+                deadline = time.monotonic() + 2
+                while cache.pending and time.monotonic() < deadline:
+                    time.sleep(.001)
+
     def test_complete_reply_and_followup_history(self):
         seen_history = []
         def answer(model, history, on_delta, cancel_event=None, profile=None):
@@ -214,7 +243,7 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(sent_history[2]['content'],'Jak se máš?')
 
     def test_failed_reply_is_not_committed(self):
-        from chatgpt import ConnectionError
+        from mika.chatgpt import ConnectionError
         def fail(model, history, on_delta, cancel_event=None, profile=None):
             on_delta('Nedokončený text')
             raise ConnectionError('Interrupted connection')

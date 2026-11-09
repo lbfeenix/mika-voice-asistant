@@ -57,7 +57,7 @@
     if([...choice.options].some(option=>option.value===previous))choice.value=previous;
     show();
   }
-  function stop(){scheduler.reset();window.HlasSpeech?.stopRemark();}
+  function stop(){scheduler.reset();if(previewing)window.HlasSpeech?.stopRemark();}
   function cancelEdit(){editingId=null;el('newRemarkCs').value='';el('newRemarkEn').value='';el('addRemark').textContent='Add remark';el('cancelRemarkEdit').hidden=true;refresh();}
   el('editRemark').onclick=()=>{
     if(saving)return;const item=selected();if(!item)return;

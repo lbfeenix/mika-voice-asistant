@@ -1,11 +1,11 @@
 """Official Sign in with ChatGPT public-client flow. No API keys or browser tokens."""
 import base64
 import ctypes
-from location_context import validate_location
-from profile_context import profile_instructions
-from assistant_context import assistant_instructions
-from time_context import clock_instructions
-from generated_files import INSTRUCTIONS as FILE_INSTRUCTIONS
+from mika.location_context import validate_location
+from mika.profile_context import profile_instructions
+from mika.assistant_context import assistant_instructions
+from mika.time_context import clock_instructions
+from mika.generated_files import INSTRUCTIONS as FILE_INSTRUCTIONS
 from ctypes import wintypes
 import hashlib
 import json
@@ -395,11 +395,22 @@ class ChatGPT:
             streamed_items = {}
             finished_text = {}
             round_text = ''
+            item_phases = {}
+            home_text_parts = {}
+            streamed_home_text = ''
+            home_calls_pending = False
             with request(RESOURCE + "/responses", body=body, token=self.token(), timeout=network_timeout) as response:
                 for event in sse_events(response):
                     if cancel_event is not None and cancel_event.is_set():
                         raise RequestCancelled("The response was interrupted by new voice input.")
                     kind = event.get("type")
+                    if kind in ('response.output_item.added', 'response.output_item.done'):
+                        item = event.get('item', {})
+                        index = event.get('output_index', 0)
+                        if item.get('phase') is not None:
+                            item_phases[index] = item['phase']
+                        if item.get('type') == 'function_call':
+                            home_calls_pending = True
                     if kind == 'response.output_text.done':
                         finished_text[(event.get('output_index', 0), event.get('content_index', 0))] = event.get('text', '')
                     if kind and kind.startswith('response.web_search_call.') and on_web:
@@ -416,6 +427,14 @@ class ChatGPT:
                         round_text += delta
                         if not home_client:
                             on_delta(delta)
+                        else:
+                            index = event.get('output_index', 0)
+                            part = (index, event.get('content_index', 0))
+                            home_text_parts[part] = home_text_parts.get(part, '') + delta
+                            # Only an explicitly final message can bypass the tool-round buffer.
+                            if item_phases.get(index) == 'final_answer' and not home_calls_pending:
+                                on_delta(delta)
+                                streamed_home_text += delta
                     elif kind in ("response.failed", "error"):
                         error = event.get("response", {}).get("error") or event.get("error") or event
                         raise api_error(400, {"error": error})
@@ -431,16 +450,32 @@ class ChatGPT:
             if not completed:
                 raise ConnectionError("The connection closed before the response completed. The incomplete response was not added to history.")
             # Some streams provide full items separately and omit them in the terminal event.
+            response_items = dict(enumerate(output)) if output else dict(streamed_items)
             if not output:
                 output = [streamed_items[index] for index in sorted(streamed_items)]
-            if not round_text:
+            if home_client:
+                # Keep commentary out of both speech and saved conversation context.
+                complete_parts = dict(home_text_parts)
+                complete_parts.update(finished_text)
+                for index, item in response_items.items():
+                    if item.get('phase') is not None:
+                        item_phases[index] = item['phase']
+                    for content_index, part in enumerate(item.get('content', [])):
+                        value = part.get('text', '') if part.get('type') == 'output_text' else part.get('refusal', '')
+                        if value:
+                            complete_parts[(index, content_index)] = value
+                has_final = 'final_answer' in item_phases.values()
+                round_text = ''.join(value for (index, _), value in sorted(complete_parts.items())
+                                     if item_phases.get(index) != 'commentary'
+                                     and (not has_final or item_phases.get(index) == 'final_answer'))
+            if not round_text and not home_client:
                 round_text = ''.join(part.get('text', '') if part.get('type') == 'output_text'
                                      else part.get('refusal', '') if part.get('type') == 'refusal' else ''
                                      for item in output if item.get('type') == 'message'
                                      for part in item.get('content', []))
                 if not round_text:
                     round_text = ''.join(finished_text[index] for index in sorted(finished_text))
-                if not home_client and round_text:
+                if round_text:
                     on_delta(round_text)
             calls = [item for item in output if item.get('type') == 'function_call']
             if not calls:
@@ -454,8 +489,14 @@ class ChatGPT:
                         body['tool_choice'] = 'none'
                     continue
                 if home_client and text.strip():
-                    on_delta(text)
+                    if not text.startswith(streamed_home_text):
+                        raise ConnectionError('The final response changed after streaming began.')
+                    remaining = text[len(streamed_home_text):]
+                    if remaining:
+                        on_delta(remaining)
                 break
+            if streamed_home_text:
+                raise ConnectionError('The model requested a home action after starting its final answer. No action was executed.')
             if (not home_client or round_index == 5 or calls_used + len(calls) > 12
                     or body.get('tool_choice') == 'none'):
                 raise ConnectionError('The home tool limit was reached or no local executor is available.')

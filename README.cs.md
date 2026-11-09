@@ -13,6 +13,10 @@ První použití rozpoznávače stahuje váhy vybraného modelu z Hugging Face.
 Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno s tímto README v jazyce rozhraní a nabídkou kapitol. Zavřete ho tlačítkem **Zavřít** nebo klávesou Escape. Obsah se načítá přímo z `README.md` nebo `README.cs.md`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
 
 
+## Struktura projektu
+
+Python moduly aplikace jsou v `mika/`; server spustíte z kořene projektu příkazem `.\.venv\Scripts\python.exe -m mika.server --open` nebo pomocí `start.cmd`. `web/` obsahuje rozhraní prohlížeče, `data/` upravitelné obsahové prostředky, `scripts/` nástroje pro údržbu a diagnostiku a `tests/` automatické testy. Distribuční výchozí hodnoty zůstávají v `config.defaults.json`; uživatelská data v `.local/`.
+
 ## Testy nahrávání a diagnostika
 
 - **Nastavení → Mikrofon → Test nahrávání:** ruční záznam do 60 sekund, úroveň mikrofonu a indikace přebuzení, vzorová/referenční věta, přehrání a stažení WAV. Před nahráváním vypni trvalé naslouchání.
@@ -152,6 +156,21 @@ Klient neúspěšné akce neopakuje. Kontroluje názvy nástrojů i argumenty po
 odpověď na šest kol modelu a dvanáct volání a odmítá přesměrování. Pokud selže načtení nástrojů, běžný rozhovor
 zůstává dostupný a model dostane informaci o nedostupnosti domácnosti.
 
+MCP relace a katalogy nástrojů se připravují na pozadí při startu serveru a po uložení nebo ověření nastavení
+připojení. Otázky používají připravenou relaci bez čekání na načtení nástrojů. Dokud se připojení připravuje nebo
+není dostupné, běžný chat pokračuje ihned s informací o nedostupných nástrojích domácnosti;
+domácí povely se neřadí do fronty k pozdějšímu provedení. Po připravení připojení se zeptej znovu.
+Katalogy se po pěti minutách obnoví na pozadí s příchodem další otázky. Po neúspěšném načtení je před dalším
+pokusem pětisekundová prodleva; další otázka spustí nový pokus na pozadí. Změna připojení zahodí uloženou relaci.
+Neúspěšný požadavek zahodí svou relaci bez opakování akce zařízení. Uložení nebo ověření připojení vynutí nové
+načtení nástrojů na pozadí. Stavy zařízení ani výsledky nástrojů se do mezipaměti neukládají.
+
+Při dostupných domácích nástrojích se text, který model výslovně označí jako `final_answer`, předává průběžně,
+pokud dané kolo modelu již nepožádalo o domácí nástroj. Průběžné zprávy `commentary` se nezobrazují
+ani neukládají do výsledné odpovědi. Text kola s nástroji zůstává zadržený, dokud nástroje neskončí a model
+nevytvoří finální odpověď. U modelů bez označení fáze zprávy zůstává původní zadržování textu. Přerušení a
+kontrola úspěšného dokončení nadále platí; domácí volání příchozí po průběžně předaném finálním textu se odmítne bez provedení.
+
 Chyby čtecích dotazů se vracejí modelu, aby mohl vysvětlit chybějící entitu nebo opravit filtr;
 chyby nástrojů měnících zařízení nadále ukončí odpověď bez opakování. Pokud chybí průběžné textové úseky,
 přijímají se i dokončené položky zpráv a koncové textové události. Prázdná odpověď modelu dovoluje jedno omezené
@@ -196,7 +215,7 @@ Automatické čtení více odpovědí dál dodržuje pořadí všech jejich vět
 
 Obě obrazovky ukládají společné nastavení na server do `.local/config.json`.
 
-Distribuční výchozí hodnoty jsou v [`config.defaults.json`](config.defaults.json), který je součástí repozitáře vedle `server.py`. Jeho úpravou lze změnit defaulty bez zásahu do Pythonu, JavaScriptu nebo nového sestavení balíčku avatara; poté restartujte server a znovu načtěte stránku. `settings` obsahuje všechny společné předvolby, jazykové profily a pravidla vestavěných animací; `device` předvolby konkrétního prohlížeče; `animationRules` defaulty nahraných animací; `server.port` výchozí port (parametr `--port` má přednost); `homeAssistant` počáteční volby připojení. Do distribuovaného souboru nikdy nevkládejte přístupové tokeny: použijte formulář chráněného připojení Home Assistant.
+Distribuční výchozí hodnoty jsou v [`config.defaults.json`](config.defaults.json), který je součástí repozitáře v jeho kořeni. Jeho úpravou lze změnit defaulty bez zásahu do Pythonu, JavaScriptu nebo nového sestavení balíčku avatara; poté restartujte server a znovu načtěte stránku. `settings` obsahuje všechny společné předvolby, jazykové profily a pravidla vestavěných animací; `device` předvolby konkrétního prohlížeče; `animationRules` defaulty nahraných animací; `server.port` výchozí port (parametr `--port` má přednost); `homeAssistant` počáteční volby připojení. Do distribuovaného souboru nikdy nevkládejte přístupové tokeny: použijte formulář chráněného připojení Home Assistant.
 
 Uložené hodnoty v `.local/config.json` (u předvoleb zařízení v úložišti prohlížeče) mají přednost. Default se použije jen pro chybějící klíč; `false`, `0`, prázdný text i prázdné pole zůstávají explicitní uživatelskou hodnotou. Vnořené objekty přebírají chybějící položky, pole nahrazují celé výchozí pole. Při prvotní migraci se defaulty nekopírují do uživatelské konfigurace, takže jejich pozdější změna platí i pro existující instalace všude, kde předvolba nebyla uložená. Pro obnovení dědění odstraňte příslušný klíč z uložené konfigurace při vypnutém serveru. Dosavadní uložené předvolby zůstávají zachované. Soubor defaultů musí zůstat úplný a platný; při chybějícím nebo neplatném souboru se ohlásí chyba místo tichého použití hodnot z kódu. Nahrávání, zachytávání hudby a přihlášení jsou akce relace a obnovení předvoleb je nikdy automaticky nespouští. Naslouchání se automaticky spouští pouze při zapnuté předvolbě spuštění.
 
@@ -214,6 +233,7 @@ Po aktualizaci jednou restartujte server a obnovte stránku. Další změny v ro
 | `backupRetentionCount` · Počet uchovávaných dat záloh | 7 | 1–365 |
 | `speechLeadInMs` · Ticho před každým hlasovým úsekem (ms) | 250 | 0–2000 |
 | `speechChunkChars` · Délka dlouhého hlasového úseku (znaky) | 320 | 80–4000 |
+| `speechClauseMinChars` · Minimální délka části souvětí pro čtení (znaky) | 24 | 0–4000 |
 | `speechBufferTotal` · Celkový počet připravených hlasových úseků | 8 | 1–32 |
 | `speechBufferPerAnswer` · Čekající hlasové úseky na odpověď | 2 | 1–16 |
 | `chatTimeoutSeconds` · Čekání na data odpovědi chatu (sekundy) | 120 | 5–600 |
@@ -417,7 +437,7 @@ Testy: `python -m unittest tests.test_assistant tests.test_backend tests.test_ch
 
 ## Úložiště, zálohy a správa rozhovorů
 
-Data jsou vždy ve složce `.local` vedle `server.py`, nezávisle na pracovním adresáři při spuštění:
+Data jsou vždy ve složce `.local` v kořeni projektu, nezávisle na pracovním adresáři při spuštění:
 
 ```text
 .local/
@@ -854,6 +874,12 @@ Načítání modelu se měří odděleně od syntézy. Bezprostředně po spušt
 Rušení čekání nezastaví již běžící výpočet na CPU, ale jeho výsledek se nepřehraje. Pokud zkusíš nový hlas příliš rychle,
 aplikace oznámí, že předchozí se ještě připravuje.
 Čtení vynechává Markdown formátování, webové adresy a bloky zdrojového kódu. Nemění samotný text v historii.
+Adresy HTTP(S), adresy s `www.` i holé domény s případnou cestou či parametry se vynechávají jako celek,
+takže tečky, lomítka, čárky nebo párové závorky uvnitř URL nikdy nerozdělí adresu na čtené fragmenty. Markdown odkazy
+zachovávají popisný text; pokud je popisek sám webovou adresou, vynechá se také. Vnořené závorky v cíli odkazu
+se zpracovávají shodně při dělení v prohlížeči i při čištění textu na serveru, pro oba moduly i uložené odpovědi.
+Okolní větná interpunkce zůstává dostupná pro dělení. Rozpoznání holých domén je heuristické;
+samostatné běžné názvy souborů jako `README.md` a `config.defaults.json` se nadále čtou.
 Limit jednoho čtení je 16 000 znaků. Zvuk se vytváří v paměti, na disk se uloží až tlačítkem pro uložení.
 Rytmus a přirozenost těchto výchozích hlasů posuď poslechem. Průběžné čtení vytváří samostatné úseky;
 mezi nimi mohou být drobné mezery a intonace nemusí být tak souvislá jako u celé nahrávky.
@@ -866,11 +892,53 @@ Vyber hlas a klikni **Poslechnout ukázku**. Volba se ukládá stejně jako u Pi
 Stejný hlas pak používají odpovědi, opakované čtení historie i průpovídky. Rychlost, zastavování přehrávání
 a pohyb úst zůstávají ve společné hlasové frontě.
 
-XTTS se načítá tiše už při výběru hlasu. První načtení může trvat přibližně minutu; průběh i chyby jsou vidět
-pod přehrávačem. Jeden oddělený místní proces drží model na GPU a přepíná mluvčí bez opětovného načítání.
+XTTS se tiše přednačítá po obnovení uložené volby hlasu a při ručním výběru.
+Příprava načte model a provede krátký tichý zahřívací výpočet stejnou cestou jako syntéza řeči,
+jednou za běh procesu. Zahřívací zvuk se zahodí a nikdy se nepřehrává ani neukládá. První příprava může trvat
+přibližně minutu; průběh i chyby jsou vidět pod přehrávačem. „XTTS je připravené“ se objeví až po dokončení přípravy.
+Při dřívějším spuštění přehrávání se na přípravu stále může čekat. Jeden oddělený místní proces drží model na GPU
+a přepíná mluvčí bez opětovného načítání nebo opakování úspěšného zahřátí.
+Přehrávání sdílí probíhající požadavek na přípravu a ukazuje čekání na přípravu místo syntézy.
+Zastavení zruší toto čekání přehrávání; příprava na pozadí může normálně doběhnout. Pokud skutečná řeč začne bez
+přednačtení, inicializuje model přímo a před požadovaný text nevkládá samostatný tichý zahřívací výpočet.
 Při návratu na Piper se proces XTTS ukončí a uvolní GPU paměť. Probíhající syntéza se nejprve dokončí;
-zastavení přehrávání zahodí její výsledek a další frontu, ale samo nepřerušuje výpočet.
-Pro aplikaci se generují celé WAV úseky místo postupného dekódování zvuku; průběžné čtení po větách dál řídí prohlížeč.
+zastavení přehrávání zahodí její výsledek a další frontu. Při syntéze celého WAV aktuální výpočet normálně doběhne.
+Při streamování zvuku XTTS se po rozpoznání odpojení streamu jeho proces ukončí;
+další požadavek může potřebovat nové načtení modelu. Společnou frontu textových úseků v obou režimech řídí prohlížeč.
+
+**Nastavení → Hlas odpovědi** obsahuje dva nezávislé přepínače:
+
+- **Rozdělovat souvětí po částech** (`splitSpeechClauses`, výchozí zapnuto) zapíná dělení na čárkách, uvozovkách,
+  závorkách a podobných hranicích pro Piper i XTTS, včetně uložených odpovědí. Při vypnutí zůstávají konce vět
+  a nastavený délkový limit s dělením na hranicích slov; nastavení minimální délky části souvětí nemá vliv.
+- **Streamovat zvuk XTTS během generování** (`xttsAudioStreaming`, výchozí vypnuto) začne přehrávat první
+  zvukový blok před dokončením celého textového úseku. U Piperu je neaktivní, ale uloženou volbu nemaže.
+
+Streamování XTTS používá místní `inference_stream`, průběžně odesílané PCM/WAV pakety přes HTTP a plánování Web Audio
+přes stávající přehrávač. Zachovává hlasitost, pozastavení a pokračování, zastavení, pořadí odpovědí i pohyb úst.
+Úvodní ticho přidává jednou za textový úsek, nikoli za každý technický zvukový blok. Posouvání a opětovné přehrání
+či stažení WAV je dostupné po přijetí celého úseku. Omezení automatického přehrávání může vyžadovat kliknutí na ▶.
+Úsek je omezen na 64 MiB PCM; neúplný nebo neplatný stream oznámí chybu. Celkové limity i limity počtu připravených
+úseků na odpověď nadále platí pro textové úseky. Streamování zkracuje čekání na první slova, může však prodloužit
+celkové generování; při syntéze pomalejší než přehrávání může zvuk stále čekat na další data. Piper nadále používá celé WAV.
+Ověření GPU a HTTP: `.venv\Scripts\python.exe scripts/check_xtts_stream.py`; používá dočasné nastavení, nepřehrává zvuk
+a zapisuje pouze do `test-output/xtts-stream-check/`. Dne 9. listopadu 2026, RTX 3070: první zvuk za 1,675 s,
+7 paketů, celkové generování 10,583 s pro 6,511 s zvuku, po samostatném načtení a zahřátí modelu.
+
+**Hack pro koncovou tečku v XTTS:** tečka na konci věty může vyvolat nepříjemný zvuk navíc,
+například slabiku „čé“ nebo „ké“. Projev závisí na větě a je zvlášť rušivý u krátkých průpovídek;
+při poslechovém ověření odstranění koncové tečky tento zvuk potlačilo a hlas zůstal přirozený.
+Proto XTTS odstraňuje koncové tečky (včetně výpustek před uzavíracími uvozovkami či závorkami) těsně před tokenizací,
+až po rozdělení vět v aplikaci i v XTTS. Jde o obcházení chyby modelu, nikoli o opravu její příčiny.
+Tečky neodstraňovat dříve: jsou potřebné pro správné rozdělení textu na úseky.
+Stejná příprava platí pro celé WAV, streamování zvuku i samostatný poslechový test;
+zobrazený/uložený text, vnitřní interpunkce, otazníky/vykřičníky ani vstup Piperu se nemění.
+
+Český vstup XTTS před tokenizérem Coqui normalizuje číselná data, rozsahy dat a řadové číslovky,
+které přibalená česká implementace num2words neumí převést. Upravitelné názvy měsíců a tvary číslovek
+jsou v `data/tts-numbers.cs.json`; známá data používají druhý pád dne, ostatní známé řadové číslovky základní tvary
+a vyšší řadové číslovky se čtou jako základní číslovky. Jde o přípravu řeči, nikoli úplný český gramatický rozbor;
+uložený text chatu ani vstup Piperu se nemění. Prázdné chyby závislostí nově obsahují třídu chyby nebo náhradní zprávu.
 
 Model, vestavěné hlasy i samotná syntéza jsou místní. První instalace vyžaduje stažení z internetu. Při syntéze je vypnutý přístup k modelovému hubu
 a telemetrie. Prostředí `.local/xtts-venv` nemění `.venv` pro STT a Piper. Whisper a XTTS však sdílejí VRAM;
@@ -881,11 +949,17 @@ Katalog mluvčích je v `data/xtts-voices.json`. Výchozí běhové nastavení j
 částečné uživatelské přepisy patří do nejvyšší sekce `xtts` v `.local/config.json`.
 `enabled: false` skryje XTTS z nabídky dostupných hlasů, `pythonPath` a `modelDirectory` určují místní instalaci
 a `requestTimeoutSeconds` omezuje jednotlivý požadavek (výchozí 300 s, rozsah 10–900 s).
+`warmupOnPrepare` má výchozí hodnotu `true`; explicitní `false` zahřátí přeskočí a ponechá inicializaci prvního
+výpočtu na první čtený úsek. Upravitelné zahřívací věty jsou v `data/xtts-warmup.json`.
+Příprava vrací odděleně `load_seconds` a `warmup_seconds`. Metriky běžného WAV dál ukazují dobu načítání hlasu
+a syntézy; přednačtení přesouvá čas inicializace dopředu, neodstraňuje ho.
+Ověření GPU a HTTP 9. listopadu 2026 (RTX 3070): načítání 30,83 s, tiché zahřátí 3,66 s;
+přepnutí mluvčího znovu použilo proces bez opakování zahřátí. Protokol: `test-output/xtts-app-check/20261109-132514/results.json`.
 Explicitní hodnoty se nepřepisují výchozími; změnu cest použije další požadavek spuštěním nového procesu.
 Při vlastních cestách udržuj `xtts.modelDirectory` shodné s umístěním staženým přes `xttsLab.modelDirectory`.
 Model i jeho výstupy zůstávají pod nekomerční licencí CPML uvedenou níže.
 
-Kontroly: `.venv\Scripts\python.exe -m unittest tests.test_xtts_backend tests.test_speech tests.test_config_defaults -q`,
+Kontroly: `.venv\Scripts\python.exe -m unittest tests.test_xtts_backend tests.test_xtts_worker tests.test_xtts_text tests.test_speech tests.test_config_defaults -q`,
 `node tests/test_speech_queue.cjs` a `node tests/test_i18n.mjs`.
 Skutečný test GPU a HTTP: `.venv\Scripts\python.exe scripts/check_xtts_app.py`.
 Ověří dostupné hlasy, dvě české syntézy, zachování stejného procesu při změně mluvčího a jeho ukončení po návratu na Piper;
@@ -982,11 +1056,24 @@ Ověření: `.venv\Scripts\python.exe -m unittest tests.test_voice_cache tests.t
 ### Průběžné čtení při generování textu
 
 V bloku 05 zapni automatické čtení a ponech zaškrtnuté **Začít číst průběžně po větách, ještě před dokončením odpovědi**.
-První dokončená věta se předá vybranému místnímu hlasovému modulu bez čekání na celou odpověď LLM.
-Při jejím přehrávání se připravují další věty, nejvýše dva hotové zvukové úseky dopředu.
+První dokončený hlasový úsek se předá vybranému místnímu hlasovému modulu bez čekání na celou odpověď LLM.
+Při jeho přehrávání se připravují další úseky, nejvýše dva hotové zvukové úseky dopředu.
 TTS běží vždy jen jednou a zvuk se přehrává v pořadí bez souběhu jednotlivých úseků.
-Rozpracovaná koncová věta bez tečky se dočte po dokončení odpovědi. Velmi dlouhé věty se dělí na kratší úseky na hranici slov.
-Dělení zohledňuje běžné české zkratky, čísla a Markdown kód; není to úplný jazykový parser.
+Rozpracovaná koncová věta bez tečky se dočte po dokončení odpovědi.
+Při zapnutém **Rozdělovat souvětí po částech** se úseky dělí také na čárkách, dvojtečkách, střednících a pomlčkách.
+Konce vět a výpustky (`..`, `...`, `…`) zůstávají hranicemi při obou nastaveních.
+Text v uvozovkách a závorkách se odděluje od okolí, včetně vnořených pasáží;
+apostrofy uvnitř slov, desetinná čísla, časy, číselné rozsahy a spojovníky uvnitř slov hranici nevytvářejí.
+`speechClauseMinChars` (výchozí 24) brání drobným úsekům na čárkách, dvojtečkách, střednících a pomlčkách;
+v **Nastavení → Konverzace, ukládání a výkon** lze nastavit 0 pro dělení i krátkých částí. Uvozovky, závorky a konce vět
+na tomto limitu nezávisí. Každý úsek zachovává interpunkci i nastavené ticho `speechLeadInMs`
+(výchozí 250 ms), které tvoří také pauzu mezi úseky. To může zkrátit čekání na první slova,
+zvlášť u XTTS; větší počet krátkých požadavků na syntézu však může prodloužit celkové generování.
+Velmi dlouhé úseky se dál dělí na hranici slov podle `speechChunkChars`. Dělení zohledňuje běžné
+české i anglické zkratky a Markdown kód či odkazy; není to úplný jazykový parser.
+Ruční čtení uložených odpovědí i **Přečíst poslední odpověď** používá stejné hranice úseků a frontu přehrávání,
+i když je automatické čtení nebo čtení během generování textu vypnuté. Starší zprávy nepotřebují převod;
+jejich text se rozdělí při každém spuštění přehrávání. Ukázky hlasů zůstávají jedním textovým úsekem a také mohou používat streamování zvuku XTTS.
 
 Zastavení hlasu, nová otázka nebo hlasové přerušení zahodí zbytek fronty i později vrácené výsledky staré syntézy.
 Stejná odpověď se po dokončení textu nepřečte znovu celá. Při chybě nebo zrušení LLM se zbývající hlasová fronta zastaví;
@@ -994,7 +1081,8 @@ již přehrané věty pochopitelně mohly být součástí odpovědi, která se 
 Checkbox pro headset platí i během přehrávání této fronty.
 
 Pokud prohlížeč zablokuje automatické přehrání, klikni jednou na ▶; po dohrání úseku se pokračuje dalšími.
-**Uložit tento úsek jako WAV** uloží právě vybraný úsek. Pro jednu kompletní nahrávku použij po dokončení textu **Přečíst poslední odpověď**.
+**Uložit tento úsek jako WAV** uloží právě vybraný úsek i při ručním čtení uložených odpovědí;
+nespojuje celou odpověď do jedné nahrávky.
 Ověření dělení a fronty: `node tests/test_speech_chunks.cjs` a `node tests/test_speech_queue.cjs`.
 
 Hlasy a licence:
@@ -1132,7 +1220,7 @@ Hlasový režim vyžaduje rušení ozvěny a potlačení šumu zapnuté, automat
 - Chybějící cuBLAS / cuDNN: dokonči `setup.cmd`, restartuj server. GPU režim se automaticky nepřepíná na CPU.
 - Nedostatek VRAM: zavři aplikace vytěžující grafiku, použij turbo. CPU lze zvolit ručně, ale výsledek není GPU benchmark.
 - První stahování: sleduj okno serveru, vyčkej na dokončení. Není potřeba kupovat kredity.
-- Obsazený port: lze spustit `.venv\Scripts\python.exe server.py --port 8766 --open`.
+- Obsazený port: lze spustit `.venv\Scripts\python.exe -m mika.server --port 8766 --open`.
 - Přihlášení se neotevřelo: povol pro tuto lokální stránku otevření přihlašovacího okna a klikni znovu. Nikam nekopíruj tokeny ani přihlašovací URL.
 - Modely se nenačetly: stav připojení ukáže případnou chybu. Klikni **Obnovit modely**, případně znovu **Continue with ChatGPT** se stejným uloženým účtem.
 - Odmítnuté čerpání nebo nedostupné předplatné: zkontroluj připojení v ChatGPT. Samotné přihlášení ještě neopravňuje čerpat tarif.
@@ -1336,23 +1424,7 @@ Test SSE ověřuje uzavření přerušeného streamu. Souběh na skutečném hea
 
 ### Spouštění animací dvojklikem
 
-V rozbaleném nastavení systémové i nahrané animace zapni **Klik na avatara**,
-rozbal **Vybrat oblasti** a označ jednu či více částí; změny se ukládají automaticky.
-Při vypnutí checkboxu se výběr zachová, ale animace se dvojklikem nespouští.
-Výchozí stav všech animací je vypnutý, bez přiřazení.
-
-- **Kdekoliv na avatarovi** zahrnuje pouze zásah postavy, nikdy pozadí.
-- **Mimo avatara** zahrnuje dvojklik na pozadí uvnitř náhledu, nikdy postavu.
-- Obě možnosti lze kombinovat s konkrétními oblastmi.
-- **Hlava** zahrnuje vlasy a obličej; **Trup** hrudník, břicho, záda a zadek.
-
-Dvojklik funguje na avatarovi v rozhovoru. Z odpovídajících animací se vybere
-jedna náhodně a při dostupné alternativě se neopakuje bezprostředně stejná.
-Jde o výslovný ruční povel: funguje i při vypnutých automatických animacích,
-nečeká na automatický odstup opakování a může nahradit aktuální animaci.
-Pohyb myší pro otáčení či posun se za dvojklik nepovažuje. Pravidla se ukládají
-stejně jako ostatní volby animací: systémové do konfigurace, nahrané do SQLite,
-včetně záloh. Diagnostika zásahu se zobrazuje v překryvné bublině vlevo dole přes avatara.
+Dvojklik nastavuj u události v **Reakcích na události → Oblasti dvojkliku**, nikoli u animace. K události přiřaď animace a případně vlastní repliku. „Celý avatar“ nezahrnuje pozadí; skupiny hlavy a trupu zahrnují odpovídající dílčí oblasti. Z více odpovídajících událostí se zvolí jedna, aby se reakce nezdvojovaly.
 
 ### Test dvojkliku na postavu
 
@@ -1480,130 +1552,27 @@ Při importu se chybějící `specVersion` doplní na `1.0` až po kontrole stru
 
 ### Náhodné a situační VRMA animace
 
-V **Nastavení → Animace → Knihovna animací · VRMA** zapni **Povolit automatické animace** a nastav
-interval od–do (výchozí 30–90 sekund, jednotlivé hodnoty 5–3600 s). Ve výchozím
-stavu je režim vypnutý. U každé animace klikni na její název:
-změň název, případně popis, a označ **Používat při nečinnosti**; změny se ukládají
-automaticky. Neoznačené soubory se náhodně nespouštějí. Volby a pravidla
-se ukládají na serveru a platí pro rozhovor, včetně záloh.
+Přiřazení patří výhradně do **Reakcí na události**. Systémové události zahrnují nečinnost, čekání na odpověď, mluvení, dokončení hlasové otázky a taneční animace při hudbě. Volba **Povolit plánované animace událostí** řídí automatické plánování; výslovné povely a náhledy jsou nezávislé. Rozsah intervalu nečinnosti dál určuje prodlevy mezi náhodnými animacemi a tanečními klipy. Odstup konkrétní události nastavuj u ní.
 
-Nastavení systémových i nahraných animací se ukládá po krátké pauze při psaní (400 ms); checkboxy a výběry hned.
-Editor zůstává rozbalený a při ukládání i přehrávání zachovává rozepsané hodnoty, fokus a pozici kurzoru.
-Stav ukazuje čekání/ukládání/uložení. Neúplné nebo neplatné hodnoty zůstávají upravitelné a neposílají se;
-při chybě požadavku zůstane rozepsaný formulář zachovaný a **Zkusit uložit znovu** zápis zopakuje. Zápisy probíhají postupně
-a novější čekající změny nahrazují starší čekající snímky, včetně samostatných jazykových variant povelů. Tlačítko **Uložit animaci** už není potřeba.
+Plánovač respektuje aktivní rozhovor, ruční přehrávání, nahrávání, dostupnost avatara a načítání animací. Během hlasové reakce se nespouštějí vedlejší náhodná gesta. Nahrané taneční klipy potřebují BPM ve svých vlastnostech a přiřazení k události **Taneční animace při hudbě**. Tolerance BPM a rytmický pohyb zůstávají v nastavení hudby. Změna vlastností animace nemění její přiřazení k událostem.
 
-Časování řídí dvě různé podmínky, které musí být splněné současně:
+### Reakce na události
 
-| Nastavení | Význam |
-|---|---|
-| **Interval nečinnosti od / do (sekund)** | Rozmezí, ze kterého se losuje pauza před další náhodnou animací. Pauza se počítá po dokončení předchozí animace nebo po aktivitě, jakmile je aplikace opět nečinná. |
-| **Minimální odstup opakování (sekund)** | Omezení pro konkrétní animaci: automatika ji smí znovu vybrat až po uplynutí této doby od jejího posledního spuštění, nikoli od konce. Platí pro nečinnost i situační události. |
+**Nastavení → Reakce na události** je společný seznam s rozbalovacími detaily. Systémové události mají pevnou funkci a název z překladů. Vlastní události mají upravitelný název a neprovádějí systémovou operaci. U každé položky nastavíš zapnutí, české a anglické spouštěcí fráze a repliky, přiřazené animace, náhodný výběr jedné nebo postupné přehrání všech, časování, odstup opakování a případné oblasti dvojkliku. Pořadí vybraných animací mění šipky. Systémová funkce smí mít pouze jednu definici a stejná fráze nesmí patřit dvěma událostem.
 
-Tyto časy se nesčítají. Interval nečinnosti určuje, **kdy se losuje**;
-minimální odstup určuje, **které animace se mohou losování účastnit**.
-Například při nečinnosti 15–30 s a animaci dlouhé 45 s se další animace spustí
-přibližně 60–75 s od začátku předchozí, pokud nečinnost nic nepřeruší a je dostupná
-vhodná animace. Délka animace se nezkracuje; při více opakováních se čeká na dokončení
-všech opakování a teprve potom začíná pauza.
+České a anglické fráze i odpovědi mají samostatná pole pod sebou. Příkazy přijímají oba jazyky bez ohledu na jazyk komunikace; odpovědi používají pouze jazyk komunikace, bez přechodu na druhý jazyk při prázdném seznamu. Fráze obsahují povel bez společného oslovení: nejvýše 10 frází do 80 znaků pro každý jazyk. Replik je nejvýše 20 pro každý jazyk a čtou se vybraným místním TTS hlasem s hlasitostí odpovědí bez LLM. Používá se jazyk komunikace. Prázdné fráze vypnou hlasovou aktivaci; prázdné texty ponechají událost tichou a prázdné animace ponechají jen hlas nebo systémovou operaci. Při výslovném povelu odstup omezuje řeč, nikoli provedení operace. Pozdrav spojený s otázkou nevkládá samostatnou uvítací repliku.
 
-Má-li tato animace minimální odstup 120 s, do uplynutí 120 s od jejího posledního
-spuštění se vynechá a může se vybrat jiná. Odstup 30 s u 45sekundové animace uplyne
-už během přehrávání; hodnota 0 s časové omezení vypíná. Ruční přehrání a hlasový povel
-odstup neblokuje, ale jeho odpočet spustí znovu. Uplynutí odstupu samo animaci nespustí,
-pouze ji znovu zpřístupní automatickému výběru.
+Povel nejprve spustí svoji reakci a zároveň může začít systémová operace. I „Už poslouchám hudbu“ tak může zaznít před dokončením otevření zdroje. Neúspěch se zařadí až za celou původní repliku i animaci: **Chyba** představuje technické selhání, **Zamítnutí** odmítnutý nebo nedostupný požadavek. Každá má vlastní hlas a animace. Jejich vlastní selhání už nevyvolává další chybové události. Nová otázka, požadavek, přerušení či **Zastavit vše** zruší čekající reakce i následné opravy; již provedené operace se tím nevracejí zpět.
 
-Interval se losuje znovu po aktivitě a po dokončení jiné animace. Náhodná animace
-se nespustí při nahrávání či přepisu, práci LLM, přípravě nebo přehrávání hlasu,
-ručním testu, jiném gestu, úpravě pravidel nebo mimo viditelný avatar. Rozpoznaná oslovená otázka či povel,
-interakce s aplikací nebo odpověď asistenta náhodnou animaci přeruší. Samotný
-zachycený zvuk, zakašlání nebo odmítnutý/neadresovaný přepis běžící animaci nezastaví;
-po dobu zachytávání a přepisu se však nová náhodná animace nespouští. Skrytá stránka
-nehromadí čekající spuštění. Platí běžné prolnutí VRMA a vrstva 50% idle.
+**Vyzkoušet reakci** přehraje aktuální hlas a pohyb bez systémové operace a bez změny odstupu skutečných událostí. Změny se ukládají automaticky; textové úpravy po krátké pauze v psaní. Výběr animací a oblasti dvojkliku jsou vedle sebe. Vlastní položky lze přidávat a mazat; systémové lze vypnout nebo změnit jejich vazbu, jejich název se neupravuje. Definice animací už nemají vlastní fráze ani spouštěče. Jedna aktivace vyvolá jednu událost.
 
-Hlavní přepínač **Povolit automatické animace** řídí nečinnost i všechna situační přiřazení.
-Vypnutí zastaví právě běžící automatickou animaci a zruší čekající spuštění; pravidla
-zůstanou uložená. Ruční přehrávání, klidové pohyby, mrkání, výrazy podle emoji
-a artikulace zůstávají nezávislé. Dosavadní uložená hodnota přepínače se zachová.
-
-Situační přiřazení u každé animace zahrnuje:
-**Po startovní frázi**, **Po dokončení hlasové otázky**, **Po ukončovací frázi**,
-**Při čekání na odpověď** a **Při přehrávání hlasové odpovědi**. Pokud odpovídá více
-souborů, zvolí se náhodně jeden. Stejná animace se při dostupné alternativě
-neopakuje hned po sobě. **Minimální odstup opakování** se vztahuje na automatická
-spuštění (výchozí 30 s u nahraných animací, 0 s u systémových); ruční přehrání je možné kdykoli a odstup také obnoví.
-Výběr zahrnuje vestavěné i nahrané animace podle jejich přiřazení. Bez vhodné
-animace se žádné gesto nespustí; neexistuje skryté náhradní přiřazení. Gesto čekání a mluvení se vybírá nejvýše jednou v souvislé fázi
-čekání či přehrávání, bez předbíhání ručních gest. Dokončení otázky po přivítání
-počká na jeho konec. Soubory se po prvním načtení přehrávají z paměti do obnovení stránky.
-
-Popis je pro orientaci. LLM animace podle textu zatím nevybírá a nepřidávají se
-žádné další síťové požadavky na LLM. Ověření plánovače:
-`node tests/test_avatar_automation.mjs`.
-
+Seznam `eventReactions` používá distribuční hodnoty z `config.defaults.json` a uživatelské hodnoty z `.local/config.json`. Prázdný seznam `[]` explicitně vypne přiřazení a nevrací výchozí hodnoty. Prázdná knihovna ze staré verze bez značky `eventSchemaVersion: 2` se převede na tiché události, aby zůstaly zachované původní animační povely. Nové uložení značku doplní. Starší fráze, přiřazení, dvojkliky a idle/taneční výběry se při načtení převedou bez přepisu původních souborů. Uložení událostí nebo první úprava vlastností animace tento seznam uloží jako nový zdroj nastavení. Historické klíče mohou v metadatech zůstat pro kompatibilitu, ale runtime je nepoužívá jako druhou cestu spouštění. Zachovávají se vlastní texty, prázdné hodnoty a jazykové varianty.
 
 ### Hlasové povely animací
 
-U každé animace otevři název a pole **Hlasové povely**. Každý povel patří na
-samostatný řádek (nejvýše 10, každý do 80 znaků); změny se ukládají automaticky.
-Systémové animace mají základní povely, například **ukloň se**, **přikývni**,
-**zamávej oběma rukama** nebo **vysvětluj levou rukou**. Prázdné pole jejich
-hlasové spuštění vypne. Nahrané animace začínají bez povelů.
+Povel nastavuj u události v **Reakcích na události**. Výchozí vlastní události zahrnují úklonu, přikývnutí a zamávání. Jedné události lze přiřadit více animací. Řekni například **Miko ukloň se**; do fráze napiš pouze **ukloň se**. Start a konec rozhovoru přijímají obě pořadí oslovení a fráze. Neoslovená řeč ani povel zmíněný uprostřed otázky vlastní událost nespustí. Porovnání je místní bez LLM a ignoruje velikost písmen, diakritiku a interpunkci. Omezená oprava jedné hláskové chyby po výslovném oslovení dál vyžaduje jednoznačnou shodu.
 
-V nastavení hlasového režimu jsou samostatné **Oslovení asistenta** (výchozí
-**Miko**), **Startovací fráze** (**Ahoj**) a **Ukončovací fráze** (**Konec**).
-Jde o jinou hodnotu než jméno asistenta: Mika může být oslovována Miko.
-Start i konec přijímají obě pořadí: **Ahoj Miko** / **Miko ahoj**, **Konec Miko** / **Miko konec**.
-Platí to i pro vlastní fráze, oslovení a angličtinu, hlasem i v textovém chatu. Start může pokračovat otázkou,
-například **Miko ahoj, kolik je hodin?**. Porovnání probíhá místně bez dalšího volání modelu.
-Povel animace má pořadí **Miko ukloň se**. U animace ukládej pouze
-**ukloň se**, oslovení se doplní při rozpoznávání. Změna oslovení platí pro
-všechny tyto situace. Staré uložené fráze se při prvním načtení stránky převedou
-jednorázově, aby se oslovení nezdvojovalo; výsledek lze upravit v nastavení.
-
-V trvalém naslouchání lze přímo z čekání na start říct **Miko ukloň se**.
-Neznámý takto oslovený povel zůstane místní a zobrazí stav; neotevře rozhovor
-ani se nepošle jako otázka LLM. Funguje také **Ahoj Miko, ukloň se**. Lze nejprve
-samostatně zahájit rozhovor a potom říct oslovený povel. Každý povel však vždy
-vyžaduje úvodní oslovení; samotné „ukloň se“ se ignoruje i během rozhovoru.
-Bez úvodního oslovení jej běžná řeč nespustí. Shoduje se celá
-věta; velikost písmen, diakritika a interpunkce se ignorují. Otázka obsahující
-slova povelu uprostřed pokračuje normálně do chatu.
-
-Krátké zvukové špičky během závěrečné pauzy už neobnovují celý interval;
-pro jeho obnovení je potřeba alespoň 120 ms souvislého signálu nad prahem.
-Jde stále o detekci hlasitosti, souvislejší hluk tedy může konec úseku odložit.
-U úklony se navíc zohledňuje doložená záměna STT **ukloní se** za **ukloň se**;
-ostatní povely se dál porovnávají jako celé věty. Výsledek povelu zůstává
-ve stavovém řádku i po opětovném otevření mikrofonu.
-
-Při trvalém naslouchání dostává faster-whisper omezenou nápovědu (`hotwords`)
-z aktuálního oslovení, startovací/ukončovací fráze a povelů všech animací.
-Nápověda se načítá při každém úseku z aktuální knihovny, neopisuje se do přepisu
-povinně a nemění kontrolu kvality. Ruční test přepisu zůstává bez této nápovědy.
-Seznam je omezen na 40 frází / 1000 znaků; model má navíc vlastní tokenový limit.
-
-Při explicitním oslovení (např. **Miko přikivni** nebo **Ahoj Miko přikivni**)
-se po neúspěšné přesné shodě zkusí odchylka nejvýše jednoho znaku v jednom
-delším slově. Musí souhlasit počet slov a existovat jediný odpovídající povel.
-Negace, otázky, další slova a nejednoznačné varianty se tímto způsobem nespouštějí.
-Bez úvodního oslovení se věta vůbec nepředává jako otázka ani povel.
-Více animací se stejným povelem zůstává jedním významem a mohou se mezi sebou losovat.
-
-Při stejném povelu u více systémových či nahraných animací se vybere jedna
-náhodně, s vynecháním právě použité animace, pokud existuje alternativa.
-Povel se zpracuje místně, nepředává se LLM a nevyvolá hlasovou odpověď ani
-potvrzovací gesto. Funguje i při vypnutém **Povolit automatické animace**;
-respektuje zapnutí a dostupnost avatara a obejde automatický odstup opakování.
-Pravidla se ukládají na serveru a zálohují společně s ostatními pravidly animací.
-Při nedostupném avatarovi či chybě přehrání se zobrazí stav/chyba, povel se do
-LLM jako náhradní otázka neodesílá. Přiřazuj proto krátké a jednoznačné věty.
-
-U přehrávané nahrané animace se šipka změní na čtvereček pro zastavení. Dalším kliknutím animaci ukončíš s plynulým návratem do idle. Po skončení nebo přerušení se ikona vrátí na šipku.
-
-Každá vestavěná i nahraná animace má vedle minimálního odstupu počet opakování od 1 do 20 (výchozí 1). Jedno spuštění přehraje zvolený počet cyklů ihned za sebou, bez čekání na odstup mezi cykly. Platí pro ruční přehrání, hlasové povely, dvojklik i automatické spouštění. Zastavení ukončí celou sérii; minimální odstup dál řídí samostatná automatická spuštění.
-
-Každá animace má vedle počtu opakování také volitelnou **Korekci výšky (cm)**: −100 až +100 cm, výchozí pole je prázdné (bez korekce). Kladná hodnota avatara zvedne, záporná sníží. Korekce platí jen během dané animace včetně všech opakování a při skončení či zastavení plynule zmizí. Nemění nahraný soubor ani klidovou polohu avatara.
+Seznam animací obsahuje názvy, popisy, intenzitu vestavěných gest, BPM nahraných klipů, počet opakování a korekci výšky. Tyto vlastnosti používají ruční přehrání i události. Počet opakování 1–20 přehraje celé cykly za sebou. **Korekce výšky (cm)** přijímá −100 až +100 cm nebo prázdné pole bez korekce. Po skončení pohybu plynule zmizí a nemění soubor ani klidovou polohu avatara. Zastavení nahrané animace tlačítkem přejde plynule zpět do nečinnosti.
 
 ### Kde hledat bezplatné animace
 

@@ -11,9 +11,9 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request,urlopen
 import threading
-import server
-from speech import Speech,SpeechBusy
-from voice_library import VoiceLibrary,VoiceLibraryBusy,validated_catalog,MODEL_BASE,CATALOG_URL
+from mika import server
+from mika.speech import Speech,SpeechBusy
+from mika.voice_library import VoiceLibrary,VoiceLibraryBusy,validated_catalog,MODEL_BASE,CATALOG_URL
 
 IDENTIFIER='en_US-test-medium'
 PAYLOADS={IDENTIFIER+'.onnx':b'model bytes',IDENTIFIER+'.onnx.json':b'{"num_speakers":1}', 'MODEL_CARD':b'Example license and source.'}
@@ -39,7 +39,7 @@ class VoiceFiles(unittest.TestCase):
         self.assertTrue(url.startswith(MODEL_BASE));self.assertEqual(timeout,30)
         return io.BytesIO(PAYLOADS[url.rsplit('/',1)[-1]])
     def download(self):
-        with patch('voice_library.urlopen',side_effect=self.network):
+        with patch('mika.voice_library.urlopen',side_effect=self.network):
             self.library.start_download(IDENTIFIER);return wait(self.library)
     def test_verified_download_progress_restart_and_delete(self):
         self.assertFalse(self.library.voices()[0]['installed'])
@@ -55,11 +55,11 @@ class VoiceFiles(unittest.TestCase):
         self.assertFalse(self.library.voices()[0]['installed']);self.assertEqual(sentinel.read_text(),'keep')
         self.assertEqual(set(p.name for p in self.models.iterdir()),{'other-user-file.txt'})
     def test_checksum_network_and_publish_failures_leave_no_partial_installation(self):
-        with patch('voice_library.urlopen',return_value=io.BytesIO(b'bad')):
+        with patch('mika.voice_library.urlopen',return_value=io.BytesIO(b'bad')):
             self.library.start_download(IDENTIFIER);result=wait(self.library)
         self.assertEqual(result['operation']['phase'],'error');self.assertFalse(result['voices'][0]['installed'])
         self.assertEqual(list(self.models.iterdir()),[])
-        with patch('voice_library.urlopen',side_effect=OSError('network down')):
+        with patch('mika.voice_library.urlopen',side_effect=OSError('network down')):
             self.library.start_download(IDENTIFIER);result=wait(self.library)
         self.assertEqual(result['operation']['phase'],'error');self.assertEqual(list(self.models.iterdir()),[])
         import os
@@ -67,18 +67,18 @@ class VoiceFiles(unittest.TestCase):
         def replace(source,target):
             if str(target).endswith('.onnx'):raise OSError('disk error')
             return original(source,target)
-        with patch('voice_library.urlopen',side_effect=self.network),patch('voice_library.os.replace',side_effect=replace):
+        with patch('mika.voice_library.urlopen',side_effect=self.network),patch('mika.voice_library.os.replace',side_effect=replace):
             self.library.start_download(IDENTIFIER);result=wait(self.library)
         self.assertEqual(result['operation']['phase'],'error');self.assertFalse(result['voices'][0]['installed'])
         self.assertEqual(list(self.models.iterdir()),[])
         self.assertEqual(self.download()['operation']['phase'],'done','A failed download must allow a clean retry')
     def test_offline_catalog_cache_refresh_and_recovery(self):
-        with patch('voice_library.urlopen',return_value=io.BytesIO(json.dumps(catalog()).encode())):
+        with patch('mika.voice_library.urlopen',return_value=io.BytesIO(json.dumps(catalog()).encode())):
             self.library.refresh()
         self.assertTrue(self.library.cache_path.is_file())
-        with patch('voice_library.urlopen',side_effect=AssertionError('Startup must not use the network')):
+        with patch('mika.voice_library.urlopen',side_effect=AssertionError('Startup must not use the network')):
             self.assertEqual(len(VoiceLibrary(self.models,self.snapshot).voices()),1)
-        with patch('voice_library.urlopen',return_value=io.BytesIO(b'{}')),self.assertRaises(ValueError):self.library.refresh()
+        with patch('mika.voice_library.urlopen',return_value=io.BytesIO(b'{}')),self.assertRaises(ValueError):self.library.refresh()
         self.assertEqual(len(self.library.voices()),1)
         self.library.cache_path.write_text('corrupt')
         self.assertEqual(len(VoiceLibrary(self.models,self.snapshot).voices()),1)

@@ -1,4 +1,5 @@
-"""Shared validation for optional avatar double-click assignments."""
+"""Shared animation event catalog and optional double-click validation."""
+ANIMATION_EVENTS = {'wake', 'stop', 'question-end', 'thinking', 'speaking', 'music-start', 'music-stop'}
 CLICK_PARTS = {'any','outside','head','hair','face','torso','chest','abdomen','back','buttocks','tail','leftArm','rightArm','leftLeg','rightLeg'}
 
 

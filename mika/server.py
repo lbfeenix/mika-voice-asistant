@@ -13,27 +13,28 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse, quote
 import wave
 import webbrowser
-from chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancelled
-from speech import Speech, SpeechBusy
-from xtts_backend import XttsBackend
-from voice_library import VoiceLibraryBusy
-from location_context import validate_location
-from config_defaults import load_defaults
-from storage import Store, StorageError, recent_context
-from profile_context import profile_from_settings
-from assistant_context import assistant_from_settings
-from time_context import validate_clock
-from attachments import decode_attachments, model_input
-from generated_files import generated_files
-from stt_quality import transcription_quality, QUALITY_LEVELS
-from stt_hints import decode_stt_hints
-from avatar_library import AvatarLibrary, MAX_AVATAR_BYTES
-from animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
-from home_assistant import ConnectionSettings, AssistClient
-from music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
+from mika.chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancelled
+from mika.speech import Speech, SpeechBusy
+from mika.xtts_backend import XttsBackend
+from mika.voice_library import VoiceLibraryBusy
+from mika.location_context import validate_location
+from mika.config_defaults import load_defaults
+from mika.storage import Store, StorageError, recent_context
+from mika.profile_context import profile_from_settings
+from mika.assistant_context import assistant_from_settings
+from mika.time_context import validate_clock
+from mika.attachments import decode_attachments, model_input
+from mika.generated_files import generated_files
+from mika.stt_quality import transcription_quality, QUALITY_LEVELS
+from mika.stt_hints import decode_stt_hints
+from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES
+from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
+from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnectionCache
+from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 HOME_SETTINGS = ConnectionSettings(ROOT / '.local')
+HOME_CONNECTION = AssistConnectionCache()
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 DLL_HANDLES = []
@@ -103,6 +104,11 @@ def reset_chat():
     load_conversation(data_store().new_conversation())
 
 
+def prepare_home_connection(force=False):
+    values = data_store().effective_settings()
+    HOME_CONNECTION.prepare({**HOME_SETTINGS.snapshot(), 'timeoutSeconds': values['homeTimeoutSeconds']}, force=force)
+
+
 def answer(question, model, web_search=False, location=None, client_clock=None):
     started = time.perf_counter()
     first_token = None
@@ -110,6 +116,8 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
     sources = []
     db_turn = None
     home_client = None
+    home_entry = None
+    home_failed = True
     try:
         with CHAT_STATE_LOCK:
             history = [dict(item) for item in CHAT["history"]]
@@ -170,20 +178,16 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
         if values['chatTimeoutSeconds'] != 120:
             options['network_timeout'] = values['chatTimeoutSeconds']
         home = {**HOME_SETTINGS.snapshot(), 'timeoutSeconds': values['homeTimeoutSeconds']}
+        home_entry = HOME_CONNECTION.acquire(home, CHAT_CANCEL)
         if home['enabled']:
-            try:
-                home_client = AssistClient(home, CHAT_CANCEL)
-                home_tools = home_client.discover()
-                options.update(home_client=home_client, home_tools=home_tools)
+            if home_entry:
+                home_client = home_entry['client']
+                options.update(home_client=home_client, home_tools=home_entry['tools'])
                 def home_update(message):
                     with CHAT_STATE_LOCK:
                         CHAT['message'] = message
                 options['on_home'] = home_update
-            except RequestCancelled:
-                raise
-            except ChatGPTError:
-                home_client.close()
-                home_client = None
+            else:
                 options['home_unavailable'] = True
         profile = profile_from_settings(values)
         if profile:
@@ -194,6 +198,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
         if client_clock:
             options['client_clock'] = client_clock
         text, _usage = auth().answer(model, prompt_history, delta, cancel_event=CHAT_CANCEL, **options)
+        home_failed = False
         outputs = generated_files(text)
         assistant = {"role": "assistant", "content": text}
         if sources:
@@ -233,8 +238,8 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
             else:
                 CHAT.update(phase="error", message=message)
     finally:
-        if home_client is not None:
-            home_client.close()
+        if home_entry is not None:
+            HOME_CONNECTION.release(home_entry, failed=home_failed)
         CHAT_LOCK.release()
 
 
@@ -512,11 +517,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, (ROOT / route[1:]).read_bytes(), "text/markdown; charset=utf-8")
             except OSError:
                 self.reply(404, {"error": "Help could not be loaded."})
-        elif route in ("/music-ui.mjs", "/music-input.mjs", "/music-analysis.mjs", "/music-native.mjs", "/music-sources.mjs", "/music-tempo.mjs", "/music-periodicity.mjs", "/music-timing.mjs", "/avatar-commands.mjs"):
+        elif route in ("/confirm-deletion.mjs", "/avatar-clicks.mjs", "/reactions.mjs", "/reaction-runner.mjs", "/music-ui.mjs", "/music-input.mjs", "/music-analysis.mjs", "/music-native.mjs", "/music-sources.mjs", "/music-tempo.mjs", "/music-periodicity.mjs", "/music-timing.mjs", "/avatar-commands.mjs"):
             self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
         elif route == "/assets/avatar.vrm":
             self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
-        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
+        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/speech-stream.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
             name = "index.html" if route == "/conversation" else route[1:]
             kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()
@@ -571,16 +576,21 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 body = self.json_body()
                 if route == '/api/home-assistant':
-                    self.reply(200, HOME_SETTINGS.save(body))
+                    status = HOME_SETTINGS.save(body)
+                    prepare_home_connection(force=True)
+                    self.reply(200, status)
                 elif route == '/api/home-assistant/test':
                     client = AssistClient({**HOME_SETTINGS.snapshot(), 'timeoutSeconds': data_store().effective_settings()['homeTimeoutSeconds']})
                     try:
                         tools = client.discover()
                     finally:
                         client.close()
+                    prepare_home_connection(force=True)
                     self.reply(200, {'tool_count': len(tools[0]['tools']), 'message': 'Home Assistant connection verified. No action was executed.'})
                 elif route == '/api/home-assistant/delete':
-                    self.reply(200, HOME_SETTINGS.delete())
+                    status = HOME_SETTINGS.delete()
+                    prepare_home_connection(force=True)
+                    self.reply(200, status)
                 else:
                     self.reply(404, {'error': 'Not found'})
             except (ChatGPTError, ValueError) as exc:
@@ -693,7 +703,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self.reply(500,{'error':'Could not update the voice library. Check your connection and free disk space.'})
             return
-        if route in ("/api/speech/synthesize", "/api/speech/prepare"):
+        if route in ("/api/speech/synthesize", "/api/speech/prepare", "/api/speech/stream"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
@@ -703,6 +713,41 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, SPEECH.prepare(body.get("voice")))
                     return
                 values = data_store().effective_settings()
+                if route == '/api/speech/stream':
+                    if not values['xttsAudioStreaming']:
+                        raise ValueError('XTTS audio streaming is disabled in settings.')
+                    packets = SPEECH.stream(body.get('text'), body.get('voice'), body.get('speed', float(values['speechSpeed'])),
+                                            lead_in_ms=values['speechLeadInMs'])
+                    try:
+                        first = next(packets)
+                    except BaseException:
+                        packets.close()
+                        raise
+                    try:
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
+                        self.send_header('Cache-Control', 'no-store')
+                        self.send_header('X-Content-Type-Options', 'nosniff')
+                        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+                        self.send_header('Connection', 'close')
+                        self.end_headers()
+                        self.close_connection = True
+                        self.wfile.write((json.dumps(first) + '\n').encode())
+                        self.wfile.flush()
+                        for packet in packets:
+                            self.wfile.write((json.dumps(packet) + '\n').encode())
+                            self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                        pass
+                    except Exception as error:
+                        try:
+                            self.wfile.write((json.dumps({'ok': False, 'error': str(error) or 'XTTS could not generate speech.'}) + '\n').encode())
+                            self.wfile.flush()
+                        except OSError:
+                            pass
+                    finally:
+                        packets.close()
+                    return
                 data, metrics = SPEECH.synthesize(body.get("text"), body.get("voice"), body.get("speed", float(values['speechSpeed'])),
                                                   lead_in_ms=values['speechLeadInMs'])
                 self.reply(200, data, "audio/wav", {"X-Synthesis-Seconds": metrics["synthesis_seconds"],
@@ -722,7 +767,7 @@ class Handler(BaseHTTPRequestHandler):
                 values = data_store().effective_settings()
                 # Base64 expands binary attachments by roughly one third.
                 request_limit = max(15_000_000, values['attachmentMaxTotalMiB'] * 1048576 * 4 // 3 + 1000000)
-                data = self.json_body(request_limit if route == '/api/chat/send' else 160_000)
+                data = self.json_body(request_limit if route == '/api/chat/send' else 16 * 1024 * 1024 if route in ('/api/settings', '/api/settings/migrate') else 160_000)
                 if route in ('/api/settings', '/api/settings/migrate'):
                     result = data_store().patch_settings(data.get('values'), migrate=route.endswith('/migrate'))
                     self.reply(200, result)
@@ -870,6 +915,10 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=load_defaults()["server"]["port"])
     args = parser.parse_args()
     ensure_chat()
+    try:
+        prepare_home_connection()
+    except ChatGPTError:
+        print('Home Assistant preparation failed. Check its saved connection settings.', flush=True)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     server.daemon_threads = True
     url = f"http://127.0.0.1:{args.port}/conversation"
@@ -881,6 +930,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        HOME_CONNECTION.close()
         SPEECH.xtts.shutdown()
         MUSIC_CAPTURE.close()
         server.server_close()

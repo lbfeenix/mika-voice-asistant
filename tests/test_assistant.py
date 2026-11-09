@@ -1,7 +1,7 @@
 import tempfile
 import unittest
-from storage import Store, validated_settings
-from assistant_context import assistant_from_settings, assistant_instructions
+from mika.storage import Store, validated_settings
+from mika.assistant_context import assistant_from_settings, assistant_instructions
 
 
 class AssistantPersona(unittest.TestCase):

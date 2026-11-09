@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
-  const checks=['autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
+  const checks=['autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
   const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
   const texts=['remarkQuietStart','remarkQuietEnd','assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
   const numberLimits={avatarAutoMinDuration:[0,3600,false],speechVolume:[0,100,true],remarkVolume:[0,100,true],remarkIntervalMin:[1/60,1440,false],remarkIntervalMax:[1/60,1440,false],remarkRepeatMinutes:[1/60,10080,false],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
@@ -63,8 +63,8 @@
     updateBrand();
     applyTheme();window.HlasI18n?.setLanguage(el('uiLanguage')?.value||'cs');
   }
-  async function request(path,body){
-    const response=await fetch(path,body===undefined?{}:{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-Local-Token':csrf},body:JSON.stringify(body)});
+  async function request(path,body,keepalive=true){
+    const response=await fetch(path,body===undefined?{}:{method:'POST',keepalive,headers:{'Content-Type':'application/json','X-Local-Token':csrf},body:JSON.stringify(body)});
     const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not save settings.');return result;
   }
   function flush(){
@@ -118,6 +118,17 @@
   }
   window.addEventListener('pagehide',flush);
   const api={get:id=>values[id],get speechRecognition(){return recognition;},get defaults(){return defaults;},restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>explicit.has(id),flush,
+    async saveEventReactions(reactions){
+      if(!loaded||!Array.isArray(reactions))throw new Error('The reactions could not be saved.');
+      const next=JSON.parse(JSON.stringify(reactions));
+      await flush();
+      const operation=chain.catch(()=>{}).then(async()=>{
+        await request('/api/settings',{values:{eventReactions:next,eventSchemaVersion:2}},false);
+        values.eventReactions=next;explicit.add('eventReactions');
+        return JSON.parse(JSON.stringify(next));
+      });
+      chain=operation.catch(()=>{});return operation;
+    },
     async saveRemarkLibrary(library){
       if(!loaded||!Array.isArray(library))throw new Error('The remark library could not be saved.');
       const next=JSON.parse(JSON.stringify(library));
@@ -320,6 +331,9 @@
     const remarkLibrary=Object.hasOwn(config.values||{},'remarkLibrary')?config.values.remarkLibrary:defaults.remarkLibrary;
     if(!Array.isArray(remarkLibrary))throw new Error('Invalid remark library configuration.');
     values.remarkLibrary=JSON.parse(JSON.stringify(remarkLibrary));
+    const eventReactions=config.eventDefinitions??(Object.hasOwn(config.values||{},'eventReactions')?config.values.eventReactions:defaults.eventReactions);
+    if(!Array.isArray(eventReactions))throw new Error('Invalid event reaction configuration.');
+    values.eventReactions=JSON.parse(JSON.stringify(eventReactions));
     values.languageProfiles=Object.fromEntries(Object.entries(defaults.languageProfiles).map(([language,profile])=>[language,{...profile,...config.values?.languageProfiles?.[language]}]));
     setupRuntime(runtimeSchema,config.values||{});setupRecognition();apply();loaded=true;for(const [id,value] of disabled)el(id).disabled=value;
     if(config.warning)note(config.warning,true);

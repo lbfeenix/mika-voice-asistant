@@ -1,13 +1,13 @@
 import unittest,tempfile
 from unittest.mock import Mock,patch
-from storage import Store,validated_settings
-from profile_context import profile_from_settings
-from animation_library import AnimationLibrary
+from mika.storage import Store,validated_settings
+from mika.profile_context import profile_from_settings
+from mika.animation_library import AnimationLibrary
 from tests.test_animation_library import glb,document
 from tests.test_stt_quality import segment
 from tests.test_backend import silence
-import server
-from speech import Speech,spoken_text
+from mika import server
+from mika.speech import Speech,spoken_text
 
 class Languages(unittest.TestCase):
  def test_settings_and_commands_survive_restart(self):

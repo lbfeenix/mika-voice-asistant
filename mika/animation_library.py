@@ -1,14 +1,13 @@
 """Persistent, self-contained VRM Animation files (separate from avatar models)."""
-from animation_interactions import valid_click_rules
+from mika.animation_interactions import ANIMATION_EVENTS, valid_click_rules
 import json
 import math
 import re
 import struct
 import uuid
-from storage import now, valid_animation_commands, valid_commands_by_language, valid_height_offset
+from mika.storage import now, valid_animation_commands, valid_commands_by_language, valid_height_offset
 
 MAX_ANIMATION_BYTES = 10 * 1024 * 1024
-ANIMATION_EVENTS = {'wake', 'stop', 'question-end', 'thinking', 'speaking'}
 
 
 def animation_metadata(data, *, allow_missing_version=False):

@@ -5,7 +5,7 @@ import io
 from pathlib import PurePosixPath
 import zipfile
 from xml.etree import ElementTree
-from config_defaults import load_defaults
+from mika.config_defaults import load_defaults
 
 MIMES = {'.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.webp':'image/webp',
          '.pdf':'application/pdf', '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

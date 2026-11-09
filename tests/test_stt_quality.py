@@ -2,10 +2,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from stt_quality import transcription_quality
-from config_defaults import load_defaults
+from mika.stt_quality import transcription_quality
+from mika.config_defaults import load_defaults
 from tests.test_backend import silence
-import server
+from mika import server
 
 
 def segment(text, probability=0.02, logprob=-0.2, compression=1.0):

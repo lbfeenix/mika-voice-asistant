@@ -122,17 +122,17 @@
       }
       if(routed.kind==='addressed-command'){lastCommandStatus=`Command “${routed.text.slice(0,120)}” does not match any animation.`;status(waitingText());return;}
       lastCommandStatus='';
-      if(['wake','question'].includes(routed.kind)&&router.afterWake(result.text)!==null){
-        window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'wake'}}));
-      }
       if(interruptEnabled()&&['wake','question','stop'].includes(routed.kind)){
         window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
         window.dispatchEvent(new CustomEvent('hlas:interrupt',{detail:{source:'listener'}}));
       }
+      if(['wake','question'].includes(routed.kind)&&router.afterWake(result.text)!==null){
+        window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'wake',silent:routed.kind!=='wake'}}));
+      }
       if(routed.kind==='stop'){
         window.dispatchEvent(new CustomEvent('hlas:voice-queue-clear'));
-        window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'stop'}}));
         window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
+        window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'stop'}}));
         status(`Conversation ended. Waiting for “${router.wake}”.`);
       }else if(routed.kind==='wake')status(`I hear you. Begin your question with “${router.address}”.`);
       else if(routed.kind==='question'){
@@ -225,13 +225,15 @@
       router=routing;
       if(wake===''){
         router.deadline=Date.now()+router.timeoutMs;if(router.pausedAt!==null)router.pausedAt=Date.now();
+        window.dispatchEvent(new CustomEvent('hlas:reaction-cancel'));
+        window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
         lastCommandStatus='';window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'wake'}}));
         event.detail.status=enabled?`Conversation started. Begin your question with “${router.address}”.`:'Greeting performed. Voice listening is off.';
       }else{
         router.reset();lastCommandStatus='';
         window.dispatchEvent(new CustomEvent('hlas:voice-queue-clear'));
-        window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'stop'}}));
         window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
+        window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'stop'}}));
         event.detail.status='Conversation ended.';
       }
       status(event.detail.status);return;
@@ -246,6 +248,18 @@
       event.preventDefault();event.detail.status=animation.detail.status||'Animation command submitted.';
       if(!event.detail.probe){lastCommandStatus=event.detail.status;status(lastCommandStatus);}
     }
+  });
+  window.addEventListener('hlas:system-operation',event=>{
+    if(!['wake','stop'].includes(event.detail.kind))return;
+    try{
+      if(!router)router=new VoiceRouting({address:el('assistantAddress').value.trim(),wake:el('wakePhrase').value.trim(),stop:el('stopPhrase').value.trim(),timeoutMs:Number(el('listenTimeout').value)*1000});
+      if(event.detail.kind==='wake'){router.deadline=Date.now()+router.timeoutMs;if(router.pausedAt!==null)router.pausedAt=Date.now();status('Conversation started.');}
+      else{router.reset();window.dispatchEvent(new CustomEvent('hlas:voice-queue-clear'));status('Conversation ended.');}
+    }catch(error){event.preventDefault();status(error.message,true);}
+  });
+  window.addEventListener('hlas:event-phrases',()=>{
+    if(!router)return;
+    try{const previous=router;router=new VoiceRouting({address:el('assistantAddress').value.trim(),wake:el('wakePhrase').value.trim(),stop:el('stopPhrase').value.trim(),timeoutMs:Number(el('listenTimeout').value)*1000});router.deadline=previous.deadline;router.pausedAt=previous.pausedAt;gate();}catch(error){status(error.message,true);}
   });
   window.addEventListener('hlas:communication-language',()=>{if(enabled||starting)stop();});
   el('continuousListen').checked=false;

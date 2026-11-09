@@ -4,9 +4,10 @@ import json
 import math
 import re
 from pathlib import Path
-from runtime_options import validate_runtime
+from mika.runtime_options import validate_runtime
+from mika.reaction_config import validate_reactions
 
-DEFAULTS_PATH = Path(__file__).resolve().parent / 'config.defaults.json'
+DEFAULTS_PATH = Path(__file__).resolve().parents[1] / 'config.defaults.json'
 
 
 def validate_remark_schedule(values, partial=False):
@@ -119,6 +120,7 @@ def load_defaults(path=None):
         validate_recognition(document['speechRecognition'])
         validate_runtime(document['settings'])
         validate_remark_library(document['settings']['remarkLibrary'])
+        validate_reactions(document['settings']['eventReactions'])
         validate_remark_schedule(document['settings'])
         port = document['server']['port']
         if type(port) is not int or not 1 <= port <= 65535:

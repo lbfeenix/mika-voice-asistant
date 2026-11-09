@@ -7,7 +7,7 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
   const el=id=>document.getElementById(id),start=el('musicStart'),stop=el('musicStop'),source=el('musicSource');
   const t=text=>window.HlasI18n?.t(text)||text;
   let version=0,frameId=null,frames=0,onsets=0,firstTime=null,lastPaint=-Infinity,lastSampleAt=-Infinity,features=null;
-  let statusKey='Music analysis is off.',errorText='',isError=false,starting=false;
+  let statusKey='Music analysis is off.',errorText='',isError=false,starting=false,danceRequest=0,musicListening=false;
   const native=()=>!['microphone','shared'].includes(source.value);
   let outputVersion=0,nativeReady=true,nativeText='',disposed=false;
   const output=el('musicOutput'),refresh=el('musicRefreshOutputs');
@@ -37,7 +37,7 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
     window.dispatchEvent(new window.CustomEvent('hlas:music-state',{detail:{running,dance:dance.checked,intensity:Number(danceIntensity.value),rhythm:danceRhythm.value,timing}}));
     syncToggle();
   }
-  const stopDancing=()=>{dance.checked=false;dance.dispatchEvent(new window.Event('change',{bubbles:true}));};
+  const stopDancing=({cancel=true}={})=>{danceRequest++;if(cancel)window.HlasReactions?.cancel();dance.checked=false;dance.dispatchEvent(new window.Event('change',{bubbles:true}));};
   function addSources(catalog){
     for(const item of catalog.sources)if(![...source.options].some(option=>option.value===item.id))source.add(new window.Option(item.label,item.id));
   }
@@ -101,13 +101,22 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
     el('musicDuration').textContent=format(features?features.time-firstTime:0,1)+' s';
     for(const [id,value] of [['musicEnergy',features?.energy],['musicBass',features?.bands.bass],['musicMid',features?.bands.mid],['musicTreble',features?.bands.treble]])el(id).value=value||0;
   }
-  function finish(key='Music analysis is off.'){
+  function musicReaction(event){
+    const current=version,valid=()=>current===version&&(event==='music-start'?input.running:!input.running);
+    const action=(animation,canPlay=valid)=>window.HlasAvatarReactions?.playEvent(event,animation,canPlay);
+    if(window.HlasReactions)window.HlasReactions.run(event,{valid,action,stop:()=>window.HlasAvatarReactions?.stop()});
+    else action('inherit');
+  }
+  function finish(key='Music analysis is off.',react=false){
+    const wasListening=musicListening;musicListening=false;
+    danceRequest++;
     version++;starting=false;input.stop();window.cancelAnimationFrame(frameId);frameId=null;
     start.disabled=native()&&!nativeReady;stop.disabled=true;source.disabled=false;output.disabled=false;refresh.disabled=false;
     features=null;frames=0;onsets=0;firstTime=null;lastPaint=-Infinity;lastSampleAt=-Infinity;readings();status(key);publishState();
+    if(react&&wasListening)musicReaction('music-stop');
   }
   function tick(now){
-    if(!input.running){finish('Music sharing ended.');return;}
+    if(!input.running){finish('Music sharing ended.',true);return;}
     try{
       const next=input.sample();
       if(next){
@@ -121,8 +130,8 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
     }catch(error){finish();status('Music analysis failed.',true,error.message);return;}
     frameId=window.requestAnimationFrame(tick);
   }
-  async function begin(){
-    finish();const current=version;starting=true;
+  async function begin({react=true,reportFailure=false}={}){
+    finish();const current=version,reactionRevision=window.HlasReactions?.revision;starting=true;
     start.disabled=true;source.disabled=true;stop.disabled=false;output.disabled=true;refresh.disabled=true;
     status(native()?'Starting local audio capture…':'Choose or allow a music audio source…');
     try{
@@ -131,45 +140,91 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
       if(current!==version)return;
       if(!ready){finish();return;}
       if(document.hidden){finish('Music analysis stopped because the page is hidden.');return;}
-      status('Analyzing audio locally.');publishState();frameId=window.requestAnimationFrame(tick);
+      musicListening=true;status('Analyzing audio locally.');publishState();frameId=window.requestAnimationFrame(tick);
+      if(react&&reactionRevision===window.HlasReactions?.revision)musicReaction('music-start');
+      return true;
     }catch(error){
       if(current!==version)return;
       finish();
       const detail=['NotAllowedError','SecurityError'].includes(error.name)?'Audio access was denied. Allow access and try again.':error.name==='NotFoundError'?'No audio input device was found.':error.name==='AbortError'?'Audio source selection was cancelled.':error.message;
       status('Music analysis failed.',true,detail);
+      if(reportFailure)throw Object.assign(error,{kind:['NotAllowedError','SecurityError','AbortError'].includes(error.name)?'rejection':'error'});
     }finally{
       if(current===version){starting=false;syncToggle();}
     }
   }
   // A source picker may temporarily hide this page. Keep its result/error visible
   // instead of cancelling the pending request before we can inspect its tracks.
-  const stopClick=()=>finish(),hide=()=>{if(document.hidden&&!starting&&!stop.disabled)finish('Music analysis stopped because the page is hidden.');};
-  const toggleClick=()=>{if(starting||input.running)finish();else if(!start.disabled)void begin();};
+  async function operateMusic(event,ticket){
+      if(event==='music-stop'){finish();return true;}
+      if(event==='dance-stop'){stopDancing({cancel:false});return true;}
+      if(starting)throw Object.assign(Error('Music capture is already being prepared.'),{kind:'rejection'});
+      if(!input.running&&start.disabled)throw Object.assign(Error(nativeText||'Native music source is unavailable.'),{kind:'rejection'});
+      if(event==='dance-start'){dance.checked=false;dance.dispatchEvent(new window.Event('change',{bubbles:true}));}
+      const ready=input.running||await begin({react:false,reportFailure:true});
+      if(!ready)return false;
+      if(event==='dance-start'){
+        if(window.HlasReactions.definition(event)?.timing==='before')await ticket.done;
+        if(!ticket.valid())return;
+        dance.checked=true;dance.dispatchEvent(new window.Event('change',{bubbles:true}));
+      }
+      return true;
+  }
+  function requestMusic(event){return window.HlasReactions.request(event,{operation:ticket=>operateMusic(event,ticket)});}
+  const operationCleanup=['music-start','music-stop','dance-start','dance-stop'].map(event=>window.HlasReactions?.registerOperation?.(event,ticket=>operateMusic(event,ticket)));
+  const startClick=()=>window.HlasReactions?.unified?requestMusic('music-start'):begin();
+  const stopClick=()=>window.HlasReactions?.unified?requestMusic('music-stop'):finish('Music analysis is off.',true),hide=()=>{if(document.hidden&&!starting&&!stop.disabled)finish('Music analysis stopped because the page is hidden.');};
+  const toggleClick=()=>{if(starting||input.running)stopClick();else if(!start.disabled)void startClick();};
   const commandFields=['musicStopPhrase','musicDanceStopPhrase','musicDanceStartPhrase','musicStartPhrase'];
   const commandPhrases=id=>el(id).value.split(/\r?\n/).map(phrase=>phrase.trim()).filter(Boolean);
   const commandsChanged=()=>window.dispatchEvent(new window.Event('hlas:local-commands-changed'));
   const vocabulary=event=>{for(const id of commandFields)event.detail.phrases.push(...commandPhrases(id));};
   const command=event=>{
     const text=commandText(event.detail.text);if(!text)return;
-    const id=commandFields.find(id=>commandPhrases(id).some(phrase=>commandText(phrase)===text));if(!id)return;
+    const definition=window.HlasReactions?.unified?window.HlasReactions.match(event.detail.text,{peek:!!event.detail.probe}):null;
+    const fields={'music-start':'musicStartPhrase','music-stop':'musicStopPhrase','dance-start':'musicDanceStartPhrase','dance-stop':'musicDanceStopPhrase'};
+    const id=window.HlasReactions?.unified?fields[definition?.event]:commandFields.find(id=>commandPhrases(id).some(phrase=>commandText(phrase)===text));if(!id)return;
     event.preventDefault();
     event.detail.status=t(id==='musicStopPhrase'?'Music analysis is off.':id==='musicDanceStopPhrase'?'Music movement is off.':'Music analysis requested.');
     if(event.detail.probe)return;
-    if(id==='musicStopPhrase'){finish();return;}
-    if(id==='musicDanceStopPhrase'){stopDancing();return;}
+    if(window.HlasReactions?.unified){requestMusic(definition.event);return;}
+    if(id==='musicStopPhrase'){stopClick();return;}
+    if(id==='musicDanceStopPhrase'){
+      stopDancing();
+      window.HlasReactions?.run('dance-stop',{action:(animation,valid)=>window.HlasAvatarReactions?.play(animation,valid),stop:()=>window.HlasAvatarReactions?.stop()});
+      return;
+    }
     if(!starting&&!input.running&&start.disabled){
       event.detail.status=t(nativeText||'Native music source is unavailable.');window.HlasSettings?.notify?.(event.detail.status,true);return;
     }
+    if(id==='musicDanceStartPhrase'&&window.HlasReactions){
+      if(starting)return;
+      window.HlasReactions.cancel();
+      dance.checked=false;dance.dispatchEvent(new window.Event('change',{bubbles:true}));
+      const ready=input.running?Promise.resolve(true):begin({react:false});
+      const request=++danceRequest,current=version,reactionRevision=window.HlasReactions.revision;
+      const valid=()=>request===danceRequest&&current===version&&input.running;
+      void ready.then(ok=>{
+        if(!ok||!valid()||reactionRevision!==window.HlasReactions.revision)return;
+        window.HlasReactions.run('dance-start',{valid,action:(animation,canPlay)=>{
+          if(!canPlay())return;
+          dance.checked=true;dance.dispatchEvent(new window.Event('change',{bubbles:true}));
+          return window.HlasAvatarReactions?.play(animation,canPlay);
+        },stop:()=>window.HlasAvatarReactions?.stop()});
+      });
+      return;
+    }
     if(id==='musicDanceStartPhrase'){dance.checked=true;dance.dispatchEvent(new window.Event('change',{bubbles:true}));}
-    if(!starting&&!input.running)void begin();
+    if(!starting&&!input.running)void begin({react:id!=='musicDanceStartPhrase'});
   };
   const leave=()=>finish(),language=()=>{
     readings();status(statusKey,isError,errorText);el('musicNativeStatus').textContent=t(nativeText);
     if(output.options[0])output.options[0].textContent=t('System default audio output');
   };
-  start.addEventListener('click',begin);stop.addEventListener('click',stopClick);
+  start.addEventListener('click',startClick);stop.addEventListener('click',stopClick);
   toggle?.addEventListener('change',toggleClick);
   window.addEventListener('hlas:music-command',command);window.addEventListener('hlas:animation-vocabulary',vocabulary);
+  window.addEventListener('hlas:stop-all',leave);
   for(const id of commandFields)el(id).addEventListener('input',commandsChanged);
   source.addEventListener('change',sourceHint);sourceHint();
   refresh.addEventListener('click',refreshOutputs);
@@ -180,9 +235,11 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
   document.addEventListener('visibilitychange',hide);window.addEventListener('pagehide',leave);window.addEventListener('hlas:ui-language',language);
   language();publishState();
   return ()=>{
-    finish();start.removeEventListener('click',begin);stop.removeEventListener('click',stopClick);
+    for(const cleanup of operationCleanup)cleanup?.();
+    finish();start.removeEventListener('click',startClick);stop.removeEventListener('click',stopClick);
     toggle?.removeEventListener('change',toggleClick);
     window.removeEventListener('hlas:music-command',command);window.removeEventListener('hlas:animation-vocabulary',vocabulary);
+    window.removeEventListener('hlas:stop-all',leave);
     for(const id of commandFields)el(id).removeEventListener('input',commandsChanged);
     source.removeEventListener('change',sourceHint);
     disposed=true;outputVersion++;refresh.removeEventListener('click',refreshOutputs);

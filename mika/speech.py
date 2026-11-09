@@ -1,12 +1,14 @@
 """Offline speech synthesis. Produces WAV for playback and future lip-sync."""
 import io
+import base64
+import contextlib
 from pathlib import Path
 import re
 import threading
 import time
 import wave
-from voice_library import VoiceLibrary
-from voice_cache import VoiceCache
+from mika.voice_library import VoiceLibrary
+from mika.voice_cache import VoiceCache
 
 VOICE_NAMES = {"cs_CZ-kasandra-medium": "Kasandra · female Czech voice",
                "cs_CZ-jirka-medium": "Jirka · male Czech voice",
@@ -19,6 +21,59 @@ class SpeechBusy(ValueError):
 
 EMOJI = re.compile(r"(?:[#*0-9]\ufe0f?\u20e3)|[\U0001f000-\U0001faff\u2600-\u27bf\u200d\ufe0e\ufe0f\u20e3]")
 EMOTICON = re.compile(r"(?<![\w:/])(?:[:;=][-^']?[)(DPpOo]|<3)(?!\w)")
+WEB_ADDRESS = re.compile(
+    r'''(?:https?://|www\.)[^\s<>"'“”‘’„‚«»]+|(?:[^\W_](?:[^\W_]|-)*\.)+(?:xn--[a-z0-9-]+|[^\W\d_]{2,63})(?![\w-])(?::\d+)?(?:[/?#][^\s<>"'“”‘’„‚«»]*)?''', re.IGNORECASE)
+FILE_SUFFIX = re.compile(r'\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|md|txt|csv|wav|mp3|pdf|docx|xlsx|pptx|onnx|vrm|vrma|html|css|xml|exe|cmd|ps1|log|yaml|yml|toml|ini)$', re.IGNORECASE)
+
+
+def speech_links(text):
+    """Keep descriptive link labels and remove URL bodies without eating prose."""
+    pattern = re.compile(r'(!?)\[([^\]\n]*)\]\(')
+    result, offset = [], 0
+    while match := pattern.search(text, offset):
+        result.extend((text[offset:match.start()], ' ' if match[1] else match[2]))
+        depth, end = 1, match.end()
+        while end < len(text) and depth:
+            if text[end] == '\\':
+                end += 2
+                continue
+            if text[end] == '(':
+                depth += 1
+            elif text[end] == ')':
+                depth -= 1
+            end += 1
+        offset = min(end, len(text))
+    result.append(text[offset:])
+    text = ''.join(result)
+
+    def remove(match):
+        value = match[0]
+        previous = text[match.start() - 1:match.start()] if match.start() else ''
+        if previous and (previous.isalnum() or previous in '_@/\\'):
+            return value
+        explicit = re.match(r'(?:https?://|www\.)', value, re.IGNORECASE)
+        if not explicit and not re.search(r'[/?#:]', value) and FILE_SUFFIX.search(value):
+            return value
+        balance = {')': 0, ']': 0, '}': 0}
+        opening = {'(': ')', '[': ']', '{': '}'}
+        for char in value:
+            if char in opening:
+                balance[opening[char]] -= 1
+            elif char in balance:
+                balance[char] += 1
+        end = len(value)
+        while end:
+            char = value[end - 1]
+            if char in '.,;:!?…':
+                end -= 1
+            elif balance.get(char, 0) > 0:
+                balance[char] -= 1
+                end -= 1
+            else:
+                break
+        return ' ' + value[end:]
+
+    return WEB_ADDRESS.sub(remove, text)
 
 
 def add_audio_lead_in(data, milliseconds=250):
@@ -44,9 +99,7 @@ def add_audio_lead_in(data, milliseconds=250):
 def spoken_text(text, language='cs'):
     # Avoid narrating formatting, raw web addresses and fenced source code.
     text = re.sub(r"```[\s\S]*?```", (" The code sample is in the text. " if language=="en" else " Ukázka kódu je v textu. "), text)
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
-    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"https?://\S+", "", text)
+    text = speech_links(text)
     text = re.sub(r"<[^>\n]+>", "", text)
     text = EMOTICON.sub(" ", EMOJI.sub(" ", text))
     text = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+)", "", text)
@@ -94,14 +147,14 @@ class Speech:
         finally:
             self.lock.release()
 
-    def _load_voice(self, voice_id):
+    def _load_voice(self, voice_id, *, warmup=False):
         """Load the selected model while the caller holds the speech lock."""
         if self._item(voice_id)['engine'] == 'xtts':
             self.voice = None
             self.voice_id = None
-            self.xtts.prepare(voice_id)
+            result = self.xtts.prepare(voice_id, warmup=warmup)
             self.voice_id = voice_id
-            return
+            return result
         if self.xtts is not None:
             self.xtts.close()
         from piper import PiperVoice
@@ -121,8 +174,12 @@ class Speech:
             raise SpeechBusy("The previous speech is still being generated. Try again in a moment.")
         try:
             started = time.perf_counter()
-            self._load_voice(voice_id)
-            return {"load_seconds": round(time.perf_counter() - started, 2)}
+            result = self._load_voice(voice_id, warmup=True)
+            elapsed = time.perf_counter() - started
+            if result is not None:
+                warmup = result.get('warmup_seconds', 0)
+                return {"load_seconds": round(max(0, elapsed - warmup), 2), "warmup_seconds": warmup}
+            return {"load_seconds": round(elapsed, 2)}
         finally:
             self.lock.release()
 
@@ -167,5 +224,38 @@ class Speech:
                 seconds = audio.getnframes() / audio.getframerate()
             return data, {"load_seconds": round(loaded, 2), "synthesis_seconds": round(elapsed, 2),
                           "audio_seconds": round(seconds, 2)}
+        finally:
+            self.lock.release()
+
+    def stream(self, text, voice_id, speed=1.0, lead_in_ms=250):
+        if self._item(voice_id)['engine'] != 'xtts':
+            raise ValueError('Audio streaming is only available for XTTS voices.')
+        if type(speed) not in (int, float) or not .5 <= speed <= 1.5:
+            raise ValueError('Speech speed must be between 0.5 and 1.5.')
+        if not isinstance(text, str) or not 0 < len(text.strip()) <= 16000:
+            raise ValueError('Speech requires 1 to 16,000 characters of text.')
+        cleaned = spoken_text(text, self._item(voice_id)['language'])
+        if not re.search(r'\w', cleaned):
+            # Emoji-only facial cues keep the existing short silent WAV path.
+            audio, metrics = self.synthesize(text, voice_id, speed, lead_in_ms)
+            yield {'ok': True, 'event': 'audio', 'wav': base64.b64encode(audio).decode('ascii'), **metrics}
+            yield {'ok': True, 'event': 'done', 'synthesis_seconds': 0}
+            return
+        if not self.lock.acquire(blocking=False):
+            raise SpeechBusy('The previous speech is still being generated. Try again in a moment.')
+        try:
+            self.voice = None
+            self.voice_id = voice_id
+            first = True
+            with contextlib.closing(self.xtts.stream(cleaned, voice_id, speed)) as packets:
+                for packet in packets:
+                    if packet['event'] == 'audio':
+                        audio = packet['audio']
+                        if first:
+                            audio = add_audio_lead_in(audio, lead_in_ms)
+                            first = False
+                        packet = {key: value for key, value in packet.items() if key != 'audio'}
+                        packet['wav'] = base64.b64encode(audio).decode('ascii')
+                    yield packet
         finally:
             self.lock.release()

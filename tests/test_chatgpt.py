@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlparse
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
-from chatgpt import ChatGPT, ConnectionError, ISSUER, RESOURCE, PLAN_SCOPE
+from mika.chatgpt import ChatGPT, ConnectionError, ISSUER, RESOURCE, PLAN_SCOPE
 
 
 @unittest.skipUnless(os.name == 'nt', 'Windows DPAPI storage')
@@ -58,7 +58,7 @@ class ConnectionTests(unittest.TestCase):
 
     def finish(self, tokens):
         state = self.auth.pending['state']
-        with patch('chatgpt.json_request', side_effect=[tokens, {'keys':[self.jwk]}]):
+        with patch('mika.chatgpt.json_request', side_effect=[tokens, {'keys':[self.jwk]}]):
             self.auth.callback({'state':[state], 'code':['test-code'], 'client_id':['oaiapp_test']})
 
     def test_pkce_host_reuse_and_one_time_launch(self):
@@ -74,7 +74,7 @@ class ConnectionTests(unittest.TestCase):
 
     def test_invalid_state_never_exchanges_code(self):
         self.prepare()
-        with patch('chatgpt.json_request') as network, self.assertRaises(ConnectionError):
+        with patch('mika.chatgpt.json_request') as network, self.assertRaises(ConnectionError):
             self.auth.callback({'state':['wrong'], 'code':['do-not-exchange']})
         network.assert_not_called()
 
@@ -121,7 +121,7 @@ class ConnectionTests(unittest.TestCase):
         self.auth.pending=None
         self.auth.account()['expires_at']=0
         replacement = {'access_token':'rotated-access', 'refresh_token':'rotated-refresh', 'token_type':'Bearer', 'expires_in':3600}
-        with patch('chatgpt.json_request', return_value=replacement) as network:
+        with patch('mika.chatgpt.json_request', return_value=replacement) as network:
             self.assertEqual(self.auth.token(),'rotated-access')
             self.assertEqual(network.call_args.kwargs['form']['client_id'],client_id)
         self.assertEqual(ChatGPT(self.directory.name).account()['refresh_token'],'rotated-refresh')
@@ -129,7 +129,7 @@ class ConnectionTests(unittest.TestCase):
     def test_logout_clears_credentials_when_revocation_unavailable(self):
         self.prepare()
         self.finish(self.tokens())
-        with patch('chatgpt.request', side_effect=ConnectionError('offline')), patch('chatgpt.time.sleep'):
+        with patch('mika.chatgpt.request', side_effect=ConnectionError('offline')), patch('mika.chatgpt.time.sleep'):
             message = self.auth.logout()
         self.assertIn('was not confirmed', message)
         restored = ChatGPT(self.directory.name)
@@ -150,7 +150,7 @@ class ConnectionTests(unittest.TestCase):
         data=''.join('data: '+json.dumps(e)+'\n\n' for e in events).encode()
         chunks=[]
         web_events=[]
-        with patch('chatgpt.request',return_value=io.BytesIO(data)) as network:
+        with patch('mika.chatgpt.request',return_value=io.BytesIO(data)) as network:
             answer,_=self.auth.answer('test-model',history,chunks.append,web_search=True,on_web=web_events.append,
                                      location={'mode':'static','text':'Brno','timezone':'Europe/Prague'},profile={'address':'Anno','language':'čeština'},persona={'name':'Mika','role':'Virtuální společnice'},
                                      client_clock={'local':'2026-11-06T13:30:00+14:00','timezone':'Pacific/Kiritimati'},network_timeout=45)
@@ -174,15 +174,15 @@ class ConnectionTests(unittest.TestCase):
         self.assertTrue(any(e.get('state')=='searching' for e in web_events))
         self.assertTrue(any(e.get('annotations') for e in web_events))
         incomplete='data: '+json.dumps(events[0])+'\n\n'
-        with patch('chatgpt.request',return_value=io.BytesIO(incomplete.encode())), self.assertRaises(ConnectionError):
+        with patch('mika.chatgpt.request',return_value=io.BytesIO(incomplete.encode())), self.assertRaises(ConnectionError):
             self.auth.answer('test-model',history,lambda _:None)
         failure={'type':'response.failed','response':{'error':{'code':'subscription_sharing_usage_limit_exceeded'}}}
         data=('data: '+json.dumps(failure)+'\n\n').encode()
-        with patch('chatgpt.request',return_value=io.BytesIO(data)), self.assertRaisesRegex(ConnectionError,'limit'):
+        with patch('mika.chatgpt.request',return_value=io.BytesIO(data)), self.assertRaisesRegex(ConnectionError,'limit'):
             self.auth.answer('test-model',history,lambda _:None)
         cancel=threading.Event()
         stream=io.BytesIO(''.join('data: '+json.dumps(e)+'\n\n' for e in events).encode())
-        with patch('chatgpt.request',return_value=stream), self.assertRaisesRegex(ConnectionError,'interrupted'):
+        with patch('mika.chatgpt.request',return_value=stream), self.assertRaisesRegex(ConnectionError,'interrupted'):
             self.auth.answer('test-model',history,lambda _:cancel.set(),cancel_event=cancel)
         self.assertTrue(stream.closed)
 

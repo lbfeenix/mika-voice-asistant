@@ -5,7 +5,7 @@ for diagnostics and leave the manual transcription benchmark unfiltered.
 """
 import math
 import re
-from config_defaults import load_defaults
+from mika.config_defaults import load_defaults
 
 QUALITY_LEVELS = ('relaxed', 'normal', 'strict', 'very-strict')
 

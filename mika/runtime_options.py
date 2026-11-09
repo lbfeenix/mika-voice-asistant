@@ -7,6 +7,7 @@ RUNTIME_OPTIONS = {
     'backupRetentionCount': (1, 365, 'Conversation context and backups', 'Backup dates to retain', 'One snapshot per backup date is kept. Lowering this removes older backups on the next successful backup.'),
     'speechLeadInMs': (0, 2000, 'Speech playback', 'Silence before each speech clip (ms)', 'Increase if your playback device loses the start of words. Added to every clip.'),
     'speechChunkChars': (80, 4000, 'Speech playback', 'Long speech segment length (characters)', 'Long sentences split at whitespace after this length. Shorter segments can start sooner.'),
+    'speechClauseMinChars': (0, 4000, 'Speech playback', 'Minimum clause length for speech (characters)', 'Split at commas, colons, semicolons and dashes after this length. Zero allows even short clauses. Quotes and parentheses are separated regardless of length.'),
     'speechBufferTotal': (1, 32, 'Speech playback', 'Total buffered speech clips', 'Includes the currently playing clip. More buffering uses more memory and prepares more audio ahead.'),
     'speechBufferPerAnswer': (1, 16, 'Speech playback', 'Waiting speech clips per answer', 'Must not exceed the total buffer. Changes apply to newly prepared speech.'),
     'chatTimeoutSeconds': (5, 600, 'Network timeouts', 'Chat response read timeout (seconds)', 'Maximum wait for the next network read, not a deadline for the entire streamed answer.'),

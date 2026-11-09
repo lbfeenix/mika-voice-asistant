@@ -8,8 +8,8 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import numpy as np
-import server
-from music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy, WindowsLoopback
+from mika import server
+from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy, WindowsLoopback
 
 SESSION = 'music-session-owner-001'
 OTHER = 'music-session-other-002'
@@ -165,9 +165,9 @@ class CaptureTests(unittest.TestCase):
 
     def test_unavailable_platform_or_dependency(self):
         provider = WindowsLoopback()
-        with patch('music_capture.sys.platform', 'linux'), self.assertRaisesRegex(MusicCaptureError, 'only available'):
+        with patch('mika.music_capture.sys.platform', 'linux'), self.assertRaisesRegex(MusicCaptureError, 'only available'):
             provider.module()
-        with patch('music_capture.sys.platform', 'win32'), patch('music_capture.importlib.import_module', side_effect=ImportError), self.assertRaisesRegex(MusicCaptureError, 'setup.cmd'):
+        with patch('mika.music_capture.sys.platform', 'win32'), patch('mika.music_capture.importlib.import_module', side_effect=ImportError), self.assertRaisesRegex(MusicCaptureError, 'setup.cmd'):
             provider.module()
 
     def test_stereo_spectrum_without_phase_cancellation(self):

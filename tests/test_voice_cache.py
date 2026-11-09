@@ -12,12 +12,12 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-import server
-from speech import Speech
-from storage import Store
-from voice_library import VoiceLibrary, VoiceLibraryBusy
-from xtts_backend import XttsBackend
-from xtts_resources import manifest, remove
+from mika import server
+from mika.speech import Speech
+from mika.storage import Store
+from mika.voice_library import VoiceLibrary, VoiceLibraryBusy
+from mika.xtts_backend import XttsBackend
+from mika.xtts_resources import manifest, remove
 from tests.test_voice_library import catalog, IDENTIFIER, PAYLOADS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,7 +70,7 @@ class CacheManagement(unittest.TestCase):
 
     def test_catalog_lists_missing_models_without_network_or_worker(self):
         self.piper(JIRKA)
-        with patch('xtts_resources.urlopen', side_effect=AssertionError('Unexpected network request')):
+        with patch('mika.xtts_resources.urlopen', side_effect=AssertionError('Unexpected network request')):
             voices = self.cache.catalog()['voices']
         self.assertTrue(next(v for v in voices if v['id'] == JIRKA)['installed'])
         self.assertFalse(next(v for v in voices if v['id'] == ANA)['installed'])
@@ -88,7 +88,7 @@ class CacheManagement(unittest.TestCase):
             self.assertTrue(gate.wait(timeout=3))
             return io.BytesIO(PAYLOADS[url.rsplit('/', 1)[-1]])
 
-        with patch('voice_library.urlopen', side_effect=network):
+        with patch('mika.voice_library.urlopen', side_effect=network):
             self.cache.ensure(IDENTIFIER)
             self.assertTrue(entered.wait(timeout=3))
             self.cache.ensure(IDENTIFIER)
@@ -99,7 +99,7 @@ class CacheManagement(unittest.TestCase):
         self.assertEqual(result['operation']['phase'], 'done')
         self.assertEqual(len(calls), 3)
         self.assertTrue(self.speech.library.installed(JIRKA))
-        with patch('voice_library.urlopen', side_effect=AssertionError('Cached models must stay offline')):
+        with patch('mika.voice_library.urlopen', side_effect=AssertionError('Cached models must stay offline')):
             self.cache.ensure(IDENTIFIER)
 
     def test_xtts_speakers_share_one_verified_download_and_retry_after_failure(self):
@@ -112,7 +112,7 @@ class CacheManagement(unittest.TestCase):
             self.assertTrue(gate.wait(timeout=3))
             return io.BytesIO(RESOURCES[url.rsplit('/', 1)[-1]])
 
-        with patch('xtts_resources.urlopen', side_effect=network):
+        with patch('mika.xtts_resources.urlopen', side_effect=network):
             self.cache.ensure(ANA)
             self.assertTrue(entered.wait(timeout=3))
             self.cache.ensure(BARBORA)
@@ -121,17 +121,17 @@ class CacheManagement(unittest.TestCase):
         self.assertEqual(result['operation']['phase'], 'done')
         self.assertEqual(len(calls), len(RESOURCES))
         self.assertTrue(all(v['installed'] for v in result['voices'] if v.get('engine') == 'xtts'))
-        with patch('xtts_resources.urlopen', side_effect=AssertionError('Switching speakers must not download again')):
+        with patch('mika.xtts_resources.urlopen', side_effect=AssertionError('Switching speakers must not download again')):
             self.cache.ensure(BARBORA)
 
     def test_failed_checksum_does_not_publish_partial_models_and_can_retry(self):
-        with patch('xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(b'x' * len(RESOURCES[url.rsplit('/', 1)[-1]]))):
+        with patch('mika.xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(b'x' * len(RESOURCES[url.rsplit('/', 1)[-1]]))):
             self.cache.ensure(ANA)
             result = self.wait()
         self.assertEqual(result['operation']['phase'], 'error')
         self.assertFalse(self.backend.available())
         self.assertEqual([p.name for p in self.models.iterdir()], ['.voice-download-incomplete'])
-        with patch('xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(RESOURCES[url.rsplit('/', 1)[-1]])):
+        with patch('mika.xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(RESOURCES[url.rsplit('/', 1)[-1]])):
             self.cache.ensure(ANA)
             self.assertEqual(self.wait()['operation']['phase'], 'done')
 
@@ -147,14 +147,14 @@ class CacheManagement(unittest.TestCase):
                 raise OSError('Simulated disk error')
             replace(source, destination)
 
-        with patch('xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(RESOURCES[url.rsplit('/', 1)[-1]])), patch(
-                'xtts_resources.os.replace', side_effect=publish):
+        with patch('mika.xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(RESOURCES[url.rsplit('/', 1)[-1]])), patch(
+                'mika.xtts_resources.os.replace', side_effect=publish):
             self.cache.ensure(ANA)
             self.assertEqual(self.wait()['operation']['phase'], 'error')
         restarted = XttsBackend(self.root)
         self.addCleanup(restarted.close)
         self.assertFalse(restarted.available(), 'Incomplete model publication must survive a server restart as not ready.')
-        with patch('xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(RESOURCES[url.rsplit('/', 1)[-1]])):
+        with patch('mika.xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(RESOURCES[url.rsplit('/', 1)[-1]])):
             self.cache.ensure(ANA)
             self.assertEqual(self.wait()['operation']['phase'], 'done')
         self.assertTrue(restarted.available())
@@ -223,8 +223,8 @@ class CacheManagement(unittest.TestCase):
                 package.mkdir(parents=True)
                 (package / '__init__.py').touch()
 
-        with patch('voice_cache.subprocess.run', side_effect=install) as installer, patch(
-                'xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(RESOURCES[url.rsplit('/', 1)[-1]])):
+        with patch('mika.voice_cache.subprocess.run', side_effect=install) as installer, patch(
+                'mika.xtts_resources.urlopen', side_effect=lambda url, timeout: io.BytesIO(RESOURCES[url.rsplit('/', 1)[-1]])):
             self.cache.ensure(ANA)
             self.assertEqual(self.wait()['operation']['phase'], 'done')
         installer.assert_called_once()

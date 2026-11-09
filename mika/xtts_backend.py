@@ -10,7 +10,7 @@ import queue
 import re
 import subprocess
 import threading
-from xtts_resources import manifest
+from mika.xtts_resources import manifest
 
 MODEL_FILES = ('config.json', 'vocab.json', 'model.pth', 'speakers_xtts.pth', 'LICENSE.txt')
 MAX_REPLY_BYTES = 64 * 1024 * 1024
@@ -35,7 +35,7 @@ class XttsBackend:
                 identifier = 'xtts:' + language + ':' + voice['id']
                 if identifier in self.items:
                     raise ValueError('Duplicate XTTS voice ID.')
-                self.items[identifier] = {'id': identifier, 'name': 'XTTS · ' + voice['name'],
+                self.items[identifier] = {'id': identifier, 'name': 'XTTS Â· ' + voice['name'],
                                           'speaker': voice['name'], 'language': language, 'engine': 'xtts'}
         atexit.register(self.shutdown)
 
@@ -55,6 +55,8 @@ class XttsBackend:
             raise ValueError('XTTS request timeout must be between 10 and 900 seconds.')
         if type(values['enabled']) is not bool:
             raise ValueError('Invalid XTTS enabled setting.')
+        if type(values['warmupOnPrepare']) is not bool:
+            raise ValueError('Invalid XTTS warm-up setting.')
         return values
 
     def available(self, options=None):
@@ -112,7 +114,7 @@ class XttsBackend:
         environment = dict(os.environ, PYTHONIOENCODING='utf-8', HF_HUB_OFFLINE='1',
                            TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1', DO_NOT_TRACK='1')
         self.process = subprocess.Popen(
-            [str(self.root / options['pythonPath']), str(self.root / 'xtts_worker.py'),
+            [str(self.root / options['pythonPath']), '-m', 'mika.xtts_worker',
              '--model-directory', str(self.root / options['modelDirectory'])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             cwd=self.root, env=environment, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
@@ -143,11 +145,18 @@ class XttsBackend:
                 self.close()
                 raise ValueError('XTTS stopped. Check CUDA and run setup_xtts.cmd if necessary.')
             if response.get('ok') is not True:
-                raise ValueError(response.get('error', 'XTTS could not generate speech.'))
+                raise ValueError(response.get('error') or 'XTTS could not generate speech.')
             return response
 
-    def prepare(self, identifier):
-        return self.request(identifier, 'prepare')
+    def prepare(self, identifier, *, warmup=True):
+        language = self.item(identifier)['language']
+        text = None
+        if warmup and self.options()['warmupOnPrepare']:
+            samples = json.loads((self.root / 'data/xtts-warmup.json').read_text(encoding='utf-8'))
+            text = samples.get(language) if isinstance(samples, dict) else None
+            if not isinstance(text, str) or not 0 < len(text.strip()) <= 300:
+                raise ValueError('Invalid XTTS warm-up text for language: ' + language)
+        return self.request(identifier, 'prepare', warmup_text=text)
 
     def synthesize(self, text, identifier, speed):
         response = self.request(identifier, 'synthesize', text=text, speed=speed)
@@ -156,6 +165,51 @@ class XttsBackend:
         except (KeyError, TypeError, binascii.Error):
             self.close()
             raise ValueError('XTTS returned invalid audio.') from None
+
+    def stream(self, text, identifier, speed):
+        item = self.item(identifier)
+        with self.lock:
+            options = self.options()
+            if not self.available(options):
+                self.close()
+                raise ValueError('XTTS is not installed or is disabled. Run setup_xtts.cmd and restart the app.')
+            self._start(options)
+            complete = False
+            total = 0
+            try:
+                message = {'action': 'stream', 'text': text, 'speed': speed,
+                           'speaker': item['speaker'], 'language': item['language']}
+                self.process.stdin.write((json.dumps(message) + '\n').encode('utf-8'))
+                self.process.stdin.flush()
+                while True:
+                    response = self.responses.get(timeout=options['requestTimeoutSeconds'])
+                    if not isinstance(response, dict):
+                        raise ValueError('XTTS stopped. Check CUDA and run setup_xtts.cmd if necessary.')
+                    if response.get('ok') is not True:
+                        raise ValueError(response.get('error') or 'XTTS could not generate speech.')
+                    if response.get('event') == 'done':
+                        complete = True
+                        yield response
+                        return
+                    if response.get('event') != 'audio':
+                        raise ValueError('XTTS returned invalid audio.')
+                    try:
+                        audio = base64.b64decode(response['wav'], validate=True)
+                    except (KeyError, TypeError, binascii.Error):
+                        raise ValueError('XTTS returned invalid audio.') from None
+                    total += len(audio)
+                    if total > MAX_REPLY_BYTES:
+                        raise ValueError('XTTS audio exceeded the streaming size limit.')
+                    yield {**response, 'audio': audio}
+            except queue.Empty:
+                raise ValueError('XTTS timed out. Try a shorter text or free GPU memory.') from None
+            except OSError:
+                raise ValueError('XTTS stopped. Check CUDA and run setup_xtts.cmd if necessary.') from None
+            finally:
+                # Unread stream packets must never be mistaken for the next
+                # request's response. Cancellation stops only this worker tree.
+                if not complete:
+                    self.close()
 
     @staticmethod
     def _terminate(process):

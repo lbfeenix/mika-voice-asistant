@@ -281,6 +281,7 @@
     const question=el('question').value.trim();
     const local=localCommand(question);
     if(local){el('question').value='';message(local.status||'Local command executed.');controls();return;}
+    window.dispatchEvent(new CustomEvent('hlas:question-submitting'));
     sending=true;controls();
     try {
       if(window.HlasSettings?.beforeSend)await window.HlasSettings.beforeSend();else await window.HlasSettings?.flush();

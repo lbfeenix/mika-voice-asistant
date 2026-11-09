@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-import server
+from mika import server
 from tests.test_backend import silence
 from tests.test_stt_quality import segment
 

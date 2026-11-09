@@ -8,11 +8,11 @@ import unittest
 from unittest.mock import patch
 import wave
 
-from attachments import decode_attachments, model_input
-from config_defaults import load_defaults
-from runtime_options import RUNTIME_OPTIONS
-from speech import add_audio_lead_in
-from storage import Store, recent_context
+from mika.attachments import decode_attachments, model_input
+from mika.config_defaults import load_defaults
+from mika.runtime_options import RUNTIME_OPTIONS
+from mika.speech import add_audio_lead_in
+from mika.storage import Store, recent_context
 
 
 def encoded(name, data):
@@ -20,6 +20,23 @@ def encoded(name, data):
 
 
 class RuntimeOptions(unittest.TestCase):
+    def test_clause_minimum_zero_is_preserved_and_invalid_values_are_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            defaults = load_defaults()
+            path = Path(folder) / 'defaults.json'
+            path.write_text(json.dumps(defaults), encoding='utf-8')
+            store = Store(Path(folder) / 'user', defaults_path=path)
+            store.patch_settings({'speechClauseMinChars': 0})
+            original = store.config_path.read_bytes()
+            defaults['settings']['speechClauseMinChars'] = 48
+            path.write_text(json.dumps(defaults), encoding='utf-8')
+            reloaded = Store(Path(folder) / 'user', defaults_path=path)
+            self.assertEqual(reloaded.effective_settings()['speechClauseMinChars'], 0)
+            for value in (-1, 4001, True, '0', 1.5):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    reloaded.patch_settings({'speechClauseMinChars': value})
+                self.assertEqual(reloaded.config_path.read_bytes(), original)
+
     def test_sparse_overrides_restart_and_resource_relations(self):
         with tempfile.TemporaryDirectory() as folder:
             defaults = load_defaults()

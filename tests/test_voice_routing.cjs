@@ -30,7 +30,7 @@ assert.equal(changed.route('Ahoj Miko',3).kind,'ignore');
 assert.equal(changed.route('Přikývni',4).kind,'ignore');
 assert.throws(()=>new VoiceRouting({address:''}));
 assert.throws(()=>new VoiceRouting({wake:'Ahoj',stop:'Ahoj'}));
-assert.throws(()=>new VoiceRouting({wake:'',stop:'konec'}));
+const disabledStart=new VoiceRouting({wake:'',stop:'konec'});assert.equal(disabledStart.route('Ahoj Miko',0).kind,'ignore','An empty event phrase list disables voice activation');
 for(const config of [
   {address:'Miko',wake:'Ahoj',stop:'Konec'},
   {address:'Mika',wake:'Hello',stop:'Goodbye'},
@@ -63,7 +63,7 @@ assert.equal(alternatives.route('Someone said Hi Mika',4).kind,'ignore');
 assert.ok(alternatives.wakePhrases.includes('Hi there Mika'));
 assert.ok(alternatives.stopPhrases.includes('Mika Stop now'));
 assert.throws(()=>new VoiceRouting({wake:'Hello\nStop',stop:'Goodbye\nStop now'}),'Check conflicts between every alternative');
-assert.throws(()=>new VoiceRouting({wake:'\n \n'}));
+assert.equal(new VoiceRouting({wake:'\n \n'}).wakePhrases.length,0,'Blank alternatives disable the start trigger');
 assert.throws(()=>new VoiceRouting({wake:'x'.repeat(81)}));
 assert.throws(()=>new VoiceRouting({wake:Array.from({length:11},(_,i)=>`Hello ${i}`).join('\n')}));
 console.log('OK: explicit start, every question addressed, room speech ignored, outside-session commands, stop, timeout and paused deadlines.');

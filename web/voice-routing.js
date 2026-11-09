@@ -6,9 +6,9 @@ class VoiceRouting {
     const starts=VoiceRouting.phrases(wake),ends=VoiceRouting.phrases(stop);
     const addressed=phrases=>[...new Set(phrases.flatMap(phrase=>[`${phrase} ${this.address}`,`${this.address} ${phrase}`]))];
     this.wakePhrases=addressed(starts);this.stopPhrases=addressed(ends);
-    this.wake=this.wakePhrases[0];this.stop=this.stopPhrases[0];
+    this.wake=this.wakePhrases[0]||this.address;this.stop=this.stopPhrases[0]||this.address;
     this.deadline=0;this.pausedAt=null;
-    if(!VoiceRouting.tokens(address).length||!starts.length||!ends.length||starts.length>10||ends.length>10||[...starts,...ends].some(phrase=>phrase.length>80||!VoiceRouting.tokens(phrase).length)||[...this.wakePhrases,...this.stopPhrases].some(phrase=>VoiceRouting.tokens(phrase).length>20))throw new Error('Enter short start and stop phrases.');
+    if(!VoiceRouting.tokens(address).length||starts.length>10||ends.length>10||[...starts,...ends].some(phrase=>phrase.length>80||!VoiceRouting.tokens(phrase).length)||[...this.wakePhrases,...this.stopPhrases].some(phrase=>VoiceRouting.tokens(phrase).length>20))throw new Error('Enter short start and stop phrases.');
     const prefix=(x,y)=>x.every((token,i)=>token.word===y[i]?.word);
     if(this.wakePhrases.some(start=>this.stopPhrases.some(end=>{
       const x=VoiceRouting.tokens(start),y=VoiceRouting.tokens(end);

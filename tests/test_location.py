@@ -1,5 +1,5 @@
 import unittest
-from location_context import validate_location
+from mika.location_context import validate_location
 
 
 class LocationValidation(unittest.TestCase):

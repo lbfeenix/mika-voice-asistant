@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from chatgpt import ChatGPT, ConnectionError, RESOURCE, api_error, request, sse_events
+from mika.chatgpt import ChatGPT, ConnectionError, RESOURCE, api_error, request, sse_events
 
 
 TOOLS = [{

@@ -79,9 +79,8 @@ await ui.start();await settle();
 assert.equal(ui.systemItems.find(item=>item.kind==='bow').name,'System - Bow');
 assert.deepEqual(ui.systemItems.find(item=>item.kind==='bow').rules.commands,['bow']);
 assert.equal(d.querySelector('[data-animation-id="custom"] summary').textContent,'Nastavení (2 s)');
-assert.equal(d.querySelector('[data-animation-id="custom"] [name=commands]').value,'turn around');
-let editor=d.querySelector('[data-animation-id="system-bow"] details');editor.open=true;editor.querySelector('[name=commands]').value='bend forward';editor.querySelector('[name=commands]').dispatchEvent(new w.Event('change',{bubbles:true}));await ui.flush();await settle();
-assert.deepEqual(systemRules.bow.commandsByLanguage.cs,['pokloň se']);assert.deepEqual(systemRules.bow.commandsByLanguage.en,['bend forward']);
+assert.equal(d.querySelector('[data-animation-id="custom"] [name=commands]'),null,'Phrases have moved to events');
+let editor=d.querySelector('[data-animation-id="system-bow"] details');editor.open=true;editor.querySelector('[name=description]').value='Reference';editor.querySelector('[name=description]').dispatchEvent(new w.Event('change',{bubbles:true}));await ui.flush();await settle();
 await change('uiLanguage','cs');await settle();assert.equal(el('languageHeading').textContent,'Jazyky');assert.equal(w.HlasI18n.sourceText(el('listenStatus')),'Zachycena řeč — čekám na pauzu…');
 assert.equal(ui.systemItems.find(item=>item.kind==='bow').name,'System - Úklona');
 assert.equal(editor.open,true);assert.equal(editor.querySelector('.animation-save-status').textContent,w.HlasI18n.t('Animation settings saved.'));
@@ -95,6 +94,14 @@ assert.equal(routing.route('What is the weather?',200).kind,'ignore');
 assert.equal(routing.route('Mika what is the weather?',300).kind,'question');
 assert.equal(routing.route('Goodbye Mika',400).kind,'stop');
 assert.equal(routing.route('Mika bow',500).kind,'addressed-command');
+for(const [id,checked] of [['splitSpeechClauses',false],['xttsAudioStreaming',true]]){
+ el(id).checked=checked;el(id).dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
+ assert.equal(config.values[id],checked,'Persist the TTS switch independently: '+id);
+}
 const reload=await page();assert.equal(reload.window.document.getElementById('assistantAddress').value,'Anno');
+assert.equal(reload.window.document.getElementById('splitSpeechClauses').checked,false);
+assert.equal(reload.window.document.getElementById('xttsAudioStreaming').checked,true);
+assert.equal(cs['Split sentences into smaller clauses'],'Rozdělovat souvětí po částech');
+assert.equal(cs['Stream XTTS audio while it is generated'],'Streamovat zvuk XTTS během generování');
 reload.window.close();dom.window.close();delete globalThis.window;
 console.log('OK: independent UI/conversation languages, roundtrip persistence, English commands, catalogs and unchanged user content.');

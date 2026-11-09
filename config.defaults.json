@@ -4,15 +4,22 @@
     "enabled": true,
     "pythonPath": ".local/xtts-venv/Scripts/python.exe",
     "modelDirectory": "models/xtts-v2",
-    "requestTimeoutSeconds": 300
+    "requestTimeoutSeconds": 300,
+    "warmupOnPrepare": true
   },
   "xttsLab": {
     "modelRevision": "v2.0.2",
     "modelDirectory": "models/xtts-v2",
     "outputDirectory": "test-output/xtts",
     "samplesFile": "data/tts-listening-samples.json",
-    "speakers": ["Ana Florence", "Claribel Dervla", "Barbora MacLean"],
-    "piperVoices": ["cs_CZ-kasandra-medium"],
+    "speakers": [
+      "Ana Florence",
+      "Claribel Dervla",
+      "Barbora MacLean"
+    ],
+    "piperVoices": [
+      "cs_CZ-kasandra-medium"
+    ],
     "streaming": true,
     "speed": 1.0,
     "seed": 42
@@ -26,6 +33,8 @@
     "interruptOnQuestion": false,
     "autoSpeak": false,
     "streamSpeech": true,
+    "splitSpeechClauses": true,
+    "xttsAudioStreaming": false,
     "remarkGestures": true,
     "avatarEnabled": true,
     "avatarIdle": true,
@@ -400,6 +409,7 @@
     "backupRetentionCount": 7,
     "speechLeadInMs": 250,
     "speechChunkChars": 320,
+    "speechClauseMinChars": 24,
     "speechBufferTotal": 8,
     "speechBufferPerAnswer": 2,
     "chatTimeoutSeconds": 120,
@@ -414,6 +424,732 @@
     "attachmentMaxTotalTextChars": 100000,
     "contextAttachmentMiB": 20,
     "contextAttachmentTextChars": 100000,
+    "eventSchemaVersion": 2,
+    "eventReactions": [
+      {
+        "id": "wake",
+        "event": "wake",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Ahoj!",
+            "Ahoj, poslouchám."
+          ],
+          "en": [
+            "Hello!",
+            "Hello, I am listening."
+          ]
+        },
+        "animations": [
+          "system-wake"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "Ahoj"
+          ],
+          "en": [
+            "Hello"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "stop",
+        "event": "stop",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak zatím!"
+          ],
+          "en": [
+            "See you!"
+          ]
+        },
+        "animations": [
+          "system-question-end"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "Konec"
+          ],
+          "en": [
+            "Goodbye"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "dance-start",
+        "event": "dance-start",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak jo, ráda ti zatančím."
+          ],
+          "en": [
+            "All right, I would love to dance for you."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "tanči podle hudby"
+          ],
+          "en": [
+            "dance to the music"
+          ]
+        },
+        "timing": "before",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "dance-stop",
+        "event": "dance-stop",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak jo, přestávám tančit."
+          ],
+          "en": [
+            "All right, I will stop dancing."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přestaň tančit"
+          ],
+          "en": [
+            "stop dancing"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "music-start",
+        "event": "music-start",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak jo, poslouchám hudbu."
+          ],
+          "en": [
+            "All right, I am listening to the music."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "poslouchej hudbu"
+          ],
+          "en": [
+            "listen to music"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "music-stop",
+        "event": "music-stop",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak jo, přestávám poslouchat hudbu."
+          ],
+          "en": [
+            "All right, I will stop listening to the music."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "neposlouchej hudbu"
+          ],
+          "en": [
+            "stop listening to music"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "question-end",
+        "event": "question-end",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [
+          "system-question-end"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "thinking",
+        "event": "thinking",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 30,
+        "clickParts": []
+      },
+      {
+        "id": "speaking",
+        "event": "speaking",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 30,
+        "clickParts": []
+      },
+      {
+        "id": "idle",
+        "event": "idle",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 30,
+        "clickParts": []
+      },
+      {
+        "id": "music-dance",
+        "event": "music-dance",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 30,
+        "clickParts": []
+      },
+      {
+        "id": "error",
+        "event": "error",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak ne, něco se nepovedlo."
+          ],
+          "en": [
+            "Actually, something went wrong."
+          ]
+        },
+        "animations": [
+          "system-shrug"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "rejection",
+        "event": "rejection",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak ne, tohle teď nemůžu udělat."
+          ],
+          "en": [
+            "Actually, I cannot do that right now."
+          ]
+        },
+        "animations": [
+          "system-shake"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "command-wake",
+        "event": "custom",
+        "name": "Right-hand wave",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-wake"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zamávej",
+            "zamávej pravou rukou"
+          ],
+          "en": [
+            "wave",
+            "wave your right hand"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-waveboth",
+        "event": "custom",
+        "name": "Wave with both hands",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-waveBoth"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zamávej oběma rukama"
+          ],
+          "en": [
+            "wave both hands"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-question-end",
+        "event": "custom",
+        "name": "Left-hand acknowledgement",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-question-end"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zamávej levou rukou"
+          ],
+          "en": [
+            "wave your left hand"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-nod",
+        "event": "custom",
+        "name": "Nod",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-nod"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přikývni"
+          ],
+          "en": [
+            "nod"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-shake",
+        "event": "custom",
+        "name": "Head shake",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-shake"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zavrť hlavou"
+          ],
+          "en": [
+            "shake your head"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-think",
+        "event": "custom",
+        "name": "Thinking (animation)",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-think"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zamysli se"
+          ],
+          "en": [
+            "think"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-explain",
+        "event": "custom",
+        "name": "Explaining with right hand",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-explain"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vysvětluj pravou rukou"
+          ],
+          "en": [
+            "explain with your right hand"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-explainleft",
+        "event": "custom",
+        "name": "Explaining with left hand",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-explainLeft"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vysvětluj levou rukou"
+          ],
+          "en": [
+            "explain with your left hand"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-shrug",
+        "event": "custom",
+        "name": "Shrug",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-shrug"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pokrč rameny"
+          ],
+          "en": [
+            "shrug"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-explainboth",
+        "event": "custom",
+        "name": "Explaining with both hands",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-explainBoth"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vysvětluj oběma rukama"
+          ],
+          "en": [
+            "explain with both hands"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-bow",
+        "event": "custom",
+        "name": "Bow",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-bow"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "ukloň se"
+          ],
+          "en": [
+            "bow"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-welcome",
+        "event": "custom",
+        "name": "Welcome",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-welcome"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přivítej mě"
+          ],
+          "en": [
+            "greet me"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-amused",
+        "event": "custom",
+        "name": "Amusement",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-amused"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zasměj se"
+          ],
+          "en": [
+            "laugh"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      },
+      {
+        "id": "command-curious",
+        "event": "custom",
+        "name": "Curiosity",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-curious"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "buď zvědavá"
+          ],
+          "en": [
+            "be curious"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": []
+      }
+    ],
     "remarkLibrary": [
       {
         "id": "good-mood",

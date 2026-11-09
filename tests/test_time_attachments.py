@@ -7,11 +7,11 @@ import tempfile
 import unittest
 import zipfile
 
-from attachments import decode_attachments, model_input
-from config_defaults import load_defaults
-from storage import Store
-from time_context import validate_clock, clock_instructions
-from file_storage import restore_backup
+from mika.attachments import decode_attachments, model_input
+from mika.config_defaults import load_defaults
+from mika.storage import Store
+from mika.time_context import validate_clock, clock_instructions
+from mika.file_storage import restore_backup
 
 
 def encoded(name, data):

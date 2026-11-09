@@ -1,6 +1,10 @@
 """Local configuration, transactional chat history and bounded daily backups."""
-from config_defaults import load_defaults, merge_defaults, validate_recognition, validate_remark_library, validate_remark_schedule
-from animation_interactions import valid_click_rules
+from mika.config_defaults import load_defaults, merge_defaults, validate_recognition, validate_remark_library, validate_remark_schedule
+from mika.animation_interactions import ANIMATION_EVENTS, valid_click_rules
+from mika.reaction_config import validate_reactions
+from mika.event_migration import migrate_events
+from mika.reaction_config import validate_reactions
+from mika.event_migration import migrate_events
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
@@ -11,8 +15,8 @@ import re
 import sqlite3
 import threading
 import uuid
-from file_storage import DiskFiles, backup_files
-from runtime_options import RUNTIME_OPTIONS, validate_runtime, public_runtime_options
+from mika.file_storage import DiskFiles, backup_files
+from mika.runtime_options import RUNTIME_OPTIONS, validate_runtime, public_runtime_options
 
 
 class StorageError(RuntimeError):
@@ -20,7 +24,7 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {'autoStartListening', 'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
-          'autoSpeak', 'streamSpeech', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled'}
+          'autoSpeak', 'streamSpeech', 'splitSpeechClauses', 'xttsAudioStreaming', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled'}
 CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'musicDanceIntensity': {'0.5', '1', '1.5', '2'}, 'musicDanceRhythm': {'half', 'every'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
@@ -96,7 +100,12 @@ def validated_settings(values, *, discard_removed=False):
         if key == 'listenSilence' and isinstance(value, str):
             value = {'1400': '1500', '2800': '3000'}.get(value, value)
         valid = False
-        if key == 'remarkLibrary':
+        if key == 'eventSchemaVersion':
+            valid = type(value) is int and value == 2
+        elif key == 'eventReactions':
+            validate_reactions(value)
+            valid = True
+        elif key == 'remarkLibrary':
             validate_remark_library(value)
             valid = True
         elif key in {'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd'}:
@@ -119,8 +128,8 @@ def validated_settings(values, *, discard_removed=False):
                              and not any(ord(c) < 32 for c in rule['name'])
                              and isinstance(rule['description'], str) and len(rule['description']) <= 1000
                              and isinstance(rule['idleEnabled'], bool)
-                             and isinstance(rule['events'], list) and len(rule['events']) <= 5
-                             and all(isinstance(e, str) and e in {'wake','question-end','stop','thinking','speaking'} for e in rule['events'])
+                             and isinstance(rule['events'], list) and len(rule['events']) <= len(ANIMATION_EVENTS)
+                             and all(isinstance(e, str) and e in ANIMATION_EVENTS for e in rule['events'])
                              and valid_height_offset(rule.get('heightOffsetCm'))
                              and type(rule.get('repeatCount', 1)) is int and 1 <= rule.get('repeatCount', 1) <= 20
                              and type(rule['cooldown']) is int and 0 <= rule['cooldown'] <= 3600
@@ -193,7 +202,7 @@ class Store:
         try:
             self.defaults = load_defaults(defaults_path)
             expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCameras', 'avatarModel', 'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
-            expected |= set(RUNTIME_OPTIONS) | {'remarkLibrary', 'speechVolume', 'remarkVolume', 'avatarAutoMinDuration'}
+            expected |= set(RUNTIME_OPTIONS) | {'eventSchemaVersion', 'eventReactions', 'remarkLibrary', 'speechVolume', 'remarkVolume', 'avatarAutoMinDuration'}
             if set(self.defaults['settings']) != expected:
                 raise ValueError('Distribution defaults must define every shared setting exactly once.')
             validated_settings(self.defaults['settings'])
@@ -343,20 +352,35 @@ class Store:
         with self.lock:
             return json.loads(json.dumps(self.config))
 
+    def resolved_events(self):
+        values = self.settings()['values']
+        saved = values.get('eventReactions')
+        if saved == [] and values.get('eventSchemaVersion') == 2 or saved and all('animations' in item for item in saved):
+            return migrate_events(self.defaults['settings'], values)
+        with self.lock, self.connection() as db:
+            uploaded = [{'id': row['id'], 'name': row['name'],
+                         'rules': {**self.defaults['animationRules'], **json.loads(row['meta']).get('rules', {})}}
+                        for row in db.execute('SELECT id,name,meta FROM avatar_animations ORDER BY created_at,id')]
+        return migrate_events(self.defaults['settings'], values, uploaded)
+
     def effective_settings(self):
-        return merge_defaults(self.defaults['settings'], self.settings()['values'])
+        values = merge_defaults(self.defaults['settings'], self.settings()['values'])
+        values['eventReactions'] = self.resolved_events()
+        return values
 
     def recognition_settings(self):
         return merge_defaults(self.defaults['speechRecognition'], self.settings()['values'].get('speechRecognition', {}))
 
     def public_settings(self):
-        return {**self.settings(), 'defaults': self.defaults['settings'],
+        return {**self.settings(), 'eventDefinitions': self.resolved_events(), 'defaults': self.defaults['settings'],
                 'deviceDefaults': self.defaults['device'],
                 'speechRecognition': self.recognition_settings(),
                 'runtimeOptions': public_runtime_options()}
 
     def patch_settings(self, values, migrate=False):
         values = validated_settings(values)
+        if 'eventReactions' in values and all('animations' in item for item in values['eventReactions']):
+            values['eventSchemaVersion'] = 2
         with self.lock:
             if migrate and self.config['migrated']:
                 return self.settings()
@@ -416,7 +440,7 @@ class Store:
                 raise StorageError('The attachment file is missing or its checksum does not match.') from None
             item['text_content'] = None
             if item['kind']=='text' and item['direction']=='input':
-                from attachments import decode_attachments
+                from mika.attachments import decode_attachments
                 import base64
                 item['text_content'] = decode_attachments([{'name':item['name'],'data':base64.b64encode(item['data']).decode()}])[0]['text_content']
             return item
@@ -530,7 +554,7 @@ class Store:
         else:
             lines = ['# ' + item['title'], '', 'Created: ' + item['created_at'], '']
             for message in messages:
-                lines += ['## ' + ('You' if message['role'] == 'user' else 'Assistant') + ' · ' + message['created_at'],
+                lines += ['## ' + ('You' if message['role'] == 'user' else 'Assistant') + ' Â· ' + message['created_at'],
                           '', 'Status: ' + message['status'], '', message['content'], '']
                 lines += [f"- [{s['title']}]({s['url']})" for s in message['sources']]
                 lines += [f"- Attachment: {a['name']} ({a['size']} B)" for a in message.get('attachments', [])]

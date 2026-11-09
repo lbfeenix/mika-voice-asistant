@@ -50,6 +50,7 @@ const active=()=>el('avatarEnabled').checked&&visible&&!document.hidden&&!failed
 window.addEventListener('hlas:speech-clip',async event=>{
   if(!remarkSpeech)cameraState?.requestReframe();
   const version=++clipVersion;clip=null;clipUrl=event.detail.url;faceCues=event.detail.cues||[];
+  if(event.detail.streaming)return;
   try{
     const data=window.AvatarLipSync.envelope(await event.detail.blob.arrayBuffer());
     if(version===clipVersion)clip=data;
@@ -62,14 +63,21 @@ window.addEventListener('hlas:listener-start',()=>{listening=true;});
 window.addEventListener('hlas:interrupt',event=>{if(event.detail?.source==='listener')automation?.activity();else{automation?.cancel();pendingQuestionEnd=false;}importedMotion.clear();});
 window.addEventListener('hlas:listener-stop',()=>{listening=false;automation?.cancel();pendingQuestionEnd=false;demo.clear();gestures.clear();importedMotion.clear();});
 function avatarCue(kind){
+  if(window.HlasReactions?.unified){window.HlasReactions.run(kind);return;}
   if(['wake','question-end'].includes(kind))cameraState?.requestReframe();
-  if(!el('avatarRandomIdle').checked||!['wake','question-end','stop'].includes(kind))return;
+  if(!el('avatarRandomIdle').checked||!['wake','question-end','stop','music-start','music-stop'].includes(kind))return;
   if(kind==='question-end'&&automation?.origin==='wake'&&(automation.pending||importedMotion.playing||gestures.current)){pendingQuestionEnd=true;return;}
   pendingQuestionEnd=false;demo.clear();importedMotion.clear();manualUntil=0;automation?.cancel();
   if(automation?.trigger(kind,gestureTime()))gestures.clear();
   else gestures.clear();
 }
-window.addEventListener('hlas:avatar-cue',event=>avatarCue(event.detail?.kind));
+window.addEventListener('hlas:avatar-cue',event=>{
+  const kind=event.detail?.kind;
+  if(window.HlasReactions?.unified){window.HlasReactions.run(kind,{silent:event.detail?.silent});return;}
+  if(!['wake','stop'].includes(kind)||!window.HlasReactions){avatarCue(kind);return;}
+  window.HlasReactions.run(kind,{silent:event.detail?.silent,
+    action:(animation,valid)=>playReactionAnimation(kind,animation,valid),stop:()=>window.HlasAvatarReactions.stop()});
+});
 let remarkGesture=null;
 window.HlasAvatarRemarks={
   get busy(){return !!vrm&&(!active()||!!gestures.sample(gestureTime())||importedMotion.playing||demo.startTime!==null||gestureTime()<manualUntil||vrmaUI?.busy||automation?.pending||dance.enabled||dance.running);},
@@ -81,10 +89,11 @@ window.HlasAvatarRemarks={
   },
   stop(){if(remarkGesture&&gestures.current===remarkGesture)gestures.clear();remarkGesture=null;}
 };
-for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,()=>automation?.activity(),true);
+for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,()=>{automation?.activity();if(window.HlasReactions?.activeEvent==='idle')window.HlasReactions.cancel();},true);
 window.addEventListener('hlas:animation-rules',()=>{musicAnimations?.cancel();automation?.cancel();if(automation)automation.seen={thinking:false,speaking:false};});
 el('avatarRandomIdle').addEventListener('change',()=>{
   pendingQuestionEnd=false;
+  if(!el('avatarRandomIdle').checked&&['idle','thinking','speaking'].includes(window.HlasReactions?.activeEvent))window.HlasReactions.cancel();
   if(!el('avatarRandomIdle').checked)automation?.suspend();else{automation?.cancel();if(automation)automation.seen={thinking:false,speaking:false};}
 });
 for(const id of ['avatarIdleMin','avatarIdleMax'])el(id).addEventListener('change',()=>automation?.activity());
@@ -129,7 +138,8 @@ function animate(now){
   automation?.tick(now/1000);
   const moving=el('avatarIdle').checked;
   if(demo.update(now/1000,gestures))status('Test complete. Smile, right and left hand, and nod.');
-  const playing=!player.paused&&!player.ended&&player.readyState>=2;
+  const streamed=window.HlasSpeech?.streamFrame?.();
+  const playing=streamed?streamed.playing:!player.paused&&!player.ended&&player.readyState>=2;
 
   const gesture=gestures.sample(now/1000),intensity=systemGestureIntensity(vrmaUI?.systemItems||[],gesture);
   // Raw listening activity may be the music itself, before any address is confirmed.
@@ -137,10 +147,10 @@ function animate(now){
   const waitingForMusicBeat=importedOrigin==='music'&&now/1000<importedMotion.start;
   const music=dance.sample(now/1000,{blocked:!!gesture||importedMotion.playing&&!waitingForMusicBeat||demo.startTime!==null||now/1000<manualUntil||thinking||speechBusy||playing||manualAudioBusy||vrmaUI?.busy});
   poseFrame.capture();
-  const target=window.AvatarLipSync.sample(clip,player.currentTime,playing&&player.src===clipUrl);
+  const target=streamed?window.AvatarLipSync.sample(streamed.clip,streamed.time,streamed.playing):window.AvatarLipSync.sample(clip,player.currentTime,playing&&player.src===clipUrl);
   mouth=playing?THREE.MathUtils.lerp(mouth,target,1-Math.exp(-dt*24)):0;
   expression('aa',mouth*.85);expression('oh',mouth*.12);
-  const face=el('avatarEmotions').checked?window.AvatarExpressions?.sample(faceCues,player.currentTime,clip?.duration,playing&&player.src===clipUrl):null;
+  const face=el('avatarEmotions').checked?window.AvatarExpressions?.sample(streamed?.cues||faceCues,streamed?streamed.elapsed:player.currentTime,streamed?streamed.duration:clip?.duration,streamed?streamed.playing:playing&&player.src===clipUrl):null;
   for(const name of ['happy','sad','angry','surprised','relaxed'])expression(name,face?.emotion===name?face.weight*.65:name==='relaxed'?.12:0);
   expression('blinkRight',face?.emotion==='wink'?face.weight*.9:0);
   if(face?.emotion==='wink')expression('happy',face.weight*.4);
@@ -267,6 +277,7 @@ for(const button of document.querySelectorAll('[data-avatar-action]'))button.onc
 el('avatarView').onchange=()=>cameraState?.changeView();
 el('avatarResetPosition').onclick=()=>cameraState?.reset();
 const manual=(kind,label)=>{
+  window.HlasReactions?.cancel();
   voiceCommandVersion++;
   if(!el('avatarEnabled').checked){status('Enable the avatar display before testing.');return;}
   automation?.cancel();pendingQuestionEnd=false;demo.clear();gestures.clear();importedMotion.clear();manualUntil=gestureTime()+5;
@@ -287,6 +298,7 @@ for(const [id,kind,label] of [
 ])el(id).onclick=()=>manual(kind,label);
 el('avatarAutoGestures').addEventListener('change',()=>{demo.clear();gestures.clear();importedMotion.clear();});
 el('avatarTest').onclick=()=>{
+  window.HlasReactions?.cancel();
   voiceCommandVersion++;
   if(!el('avatarEnabled').checked){status('Enable the avatar display before testing.');return;}
   automation?.cancel();pendingQuestionEnd=false;importedMotion.clear();gestures.clear();demo.start(gestureTime(),gestures);status('Testing: right hand with smile → left hand → nod.');
@@ -318,33 +330,83 @@ vrmaUI=new VRMAUI({document,fetch,exportGesture:kind=>exportGestureVRMA(vrm,kind
     if(options.origin==='music')automation.lastPlayed.set(options.item.id,start);
     manualUntil=options.automatic?0:now+animation.duration*repeats+.5;
   },stopAnimation:(smooth=false)=>{automation?.cancel();pendingQuestionEnd=false;manualUntil=0;if(smooth)importedMotion.stop(gestureTime());else importedMotion.clear();}});
-automation=new AnimationAutomation({items:()=>[...vrmaUI.systemItems,...vrmaUI.items],state:()=>({
+automation=new AnimationAutomation({items:event=>window.HlasReactions?.unified?window.HlasReactions.animationItems([...vrmaUI.systemItems,...vrmaUI.items],event):[...vrmaUI.systemItems,...vrmaUI.items],state:()=>({
   active:!!vrm&&active(),occupied:importedMotion.playing||!!gestures.sample(gestureTime())||demo.startTime!==null,
-  manual:gestureTime()<manualUntil,dancing:dance.enabled,musicAnalyzing:dance.running,thinking,speaking:!player.paused&&!player.ended,speechBusy,
+  manual:gestureTime()<manualUntil,dancing:dance.enabled,musicAnalyzing:dance.running,thinking,speaking:!player.paused&&!player.ended,speechBusy,reaction:!!window.HlasReactions?.busy,
   microphone:microphoneBusy||manualAudioBusy,uiBusy:vrmaUI.busy,
   editing:!!document.activeElement?.closest('.vrma-rules'),
   enabled:el('avatarRandomIdle').checked,min:Number(el('avatarIdleMin').value),max:Number(el('avatarIdleMax').value)
-}),play:(item,options)=>vrmaUI.play(item,options),stop:()=>{importedMotion.clear();gestures.clear();}});
-musicAnimations=new MusicAnimations({items:()=>vrmaUI.items,lastPlayed:automation.lastPlayed,
+}),play:(item,options)=>{
+  if(window.HlasReactions?.unified){const definition=window.HlasReactions.definition(options.origin);if(!definition)return false;window.HlasReactions.run(options.origin,{definition:{...definition,animations:definition.selection==='sequence'?definition.animations:[item.id]},automatic:true,valid:()=>el('avatarRandomIdle').checked&&active()});return true;}
+  return vrmaUI.play(item,options);
+},stop:()=>{importedMotion.clear();gestures.clear();}});
+musicAnimations=new MusicAnimations({items:()=>window.HlasReactions?.unified?window.HlasReactions.animationItems(vrmaUI.items,'music-dance'):vrmaUI.items,lastPlayed:automation.lastPlayed,
   state:()=>{
-    const now=gestureTime(),tempo=dance.tempoMemory.read(now),playerActive=!player.paused&&!player.ended&&player.readyState>=2;
+    const now=gestureTime(),tempo=dance.tempoMemory.read(now),playerActive=!player.paused&&!player.ended&&player.readyState>=2,ownMusicReaction=window.HlasReactions?.activeEvent==='music-dance';
     const tolerance=el('musicBpmTolerance'),toleranceValue=tolerance.validity.valid?Number(tolerance.value):window.HlasSettings?.get?.('musicBpmTolerance')??10;
     return {enabled:dance.enabled&&!!vrm&&active(),bpm:tempo.bpm,confidence:tempo.confidence,phase:tempo.phase,quiet:tempo.quiet||now-dance.received>.65,
-      blocked:!!gestures.sample(now)||demo.startTime!==null||now<manualUntil||thinking||speechBusy||playerActive||manualAudioBusy||vrmaUI.busy
+      blocked:!!gestures.sample(now)||demo.startTime!==null||now<manualUntil||thinking||speechBusy&&!ownMusicReaction||playerActive&&!ownMusicReaction||manualAudioBusy||vrmaUI.busy
         ||importedMotion.playing&&importedOrigin!=='music'||!!document.activeElement?.closest('.vrma-rules'),
       playing:importedMotion.playing&&importedOrigin==='music',rhythm:dance.rhythm,tolerance:toleranceValue,min:Number(el('avatarIdleMin').value),max:Number(el('avatarIdleMax').value)};
-  },play:(item,options)=>vrmaUI.play(item,options),stop:()=>{
+  },play:(item,options)=>{
+    if(window.HlasReactions?.unified){
+      const definition=window.HlasReactions.definition('music-dance');if(!definition)return false;
+      const generation=musicAnimations.generation,projected=window.HlasReactions.animationItems(vrmaUI.items,'music-dance');
+      const ids=definition.selection==='sequence'?definition.animations.filter(id=>{const candidate=projected.find(item=>item.id===id);return candidate&&musicAnimations.matches(candidate,musicAnimations.state());}):[item.id];
+      window.HlasReactions.run('music-dance',{definition:{...definition,animations:ids},automatic:true,origin:'music',valid:()=>generation===musicAnimations.generation&&dance.enabled&&active()});return true;
+    }
+    return vrmaUI.play(item,options);
+  },stop:()=>{
     if(importedOrigin!=='music')return;
     const now=gestureTime(),priority=thinking||speechBusy||manualAudioBusy||!!gestures.sample(now)||demo.startTime!==null||now<manualUntil||!player.paused&&!player.ended;
     if(!dance.enabled&&active()&&!priority)importedMotion.stop(now,dance.timing.release);else importedMotion.clear();
   }});
-const commandItems=()=>[...vrmaUI.systemItems,...vrmaUI.items.map(item=>({...item,rules:{...item.rules,commands:item.rules?.commandsByLanguage?.[el('communicationLanguage')?.value||'cs']||((el('communicationLanguage')?.value||'cs')==='cs'?item.rules?.commands:[])}}))];
+const commandItems=()=>window.HlasReactions?.unified?window.HlasReactions.library.filter(item=>item.enabled).map(item=>({...item,name:window.HlasReactions.label(item),rules:{commands:item.phrases[el('communicationLanguage').value],events:[]}})):[...vrmaUI.systemItems,...vrmaUI.items.map(item=>({...item,rules:{...item.rules,commands:item.rules?.commandsByLanguage?.[el('communicationLanguage')?.value||'cs']||((el('communicationLanguage')?.value||'cs')==='cs'?item.rules?.commands:[])}}))];
+function playReactionAnimation(kind,animation,valid=()=>true){
+  if(Array.isArray(animation))return playEventAnimations(animation,valid,{origin:kind});
+  if(!valid()||animation==='none')return;
+  if(animation==='inherit'){avatarCue(kind);return;}
+  const item=vrmaUI.findItem(animation);
+  if(!item){window.HlasSettings?.notify('The reaction animation is unavailable.',true);return;}
+  if(!active()||!vrmaUI.ready||vrmaUI.busy)return;
+  return vrmaUI.play(item,{valid,reaction:true});
+}
+async function playEventAnimations(ids,valid=()=>true,options={}){
+  if(!Array.isArray(ids))return playReactionAnimation(options.origin,ids,valid);
+  for(let index=0;index<ids.length;index++){
+    if(!valid())return;
+    const item=vrmaUI.findItem(ids[index]);
+    if(!item)throw Error('The reaction animation is unavailable.');
+    if(!active()||!vrmaUI.ready||vrmaUI.busy)throw Object.assign(Error('The avatar is not available for this request.'),{kind:'rejection'});
+    const ok=await vrmaUI.play(item,{...options,valid,reaction:true});
+    if(!ok&&valid())throw Error('Unable to play the event animation.');
+    const deadline=gestureTime()+item.duration*(item.rules.repeatCount??1);
+    while(valid()&&gestureTime()<deadline)await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  return true;
+}
+window.HlasAvatarReactions={
+  playList:playEventAnimations,
+  items:()=>[...vrmaUI.systemItems,...vrmaUI.items],
+  play:(animation,valid)=>playReactionAnimation(null,animation,valid),
+  playEvent:(event,animation,valid)=>playReactionAnimation(event,animation,valid),
+  stop(){automation?.cancel();pendingQuestionEnd=false;manualUntil=0;gestures.clear();importedMotion.clear();},
+  preview(item,animation,valid){
+    if(item.event==='animation-command'){
+      const target=vrmaUI.findItem(item.target)||commandItems().find(candidate=>candidate.rules?.commands?.length);
+      if(target)return vrmaUI.play(target,{valid,reaction:true});
+      return;
+    }
+    return playReactionAnimation(item.event,animation,valid);
+  }
+};
 const clickAnimations=new AnimationClicks({items:()=>[...vrmaUI.systemItems,...vrmaUI.items]});
 const voiceCommands=new AnimationCommands({items:commandItems});
 window.addEventListener('hlas:command-catalog',event=>{event.detail.items.push(...commandItems());event.detail.ready=true;});
 let voiceCommandVersion=0;
 for(const name of ['hlas:listener-stop','hlas:animation-rules','hlas:interrupt','hlas:avatar-cue'])window.addEventListener(name,()=>{voiceCommandVersion++;});
 window.addEventListener('hlas:avatar-double-click',event=>{
+  if(window.HlasReactions?.unified){const definition=window.HlasReactions.click(event.detail.part);if(definition)window.HlasReactions.request(definition.event,{definition});return;}
   const item=clickAnimations.match(event.detail.part);if(!item)return;
   if(!vrmaUI.ready||vrmaUI.busy||!active()){window.HlasSettings?.notify('The avatar is not ready to play an animation right now.',true);return;}
   const version=++voiceCommandVersion;
@@ -352,6 +414,11 @@ window.addEventListener('hlas:avatar-double-click',event=>{
 });
 window.addEventListener('hlas:animation-vocabulary',event=>{event.detail.phrases.push(...new Set(commandItems().flatMap(item=>item.rules?.commands||[])));});
 window.addEventListener('hlas:animation-command',event=>{
+  if(window.HlasReactions?.unified){
+    const definition=window.HlasReactions.match(event.detail.text,{allowSimilar:!!event.detail.allowSimilar,peek:!!event.detail.probe});
+    if(!definition)return;event.preventDefault();event.detail.status='Event: '+window.HlasReactions.label(definition)+'.';
+    if(!event.detail.probe)window.HlasReactions.request(definition.event,{definition});return;
+  }
   const item=voiceCommands.match(event.detail.text,{allowSimilar:!!event.detail.allowSimilar,peek:!!event.detail.probe});if(!item)return;
   event.preventDefault();
   event.detail.status='Command animace: '+item.name+'.';
@@ -362,9 +429,12 @@ window.addEventListener('hlas:animation-command',event=>{
   }
   const version=++voiceCommandVersion;
   event.detail.status='Voice command: '+item.name+'.';
-  vrmaUI.play(item,{valid:()=>version===voiceCommandVersion&&active()}).then(ok=>{
+  const play=(_animation='inherit',valid=()=>true)=>vrmaUI.play(item,{reaction:true,valid:()=>valid()&&version===voiceCommandVersion&&active()}).then(ok=>{
     if(!ok&&version===voiceCommandVersion)window.HlasSettings?.notify('Unable to play the voice-command animation.',true);
   });
+  if(window.HlasReactions)window.HlasReactions.run('animation-command',{target:item.id,action:play,
+    valid:()=>version===voiceCommandVersion&&active(),stop:()=>window.HlasAvatarReactions.stop()});
+  else void play();
 });
 vrmaUI.start();
 init();

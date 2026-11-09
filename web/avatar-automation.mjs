@@ -13,7 +13,7 @@ export class AnimationAutomation {
     }
   }
   eligible(event,now){
-    const candidates=this.items().filter(item=>{
+    const candidates=this.items(event).filter(item=>{
       const rule=item.rules||{};
       return (event==='idle'?rule.idleEnabled:rule.events?.includes(event))&&now-(this.lastPlayed.get(item.id)??-Infinity)>=Number(rule.cooldown??30);
     });
@@ -24,6 +24,7 @@ export class AnimationAutomation {
   notePlayed(item,now){this.lastPlayed.set(item.id,now);this.lastId=item.id;this.nextAt=null;}
   allowed(event){
     const state=this.state();
+    if(state.reaction&&['idle','thinking','speaking'].includes(event))return false;
     if(!state.enabled||!state.active||state.editing||state.manual||state.uiBusy)return false;
     if(event==='idle')return !state.dancing&&!state.musicAnalyzing&&!state.occupied&&!state.thinking&&!state.speaking&&!state.speechBusy&&!state.microphone&&!state.uiBusy;
     if(event==='thinking')return state.thinking&&!state.speaking&&!state.occupied&&!state.microphone;
@@ -45,6 +46,7 @@ export class AnimationAutomation {
   }
   tick(now){
     const state=this.state();
+    if(state.reaction){this.nextAt=null;return;}
     if(!state.enabled){this.suspend();return;}
     if(!state.thinking)this.seen.thinking=false;
     if(!state.speaking)this.seen.speaking=false;

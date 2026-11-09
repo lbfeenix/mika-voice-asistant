@@ -5,5 +5,5 @@ if not exist ".venv\Scripts\python.exe" (
   pause
   exit /b 1
 )
-".venv\Scripts\python.exe" server.py --open
+".venv\Scripts\python.exe" -m mika.server --open
 pause

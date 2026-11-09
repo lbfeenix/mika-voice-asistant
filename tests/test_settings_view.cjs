@@ -109,13 +109,16 @@ async function page(conversation=false,legacy=null){
   assert.ok(ce('speechVoice').closest('#conversationSettings'));assert.ok(ce('webSearch').closest('#conversationSettings'));
   assert.ok(ce('autoSendSTT').closest('#conversationSettings'));assert.ok(ce('autoSpeak').closest('#conversationSettings'));
   for(const document of [w.document,cw.document]){
-    for(const [selector,title] of [['.recognition-settings','Speech to text (STT)'],['.connection-panel','AI model and chat'],['.speech-panel','Response voice (TTS)'],['.appearance-panel','Appearance'],['.language-panel','Languages'],['.address-panel','Addressing'],['.microphone-panel','Microphone'],['.music-panel','Music analysis']]){
+    for(const [selector,title] of [['.recognition-settings','Speech to text (STT)'],['.connection-panel','AI model and chat'],['.speech-panel','Response voice (TTS)'],['.appearance-panel','Appearance'],['.language-panel','Languages'],['.microphone-panel','Microphone'],['.music-panel','Music analysis']]){
       const panel=document.querySelector(selector);
       assert.equal(panel.tagName,'DETAILS');assert.equal(panel.open,false);
       assert.ok(panel.querySelector(':scope > summary').textContent.startsWith(title));
     }
     for(const id of ['autoSendSTT','webSearch'])assert.ok(document.getElementById(id).closest('.connection-panel'));
     assert.ok(document.getElementById('autoSpeak').closest('.speech-panel'));
+    const speechTest=document.getElementById('speechTest');
+    assert.equal(speechTest.tagName,'DETAILS');assert.equal(speechTest.open,false);
+    for(const id of ['speechTestText','voiceSample','readAnswer','stopSpeech'])assert.ok(document.getElementById(id).closest('#speechTest'));
     assert.equal(document.querySelector('#conversationSwitches'),null);
   }
   const settleToggle=()=>new Promise(resolve=>setTimeout(resolve,10));

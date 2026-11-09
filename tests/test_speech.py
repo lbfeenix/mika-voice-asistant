@@ -9,12 +9,18 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import wave
 
-import server
-from speech import Speech, spoken_text, add_audio_lead_in
+from mika import server
+from mika.speech import Speech, spoken_text, add_audio_lead_in
 from tests.test_backend import silence
 
 
 class SpeechInput(unittest.TestCase):
+    def test_web_addresses_and_nested_markdown_match_browser_cleanup(self):
+        cases = json.loads((Path(__file__).parent / 'fixtures/speech-links.json').read_text(encoding='utf-8'))
+        for example in cases:
+            with self.subTest(text=example['text']):
+                self.assertEqual(spoken_text(example['text']), example['clean'])
+
     def test_preloaded_voice_is_reused_by_synthesis_and_released_on_delete(self):
         with tempfile.TemporaryDirectory() as directory:
             speech = Speech(directory)

@@ -8,10 +8,10 @@ import unittest
 from unittest.mock import patch
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
-from animation_library import AnimationLibrary, animation_metadata, normalize_animation
-from file_storage import restore_backup
-from storage import Store
-import server
+from mika.animation_library import AnimationLibrary, animation_metadata, normalize_animation
+from mika.file_storage import restore_backup
+from mika.storage import Store
+from mika import server
 
 
 def document():

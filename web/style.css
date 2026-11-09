@@ -65,10 +65,6 @@ body.avatar-focus{height:100vh;height:100dvh;overflow:hidden}.avatar-focus main{
 
 .avatar-controls label[hidden]{display:none}
 
-.address-panel{margin:20px 0}
-.address-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.address-fields label{margin-top:0}
-@media(max-width:700px){.address-fields{grid-template-columns:1fr}}
 
 .listen-panel>.listen-settings{margin-top:18px}
 
@@ -167,3 +163,6 @@ label[hidden]{display:none}
 .conversation-settings .music-readings{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 
 #recordingStatus{font-size:12px;margin:14px 0}#recordingStatus.error{color:var(--error)}#recordingStatus.busy{color:var(--accent)}
+.reaction-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+
+.event-rules{flex:1;min-width:0}.event-rules>summary{cursor:pointer;padding:8px 0}.event-rules>summary small{display:block;color:var(--muted);font-size:11px;overflow-wrap:anywhere}.event-animations{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:12px 0}.event-animations .checkbox{margin:8px 0}.event-animations .checkbox span{flex:1;overflow-wrap:anywhere}.event-rules input:not([type=checkbox]),.event-rules select{max-width:100%}.event-rules label>input[type=text],.event-rules label>input:not([type]){display:block;width:100%;padding:10px;background:var(--surface);color:var(--text);border:1px solid var(--field-border);border-radius:8px}

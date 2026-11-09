@@ -9,23 +9,12 @@
   <details class="card settings-panel appearance-panel" aria-labelledby="appearanceHeading"><summary id="appearanceHeading">Appearance</summary>
     <div class="appearance-grid"><div><label for="themeMode">Theme</label><select id="themeMode"><option value="dark" selected>Dark</option><option value="light">Light</option></select></div>
       <div><label for="themeColor">Color variant</label><select id="themeColor"><option value="green" selected>Green</option><option value="blue">Blue</option><option value="violet">Purple</option><option value="rose">Rose</option><option value="amber">Amber</option></select></div></div>
-    <p class="hint">Changes apply immediately and are saved automatically.</p>
   </details>
   <details class="card settings-panel language-panel" aria-labelledby="languageHeading"><summary id="languageHeading">Languages</summary>
     <div class="appearance-grid"><div><label for="uiLanguage">Interface language</label><select id="uiLanguage"><option value="cs">Czech</option><option value="en">English</option></select></div>
     <div><label for="communicationLanguage">Conversation language</label><select id="communicationLanguage"><option value="cs">Czech</option><option value="en">English</option></select></div>
     <div><label for="recognitionLanguage">Speech recognition language</label><select id="recognitionLanguage"><option value="communication">Match conversation language</option><option value="cs">Czech</option><option value="en">English</option><option value="auto">Detect language automatically</option></select></div></div>
-    <p class="hint">Interface and conversation languages are independent. Each language has its own address, phrases, voice and commands. For short commands, selecting a language is more accurate than automatic detection.</p>
-  </details>
-  <details class="card settings-panel address-panel" aria-labelledby="addressHeading"><summary id="addressHeading">Addressing</summary>
-    <div class="listen-settings address-fields">
-      <div><label for="assistantAddress">Assistant's form of address</label><input id="assistantAddress" type="text" maxlength="80" value="Miko"></div>
-      <div><label for="wakePhrase">Start phrase (without address)</label><textarea id="wakePhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint">Ahoj</textarea></div>
-      <div><label for="stopPhrase">Stop phrase (without address)</label><textarea id="stopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint">Konec</textarea></div>
-    </div>
-    <p id="voicePhraseHint" class="hint">Enter one alternative per line, up to 10 phrases of 80 characters each. This also applies to music and dance commands. The assistant address remains a single value.</p>
-    <p class="hint">Start and stop accept both orders: ”Hello Mika” / ”Mika Hello”, ”Goodbye Mika” / ”Mika Goodbye”. Animation: address + command (e.g. ”Mika bow”).</p>
-    <p class="hint">The start phrase opens a conversation. Each following utterance must begin with the assistant's address. The stop phrase or inactivity closes the conversation. Addressed animation commands also work outside conversations.</p>
+    <p class="hint">Interface and conversation languages are independent. The address and voice are saved per conversation language; event phrases are shared across languages. For short commands, selecting a language is more accurate than automatic detection.</p>
   </details>
   <div class="layout">
     <details class="card settings-panel microphone-panel"><summary>Microphone</summary>
@@ -48,8 +37,8 @@
         <label class="checkbox"><input id="listenWhileSpeaking" type="checkbox"> Keep listening during responses with a headset</label>
         <label class="checkbox"><input id="interruptOnQuestion" type="checkbox"> Interrupt the reply with a new question</label>
         <p class="hint">Without interruption, the next question is processed after the previous text finishes. Audio is prepared ahead and played after the preceding answer.</p>
-        <p class="hint">A recognized address can stop speech and interrupt generation. With speakers, the microphone may pick up the assistant, so use this option with a headset.</p>
-        <p class="hint">Default start: ”Hello Mika”. Stop: ”Goodbye Mika”. After starting a conversation, every question must begin with ”Mika”. Other utterances are ignored.</p>
+        <p class="hint">Interruption requires listening during responses. A recognized start phrase or addressed question interrupts speech and generation. Use a headset to prevent the microphone from picking up the assistant.</p>
+        <p class="hint">Set start and stop phrases in Event reactions and the address in Assistant identity. After starting a conversation, begin each question with that address.</p>
         <div class="listen-settings">
           <label for="listenTimeout">Return to standby after inactivity</label><select id="listenTimeout"><option value="10">10 seconds</option><option value="20" selected>20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option><option value="90">90 seconds</option><option value="120">120 seconds</option><option value="180">180 seconds</option></select>
           <label for="listenSilence">Pause that ends a question</label><select id="listenSilence"><option value="500">0.5 seconds</option><option value="1000">1 second</option><option value="1500">1.5 seconds</option><option value="2000" selected>2 seconds</option><option value="2500">2.5 seconds</option><option value="3000">3 seconds</option></select>
@@ -67,7 +56,7 @@
       <label for="model">Recognition model</label><select id="model"><option value="turbo">Whisper large-v3-turbo · first test</option><option value="large-v3">Whisper large-v3 · accuracy comparison</option></select>
       <label for="device">Compute device</label><select id="device"><option value="cuda">NVIDIA GPU · INT8 / FP16</option><option value="cpu">CPU · INT8 (slower)</option></select>
       <label class="checkbox"><input id="vad" type="checkbox"> Filter silence with VAD</label>
-      <p class="hint">Leave the filter off for the first test. Then repeat the same recording with the filter on.</p>
+      <p class="hint">Applies to manual transcription tests. Automatic listening has a separate Silero VAD setting below.</p>
       <details id="recognitionComparison" class="diagnostic-panel"><summary>Transcription test and comparison</summary>
       <p class="hint">Create a recording under Microphone → Test recording. Turn listening off, then transcribe the same recording with different settings to compare results.</p>
       <button id="transcribe" disabled>Transcribe recording <span>↗</span></button>
@@ -84,15 +73,15 @@
   <details id="musicPanel" class="card settings-panel music-panel" aria-labelledby="musicHeading"><summary id="musicHeading">Music analysis</summary>
     <div class="music-command-row">
       <label class="checkbox"><input id="musicAnalysis" type="checkbox"> Enable music analysis</label>
-      <div><label for="musicStartPhrase">Analysis start phrase</label><textarea id="musicStartPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>poslouchej hudbu</textarea></div>
-      <div><label for="musicStopPhrase">Analysis stop phrase</label><textarea id="musicStopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>neposlouchej hudbu</textarea></div>
+      <div hidden><label for="musicStartPhrase">Analysis start phrase</label><textarea id="musicStartPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>poslouchej hudbu</textarea></div>
+      <div hidden><label for="musicStopPhrase">Analysis stop phrase</label><textarea id="musicStopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>neposlouchej hudbu</textarea></div>
     </div>
     <div class="music-command-row">
       <label class="checkbox"><input id="musicDance" type="checkbox"> Let the avatar move to the music</label>
-      <div><label for="musicDanceStartPhrase">Dance start phrase</label><textarea id="musicDanceStartPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>tanči podle hudby</textarea></div>
-      <div><label for="musicDanceStopPhrase">Dance stop phrase</label><textarea id="musicDanceStopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>přestaň tančit</textarea></div>
+      <div hidden><label for="musicDanceStartPhrase">Dance start phrase</label><textarea id="musicDanceStartPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>tanči podle hudby</textarea></div>
+      <div hidden><label for="musicDanceStopPhrase">Dance stop phrase</label><textarea id="musicDanceStopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint" data-i18n-ignore>přestaň tančit</textarea></div>
     </div>
-    <p class="hint">Use your assistant's address before a voice or text command. Starting dance also starts analysis; stopping dance leaves analysis running. Empty phrases disable the corresponding commands. Audio access may require browser permission.</p>
+    <p class="hint">Set command phrases in Event reactions and precede them with the assistant's address. Starting dance also starts analysis; stopping dance leaves analysis running. Audio access may require browser permission.</p>
     <label for="musicSource">Music source</label>
     <select id="musicSource"><option value="microphone">Microphone selected above</option><option value="shared">Shared tab or computer audio</option><option value="windows-loopback">Computer audio through Windows (WASAPI)</option></select>
     <div id="musicNativeControls" hidden>
@@ -103,7 +92,7 @@
       <p class="hint">Windows capture works with Firefox and headphones without sharing the screen. Choose the output that plays your music. All sound on that output is analyzed, including notifications and the assistant's voice.</p>
     </div>
     <p id="musicSharedHelp" class="hint" hidden>Firefox currently does not provide shared audio. Use Windows audio capture, or open this page in Chrome or Edge and enable audio sharing in the source picker.</p>
-    <p class="hint">For headphones, choose shared audio and enable audio sharing in the browser picker. Available sources depend on the browser. For room music, use the microphone selected under Microphone and recording.</p>
+    <p class="hint">For computer playback, use Windows capture or shared audio with audio sharing enabled in the browser picker. For room music, use the microphone selected under Microphone.</p>
     <div id="musicTransport">
       <div class="record-row"><button id="musicStart">Start music analysis</button><button id="musicStop" class="secondary" disabled>Stop music analysis</button></div>
       <p id="musicStatus" class="hint" role="status" aria-live="polite">Music analysis is off.</p>
@@ -183,9 +172,8 @@
       <label class="checkbox"><input id="profileEnabled" type="checkbox" checked> Use profile in conversations</label>
       <div class="profile-grid"><div><label for="profileDisplayName">What is your name?</label><input id="profileDisplayName" type="text" maxlength="80" placeholder="E.g. Anna"></div><div><label for="profileName">What should I call you?</label><input id="profileName" type="text" maxlength="80" placeholder="E.g. Alex"></div><div><label for="profileAddress">Form of address</label><select id="profileAddress"><option value="auto">Based on conversation</option><option value="informal">Informal address</option><option value="formal">Formal address</option></select></div>
       <div><label for="profileResponseLength">Response length</label><select id="profileResponseLength"><option value="auto">Match the question</option><option value="brief">Brief · suitable for listening</option><option value="detailed">Detailed</option></select></div></div>
-      <label for="profileGender">Gender / grammatical form of address</label><select id="profileGender"><option value="auto">Unspecified · follow the conversation</option><option value="masculine">Masculine forms</option><option value="feminine">Feminine grammatical form (user)</option><option value="neutral">Avoid gendered wording (user)</option></select>
-      <label for="responseFormat">Response formatting</label><select id="responseFormat"><option value="plain">Plain text · no formatting</option><option value="markdown">Markdown · CommonMark</option><option value="markdown-extended" selected>Extended Markdown · tables and strikethrough</option></select>
-      <p class="hint">Controls text rendering in this app. Does not change model instructions or saved responses.</p>
+      <div class="profile-grid"><div><label for="profileGender">Gender / grammatical form of address</label><select id="profileGender"><option value="auto">Unspecified · follow the conversation</option><option value="masculine">Masculine forms</option><option value="feminine">Feminine grammatical form (user)</option><option value="neutral">Avoid gendered wording (user)</option></select></div><div><label for="responseFormat">Response formatting</label><select id="responseFormat"><option value="plain">Plain text · no formatting</option><option value="markdown">Markdown · CommonMark</option><option value="markdown-extended" selected>Extended Markdown · tables and strikethrough</option></select>
+      <p class="hint">Controls text rendering in this app. Does not change model instructions or saved responses.</p></div></div>
       <label for="profileAbout">What should the assistant know about you?</label><textarea id="profileAbout" rows="3" maxlength="2000" placeholder="Interests, experience, projects or other context you want to share."></textarea>
       <label for="profileInstructions">Additional response instructions</label><textarea id="profileInstructions" rows="3" maxlength="3000" placeholder="E.g. use plain language and explain technical procedures step by step."></textarea>
       <div class="location-settings">
@@ -198,7 +186,12 @@
     <details class="assistant-panel profile-panel"><summary>Assistant persona · name, role and expression</summary>
       <label class="checkbox"><input id="assistantEnabled" type="checkbox" checked> Use custom assistant persona</label>
       <div class="profile-grid"><div><label for="assistantName">What should I call myself?</label><input id="assistantName" type="text" maxlength="80" placeholder="E.g. Mika"></div><div><label for="assistantGender">How should the assistant refer to itself?</label><select id="assistantGender"><option value="auto">Based on role and conversation</option><option value="feminine">Feminine grammatical form (assistant)</option><option value="masculine">Masculine grammatical form</option><option value="neutral">Avoid gendered wording (assistant)</option></select></div></div>
-      <label for="assistantRole">What role should the assistant take?</label><input id="assistantRole" type="text" maxlength="300" placeholder="E.g. a friendly virtual companion or a patient programming tutor.">
+      <div class="profile-grid"><div><label for="assistantAddress">Assistant's form of address</label><input id="assistantAddress" type="text" maxlength="80" value="Miko"></div><div><label for="assistantRole">What role should the assistant take?</label><input id="assistantRole" type="text" maxlength="300" placeholder="E.g. a friendly virtual companion or a patient programming tutor."></div></div>
+      <div hidden><label for="wakePhrase">Start phrase (without address)</label><textarea id="wakePhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint">Ahoj</textarea></div>
+      <div hidden><label for="stopPhrase">Stop phrase (without address)</label><textarea id="stopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint">Konec</textarea></div>
+    <p id="voicePhraseHint" class="hint">Enter the address here without a command. Edit start, stop, music and animation phrases in Event reactions.</p>
+    <p class="hint">Start and stop phrases accept the address before or after the phrase. Other commands require the address first.</p>
+    <p class="hint">The start phrase opens a conversation. Each following utterance must begin with the assistant's address. The stop phrase or inactivity closes the conversation. Addressed animation commands also work outside conversations.</p>
       <label for="assistantPersona">Personality and manner</label><textarea id="assistantPersona" rows="3" maxlength="2000" placeholder="E.g. calm, direct, with gentle humor; does not reintroduce itself in every answer."></textarea>
       <p class="hint">This is the assistant persona; your own details belong in the basic profile. It is saved automatically and applies to new chats too. Voice, avatar appearance and start phrases are configured separately.</p>
     </details>
@@ -223,17 +216,33 @@
       <button id="voiceCacheClean" type="button" class="secondary">Remove unused voice models</button>
       <label class="checkbox"><input id="autoSpeak" type="checkbox"> Automatically read new answers requested from this tab</label>
       <label class="checkbox"><input id="streamSpeech" type="checkbox" checked> Start reading sentence by sentence before the response is complete</label>
+      <label class="checkbox"><input id="splitSpeechClauses" type="checkbox" checked> Split sentences into smaller clauses</label>
+      <p class="hint">Split at commas, quotes, parentheses and similar boundaries. Applies to Piper and XTTS, including saved answers.</p>
+      <label class="checkbox"><input id="xttsAudioStreaming" type="checkbox"> Stream XTTS audio while it is generated</label>
+      <p class="hint">XTTS only. Starts playback before the complete segment is ready. Total generation may take longer; pause and stop remain available. Seeking is available after the segment finishes.</p>
       <label for="speechVolume">Conversation volume</label>
       <input id="speechVolume" type="range" min="0" max="100" step="1" aria-describedby="speechVolumeHelp"><output id="speechVolumeValue" for="speechVolume" data-i18n-ignore></output>
       <p id="speechVolumeHelp" class="hint">Applies to answers, repeated reading and voice samples. Zero mutes playback.</p>
-      <p class="hint">Automatic reading plays the first complete sentence while preparing the next segments. Stopping speech also clears the queue. Reading the latest response manually generates one complete recording.</p>
+      <p class="hint">Reading uses an ordered queue, including saved answers. Sentence splitting and XTTS audio streaming are independent. Stopping speech also clears the queue. WAV download saves the current segment.</p>
+      <details id="speechTest" class="diagnostic-panel"><summary>Voice test</summary>
+      <label for="speechTestText">Custom test text</label>
+      <textarea id="speechTestText" rows="4" aria-describedby="speechTestTextHelp"></textarea>
+      <p id="speechTestTextHelp" class="hint">Play sample reads your text using the selected voice and speed. Leave empty to use the default sample in the conversation language.</p>
       <div class="speech-actions"><button id="voiceSample" class="secondary" disabled>Play sample</button><button id="readAnswer" disabled>Read latest response</button><button id="stopSpeech" class="secondary" disabled>Stop speech</button></div>
       <audio id="speechPlayer" controls hidden></audio>
       <div class="file-row"><span id="speechMetrics"></span><a id="downloadSpeech" hidden>Save speech as WAV</a></div>
       <p id="speechStatus" role="status" aria-live="polite">Loading voice list.</p>
       <p class="hint">Reads the assistant's response. Speech stops before a new recording. Code blocks and web addresses are skipped; use the sample to judge voice quality.</p>
+      </details>
   </details>
   <dialog id="planWelcome"><h2>Uses your ChatGPT plan</h2><p>Supported requests in this app share your subscription limits. Manage usage and app access in ChatGPT settings.</p><button id="welcomeOk">Understood</button></dialog>
+  <details class="card settings-panel reactions-panel" aria-label="Event reactions">
+    <summary>Event reactions</summary>
+    <p class="hint">Configure trigger phrases, animations and spoken responses for each event. System event names follow the interface language; custom names are editable.</p>
+    <div class="record-row"><button id="newReaction" type="button" class="secondary">New event</button></div>
+    <div id="reactionItems" class="event-list"></div>
+    <p id="reactionStatus" class="hint" role="status" aria-live="polite">Reactions use the conversation volume. Their phrases and response variants are shared across conversation languages and are not translated automatically.</p>
+  </details>
   <details class="card settings-panel remarks-panel" aria-label="Spontaneous remarks">
     <summary>Spontaneous remarks</summary>
     <label for="remarkVolume">Remark volume</label>
@@ -297,29 +306,29 @@
         <div class="avatar-motion-controls">
         <label class="checkbox"><input type="checkbox" id="avatarIdle" checked> Idle body movement</label>
         <label class="checkbox"><input type="checkbox" id="avatarLookAt"> Follow the camera with eyes and head</label>
-        <p class="hint">The avatar looks at the scene camera even when rotated. Head rotation is limited; head gestures and imported animations take priority. Eye movement requires Look At support in the model.</p>
+        <p class="hint">The avatar looks toward the camera. Head gestures and imported animations take priority. Eye movement requires Look At support in the model.</p>
         <label class="checkbox"><input type="checkbox" id="avatarEmotions" checked> Facial expressions from response emoji</label>
         </div>
         <p id="avatarStatus" class="hint" role="status">Loading local model…</p>
         <div class="music-avatar-controls"><p id="avatarMusicStatus" class="hint" role="status">Music movement is off.</p><button id="avatarStopMusicDance" class="secondary" disabled>Stop dancing</button></div>
-        <p class="hint">Left-drag to orbit, right-drag to pan, and use the middle button or wheel to zoom. Views are saved per avatar. Changing framing preserves your pan, orientation and relative zoom. Reset position restores the default view for the current framing. Facial expression support depends on the model.</p>
+        <p class="hint">Left-drag to orbit, right-drag to pan, and use the middle button or wheel to zoom. Facial expression support depends on the model.</p>
         <p class="hint">Fallback sample avatar: pixiv Inc. · <a href="https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models" target="_blank" rel="noopener noreferrer">source</a> · <a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener noreferrer">VRM 1.0 license</a>.</p>
         </div>
         <fieldset class="avatar-animations"><legend>Animation library · VRMA</legend>
-          <div class="speech-actions"><button id="avatarResetPosition" type="button" class="secondary" disabled>Reset position</button><button type="button" class="secondary" data-avatar-action="avatarReset" disabled>Return to idle</button><button type="button" class="secondary" data-avatar-action="avatarTest" disabled>Test gestures and expressions</button><button id="resetSystemAnimations" type="button" class="secondary" disabled>Restore default assignments</button></div>
+          <div class="speech-actions"><button id="avatarResetPosition" type="button" class="secondary" disabled>Reset position</button><button type="button" class="secondary" data-avatar-action="avatarReset" disabled>Return to idle</button><button type="button" class="secondary" data-avatar-action="avatarTest" disabled>Test gestures and expressions</button><button id="resetSystemAnimations" type="button" class="secondary" disabled>Restore default animation properties</button></div>
           <label class="checkbox" hidden><input type="checkbox" id="avatarAutoGestures"> Automatic gestures while thinking and speaking</label>
           <div class="animation-dropdown" hidden>
           <label for="avatarGestureIntensity">Gesture intensity</label><select id="avatarGestureIntensity"><option value="0.5">Gentle · 50%</option><option value="1" selected>Natural · 100 %</option><option value="1.5">Strong · 150 %</option></select>
             <button id="avatarAnimationMenuButton" type="button" class="secondary" aria-haspopup="menu" aria-expanded="false" aria-controls="avatarAnimationMenu" disabled>Play animation <span aria-hidden="true">▾</span></button>
             <div id="avatarAnimationMenu" class="animation-menu" role="menu" aria-label="Test animations" hidden><button id="avatarWave" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Wave</button><button id="avatarNod" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Nod (action)</button><button id="avatarShake" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Shake head</button><button id="avatarThink" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Thinking (animation)</button><button id="avatarExplain" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Explaining</button><button id="avatarShrug" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Shrug shoulders</button><button id="avatarExplainBoth" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Explaining with both hands</button><button id="avatarBow" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Bow</button><button id="avatarWelcome" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Welcome</button><button id="avatarAmused" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Amusement</button><button id="avatarCurious" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Curiosity</button><button id="avatarReset" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Return to idle</button><button id="avatarTest" class="animation-menu-item" role="menuitem" tabindex="-1" type="button" disabled>Test gestures and expressions</button></div>
           </div>
-          <p class="hint">Use the icons beside an animation to play or download it. Click its name to configure triggers. System animation exports use their individual intensity.</p>
+          <p class="hint">Use the icons to play or download an animation. Open its name to edit properties; triggers and phrases belong to Event reactions.</p>
           <label for="vrmaUpload">Upload VRMA animations</label><input id="vrmaUpload" type="file" accept=".vrma" multiple disabled>
           <p id="vrmaStatus" class="hint" role="status">Loading animation library…</p>
           <p class="hint">Up to 10 MiB per file and 100 animations. Plays the first clip, up to 120 seconds. File expressions and horizontal root motion are ignored; speech controls the mouth. Return to idle also stops VRMA playback.</p>
-          <label class="checkbox"><input id="avatarRandomIdle" type="checkbox"> Enable automatic animations</label>
+          <label class="checkbox"><input id="avatarRandomIdle" type="checkbox"> Enable scheduled event animations</label>
           <div class="appearance-grid"><div><label for="avatarIdleMin">Minimum idle interval (seconds)</label><input id="avatarIdleMin" type="number" min="5" max="3600" step="1" value="30"></div><div><label for="avatarIdleMax">Maximum idle interval (seconds)</label><input id="avatarIdleMax" type="number" min="5" max="3600" step="1" value="90"></div></div>
-          <p class="hint">Enables event animations and random idle animations. Manual playback, idle motion, blinking, emoji expressions and lip movement are independent. Choose animations and events below. The idle interval restarts after each activity and completed animation.</p>
+          <p class="hint">Scheduled idle, thinking and speaking animations use the assignments in Event reactions. Explicit commands and event previews remain available independently.</p>
           <div id="vrmaItems" class="vrma-items"></div>
         </fieldset>
       </div>

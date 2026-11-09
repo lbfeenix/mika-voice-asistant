@@ -2,10 +2,10 @@ import json
 import unittest
 from urllib.parse import quote
 from unittest.mock import Mock, patch
-from stt_hints import decode_stt_hints
+from mika.stt_hints import decode_stt_hints
 from tests.test_backend import silence
 from tests.test_stt_quality import segment
-import server
+from mika import server
 
 
 class SpeechHints(unittest.TestCase):

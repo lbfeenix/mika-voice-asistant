@@ -45,7 +45,7 @@ const refresh=async()=>{w.dispatchEvent(new w.Event('focus'));await settle();};
   assert.equal(el('toggleChat').getAttribute('aria-expanded'),'false');assert.equal(player.paused,false);
   el('toggleChat').click();assert.equal(el('companionChat').hidden,false);assert.equal(played.length,1,'Hiding and showing chat must not restart audio');
   assert.equal(w.document.body.classList.contains('avatar-focus'),false);assert.equal(el('toggleChat').classList.contains('secondary'),false);
-  assert.equal(synthesized[0],'První odpověď. Druhá věta.');
+  assert.deepEqual(synthesized.slice(0,2),['První odpověď.','Druhá věta.'],'Saved answers use the shared segment queue');
   const removals=[];
   const observer=new w.MutationObserver(records=>{for(const record of records)removals.push(...record.removedNodes);});
   observer.observe(el('chatMessages'),{childList:true,subtree:true});

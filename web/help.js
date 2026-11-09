@@ -66,6 +66,13 @@
       }
       rows.append(tr);
     }
+    if(window.HlasReactions?.unified){
+      for(const item of window.HlasReactions.library.filter(item=>item.enabled)){
+        const phrases=item.phrases[el('communicationLanguage').value];
+        row(phrases.flatMap(phrase=>['wake','stop'].includes(item.event)?[`${phrase} ${address}`,`${address} ${phrase}`]:[`${address}, ${phrase}`]),window.HlasReactions.label(item),item.animations.map(id=>window.HlasAvatarReactions?.items().find(animation=>animation.id===id)?.name||id).join('\n'));
+      }
+      el('commandsStatus').textContent='';return;
+    }
     for(const [id,action,event] of [['wakePhrase','Start the conversation','wake'],['stopPhrase','End the conversation and stop speech','stop']]){
       row(phrases(id).flatMap(phrase=>[`${phrase} ${address}`,`${address} ${phrase}`]),action,
         el('avatarRandomIdle')?.checked?names(detail.items.filter(item=>item.rules?.events?.includes(event))):t('Automatic animations are off'));

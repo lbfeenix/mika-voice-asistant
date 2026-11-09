@@ -1,7 +1,7 @@
 import tempfile
 import unittest
-from storage import Store, validated_settings
-from profile_context import profile_from_settings, profile_instructions
+from mika.storage import Store, validated_settings
+from mika.profile_context import profile_from_settings, profile_instructions
 
 
 class BasicProfile(unittest.TestCase):

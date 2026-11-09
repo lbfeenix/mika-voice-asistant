@@ -11,7 +11,7 @@ from urllib.request import urlopen
 
 CATALOG_URL = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/voices.json'
 MODEL_BASE = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/'
-BUNDLED_CATALOG = Path(__file__).resolve().parent / 'data' / 'piper-voices.json'
+BUNDLED_CATALOG = Path(__file__).resolve().parents[1] / 'data' / 'piper-voices.json'
 MAX_CATALOG_BYTES = 2_000_000
 ID_PATTERN = re.compile(r'(cs_CZ|en_[A-Z]{2})-[a-z0-9_]{1,80}-(?:x_low|low|medium|high)')
 

@@ -5,8 +5,8 @@ import sys
 import threading
 import time
 
-from voice_library import VoiceLibraryBusy
-from xtts_resources import download as download_xtts, remove as remove_xtts, manifest, removal_targets
+from mika.voice_library import VoiceLibraryBusy
+from mika.xtts_resources import download as download_xtts, remove as remove_xtts, manifest, removal_targets
 
 
 class VoiceCache:

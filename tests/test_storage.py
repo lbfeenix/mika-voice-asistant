@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from storage import Store, StorageError, recent_context, PHRASE_FIELDS, validated_settings
+from mika.storage import Store, StorageError, recent_context, PHRASE_FIELDS, validated_settings
 
 
 class Persistence(unittest.TestCase):
@@ -50,7 +50,7 @@ class Persistence(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 self.store.patch_settings(values)
         original = self.store.config_path.read_bytes()
-        with patch('storage.os.replace', side_effect=OSError), self.assertRaises(StorageError):
+        with patch('mika.storage.os.replace', side_effect=OSError), self.assertRaises(StorageError):
             self.store.patch_settings({'speechSpeed': '0.85'})
         self.assertEqual(self.store.config_path.read_bytes(), original)
         self.assertEqual(self.store.settings()['values']['speechSpeed'], '1.15')

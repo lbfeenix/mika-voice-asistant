@@ -7,7 +7,7 @@ async function page(device=null){
   const dom=new JSDOM(html,{url:'http://localhost:8765',runScripts:'outside-only'}),w=dom.window;
   if(device)w.localStorage.setItem('hlas.device.v1',JSON.stringify({values:device}));
   w.fetch=async(path,options={})=>{
-    if(options.method){config={...config,migrated:true,values:{...config.values,...JSON.parse(options.body).values}};}
+    if(options.method){const patch=JSON.parse(options.body).values;if(Object.hasOwn(patch,'eventReactions'))assert.equal(options.keepalive,false,'Authored event libraries must not use the browser keepalive body quota');config={...config,migrated:true,values:{...config.values,...patch}};}
     return {ok:true,json:async()=>({...config,defaults,deviceDefaults,speechRecognition:distribution.speechRecognition,csrf:'test'})};
   };
   w.eval(script);await w.HlasSettings.ready;return dom;
@@ -60,6 +60,15 @@ async function page(device=null){
   assert.equal(el('remarkChoice').options.length,0);assert.equal(el('remarkText').textContent,'');
   assert.equal(el('previewRemark').disabled,true);assert.equal(el('randomRemark').disabled,true);
   assert.match(el('remarkStatus').textContent,/library is empty/);
+  dom.window.close();
+  config={migrated:true,values:{eventReactions:[]}};
+  dom=await page();w=dom.window;
+  assert.equal(w.HlasSettings.get('eventReactions').length,0,'An explicit empty reaction library replaces defaults');
+  const authoredReaction=structuredClone(defaults.eventReactions[0]);authoredReaction.text.cs=[];
+  await w.HlasSettings.saveEventReactions([authoredReaction]);
+  assert.deepEqual(config.values.eventReactions[0].text.cs,[],'Reaction silence persists through the settings API');
+  authoredReaction.text.cs.push('Changed after save');
+  assert.equal(w.HlasSettings.get('eventReactions')[0].text.cs.length,0,'Saved reactions are independent snapshots');
   dom.window.close();
   console.log('OK: editable distribution defaults, sparse migration, device precedence and explicit empty/false/zero overrides.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

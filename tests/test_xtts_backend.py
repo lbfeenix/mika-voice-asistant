@@ -11,9 +11,9 @@ import unittest
 from unittest.mock import patch
 import wave
 
-from speech import Speech
-from storage import Store
-from xtts_backend import MODEL_FILES, XttsBackend
+from mika.speech import Speech
+from mika.storage import Store
+from mika.xtts_backend import MODEL_FILES, XttsBackend
 
 ROOT = Path(__file__).resolve().parents[1]
 FAKE_WORKER = '''import base64,io,json,os,sys,time,wave
@@ -29,7 +29,9 @@ for line in sys.stdin:
         time.sleep(60)
     if request.get('text')=='oom':
         result={'ok':False,'error':'CUDA out of memory.'}
-    elif request['action']=='synthesize':
+    elif request.get('text')=='empty-error':
+        result={'ok':False,'error':''}
+    elif request['action'] in ('synthesize','stream'):
         output=io.BytesIO()
         with wave.open(output,'wb') as audio:
             audio.setnchannels(1)
@@ -37,6 +39,12 @@ for line in sys.stdin:
             audio.setframerate(24000)
             audio.writeframes(b'\\x01\\x02'*2400)
         result['wav']=base64.b64encode(output.getvalue()).decode()
+        if request['action']=='stream':
+            result['event']='audio'
+            print(json.dumps(result),flush=True)
+            print(json.dumps(result),flush=True)
+            print(json.dumps({'ok':True,'event':'done','synthesis_seconds':.2}),flush=True)
+            continue
     print(json.dumps(result),flush=True)
 '''
 
@@ -49,10 +57,13 @@ class XttsIntegration(unittest.TestCase):
         (self.root / 'data').mkdir()
         (self.root / 'data/xtts-voices.json').write_bytes((ROOT / 'data/xtts-voices.json').read_bytes())
         (self.root / 'data/xtts-model.json').write_bytes((ROOT / 'data/xtts-model.json').read_bytes())
+        (self.root / 'data/xtts-warmup.json').write_bytes((ROOT / 'data/xtts-warmup.json').read_bytes())
         self.defaults = json.loads((ROOT / 'config.defaults.json').read_text(encoding='utf-8'))
         self.defaults['xtts'].update(pythonPath=sys.executable, modelDirectory='model', requestTimeoutSeconds=10)
         (self.root / 'config.defaults.json').write_text(json.dumps(self.defaults), encoding='utf-8')
-        (self.root / 'xtts_worker.py').write_text(FAKE_WORKER, encoding='utf-8')
+        (self.root / 'mika').mkdir()
+        (self.root / 'mika/__init__.py').touch()
+        (self.root / 'mika/xtts_worker.py').write_text(FAKE_WORKER, encoding='utf-8')
         (self.root / 'model').mkdir()
         for name in MODEL_FILES:
             (self.root / 'model' / name).touch()
@@ -84,7 +95,7 @@ class XttsIntegration(unittest.TestCase):
         self.assertEqual(metrics['audio_seconds'], .35)
         self.speech.synthesize('```example```', 'xtts:en:barbora-maclean', lead_in_ms=0)
         self.assertEqual(self.backend.process.pid, pid)
-        requests = [json.loads(line) for line in (self.root / 'requests.jsonl').read_text().splitlines()]
+        requests = [json.loads(line) for line in (self.root / 'mika/requests.jsonl').read_text().splitlines()]
         self.assertEqual(requests[-1]['language'], 'en')
         self.assertEqual(requests[-1]['speaker'], 'Barbora MacLean')
         self.assertEqual(requests[-1]['text'], 'The code sample is in the text.')
@@ -100,6 +111,54 @@ class XttsIntegration(unittest.TestCase):
             self.speech.prepare('cs_CZ-jirka-medium')
         self.assertIsNone(self.backend.process)
         self.assertIsNotNone(process.poll())
+
+    def test_warmup_uses_editable_language_data_and_preserves_explicit_false(self):
+        path = self.root / 'data/xtts-warmup.json'
+        path.write_text(json.dumps({'cs': 'Custom sample.', 'en': 'Another sample.'}), encoding='utf-8')
+        self.backend.prepare('xtts:cs:ana-florence')
+        self.backend.prepare('xtts:en:ana-florence')
+        (self.root / '.local').mkdir()
+        config = self.root / '.local/config.json'
+        original = json.dumps({'xtts': {'warmupOnPrepare': False}})
+        config.write_text(original, encoding='utf-8')
+        self.backend.prepare('xtts:cs:ana-florence')
+        requests = [json.loads(line) for line in (self.root / 'mika/requests.jsonl').read_text().splitlines()]
+        self.assertEqual([item['warmup_text'] for item in requests], ['Custom sample.', 'Another sample.', None])
+        self.assertEqual(config.read_text(encoding='utf-8'), original)
+
+    def test_first_real_speech_does_not_run_a_silent_warmup_ahead_of_it(self):
+        self.speech.synthesize('Actual speech.', 'xtts:cs:ana-florence')
+        requests = [json.loads(line) for line in (self.root / 'mika/requests.jsonl').read_text().splitlines()]
+        self.assertEqual(requests[0]['action'], 'prepare')
+        self.assertIsNone(requests[0]['warmup_text'])
+        self.assertEqual(requests[1]['action'], 'synthesize')
+        self.assertEqual(requests[1]['text'], 'Actual speech.')
+
+    def test_empty_worker_errors_have_a_useful_fallback(self):
+        with self.assertRaisesRegex(ValueError, 'XTTS could not generate speech'):
+            self.backend.synthesize('empty-error', 'xtts:cs:ana-florence', 1.0)
+
+    def test_streaming_emits_multiple_chunks_and_adds_lead_in_only_once(self):
+        packets = list(self.speech.stream('Actual speech.', 'xtts:cs:ana-florence', lead_in_ms=250))
+        self.assertEqual([packet['event'] for packet in packets], ['audio', 'audio', 'done'])
+        import base64
+        for packet, frames in zip(packets, (8400, 2400)):
+            with wave.open(io.BytesIO(base64.b64decode(packet['wav'])), 'rb') as audio:
+                self.assertEqual(audio.getnframes(), frames)
+        self.assertTrue(self.speech.lock.acquire(blocking=False))
+        self.speech.lock.release()
+
+    def test_cancelled_stream_stops_its_worker_and_does_not_poison_next_request(self):
+        packets = self.speech.stream('Actual speech.', 'xtts:cs:ana-florence')
+        self.assertEqual(next(packets)['event'], 'audio')
+        process = self.backend.process
+        packets.close()
+        self.assertIsNone(self.backend.process)
+        self.assertIsNotNone(process.poll())
+        self.assertTrue(self.speech.lock.acquire(blocking=False))
+        self.speech.lock.release()
+        self.speech.synthesize('Next speech.', 'xtts:cs:ana-florence')
+        self.assertNotEqual(process.pid, self.backend.process.pid)
 
     def test_timeout_terminates_only_its_worker_and_allows_retry(self):
         self.speech.prepare('xtts:cs:ana-florence')
@@ -144,9 +203,9 @@ class XttsIntegration(unittest.TestCase):
             thread.start()
             self.assertTrue(waiting.wait(timeout=3))
             deadline = time.monotonic() + 3
-            while '"text": "block"' not in (self.root / 'requests.jsonl').read_text() and time.monotonic() < deadline:
+            while '"text": "block"' not in (self.root / 'mika/requests.jsonl').read_text() and time.monotonic() < deadline:
                 time.sleep(.01)
-            self.assertIn('"text": "block"', (self.root / 'requests.jsonl').read_text())
+            self.assertIn('"text": "block"', (self.root / 'mika/requests.jsonl').read_text())
             started = time.monotonic()
             self.backend.shutdown()
             thread.join(timeout=3)

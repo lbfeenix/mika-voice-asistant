@@ -87,6 +87,27 @@ Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 - Samotná interpolace neřeší kolize končetin ani kontakt chodidel s podlahou; složitější přechody a mezistavy lze připravit v Blenderu.
 
 
+## Třetí lokální hlasový model vedle Piperu a XTTS
+
+Námět z 9. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimplementovat.
+
+- Vyhodnotit vícejazyčný TTS s podporou češtiny: cílem je přirozenější hlas než Piper a kratší čekání než u XTTS; samotný český model Pocket TTS Czech nevyhovuje požadavku na více jazyků.
+- Porovnat Supertonic 3, OmniVoice a Chatterbox na stejných českých i cizojazyčných ukázkách: přirozenost, výslovnost, čas do prvního zvuku, celkovou rychlost a nároky na CPU/GPU a paměť na uživatelově počítači.
+- U Supertonicu 3 zohlednit ukončenou oficiální podporu a před výběrem ověřit případného nástupce nebo udržovanou komunitní verzi; u Chatterboxu ověřit konkrétní českou variantu a její vícejazyčnost, nepřenášet rychlost anglických variant Turbo/Nano automaticky na češtinu.
+- Chatterbox byl dříve diskutovaným projektem, uživatel ho však neupřednostňuje. Konkrétní model doporučit až podle poslechu a měření; nyní pouze zaznamenat námět bez instalace či integrace.
+
+## Generované sady smíchu a dalších hlasových reakcí
+
+Námět z 9. listopadu 2026; uživatel chce později vyzkoušet, nyní neinstalovat ani neimplementovat.
+
+- Vyzkoušet Bark, Chatterbox Turbo, případně jiný generátor, pro smích, uchechtnutí, povzdechy a další neverbální lidské zvuky; podpora češtiny pro tento experiment není nutná.
+- Generování nemusí probíhat v reálném čase: předem vytvořit sadu více variant pro aktuálně vybraný hlas, uložit ji a při rozhovoru varianty opakovaně používat a střídat. Po přípravě lze generátor uvolnit z GPU paměti.
+- Uživatel nemá studio ani lidi s odpovídajícími hlasy; vlastní nahrávání ani shánění nesourodých stažených nahrávek není preferovaná cesta.
+- Nejprve udělat malý poslechový experiment pro jeden hlas. Ověřit přirozenost, podobnost s hlasem řeči, dobu přípravy a nároky na disk a CPU/GPU; automatickou přípravu sad navrhnout až podle výsledků.
+- Bark sám nezaručuje shodu s vybraným hlasem Piperu nebo XTTS a oficiálně nepodporuje vlastní klonování hlasu. Porovnat vhodné hlasové předvolby, případně generátor s klonováním nebo následnou konverzi hlasu.
+- Zvážit Bark Small a využití kompatibilních existujících závislostí, aby zbytečně nepřibývala další velká GPU instalace. Před instalací ověřit skutečné velikosti a kompatibilitu.
+- Sady a jejich katalog držet odděleně od aplikačního kódu a přiřazovat ke konkrétnímu hlasu a nastavení. Jde o opakovaně použitelné reakce, nikoli trvalou audiohistorii odpovědí; rozhodnutí níže zůstává v platnosti.
+
 ## Audio odpovědí: záměrně bez trvalého ukládání
 
 Rozhodnutí uživatele z 6. listopadu 2026; jde o žádoucí chování, nikoli chybějící funkci.
@@ -157,3 +178,10 @@ Zbývá:
 - Případně rozšířit pohybový doprovod o pohupování nebo taneční prvky.
 - Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prostředky postavy; nezavádět trvalé ukládání generovaných odpovědí ani audiohistorii.
 - Případné faktické hlášky (například o počasí) podmínit odpovídajícím zdrojem dat.
+
+## Reakce na události
+
+Společný seznam systémových a vlastních událostí, přesun spouštěčů z animací a návazné reakce Chyba/Zamítnutí jsou implementované; nastavení popisuje [README – Reakce na události](README.cs.md#reakce-na-události).
+
+- Používáním doladit výchozí repliky, časování a rozsah automatických událostí.
+- Po ověření převodu starších konfigurací zvážit odstranění nepoužívaných historických klíčů z metadat a jazykových profilů. Zatím je uchovat pro kompatibilitu; runtime má pouze jednu cestu spouštění.

@@ -1,0 +1,89 @@
+// A single owner dispatches event speech, motion and delayed failure reactions.
+export class ReactionRunner {
+  constructor({items,language,speech,random=Math.random,now=Date.now,onState=()=>{},onError=()=>{}}){
+    Object.assign(this,{items,language,speech,random,now,onState,onError});
+    this.current=null;this.motionState=null;this.generation=0;this.recent=new Map();this.lastText=new Map();this.lastAnimation=new Map();
+  }
+  get busy(){return !!this.current||!!this.motionState;}
+  cancel(){
+    this.generation++;
+    const state=this.current||this.motionState;if(!state)return;
+    this.current=null;this.motionState=null;state.resolve(false);state.motionResolve(false);this.onState(false);
+    if(state.speech)this.speech()?.stopRemark();
+    if(state.started)state.stop?.();
+  }
+  find(event,target=''){
+    const matches=this.items().filter(item=>item.event===event);
+    return matches.find(item=>item.target&&item.target===target)||matches.find(item=>!item.target);
+  }
+  report(ticket,kind,error){
+    if(!ticket||ticket.preview||['error','rejection'].includes(ticket.event)){
+      if(error)this.onError(error);return;
+    }
+    if(ticket.failure)return;ticket.failure=true;
+    ticket.done.then(completed=>{
+      if(!completed||ticket.generation!==this.generation||!ticket.valid())return;
+      if(error)this.onError(error);
+      this.run(kind,{action:ticket.failureAction,stop:ticket.stop});
+    });
+  }
+  request(event,options={}){
+    const ticket=this.run(event,options);
+    if(options.operation)Promise.resolve().then(()=>ticket.valid()?options.operation(ticket):undefined).then(result=>{
+      if(result===false)this.report(ticket,'rejection',new Error('The request was declined.'));
+    }).catch(error=>this.report(ticket,error.kind==='rejection'?'rejection':'error',error));
+    return ticket;
+  }
+  run(event,{target='',action=()=>{},failureAction=action,valid=()=>true,silent=false,stop,preview=false,definition}={}){
+    this.cancel();
+    const selected=definition||this.find(event,target),item=selected?.enabled?selected:null;
+    let resolve,motionResolve;const spoken=new Promise(complete=>{resolve=complete;}),motionDone=new Promise(complete=>{motionResolve=complete;});
+    const done=Promise.all([spoken,motionDone]).then(results=>results.every(Boolean));
+    const generation=this.generation;
+    const actionValid=()=>generation===this.generation&&valid();
+    const ticket={generation,event,done,spoken,valid:actionValid,preview,failureAction,stop,failure:false};
+    const state={event,started:false,speech:false,stop,resolve,motionResolve};this.current=state;
+    const alive=()=>this.current===state&&actionValid();
+    const finish=(completed=true)=>{state.speech=false;resolve(completed);if(!completed)motionResolve(false);if(this.current===state){this.current=null;this.onState(this.busy);}};
+    let animations=item?.animations;
+    if(animations&&item.selection==='random'&&animations.length){
+      const alternatives=animations.filter(id=>id!==this.lastAnimation.get(item.id));
+      const pool=alternatives.length?alternatives:animations;
+      animations=[pool[Math.min(pool.length-1,Math.floor(this.random()*pool.length))]];
+    }
+    const motion=animations??item?.animation??[];
+    const start=()=>{
+      if(state.started||!alive())return;
+      state.started=true;this.motionState=state;this.onState(true);
+      const motionFinished=completed=>{motionResolve(completed);if(this.motionState===state){this.motionState=null;this.onState(this.busy);}};
+      if(!preview&&Array.isArray(motion)&&motion.length)this.lastAnimation.set(item.id,motion.at(-1));
+      try{Promise.resolve(action(motion,actionValid)).then(ok=>{
+        motionFinished(true);
+        if(ok===false&&actionValid())this.report(ticket,'rejection',new Error('The animation cannot be played right now.'));
+      }).catch(error=>{motionFinished(true);if(actionValid())this.report(ticket,error.kind==='rejection'?'rejection':'error',error);});}
+      catch(error){motionFinished(true);this.report(ticket,error.kind==='rejection'?'rejection':'error',error);}
+    };
+    const variants=(item?.text?.[this.language()]||[]).filter(text=>text.trim());
+    const available=variants.filter(text=>text!==this.lastText.get(item?.id));
+    const pool=available.length?available:variants;
+    const text=pool[Math.min(pool.length-1,Math.floor(this.random()*pool.length))];
+    const cooling=item&&!preview&&this.now()-(this.recent.get(item.id)??-Infinity)<item.cooldown*1000;
+    if(!item||silent||!text||cooling||!valid()){
+      start();finish(valid());return ticket;
+    }
+    this.onState(true);let played=false;state.speech=true;
+    const accepted=this.speech()?.previewRemark({text,reaction:true,canPlay:alive,
+      onPlay:()=>{
+        if(!alive()||played)return;played=true;
+        if(!preview){this.recent.set(item.id,this.now());this.lastText.set(item.id,text);}
+        if(item.timing==='together')start();
+      },
+      onEnd:error=>{
+        if(!alive()){if(this.current===state)finish(false);return;}
+        if(error?.cancelled){this.generation++;if(state.started)state.stop?.();if(this.motionState===state)this.motionState=null;finish(false);return;}
+        start();finish();if(error)this.report(ticket,'error',error);
+      }});
+    if(!accepted){state.speech=false;start();finish();}
+    return ticket;
+  }
+}

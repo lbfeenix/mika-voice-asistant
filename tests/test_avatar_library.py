@@ -9,10 +9,10 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from avatar_library import AvatarLibrary, vrm_metadata
-from file_storage import restore_backup
-from storage import Store
-import server
+from mika.avatar_library import AvatarLibrary, vrm_metadata
+from mika.file_storage import restore_backup
+from mika.storage import Store
+from mika import server
 
 
 def document(version=1):

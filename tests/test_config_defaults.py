@@ -5,12 +5,25 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from config_defaults import load_defaults
-from storage import Store, StorageError
-from animation_library import AnimationLibrary
+from mika.config_defaults import load_defaults
+from mika.storage import Store, StorageError
+from mika.animation_library import AnimationLibrary
 
 
 class DistributionDefaults(unittest.TestCase):
+    def test_tts_switches_preserve_explicit_false_and_reload(self):
+        store = self.store()
+        self.assertTrue(store.effective_settings()['splitSpeechClauses'])
+        self.assertFalse(store.effective_settings()['xttsAudioStreaming'])
+        store.patch_settings({'splitSpeechClauses': False, 'xttsAudioStreaming': True})
+        self.assertFalse(self.store().effective_settings()['splitSpeechClauses'])
+        self.assertTrue(self.store().effective_settings()['xttsAudioStreaming'])
+        store.patch_settings({'xttsAudioStreaming': False})
+        self.assertFalse(self.store().effective_settings()['xttsAudioStreaming'])
+        for key in ('splitSpeechClauses', 'xttsAudioStreaming'):
+            with self.assertRaises(ValueError):
+                store.patch_settings({key: 'true'})
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

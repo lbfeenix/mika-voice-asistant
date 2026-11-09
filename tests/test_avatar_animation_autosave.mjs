@@ -51,54 +51,24 @@ change('one','name','Temporary name');await settle();change('one','name',savedNa
 await release();assert.equal(el.value,savedName,'Reverting to the previous saved name is also a newer draft');
 const reverted=ui.flush();await settle();await release();await reverted;assert.equal(items[0].name,savedName);
 
-for(const id of ['one','system-bow']){
-  assert.equal(field(id,'commands').maxLength,809);
-  change(id,'commands',Array(10).fill('x'.repeat(80)).join('\n'));await settle();
-  assert.equal(pending.length,1,'Ten commands of eighty characters can be saved');
-  await release();await ui.flush();
-  for(const invalid of [Array(11).fill('short command').join('\n'),'x'.repeat(81)]){
-    change(id,'commands',invalid);await settle();
-    assert.equal(pending.length,0,'Invalid command count or length stays as an editable draft');
-  }
-  change(id,'commands','');await settle();await release();await ui.flush();
-}
-change('one','cooldown','10');await settle();
-change('one','repeatCount','2');change('one','repeatCount','3');change('two','cooldown','15');
+change('one','heightOffsetCm','10');await settle();
+change('one','repeatCount','2');change('one','repeatCount','3');change('two','heightOffsetCm','15');
 assert.equal(pending.length,1,'Writes are serialized across animations');
 await release();assert.equal(pending[0].body.repeatCount,3,'Queued writes coalesce to the newest snapshot');
 await release();assert.equal(pending[0].body.id,'two');await release();await ui.flush();
-assert.equal(items[0].rules.repeatCount,3);assert.equal(items[1].rules.cooldown,15);
+assert.equal(items[0].rules.repeatCount,3);assert.equal(items[1].rules.heightOffsetCm,15);
 
-change('system-bow','cooldown','11');await settle();change('system-nod','cooldown','12');
+change('system-bow','heightOffsetCm','11');await settle();change('system-nod','heightOffsetCm','12');
 await release();await release();await ui.flush();
-assert.equal(systemRules.bow.cooldown,11);assert.equal(systemRules.nod.cooldown,12,'Saving a second system rule preserves the first rule');
+assert.equal(systemRules.bow.heightOffsetCm,11);assert.equal(systemRules.nod.heightOffsetCm,12,'Saving a second system rule preserves the first rule');
 change('system-bow','intensity','2');const exporting=ui.export('bow','Bow');await settle();
 assert.equal(exportedIntensity,null,'Export waits for the changed animation settings');await release();await exporting;
 assert.equal(exportedIntensity,2,'Export uses the autosaved intensity without a manual Save step');
 
-change('one','danceEnabled',true);await settle();assert.equal(pending.length,0,'Incomplete required BPM is not sent');
-assert.match(row('one').querySelector('.animation-save-status').textContent,/valid/);
-change('one','danceBpm','25');await settle();assert.equal(pending.length,0,'Out-of-range BPM stays as an editable draft');
-change('one','danceBpm','126.5');await settle();await release();await ui.flush();
-assert.equal(items[0].rules.danceEnabled,true);assert.equal(items[0].rules.danceBpm,126.5);
-
-const bpmError=row('one').querySelector('.animation-bpm-error');
-change('one','danceBpm','','input');
-assert.equal(bpmError.hidden,false,'Clearing BPM immediately shows an inline warning');
-assert.equal(field('one','danceBpm').getAttribute('aria-invalid'),'true');
-await ui.flush();await settle();
-assert.equal(pending.length,0,'Clearing required BPM cannot overwrite the saved dance settings');
-assert.equal(items[0].rules.danceEnabled,true);assert.equal(items[0].rules.danceBpm,126.5);
-ui.render();assert.equal(bpmError.hidden,false,'Rendering retains the warning and empty draft');
-assert.equal(field('one','danceBpm').value,'');
-change('one','danceEnabled',false);await settle();
-assert.equal(bpmError.hidden,true,'Disabling dance clears the validation warning');
-assert.equal(field('one','danceBpm').getAttribute('aria-invalid'),'false');
-assert.equal(pending[0].body.danceEnabled,false);assert.equal(pending[0].body.danceBpm,null);
-await release();await ui.flush();
-assert.equal(items[0].rules.danceEnabled,false);assert.equal(items[0].rules.danceBpm,null);
-change('one','danceBpm','126.5','input');change('one','danceEnabled',true);await settle();
-await release();await ui.flush();
+change('one','danceBpm','25');await settle();assert.equal(pending.length,0,'Out-of-range BPM remains an editable draft');
+change('one','danceBpm','126.5');await settle();await release();await ui.flush();assert.equal(items[0].rules.danceBpm,126.5);
+assert.equal(items[0].rules.danceEnabled,false,'BPM is a property, never an event assignment');
+change('one','danceBpm','','input');const clearing=ui.flush();await settle();await release();await clearing;assert.equal(items[0].rules.danceBpm,null);
 
 change('one','heightOffsetCm','9');await settle();await release('Disk unavailable');
 assert.equal(field('one','heightOffsetCm').value,'9');assert.equal(detail.open,true);
@@ -107,27 +77,12 @@ const retry=[...row('one').querySelectorAll('button')].find(button=>button.textC
 assert.equal(retry.hidden,false);retry.click();await settle();await release();await ui.flush();
 assert.equal(items[0].rules.heightOffsetCm,9);assert.equal(retry.hidden,true);
 
-change('one','commands','czech command');await settle();
 d.getElementById('communicationLanguage').value='en';w.dispatchEvent(new w.Event('hlas:communication-language'));
-change('one','commands','english command');await release();await release();await ui.flush();
-assert.deepEqual(items[0].rules.commandsByLanguage.cs,['czech command']);assert.deepEqual(items[0].rules.commandsByLanguage.en,['english command']);
-assert.equal(field('one','commands').value,'english command');assert.equal(detail.open,true);
-d.getElementById('communicationLanguage').value='cs';w.dispatchEvent(new w.Event('hlas:communication-language'));
-assert.equal(field('one','commands').value,'czech command','Language switching retains its command draft');
-change('one','commands','retry this czech command');await settle();
-d.getElementById('communicationLanguage').value='en';w.dispatchEvent(new w.Event('hlas:communication-language'));
-await release('Command save failed');
-d.getElementById('communicationLanguage').value='cs';w.dispatchEvent(new w.Event('hlas:communication-language'));
-assert.equal(field('one','commands').value,'retry this czech command');assert.equal(retry.hidden,false,'A failed language draft retains its retry action when reopened');
-retry.click();await settle();await release();await ui.flush();
-assert.deepEqual(items[0].rules.commandsByLanguage.cs,['retry this czech command']);
-assert.deepEqual(items[0].rules.commandsByLanguage.en,['english command']);
-assert.equal(d.getElementById('vrmaStatus').classList.contains('error'),false,'A successful retry clears the stale save error');
-
+assert.equal(field('one','heightOffsetCm').value,'9');assert.equal(detail.open,true,'Language switching preserves the property editor');
 change('one','name','Before leaving','input');w.dispatchEvent(new w.Event('pagehide'));await settle();
 await release();await ui.flush();assert.equal(items[0].name,'Before leaving','Leaving flushes the pending typing timer');
 const removal=ui.remove(items[1]);await settle();assert.equal(pending[0].path,'/api/animations/delete');
-change('two','cooldown','20');assert.equal(pending.length,1,'Changes wait while deleting an animation');
+change('two','heightOffsetCm','20');assert.equal(pending.length,1,'Changes wait while deleting an animation');
 await release();await removal;await settle();assert.equal(row('two'),null);assert.equal(pending.length,0,'Deleted editors cannot reappear through a late autosave');
 dom.window.close();
 console.log('OK: debounced autosave, open/focused editors, queued snapshots, system-rule concurrency, validation, retry, languages and deletion.');
