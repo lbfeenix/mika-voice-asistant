@@ -1,5 +1,10 @@
 # Projektové pokyny
 
+## Log files
+
+- Store saved test output and diagnostic logs in `logs/` under the project root, never directly in the root directory.
+- Create the directory before redirecting output. Keep non-log test artifacts in `test-output/`.
+
 ## Dvojjazyčná dokumentace
 
 - Při každé změně dokumentace README aktualizuj současně českou verzi `README.cs.md` i anglickou verzi `README.md`.

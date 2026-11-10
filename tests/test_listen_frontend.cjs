@@ -59,6 +59,8 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   const micState=()=>events.filter(e=>e.type==='hlas:microphone-state').at(-1).detail;
   assert.equal(micState().state,'standby');
   assert.equal(window.HlasListener.conversationActive,false,'Standby listening is not a conversation');
+  const greetingCount=()=>events.filter(event=>event.type==='hlas:avatar-cue'&&event.detail?.kind==='wake').length;
+  assert.equal(greetingCount(),0,'Starting listening without the preference does not greet');
   worklet.port.onmessage({data:{type:'speech-start'}});
   worklet.port.onmessage({data:{type:'level',db:-25,recordingSeconds:46.8}});
   assert.equal(window.HlasListener.conversationActive,false,'Raw microphone activity does not start a conversation');
@@ -163,6 +165,13 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   now+=21000;clock();
   assert.equal(micState().state,'standby','Conversation timeout returns to gray standby');
   await clip('Miko otázka po nečinnosti');assert.equal(transcriptBefore(),outsideCount+1,'Timeout requires a new start phrase');
+  let actionStops=0;
+  window.HlasReactions={match:text=>text.toLowerCase()==='stop'?{event:'actions-stop'}:null,request:event=>{assert.equal(event,'actions-stop');actionStops++;}};
+  const beforeActionStop=events.filter(event=>event.type==='hlas:transcript').length;
+  await clip('Miko, stop');
+  assert.equal(actionStops,1,'The stop command is recognized locally from speech');
+  assert.equal(events.filter(event=>event.type==='hlas:transcript').length,beforeActionStop,'A stop command cannot become an LLM question');
+  delete window.HlasReactions;
   const typed=text=>{const event=new sandbox.CustomEvent('hlas:text-command',{cancelable:true,detail:{text}});window.dispatchEvent(event);return event;};
   assert.equal(typed('Konec Miko').defaultPrevented,true);
   const typedBefore=transcriptBefore();
@@ -264,6 +273,8 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   let readySettings;
   window.HlasSettings={ready:new Promise(resolve=>{readySettings=resolve;})};
   el('autoStartListening').checked=true;
+  el('autoStartConversation').checked=true;
+  const greetingsBeforeStartup=greetingCount();
   sandbox.clearTimeout=()=>{};
   vm.runInContext(fs.readFileSync('web/listen.js','utf8'),sandbox);
   const beforeStartup=preparations;
@@ -272,7 +283,11 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   readySettings();await drain();
   assert.equal(preparations,beforeStartup+1);
   assert.equal(el('continuousListen').checked,true);
-  assert.equal(micState().state,'standby');
+  assert.equal(micState().state,'listening');
+  assert.equal(window.HlasListener.conversationActive,true);
+  assert.equal(greetingCount(),greetingsBeforeStartup+1,'Automatic listening starts exactly one greeting');
+  fire('hlas:ready');await drain();
+  assert.equal(greetingCount(),greetingsBeforeStartup+1,'Repeated readiness cannot replay the greeting');
   el('continuousListen').checked=false;await el('continuousListen').onchange();
   handlers.clear();
   class BlockedContext extends Context{async resume(){return new Promise(()=>{});}}
@@ -282,9 +297,17 @@ async function clip(text){nextText=text;onset();snapshot();await drain();}
   fire('hlas:ready');await drain();
   assert.equal(el('continuousListen').checked,false,'Blocked startup restores the manual control');
   assert.equal(stopped,true,'Blocked startup releases the microphone');
+  assert.equal(greetingCount(),greetingsBeforeStartup+1,'Blocked startup cannot greet');
   sandbox.AudioContext=Context;
   el('continuousListen').checked=true;await el('continuousListen').onchange();
-  assert.equal(micState().state,'standby','Manual retry works after blocked startup');
+  assert.equal(micState().state,'listening','Manual retry starts a conversation after blocked startup');
+  assert.equal(greetingCount(),greetingsBeforeStartup+2,'Manual start also plays exactly one greeting');
+  assert.equal(window.HlasListener.conversationActive,true);
+  el('continuousListen').checked=false;await el('continuousListen').onchange();
+  el('autoStartConversation').checked=false;
+  el('continuousListen').checked=true;await el('continuousListen').onchange();
+  assert.equal(window.HlasListener.conversationActive,false,'Disabling the preference restores standby on the next start');
+  assert.equal(greetingCount(),greetingsBeforeStartup+2);
   el('continuousListen').checked=false;await el('continuousListen').onchange();
   console.log('OK: local-only standby, addressed-question routing, end phrase, LLM/TTS pause, cooldown and microphone release.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

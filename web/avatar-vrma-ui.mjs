@@ -6,6 +6,7 @@ export class VRMAUI {
   constructor({document,fetch,exportGesture,loadAnimation,playAnimation,stopAnimation,playSystem}){
     Object.assign(this,{document,exportGesture,loadAnimation,playAnimation,stopAnimation,playSystem});
     this.fetch=fetch.bind(document.defaultView);this.ready=false;this.busy=false;this.items=[];this.systemRules={};this.systemItems=[];this.cache=new Map();this.playingId=null;
+    this.playbackGeneration=0;
     this.editors=new Map();this.pendingSaves=new Map();this.saveErrors=new Set();this.saving=false;this.savePromise=Promise.resolve();
     this.el=id=>document.getElementById(id);
     document.defaultView.addEventListener('hlas:communication-language',()=>{this.flush();this.refreshSystem();this.render();document.defaultView.dispatchEvent(new document.defaultView.CustomEvent('hlas:animation-rules'));});
@@ -128,7 +129,10 @@ export class VRMAUI {
       this.el('vrmaUpload').value='';this.busy=false;this.render();void this.flushSaves();
     }
   }
+  cancelPendingPlayback(){this.playbackGeneration++;}
   async play(item,options={}){
+    const generation=this.playbackGeneration;
+    const interrupted=()=>options.origin!=='music'&&generation!==this.playbackGeneration;
     const automatic=!!options.automatic;
     if(this.busy||!this.ready)return false;
     if(!automatic&&!options.reaction)this.document.defaultView.dispatchEvent(new this.document.defaultView.Event('hlas:before-animation-play'));
@@ -137,10 +141,10 @@ export class VRMAUI {
       this.busy=true;if(pending)await this.flush(true);item=this.findItem(item.id)||item;this.render();
     }
     try{
-      if(item.system){if(options.valid&&!options.valid())return false;this.playSystem(item,options);this.note('Playing: '+item.name+'.');return true;}
+      if(item.system){if(interrupted()||options.valid&&!options.valid())return false;this.playSystem(item,options);this.note('Playing: '+item.name+'.');return true;}
       let animation=this.cache.get(item.id);
       if(!animation){animation=await this.loadAnimation(await this.buffer(item.url));this.cache.set(item.id,animation);}
-      if(options.valid&&!options.valid())return false;
+      if(interrupted()||options.valid&&!options.valid())return false;
       this.playAnimation(animation,{...options,item});this.setPlaying(item.id);this.note('Playing: '+item.name+'.');return true;
     }catch(error){this.note('Playback failed: '+error.message,true);return false;}
     finally{if(!automatic){this.busy=false;this.render();void this.flushSaves();}}

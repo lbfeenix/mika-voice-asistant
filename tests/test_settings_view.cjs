@@ -31,6 +31,13 @@ async function page(conversation=false,legacy=null){
   assert.equal(el('model').value,'large-v3');assert.equal(el('listenThresholdValue').textContent,'-38 dBFS');
   assert.equal(el('autoSpeak').checked,true);assert.equal(el('continuousListen').checked,false);assert.equal(el('question').value,'');
   assert.equal(el('autoStartListening').checked,false);
+  assert.equal(el('autoStartConversation').checked,false);
+  assert.ok(el('autoStartConversation').closest('.microphone-panel'),'The conversation preference belongs to Microphone');
+  el('autoStartConversation').checked=true;el('autoStartConversation').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();assert.equal(config.values.autoStartConversation,true);
+  el('autoStartConversation').checked=false;el('autoStartConversation').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();assert.equal(config.values.autoStartConversation,false,'An explicit false preference is retained');
+
   el('autoStartListening').checked=true;el('autoStartListening').dispatchEvent(new w.Event('change'));
   await w.HlasSettings.flush();assert.equal(config.values.autoStartListening,true);
   assert.equal(config.values.microphone,undefined);assert.equal(config.values.browserLocation,undefined);
@@ -38,8 +45,8 @@ async function page(conversation=false,legacy=null){
     el(id).replaceChildren(new w.Option('Fallback','fallback'),new w.Option('Preferred',value));
     w.HlasSettings.restoreSelect(id);assert.equal(el(id).value,value);
   }
-  assert.deepEqual([...el('listenTimeout').options].map(option=>option.value),['10','20','30','45','60','90','120','180']);
-  el('listenTimeout').value='180';el('listenTimeout').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();assert.equal(config.values.listenTimeout,'180');
+  assert.deepEqual([...el('listenTimeout').options].map(option=>option.value),['10','20','30','45','60','90','120','300','600','900','1800']);
+  el('listenTimeout').value='300';el('listenTimeout').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();assert.equal(config.values.listenTimeout,'300');
   assert.equal(el('speechVolume').value,'100');assert.equal(el('remarkVolume').value,'50');
   assert.equal(Number(el('remarkIntervalMin').value),distributionDefaults.settings.remarkIntervalMin*60);
   for(const id of ['remarkIntervalMin','remarkIntervalMax','remarkRepeatMinutes']){
@@ -95,7 +102,7 @@ async function page(conversation=false,legacy=null){
   el('themeColor').value='blue';el('themeColor').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
   assert.equal(w.document.documentElement.dataset.theme,'light');assert.equal(w.document.documentElement.dataset.color,'blue');
   const companion=await page(true,{version:1,values:{speechSpeed:'0.85'}}),cw=companion.window,ce=id=>cw.document.getElementById(id);
-  assert.equal(ce('listenTimeout').value,'180');
+  assert.equal(ce('listenTimeout').value,'300');
   assert.equal(ce('speechSpeed').value,'1.15','A different browser must load the server settings instead of stale local preferences');
   assert.equal(ce('browserLocation').checked,false,'Location opt-in stays specific to each browser');
   assert.equal(ce('interruptOnQuestion').checked,true,'The separate interrupt option must load across views');
@@ -153,7 +160,7 @@ async function page(conversation=false,legacy=null){
   assert.equal(ce('avatarDiagnostics'),null,'Avatar diagnostics has no settings section');
   assert.ok(ce('avatarState').classList.contains('avatar-state'),'Avatar diagnostics keeps its overlay style');
   assert.equal(ce('avatarState').hidden,false,'Avatar diagnostics stays visible over the preview');
-  for(const id of ['avatarIdle','avatarEmotions','avatarStopMusicDance','vrmaUpload','vrmaItems','resetSystemAnimations','avatarRandomIdle','avatarIdleMin','avatarIdleMax'])assert.ok(ce(id).closest('#animationSettingsSection'),id+' belongs to Animation settings');
+  for(const id of ['avatarIdle','avatarEmotions','vrmaUpload','vrmaItems','resetSystemAnimations','avatarRandomIdle','avatarIdleMin','avatarIdleMax'])assert.ok(ce(id).closest('#animationSettingsSection'),id+' belongs to Animation settings');
   assert.ok(ce('listenTimeout').closest('details').classList.contains('microphone-panel'),'Listening settings belong to the collapsible microphone panel');
   assert.equal(w.document.querySelectorAll('.section-title>.step').length,0);
   assert.ok(w.document.querySelector('#sharedSettings > details').classList.contains('appearance-panel'),'Appearance must be the first settings section');

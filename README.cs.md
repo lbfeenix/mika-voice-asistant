@@ -7,15 +7,29 @@ Testy jsou ve složce [`tests/`](tests/README.cs.md). Všechny Python testy spus
 
 Lokální web pro Windows a NVIDIA GPU. Rozpoznávání řeči funguje bez účtu a API klíče.
 Volitelný rozhovor používá oficiální Sign in with ChatGPT a dostupné limity připojeného předplatného.
-Zvuk se neposílá do cloudu. Tlačítko **Odeslat otázku** pošle do OpenAI text otázky a historii tohoto rozhovoru.
+Nahraný zvuk mikrofonu zůstává místní. Tlačítko **Odeslat otázku** pošle do OpenAI text otázky a vybraný kontext rozhovoru včetně zapnutých souhrnů a vzpomínek; přílohy a zapnuté nástroje mohou přidat další údaje, jak je popsáno níže.
 První použití rozpoznávače stahuje váhy vybraného modelu z Hugging Face.
 
 Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno s tímto README v jazyce rozhraní a nabídkou kapitol. Zavřete ho tlačítkem **Zavřít** nebo klávesou Escape. Obsah se načítá přímo z `README.md` nebo `README.cs.md`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
 
 
+## Aktuální stav implementace
+
+Zkontrolováno podle pracovního stromu 10. listopadu 2026, včetně dosud necommitnutých změn.
+
+- Historie rozhovorů, zálohy, automatické souhrny se zdroji a výslovně spravované vzpomínky jsou implementované.
+- Přesné místní povely fungují bez modelu; volitelné modelové nástroje rozpoznávají volné formulace událostí, hudby, tance a paměťových operací v běžném požadavku rozhovoru.
+- Mapování emoji odpovědí lze upravovat včetně mimiky, vestavěných gest a nahraných animací VRMA; editor umožňuje náhled animace.
+- Dostupné jsou profily osvětlení avatara, směrové stíny, jas, síla stínů a ovládání FPS. Prostorová prostředí zůstávají odložená.
+- Dostupný je výběr hlasů Piper a XTTS, stahování modelů, průběžná řeč a oddělené české/anglické prostředky poslechových testů.
+
+Implementace a automatické testy nepotvrzují kvalitu skutečného rozpoznávání řeči, interpretace modelem ani vzhledu; zbývající vyhodnocení eviduje [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
+
 ## Struktura projektu
 
 Python moduly aplikace jsou v `mika/`; server spustíte z kořene projektu příkazem `.\.venv\Scripts\python.exe -m mika.server --open` nebo pomocí `start.cmd`. `web/` obsahuje rozhraní prohlížeče, `data/` upravitelné obsahové prostředky, `scripts/` nástroje pro údržbu a diagnostiku a `tests/` automatické testy. Distribuční výchozí hodnoty zůstávají v `config.defaults.json`; uživatelská data v `.local/`.
+
+Uložené výstupy testů a diagnostické logy patří do `logs/` v kořeni projektu. Git tento adresář ignoruje; ostatní testovací výstupy zůstávají v `test-output/`. Aplikace zatím vypisuje provozní zprávy do konzole.
 
 ## Testy nahrávání a diagnostika
 
@@ -176,10 +190,7 @@ chyby nástrojů měnících zařízení nadále ukončí odpověď bez opaková
 přijímají se i dokončené položky zpráv a koncové textové události. Prázdná odpověď modelu dovoluje jedno omezené
 pokračování; po provedení domácího nástroje toto pokračování zakáže nástroje a pouze sestaví konečnou odpověď.
 
-Při zapnutých domácích nástrojích se text odpovědi předá k zobrazení a přehrání teprve po dokončení kola modelu
-bez volání nástroje, aby se průvodní text nástroje nepřečetl jako dokončená akce. Výměny nástrojů a uvažování
-zůstávají pouze v rámci aktuální odpovědi; do historie se ukládá konečná odpověď. Navazující otázky využívají
-tento text rozhovoru a mohou znovu zjistit aktuální stav domácnosti.
+Výslovně konečná odpověď se streamuje podle pravidel fází výše; ostatní text čeká na dokončené kolo bez volání nástrojů. Průvodní text nástroje se nepřečte jako dokončená akce. Výměny nástrojů a uvažování zůstávají pouze v rámci aktuální odpovědi; do historie se ukládá konečná odpověď. Navazující otázky využívají tento text rozhovoru a mohou znovu zjistit aktuální stav domácnosti.
 
 Ověření: `python -m unittest tests.test_home_assistant -v` a `node tests/test_home_assistant_ui.cjs`.
 Automatické testy používají místní simulovaný MCP server; skutečné připojení k HA ještě vyžaduje adresu/token uživatele.
@@ -188,6 +199,8 @@ a místním SSE MCP simulátorem: prošel právě jeden povel simulovanému svě
 [Oficiální dokumentace HA MCP](https://www.home-assistant.io/integrations/mcp_server/).
 
 ## Spuštění
+
+Na jednom portu může běžet pouze jedna instance serveru. Před spuštěním nové verze ukonči starý server pomocí Ctrl+C; jinak může prohlížeč načíst nové soubory stránky, ale staré nastavení z paměti běžícího procesu. Obsazený port se při startu odmítne ještě před načtením úložiště.
 
 1. Při první instalaci spusť `setup.cmd` (Python 3.13, internet, několik GB volného místa).
 2. Spusť `start.cmd`. Otevře se http://127.0.0.1:8765/conversation.
@@ -207,6 +220,7 @@ Osvětlení lze přepínat v **Nastavení → Avatar → Styl osvětlení**. Pro
 - Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat oslovené otázky** a **Přehrávat hlas odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
 - V **Nastavení → Avatar** najdeš modely, zobrazení, záběr, reset pozice. **Nastavení → Animace** obsahuje pohyby, sledování kamery, výrazy, zastavení tance a knihovnu animací s jejich spouštěči. Samostatné tlačítko a dialog Avatar byly odstraněny.
 - **Zastavit vše** vypne naslouchání, zastaví hlas a požádá o přerušení rozpracované odpovědi. Textovou otázku lze odeslat tlačítkem nebo Ctrl+Enter.
+- **Miko, stop** (systémová událost **Zastavit akce**) zruší generování odpovědi, dotazy ve frontě, řeč a animace mimo hudbu. Hlasové naslouchání, analýza hudby a tanec na hudbu zůstanou aktivní. Pokud je mikrofon během odpovědí pozastavený, použijte psaný povel nebo zapněte naslouchání během řeči. Povel pro rozloučení zůstává samostatný.
 
 Na stránce rozhovoru jsou volby automatického odesílání, hlasu a hledání na webu v Nastavení → Automatické chování.
 Společný stav naslouchání, chatu a hlasu i aktuální oslovení jsou nad uloženými rozhovory.
@@ -222,6 +236,9 @@ Distribuční výchozí hodnoty jsou v [`config.defaults.json`](config.defaults.
 Uložené hodnoty v `.local/config.json` (u předvoleb zařízení v úložišti prohlížeče) mají přednost. Default se použije jen pro chybějící klíč; `false`, `0`, prázdný text i prázdné pole zůstávají explicitní uživatelskou hodnotou. Vnořené objekty přebírají chybějící položky, pole nahrazují celé výchozí pole. Při prvotní migraci se defaulty nekopírují do uživatelské konfigurace, takže jejich pozdější změna platí i pro existující instalace všude, kde předvolba nebyla uložená. Pro obnovení dědění odstraňte příslušný klíč z uložené konfigurace při vypnutém serveru. Dosavadní uložené předvolby zůstávají zachované. Soubor defaultů musí zůstat úplný a platný; při chybějícím nebo neplatném souboru se ohlásí chyba místo tichého použití hodnot z kódu. Nahrávání, zachytávání hudby a přihlášení jsou akce relace a obnovení předvoleb je nikdy automaticky nespouští. Naslouchání se automaticky spouští pouze při zapnuté předvolbě spuštění.
 
 V **Nastavení → Mikrofon** zapněte **Automaticky zapnout naslouchání při spuštění**, aby se aplikace při otevření stránky pokusila zapnout trvalé naslouchání. Volba je ve výchozím stavu vypnutá. Pokud spuštění zabrání oprávnění nebo zvuková omezení prohlížeče, použijte horní tlačítko naslouchání.
+
+Ve stejné sekci zapněte **Po zapnutí naslouchání zahájit hovor**, aby se po každém úspěšném zapnutí naslouchání aktivoval hovor a spustila jeho nastavená uvítací událost, včetně ručního opětovného zapnutí. Tato samostatná volba je ve výchozím stavu vypnutá. Kombinací obou voleb získáte pozdrav při otevření aplikace; při neúspěšném nebo zablokovaném spuštění mikrofonu nezazní. Každou otázku je stále nutné začínat oslovením asistenta.
+
 
 Provozní předvolby lze upravovat v **Konverzace, ukládání a výkon**, v Nastavení konverzace.
 Kontext a počet záloh jsou vidět rovnou; přehrávání hlasu, čekání na síť, poloha prohlížeče a přílohy jsou v rozbalovacích skupinách.
@@ -302,7 +319,7 @@ Pokud prohlížeč ukládání zakáže, serverové nastavení zůstává funkč
 Serverové nastavení je společné pro všechny klienty stejné instalace. Volby zařízení platí pouze pro daný prohlížeč a adresu.
 Další otevřená stránka načte změny při otevření nebo obnovení; běžící rozhovor se změnami v jiné kartě nepřenastavuje.
 Pro hlasový režim používej jednu kartu. Neukládá se zapnutí mikrofonu, zvukové nahrávky ani rozepsaná neodeslaná otázka.
-Textové rozhovory se ukládají do SQLite; dlouhodobá paměť zůstává odložená v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
+Textové rozhovory, souhrny a výslovně uložené vzpomínky se ukládají do SQLite; automatické odvozování paměti zůstává v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
 
 ### Bluetooth headsety: kvalita hudby při aktivním mikrofonu
 
@@ -416,7 +433,7 @@ Změna profilu se projeví od další otázky, ne zpětně v již vytvořených 
 Checkbox **Používat profil v rozhovoru** umožňuje předávání vypnout bez ztráty vyplněných polí.
 Vymazání pole se uloží jako odstranění daného údaje z aktuálního profilu. Starší textové odpovědi a zálohy
 se tím nemažou a informace již zmíněná v daném chatu může být stále v jeho historii.
-Profil se nepřebírá automaticky z běžného ChatGPT a nevyplňuje se automatickými odhady. Není to ještě dlouhodobá paměť.
+Profil se nepřebírá automaticky z běžného ChatGPT a nevyplňuje se automatickými odhady. Je oddělený od výslovně uložených vzpomínek popsaných níže.
 Při zapnutí se vyplněné údaje posílají do OpenAI spolu s každou otázkou.
 
 Rozbalovací sekce **Převzít vybrané preference z ChatGPT** připraví zadání podle jména, role a povahy
@@ -508,7 +525,7 @@ ale nepřidávají se do kontextu pro model. Ukládání běží lokálně i př
 Archiv nemá původní limit 25 výměn. Model ve výchozím nastavení dostane posledních nejvýše 24 dokončených výměn do 100 000 znaků
 a aktuální otázku. Limity počtu zpráv a znaků lze měnit v **Nastavení → Konverzace, ukládání a výkon**;
 kontext zachovává celé dvojice otázka/odpověď a jeho zkrácení nemaže archiv.
-Starší části zůstávají uložené; zatím se automaticky neshrnují ani nevyhledávají jako paměť.
+Starší části zůstávají uložené; při zapnuté volbě se automaticky shrnují. K dispozici jsou také výslovně uložené vzpomínky; viz níže.
 Zbývající rozšíření jsou v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md#trvalá-historie-rozhovorů).
 
 Po spuštění, změně nastavení a dokončení/přerušení odpovědi se aktualizuje dnešní záloha přes SQLite backup API.
@@ -534,6 +551,66 @@ Při neúspěšné obnově zvol pro další pokus nový prázdný cíl. Původn�
 
 Testy: `python -m unittest tests.test_storage tests.test_backend`; `node tests/test_settings_view.cjs`, `node tests/test_library.cjs`, `node tests/test_boot.cjs`.
 
+### Souhrny rozhovorů a vzpomínky
+
+V **Nastavení → Souhrny rozhovorů a vzpomínky** jsou dvě nezávislé volby, výchozí zapnuté:
+**Používat automatické souhrny rozhovorů** a **Používat uložené vzpomínky napříč rozhovory**.
+Vypnutí používání nesmaže uložená data. Souhrn patří jednomu rozhovoru; vzpomínky jsou společné pro tuto instalaci.
+
+Před běžnou odpovědí se starší dokončené zprávy mimo aktuální okno kontextu shrnou vybraným modelem,
+až přibudou alespoň čtyři dosud nezahrnuté výměny. Automaticky se zpracuje nejvýše 16 výměn na jednu otázku;
+případný větší archiv se doplňuje postupně. Požadavky mají omezenou velikost a dlouhé texty se rozdělí bez zahození konce.
+Zadání žádá stručné body bez opakování a běžných pozdravů, cílově 1 000–1 500 znaků u delšího rozhovoru a méně u krátkého; jde o pokyn modelu, nikoli zaručenou délku. Souhrn má nejvýše 6 000 znaků, navazuje na předchozí verzi a uchovává čísla zdrojových zpráv. Přílohy ani jejich obsah se při shrnování znovu nenačítají.
+Model dostává souhrn společně s posledními výměnami. Při nulovém limitu aktuálního kontextu se souhrny nepředávají ani automaticky nevytvářejí.
+Zvětšení okna kontextu nesmí přidat souhrn překrývající stejné zprávy.
+
+V přehledu je souhrn rozhovoru vybraného v **Uložených rozhovorech**, datum, použitý model a rozbalitelné původní zprávy.
+**Znovu vytvořit souhrn vybraným modelem** znovu zpracuje celou starší část; i menší než čtyři výměny.
+Původní zprávy zůstávají zachované. Souhrn může být nepřesný; ověřuj ho podle zdrojů.
+Tvorba používá další požadavky a limity připojeného účtu a může zpozdit odpověď. Při chybě se zachová předchozí verze,
+zobrazí upozornění a běžná odpověď pokračuje s dostupným kontextem. Přerušení běžné odpovědi ruší i probíhající shrnování.
+
+Řekni nebo napiš například **Miko, zapamatuj si, mám rád astronomii**. Uloží se přesně `mám rád astronomii`,
+bez odhadování modelem a bez volání LLM; potvrzení vznikne až společně s úspěšným zápisem vzpomínky.
+Povel funguje také bez oslovení, anglicky například **Mika, remember that I like astronomy**.
+Používá aktuální oslovení a jazykové profily, ignoruje velikost písmen a diakritiku a musí být na začátku otázky.
+Neřeší odkazy typu „zapamatuj si tohle“: uveď celý údaj. Otázky s přílohami se zpracují běžným modelem.
+Hlasový povel dál podléhá pravidlům oslovení a odesílání přepisu. Přehled **Povely** zobrazuje také ukládání vzpomínek podle aktuálního jazyka a nastavených prefixů. Úpravy vzpomínek se provádějí v přehledu; mazání je dostupné také povelem pro zapomenutí, viz níže.
+
+Přehled umožňuje ruční přidání, úpravu a smazání nejvýše 100 vzpomínek po 1 000 znacích; shodný nový text nevytvoří duplicitu.
+Zachovává datum vzniku a úpravy i odkaz na zdrojový rozhovor a číslo zprávy, pokud vznikla povelem.
+Smazání zdrojového chatu vzpomínku ponechá a odstraní vazbu na jeho zprávy. Rozepsané úpravy se při chybě zápisu zachovají.
+Pro otázku se vybírají vzpomínky podle společných slov bez diakritiky a tři nejnovější položky,
+nejvýše 12 položek a 8 000 znaků; jde o jednoduchý výběr bez embeddingů a rozpoznávání synonym.
+Při zapnutém používání se vybrané údaje posílají do OpenAI. Vypnutí vzpomínek nefiltruje stejné údaje z původních zpráv ani souhrnu aktuálního rozhovoru. Model je dostává jako referenční data;
+aktuální otázka a profil mají přednost. Při zapnutých modelových povelech jsou navíc dostupné ověřované nástroje pro výslovné uložení a zapomenutí, viz níže.
+
+Vzpomínky a souhrny se ukládají v SQLite a zahrnují do běžných záloh a obnovy.
+Smazání vzpomínky neodstraní údaj z původních zpráv, souhrnů, exportů ani starších záloh.
+Změna se projeví při dalším požadavku; již odeslaný kontext nelze vzít zpět.
+Automatické odvozování osobních údajů ani přebírání historie běžného ChatGPT se neprovádí.
+Volby a definice systémové události **Uložit vzpomínku** patří do `.local/config.json` s výchozími hodnotami v `config.defaults.json`. V **Reakcích na události** lze změnit české/anglické prefixy, odpovědi, animace, výběr, časování a odstup opakování. Výchozí reakce je krátké potvrzení a přikývnutí. Odpověď a animace se spustí až po úspěšném zápisu; běžné předčítání potvrzení se přitom vynechá, aby se hlas nezdvojil. Prázdné odpovědi ponechají potvrzení v chatu bez hlasové repliky; prázdné animace vypnou pohyb. Vypnutí události nebo vymazání jejích frází vypne odpovídající povel. Náhled přehraje reakci bez ukládání a dvojklik pro tuto událost není dostupný, protože chybí text k uložení.
+Starší prefixy `memoryCommandsByLanguage` se převezmou při převodu událostí na `eventSchemaVersion: 3`; verze 4 navíc doplní událost zapomenutí. Původní definice a explicitně prázdný seznam událostí zůstanou zachované; po uložení jsou jediným zdrojem povelu fráze události.
+Zadání pro souhrny a lokalizovaná potvrzení jsou samostatně v `data/conversation_memory.json`.
+
+Ověření: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
+
+### Volně formulované místní povely přes model
+
+Volba **Rozumět volně formulovaným místním povelům pomocí modelu rozhovoru** v nastavení modelu je výchozí zapnutá (`localCommandsLLM`). Nejprve se beze změn zkoušejí současné místní fráze. Při neshodě dostane vybraný model v témže požadavku otázku, kontext a strukturované nástroje pro dostupné zapnuté události. Samostatný klasifikační požadavek se neposílá. Například „už se přestaň vrtět“ může vybrat zastavení tance, zatímco otázka „proč lidé tancují?“ má dostat běžnou odpověď. Při nejasném záměru nebo cíli se má model doptat.
+
+Nabídka obsahuje zahájení/ukončení rozhovoru, ovládání hudby a tance, vlastní události s frázemi a operace paměti. Automatické události jako nečinnost, čekání, mluvení, chyba nebo zamítnutí se jako uživatelské povely nenabízejí. Událost musí být zapnutá, mít alespoň jednu frázi a být dostupná ve stránce odesílající otázku. Model vrací skutečný identifikátor, nikoli text povelu k opětovnému porovnání; server ověřuje identifikátor, argumenty a aktuální dostupnost.
+
+Model může výslovně požadovaný údaj formulovat stručněji nástrojem pro uložení vzpomínky. Přesný místní povel pro uložení dál zapisuje doslovný text. Systémová událost **Zapomenout vzpomínku** má vlastní fráze, odpovědi a animace; výchozí je krátké potvrzení a přikývnutí. **Miko, zapomeň, mám rád astronomii** odstraní místně jedinou přesně odpovídající vzpomínku (bez rozlišení velikosti písmen a diakritiky). Při jiné formulaci nebo překlepu může model vybrat významově odpovídající ID. Má-li více možných cílů, má se zeptat; jedna akce nikdy nemaže celý seznam.
+
+Pro výběr vzpomínky k zapomenutí se při zapnutém používání paměti může modelu předat celý omezený katalog, nejvýše 100 položek po 1 000 znacích. To je navíc k běžnému výběru relevantních vzpomínek. Při vypnutém používání paměti se katalog nepředává a modelový nástroj pro zapomenutí není dostupný; přesné místní zapomenutí a ruční správa fungují dál. Zapomenutí nemaže původní zprávy, souhrny, exporty ani zálohy a stejné údaje mohou zůstat v kontextu aktuálního chatu.
+
+Změny paměti a text potvrzení se zapisují společně v jedné transakci. Hudbu a naslouchání provede pouze stránka, která otázku odeslala; server čeká na její potvrzení. Jednorázové převzetí brání opakování při pollingu a přerušení ruší dosud neprovedenou akci. Již zahájenou operaci nelze přerušením vzít zpět. Při chybě, zamítnutí či chybějícím potvrzení nevznikne úspěšná výměna a akce se automaticky neopakuje. Po úspěchu zazní nakonfigurovaná reakce a přehrají se její animace, bez druhého běžného předčítání.
+
+Jedna modelová odpověď může vybrat nejvýše jednu místní akci; současnou směs místních akcí a nástrojů Home Assistanta server odmítne před provedením této dávky. Pro běžné otázky není další síťové rozhodovací kolo; nabídka nástrojů však zvětšuje vstup. Výslovně finální text se streamuje, neurčené průběžné komentáře se zadrží do ověření dokončené odpovědi. Home Assistant a tvorba souhrnů mohou dál vyžadovat vlastní požadavky. Přístup ke zvukovým zdrojům podléhá oprávněním prohlížeče. Pokud vybraný model nástroje nepodporuje, vypni tuto volbu; přesné místní povely zůstanou funkční. Významy systémových akcí a pokyny modelu jsou v `data/local_tools.json`, vlastní názvy a fráze zůstávají v konfiguraci událostí.
+
+Ověření: `python -m unittest tests.test_local_tools tests.test_backend tests.test_event_reactions`; `node tests/test_chat_frontend.cjs`, `node tests/test_event_reactions.mjs`. Testy používají simulovaný model a prohlížeč; skutečná spolehlivost volných formulací a prodleva vyžadují ověření při používání.
+
 ## Avatar
 
 VRM/VRMA zůstává základem Miky; samotný tanec není důvodem ke změně formátu. Kostra VRM se už řídí také procedurálně s IK, takže VRMA klipy nejsou jediným zdrojem pohybu. Analýza hudby je oddělená od řízení avatara. Další ověřování přechodů, kontaktu chodidel a různých proporcí zůstává v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md#tanec-avatara-podle-živé-hudby).
@@ -547,7 +624,7 @@ V sekci **Nastavení → Avatar** je knihovna postav:
 1. Pomocí **Přidat vlastní postavy VRM** vyber jeden nebo více souborů `.vrm`.
 2. V seznamu **Vybraná postava** zvol model. Načte se do náhledu a úspěšný výběr se uloží na server.
 3. Použij **Zamávat**, **Přikývnout** nebo **Test pohybů a mimiky**. Test trvá asi sedm sekund:
-   pravá ruka s úsměvem, levá ruka bez úsměvu a přikývnutí. Pro ústa spusť hlasovou ukázku v bloku 05.
+   pravá ruka s úsměvem, levá ruka bez úsměvu a přikývnutí. Pro ústa spusť hlasovou ukázku v nastavení hlasu odpovědi.
 4. **Smazat vybranou postavu** odstraní vlastní model a vrátí výběr k záložní postavě. Záložní model smazat nelze.
 
 Pohled ve všech režimech ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
@@ -591,6 +668,18 @@ modely s externími cestami či URL se odmítnou. Dostupnost výrazů, kvalita p
 Při neúspěšném přepnutí zůstává předchozí model; při startu s nenačitatelnou uloženou postavou se zkusí záložní.
 Použij model, jehož podmínky ti dovolují zamýšlené použití. Autor a licenční údaj z modelu se zobrazují u výběru.
 
+Při načtení Mika automaticky zohledňuje rozdílné osy VRM 0.x a VRM 1.0. Vlastní gesta, klidová póza,
+orientace dlaní a procedurální pohyby se přizpůsobí verzi modelu, aby spuštění paží u VRM 0.x ruce naopak
+nezvedalo. Export vlastních gest do VRMA používá jednotné osy animace bez ohledu na verzi zdrojové postavy;
+importované VRMA se převádějí pro cílový model samostatně, bez dvojí korekce.
+
+Automatické umístění centruje tělo vodorovně i do hloubky podle pánve kostry, nikoli podle středu obalu
+celé geometrie. Nesymetrické vlasy, oblečení nebo doplňky tak neposouvají tělo mimo střed výchozího záběru.
+Výška a úroveň podlahy se dál určují z celé geometrie modelu. Uložený volný pohled a ruční posun kamery
+se řídí pravidly záběru výše; pro jejich odstranění použij **Reset pozice**.
+Obě korekce fungují při každém načtení, nemění původní soubor a nevyžadují opětovný import;
+po aktualizaci aplikace stačí obnovit stránku. Neopravují chybné přiřazení kostí ani jiné vady konkrétního modelu.
+
 Modely zůstávají lokálně v `.local/files/`, jejich metadata jsou v tabulce `avatar_models` a výběr v `config.json` jako `avatarModel`.
 Neodesílají se do LLM. Jsou zahrnuté do denních záloh a obnovy stejně jako přílohy; opakované zálohy neduplikují stejný obsah.
 Smazání modelu z knihovny nemaže starší uchovávané zálohy, které ho ještě obsahují.
@@ -614,10 +703,12 @@ Nejde zatím o přesné rozpoznávání hlásek; mikrofon pohyb úst neřídí.
 
 Emoji v odpovědi a běžné textové smajlíky (`:)`, `:-(`, `;-)` apod.) se nečtou nahlas.
 V textu chatu zůstávají. Známé smajlíky během přehrávání vyvolají úsměv, smutek, hněv,
-překvapení, klidný výraz nebo mrknutí. Ostatní emoji se pouze vynechají z hlasu.
+překvapení, klidný výraz nebo mrknutí. Emoji bez přiřazení se pouze vynechají z hlasu.
 Poloha výrazu se odhaduje z polohy smajlíku v úseku; nejde o přesné časování ke slovům.
 Samotný smajlík se přehraje jako 1,6 s tichý úsek s výrazem. Pauza či zastavení výrazy vypne.
 Volba **Výrazy obličeje podle smajlíků v odpovědi** je v **Nastavení → Animace**, výchozí stav je zapnuto a ukládá se společně s dalšími volbami.
+
+Přiřazení lze upravit v **Nastavení → Animace → Přiřazení smajlíků v odpovědi**: přidat smajlíky oddělené mezerami, vybrat výraz a systémovou nebo nahranou VRMA animaci, vypnout položku nebo ji s potvrzením smazat. Změny se ukládají automaticky. Tlačítkem přehrání vedle animace lze přímo vyzkoušet její náhled. Výchozí 👋 spouští mávnutí a 🤷 pokrčení ramen; podporovány jsou varianty odstínu kůže a pohlaví. Gesta se časují přibližně podle řeči, neopakují se při každém snímku a při obsazeném avataru se přeskočí. Pauza gesto zastaví. Uživatelský seznam `emojiMappings` v `.local/config.json` nahrazuje výchozí seznam z `config.defaults.json`, včetně prázdného seznamu.
 
 Model `VRM1_Constraint_Twist_Sample` v1.0.1: © 2022 pixiv Inc.,
 [zdroj](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
@@ -674,9 +765,9 @@ nemění odhadované BPM. Rytmus i intenzitu lze při testu měnit nezávisle.
 Povolení pohybu, intenzita a rytmus se ukládají do nastavení serveru. Zdroj hudby a nativní zvukový výstup
 se ukládají v tomto prohlížeči spolu s ostatními volbami zařízení. Po obnovení se načtou všechny hudební volby;
 při chybějícím výstupu se použije výchozí výstup systému, uložená volba se zachová pro opětovné připojení.
-Obnovení nastavení nikdy nespouští zachytávání: zapni **Zapnout analýzu hudby**, použij místní povel nebo v Nastavení stiskni **Spustit analýzu hudby**. **Zastavit tanec** také uloží vypnutí pohybu.
+Obnovení nastavení nikdy nespouští zachytávání: zapni **Zapnout analýzu hudby**, použij místní povel nebo v Nastavení stiskni **Spustit analýzu hudby**. Vypnutí **Pohyb avatara podle hudby** uloží pohyb jako vypnutý.
 Samotná analýza avatara nemění; samotný přepínač pohybu zachytávání nespouští, taneční povel zapne obojí.
-Tlačítkem **Zastavit tanec** u avatara zastavíš pouze pohyb, zastavením analýzy ukončíš obojí.
+Vypnutím **Pohyb avatara podle hudby** zastavíš pouze pohyb, zastavením analýzy ukončíš obojí. **Zastavit vše** také ukončí zachytávání hudby, ale zachová volbu pohybu.
 
 Procedurální vrstva pohupuje páteří/hrudníkem, přidává akcenty hlavou a střídá pohyby paží.
 Základní násobitel pohybu horní části těla je 1,5, s vyhlazenými akcenty nástupů a zeslabením podle důvěry.
@@ -988,6 +1079,9 @@ jsou v `data/tts-numbers.cs.json`; známá data používají druhý pád dne, os
 a vyšší řadové číslovky se čtou jako základní číslovky. Jde o přípravu řeči, nikoli úplný český gramatický rozbor;
 uložený text chatu ani vstup Piperu se nemění. Prázdné chyby závislostí nově obsahují třídu chyby nebo náhradní zprávu.
 
+Soubor `tts-numbers.cs.json` je oprava specifická pro češtinu. Anglický vstup tento krok přeskakuje
+a převod číslovek zajišťuje přímo Coqui; soubor `tts-numbers.en.json` se proto nepoužívá.
+
 Model, vestavěné hlasy i samotná syntéza jsou místní. První instalace vyžaduje stažení z internetu. Při syntéze je vypnutý přístup k modelovému hubu
 a telemetrie. Prostředí `.local/xtts-venv` nemění `.venv` pro STT a Piper. Whisper a XTTS však sdílejí VRAM;
 při nedostatku paměti aplikace oznámí chybu a nepřepne tajně hlas ani výpočet do cloudu.
@@ -1048,7 +1142,11 @@ test_xtts.cmd --reference "D:\Audio\reference.wav"
 ```
 
 Vlastní čistá hlasová nahrávka nahrazuje vestavěné hlasy; použij nahrávku, kterou máš právo použít.
-Upravitelné české texty jsou v `data/tts-listening-samples.json`; přidání nebo odebrání ukázky nevyžaduje změnu kódu.
+Upravitelné české texty jsou v `data/tts-listening-samples.cs.json`, anglické v `data/tts-listening-samples.en.json`;
+přidání nebo odebrání ukázky nevyžaduje změnu kódu. Výchozí sada je česká. Pro anglický poslech nastav
+`xttsLab.samplesFile` na `data/tts-listening-samples.en.json` a `piperVoices` na anglické hlasy nebo `[]`.
+Jazyk XTTS určuje položka `language` v souboru ukázek. Starý název `data/tts-listening-samples.json`
+v uživatelské konfiguraci zůstává podporovaný: pokud soubor existuje, použije se jeho obsah, jinak česká sada.
 Výchozí parametry jsou v sekci `xttsLab` v `config.defaults.json`. Uživatelské přepisy patří do stejnojmenné
 sekce na nejvyšší úrovni existujícího `.local/config.json` (vedle `values`, nikoli dovnitř).
 Test konfiguraci nezapisuje a respektuje i explicitní prázdné seznamy: `piperVoices: []` vypne Piper,
@@ -1103,7 +1201,7 @@ Ověření: `.venv\Scripts\python.exe -m unittest tests.test_voice_cache tests.t
 
 ### Průběžné čtení při generování textu
 
-V bloku 05 zapni automatické čtení a ponech zaškrtnuté **Začít číst průběžně po větách, ještě před dokončením odpovědi**.
+V nastavení hlasu odpovědi zapni automatické čtení a ponech zaškrtnuté **Začít číst průběžně po větách, ještě před dokončením odpovědi**.
 První dokončený hlasový úsek se předá vybranému místnímu hlasovému modulu bez čekání na celou odpověď LLM.
 Při jeho přehrávání se připravují další úseky, nejvýše dva hotové zvukové úseky dopředu.
 TTS běží vždy jen jednou a zvuk se přehrává v pořadí bez souběhu jednotlivých úseků.
@@ -1165,7 +1263,7 @@ po dokončení/zrušení se uvolní.
 Výchozí hlášky vyjadřují stylizovanou náladu postavy, nikoli zjištěný stav okolí; nevyžadují údaje
 o počasí ani znalost uživatelovy činnosti.
 
-**Automatické průpovídky** mají samostatný přepínač, ve výchozím stavu vypnutý. Výchozí náhodný
+**Automatické průpovídky** používají výše popsaný přepínač **Přehrávat průpovídky automaticky v klidu**, ve výchozím stavu vypnutý. Výchozí náhodný
 rozestup je 8–15 minut vhodného klidu (nastavitelné 1–86400 sekund), opakování stejné hlášky nejdříve
 za 120 minut (nastavitelné 1–604800 sekund). Je-li dostupná jiná vhodná hláška, neopakuje se poslední.
 Předchozí použití se zaznamenává i při ručním náhledu; v místním úložišti prohlížeče jsou pouze ID a časy,
@@ -1614,7 +1712,7 @@ Povel nejprve spustí svoji reakci a zároveň může začít systémová operac
 
 **Vyzkoušet reakci** přehraje aktuální hlas a pohyb bez systémové operace a bez změny odstupu skutečných událostí. Změny se ukládají automaticky; textové úpravy po krátké pauze v psaní. Výběr animací a oblasti dvojkliku jsou vedle sebe. Vlastní položky lze přidávat a mazat; systémové lze vypnout nebo změnit jejich vazbu, jejich název se neupravuje. Definice animací už nemají vlastní fráze ani spouštěče. Jedna aktivace vyvolá jednu událost.
 
-Seznam `eventReactions` používá distribuční hodnoty z `config.defaults.json` a uživatelské hodnoty z `.local/config.json`. Prázdný seznam `[]` explicitně vypne přiřazení a nevrací výchozí hodnoty. Prázdná knihovna ze staré verze bez značky `eventSchemaVersion: 2` se převede na tiché události, aby zůstaly zachované původní animační povely. Nové uložení značku doplní. Starší fráze, přiřazení, dvojkliky a idle/taneční výběry se při načtení převedou bez přepisu původních souborů. Uložení událostí nebo první úprava vlastností animace tento seznam uloží jako nový zdroj nastavení. Historické klíče mohou v metadatech zůstat pro kompatibilitu, ale runtime je nepoužívá jako druhou cestu spouštění. Zachovávají se vlastní texty, prázdné hodnoty a jazykové varianty.
+Seznam `eventReactions` používá distribuční hodnoty z `config.defaults.json` a uživatelské hodnoty z `.local/config.json`. Prázdný seznam `[]` explicitně vypne přiřazení a nevrací výchozí hodnoty. Prázdná knihovna ze staré verze bez značky `eventSchemaVersion: 2` se převede na tiché události, aby zůstaly zachované původní animační povely. Aktuální uložení používá `eventSchemaVersion: 4`; verze 3 a 4 přidávají události uložení a zapomenutí vzpomínky a zachovávají explicitně prázdnou knihovnu. Starší fráze, přiřazení, dvojkliky a idle/taneční výběry se při načtení převedou bez přepisu původních souborů. Uložení událostí nebo první úprava vlastností animace tento seznam uloží jako nový zdroj nastavení. Historické klíče mohou v metadatech zůstat pro kompatibilitu, ale runtime je nepoužívá jako druhou cestu spouštění. Zachovávají se vlastní texty, prázdné hodnoty a jazykové varianty.
 
 ### Hlasové povely animací
 

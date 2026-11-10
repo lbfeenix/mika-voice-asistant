@@ -26,7 +26,7 @@
   function quiet(now){const date=new Date(now);return el('remarkQuietHours').checked&&window.RemarkScheduler.quiet(date.getHours()*60+date.getMinutes(),minute(el('remarkQuietStart').value),minute(el('remarkQuietEnd').value));}
   function resetTiming(){scheduler.reset();if(automaticPlaying)stop();}
   const validTiming=()=>['remarkIntervalMin','remarkIntervalMax','remarkRepeatMinutes',...(el('remarkQuietHours').checked?['remarkQuietStart','remarkQuietEnd']:[])].every(id=>el(id).value!==''&&el(id).checkValidity());
-  const automaticEnvironment=(now=Date.now())=>validTiming()&&el('avatarEnabled').checked&&!saving&&!chatBusy&&!manualBusy&&!listenerBusy&&!musicBusy&&!window.HlasListener?.occupied&&!quiet(now);
+  const automaticEnvironment=(now=Date.now())=>validTiming()&&!saving&&!chatBusy&&!manualBusy&&!listenerBusy&&!musicBusy&&!window.HlasListener?.occupied&&!quiet(now);
   function tick(now=Date.now()){
     if(lastTick!==null&&(now<lastTick))scheduler.reset();lastTick=now;
     const available=automaticEnvironment(now);

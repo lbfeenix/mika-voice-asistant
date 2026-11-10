@@ -41,6 +41,13 @@ const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmedia
   const api=mountReactions(d,w);
   assert.equal(d.getElementById('reactionChoice'),null,'The event editor is a list, never a dropdown');
   assert.equal(d.querySelectorAll('[data-event-id]').length,stored.length);
+  assert.ok(api.definition('memory-save'));
+  assert.equal(api.match('zapamatuj si'),null,'A bare memory prefix cannot acknowledge an unsaved fact');
+  assert.equal(d.querySelector('[data-event-id=memory-save] [data-field=clickParts]').parentElement.hidden,true);
+  const previewCount=spoken.length;
+  w.dispatchEvent(new w.CustomEvent('hlas:memory-saved',{detail:{text:'Successfully saved'}}));
+  assert.equal(callbacks.text,'Successfully saved');callbacks.onPlay();callbacks.onEnd();await settle();
+  assert.equal(spoken.length,previewCount+1);motions.length=0;
   const row=()=>d.querySelector('[data-event-id=wake]');
   assert.equal(d.querySelector('[data-save-event]'),null,'Events save automatically');
   assert.equal(row().querySelector('.event-animations').parentElement.parentElement,row().querySelector('[data-field=clickParts]').parentElement.parentElement,'Animation and double-click choices share a row');
@@ -117,3 +124,18 @@ const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmedia
   dom.window.close();
 }
 console.log('OK: unified event list, custom commands, animation ownership, operation errors/rejections after speech and cancellation.');
+
+{
+  const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://localhost:8765'}),w=dom.window,d=w.document;
+  const interruptions=[],stops=[];
+  w.HlasSettings={get:key=>structuredClone(defaults[key]),notify(){}};
+  w.HlasAvatarReactions={items:()=>[],playList:()=>true,stop:options=>stops.push(options)};
+  w.addEventListener('hlas:interrupt',event=>interruptions.push(event.detail));
+  const api=mountReactions(d,w);
+  assert.equal(api.match('stop',{peek:true}).event,'actions-stop');
+  await api.request('actions-stop').done;
+  assert.equal(interruptions.length,1,'Stop always interrupts independently of the automatic interruption preference');
+  assert.equal(interruptions[0].preserveMusic,true);
+  assert.ok(stops.some(options=>options.preserveMusic),'The animation stop preserves music playback');
+  dom.window.close();
+}

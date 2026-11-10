@@ -7,8 +7,23 @@
   let messageHeaders=[],headerKey='';
   let refreshing = false, pollTimer, lastQuestion = '', lastQuestionSource='manual';
   let awaitingReply = false,awaitingTurn=null;
-  let interruptionActive=false,interruptPromise=null;
-  const seenTranscripts=new Set();
+  let interruptionActive=false,interruptPromise=null,submissionVersion=0;
+  const seenTranscripts=new Set(),claimedActions=new Set();
+  async function performLocalAction(pending){
+    if(claimedActions.has(pending.token))return;claimedActions.add(pending.token);
+    const valid=()=>awaitingReply&&awaitingTurn===pending.turn&&chat.conversation_id===pending.conversation_id&&!interruptionActive;
+    if(!valid())return;
+    const payload={token:pending.token,turn:pending.turn,conversation_id:pending.conversation_id};
+    let claimed=false;
+    try{
+      const action=await api('/api/chat/local-action/claim',payload);claimed=true;
+      await window.HlasReactions.execute(action.event_id,valid);
+      if(valid())await api('/api/chat/local-action/complete',{...payload,ok:true});
+    }catch(error){
+      if(claimed&&valid()){try{await api('/api/chat/local-action/complete',{...payload,ok:false,error:String(error.message).slice(0,1000),kind:error.kind==='rejection'?'rejection':'error'});}catch{}}
+      if(valid())message(error.message,true);
+    }finally{refresh();}
+  }
   let speechBusy=false,queueTimer=null;
   const voiceQueue=[];
   function queueView(){
@@ -53,13 +68,14 @@
     el('chatModel').disabled = !enabled || pending || loadingModels || changingAccount;
     el('newChat').disabled = pending || changingAccount || !(chat.history?.length || chat.saved_messages?.length || chat.question);
     const local=!!localCommand(el('question').value.trim(),true);
-    el('sendQuestion').disabled = local?(sending||changingAccount):!enabled || pending || changingAccount || loadingModels || !el('chatModel').value || (!el('question').value.trim()&&!window.HlasAttachments?.hasFiles());
+    const remember=window.HlasMemory?.isCommand(el('question').value)&&!window.HlasAttachments?.hasFiles();
+    el('sendQuestion').disabled = local?(sending||changingAccount):remember?(pending||changingAccount):!enabled || pending || changingAccount || loadingModels || !el('chatModel').value || (!el('question').value.trim()&&!window.HlasAttachments?.hasFiles());
     el('useTranscript').disabled = !latestTranscript || pending;
     el('question').disabled = sending||changingAccount;
     el('webSearch').disabled = pending;
     el('browserLocation').disabled = pending;el('staticLocation').disabled = pending;
     window.HlasAttachments?.setBusy(pending);
-    window.dispatchEvent(new CustomEvent('hlas:chat-state',{detail:{busy:pending,ready:enabled&&!loadingModels&&!changingAccount&&!!el('chatModel').value}}));
+    window.dispatchEvent(new CustomEvent('hlas:chat-state',{detail:{busy:pending,localCommand:chat.response_kind==='local-event',ready:enabled&&!loadingModels&&!changingAccount&&!!el('chatModel').value}}));
     queueView();scheduleVoiceQueue();
   }
   async function api(path, data) {
@@ -194,7 +210,7 @@
       renderKey=key;
     }
     refreshMessageHeaders(changed);
-    if (chat.phase==='answering') message(chat.web_state==='searching'?'Searching the web…':chat.text ? 'Receiving response…' : 'Waiting for the first response words…');
+    if (chat.phase==='answering') message(chat.pending_local_action?'Completing the local command…':chat.web_state==='searching'?'Searching the web…':chat.text ? 'Receiving response…' : 'Waiting for the first response words…');
     else if (chat.phase==='error' && changed) {
       // Drop questions captured before the failure; device actions must not
       // resume unexpectedly. A fresh utterance can start a new request.
@@ -205,15 +221,18 @@
     else if(chat.phase==='cancelled' && changed){clearVoiceQueue();message(chat.message);}
     else if(chat.phase==='cancelling')message('Interrupting previous response…');
     const ownReply=awaitingReply&&chat.turn===awaitingTurn;
+    const memoryReply=['memory-save','memory-forget','local-event'].includes(chat.response_kind);
+    const memoryFinished=ownReply&&memoryReply&&chat.phase==='done'&&!!chat.reaction;
+    const memoryFailed=ownReply&&memoryReply&&chat.phase==='error';
     if (changed || (ownReply && chat.phase === 'done')) {
       const last = (chat.history || []).at(-1);
-      window.dispatchEvent(new CustomEvent('hlas:answer-stream',{detail:{turn:chat.turn,messageKey:String(chat.db_turn||chat.turn),phase:chat.phase,own:ownReply,
+      window.dispatchEvent(new CustomEvent('hlas:answer-stream',{detail:{turn:chat.turn,messageKey:String(chat.db_turn||chat.turn),phase:chat.phase,own:ownReply&&!memoryReply,
         text:chat.phase==='done'?(last?.role==='assistant'?last.content:''):(chat.text||'')}}));
       window.dispatchEvent(new CustomEvent('hlas:answer', {detail:{
         turn:chat.turn,
         messageKey:String(chat.db_turn||chat.turn),
         text: last?.role === 'assistant' ? last.content : '',
-        auto: ownReply && chat.phase === 'done',
+        auto: ownReply && !memoryReply && chat.phase === 'done',
         reset: chat.phase === 'idle'
       }}));
     }
@@ -222,8 +241,12 @@
     if(chat.first_token_seconds != null) timing.push(`First text: ${chat.first_token_seconds} s`);
     if(chat.total_seconds != null) timing.push(`Complete response: ${chat.total_seconds} s`);
     el('chatTiming').textContent=timing.join(' · ');
+    if(el('summaryWarning')){el('summaryWarning').textContent=chat.summary_warning||'';el('summaryWarning').hidden=!chat.summary_warning;}
     window.dispatchEvent(new CustomEvent('hlas:chat-view',{detail:{id:chat.conversation_id,phase:chat.phase,count:chat.history?.length||0}}));
     controls();
+    if(ownReply&&chat.pending_local_action)void performLocalAction(chat.pending_local_action);
+    if(memoryFinished)window.dispatchEvent(new CustomEvent(chat.reaction.event==='memory-save'?'hlas:memory-saved':'hlas:local-event-completed',{detail:chat.reaction}));
+    else if(memoryFailed)window.HlasReactions?.run(chat.local_error_kind==='rejection'?'rejection':'error');
   }
   async function refresh() {
     if (refreshing || changingAccount) return;
@@ -282,13 +305,18 @@
     const local=localCommand(question);
     if(local){el('question').value='';message(local.status||'Local command executed.');controls();return;}
     window.dispatchEvent(new CustomEvent('hlas:question-submitting'));
+    const version=submissionVersion;
     sending=true;controls();
     try {
       if(window.HlasSettings?.beforeSend)await window.HlasSettings.beforeSend();else await window.HlasSettings?.flush();
+      if(version!==submissionVersion)return;
       const location=window.HlasLocation?await window.HlasLocation.resolve():null;
+      if(version!==submissionVersion)return;
       const attachments=window.HlasAttachments?await window.HlasAttachments.prepare():[];
+      if(version!==submissionVersion)return;
       const client_clock=window.HlasTime?.capture();
-      const accepted=await api('/api/chat/send',{question,model:el('chatModel').value,web_search:el('webSearch').checked,location,conversation_id:chat.conversation_id,attachments,client_clock});
+      const accepted=await api('/api/chat/send',{question,model:el('chatModel').value,web_search:el('webSearch').checked,location,conversation_id:chat.conversation_id,attachments,client_clock,local_event_ids:window.HlasReactions?.availableIds?.()||[]});
+      if(version!==submissionVersion)return;
       awaitingReply=true;awaitingTurn=accepted.turn;
       lastQuestion=question;lastQuestionSource=source;el('question').value='';
       window.HlasAttachments?.clear();
@@ -300,6 +328,7 @@
   window.addEventListener('hlas:attachments-change',controls);
   window.addEventListener('hlas:local-commands-changed',controls);
   function interruptCurrent() {
+    submissionVersion++;
     clearVoiceQueue();
     window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
     awaitingReply=false;
@@ -332,7 +361,7 @@
       catch(error){if(!el('question').value.trim())el('question').value=transcriptText;controls();message(error.message,true);return;}
     }
     const draftEmpty=!el('question').value.trim();
-    if(detail?.source==='listener'&&fresh&&transcriptText&&el('autoSendSTT').checked&&!detail.interrupt&&draftEmpty&&
+    if(detail?.source==='listener'&&fresh&&transcriptText&&(el('autoSendSTT').checked||detail.forceSend)&&!detail.interrupt&&draftEmpty&&
        (speechBusy||sending||interruptionActive||['answering','cancelling'].includes(chat.phase)||voiceQueue.length)){
       if(voiceQueue.length>=10){message('The queue already contains 10 questions. The next transcript is available via Use latest transcript.',true);return;}
       voiceQueue.push({text:transcriptText,conversation:chat.conversation_id,account:connection.active});
@@ -340,7 +369,7 @@
     }
     if(draftEmpty && chat.phase!=='answering') el('question').value=transcriptText;
     controls();
-    if(el('autoSendSTT').checked && transcriptText && fresh){
+    if((el('autoSendSTT').checked||detail?.forceSend) && transcriptText && fresh){
       if(!draftEmpty)message('The new transcript was not submitted because there is a draft question. You can insert the transcript manually.',true);
       else if(el('sendQuestion').disabled)message('The transcript is ready, but automatic sending is unavailable. Check the connection and model.',true);
       else submitQuestion(detail?.source==='listener'?'listener':'manual');

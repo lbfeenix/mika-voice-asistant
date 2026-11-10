@@ -6,7 +6,7 @@ Ongoing list of deferred tasks and decisions agreed with the user; reviewed Nove
 These are deferred tasks for future consideration, not instructions for immediate implementation.
 Completed features and current behavior are documented in [README.md](README.md).
 
-## Avatar background, floor and environment
+## 💡 Avatar background, floor and environment
 
 Idea recorded November 10, 2026; deferred for future design, do not implement now. This is a separate environment enhancement, not a reopening of the completed lighting work.
 
@@ -23,30 +23,38 @@ Expanded following discussion with the user on November 10, 2026. Three modes ar
 - Retain the current simple presentation, optionally with solid-color or gradient backgrounds. Assess chat readability, portrait and full-body framing, the shadow under the feet, asset sizes and performance impact.
 - Store environment selection and editable parameters in `.local/config.json` with distribution defaults in `config.defaults.json`; preserve user changes and explicit empty values. Keep images, textures, models and the environment catalog separate from application code so content changes do not require code changes.
 
-## Persistent conversation history
+## ✔️ Persistent conversation history
 
-Conversation storage, management and export, restart recovery, exchange statuses, backups and context limits
-that retain recent completed question/answer pairs are implemented and documented in [README.md](README.md#storage-backups-and-conversation-management).
-Remaining work:
+Conversation storage, management and export, restart recovery, exchange statuses, backups, recent-context limits
+and automatic summaries of older completed exchanges are implemented; see [README.md](README.md#conversation-summaries-and-memories).
+Summaries can be inspected with sources, disabled and rebuilt. Remaining work:
 
-- Design and implement automatic summaries of older portions of long conversations for model context.
-- Retrieve relevant older passages outside the current context window and include them with the question; coordinate with the long-term memory design below.
+- Retrieve relevant original older passages outside the recent context window and include them with the question; the current implementation uses a summary.
+- Evaluate summary quality, update frequency and latency when catching up a large archive through actual use.
 
-## Relevant long-term memory
+## ✔️ Relevant long-term memory
 
-The manually entered profile is complete; see [README – Basic profile](README.md#basic-profile).
-Automatic long-term memory remains deferred.
-Automatic memory and relevant-information selection remain:
+The manually entered profile, explicit saving and forgetting of memories are complete. The conversation model can recognize flexible wording in the same request, phrase a supplied fact concisely or select a memory ID for removal. Exact local phrases remain the first path without an LLM.
+The panel supports adding, correcting, deleting and disabling memory use, retaining sources and creation/update dates.
+Basic selection by shared words and recent memories works across conversations without embeddings;
+see [README.md](README.md#conversation-summaries-and-memories).
+Automatic long-term memory remains deferred. Remaining work:
 
-- Select a memory search approach and decide whether to use embeddings.
-- Decide what is retained automatically and what requires explicit saving by the user.
-- Retain important user information, preferences and projects across conversations.
-- Select relevant memories and history passages for the current question instead of sending the entire archive.
-- Distinguish original messages, summaries and inferred information, including their source and age.
-- Let the user inspect, correct and delete memories and control what is retained.
+- Evaluate semantic retrieval, synonyms and possible embeddings to improve relevant-memory selection.
+- Design possible automatic memory suggestions, consent rules and conflict handling; currently saving is explicit only.
+- Keep distinguishing original messages, summaries and inferred information, including sources and age, when extending the feature.
 - Build Mika's memory from its own conversations and explicitly adopted information; do not use ordinary ChatGPT history as shared history or an automatic source of topics. The user talks differently and about different things with each assistant.
 
-## Other LLM providers
+## ✔️ Flexible commands and response emoji
+
+Model interpretation of local events, music/dance controls and explicit memory operations is implemented in the normal conversation request, with identifier validation and acknowledgment from the submitting page. Editable response emoji mappings, facial expressions, built-in/VRMA gestures and direct animation previews are also implemented; see [README.md](README.md#flexible-local-commands-through-the-model).
+
+Remaining validation:
+
+- Evaluate Czech/English paraphrases, ambiguous requests, actual STT transcripts and latency with the connected model; synthetic tests do not establish interpretation reliability.
+- Visually check emoji timing and animation priority with actual voices, uploaded clips and different avatars; timing remains approximate rather than word-aligned.
+
+## ❌ Other LLM providers
 
 Support for additional providers remains deferred.
 
@@ -57,7 +65,7 @@ Support for additional providers remains deferred.
 - Preserve the user's budget preference: no additional subscription, preferably free and local;
   any spending should stay within about USD 15 once unless the user approves a different budget.
 
-## Additional bones and custom expressions in VRMA animations
+## ❌ Additional bones and custom expressions in VRMA animations
 
 Deferred by agreement on November 6, 2026; do not implement now.
 
@@ -69,7 +77,7 @@ Deferred by agreement on November 6, 2026; do not implement now.
 - Consider expression-only VRMA, currently rejected by the importer without humanoid rotation tracks.
 - Preserve the priority of lip sync, blinking and the app's own expressions if file expressions are added.
 
-## Configurable transitions between animations and poses
+## ❌ Configurable transitions between animations and poses
 
 Idea noted November 6, 2026; deferred by agreement, do not implement now.
 
@@ -80,7 +88,7 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 - Longer in-clip fades can suppress movement at the start/end; handle short clips and explain effects on overall duration.
 - Interpolation alone does not prevent limb collisions or foot-floor problems; prepare complex transitions/intermediate poses in Blender.
 
-## Third local speech model alongside Piper and XTTS
+## ❌ Third local speech model alongside Piper and XTTS
 
 Idea noted November 9, 2026; deferred by agreement with the user, do not implement now.
 
@@ -89,7 +97,7 @@ Idea noted November 9, 2026; deferred by agreement with the user, do not impleme
 - For Supertonic 3, account for discontinued official support and check for a successor or maintained community version before selection; for Chatterbox, verify the specific Czech variant and its multilingual capabilities rather than assuming the speed of English Turbo/Nano variants applies to Czech.
 - Chatterbox was the previously discussed project, but the user has no preference for it. Recommend a specific model only after listening and measurement; currently record the idea without installation or integration.
 
-## Generated sets of laughter and other vocal reactions
+## 💡 Generated sets of laughter and other vocal reactions
 
 Idea noted November 9, 2026; the user wants to try this later, do not install or implement now.
 
@@ -101,7 +109,7 @@ Idea noted November 9, 2026; the user wants to try this later, do not install or
 - Consider Bark Small and reuse compatible existing dependencies to avoid another unnecessarily large GPU installation. Verify actual sizes and compatibility before installing.
 - Keep sets and their catalog separate from application code and associate them with a specific voice and settings. These are reusable reactions rather than permanent response audio history; audio storage rules are documented in [README – Response voice](README.md#response-voice).
 
-## Independent speech output language: a subtitled-film experience
+## 💡 Independent speech output language: a subtitled-film experience
 
 Idea noted November 6, 2026; deferred by agreement, do not implement now.
 
@@ -112,7 +120,7 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 - Design any timing or highlighting of Czech text alongside foreign-language audio later; translation can change sentence lengths and boundaries.
 - Preserve the decision not to persist audio; replay should respect the currently selected language and voice.
 
-## Avatar dancing to live music
+## ✔️ Avatar dancing to live music
 
 Completed features, settings and limitations are described in [README – Avatar dancing to live music](README.md#avatar-dancing-to-live-music).
 
@@ -126,7 +134,7 @@ Remaining work:
 - Implement native Linux capture through PulseAudio/PipeWire monitors; the provider registry is ready, but no working Linux source exists yet.
 - Extend shared-audio verification to more browser/device combinations. Existing user verification and Firefox limitations are documented in README.
 
-## Avatar direction: retain VRM, MMD only as a future option
+## ✔️ Avatar direction: retain VRM, MMD only as a future option
 
 VRM/VRMA remains the application foundation; see [README – Avatar](README.md#avatar).
 MMD support is not currently planned or required for further development. For possible future evaluation:
@@ -135,7 +143,7 @@ MMD support is not currently planned or required for further development. For po
 - Existing babylon-mmd demonstrates animation transfer between MMD and humanoid characters, but is not directly integrated into the current Three.js player. This does not guarantee compatibility with every model or animation.
 - MMD does not itself generate dancing to arbitrary live music. Adding or changing systems would be substantial work rather than fundamentally impossible; neither is currently planned or required for Mika's development.
 
-## Context-based conversation initiation
+## 💡 Context-based conversation initiation
 
 Confirmed plan agreed with the user on November 7, 2026; implement in the future, not as part of recording this note.
 
@@ -146,7 +154,7 @@ Confirmed plan agreed with the user on November 7, 2026; implement in the future
 - Offer adjustable initiative, frequency, quiet hours and easy temporary or permanent disabling, including a voice command such as “Mika, do not disturb me now”.
 - Coordinate initiative with listening, voice and text conversations, TTS and animations; do not speak over the user or an ongoing answer. The design must work within Mika without relying on scheduled tasks in ChatGPT itself.
 
-## Short spontaneous remarks and vocal expressions
+## ✔️ Short spontaneous remarks and vocal expressions
 
 Current behavior and settings are described in [README – Short spontaneous remarks](README.md#short-spontaneous-remarks).
 
@@ -158,7 +166,7 @@ Remaining work:
 - Consider separate short character audio assets for genuinely musical humming; do not introduce permanent storage of generated responses or audio history.
 - Require an appropriate data source for any factual remarks, such as weather statements.
 
-## Event reactions
+## ✔️ Event reactions
 
 The unified system/custom event list, trigger migration from animations and queued Error/Rejection reactions are implemented; see [README – Event reactions](README.md#event-reactions).
 

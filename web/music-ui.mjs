@@ -11,7 +11,7 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
   const native=()=>!['microphone','shared'].includes(source.value);
   let outputVersion=0,nativeReady=true,nativeText='',disposed=false;
   const output=el('musicOutput'),refresh=el('musicRefreshOutputs');
-  const dance=el('musicDance'),danceIntensity=el('musicDanceIntensity'),stopDance=el('avatarStopMusicDance');
+  const dance=el('musicDance'),danceIntensity=el('musicDanceIntensity');
   const danceRhythm=el('musicDanceRhythm');
   const timingFields={hold:'musicTempoHold',fade:'musicTempoFade',attack:'musicDanceAttack',release:'musicDanceRelease'};
   const readTiming=(previous=MUSIC_TIMING_DEFAULTS)=>musicTiming(Object.fromEntries(Object.entries(timingFields).map(([key,id])=>[key,el(id).validity.valid?Number(el(id).value):previous[key]])));
@@ -33,7 +33,6 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
   }
   function publishState(){
     const running=input.running;
-    stopDance.disabled=!running||!dance.checked;
     window.dispatchEvent(new window.CustomEvent('hlas:music-state',{detail:{running,dance:dance.checked,intensity:Number(danceIntensity.value),rhythm:danceRhythm.value,timing}}));
     syncToggle();
   }
@@ -228,7 +227,7 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
   for(const id of commandFields)el(id).addEventListener('input',commandsChanged);
   source.addEventListener('change',sourceHint);sourceHint();
   refresh.addEventListener('click',refreshOutputs);
-  dance.addEventListener('change',publishState);danceIntensity.addEventListener('change',publishState);stopDance.addEventListener('click',stopDancing);
+  dance.addEventListener('change',publishState);danceIntensity.addEventListener('change',publishState);
   danceRhythm.addEventListener('change',publishState);
   for(const id of Object.values(timingFields))el(id).addEventListener('change',timingChange);
   if(input.catalog)void discoverSources();
@@ -243,7 +242,7 @@ export function mountMusicPanel(document,window,input=new MusicSources(window)){
     for(const id of commandFields)el(id).removeEventListener('input',commandsChanged);
     source.removeEventListener('change',sourceHint);
     disposed=true;outputVersion++;refresh.removeEventListener('click',refreshOutputs);
-    dance.removeEventListener('change',publishState);danceIntensity.removeEventListener('change',publishState);stopDance.removeEventListener('click',stopDancing);
+    dance.removeEventListener('change',publishState);danceIntensity.removeEventListener('change',publishState);
     danceRhythm.removeEventListener('change',publishState);
     for(const id of Object.values(timingFields))el(id).removeEventListener('change',timingChange);
     document.removeEventListener('visibilitychange',hide);window.removeEventListener('pagehide',leave);window.removeEventListener('hlas:ui-language',language);

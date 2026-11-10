@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
-  const checks=['autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled', 'avatarLimitFps','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
+  const checks=['autoStartConversation','autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled', 'avatarLimitFps','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','summaryEnabled','memoryEnabled','localCommandsLLM','profileEnabled','assistantEnabled'];
   const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarShadows','avatarLightingStyle','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
   const texts=['remarkQuietStart','remarkQuietEnd','assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
   const numberLimits={avatarShadowContrast:[0,1,false],avatarLightingBrightness:[0.25,2,false],avatarAutoMinDuration:[0,3600,false],speechVolume:[0,100,true],remarkVolume:[0,100,true],remarkIntervalMin:[1/60,1440,false],remarkIntervalMax:[1/60,1440,false],remarkRepeatMinutes:[1/60,10080,false],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
@@ -142,9 +142,18 @@
       const next=JSON.parse(JSON.stringify(reactions));
       await flush();
       const operation=chain.catch(()=>{}).then(async()=>{
-        await request('/api/settings',{values:{eventReactions:next,eventSchemaVersion:2}},false);
+        await request('/api/settings',{values:{eventReactions:next,eventSchemaVersion:9}},false);
         values.eventReactions=next;explicit.add('eventReactions');
         return JSON.parse(JSON.stringify(next));
+      });
+      chain=operation.catch(()=>{});return operation;
+    },
+    async saveEmojiMappings(mappings){
+      await api.ready; await flush();
+      const next=JSON.parse(JSON.stringify(mappings));
+      const operation=chain.catch(()=>{}).then(async()=>{
+        await request('/api/settings',{values:{emojiMappings:next}},false);
+        values.emojiMappings=next;explicit.add('emojiMappings');
       });
       chain=operation.catch(()=>{});return operation;
     },
@@ -373,6 +382,8 @@
     }
     if(!Object.hasOwn(config.values||{},'assistantAddress')&&(Object.hasOwn(config.values||{},'wakePhrase')||Object.hasOwn(config.values||{},'stopPhrase')))config=await request('/api/settings',{values:splitLegacyPhrases(config.values||{})});
     for(const [id,value] of Object.entries(config.values||{}))if(ids.includes(id)&&!deviceIds.has(id)&&valid(id,value)){values[id]=value;explicit.add(id);}
+    values.emojiMappings=Object.hasOwn(config.values||{},'emojiMappings')?config.values.emojiMappings:defaults.emojiMappings;
+    values.memoryCommandsByLanguage={...defaults.memoryCommandsByLanguage,...config.values?.memoryCommandsByLanguage};
     values.avatarLightingProfiles=config.values?.avatarLightingProfiles??defaults.avatarLightingProfiles;
     const lightingSelect=el('avatarLightingStyle');
     const populateLighting=()=>{

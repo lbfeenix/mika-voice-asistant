@@ -1,0 +1,125 @@
+"""Persistent local reminders and a backend-owned due-time scheduler."""
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import threading
+import time
+import uuid
+
+
+MAX_REMINDERS = 500
+
+
+def validate(items):
+    if not isinstance(items, list) or len(items) > MAX_REMINDERS:
+        raise ValueError('Reminders must be a list of at most 500 items.')
+    identifiers = set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {'id', 'text', 'dueAt', 'status', 'createdAt'}:
+            raise ValueError('Invalid reminder fields.')
+        if (not isinstance(item['id'], str) or not item['id'] or len(item['id']) > 80
+                or item['id'] in identifiers):
+            raise ValueError('Reminder IDs must be unique.')
+        identifiers.add(item['id'])
+        if not isinstance(item['text'], str) or not item['text'].strip() or len(item['text']) > 1000 or any(ord(c) < 32 for c in item['text']):
+            raise ValueError('Reminder text must contain 1 to 1,000 characters.')
+        if item['status'] not in ('pending', 'completed', 'cancelled'):
+            raise ValueError('Invalid reminder status.')
+        for key in ('dueAt', 'createdAt'):
+            value = item[key]
+            if not isinstance(value, str):
+                raise ValueError('Reminder times must be ISO timestamps.')
+            try:
+                parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            except ValueError:
+                raise ValueError('Reminder times must be ISO timestamps.') from None
+            if parsed.tzinfo is None:
+                raise ValueError('Reminder times must include a timezone.')
+
+
+class ReminderScheduler:
+    def __init__(self, directory):
+        self.path = Path(directory) / 'reminders.json'
+        self.lock = threading.RLock()
+        self.events = []
+        self.stopped = threading.Event()
+        try:
+            self.items = json.loads(self.path.read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            self.items = []
+        except (OSError, ValueError):
+            self.items = []
+        validate(self.items)
+        self.thread = threading.Thread(target=self._run, name='mika-reminders', daemon=True)
+        self.thread.start()
+
+    def list(self):
+        with self.lock:
+            return [dict(item) for item in self.items]
+
+    def _save(self, items):
+        validate(items)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix('.json.tmp')
+        with temporary.open('w', encoding='utf-8', newline='\n') as output:
+            json.dump(items, output, ensure_ascii=False, indent=2)
+            output.write('\n')
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, self.path)
+        self.items = items
+
+    def create(self, text, due_at, notify=True):
+        if not isinstance(text, str) or not isinstance(due_at, str):
+            raise ValueError('Reminder text and due time are required.')
+        try:
+            parsed_due = datetime.fromisoformat(due_at.replace('Z', '+00:00'))
+        except ValueError:
+            raise ValueError('Reminder due time must be an ISO timestamp.') from None
+        if parsed_due.tzinfo is None or parsed_due <= datetime.now(timezone.utc) or parsed_due.year > 2100:
+            raise ValueError('Reminder due time must be in the future and before 2101.')
+        if not text.strip() or len(text) > 1000:
+            raise ValueError('Reminder text must contain 1 to 1,000 characters.')
+        item = {'id': uuid.uuid4().hex, 'text': text.strip(), 'dueAt': due_at,
+                'status': 'pending', 'createdAt': datetime.now(timezone.utc).isoformat()}
+        with self.lock:
+            self._save([*self.items, item])
+            if notify:
+                self.events.append({'event': 'reminder-created', 'reminder': dict(item)})
+        return dict(item)
+
+    def delete(self, identifier, notify=True):
+        with self.lock:
+            item = next((entry for entry in self.items if entry['id'] == identifier), None)
+            if item is None:
+                raise ValueError('The reminder was not found.')
+            self._save([entry for entry in self.items if entry['id'] != identifier])
+            if notify and item['status'] == 'pending':
+                self.events.append({'event': 'reminder-cancelled', 'reminder': dict(item)})
+        return dict(item)
+
+    def drain_events(self):
+        with self.lock:
+            events, self.events = self.events, []
+            return events
+
+    def _run(self):
+        while not self.stopped.wait(0.5):
+            now = datetime.now(timezone.utc)
+            with self.lock:
+                due = [item for item in self.items if item['status'] == 'pending'
+                       and datetime.fromisoformat(item['dueAt'].replace('Z', '+00:00')).astimezone(timezone.utc) <= now]
+                if not due:
+                    continue
+                due_ids = {item['id'] for item in due}
+                updated = [{**item, 'status': 'completed'} if item['id'] in due_ids else item for item in self.items]
+                try:
+                    self._save(updated)
+                except OSError:
+                    continue
+                self.events.extend({'event': 'reminder-fired', 'reminder': dict(item)} for item in due)
+
+    def close(self):
+        self.stopped.set()
+        self.thread.join(timeout=2)

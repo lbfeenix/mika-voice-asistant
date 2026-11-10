@@ -17,6 +17,48 @@ from tests.test_animation_library import glb, document
 
 
 class EventReactions(unittest.TestCase):
+    def test_action_stop_upgrade_preserves_authored_events_and_empty_values(self):
+        defaults = load_defaults()['settings']
+        previous = [deepcopy(item) for item in defaults['eventReactions'] if item['event'] != 'actions-stop']
+        previous[0]['text'] = {'cs': [], 'en': []}
+        result = migrate_events(defaults, {'eventReactions': previous, 'eventSchemaVersion': 4})
+        self.assertEqual(result[:-1], previous)
+        self.assertEqual(result[-1]['event'], 'actions-stop')
+        validate_reactions(result)
+        self.assertEqual(migrate_events(defaults, {'eventReactions': [], 'eventSchemaVersion': 5}), [])
+        self.assertEqual(migrate_events(defaults, {'eventReactions': previous, 'eventSchemaVersion': 5}), previous)
+
+    def test_forget_event_is_added_to_version_three_without_changing_saved_events(self):
+        defaults = load_defaults()['settings']
+        previous = [deepcopy(item) for item in defaults['eventReactions'] if item['event'] != 'memory-forget']
+        previous[0]['text'] = {'cs': [], 'en': []}
+        previous[0]['animations'] = []
+        result = migrate_events(defaults, {'eventReactions': previous, 'eventSchemaVersion': 3})
+        self.assertEqual(result[:-1], previous)
+        self.assertEqual(result[-1]['event'], 'memory-forget')
+        validate_reactions(result)
+        self.assertEqual(migrate_events(defaults, {'eventReactions': [], 'eventSchemaVersion': 4}), [])
+    def test_memory_event_upgrade_preserves_old_phrases_and_explicit_empty_libraries(self):
+        defaults = load_defaults()['settings']
+        previous = [deepcopy(item) for item in defaults['eventReactions'] if item['event'] != 'memory-save']
+        values = {'eventReactions': previous, 'eventSchemaVersion': 2,
+                  'memoryCommandsByLanguage': {'cs': ['retain fact'], 'en': []}}
+        result = migrate_events(defaults, values)
+        self.assertEqual(result[:-1], previous)
+        self.assertEqual(result[-1]['phrases'], {'cs': ['retain fact'], 'en': []})
+        self.assertEqual(values['eventReactions'], previous)
+        self.assertEqual(migrate_events(defaults, {'eventReactions': [], 'eventSchemaVersion': 2}), [])
+        self.assertEqual(migrate_events(defaults, {**values, 'eventSchemaVersion': 3}), previous)
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory)
+            store.patch_settings({'eventReactions': result})
+            self.assertEqual(store.settings()['values']['eventSchemaVersion'], 5)
+            result[-1]['enabled'] = False
+            result[-1]['text'] = {'cs': [], 'en': []}
+            result[-1]['animations'] = []
+            store.patch_settings({'eventReactions': result})
+            self.assertEqual(Store(directory).resolved_events(), result)
+
     def test_legacy_empty_voice_library_preserves_commands_until_new_schema_is_saved(self):
         with tempfile.TemporaryDirectory() as directory:
             store = Store(directory)
@@ -29,7 +71,7 @@ class EventReactions(unittest.TestCase):
             self.assertTrue(all(not any(item['text'].values()) for item in items))
             self.assertEqual(restored.settings()['values']['eventReactions'], [])
             restored.patch_settings({'eventReactions': []})
-            self.assertEqual(restored.settings()['values']['eventSchemaVersion'], 2)
+            self.assertEqual(restored.settings()['values']['eventSchemaVersion'], 5)
             self.assertEqual(Store(directory).resolved_events(), [])
 
     def test_large_authored_library_can_be_saved_over_http(self):

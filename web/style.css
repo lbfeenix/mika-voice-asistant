@@ -167,3 +167,18 @@ label[hidden]{display:none}
 .reaction-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 
 .event-rules{flex:1;min-width:0}.event-rules>summary{cursor:pointer;padding:8px 0}.event-rules>summary small{display:block;color:var(--muted);font-size:11px;overflow-wrap:anywhere}.event-animations{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:12px 0}.event-animations .checkbox{margin:8px 0}.event-animations .checkbox span{flex:1;overflow-wrap:anywhere}.event-rules input:not([type=checkbox]),.event-rules select{max-width:100%}.event-rules label>input[type=text],.event-rules label>input:not([type]){display:block;width:100%;padding:10px;background:var(--surface);color:var(--text);border:1px solid var(--field-border);border-radius:8px}
+
+.memory-content{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto;font:inherit}.memory-entry{padding:12px 0;border-bottom:1px solid var(--border,#555)}.memory-entry textarea{width:100%;box-sizing:border-box}.memory-entry .hint{overflow-wrap:anywhere}
+#summaryContent{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}#summarySources{max-height:50vh;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain}.memory-source{padding:12px 0}.memory-source+.memory-source{border-top:1px solid var(--line)}.memory-source>.hint{margin:0}.memory-source>.memory-content{margin:8px 0 0;max-height:none;overflow:visible}
+
+.emoji-mapping-row{display:grid;grid-template-columns:auto minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.4fr) 32px 32px;align-items:center;gap:.4rem;margin:0;padding:8px 0;border-top:1px solid var(--line)}.emoji-mapping-row input:not([type=checkbox]),.emoji-mapping-row select{width:100%;min-width:0;box-sizing:border-box}.emoji-mapping-row :is(.emoji-mapping-delete,.emoji-mapping-play){display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-width:32px;padding:0;margin:0;border:0;border-radius:6px;background:transparent;color:var(--text);cursor:pointer}.emoji-mapping-row :is(.emoji-mapping-delete,.emoji-mapping-play):hover:not(:disabled),.emoji-mapping-row :is(.emoji-mapping-delete,.emoji-mapping-play):focus-visible{background:var(--user-bg)}
+
+/* Share the editor appearance across sections while keeping list rows compact. */
+details:not(.card):not(:where(.vrma-rules,.event-rules,#summarySources > details)){box-sizing:border-box;min-width:0;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:14px 0 0}
+details:not(.card):not(:where(.vrma-rules,.event-rules,#summarySources > details))>summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:600;overflow-wrap:anywhere}
+details:not(.card):not(:where(.vrma-rules,.event-rules,#summarySources > details))>summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+details:not(.card):not(:where(.vrma-rules,.event-rules,#summarySources > details))[open]>summary{margin-bottom:14px}
+@media(max-width:600px){details:not(.card):not(:where(.vrma-rules,.event-rules,#summarySources > details)){padding:12px}}
+
+.emoji-mapping-play:disabled{opacity:.4;cursor:default}
+:where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset])){width:100%;min-width:0;border:1px solid var(--field-border);border-radius:8px;background:var(--surface);color:var(--text);padding:12px;font:inherit;font-size:13px}:where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset])):focus-visible{outline:2px solid var(--accent);outline-offset:3px}

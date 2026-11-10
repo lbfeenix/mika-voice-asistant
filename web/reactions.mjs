@@ -3,10 +3,10 @@ import {ReactionRunner} from './reaction-runner.mjs';
 import {AnimationCommands} from './avatar-commands.mjs';
 import {AnimationClicks} from './avatar-clicks.mjs';
 
-export const SYSTEM_EVENTS={wake:'Conversation greeting',stop:'Conversation farewell','question-end':'Voice question finished',
+export const SYSTEM_EVENTS={'actions-stop':'Stop actions',wake:'Conversation greeting',stop:'Conversation farewell','question-end':'Voice question finished',
   thinking:'Waiting for a response',speaking:'Speaking a response',idle:'Idle activity','music-start':'Start listening to music',
   'music-stop':'Stop listening to music','dance-start':'Start dancing','dance-stop':'Stop dancing','music-dance':'Dance animation pool',
-  error:'Error',rejection:'Rejection'};
+  'memory-save':'Save a memory','memory-forget':'Forget a memory','reminder-created':'Reminder created','reminder-cancelled':'Reminder cancelled','reminder-fired':'Reminder due',error:'Error',rejection:'Rejection'};
 const PHRASE_FIELDS={wake:'wakePhrase',stop:'stopPhrase','music-start':'musicStartPhrase','music-stop':'musicStopPhrase','dance-start':'musicDanceStartPhrase','dance-stop':'musicDanceStopPhrase'};
 const emptyEvent=id=>({id,event:'custom',name:'',enabled:true,animations:[],selection:'random',phrases:{cs:[],en:[]},
   text:{cs:[],en:[]},timing:'together',cooldown:0,clickParts:[]});
@@ -19,24 +19,51 @@ export function mountReactions(document,window){
   const animations=()=>window.HlasAvatarReactions?.items()||[];
   const status=(text,error=false)=>{el('reactionStatus').textContent=text;el('reactionStatus').classList.toggle('error',error);};
   const bridgeAction=(motion,valid,options={})=>window.HlasAvatarReactions?.playList(motion,valid,options);
-  const stop=()=>window.HlasAvatarReactions?.stop();
+  let stoppingActions=false;
+  const stop=()=>window.HlasAvatarReactions?.stop({preserveMusic:stoppingActions});
   const runner=new ReactionRunner({items:()=>library,language,speech:()=>window.HlasSpeech,
     onState:busy=>window.dispatchEvent(new window.CustomEvent('hlas:reaction-state',{detail:{busy}})),
     onError:error=>window.HlasSettings.notify(error.message||'The reaction could not be played.',true)});
-  const commands=new AnimationCommands({items:()=>library.filter(item=>item.enabled).map(item=>({...item,rules:{commands:[...item.phrases.cs,...item.phrases.en]}}))});
-  const clicks=new AnimationClicks({items:()=>library.filter(item=>item.enabled).map(item=>({...item,rules:{clickEnabled:!!item.clickParts.length,clickParts:item.clickParts}}))});
+  const commands=new AnimationCommands({items:()=>library.filter(item=>item.enabled&&!['memory-save','memory-forget','reminder-created','reminder-cancelled','reminder-fired'].includes(item.event)).map(item=>({...item,rules:{commands:[...item.phrases.cs,...item.phrases.en]}}))});
+  const clicks=new AnimationClicks({items:()=>library.filter(item=>item.enabled&&!['memory-save','memory-forget','reminder-created','reminder-cancelled','reminder-fired'].includes(item.event)).map(item=>({...item,rules:{clickEnabled:!!item.clickParts.length,clickParts:item.clickParts}}))});
   function options(event,provided={}){
     return {action:(motion,valid)=>bridgeAction(motion,valid,{automatic:provided.automatic,origin:provided.origin||event}),
       failureAction:(motion,valid)=>bridgeAction(motion,valid,{origin:'failure'}),stop,...provided};
   }
   const operations=new Map();
   for(const kind of ['wake','stop'])operations.set(kind,()=>window.dispatchEvent(new window.CustomEvent('hlas:system-operation',{cancelable:true,detail:{kind}})));
+  for(const kind of ['reminder-created','reminder-cancelled','reminder-fired'])operations.set(kind,()=>true);
   const api={unified:true,registerOperation(event,operation){operations.set(event,operation);return()=>{if(operations.get(event)===operation)operations.delete(event);};},run:(event,provided)=>runner.run(event,options(event,provided)),
-    request:(event,provided={})=>runner.request(event,options(event,{operation:operations.get(event),...provided})),
+    request:(event,provided={})=>{
+      if(event==='actions-stop'){
+        stoppingActions=true;
+        try{
+          window.dispatchEvent(new window.CustomEvent('hlas:voice-queue-clear'));
+          window.dispatchEvent(new window.CustomEvent('hlas:speech-stop'));
+          window.dispatchEvent(new window.CustomEvent('hlas:interrupt',{detail:{preserveMusic:true,stopActions:true}}));
+          stop();
+        }finally{stoppingActions=false;}
+        return runner.run(event,options(event,provided));
+      }
+      return runner.request(event,options(event,{operation:operations.get(event),...provided}));
+    },
+    availableIds:()=>library.filter(item=>item.enabled&&Object.values(item.phrases).some(phrases=>phrases.length)
+      &&(item.event==='custom'||['memory-save','memory-forget'].includes(item.event)||operations.has(item.event))).map(item=>item.id),
+    async execute(id,valid){
+      const item=library.find(item=>item.id===id&&item.enabled);
+      if(!item||!api.availableIds().includes(id)||['memory-save','memory-forget'].includes(item.event))throw Error('The requested local event is no longer available.');
+      if(!valid())throw Object.assign(Error('The local action was interrupted.'),{kind:'rejection'});
+      if(item.event==='stop')window.dispatchEvent(new window.CustomEvent('hlas:speech-stop'));
+      const operation=operations.get(item.event);
+      const result=operation?await operation({valid,done:Promise.resolve(true)}):true;
+      if(result===false)throw Object.assign(Error('The request was declined.'),{kind:'rejection'});
+      if(!valid())throw Object.assign(Error('The local action was interrupted.'),{kind:'rejection'});
+      return true;
+    },
     match:(text,provided)=>commands.match(text,provided),click:part=>clicks.match(part),
     definition:event=>library.find(item=>item.event===event),label,
     commit(){if(committed)return Promise.resolve();if(!commitPromise)commitPromise=window.HlasSettings.saveEventReactions(library).then(()=>{committed=true;}).finally(()=>{commitPromise=null;});return commitPromise;},cancel:()=>runner.cancel(),
-    get library(){return library;},get activeEvent(){return runner.current?.event||runner.motionState?.event||null;},get busy(){return runner.busy;},get revision(){return runner.generation;},
+    get preservingMusic(){return stoppingActions;},get library(){return library;},get activeEvent(){return runner.current?.event||runner.motionState?.event||null;},get busy(){return runner.busy;},get revision(){return runner.generation;},
     animationItems(items,event){
       const definitions=library.filter(item=>item.enabled&&(event?item.event===event:true));
       return items.map(item=>{const assigned=definitions.filter(definition=>definition.animations.includes(item.id));
@@ -47,6 +74,22 @@ export function mountReactions(document,window){
       });
     }};
   window.HlasReactions=api;
+  const completed=event=>{
+    const definition=event.detail.id?library.find(item=>item.id===event.detail.id&&item.event===event.detail.event):api.definition(event.detail.event||'memory-save');
+    if(!definition?.enabled)return;
+    const text=event.detail.text||'';
+    const code=language(),variants=definition.text[code]||[];
+    const response=event.detail.event==='reminder-fired'&&text
+      ?variants.length?variants.map(value=>value.includes('{reminder}')?value.replaceAll('{reminder}',text):`${text}. ${value}`):[text]
+      :text?[text]:variants;
+    api.run(definition.event,{definition:{...definition,text:{cs:[],en:[],[code]:response}}});
+  };
+  window.addEventListener('hlas:memory-saved',completed);
+  window.addEventListener('hlas:local-event-completed',completed);
+  window.addEventListener('hlas:ui-language',()=>{
+    const list=el('reminderItems');
+    if(list)for(const button of list.querySelectorAll('button'))button.textContent=t('Remove');
+  });
   for(const name of ['hlas:interrupt','hlas:stop-all','hlas:conversation-changing','hlas:listener-stop','hlas:microphone-start','hlas:reaction-cancel','hlas:speech-stop','hlas:before-animation-play','hlas:question-submitting','hlas:transcript'])window.addEventListener(name,api.cancel);
   window.addEventListener('hlas:speech-state',event=>{if(event.detail.busy&&!event.detail.reaction&&api.activeEvent==='idle')api.cancel();});
   window.addEventListener('hlas:manual-audio-state',event=>{if(event.detail.busy)api.cancel();});
@@ -113,7 +156,7 @@ export function mountReactions(document,window){
       const system=select('System function',[['custom','Custom event'],...Object.entries(SYSTEM_EVENTS)],item.event);system.dataset.field='event';
       for(const option of system.options)if(option.value!==item.event&&library.some(other=>other.event===option.value&&option.value!=='custom'))option.disabled=true;
       const name=field('Event name',document.createElement('input'));name.value=item.event==='custom'?item.name:label(item);name.maxLength=160;name.parentElement.hidden=item.event!=='custom';name.dataset.field='name';
-      system.onchange=()=>{name.parentElement.hidden=system.value!=='custom';name.value=system.value==='custom'?(item.name||t('New event')):t(SYSTEM_EVENTS[system.value]);};
+      system.onchange=()=>{name.parentElement.hidden=system.value!=='custom';name.value=system.value==='custom'?(item.name||t('New event')):t(SYSTEM_EVENTS[system.value]);reminderHint.hidden=system.value!=='reminder-fired';};
       const motion=document.createElement('fieldset');motion.className='event-animations';detail.append(motion);
       const legend=document.createElement('p');legend.className='hint';legend.textContent=t('Choose animations for this event. Ordered playback follows their order in the list.');detail.insertBefore(legend,motion);
       const selection=select('Animation selection',[['random','Choose one at random'],['sequence','Play all in order']],item.selection);selection.dataset.field='selection';
@@ -126,6 +169,7 @@ export function mountReactions(document,window){
         texts[code]=field(`Responses (${label}) · one variant per line`,document.createElement('textarea'));
         texts[code].value=item.text[code].join('\n');texts[code].rows=2;texts[code].maxLength=40039;texts[code].dataset.field='text-'+code;texts[code].dataset.i18nIgnore='';
       }
+      const reminderHint=document.createElement('p');reminderHint.className='hint';reminderHint.textContent=t('For a due reminder, insert {reminder} where its text should appear.');detail.append(reminderHint);reminderHint.hidden=item.event!=='reminder-fired';
       const timing=select('Timing',[['together','Speak and move together'],['before','Speak before moving']],item.timing);timing.dataset.field='timing';
       const cooldown=field('Minimum repeat interval (seconds)',document.createElement('input'));cooldown.type='number';cooldown.min=0;cooldown.max=3600;cooldown.step=1;cooldown.value=item.cooldown;cooldown.dataset.field='cooldown';
       const playbackRow=document.createElement('div');playbackRow.className='appearance-grid animation-timing';detail.insertBefore(playbackRow,selection.parentElement);
@@ -139,6 +183,9 @@ export function mountReactions(document,window){
       const choicesRow=document.createElement('div');choicesRow.className='appearance-grid';detail.insertBefore(choicesRow,legend);
       const motionColumn=document.createElement('div'),partsColumn=document.createElement('div');choicesRow.append(motionColumn,partsColumn);
       motionColumn.append(legend,motion);partsColumn.append(parts);
+      const memoryHint=document.createElement('p');memoryHint.className='hint';memoryHint.textContent=t('Memory commands require a fact to save or forget. Speech and animation start only after a successful change.');detail.append(memoryHint);
+      const updateMemoryFields=()=>{const memory=['memory-save','memory-forget'].includes(system.value);partsColumn.hidden=memory;memoryHint.hidden=!memory;};
+      system.addEventListener('change',updateMemoryFields);updateMemoryFields();
       const editor={item,motion,initial:true};editors.set(item.id,editor);refreshAnimations(editor);
       const read=()=>{
         if(!cooldown.value||!cooldown.checkValidity())throw Error('Enter a repeat interval from 0 to 3600 seconds.');
@@ -147,7 +194,7 @@ export function mountReactions(document,window){
           animations:[...motion.querySelectorAll('input:checked')].map(node=>node.value),selection:selection.value,
           phrases:{cs:variants(phrases.cs,20,80),en:variants(phrases.en,20,80)},
           text:{cs:variants(texts.cs,40,1000),en:variants(texts.en,40,1000)},
-          timing:timing.value,cooldown:Number(cooldown.value),clickParts:[...parts.querySelectorAll('input:checked')].map(input=>input.value)};
+          timing:timing.value,cooldown:Number(cooldown.value),clickParts:['memory-save','memory-forget'].includes(system.value)?[]:[...parts.querySelectorAll('input:checked')].map(input=>input.value)};
       };
       preview.onclick=()=>{try{if(window.HlasSpeech?.busy&&!runner.busy)throw Error('Finish the current speech before trying a reaction.');const draft=read();api.run(draft.event,{definition:{...draft,enabled:true},preview:true});status('Trying reaction.');}catch(error){status(error.message,true);}};
       editor.schedule=(immediate=false)=>{

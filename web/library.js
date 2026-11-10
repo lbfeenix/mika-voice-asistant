@@ -32,7 +32,7 @@
         el('conversationPicker').add(new Option(`${item.title} · ${date} · ${window.HlasI18n?.t(item.message_count+' messages')||item.message_count+' messages'}`,item.id));
       }
       el('conversationPicker').value=!changed&&items.some(c=>c.id===previous)?previous:active;
-      selected();note(result.warning||'Conversations are saved automatically. The model reads up to the last 24 completed exchanges (up to 100,000 characters).');
+      selected();note(result.warning||'Conversations are saved automatically. Recent context limits, summaries and saved memories control what the model receives.');
     }catch(error){note(error.message,true);}
   }
   async function action(path,body){

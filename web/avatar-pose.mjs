@@ -16,6 +16,17 @@ export class AvatarPoseFrame {
     for(const [bone,rotation] of this.liveIdle)rotation.copy(bone.quaternion);
     return this.liveIdle;
   }
+  // Procedural poses use VRM 1 axes. VRM 0 normalized rigs retain their
+  // original axes even after rotateVRM0 turns the visible scene around.
+  convertToModelAxes(metaVersion){
+    if(metaVersion!=='0')return;
+    for(const {bone} of this.entries){
+      bone.quaternion.x*=-1;bone.quaternion.z*=-1;
+    }
+    for(const rotation of this.liveIdle.values()){
+      rotation.x*=-1;rotation.z*=-1;
+    }
+  }
   blend(amount){
     if(this.hips)this.hips.position.lerpVectors(this.previousHips,this.hips.position,amount);
     for(const {bone,previous} of this.entries){
@@ -88,7 +99,7 @@ export function applyGesturePose(bones,gesture,intensity=1){
       const sign=side==='left'?-1:1;
       add(side+'UpperArm',-.25*w,0,-sign*.65*w);
       add(side+'LowerArm',.15*w,sign*Math.min(.9,.65*intensity)*weight,-sign*.45*w);
-      palmUp(bones[side+'Hand'],weight);
+      palmUp(bones[side+'Hand'],weight,null,bones.hips?.parent);
     }
   }
   if(kind==='amused'){
@@ -126,8 +137,8 @@ export function applyGesturePose(bones,gesture,intensity=1){
       // Turn the forearm toward the viewer; keep explanation more forward than shrug.
       const forward=Math.min(shrug?1.15:1.4,(shrug?1.0:1.4)*intensity)*weight;
       add(side+'LowerArm',.25*w,sign*forward,-sign*.35*w);
-      if(!shrug)verticalElbowBeat(bones[side+'LowerArm'],lift);
-      palmUp(bones[side+'Hand'],weight,shrug?null:side);
+      if(!shrug)verticalElbowBeat(bones[side+'LowerArm'],lift,bones.hips?.parent);
+      palmUp(bones[side+'Hand'],weight,shrug?null:side,bones.hips?.parent);
     }
     if(shrug)add('head',.025*w,0,.07*w);
 
@@ -137,10 +148,17 @@ export function applyGesturePose(bones,gesture,intensity=1){
 
 
 // Orient the palm after posing the arm, without turning the forearm behind the body.
-function palmUp(bone,weight,explainingSide=null){
-  if(!bone?.parent)return;
+function proceduralParentRotation(bone,root){
   bone.parent.updateWorldMatrix(true,false);
   const parent=bone.parent.getWorldQuaternion(new Quaternion());
+  // Solve in the authored rig frame, before converting to the model's axes.
+  // Scene placement (including rotateVRM0) must not affect the gesture.
+  return root?root.getWorldQuaternion(new Quaternion()).invert().multiply(parent):parent;
+}
+
+function palmUp(bone,weight,explainingSide=null,root=null){
+  if(!bone?.parent)return;
+  const parent=proceduralParentRotation(bone,root);
   let target;
   if(explainingSide){
     // Fix both finger direction and palm orientation: forward, about 20 degrees up.
@@ -157,12 +175,11 @@ function palmUp(bone,weight,explainingSide=null){
   bone.quaternion.slerp(target,Math.min(1,weight));
 }
 
-// Rotate about the world's horizontal axis, expressed in the elbow parent's frame.
+// Rotate about the rig's horizontal axis, expressed in the elbow parent's frame.
 // A local Euler X rotation can swing sideways once the upper arm is turned.
-function verticalElbowBeat(bone,angle){
+function verticalElbowBeat(bone,angle,root=null){
   if(!bone?.parent)return;
-  bone.parent.updateWorldMatrix(true,false);
-  const parent=bone.parent.getWorldQuaternion(new Quaternion());
+  const parent=proceduralParentRotation(bone,root);
   const axis=new Vector3(1,0,0).applyQuaternion(parent.invert());
   bone.quaternion.premultiply(new Quaternion().setFromAxisAngle(axis,-angle));
 }

@@ -19,6 +19,16 @@ npm run test:js
 Případně přímo `node tests/run-js.cjs`. Tento spouštěč nastaví pracovní adresář projektu i při spuštění odjinud.
 JavaScriptové testy potřebují vývojové závislosti z `npm ci`.
 
+Pro uložení výstupu testů nejprve vytvoř adresář `logs/` a přesměruj do něj oba výstupní proudy:
+
+```powershell
+New-Item -ItemType Directory -Force logs | Out-Null
+.\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v > logs/python-tests.log 2>&1
+npm run test:js > logs/javascript-tests.log 2>&1
+```
+
+Git adresář `logs/` ignoruje. Ostatní výstupy, například WAV soubory a JSON protokoly, ukládej do `test-output/`.
+
 Jednotlivé testy:
 
 ```powershell
@@ -75,3 +85,9 @@ pořadí dávek nepřečtených snímků, pořadové ukazatele, jejich neplatné
 
 `node tests/test_music_dance_rhythm.mjs` porovnává styly na každý beat a každý druhý beat, zdrojové BPM,
 přepínání za běhu, rozsah podřepu a levopravou souměrnost při třech FPS. Testy kostry ověřují oba styly při nejvyšší intenzitě.
+
+`python -m unittest tests.test_conversation_memory tests.test_backend` ověřuje výslovné ukládání vzpomínek, atomické potvrzení, zdroje, úpravy a mazání, restart a obnovu ze zálohy, výběr kontextu a nezávislé vypínání. Ověřuje také přírůstkové souhrny pouze dokončených výměn, zpracování dlouhých zpráv beze ztrát, ruční přegenerování, přerušení a zachování předchozí verze při chybě. `node tests/test_conversation_memory.cjs` ověřuje ovládání přehledu, zachování konceptu při chybě a bezpečné vykreslení obsahu. Testy nevolají skutečný model; kvalita souhrnů a hlasový povel se skutečným STT vyžadují uživatelské ověření.
+
+Testy `test_emoji_mappings.cjs`, `test_emoji_editor.cjs`, `test_emoji_playback.cjs` a `test_emoji_config.py` pokrývají upravitelná přiřazení smajlíků, varianty emoji, editor, prázdné přepsání konfigurace, časování a přednost probíhajících animací.
+
+`python -m unittest tests.test_local_tools tests.test_backend tests.test_event_reactions` ověřuje nabídku a validaci modelových místních povelů v běžném požadavku, skutečné identifikátory, přesné a významové zapomenutí, transakční potvrzení, jednorázové převzetí akce stránkou, zamítnutí a přerušení. Test transportu používá skutečný SSE parser se simulovaným modelem a ověřuje streamování finálního textu bez předřazené klasifikace. `node tests/test_chat_frontend.cjs` ověřuje předání akce stránce bez dvojího provedení či předčítání.

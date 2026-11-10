@@ -139,7 +139,7 @@ function fixture(conversation=false){
   assert.equal(states.at(-1).running,false);assert.equal(input.calls.length,0,'Opting into motion does not start audio capture');
   el('musicStart').click();await settle();tick(0);
   assert.equal(states.at(-1).running,true);assert.equal(states.at(-1).dance,true);
-  assert.equal(frames[0],feature);assert.equal(el('avatarStopMusicDance').disabled,false);
+  assert.equal(frames[0],feature);assert.equal(el('avatarStopMusicDance'),null,'The redundant stop dancing button is removed');
   el('musicDanceIntensity').value='0.5';el('musicDanceIntensity').dispatchEvent(new w.Event('change'));
   assert.equal(states.at(-1).intensity,.5);
   el('musicDanceIntensity').value='2';el('musicDanceIntensity').dispatchEvent(new w.Event('change'));
@@ -155,9 +155,10 @@ function fixture(conversation=false){
   assert.equal(cs['Every beat'],'Na každý beat');
   el('musicDanceRhythm').value='half';el('musicDanceRhythm').dispatchEvent(new w.Event('change'));
   assert.equal(states.at(-1).rhythm,'half');
-  el('avatarStopMusicDance').click();assert.equal(el('musicDance').checked,false);
+  el('musicDance').checked=false;el('musicDance').dispatchEvent(new w.Event('change'));
+  assert.equal(el('musicDance').checked,false);
   assert.equal(states.at(-1).dance,false);assert.equal(input.running,true,'Stopping dancing leaves the analysis available');
-  el('musicStop').click();assert.equal(states.at(-1).running,false);assert.equal(el('avatarStopMusicDance').disabled,true);
+  el('musicStop').click();assert.equal(states.at(-1).running,false);
   dispose();dom.window.close();
 }
 {

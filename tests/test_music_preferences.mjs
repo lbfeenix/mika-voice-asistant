@@ -65,8 +65,8 @@ async function page(device=null,{blocked=false,conversation=false}={}){
   for(const [id,value] of Object.entries({musicStartPhrase:'analyze music\nlisten to music',musicStopPhrase:'stop music\nend analysis',musicDanceStartPhrase:'dance to music\nstart dancing',musicDanceStopPhrase:''}))assert.equal(reloaded.el(id).value,value,'Command phrases persist, including disabled empty phrases');
   reloaded.el('musicAnalysis').click();await settle();
   assert.deepEqual(reloaded.input.calls,[['windows-loopback',{outputId:'speakers'}]]);
-  reloaded.el('avatarStopMusicDance').click();await reloaded.w.HlasSettings.flush();
-  assert.equal(values.musicDance,false,'Stop dancing also persists the disabled preference');
+  reloaded.el('musicDance').checked=false;reloaded.el('musicDance').dispatchEvent(new reloaded.w.Event('change',{bubbles:true}));await reloaded.w.HlasSettings.flush();
+  assert.equal(values.musicDance,false,'Disabling music movement persists the preference');
   reloaded.close();
   const anotherBrowser=await page();
   assert.equal(anotherBrowser.el('musicSource').value,'microphone','Device selection stays in its browser');

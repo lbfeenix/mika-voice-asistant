@@ -66,10 +66,23 @@
       }
       rows.append(tr);
     }
+    if(!window.HlasReactions?.unified){
+      const events=window.HlasSettings?.get('eventReactions'),memory=events?.find(item=>item.event==='memory-save'&&item.enabled);
+      const memoryPhrases=(events?memory?.phrases:window.HlasSettings?.get('memoryCommandsByLanguage'))?.[el('communicationLanguage').value]||[];
+      row(memoryPhrases.map(phrase=>`${address}, ${phrase} …`),'Save the supplied text to memories','');
+    }
     if(window.HlasReactions?.unified){
-      for(const item of window.HlasReactions.library.filter(item=>item.enabled)){
+      for(const item of window.HlasReactions.library.filter(item=>item.enabled&&!['reminder-created','reminder-cancelled','reminder-fired'].includes(item.event))){
         const phrases=item.phrases[el('communicationLanguage').value];
-        row(phrases.flatMap(phrase=>['wake','stop'].includes(item.event)?[`${phrase} ${address}`,`${address} ${phrase}`]:[`${address}, ${phrase}`]),window.HlasReactions.label(item),item.animations.map(id=>window.HlasAvatarReactions?.items().find(animation=>animation.id===id)?.name||id).join('\n'));
+        row(phrases.flatMap(phrase=>['wake','stop'].includes(item.event)?[`${phrase} ${address}`,`${address} ${phrase}`]:[`${address}, ${phrase}${['memory-save','memory-forget'].includes(item.event)?' …':''}`]),window.HlasReactions.label(item),item.animations.map(id=>window.HlasAvatarReactions?.items().find(animation=>animation.id===id)?.name||id).join('\n'));
+      }
+      const language=el('communicationLanguage').value;
+      for(const [event,action] of [['reminder-created','Create a reminder and let Mika interpret its time and text'],['reminder-cancelled','Cancel a reminder by describing it'],['reminder-fired','Runs automatically when the reminder is due']]){
+        const definition=window.HlasReactions.definition(event);if(!definition)continue;
+        const phrases=event==='reminder-fired'?[]:definition.phrases[language]||[];
+        const commands=phrases.length?phrases.map(phrase=>`${address}, ${phrase} …`):['-'];
+        const animations=(definition.animations||[]).map(id=>window.HlasAvatarReactions?.items().find(animation=>animation.id===id)?.name||id).join('\n');
+        row(commands,`${window.HlasReactions.label(definition)} · ${t(action)}${definition.enabled?'':' · '+t('Disabled')}`,animations);
       }
       el('commandsStatus').textContent='';return;
     }

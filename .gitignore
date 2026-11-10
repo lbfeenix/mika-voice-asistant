@@ -2,6 +2,7 @@
 models/
 __pycache__/
 *.log
+logs/
 test-output/
 .local/
 node_modules/

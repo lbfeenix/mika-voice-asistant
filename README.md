@@ -7,15 +7,29 @@ Tests are in [`tests/`](tests/README.md). Run all Python tests with
 
 A local web app for Windows and NVIDIA GPUs. Speech recognition works without an account or API key.
 Optional conversations use official Sign in with ChatGPT and the available limits of the connected subscription.
-Audio is not sent to the cloud. **Send question** sends the question text and this conversation's history to OpenAI.
+Recorded microphone audio stays local. **Send question** sends the question text and selected conversation context to OpenAI, including enabled summaries and memories; attachments and enabled tools can supply additional data as described below.
 The recognizer downloads the selected model's weights from Hugging Face on first use.
 
 The **Help** button is available in the conversation top bar. It opens a scrollable window with this README in the interface language and a section menu. Close it with **Close** or Escape. The content comes directly from `README.md` or `README.cs.md`, so documentation updates also update the in-app help.
 
 
+## Current implementation
+
+Reviewed against the working tree on November 10, 2026, including changes not yet committed.
+
+- Conversation history, backups, automatic source-linked summaries and explicitly managed memories are implemented.
+- Exact local commands run without a model; optional model tools interpret flexible event, music, dance and memory requests in the normal conversation request.
+- Response emoji mappings are editable, including facial expressions, built-in gestures and uploaded VRMA animations, with animation previews in the editor.
+- Avatar lighting profiles, directional shadows, brightness, shadow strength and FPS controls are available. Spatial environments remain deferred.
+- Piper and XTTS voice selection, model downloads, streaming speech and separate Czech/English listening-test resources are available.
+
+Implementation and automated coverage do not establish real-world speech recognition, model interpretation or visual quality; remaining evaluation is tracked in [FUTURE_WORK.md](FUTURE_WORK.md).
+
 ## Project structure
 
 Application Python modules live in `mika/`; run the server from the project root with `.\.venv\Scripts\python.exe -m mika.server --open` or `start.cmd`. `web/` contains the browser interface, `data/` editable content resources, `scripts/` maintenance and diagnostic tools, and `tests/` automated tests. Distribution defaults remain in `config.defaults.json`; user data stays in `.local/`.
+
+Saved test output and diagnostic logs belong in `logs/` in the project root. This directory is ignored by Git; non-log test artifacts remain in `test-output/`. The application currently writes runtime messages to the console.
 
 ## Recording tests and diagnostics
 
@@ -172,10 +186,7 @@ errors from device-changing tools still stop the answer without retrying. Comple
 text events are also accepted when text deltas are absent. An empty model answer permits one bounded
 continuation; after a home tool has run, that continuation disables tools and only composes the final reply.
 
-With home tools enabled, answer text is released for display and speech only after a model round finishes
-without a tool call, so a tool preamble is not spoken as a completed action. Tool exchanges and reasoning
-are retained only within the current answer; saved history contains the final answer. Follow-ups use that
-conversation text and can query current home state again.
+Explicit final-answer streaming follows the phase rules above; other text waits for a completed round without tool calls. Tool preambles are not spoken as completed actions. Tool exchanges and reasoning remain within the current answer; saved history contains the final answer. Follow-ups use that conversation text and can query current home state again.
 
 Verification: `python -m unittest tests.test_home_assistant -v` and `node tests/test_home_assistant_ui.cjs`.
 Automated tests use a local simulated MCP server; a real HA connection still needs the user's address/token.
@@ -184,6 +195,8 @@ a local SSE MCP simulator: exactly one simulated light command and a final answe
 [Official HA MCP documentation](https://www.home-assistant.io/integrations/mcp_server/).
 
 ## Starting the app
+
+Only one server instance can listen on a port. Stop the old server with Ctrl+C before starting an updated version; otherwise the browser can receive new page files alongside settings cached by the old process. Startup rejects an occupied port before loading storage.
 
 1. For the first installation, run `setup.cmd` (Python 3.13, internet access and several GB of free space required).
 2. Run `start.cmd`. It opens http://127.0.0.1:8765/conversation.
@@ -205,6 +218,7 @@ Lighting can be switched immediately in **Settings → Avatar → Lighting style
   Listening starts separately using its button; opening the page does not enable it.
 - **Settings → Avatar** contains models, visibility, framing, position reset. **Settings → Animations** contains movement, camera tracking, expressions, stopping dance and the animation library with its triggers. The separate Avatar button and dialog have been removed.
 - **Stop all** disables listening, stops speech and requests cancellation of an unfinished response.
+- **Miko, stop** (the **Stop actions** system event) cancels reply generation, queued questions, speech and non-music animations. It keeps voice listening, music analysis and music dancing active. With microphone input paused during replies, use the typed command or enable listening while speaking. The farewell command remains separate.
   Send a text question using the button or Ctrl+Enter.
 
 On the conversation page, automatic sending, speech and web search are under Settings → Automatic behavior.
@@ -222,6 +236,9 @@ Distribution defaults are in [`config.defaults.json`](config.defaults.json), inc
 Saved values in `.local/config.json` (and browser storage for device preferences) take precedence. Only missing keys inherit defaults; `false`, `0`, empty strings and empty arrays remain explicit user values. Nested objects inherit missing fields, while arrays replace the default array. Defaults are not copied into user configuration during first-run migration, so later changes also apply to existing installations wherever a preference has not been saved. To restore inheritance, remove the corresponding key from the saved configuration with the server stopped. Existing saved preferences remain unchanged. The defaults file must remain complete and valid; a missing or invalid file reports an error instead of silently using hardcoded values. Recording, music capture and sign-in are session actions and are never automatically started by restoring preferences. Listening starts automatically only when its startup preference is enabled.
 
 Under **Settings → Microphone**, enable **Start listening automatically on startup** to try starting continuous listening whenever the page opens. This preference is off by default. If browser permissions or audio restrictions prevent startup, use the listening button at the top.
+
+Enable **Start a conversation when listening turns on** in the same section to activate the conversation and play its configured greeting event after every successful listening start, including a manual restart. This separate preference is off by default. Combine both options for a greeting when the app opens; failed or blocked microphone startup does not play it. Each question still needs the assistant address.
+
 
 Runtime preferences are editable in **Conversation, storage and performance**, in conversation Settings.
 Context and backup retention are always visible; speech playback, network waits, browser location and attachments use collapsible groups.
@@ -302,7 +319,7 @@ Server settings remain usable if browser storage is blocked.
 Server settings are shared by clients of the same installation. Device options apply only to that browser and address.
 Other pages read changes when opened or reloaded; a running conversation is not reconfigured by changes in another tab.
 Use one tab for voice mode. Microphone activation, audio recordings and unsent question drafts are not persisted.
-Text conversations are saved in SQLite; long-term memory remains deferred in [FUTURE_WORK.md](FUTURE_WORK.md).
+Text conversations, summaries and explicitly saved memories are stored in SQLite; automatic memory inference remains in [FUTURE_WORK.md](FUTURE_WORK.md).
 
 ### Bluetooth headsets: music quality while the microphone is active
 
@@ -417,7 +434,7 @@ not answers already generated.
 **Use profile in conversations** disables profile sharing without losing entered values.
 Clearing a field removes it from the active profile. Older answers and backups are not deleted;
 information mentioned earlier in the current chat may remain in its history.
-The profile is not automatically imported from ordinary ChatGPT or filled by automatic guesses. It is not long-term memory yet.
+The profile is not automatically imported from ordinary ChatGPT or filled by automatic guesses. It is separate from the explicitly saved memories described below.
 When enabled, entered details are sent to OpenAI with each question.
 
 The expandable **Bring selected preferences from ChatGPT** section prepares a prompt using the enabled
@@ -509,8 +526,8 @@ Local saving continues even when the OpenAI connection fails.
 The archive no longer has the original 25-exchange limit. By default, the model receives up to the last 24 completed
 exchanges within 100,000 characters plus the current question. Message and character limits are editable in
 **Settings → Conversation, storage and performance**; context retains complete question/answer pairs,
-and shortening it does not delete the archive. Older content remains stored;
-automatic summaries and memory retrieval are not implemented yet.
+and shortening it does not delete the archive. Older content remains stored and is summarized automatically when enabled.
+Explicitly saved memories are also available; see below.
 Remaining enhancements are tracked in [FUTURE_WORK.md](FUTURE_WORK.md#persistent-conversation-history).
 
 Today's backup is updated using the SQLite backup API at startup, after settings changes and when responses
@@ -537,6 +554,66 @@ After a failed restore, choose another empty target. Restoration does not modify
 
 Tests: `python -m unittest tests.test_storage tests.test_backend`; `node tests/test_settings_view.cjs`,
 `node tests/test_library.cjs`, `node tests/test_boot.cjs`.
+
+### Conversation summaries and memories
+
+**Settings → Conversation summaries and memories** has two independent options, both enabled by default:
+**Use automatic conversation summaries** and **Use saved memories across conversations**.
+Disabling use does not delete saved data. A summary belongs to one conversation; memories are shared by this installation.
+
+Before a normal answer, older completed messages outside the recent context window are summarized with the selected model
+once at least four unsummarized exchanges accumulate. Automatic work covers at most 16 exchanges per question;
+a larger archive is caught up gradually. Request sizes are bounded and long texts are split without dropping their endings.
+The prompt asks for concise points without repetition or routine greetings, targeting 1,000–1,500 characters for a substantial conversation and less for short material; this is model guidance, not a guaranteed length. A summary contains at most 6,000 characters, updates the previous version and retains source message IDs. Attachments and their contents are not loaded again for summarization.
+The model receives the summary alongside recent exchanges. A zero recent-context limit disables summary generation and inclusion.
+Increasing the recent context window must not include a summary that overlaps the same messages.
+
+The panel shows the summary for the conversation selected in **Saved conversations**, its date, model and expandable original messages.
+**Rebuild summary with selected model** processes the entire older portion again, including fewer than four exchanges.
+Original messages are retained. A summary may be inaccurate; check it against its sources.
+Generation uses additional requests and connected-account limits and may delay the answer. Failure preserves the previous version,
+displays a warning and lets the normal answer continue with available context. Interrupting a normal answer also cancels its summarization.
+
+Say or type **Mika, remember that I like astronomy** to save exactly `I like astronomy`,
+without model inference or an LLM call; acknowledgment commits together with the saved memory.
+The command also works without an address, or in Czech, for example **Miko, zapamatuj si, mám rád astronomii**.
+It uses the current address and language profiles, ignores case and accents and must start the question.
+It does not resolve references such as “remember this”: state the complete fact. Questions with attachments go to the normal model.
+Voice commands still follow addressing and transcript-submission rules. The **Commands** overview also lists memory saving using the current language and configured prefixes. Editing happens in the panel; deletion is also available through a forgetting command, described below.
+
+The panel supports adding, editing and deleting up to 100 memories of 1,000 characters each; identical new text does not create duplicates.
+Entries retain creation/update dates and a source conversation link and message ID when saved by command.
+Deleting the source chat retains its memories and removes their message links. Unsaved edits survive a failed save.
+Selection uses shared words with accents removed plus the three most recently updated entries,
+up to 12 entries and 8,000 characters; this is simple matching without embeddings or synonym recognition.
+When enabled, selected facts are sent to OpenAI. Disabling memories does not filter the same facts out of original messages or the current conversation summary. They are supplied as reference data;
+the current question and profile take precedence. When model commands are enabled, validated tools additionally support explicit saving and forgetting, as described below.
+
+Memories and summaries are stored in SQLite and included in normal backups and restoration.
+Deleting a memory does not remove the fact from original messages, summaries, exports or older backups.
+Changes apply to the next request; context already sent cannot be recalled.
+Personal facts are not inferred automatically and ordinary ChatGPT history is not imported.
+Options and the **Save a memory** system event belong in `.local/config.json` with defaults in `config.defaults.json`. **Event reactions** lets you edit Czech/English prefixes, responses, animations, selection, timing and repeat interval. The default reaction is a short acknowledgment and a nod. Speech and animation start only after a successful write; ordinary answer reading is skipped to prevent duplicate speech. Empty responses retain a chat acknowledgment without event speech; empty animations disable motion. Disabling the event or clearing its phrases disables the respective command. Preview plays the reaction without saving; double-click is unavailable for this event because it provides no text to save.
+Legacy `memoryCommandsByLanguage` prefixes are adopted when migrating events to `eventSchemaVersion: 3`; version 4 additionally introduces the forgetting event. Existing definitions and explicitly empty event libraries are preserved; after saving, event phrases are the sole command source.
+Summary instructions and localized acknowledgments live separately in `data/conversation_memory.json`.
+
+Validation: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
+
+### Flexible local commands through the model
+
+**Understand flexible local commands with the conversation model** in model settings is enabled by default (`localCommandsLLM`). Existing local phrases are checked first without changes. On a mismatch, the selected model receives the question, context and structured tools for available enabled events in the same request. There is no separate classification request. For example, “please stop moving around” can select stopping the dance, while “why do people dance?” should get a normal answer. The model should ask when intent or target is ambiguous.
+
+The catalog includes conversation start/end, music and dance controls, custom events with phrases, and memory operations. Automatic events such as idle, thinking, speaking, error or rejection are not offered as user commands. An event must be enabled, have at least one phrase and be available in the submitting page. The model returns an actual identifier rather than text to match again; the server validates identifiers, arguments and current availability.
+
+The model can phrase an explicitly requested fact concisely through the memory-saving tool. Exact local saving commands still retain literal text. The **Forget a memory** system event has its own phrases, responses and animations; its default is a short acknowledgment and a nod. **Mika, forget that I like astronomy** locally removes the single exactly matching memory (ignoring case and accents). For paraphrases or spelling errors, the model can select the semantically matching ID. It should ask when multiple targets are possible; one action never clears the entire library.
+
+When memory use is enabled, selecting a memory to forget can send the entire bounded catalog to the model, up to 100 entries of 1,000 characters each, in addition to normal relevant-memory selection. Disabling memory use excludes that catalog and the model forgetting tool; exact local forgetting and manual management still work. Forgetting does not delete original messages, summaries, exports or backups, and the same facts may remain in the current chat context.
+
+Memory changes and acknowledgment text commit together in one transaction. Music and listening operations execute only in the page that submitted the question; the server waits for its result. A single claim prevents polling from replaying an action, and interruption cancels actions not yet executed. An operation already started cannot be undone by interruption. Failure, rejection or missing acknowledgment does not create a successful exchange and never automatically retries the action. Success plays the configured response and animations without duplicate ordinary answer reading.
+
+A model response can select at most one local action; the server rejects a simultaneous batch mixing local actions and Home Assistant tools before executing that batch. Ordinary questions have no extra network classification round, though tool descriptions increase input size. Explicitly final text streams; unphased interim commentary is held until the completed response is validated. Home Assistant and summary generation may still require their own requests. Audio source access follows browser permission rules. If the selected model does not support tools, disable this option; exact local commands remain available. System action meanings and model instructions live in `data/local_tools.json`; custom names and phrases remain in event configuration.
+
+Validation: `python -m unittest tests.test_local_tools tests.test_backend tests.test_event_reactions`; `node tests/test_chat_frontend.cjs`, `node tests/test_event_reactions.mjs`. Tests use a synthetic model and browser; actual paraphrase reliability and latency require real-use validation.
 
 ## Avatar
 
@@ -595,6 +672,19 @@ external paths or URLs are rejected. Expressions, motion quality and rendering c
 A failed switch keeps the previous avatar. At startup, an unreadable saved avatar triggers a fallback attempt.
 Use models whose terms permit your intended use. Author and license metadata appear beside the selection.
 
+When loading a model, Mika automatically accounts for the different axes of VRM 0.x and VRM 1.0. Built-in
+gestures, the resting pose, palm orientation and procedural movements adapt to the model version, preventing
+arm-lowering rotations from raising the arms on VRM 0.x. Built-in gesture exports use consistent VRMA axes
+regardless of the source avatar version; imported VRMA is converted separately for the target model without
+applying the correction twice.
+
+Automatic placement centers the body horizontally and in depth using the skeleton's hips rather than the
+center of the full geometry bounds. Asymmetric hair, clothing or accessories therefore do not shift the body
+away from the center of default framing. Model height and floor level still come from the full geometry.
+Saved Free views and manual camera panning follow the framing rules above; use **Reset position** to clear them.
+Both corrections run on every load, leave the original file unchanged and require no reimport; reload the page
+after updating the app. They do not repair incorrect bone assignments or other defects in individual models.
+
 Models stay local in `.local/files/`, with metadata in `avatar_models` and selection in `config.json` as `avatarModel`.
 They are not sent to the LLM. Daily backups and restoration include them like attachments, without duplicating
 identical content. Deleting a model does not remove older retained backups containing it.
@@ -616,9 +706,11 @@ Check the result on the actual headset. This is not phoneme-level lip sync; micr
 
 Emoji and common text emoticons (`:)`, `:-(`, `;-)`, etc.) are not spoken, but remain in the chat text.
 Recognized emoticons trigger smiles, sadness, anger, surprise, calm expressions or winks during playback.
-Other emoji are simply omitted from speech. Timing is estimated from position within the segment, not aligned to words.
+Unmapped emoji are simply omitted from speech. Timing is estimated from position within the segment, not aligned to words.
 An emoji-only response becomes a 1.6-second silent expression segment. Pausing or stopping clears expressions.
 **Facial expressions from response emoji** is enabled by default in **Settings → Animations** and saved with the other options.
+
+Edit mappings in **Settings → Animations → Response emoji mappings**: add space-separated emoji, choose a face and a built-in or uploaded VRMA animation, disable an entry or delete it after confirmation. Changes are saved automatically. Use the play button beside an animation to preview it directly. Defaults map 👋 to waving and 🤷 to shrugging, including skin-tone and gender variants. Gestures use approximate speech timing, run once per cue and are skipped while the avatar is occupied. Pausing stops the gesture. The user `emojiMappings` list in `.local/config.json` replaces distribution defaults in `config.defaults.json`, including an explicitly empty list.
 
 Model `VRM1_Constraint_Twist_Sample` v1.0.1: © 2022 pixiv Inc.,
 [source](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
@@ -675,9 +767,9 @@ it does not change the detected BPM. Rhythm and intensity can be changed indepen
 Movement permission, intensity and rhythm are saved with the server settings. Music source and native audio output
 are saved in this browser, alongside other device preferences. All music selections are restored after reload;
 a missing output falls back to the system default while its saved selection is retained for reconnection.
-Restoring preferences never starts audio capture: check **Enable music analysis**, use a local command, or press **Start music analysis** in Settings. **Stop dancing** also saves movement as disabled.
+Restoring preferences never starts audio capture: check **Enable music analysis**, use a local command, or press **Start music analysis** in Settings. Disabling **Let the avatar move to the music** saves movement as disabled.
 Analysis alone leaves the avatar unchanged; the movement checkbox alone does not start capture, while the dance command enables both.
-Use **Stop dancing** beside the avatar to stop only movement, or stop analysis to end both.
+Disable **Let the avatar move to the music** to stop only movement, or stop analysis to end both. **Stop all** also ends music capture but preserves the movement preference.
 
 The procedural layer sways the spine/chest, adds head accents and alternates arm movements.
 The underlying upper-body multiplier is 1.5, with smoothed onset accents and confidence-based attenuation.
@@ -989,6 +1081,9 @@ live in `data/tts-numbers.cs.json`; known dates use genitive day forms, other kn
 and larger ordinals fall back to cardinal numbers. This is speech preparation, not a complete Czech grammar engine;
 stored chat text and Piper input are unchanged. Empty dependency errors now include an error class or a fallback message.
 
+The `tts-numbers.cs.json` file is a Czech-specific workaround. English input skips this step
+and Coqui handles number expansion directly, so no `tts-numbers.en.json` file is used.
+
 The model, built-in voices and synthesis are local. Initial installation requires internet downloads. Model hub access and telemetry are disabled
 during synthesis. The `.local/xtts-venv` environment does not change the `.venv` used by STT and Piper.
 Whisper and XTTS do share VRAM; if memory runs out, the application reports an error rather than silently
@@ -1050,7 +1145,11 @@ test_xtts.cmd --reference "D:\Audio\reference.wav"
 ```
 
 A clean custom voice recording replaces the built-in voices; use a recording you have the right to use.
-Editable Czech texts live in `data/tts-listening-samples.json`; adding or removing a sample requires no code changes.
+Editable Czech texts live in `data/tts-listening-samples.cs.json`, and English texts in `data/tts-listening-samples.en.json`;
+adding or removing a sample requires no code changes. Czech is the default set. For English listening, set
+`xttsLab.samplesFile` to `data/tts-listening-samples.en.json` and `piperVoices` to English voices or `[]`.
+The sample file's `language` field determines the XTTS language. The former `data/tts-listening-samples.json`
+name remains supported in user configuration: an existing file keeps its contents; otherwise the Czech set is used.
 Default parameters live in the `xttsLab` section of `config.defaults.json`. User overrides belong in the same-named
 top-level section of the existing `.local/config.json` (beside `values`, not inside it).
 The lab never writes configuration and preserves explicit empty lists: `piperVoices: []` disables Piper,
@@ -1168,7 +1267,7 @@ and released after completion/cancellation.
 Default lines express the character's stylized mood rather than an observed state of the surroundings;
 they require no weather data or knowledge of the user's activity.
 
-**Automatic remarks** have a separate switch, off by default. The default randomized interval is
+**Automatic remarks** use the **Play remarks automatically while idle** switch described above, off by default. The default randomized interval is
 8–15 minutes of suitable idle time (configurable from 1–86400 seconds), with at least 120 minutes before
 repeating a line (configurable from 1–604800 seconds). When another eligible line exists, the last one is avoided.
 Manual previews also count as use; browser local storage retains only IDs and timestamps, never audio.
@@ -1597,7 +1696,7 @@ A command first dispatches its reaction while the system operation may start con
 
 **Try reaction** plays current speech and motion without executing a system operation or changing real event repeat intervals. Changes save automatically; text edits save after a short typing pause. Animation choices and double-click areas appear side by side. Custom entries can be added and deleted; system entries can be disabled or rebound, but their names are not editable. Animation definitions no longer own phrases or triggers. One activation dispatches one event.
 
-The `eventReactions` list uses distribution values in `config.defaults.json` and user overrides in `.local/config.json`. An empty list `[]` explicitly disables assignments instead of restoring defaults. An empty library from an older version without the `eventSchemaVersion: 2` marker is converted to silent events to preserve original animation commands. New saves add this marker. Legacy phrases, assignments, double-clicks and idle/dance pools are converted on loading without overwriting original files. Saving events or first editing animation properties commits that list as the new source of settings. Historical keys may remain in metadata for compatibility, but runtime does not use them as another trigger path. Authored text, empty values and language variants are preserved.
+The `eventReactions` list uses distribution values in `config.defaults.json` and user overrides in `.local/config.json`. An empty list `[]` explicitly disables assignments instead of restoring defaults. An empty library from an older version without the `eventSchemaVersion: 2` marker is converted to silent events to preserve original animation commands. Current saves use `eventSchemaVersion: 4`; versions 3 and 4 add the memory-saving and forgetting events respectively, while preserving an explicitly empty library. Legacy phrases, assignments, double-clicks and idle/dance pools are converted on loading without overwriting original files. Saving events or first editing animation properties commits that list as the new source of settings. Historical keys may remain in metadata for compatibility, but runtime does not use them as another trigger path. Authored text, empty values and language variants are preserved.
 
 ### Animation voice commands
 

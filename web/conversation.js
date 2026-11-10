@@ -30,9 +30,9 @@
   const music=el('musicPanel');music.classList.add('settings-section');drawer.append(music);
   drawer.append(document.querySelector('.recognition-settings'),document.querySelector('.connection-panel'));
   document.querySelector('.connection-panel').append(document.querySelector('.manage-usage'));
-  drawer.append(document.querySelector('.home-assistant-panel'),document.querySelector('.profile-panel'),document.querySelector('.assistant-panel'));
+  drawer.append(document.querySelector('.memory-panel'),document.querySelector('.home-assistant-panel'),document.querySelector('.profile-panel'),document.querySelector('.assistant-panel'));
   const speech=document.querySelector('.speech-panel');drawer.append(speech);
-  drawer.append(document.querySelector('.reactions-panel'),document.querySelector('.remarks-panel'));
+  drawer.append(document.querySelector('.reactions-panel'),document.querySelector('.reminders-panel'),document.querySelector('.remarks-panel'));
   const avatarControls=document.querySelector('.avatar-controls');
   const avatarSection=document.createElement('details'),animationSection=document.createElement('details');
   avatarSection.id='avatarSettingsSection';avatarSection.className='settings-panel';
@@ -40,7 +40,7 @@
   avatarSection.innerHTML='<summary>Avatar</summary>';
   animationSection.innerHTML='<summary>Animations</summary><div class="avatar-controls"></div>';
   const animationControls=animationSection.querySelector('.avatar-controls');
-  animationControls.append(document.querySelector('.avatar-motion-controls'),document.querySelector('.music-avatar-controls'),document.querySelector('.avatar-animations'));
+  animationControls.append(document.querySelector('.avatar-motion-controls'),document.getElementById('emojiMappingEditor'),document.querySelector('.music-avatar-controls'),document.querySelector('.avatar-animations'));
   el('avatarView').after(animationControls.querySelector('#avatarResetPosition'));
   avatarSection.append(avatarControls);
   drawer.append(avatarSection,animationSection);

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import secrets
+import socket
 from pathlib import Path
 import sys
 import threading
@@ -20,6 +21,8 @@ from mika.voice_library import VoiceLibraryBusy
 from mika.location_context import validate_location
 from mika.config_defaults import load_defaults
 from mika.storage import Store, StorageError, recent_context
+from mika.conversation_memory import remember_command, forget_command, memory_context, update_summary, resources as memory_resources
+from mika.local_tools import LocalAction, LocalTools, resources as local_resources
 from mika.profile_context import profile_from_settings
 from mika.assistant_context import assistant_from_settings
 from mika.time_context import validate_clock
@@ -31,6 +34,7 @@ from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES
 from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnectionCache
 from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
+from mika.reminders import ReminderScheduler
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME_SETTINGS = ConnectionSettings(ROOT / '.local')
@@ -60,10 +64,12 @@ AUTH_INIT_LOCK = threading.Lock()
 CHAT_LOCK = threading.Lock()
 CHAT_STATE_LOCK = threading.Lock()
 CHAT_CANCEL = threading.Event()
+LOCAL_ACTIONS = {}
 CHAT = {"phase": "idle", "text": "", "question": "", "history": [], "message": "", "turn": 0}
 DATA = None
 DATA_LOCK = threading.Lock()
 CHAT_INIT_LOCK = threading.Lock()
+REMINDERS = None
 
 
 def data_store():
@@ -74,6 +80,13 @@ def data_store():
     return DATA
 
 
+def reminder_scheduler():
+    global REMINDERS
+    if REMINDERS is None:
+        REMINDERS = ReminderScheduler(ROOT / '.local')
+    return REMINDERS
+
+
 def load_conversation(identifier):
     store = data_store()
     messages = store.messages(identifier)
@@ -82,7 +95,7 @@ def load_conversation(identifier):
     with CHAT_STATE_LOCK:
         CHAT.update(phase='idle', text='', question='', history=history, saved_messages=messages,
                     db_turn=None, pending_attachments=[], question_created_at=None, answer_created_at=None,
-                    conversation_id=identifier, message='', sources=[], web_state='',
+                    conversation_id=identifier, message='', summary_warning='', response_kind=None, reaction=None, pending_local_action=None, local_error_kind='error', sources=[], web_state='',
                     turn=CHAT['turn'] + 1, first_token_seconds=None, total_seconds=None)
 
 
@@ -109,7 +122,34 @@ def prepare_home_connection(force=False):
     HOME_CONNECTION.prepare({**HOME_SETTINGS.snapshot(), 'timeoutSeconds': values['homeTimeoutSeconds']}, force=force)
 
 
-def answer(question, model, web_search=False, location=None, client_clock=None):
+def wait_browser_action(action, identifier, timeout):
+    token = secrets.token_urlsafe(24)
+    state = {'done': threading.Event(), 'claimed': False, 'result': None}
+    with CHAT_STATE_LOCK:
+        public = {'token': token, 'event_id': action.event_id, 'event': action.event,
+                  'conversation_id': identifier, 'turn': CHAT['turn']}
+        LOCAL_ACTIONS[token] = state
+        CHAT['pending_local_action'] = public
+    try:
+        deadline = time.monotonic() + timeout
+        while not state['done'].wait(.1):
+            if CHAT_CANCEL.is_set():
+                raise RequestCancelled('The local action was interrupted. An action already submitted may still finish.')
+            if time.monotonic() >= deadline:
+                raise ValueError('The local action was not confirmed by the requesting page. It will not be retried automatically.')
+        if CHAT_CANCEL.is_set():
+            raise RequestCancelled('The local action was interrupted.')
+        if not state['result']['ok']:
+            error = ValueError(state['result'].get('error') or 'The local action could not be completed.')
+            error.kind = state['result'].get('kind', 'error')
+            raise error
+    finally:
+        with CHAT_STATE_LOCK:
+            LOCAL_ACTIONS.pop(token, None)
+            CHAT['pending_local_action'] = None
+
+
+def answer(question, model, web_search=False, location=None, client_clock=None, local_event_ids=None):
     started = time.perf_counter()
     first_token = None
     checkpoint_at = 0
@@ -170,16 +210,53 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
 
         # Display-only source metadata must not become extra API input fields.
         values = data_store().effective_settings()
+        memory_text = remember_command(question, values) if not attached else None
+        forget_id = forget_command(question, values, data_store().memories()) if not attached else None
+        action = None
+        if memory_text or forget_id:
+            kind = 'memory-save' if memory_text else 'memory-forget'
+            definition = next(item for item in values['eventReactions'] if item['event'] == kind and item['enabled'])
+            action = LocalAction(definition['id'], kind, memory_text=memory_text, memory_id=forget_id)
         context = recent_context(history[:-1], values['contextMaxMessages'], values['contextMaxChars']) + [history[-1]]
-        prompt_history = model_input(context, data_store().attachment, limits=values)
+        prompt_history = model_input(context, data_store().attachment, limits=values) if not action else []
         options = {'web_search': True, 'on_web': web_update} if web_search else {}
+        reference = {}
+        if not action:
+            if values['localCommandsLLM']:
+                tools = LocalTools(values, data_store().memories(), local_event_ids, reminder_scheduler().list())
+                if tools.tools:
+                    options['local_tools'] = tools
+            if values['summaryEnabled']:
+                try:
+                    summary = update_summary(data_store(), identifier, model, auth(), values, CHAT_CANCEL)
+                    if summary:
+                        reference['summary'] = summary
+                    with CHAT_STATE_LOCK:
+                        CHAT['summary_warning'] = ''
+                except RequestCancelled:
+                    raise
+                except Exception:
+                    with CHAT_STATE_LOCK:
+                        CHAT['summary_warning'] = 'Summary update failed. The response uses recent messages and available saved context.'
+                    summary = data_store().summary(identifier)
+                    # Never reuse a summary overlapping the current recent window.
+                    older_ids = [m['id'] for m in data_store().messages(identifier) if m['status'] == 'complete']
+                    older_count = len(history) - 1 - (len(context) - 1)
+                    if values['contextMaxMessages'] and values['contextMaxChars'] and summary and summary['message_ids'] == older_ids[:len(summary['message_ids'])] and len(summary['message_ids']) <= older_count:
+                        reference['summary'] = summary
+            if values['memoryEnabled']:
+                memories = memory_context(data_store().memories(), question)
+                if memories:
+                    reference['memories'] = memories
+            if reference:
+                options['reference_context'] = reference
         if location is not None:
             options['location'] = location
         if values['chatTimeoutSeconds'] != 120:
             options['network_timeout'] = values['chatTimeoutSeconds']
         home = {**HOME_SETTINGS.snapshot(), 'timeoutSeconds': values['homeTimeoutSeconds']}
-        home_entry = HOME_CONNECTION.acquire(home, CHAT_CANCEL)
-        if home['enabled']:
+        home_entry = HOME_CONNECTION.acquire(home, CHAT_CANCEL) if not action else None
+        if home['enabled'] and not action:
             if home_entry:
                 home_client = home_entry['client']
                 options.update(home_client=home_client, home_tools=home_entry['tools'])
@@ -197,31 +274,75 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
             options['persona'] = persona
         if client_clock:
             options['client_clock'] = client_clock
-        text, _usage = auth().answer(model, prompt_history, delta, cancel_event=CHAT_CANCEL, **options)
+        if not action:
+            text, _usage = auth().answer(model, prompt_history, delta, cancel_event=CHAT_CANCEL, **options)
+            if isinstance(text, LocalAction):
+                action = text
+        reaction = None
+        if action:
+            current = data_store().effective_settings()
+            definition = next((item for item in current['eventReactions'] if item['id'] == action.event_id and item['event'] == action.event
+                               and item['enabled'] and (action.event.startswith('reminder-') or any(item['phrases'].values()))), None)
+            if action.event == 'reminder-list' and definition is None:
+                definition = next((item for item in current['eventReactions'] if item['event'] == 'reminder-created' and item['enabled']), None)
+            if not definition and not action.event.startswith('reminder-'):
+                raise ValueError('The requested local event is no longer available.')
+            with CHAT_STATE_LOCK:
+                if CHAT_CANCEL.is_set():
+                    raise RequestCancelled('The response was interrupted.')
+                CHAT['response_kind'] = None if action.event == 'reminder-list' else action.event if action.event.startswith('memory-') else 'local-event'
+            if action.event == 'reminder-created':
+                reminder_scheduler().create(action.reminder_text, action.reminder_due_at, notify=False)
+            elif action.event == 'reminder-cancelled':
+                reminder_scheduler().delete(action.reminder_id, notify=False)
+            elif action.event == 'reminder-list':
+                pending = [item for item in reminder_scheduler().list() if item['status'] == 'pending']
+                text = ('No reminders are scheduled.' if not pending else 'Scheduled reminders:\n' + '\n'.join(
+                    f"{item['text']} — {item['dueAt']}" for item in pending))
+            elif action.event not in ('memory-save', 'memory-forget'):
+                wait_browser_action(action, identifier, values['chatTimeoutSeconds'])
+            variants = definition['text'][values['communicationLanguage']] if definition else []
+            reaction_text = secrets.choice(variants) if variants else ''
+            fallback = (memory_resources()['saved'][values['communicationLanguage']].format(content=action.memory_text)
+                        if action.event == 'memory-save' else local_resources()['forgotten' if action.event == 'memory-forget' else 'acknowledgment'][values['communicationLanguage']])
+            if action.event != 'reminder-list':
+                text = reaction_text or fallback
+            memory_text, forget_id = action.memory_text, action.memory_id
+            if action.event != 'reminder-list':
+                reaction = {'event': action.event, 'id': action.event_id, 'text': reaction_text}
         home_failed = False
-        outputs = generated_files(text)
+        outputs = [] if action else generated_files(text)
         assistant = {"role": "assistant", "content": text}
         if sources:
             assistant['sources'] = list(sources)
-        history.append(assistant)
+        transient_command = bool(action and action.event not in ('memory-save', 'memory-forget', 'reminder-list') and not attached)
+        if transient_command:
+            history.pop()
+        else:
+            history.append(assistant)
         with CHAT_STATE_LOCK:
             if CHAT_CANCEL.is_set():
                 raise RequestCancelled("The response was interrupted.")
             saved_after = None
-            if db_turn:
+            if db_turn and transient_command:
+                data_store().discard_command_turn(db_turn)
+                saved_after = data_store().messages(identifier)
+            elif db_turn:
                 saved_after = data_store().messages(identifier)
                 for saved_message in saved_after:
                     if saved_message['turn_id'] == db_turn:
                         saved_message['status'] = 'complete'
                         if saved_message['role'] == 'assistant':
                             saved_message.update(content=text, sources=list(sources))
-                generated = data_store().finish_turn(db_turn, text, sources, outputs=outputs)
+                mutation = {**({'memory_text': memory_text} if memory_text else {}), **({'forget_memory_id': forget_id} if forget_id else {})}
+                generated = data_store().finish_turn(db_turn, text, sources, outputs=outputs, **mutation)
                 if generated:
                     assistant['attachments'] = generated
                     for saved_message in saved_after:
                         if saved_message['turn_id']==db_turn and saved_message['role']=='assistant':
                             saved_message['attachments'] = generated
             CHAT.update(phase="done", history=history, text="", question="", message="Response complete.",
+                        reaction=reaction,
                         total_seconds=round(time.perf_counter() - started, 2))
             if saved_after is not None:
                 CHAT['saved_messages'] = saved_after
@@ -236,7 +357,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None):
             if CHAT_CANCEL.is_set():
                 CHAT.update(phase="cancelled", message="The previous response was interrupted; it was saved as incomplete and is not sent as context.")
             else:
-                CHAT.update(phase="error", message=message)
+                CHAT.update(phase="error", message=message, local_error_kind=getattr(exc, 'kind', 'error'))
     finally:
         if home_entry is not None:
             HOME_CONNECTION.release(home_entry, failed=home_failed)
@@ -343,6 +464,16 @@ def transcribe(data, model_name, device, vad, automatic=False, quality='strict',
         JOB_LOCK.release()
 
 
+class LocalHTTPServer(ThreadingHTTPServer):
+    """Keep a single listener; Windows address reuse can hide an older instance."""
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if os.name == 'nt':
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # Callback query strings contain authorization codes. Never log them.
@@ -397,6 +528,29 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == '/api/reminders':
+            try:
+                self.reply(200, {'items': reminder_scheduler().list(), 'csrf': APP_TOKEN})
+            except (OSError, ValueError):
+                self.reply(500, {'error': 'Could not load reminders.'})
+            return
+        if route == '/api/reminders/events':
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            self.reply(200, {'events': reminder_scheduler().drain_events()})
+            return
+        if route == '/api/chat/memory':
+            try:
+                identifier = parse_qs(urlparse(self.path).query).get('id', [data_store().active()])[0]
+                messages = data_store().messages(identifier)
+                summary = data_store().summary(identifier)
+                sources = set(summary['message_ids']) if summary else set()
+                self.reply(200, {'conversation_id': identifier, 'summary': summary, 'memories': data_store().memories(),
+                                 'sources': [{k: m[k] for k in ('id', 'role', 'content', 'created_at')} for m in messages if m['id'] in sources]})
+            except (ValueError, StorageError) as exc:
+                self.reply(400, {'error': str(exc)})
+            return
         if route in ('/api/music/sources', '/api/music/frame'):
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Reload the page and try again.'})
@@ -521,7 +675,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
         elif route == "/assets/avatar.vrm":
             self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
-        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/speech-stream.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/location.js", "/boot.js", "/library.js", "/time.js", "/attachments.js"):
+        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/speech-stream.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/emoji-editor.js", "/location.js", "/boot.js", "/library.js", "/memory.js", "/reminders.js", "/time.js", "/attachments.js"):
             name = "index.html" if route == "/conversation" else route[1:]
             kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()
@@ -538,6 +692,24 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == '/api/reminders':
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            try:
+                body = self.json_body(4096)
+                scheduler = reminder_scheduler()
+                if body.get('action') == 'delete' and set(body) == {'action', 'id'}:
+                    self.reply(200, {'item': scheduler.delete(body['id'])})
+                elif body.get('action') == 'create' and set(body) == {'action', 'text', 'dueAt'}:
+                    self.reply(200, {'item': scheduler.create(body['text'], body['dueAt'])})
+                else:
+                    raise ValueError('Invalid reminder request.')
+            except ValueError as exc:
+                self.reply(400, {'error': str(exc)})
+            except OSError:
+                self.reply(500, {'error': 'Could not save reminders.'})
+            return
         if route in ('/api/music/start', '/api/music/stop'):
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Reload the page and try again.'})
@@ -775,6 +947,59 @@ class Handler(BaseHTTPRequestHandler):
                 if route == '/api/settings/backup':
                     self.reply(200, {'file': data_store().backup()})
                     return
+                if route in ('/api/chat/local-action/claim', '/api/chat/local-action/complete'):
+                    token = data.get('token')
+                    if not isinstance(token, str):
+                        raise ValueError('Invalid local action token.')
+                    with CHAT_STATE_LOCK:
+                        pending = CHAT.get('pending_local_action')
+                        state = LOCAL_ACTIONS.get(token)
+                        if (not pending or not state or CHAT_CANCEL.is_set() or CHAT['phase'] != 'answering'
+                                or token != pending['token'] or data.get('turn') != pending['turn']
+                                or data.get('conversation_id') != pending['conversation_id']):
+                            raise ValueError('The local action expired or was interrupted.')
+                        if route.endswith('/claim'):
+                            if state['claimed']:
+                                self.reply(409, {'error': 'The local action was already claimed.'})
+                                return
+                            if not any(item['id'] == pending['event_id'] and item['event'] == pending['event'] and item['enabled']
+                                       and any(item['phrases'].values()) for item in values['eventReactions']):
+                                state['result'] = {'ok': False, 'kind': 'rejection', 'error': 'The requested local event is no longer available.'}
+                                state['done'].set()
+                                raise ValueError('The requested local event is no longer available.')
+                            state['claimed'] = True
+                            self.reply(200, pending)
+                        else:
+                            if not state['claimed'] or state['done'].is_set() or type(data.get('ok')) is not bool:
+                                raise ValueError('Invalid local action result.')
+                            if data.get('kind', 'error') not in ('error', 'rejection') or not isinstance(data.get('error', ''), str) or len(data.get('error', '')) > 1000:
+                                raise ValueError('Invalid local action failure.')
+                            state['result'] = {'ok': data['ok'], 'error': data.get('error', ''), 'kind': data.get('kind', 'error')}
+                            state['done'].set()
+                            self.reply(200, {'ok': True})
+                    return
+                if route in ('/api/chat/memory/save', '/api/chat/memory/delete', '/api/chat/summary/rebuild'):
+                    if not CHAT_LOCK.acquire(blocking=False):
+                        self.reply(409, {'error': 'Wait for the response to finish first.'})
+                        return
+                    try:
+                        if route.endswith('/save'):
+                            identifier = data_store().save_memory(data.get('id'), data.get('content'))
+                            self.reply(200, {'id': identifier})
+                        elif route.endswith('/delete'):
+                            data_store().delete_memory(data.get('id'))
+                            self.reply(200, {'ok': True})
+                        else:
+                            model = data.get('model')
+                            if model not in [m['id'] for m in auth().catalog]:
+                                raise ValueError('Load and select a model first.')
+                            if not values['summaryEnabled']:
+                                raise ValueError('Enable conversation summaries first.')
+                            result = update_summary(data_store(), data.get('id'), model, auth(), values, threading.Event(), rebuild=True)
+                            self.reply(200, {'summary': result})
+                    finally:
+                        CHAT_LOCK.release()
+                    return
                 if route == "/api/chat/interrupt":
                     with CHAT_STATE_LOCK:
                         if CHAT["phase"] in ("answering", "cancelling"):
@@ -797,9 +1022,18 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('Web search must be on or off.')
                     if not isinstance(question, str) or not 0 < len(question.strip()) <= 12000:
                         raise ValueError("The question must contain 1 to 12,000 characters.")
-                    if not isinstance(model, str) or model not in [item["id"] for item in auth().catalog]:
+                    memory_text = remember_command(question, values) if not attachments else None
+                    forget_id = forget_command(question, values, data_store().memories()) if not attachments else None
+                    local_event_ids = data.get('local_event_ids', [])
+                    if (not isinstance(local_event_ids, list) or len(local_event_ids) > 200
+                            or any(not isinstance(item, str) or not 0 < len(item) <= 80 for item in local_event_ids)
+                            or len(set(local_event_ids)) != len(local_event_ids)):
+                        raise ValueError('Invalid local event capabilities.')
+                    if memory_text and len(memory_text) > 1000:
+                        raise ValueError('A memory must contain 1 to 1,000 characters.')
+                    if not memory_text and not forget_id and (not isinstance(model, str) or model not in [item["id"] for item in auth().catalog]):
                         raise ValueError("Load and select a model first.")
-                    if auth().public_status().get("pending"):
+                    if not memory_text and not forget_id and auth().public_status().get("pending"):
                         raise ValueError("Complete or cancel sign-in first.")
                     if not CHAT_LOCK.acquire(blocking=False):
                         self.reply(409, {"error": "A response is already in progress."})
@@ -809,7 +1043,7 @@ class Handler(BaseHTTPRequestHandler):
                         if data.get('conversation_id') and data['conversation_id'] != identifier:
                             raise ValueError('The conversation changed in another tab. Reload before sending.')
                         saved = data_store().messages(identifier)
-                        db_turn = data_store().begin_turn(identifier, question.strip(), model, attachments)
+                        db_turn = data_store().begin_turn(identifier, question.strip(), 'local-memory' if memory_text or forget_id else model, attachments)
                         turn_messages = [m for m in data_store().messages(identifier) if m['turn_id']==db_turn]
                         pending = next(m.get('attachments', []) for m in turn_messages if m['role']=='user')
                         stamps = {m['role']:m['created_at'] for m in turn_messages}
@@ -822,10 +1056,13 @@ class Handler(BaseHTTPRequestHandler):
                                     saved_messages=saved, db_turn=db_turn, pending_attachments=pending,
                                     question_created_at=stamps['user'], answer_created_at=stamps['assistant'],
                                     sources=[], web_state='',
+                                    summary_warning='',
+                                    response_kind='memory-save' if memory_text else 'memory-forget' if forget_id else None,
+                                    reaction=None, pending_local_action=None, local_error_kind='error',
                                     message="Waiting for a response…", first_token_seconds=None,
                                     total_seconds=None, turn=CHAT["turn"] + 1)
                         turn = CHAT["turn"]
-                    threading.Thread(target=answer, args=(question.strip(), model, web_search, location, client_clock), daemon=True).start()
+                    threading.Thread(target=answer, args=(question.strip(), model, web_search, location, client_clock, local_event_ids), daemon=True).start()
                     self.reply(202, {"accepted": True, "turn": turn})
                     return
                 if not CHAT_LOCK.acquire(blocking=False):
@@ -914,23 +1151,29 @@ if __name__ == "__main__":
     parser.add_argument("--open", action="store_true")
     parser.add_argument("--port", type=int, default=load_defaults()["server"]["port"])
     args = parser.parse_args()
-    ensure_chat()
     try:
-        prepare_home_connection()
-    except ChatGPTError:
-        print('Home Assistant preparation failed. Check its saved connection settings.', flush=True)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        server = LocalHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError as error:
+        parser.exit(1, f'Could not listen on port {args.port}: {error}. Stop the existing server before restarting.\n')
     server.daemon_threads = True
-    url = f"http://127.0.0.1:{args.port}/conversation"
-    print(f"\nLocal voice test: {url}\nStop: Ctrl+C. Audio stays on this computer.\n", flush=True)
-    if args.open:
-        webbrowser.open(url)
     try:
+        reminder_scheduler()
+        ensure_chat()
+        try:
+            prepare_home_connection()
+        except ChatGPTError:
+            print('Home Assistant preparation failed. Check its saved connection settings.', flush=True)
+        url = f"http://127.0.0.1:{args.port}/conversation"
+        print(f"\nLocal voice test: {url}\nStop: Ctrl+C. Audio stays on this computer.\n", flush=True)
+        if args.open:
+            webbrowser.open(url)
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         HOME_CONNECTION.close()
+        if REMINDERS is not None:
+            REMINDERS.close()
         SPEECH.xtts.shutdown()
         MUSIC_CAPTURE.close()
         server.server_close()

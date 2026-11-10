@@ -140,7 +140,7 @@ assert.deepEqual(automaticOrigins,[],'Silence during running analysis cannot sta
 assert.equal(w.testFraming.dancing,true,'Music mode keeps full-body framing even when silence stops all movement');
 assert.equal(w.testFraming.conversation,false,'Standby background microphone activity does not count as conversation');
 w.HlasListener.conversationActive=true;frames(2);
-assert.equal(w.testFraming.conversation,true,'An addressed voice conversation requests portrait framing between answers');
+assert.equal(w.testFraming.conversation,false,'Follow-up listening preserves full-body framing during dancing');
 w.HlasListener.conversationActive=false;
 event('hlas:speech-state',{busy:true,remark:true});frames(2);
 assert.equal(w.testFraming.conversation,false,'A spontaneous remark preserves music framing');

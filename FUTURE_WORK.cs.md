@@ -6,7 +6,7 @@ Průběžný seznam odložených úkolů a rozhodnutí z dohod s uživatelem; zk
 Jde o odložené úkoly k budoucímu řešení, nikoli o zadání k okamžité implementaci.
 Hotové funkce a platné chování popisuje [README.cs.md](README.cs.md).
 
-## Pozadí, podlaha a prostředí avatara
+## 💡 Pozadí, podlaha a prostředí avatara
 
 Námět zaznamenaný 10. listopadu 2026; odloženo k budoucímu návrhu, nyní neimplementovat. Jde o samostatné rozšíření prostředí, nikoli o znovuotevření dokončeného osvětlení.
 
@@ -23,30 +23,38 @@ Rozpracováno po diskusi s uživatelem 10. listopadu 2026. Uvažované jsou tři
 - Zachovat možnost současného jednoduchého zobrazení, případně jednobarevného či přechodového pozadí. Posoudit čitelnost chatu, portrétní i celotělový záběr, stín pod nohama, velikost prostředků a dopad na výkon.
 - Volbu prostředí a upravitelné parametry ukládat do `.local/config.json` s distribučními výchozími hodnotami v `config.defaults.json`; zachovat uživatelské úpravy a explicitní prázdné hodnoty. Obrázky, textury, modely a katalog prostředí vést odděleně od aplikačního kódu, aby změny obsahu nevyžadovaly jeho úpravu.
 
-## Trvalá historie rozhovorů
+## ✔️ Trvalá historie rozhovorů
 
-Ukládání, správa a export rozhovorů, obnova po restartu, stavy výměn, zálohy i omezení kontextu
-na poslední dokončené dvojice otázka/odpověď jsou implementované a popsané v [README.cs.md](README.cs.md#úložiště-zálohy-a-správa-rozhovorů).
-Zbývá:
+Ukládání, správa a export rozhovorů, obnova po restartu, stavy výměn, zálohy, omezení aktuálního kontextu
+a automatické souhrny starších dokončených výměn jsou implementované; viz [README.cs.md](README.cs.md#souhrny-rozhovorů-a-vzpomínky).
+Souhrny lze prohlížet se zdroji, vypnout a znovu vytvořit. Zbývá:
 
-- Navrhnout a implementovat automatické souhrny starších částí dlouhých rozhovorů pro kontext modelu.
-- Vyhledávat relevantní starší pasáže mimo aktuální okno kontextu a přikládat je k otázce; sladit s návrhem dlouhodobé paměti níže.
+- Vyhledávat relevantní původní starší pasáže mimo aktuální okno kontextu a přikládat je k otázce; nyní se používá souhrn.
+- Používáním vyhodnotit kvalitu souhrnů, aktualizační interval a prodlevu při dohánění rozsáhlého archivu.
 
-## Relevantní dlouhodobá paměť
+## ✔️ Relevantní dlouhodobá paměť
 
-Ručně vyplňovaný profil je hotový; viz [README – Základní profil](README.cs.md#základní-profil).
-Automatická dlouhodobá paměť zůstává odložená.
-Zbývá automatická paměť a výběr relevantních informací:
+Ručně vyplňovaný profil, výslovné ukládání a zapomenutí vzpomínky jsou hotové. Volné formulace může ve stejném požadavku rozpoznávat model rozhovoru; přitom může zadaný údaj stručně formulovat nebo vybrat ID vzpomínky k odstranění. Přesné místní fráze zůstávají první cestou bez LLM.
+Přehled umožňuje přidání, opravu, smazání a vypnutí používání vzpomínek; zachovává zdroj a data vzniku/úpravy.
+Základní výběr podle společných slov a posledních vzpomínek funguje napříč rozhovory bez embeddingů;
+viz [README.cs.md](README.cs.md#souhrny-rozhovorů-a-vzpomínky).
+Automatická dlouhodobá paměť zůstává odložená. Zbývá:
 
-- Vybrat způsob vyhledávání v paměti a rozhodnout o případném použití embeddingů.
-- Určit, co se bude pamatovat automaticky a co jen po výslovném uložení uživatelem.
-- Uchovávat důležité informace o uživateli, jeho preferencích a projektech i napříč rozhovory.
-- Pro aktuální otázku vybírat relevantní vzpomínky a pasáže z historie; neposílat vždy celý archiv.
-- Rozlišit původní zprávy, souhrny a odvozené informace, včetně jejich zdroje a stáří.
-- Umožnit uživateli paměť zobrazit, opravit, odstranit a řídit, co se má uchovávat.
+- Vyhodnotit sémantické vyhledávání, synonyma a případné embeddingy pro lepší výběr relevantních vzpomínek.
+- Navrhnout případné automatické návrhy vzpomínek, pravidla souhlasu a řešení rozporů; nyní se ukládá pouze výslovně.
+- Při rozšíření dál rozlišovat původní zprávy, souhrny a odvozené informace, jejich zdroj a stáří.
 - Paměť Miky budovat z jejích vlastních rozhovorů a výslovně převzatých údajů; historii běžného ChatGPT nepoužívat jako společnou historii ani jako automatický zdroj témat. Uživatel s oběma asistenty komunikuje jinak a o jiných věcech.
 
-## Podpora jiných LLM
+## ✔️ Volné formulace povelů a emoji odpovědí
+
+Interpretace místních událostí, ovládání hudby/tance a výslovných paměťových operací modelem je implementovaná v běžném požadavku rozhovoru, s ověřením identifikátorů a potvrzením z odesílající stránky. Hotové je i upravitelné přiřazení emoji odpovědí k mimice, vestavěným/VRMA gestům a přímý náhled animací; viz [README.cs.md](README.cs.md#volně-formulované-místní-povely-přes-model).
+
+Zbývající ověření:
+
+- Vyhodnotit české/anglické parafráze, nejednoznačná zadání, skutečné přepisy STT a prodlevu s připojeným modelem; syntetické testy nepotvrzují spolehlivost interpretace.
+- Vizuálně ověřit časování emoji a přednost animací se skutečnými hlasy, nahranými klipy a různými avatary; časování zůstává přibližné bez zarovnání na slova.
+
+## ❌ Podpora jiných LLM
 
 Podpora dalších poskytovatelů zůstává odložená.
 
@@ -57,7 +65,7 @@ Podpora dalších poskytovatelů zůstává odložená.
 - Zachovat rozpočtovou preferenci uživatele: bez dalšího předplatného, přednostně zdarma a lokálně;
   případné výdaje nejvýše přibližně 15 USD jednorázově bez nového souhlasu s jiným rozpočtem.
 
-## Doplňkové kosti a vlastní výrazy v animacích VRMA
+## ❌ Doplňkové kosti a vlastní výrazy v animacích VRMA
 
 Odloženo po dohodě s uživatelem 6. listopadu 2026; nyní neimplementovat.
 
@@ -70,7 +78,7 @@ Odloženo po dohodě s uživatelem 6. listopadu 2026; nyní neimplementovat.
 - Zachovat přednost artikulace, mrkání a vlastní mimiky aplikace při případném přehrávání výrazů ze souboru.
 
 
-## Nastavitelné délky přechodů animací a póz
+## ❌ Nastavitelné délky přechodů animací a póz
 
 Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimplementovat.
 
@@ -81,7 +89,7 @@ Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 - Samotná interpolace neřeší kolize končetin ani kontakt chodidel s podlahou; složitější přechody a mezistavy lze připravit v Blenderu.
 
 
-## Třetí lokální hlasový model vedle Piperu a XTTS
+## ❌ Třetí lokální hlasový model vedle Piperu a XTTS
 
 Námět z 9. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimplementovat.
 
@@ -90,7 +98,7 @@ Námět z 9. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 - U Supertonicu 3 zohlednit ukončenou oficiální podporu a před výběrem ověřit případného nástupce nebo udržovanou komunitní verzi; u Chatterboxu ověřit konkrétní českou variantu a její vícejazyčnost, nepřenášet rychlost anglických variant Turbo/Nano automaticky na češtinu.
 - Chatterbox byl dříve diskutovaným projektem, uživatel ho však neupřednostňuje. Konkrétní model doporučit až podle poslechu a měření; nyní pouze zaznamenat námět bez instalace či integrace.
 
-## Generované sady smíchu a dalších hlasových reakcí
+## 💡 Generované sady smíchu a dalších hlasových reakcí
 
 Námět z 9. listopadu 2026; uživatel chce později vyzkoušet, nyní neinstalovat ani neimplementovat.
 
@@ -102,7 +110,7 @@ Námět z 9. listopadu 2026; uživatel chce později vyzkoušet, nyní neinstalo
 - Zvážit Bark Small a využití kompatibilních existujících závislostí, aby zbytečně nepřibývala další velká GPU instalace. Před instalací ověřit skutečné velikosti a kompatibilitu.
 - Sady a jejich katalog držet odděleně od aplikačního kódu a přiřazovat ke konkrétnímu hlasu a nastavení. Jde o opakovaně použitelné reakce, nikoli trvalou audiohistorii odpovědí; pravidla ukládání audia popisuje [README – Hlas odpovědi](README.cs.md#hlas-odpovědi).
 
-## Samostatný jazyk hlasového výstupu: zážitek jako film s titulky
+## 💡 Samostatný jazyk hlasového výstupu: zážitek jako film s titulky
 
 Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimplementovat.
 
@@ -113,7 +121,7 @@ Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 - Případné časování či zvýrazňování českého textu podle cizojazyčného audia navrhnout později; překlad může změnit délku a členění vět.
 - Zachovat rozhodnutí neukládat audio trvale; při opakovaném přehrání respektovat aktuální jazyk a hlas.
 
-## Tanec avatara podle živé hudby
+## ✔️ Tanec avatara podle živé hudby
 
 Hotové funkce, nastavení a omezení popisuje [README – Tanec avatara podle živé hudby](README.cs.md#tanec-avatara-podle-živé-hudby).
 
@@ -127,7 +135,7 @@ Zbývá:
 - Implementovat nativní zachytávání pro Linux přes monitory PulseAudio/PipeWire; registr poskytovatelů je připravený, funkční linuxový zdroj zatím není.
 - Rozšířit ověření sdíleného zvuku na další kombinace prohlížečů a zařízení. Dosavadní uživatelské ověření a omezení Firefoxu jsou popsané v README.
 
-## Směr avatarů: zachovat VRM, MMD pouze jako budoucí možnost
+## ✔️ Směr avatarů: zachovat VRM, MMD pouze jako budoucí možnost
 
 VRM/VRMA zůstává základem aplikace; viz [README – Avatar](README.cs.md#avatar).
 Podpora MMD není nyní plánovaná ani podmínkou dalšího rozvoje. Pro případné budoucí posouzení:
@@ -136,7 +144,7 @@ Podpora MMD není nyní plánovaná ani podmínkou dalšího rozvoje. Pro příp
 - Existující babylon-mmd dokládá možnost přenosu animací mezi MMD a humanoidními postavami, ale není přímo zapojený do současného Three.js přehrávače. Nejde o záruku kompatibility každého modelu nebo animace.
 - MMD samo neřeší generování tance podle libovolné živé hudby. Případné doplnění či změna systému by byly náročnější, nikoli principiálně nemožné; nyní nejsou plánované a nejsou podmínkou rozvoje Miky.
 
-## Samostatné zahájení rozhovoru podle kontextu
+## 💡 Samostatné zahájení rozhovoru podle kontextu
 
 Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budoucnu, nikoli v rámci tohoto zápisu.
 
@@ -147,7 +155,7 @@ Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budou
 - Nabídnout nastavitelnou míru iniciativy, četnost, klidové hodiny a snadné dočasné i trvalé vypnutí, včetně hlasového povelu typu „Miko, teď mě neruš“.
 - Koordinovat iniciativu s nasloucháním, hlasovým i textovým rozhovorem, TTS a animacemi; nemluvit přes uživatele ani probíhající odpověď. Návrh musí fungovat v Mice bez závislosti na plánovaných úlohách přímo v ChatGPT.
 
-## Krátké spontánní průpovídky a hlasové projevy
+## ✔️ Krátké spontánní průpovídky a hlasové projevy
 
 Aktuální chování a nastavení popisuje [README – Krátké spontánní průpovídky](README.cs.md#krátké-spontánní-průpovídky).
 
@@ -159,7 +167,7 @@ Zbývá:
 - Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prostředky postavy; nezavádět trvalé ukládání generovaných odpovědí ani audiohistorii.
 - Případné faktické hlášky (například o počasí) podmínit odpovídajícím zdrojem dat.
 
-## Reakce na události
+## ✔️ Reakce na události
 
 Společný seznam systémových a vlastních událostí, přesun spouštěčů z animací a návazné reakce Chyba/Zamítnutí jsou implementované; nastavení popisuje [README – Reakce na události](README.cs.md#reakce-na-události).
 

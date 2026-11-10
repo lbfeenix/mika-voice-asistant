@@ -19,6 +19,16 @@ npm run test:js
 Alternatively, use `node tests/run-js.cjs`. This runner sets the working directory to the project root even
 when launched elsewhere. JavaScript tests require development dependencies from `npm ci`.
 
+To save test output, create `logs/` first and redirect both output streams there:
+
+```powershell
+New-Item -ItemType Directory -Force logs | Out-Null
+.\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v > logs/python-tests.log 2>&1
+npm run test:js > logs/javascript-tests.log 2>&1
+```
+
+`logs/` is ignored by Git. Keep non-log artifacts such as WAV files and JSON reports in `test-output/`.
+
 Individual tests:
 
 ```powershell
@@ -75,3 +85,9 @@ ordered unread-frame batches, sequence cursors, invalid cursors and bounded-back
 
 `node tests/test_music_dance_rhythm.mjs` compares every-beat and every-other-beat styles, source BPM,
 live switching, squat range and left/right symmetry at three frame rates. Rig tests exercise both styles at maximum intensity.
+
+`python -m unittest tests.test_conversation_memory tests.test_backend` checks explicit memory saving, atomic acknowledgment, sources, editing and deletion, restart and backup restoration, context selection and independent disabling. It also checks incremental summaries of completed exchanges only, complete processing of long messages, manual rebuilding, cancellation and preservation of the previous version on failure. `node tests/test_conversation_memory.cjs` checks panel controls, retained drafts after save failures and safe content rendering. Tests do not call a real model; summary quality and spoken commands with actual STT require user validation.
+
+`test_emoji_mappings.cjs`, `test_emoji_editor.cjs`, `test_emoji_playback.cjs` and `test_emoji_config.py` cover editable emoji mappings, emoji variants, editing, empty configuration overrides, timing and active-animation priority.
+
+`python -m unittest tests.test_local_tools tests.test_backend tests.test_event_reactions` checks local model-tool catalogs and validation in the normal request, actual identifiers, exact and semantic forgetting, transactional acknowledgments, single page claims, rejection and interruption. Transport tests use the real SSE parser with a synthetic model and verify final-answer streaming without preliminary classification. `node tests/test_chat_frontend.cjs` verifies page execution without duplicate actions or speech.

@@ -24,11 +24,30 @@ Object.assign(w,{AvatarPoseFrame,AvatarRenderLoop});
 Object.assign(w,{MusicAnimations,MusicLegs,MusicDance,applyMusicPose,bindMusicDance,AnimationClicks,AvatarPicker,bindAvatarDoubleClick,AvatarGaze,AvatarGestures,gestureDuration,AnimationCommands,systemGestureIntensity,AnimationAutomation,VRMAPlayback,VRMAUI,AvatarTest,HlasSettings:{has:()=>false,csrf:'test'},matchMedia:()=>({matches:false}),loadVRMA:async()=>({duration:3})});
 w.fetch=async path=>({ok:true,json:async()=>path==='/api/settings'?{values:{assistantAddress:'Miko',systemAnimationRules:{nod:{clickEnabled:true,clickParts:['head'],heightOffsetCm:12.5},shake:{clickEnabled:true,clickParts:['outside']}}}}:{items:[]}});
 let source=fs.readFileSync('web/avatar.js','utf8').replace(/\r\n/g,'\n').replace(/^import .*;\r?\n/gm,'');
-source=source.replace('vrmaUI.start();\ninit();',`window.testReady=vrmaUI.start().then(()=>{vrm={};vrmaUI.setReady(true);});window.testDance=()=>dance;window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());window.testAutomation=automation;`);
+source=source.replace('vrmaUI.start();\ninit();',`window.testReady=vrmaUI.start().then(()=>{vrm={};vrmaUI.setReady(true);});window.testThinking=()=>thinking;window.testDance=()=>dance;window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());window.testAutomation=automation;`);
+const framing=source.slice(source.indexOf('  const commandActivity='),source.indexOf('  vrm.update(dt);')).replace('cameraState?.updateAutomatic(now/1000,{','return ({');
+source+='\nwindow.testCameraActivity=()=>{const animationDuration=6,now=0,playing=false;'+framing+'};';
+source+='\nwindow.testMusicClipGuard=()=>{importedOrigin="music";const clear=importedMotion.clear;let clears=0;importedMotion.clear=()=>{clears++;};return()=>{importedMotion.clear=clear;return clears;};};';
+
 w.eval(source);await w.testReady;
+w.dispatchEvent(new w.CustomEvent('hlas:chat-state',{detail:{busy:true}}));
+assert.equal(w.testThinking(),true);
+w.dispatchEvent(new w.CustomEvent('hlas:chat-state',{detail:{busy:true,localCommand:true}}));
+assert.equal(w.testThinking(),false,'A recognized local command releases the conversational camera and thinking animation');
+w.dispatchEvent(new w.CustomEvent('hlas:chat-state',{detail:{busy:false}}));
+
 w.dispatchEvent(new w.CustomEvent('hlas:music-state',{detail:{running:true,dance:true,intensity:.5}}));
 w.dispatchEvent(new w.CustomEvent('hlas:music-features',{detail:{features:{energy:.5,silent:false,bands:{bass:.6,mid:.3,treble:.1}}}}));
 assert.equal(w.testDance().enabled,true,'The actual avatar controller receives the laboratory music state');
+w.HlasListener={conversationActive:true};
+assert.equal(w.testCameraActivity().conversation,false,'Dancing overrides the follow-up listening window');
+w.dispatchEvent(new w.CustomEvent('hlas:speech-state',{detail:{busy:true,reaction:true}}));
+assert.equal(w.testCameraActivity().answerActive,false,'Command acknowledgment does not force portrait framing');
+w.dispatchEvent(new w.CustomEvent('hlas:speech-state',{detail:{busy:true,reaction:false}}));
+assert.equal(w.testCameraActivity().answerActive,true,'A normal spoken answer keeps conversational framing');
+w.dispatchEvent(new w.CustomEvent('hlas:speech-state',{detail:{busy:false}}));
+w.HlasListener={conversationActive:false};
+
 assert.equal(w.testDance().features.energy,.5);
 assert.equal(w.testDance().intensity,.5);
 w.dispatchEvent(new w.CustomEvent('hlas:music-state',{detail:{running:false,dance:true}}));
@@ -69,6 +88,7 @@ const requests=[];let chatPhase='idle';
 w.fetch=async(path)=>{
   requests.push(path);
   if(path==='/api/app')return{ok:true,json:async()=>({csrf:'test',auth:{connected:false,plan_enabled:false,accounts:[]}})};
+  if(path==='/api/chat/interrupt'){chatPhase='cancelled';return{ok:true,json:async()=>({phase:'cancelled'})};}
   if(path==='/api/chat/status')return{ok:true,json:async()=>({phase:chatPhase,history:[],saved_messages:[],turn:0})};
   throw Error('Unexpected network request: '+path);
 };
@@ -133,6 +153,38 @@ w.dispatchEvent(new w.CustomEvent('hlas:avatar-double-click',{detail:{part:'face
 eventAudio.onPlay();eventAudio.onEnd();await new Promise(resolve=>setImmediate(resolve));
 assert.equal(musicInput.running,true,'A system event performs the same registered operation when activated by a double-click');
 w.dispatchEvent(new w.Event('hlas:stop-all'));assert.equal(musicInput.running,false);
+// The stop action interrupts local animation and LLM work while keeping music enabled.
+const danceTicket=events.request('dance-start');
+eventAudio.onPlay();eventAudio.onEnd();await danceTicket.done;
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(musicInput.running,true);
+assert.equal(w.document.getElementById('musicDance').checked,true);
+const musicClipGuard=w.testMusicClipGuard();
+const stopEvent=new w.CustomEvent('hlas:text-command',{cancelable:true,detail:{text:'Miko, stop'}});
+w.dispatchEvent(stopEvent);await new Promise(resolve=>setImmediate(resolve));
+assert.equal(stopEvent.defaultPrevented,true);
+assert.equal(musicClipGuard(),0,'Stop preserves an already playing music animation through reaction cancellation');
+assert.equal(w.testSample(),null,'Stop clears the active non-music gesture');
+assert.equal(musicInput.running,true,'Stop preserves music capture');
+assert.equal(w.document.getElementById('musicDance').checked,true,'Stop preserves music dancing');
+assert.ok(requests.includes('/api/chat/interrupt'),'Stop requests backend cancellation');
+assert.equal(requests.includes('/api/chat/send'),false,'The stop command never reaches the LLM');
+w.dispatchEvent(new w.Event('hlas:stop-all'));
+// Disabling presentation must not reject events or their registered operations.
+w.document.getElementById('avatarEnabled').checked=false;
+w.document.getElementById('avatarEnabled').onchange();
+assert.equal(w.HlasAvatarRemarks.busy,false);
+assert.equal(w.HlasAvatarRemarks.initiativeBusy,false);
+assert.equal(w.HlasAvatarRemarks.prepare(),true);
+assert.equal(await w.HlasAvatarReactions.playList(['missing-animation']),true,'Disabled presentation skips animation lookup');
+const hiddenTicket=events.request('music-start');
+const hiddenAudio=eventAudio;hiddenAudio.onPlay();hiddenAudio.onEnd();
+assert.equal(await hiddenTicket.done,true);
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(eventAudio,hiddenAudio,'Hidden avatar does not produce a failure reaction');
+assert.equal(musicInput.running,true,'Event operations still run with the avatar hidden');
+w.dispatchEvent(new w.Event('hlas:stop-all'));
 console.log('OK: actual unified events own custom commands, system actions and animation selection without legacy triggers.');
 console.log('OK: actual text chat, local start/stop/animation commands without ChatGPT and no LLM requests.');
 console.log('OK: actual avatar controller receives addressed command and plays with automatic animations disabled.');disposeUnifiedMusic();dom.window.close();
+

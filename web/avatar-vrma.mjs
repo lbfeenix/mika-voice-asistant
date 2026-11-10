@@ -95,7 +95,8 @@ export function exportGestureVRMA(vrm,kind='bow',intensity=1){
     applyGesturePose(bones,gesture,intensity);
     for(let i=0;i<names.length;i++){
       const q=bones[names[i]].quaternion.toArray();
-      if(flip){q[0]*=-1;q[2]*=-1;}
+      // Authored rotations already use VRMA / VRM 1 axes, regardless of
+      // the source model. Only the rig positions above need conversion.
       values[i].set(q,frame*4);
     }
   }

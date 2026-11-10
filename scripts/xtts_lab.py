@@ -47,6 +47,11 @@ def settings(root=ROOT):
 
 
 def samples_from(path):
+    path = Path(path)
+    # Keep saved references to the former bundled filename working, while
+    # preserving any existing file and its user-edited contents.
+    if path.resolve() == (ROOT / 'data/tts-listening-samples.json').resolve() and not path.exists():
+        path = ROOT / 'data/tts-listening-samples.cs.json'
     document = read_json(path)
     if document.get('language') not in ('cs', 'en'):
         raise ValueError('The listening samples must specify cs or en.')
@@ -114,7 +119,7 @@ def render_report(report, path):
                     'section{margin:32px 0}article{background:#1b2b22;border:1px solid #3d5948;border-radius:12px;padding:16px;margin:12px 0}'
                     'h3{margin:0 0 12px}audio{width:100%}article p{color:#b7cdbf;font-size:14px}a{color:#9ce1b7}pre{white-space:pre-wrap;overflow-wrap:anywhere}'
                     '</style><h1>Mika · local TTS comparison</h1>'
-                    '<p>Compare voice character, Czech pronunciation, questions and conversational rhythm. '
+                    '<p>Compare voice character, pronunciation, questions and conversational rhythm. '
                     'All audio was generated locally. Nothing is uploaded by this page.</p>'
                     '<p>First chunk measures generation, not audible playback latency. Complete WAV includes all chunks; '
                     'RTF below 1 means faster than real time. Model loading and warm-up are recorded separately. '

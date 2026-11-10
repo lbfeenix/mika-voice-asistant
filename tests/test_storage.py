@@ -171,11 +171,11 @@ class Persistence(unittest.TestCase):
                 self.store.patch_settings({'systemAnimationRules': value})
 
     def test_extended_voice_inactivity_timeouts(self):
-        for seconds in ('45','60','90','120','180'):
+        for seconds in ('45','60','90','120','180','300','600','900','1800'):
             self.store.patch_settings({'listenTimeout': seconds})
             self.assertEqual(Store(self.root).settings()['values']['listenTimeout'], seconds)
         with self.assertRaises(ValueError):
-            self.store.patch_settings({'listenTimeout': '600'})
+            self.store.patch_settings({'listenTimeout': '1801'})
 
     def test_corrupt_config_is_not_silently_overwritten(self):
         self.store.config_path.write_text('{broken', encoding='utf-8')

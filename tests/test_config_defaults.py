@@ -11,6 +11,17 @@ from mika.animation_library import AnimationLibrary
 
 
 class DistributionDefaults(unittest.TestCase):
+    def test_automatic_conversation_preference_is_optional_and_persistent(self):
+        store = self.store()
+        self.assertFalse(store.effective_settings()['autoStartConversation'])
+        self.assertNotIn('autoStartConversation', store.settings()['values'])
+        store.patch_settings({'autoStartConversation': True})
+        self.assertTrue(self.store().effective_settings()['autoStartConversation'])
+        store.patch_settings({'autoStartConversation': False})
+        self.assertFalse(self.store().effective_settings()['autoStartConversation'])
+        with self.assertRaises(ValueError):
+            store.patch_settings({'autoStartConversation': 'true'})
+
     def test_tts_switches_preserve_explicit_false_and_reload(self):
         store = self.store()
         self.assertTrue(store.effective_settings()['splitSpeechClauses'])

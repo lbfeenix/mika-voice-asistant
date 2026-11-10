@@ -17,6 +17,8 @@ const nodes=new Map(), listeners=new Map(), requests=[];
 const el=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
 let current={phase:'idle',history:[],text:'',question:'',turn:0};
 let connected=false;
+let localExecutions=0;
+const completedEvents=[];
 async function fetch(path,options={}) {
   requests.push({path,options});
   let payload;
@@ -26,10 +28,20 @@ async function fetch(path,options={}) {
   else if(path==='/api/chat/interrupt'){
     current={...current,phase:'cancelled',message:'Přerušeno'};payload={phase:'cancelled'};
   }
+  else if(path==='/api/chat/local-action/claim')payload={event_id:'dance-stop'};
+  else if(path==='/api/chat/local-action/complete'){
+    assert.equal(localExecutions,1);
+    assert.equal(completedEvents.length,0,'No acknowledgment is emitted before browser success');
+    current={...current,phase:'done',pending_local_action:null,reaction:{event:'dance-stop',id:'dance-stop',text:'Dance stopped'},
+      history:[{role:'user',content:'Please stop moving'},{role:'assistant',content:'Dance stopped'}]};payload={ok:true};
+  }
   else if(path==='/api/chat/send') {
     const body=JSON.parse(options.body);
     assert.equal(options.headers['X-Local-Token'],'test-csrf');
     current={phase:'done',history:[{role:'user',content:body.question},{role:'assistant',content:'Dobrý den.'}],text:'',question:'',message:'Hotovo',turn:current.turn+1};
+    if(body.question==='Remember this fact')current={...current,response_kind:'memory-save',reaction:{event:'memory-save',text:'Saved acknowledgment'}};
+    if(body.question==='Please stop moving')current={...current,phase:'answering',response_kind:'local-event',conversation_id:'one',reaction:null,
+      pending_local_action:{token:'synthetic-action-token',turn:current.turn,conversation_id:'one',event_id:'dance-stop'}};
     payload={accepted:true,turn:current.turn};
   } else throw new Error('Unexpected route: '+path);
   return {ok:true,json:async()=>payload};
@@ -79,5 +91,36 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(sequence.at(-2).path,'/api/chat/interrupt');
   assert.equal(sequence.at(-1).path,'/api/chat/send');
   assert.equal(JSON.parse(sequence.at(-1).options.body).question,'Otázka po přerušení');
+  const reactions=[],answers=[],streams=[];
+  window.addEventListener('hlas:memory-saved',event=>reactions.push(event.detail));
+  window.addEventListener('hlas:answer',event=>answers.push(event.detail));
+  window.addEventListener('hlas:answer-stream',event=>streams.push(event.detail));
+  el('question').value='Remember this fact';el('question').oninput();
+  await el('sendQuestion').onclick();await settle();
+  assert.equal(reactions.length,1,'Only a completed local save emits the memory reaction');
+  assert.equal(reactions[0].text,'Saved acknowledgment');
+  assert.equal(answers.at(-1).auto,false,'Event speech replaces ordinary automatic reading');
+  assert.equal(streams.at(-1).own,false,'Memory confirmation never opens a streaming speech session');
+  await listeners.get('focus')();assert.equal(reactions.length,1,'Polling cannot replay the reaction');
+  window.HlasReactions={availableIds:()=>['dance-stop'],execute:async(id,valid)=>{assert.equal(id,'dance-stop');assert(valid());localExecutions++;return true;}};
+  window.addEventListener('hlas:local-event-completed',event=>completedEvents.push(event.detail));
+  el('question').value='Please stop moving';el('question').oninput();
+  await el('sendQuestion').onclick();await settle();await settle();await listeners.get('focus')();
+  assert.equal(localExecutions,1);
+  assert.equal(completedEvents.length,1);
+  assert.equal(completedEvents[0].id,'dance-stop');
+  assert.equal(answers.at(-1).auto,false);
+  assert.equal(streams.at(-1).own,false);
+  await listeners.get('focus')();assert.equal(localExecutions,1,'Polling cannot execute a claimed action twice');
+  let releasePreparation;
+  window.HlasSettings={beforeSend:()=>new Promise(resolve=>{releasePreparation=resolve;})};
+  el('question').value='A question still being prepared';el('question').oninput();
+  const sendsBeforeStop=requests.filter(request=>request.path==='/api/chat/send').length;
+  const pendingSubmission=el('sendQuestion').onclick();await settle();
+  context.setTimeout=(callback,delay)=>delay===100||delay===200?setTimeout(callback,delay):1;
+  window.dispatchEvent(new context.CustomEvent('hlas:interrupt',{detail:{stopActions:true,preserveMusic:true}}));
+  releasePreparation();await pendingSubmission;
+  await new Promise(resolve=>setTimeout(resolve,150));
+  assert.equal(requests.filter(request=>request.path==='/api/chat/send').length,sendsBeforeStop,'Stop prevents a prepared question from reaching the LLM');
   console.log('OK: sign-in state, model selection, transcript handoff, explicit question submission and response rendering.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

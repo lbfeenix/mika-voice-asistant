@@ -18,7 +18,7 @@ from mika import server
 def main():
     output = ROOT / 'test-output/xtts-app-check' / datetime.now().strftime('%Y%m%d-%H%M%S')
     output.mkdir(parents=True, exist_ok=False)
-    samples = json.loads((ROOT / 'data/tts-listening-samples.json').read_text(encoding='utf-8'))['samples']
+    samples = json.loads((ROOT / 'data/tts-listening-samples.cs.json').read_text(encoding='utf-8'))['samples']
     report = {'checks': [], 'clips': []}
     saved_data = server.DATA
     http = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)

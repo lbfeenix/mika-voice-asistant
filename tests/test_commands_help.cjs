@@ -8,6 +8,8 @@ for(const conversation of [false,true]){
   w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
   const catalogs=Object.fromEntries(['cs','en'].map(code=>[code,JSON.parse(fs.readFileSync(`web/locales/${code}.json`,'utf8'))]));
   w.HlasI18n={language:'cs',sourceText:node=>node.textContent,t:text=>catalogs[w.HlasI18n.language][text]||text};
+  const memoryCommands={cs:['zapamatuj si'],en:['remember that']};
+  w.HlasSettings={get:key=>key==='memoryCommandsByLanguage'?memoryCommands:undefined};
   let loaded=false,items=[];
   w.addEventListener('hlas:command-catalog',event=>{event.detail.items.push(...items);event.detail.ready=loaded;});
   w.eval(fs.readFileSync('web/help.js','utf8'));
@@ -16,6 +18,8 @@ for(const conversation of [false,true]){
   button.click();assert.equal(dialog.open,true);
   assert.match(el('commandsRows').textContent,/Ahoj Miko/);
   assert.match(el('commandsRows').textContent,/Miko Ahoj/);
+  assert.match(el('commandsRows').textContent,/Miko, zapamatuj si …/);
+  assert.match(el('commandsRows').textContent,/Uloží uvedený text do vzpomínek/);
   assert.match(el('commandsStatus').textContent,/načtení knihovny/);
   loaded=true;items=[
     {id:'one',name:'<b>First</b>',rules:{commands:['Wave!'],events:['wake']}},
@@ -39,6 +43,14 @@ for(const conversation of [false,true]){
   assert.match(el('commandsRows').textContent,/Play an animation/);
   items=[];w.dispatchEvent(new w.Event('hlas:animation-rules'));
   assert.doesNotMatch(el('commandsRows').textContent,/Second/);
+  el('communicationLanguage').value='en';w.dispatchEvent(new w.Event('hlas:communication-language'));
+  assert.match(el('commandsRows').textContent,/Amy, remember that …/);
+  assert.doesNotMatch(el('commandsRows').textContent,/zapamatuj si/);
+  const memoryEvent={event:'memory-save',enabled:true,phrases:memoryCommands,animations:[]};
+  w.HlasReactions={unified:true,library:[memoryEvent],label:()=> 'Save a memory'};w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
+  assert.match(el('commandsRows').textContent,/Amy, remember that …/);
+  memoryCommands.en=[];w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
+  assert.doesNotMatch(el('commandsRows').textContent,/remember that/);
   el('closeCommands').click();assert.equal(dialog.open,false);assert.equal(d.activeElement,button);
   dom.window.close();
 }

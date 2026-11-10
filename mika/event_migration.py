@@ -14,10 +14,37 @@ def event_definition(identifier, event='custom', **values):
 def migrate_events(defaults, values, uploaded=()):
     """Never alter stored data; saving the converted array commits the new source of truth."""
     saved = values.get('eventReactions')
-    if saved == [] and values.get('eventSchemaVersion') == 2 or saved and all('animations' in item for item in saved):
-        return deepcopy(saved)
+    if saved == [] and values.get('eventSchemaVersion') in (2, 3, 4, 5, 6, 7, 8, 9) or saved and all('animations' in item for item in saved):
+        result = deepcopy(saved)
+        version = values.get('eventSchemaVersion', 2)
+        for kind, introduced in [('memory-save', 3), ('memory-forget', 4), ('actions-stop', 5),
+                                 ('reminder-created', 6), ('reminder-cancelled', 7), ('reminder-fired', 8)]:
+            if not result or version >= introduced or any(item['event'] == kind for item in result) or len(result) >= 200:
+                continue
+            memory = next((deepcopy(item) for item in defaults['eventReactions'] if item['event'] == kind), None)
+            if not memory:
+                continue
+            if kind == 'memory-save':
+                memory['phrases'] = {**memory['phrases'], **deepcopy(values.get('memoryCommandsByLanguage', {}))}
+            occupied = {(code, phrase_key(phrase)) for item in result for code in ('cs', 'en') for phrase in item['phrases'][code]}
+            memory['phrases'] = {code: [p for p in phrases if (code, phrase_key(p)) not in occupied] for code, phrases in memory['phrases'].items()}
+            while any(item['id'] == memory['id'] for item in result):
+                memory['id'] = kind + '-' + hashlib.sha256((memory['id'] + '-new').encode()).hexdigest()[:20]
+            result.append(memory)
+        if version < 9:
+            for kind in ('reminder-created', 'reminder-cancelled'):
+                current = next((item for item in result if item['event'] == kind), None)
+                default = next((item for item in defaults['eventReactions'] if item['event'] == kind), None)
+                if current and default:
+                    occupied = {(code, phrase_key(phrase)) for item in result if item is not current
+                                for code in ('cs', 'en') for phrase in item['phrases'][code]}
+                    for language in ('cs', 'en'):
+                        if not current['phrases'][language]:
+                            current['phrases'][language] = [phrase for phrase in default['phrases'][language]
+                                                            if (language, phrase_key(phrase)) not in occupied]
+        return result
     legacy_keys = {'systemAnimationRules', 'avatarAutoGestures', 'wakePhrase', 'stopPhrase', 'musicStartPhrase', 'musicStopPhrase',
-                   'musicDanceStartPhrase', 'musicDanceStopPhrase', 'languageProfiles'}
+                   'musicDanceStartPhrase', 'musicDanceStopPhrase', 'languageProfiles', 'memoryCommandsByLanguage'}
     if saved is None and not legacy_keys.intersection(values) and not any(
             rule.get('events') or rule.get('commands') or any(rule.get('commandsByLanguage', {}).values())
             or rule.get('idleEnabled') or rule.get('danceEnabled') or rule.get('clickEnabled')
@@ -25,6 +52,8 @@ def migrate_events(defaults, values, uploaded=()):
         return deepcopy(defaults['eventReactions'])
     result = deepcopy(defaults['eventReactions'])
     by_event = {item['event']: item for item in result if item['event'] != 'custom'}
+    if 'memory-save' in by_event:
+        by_event['memory-save']['phrases'].update(deepcopy(values.get('memoryCommandsByLanguage', {})))
     if saved == []:
         for item in result:
             item['text'] = {'cs': [], 'en': []}

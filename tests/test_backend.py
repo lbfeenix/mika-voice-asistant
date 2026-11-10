@@ -27,6 +27,12 @@ def silence(seconds=1):
 
 
 class AudioValidation(unittest.TestCase):
+    def test_production_listener_prevents_a_second_server_on_the_same_port(self):
+        first = server.LocalHTTPServer(('127.0.0.1', 0), server.Handler)
+        self.addCleanup(first.server_close)
+        with self.assertRaises(OSError):
+            server.LocalHTTPServer(('127.0.0.1', first.server_port), server.Handler)
+
     def test_valid_pcm_and_duration(self):
         self.assertEqual(server.validate_wav(silence(2)), 2)
 
@@ -90,7 +96,12 @@ class HttpBoundary(unittest.TestCase):
             self.assertEqual(error.exception.code, 404)
 
     def test_boot_module_dependencies_are_served(self):
-        pending = ['/reactions.mjs', '/music-ui.mjs', '/vendor/avatar.bundle.js']
+        with urlopen(self.url + '/boot.js') as response:
+            boot = response.read().decode('utf-8')
+        pending = re.findall(r"script\('([^']+)'\s*[,)]", boot)
+        controllers = re.search(r"for\(const name of \[([^\]]+)\]\)", boot)
+        self.assertIsNotNone(controllers, 'Check every controller loaded by boot.js')
+        pending.extend('/' + name + '.js' for name in re.findall(r"'([^']+)'", controllers[1]))
         visited = set()
         while pending:
             route = pending.pop()
@@ -219,6 +230,230 @@ class ChatHttpFlow(unittest.TestCase):
                 deadline = time.monotonic() + 2
                 while cache.pending and time.monotonic() < deadline:
                     time.sleep(.001)
+
+    def test_remember_command_is_local_and_persists_with_source(self):
+        self.post('/api/chat/send', {'question': 'Miko, zapamatuj si, mám rád astronomii', 'model': ''})
+        state = self.wait()
+        self.assertEqual(state['phase'], 'done', state['message'])
+        self.fake.answer.assert_not_called()
+        memory = server.DATA.memories()[0]
+        self.assertEqual(memory['content'], 'mám rád astronomii')
+        self.assertEqual(memory['conversation_id'], state['conversation_id'])
+        self.assertEqual(memory['message_id'], state['saved_messages'][0]['id'])
+        self.assertEqual(state['response_kind'], 'memory-save')
+        self.assertEqual(state['reaction']['event'], 'memory-save')
+        self.assertEqual(state['reaction']['text'], state['saved_messages'][-1]['content'])
+
+    def test_memories_reach_new_chats_and_can_be_disabled(self):
+        self.post('/api/chat/memory/save', {'content': 'I study astronomy'})
+        self.fake.answer.return_value = ('Answer', None)
+        self.post('/api/chat/reset', {})
+        self.post('/api/chat/send', {'question': 'Astronomy', 'model': 'test-model'})
+        self.assertEqual(self.wait()['phase'], 'done')
+        reference = self.fake.answer.call_args.kwargs['reference_context']
+        self.assertEqual(reference['memories'][0]['content'], 'I study astronomy')
+        self.post('/api/settings', {'values': {'memoryEnabled': False}})
+        self.post('/api/chat/send', {'question': 'Astronomy again', 'model': 'test-model'})
+        self.assertEqual(self.wait()['phase'], 'done')
+        self.assertNotIn('reference_context', self.fake.answer.call_args.kwargs)
+        self.assertEqual(len(server.DATA.memories()), 1)
+
+    def test_memory_event_owns_phrases_reply_and_failed_save_has_no_success_reaction(self):
+        events = server.DATA.effective_settings()['eventReactions']
+        memory = next(item for item in events if item['event'] == 'memory-save')
+        memory['phrases'] = {'cs': ['keep this fact'], 'en': []}
+        memory['text'] = {'cs': ['Custom acknowledgment'], 'en': []}
+        self.post('/api/settings', {'values': {'eventReactions': events}})
+        self.post('/api/chat/send', {'question': 'keep this fact: Custom fact', 'model': ''})
+        state = self.wait()
+        self.assertEqual(state['phase'], 'done')
+        self.assertEqual(state['reaction']['text'], 'Custom acknowledgment')
+        self.assertEqual(server.DATA.memories()[0]['content'], 'Custom fact')
+        self.fake.answer.assert_not_called()
+        with patch.object(server.DATA, '_save_memory', side_effect=ValueError('Disk full')):
+            self.post('/api/chat/send', {'question': 'keep this fact: Unsaved fact', 'model': ''})
+            state = self.wait()
+        self.assertEqual(state['phase'], 'error')
+        self.assertIsNone(state['reaction'])
+        self.assertEqual(len(server.DATA.memories()), 1)
+        memory['text'] = {'cs': [], 'en': []}
+        self.post('/api/settings', {'values': {'eventReactions': events}})
+        self.post('/api/chat/send', {'question': 'keep this fact: Silent fact', 'model': ''})
+        state = self.wait()
+        self.assertEqual(state['phase'], 'done')
+        self.assertEqual(state['reaction']['text'], '')
+        self.assertTrue(state['saved_messages'][-1]['content'])
+
+    def test_model_memory_save_and_semantic_forget_share_the_normal_request(self):
+        ids = [item['id'] for item in server.DATA.effective_settings()['eventReactions']]
+        def reply(model, history, delta, **options):
+            tools = options['local_tools']
+            if 'forget' in history[-1]['content']:
+                name, args = 'forget_memory', {'memory_id': server.DATA.memories()[0]['id']}
+            else:
+                name, args = 'save_memory', {'text': 'I prefer plain explanations.'}
+            return tools.validate_call({'name': name, 'arguments': json.dumps(args)}), None
+        self.fake.answer.side_effect = reply
+        self.post('/api/chat/send', {'question': 'Please keep my preference for plain explanations', 'model': 'test-model', 'local_event_ids': ids})
+        state = self.wait()
+        self.assertEqual(state['phase'], 'done', state['message'])
+        self.assertEqual(server.DATA.memories()[0]['content'], 'I prefer plain explanations.')
+        self.assertEqual(self.fake.answer.call_count, 1)
+        self.post('/api/chat/send', {'question': 'Please forget my explanation preference', 'model': 'test-model', 'local_event_ids': ids})
+        state = self.wait()
+        self.assertEqual(state['phase'], 'done', state['message'])
+        self.assertEqual(state['reaction']['event'], 'memory-forget')
+        self.assertEqual(server.DATA.memories(), [])
+        self.assertEqual(self.fake.answer.call_count, 2)
+
+    def test_exact_forget_does_not_call_model(self):
+        server.DATA.save_memory(None, 'I like astronomy')
+        self.post('/api/chat/send', {'question': 'Mika, forget that I like astronomy', 'model': ''})
+        state = self.wait()
+        self.assertEqual(state['phase'], 'done', state['message'])
+        self.assertEqual(state['response_kind'], 'memory-forget')
+        self.assertEqual(server.DATA.memories(), [])
+        self.fake.answer.assert_not_called()
+
+    def pending_local_action(self):
+        def cleanup():
+            server.CHAT_CANCEL.set()
+            for _ in range(100):
+                if not server.CHAT_LOCK.locked():
+                    break
+                time.sleep(.01)
+        self.addCleanup(cleanup)
+        for _ in range(100):
+            with urlopen(self.url + '/api/chat/status') as response:
+                state = json.load(response)
+            if state.get('pending_local_action'):
+                return state['pending_local_action']
+            time.sleep(.01)
+        self.fail('The model did not offer a local action: ' + state.get('message', ''))
+
+    def start_model_event(self):
+        def reply(model, history, delta, **options):
+            return options['local_tools'].validate_call({'name': 'run_local_event', 'arguments': json.dumps({'event_id': 'dance-stop'})}), None
+        self.fake.answer.side_effect = reply
+        self.post('/api/chat/send', {'question': 'Please stop moving around', 'model': 'test-model', 'local_event_ids': ['dance-stop']})
+        return self.pending_local_action()
+
+    def test_model_event_requires_single_claim_and_success_acknowledgment(self):
+        pending = self.start_model_event()
+        self.assertEqual(server.DATA.history(server.DATA.active()), [])
+        with self.assertRaises(HTTPError):
+            self.post('/api/chat/local-action/claim', {**pending, 'turn': pending['turn'] + 1})
+        _, claimed = self.post('/api/chat/local-action/claim', pending)
+        self.assertEqual(claimed['event_id'], 'dance-stop')
+        with self.assertRaises(HTTPError) as error:
+            self.post('/api/chat/local-action/claim', pending)
+        self.assertEqual(error.exception.code, 409)
+        self.post('/api/chat/local-action/complete', {**pending, 'ok': True})
+        state = self.wait()
+        self.assertEqual(state['phase'], 'done', state['message'])
+        self.assertEqual(state['reaction']['id'], 'dance-stop')
+        self.assertEqual(state['history'], [])
+        self.assertEqual(server.DATA.messages(server.DATA.active()), [])
+        self.assertEqual(server.DATA.history(server.DATA.active()), [])
+        self.assertEqual(self.fake.answer.call_count, 1)
+        with self.assertRaises(HTTPError):
+            self.post('/api/chat/local-action/complete', {**pending, 'ok': True})
+
+    def test_model_event_failure_never_commits_success(self):
+        pending = self.start_model_event()
+        self.post('/api/chat/local-action/claim', pending)
+        self.post('/api/chat/local-action/complete', {**pending, 'ok': False, 'kind': 'rejection', 'error': 'Permission denied'})
+        state = self.wait()
+        self.assertEqual(state['phase'], 'error')
+        self.assertEqual(state['local_error_kind'], 'rejection')
+        self.assertIsNone(state['reaction'])
+        self.assertEqual(server.DATA.history(server.DATA.active()), [])
+
+    def test_event_disabled_before_claim_is_rejected_without_execution(self):
+        pending = self.start_model_event()
+        events = server.DATA.effective_settings()['eventReactions']
+        next(item for item in events if item['id'] == pending['event_id'])['enabled'] = False
+        self.post('/api/settings', {'values': {'eventReactions': events}})
+        with self.assertRaises(HTTPError):
+            self.post('/api/chat/local-action/claim', pending)
+        state = self.wait()
+        self.assertEqual(state['phase'], 'error')
+        self.assertEqual(state['local_error_kind'], 'rejection')
+        self.assertIsNone(state['reaction'])
+
+    def test_cancelled_model_event_cannot_be_claimed_later(self):
+        pending = self.start_model_event()
+        self.post('/api/chat/interrupt', {})
+        for _ in range(100):
+            if server.CHAT['phase'] == 'cancelled':
+                break
+            time.sleep(.01)
+        self.assertEqual(server.CHAT['phase'], 'cancelled')
+        with self.assertRaises(HTTPError):
+            self.post('/api/chat/local-action/claim', pending)
+        self.assertEqual(server.DATA.history(server.DATA.active()), [])
+
+    def test_local_model_commands_can_be_disabled_without_disabling_normal_answers(self):
+        server.DATA.patch_settings({'localCommandsLLM': False})
+        self.fake.answer.return_value = ('Normal answer', None)
+        self.post('/api/chat/send', {'question': 'A normal question', 'model': 'test-model', 'local_event_ids': ['dance-stop']})
+        self.assertEqual(self.wait()['phase'], 'done')
+        self.assertNotIn('local_tools', self.fake.answer.call_args.kwargs)
+
+    def test_memory_crud_rejects_csrf_and_exposes_summary_sources(self):
+        with self.assertRaises(HTTPError) as error:
+            self.post('/api/chat/memory/save', {'content': 'Unauthorized'}, token=False)
+        self.assertEqual(error.exception.code, 403)
+        _, created = self.post('/api/chat/memory/save', {'content': 'Original'})
+        self.post('/api/chat/memory/save', {'id': created['id'], 'content': 'Corrected'})
+        with urlopen(self.url + '/api/chat/memory?id=' + server.DATA.active()) as response:
+            data = json.load(response)
+        self.assertEqual(data['memories'][0]['content'], 'Corrected')
+        self.assertIsNone(data['summary'])
+        self.post('/api/chat/memory/delete', created)
+        self.assertEqual(server.DATA.memories(), [])
+
+    def test_summary_is_separate_from_question_and_failure_does_not_fail_answer(self):
+        server.DATA.patch_settings({'contextMaxMessages': 2})
+        for index in range(5):
+            turn = server.DATA.begin_turn(server.DATA.active(), 'Question ' + str(index), 'test-model')
+            server.DATA.finish_turn(turn, 'Answer ' + str(index), [])
+        server.load_conversation(server.DATA.active())
+        def answer(model, history, delta, **options):
+            if 'task_instructions' in options:
+                return 'A summary [1]', None
+            self.assertEqual(len(history), 3)
+            self.assertIn('summary', options['reference_context'])
+            return 'Current answer', None
+        self.fake.answer.side_effect = answer
+        self.post('/api/chat/send', {'question': 'Continue', 'model': 'test-model'})
+        self.assertEqual(self.wait()['phase'], 'done')
+        original = server.DATA.summary(server.DATA.active())
+        self.assertEqual(len(original['message_ids']), 8)
+        with urlopen(self.url + '/api/chat/memory?id=' + server.DATA.active()) as response:
+            self.assertEqual(len(json.load(response)['sources']), 8)
+        def failed_summary(model, history, delta, **options):
+            if 'task_instructions' in options:
+                raise RuntimeError('Offline summary')
+            return 'Still answered', None
+        self.fake.answer.side_effect = failed_summary
+        for index in range(4):
+            self.post('/api/chat/send', {'question': 'Continue ' + str(index), 'model': 'test-model'})
+            self.assertEqual(self.wait()['phase'], 'done')
+        self.assertTrue(server.CHAT['summary_warning'])
+        self.assertEqual(server.DATA.summary(server.DATA.active()), original)
+
+    def test_rebuild_summary_preserves_recent_history_and_uses_selected_model(self):
+        server.DATA.patch_settings({'contextMaxMessages': 2})
+        for index in range(3):
+            turn = server.DATA.begin_turn(server.DATA.active(), 'Question ' + str(index), 'test-model')
+            server.DATA.finish_turn(turn, 'Answer ' + str(index), [])
+        original = server.DATA.history(server.DATA.active())
+        self.fake.answer.return_value = ('Rebuilt summary [1]', None)
+        _, result = self.post('/api/chat/summary/rebuild', {'id': server.DATA.active(), 'model': 'test-model'})
+        self.assertEqual(len(result['summary']['message_ids']), 4)
+        self.assertEqual(server.DATA.history(server.DATA.active()), original)
+        self.assertIn('task_instructions', self.fake.answer.call_args.kwargs)
 
     def test_complete_reply_and_followup_history(self):
         seen_history = []

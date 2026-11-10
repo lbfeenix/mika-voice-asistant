@@ -19,7 +19,7 @@ from mika import server
 def main():
     output = ROOT / 'test-output/xtts-stream-check' / datetime.now().strftime('%Y%m%d-%H%M%S')
     output.mkdir(parents=True)
-    samples = json.loads((ROOT / 'data/tts-listening-samples.json').read_text(encoding='utf-8'))['samples']
+    samples = json.loads((ROOT / 'data/tts-listening-samples.cs.json').read_text(encoding='utf-8'))['samples']
     previous = server.DATA
     http = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
     threading.Thread(target=http.serve_forever, daemon=True).start()

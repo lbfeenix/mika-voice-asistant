@@ -1,0 +1,17 @@
+{
+  "language": "en",
+  "samples": [
+    {
+      "id": "conversation",
+      "text": "Hi, I'm Mika. How was your day? If you'd like, let's take a moment to slow down and have a relaxed chat."
+    },
+    {
+      "id": "playful",
+      "text": "You did a great job with that! I'm happy about it. Hmm, what if we tried something a little more adventurous next time?"
+    },
+    {
+      "id": "pronunciation",
+      "text": "Catherine is coming on Thursday. Please remind me at half past five to buy fresh bread, three apples and some mineral water."
+    }
+  ]
+}

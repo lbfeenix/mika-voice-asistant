@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id);
+  const t=text=>window.HlasI18n?.t(text)||text;
   const tuning=()=>window.HlasSettings?.speechRecognition||{};
   let enabled=false,starting=false,stream=null,context=null,node=null,sink=null;
   let router=null,localPending=false,chatBusy=false,speechBusy=false,lastGate=null,capturing=false;
@@ -31,6 +32,17 @@
     updateActivity();
   }
   function waitingText(){const waiting=router.deadline>Date.now()?`Conversation active — begin your question with “${router.address}”.`:`Waiting for “${router.wake}”.`;return waiting+(lastCommandStatus?' '+lastCommandStatus:'');}
+  function reminderPrefix(text){
+    const words=value=>(String(value).toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu,'').match(/[\p{L}\p{N}]+/gu)||[]);
+    const addressed=VoiceRouting.afterPrefix(text,router?.address||'');
+    const spoken=words(addressed===null?text:addressed),language=el('communicationLanguage').value;
+    return ['reminder-created','reminder-cancelled'].some(kind=>{
+      const definition=window.HlasReactions?.definition(kind);
+      return (definition?.phrases?.[language]||[]).some(phrase=>{
+        const prefix=words(phrase);return prefix.length>0&&prefix.length<=spoken.length&&prefix.every((word,index)=>word===spoken[index]);
+      });
+    });
+  }
   function gate() {
     if(!enabled||!node||!router)return;
     const blocked=outputBlocked();
@@ -87,6 +99,7 @@
       // on input level and pauses, not semantic sentence boundaries.
       const query=new URLSearchParams({model:el('model').value,device:el('device').value,vad:String(tuning().automaticVad??true),automatic:'true',quality:el('sttStrictness').value||'strict',language:!el('recognitionLanguage')?.value||el('recognitionLanguage').value==='communication'?(el('communicationLanguage')?.value||'cs'):el('recognitionLanguage').value});
       const vocabulary=new CustomEvent('hlas:animation-vocabulary',{detail:{phrases:[]}});window.dispatchEvent(vocabulary);
+      for(const kind of ['reminder-created','reminder-cancelled'])for(const phrase of window.HlasReactions?.definition(kind)?.phrases?.[el('communicationLanguage').value]||[])vocabulary.detail.phrases.push(phrase);
       const phrases=[];let hintLength=0;
       for(const phrase of [router.address,...router.wakePhrases,...router.stopPhrases,...vocabulary.detail.phrases]){
         if(typeof phrase!=='string')continue;const text=phrase.trim();
@@ -112,7 +125,13 @@
       if(result.rejected){status('Uncertain transcript or non-speech audio — not sent. '+waitingText());return;}
       if(!result.text.trim()){status(waitingText());return;}
       router.resume(Date.now());
-      const routed=router.route(result.text,Date.now());
+      const stopCommand=new CustomEvent('hlas:actions-command',{cancelable:true,detail:{text:result.text}});
+      window.dispatchEvent(stopCommand);
+      if(stopCommand.defaultPrevented){status(stopCommand.detail.status);return;}
+      let routed=router.route(result.text,Date.now());
+      let directReminder=reminderPrefix(routed.text||'');
+      if(routed.kind==='addressed-command'&&directReminder)routed={kind:'question',text:routed.text};
+      directReminder=directReminder&&routed.kind==='question';
       if(['question','addressed-command'].includes(routed.kind)&&!data.limit){
         const music=new CustomEvent('hlas:music-command',{cancelable:true,detail:{text:routed.text}});window.dispatchEvent(music);
         if(music.defaultPrevented){if(router.deadline>Date.now())router.deadline=Date.now()+router.timeoutMs;lastCommandStatus=music.detail.status;status(lastCommandStatus);return;}
@@ -142,8 +161,8 @@
         const id=`listener-${generation}-${++sequence}`;
         window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'question-end'}}));
         window.dispatchEvent(new CustomEvent('hlas:listener-result',{detail:{result,blob,duration,id,device:stream.getAudioTracks()[0].label}}));
-        window.dispatchEvent(new CustomEvent('hlas:transcript',{detail:{text:routed.text,id,source:'listener',interrupt:interruptEnabled()}}));
-        status(el('autoSendSTT').checked?'Addressed question queued for sending.':'The question is in the ChatGPT field. Automatic sending is off.');
+        window.dispatchEvent(new CustomEvent('hlas:transcript',{detail:{text:routed.text,id,source:'listener',interrupt:interruptEnabled(),forceSend:directReminder}}));
+        status(directReminder?t('Reminder command sent for processing.'):el('autoSendSTT').checked?'Addressed question queued for sending.':'The question is in the ChatGPT field. Automatic sending is off.');
       }else status(`Unaddressed speech was not sent to ChatGPT. Waiting for “${router.wake}”.`);
     }catch(error){if(generation===run&&error.name!=='AbortError')await stop(error.message);}
     finally{if(generation===run){
@@ -208,14 +227,31 @@
       };
       node.port.postMessage({type:'configure',threshold:Number(el('listenThreshold').value),silenceMs:Number(el('listenSilence').value),
         preRollMs:tuning().preRollMs??500,startMs:tuning().startMs??160,continuationMs:tuning().continuationMs??120});
-      enabled=true;starting=false;lastGate=null;gate();idleStatus();
+      enabled=true;starting=false;lastGate=null;
+      if(el('autoStartConversation').checked){
+        router.deadline=Date.now()+router.timeoutMs;
+        window.dispatchEvent(new CustomEvent('hlas:avatar-cue',{detail:{kind:'wake'}}));
+      }
+      gate();idleStatus();
       clock=setInterval(()=>{
         if(router.expire(Date.now()))idleStatus();
         gate();
       },250);
     }catch(error){if(generation===run)await stop(error.name==='NotAllowedError'?'Microphone access was denied. Allow it in your browser and enable listening again.':error.message);}
   }
+  function stopCommand(event){
+    const address=el('assistantAddress').value.trim();
+    const text=VoiceRouting.afterPrefix(event.detail.text||'',address);
+    if(!text)return;
+    const definition=window.HlasReactions?.match(text,{peek:true});
+    if(definition?.event!=='actions-stop')return;
+    event.preventDefault();event.detail.status='Actions stopped. Music continues.';
+    if(!event.detail.probe){queuedSegment=null;window.HlasReactions.request('actions-stop',{definition});}
+  }
+  window.addEventListener('hlas:interrupt',event=>{if(event.detail?.stopActions)queuedSegment=null;});
+  window.addEventListener('hlas:actions-command',stopCommand);
   window.addEventListener('hlas:text-command',event=>{
+    stopCommand(event);if(event.defaultPrevented)return;
     const text=event.detail.text?.trim();if(!text)return;
     let routing;
     try{routing=enabled&&router?router:new VoiceRouting({address:el('assistantAddress').value.trim(),wake:el('wakePhrase').value.trim(),stop:el('stopPhrase').value.trim(),timeoutMs:Number(el('listenTimeout').value)*1000});}catch{return;}

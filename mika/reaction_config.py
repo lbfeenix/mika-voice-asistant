@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-EVENTS = {'wake', 'stop', 'question-end', 'thinking', 'speaking', 'idle', 'music-start', 'music-stop', 'dance-start', 'dance-stop', 'music-dance', 'error', 'rejection', 'custom', 'animation-command'}
+EVENTS = {'actions-stop', 'wake', 'stop', 'question-end', 'thinking', 'speaking', 'idle', 'music-start', 'music-stop', 'dance-start', 'dance-stop', 'music-dance', 'memory-save', 'memory-forget', 'reminder-created', 'reminder-cancelled', 'reminder-fired', 'error', 'rejection', 'custom', 'animation-command'}
 
 
 def phrase_key(phrase):
@@ -85,6 +85,8 @@ def validate_event(item, identifiers, triggers):
             or len(set(animations)) != len(animations)):
         raise ValueError('Use unique animation identifiers, up to 100 per event.')
     parts = item['clickParts']
+    if event in ('memory-save', 'memory-forget') and parts:
+        raise ValueError('Memory changes require explicit text and cannot be triggered by double-click.')
     if (not isinstance(parts, list) or any(not isinstance(part, str) or part not in CLICK_PARTS for part in parts)
             or len(set(parts)) != len(parts)):
         raise ValueError('Invalid event double-click areas.')

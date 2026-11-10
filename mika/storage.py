@@ -23,14 +23,14 @@ class StorageError(RuntimeError):
     pass
 
 
-CHECKS = {'autoStartListening', 'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
-          'autoSpeak', 'streamSpeech', 'splitSpeechClauses', 'xttsAudioStreaming', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarLimitFps', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled'}
+CHECKS = {'autoStartConversation', 'autoStartListening', 'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
+          'autoSpeak', 'streamSpeech', 'splitSpeechClauses', 'xttsAudioStreaming', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarLimitFps', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled', 'summaryEnabled', 'memoryEnabled', 'localCommandsLLM'}
 CHOICES = {'avatarShadows': {'none', 'left', 'right'}, 'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'musicDanceIntensity': {'0.5', '1', '1.5', '2'}, 'musicDanceRhythm': {'half', 'every'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
            'responseFormat': {'plain', 'markdown', 'markdown-extended'},
-           'listenTimeout': {'10', '20', '30', '45', '60', '90', '120', '180'}, 'listenSilence': {'500', '1000', '1500', '2000', '2500', '3000'},
+           'listenTimeout': {'10', '20', '30', '45', '60', '90', '120', '180', '300', '600', '900', '1800'}, 'listenSilence': {'500', '1000', '1500', '2000', '2500', '3000'},
            'speechSpeed': {'0.5', '0.7', '0.85', '1', '1.15', '1.3', '1.5'}, 'avatarView': {'portrait', 'body', 'free', 'auto'},
            'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
@@ -104,13 +104,17 @@ def validated_settings(values, *, discard_removed=False):
             value = {'1400': '1500', '2800': '3000'}.get(value, value)
         valid = False
         if key == 'eventSchemaVersion':
-            valid = type(value) is int and value == 2
+            valid = type(value) is int and value in (2, 3, 4, 5, 6, 7, 8, 9)
         elif key == 'eventReactions':
             validate_reactions(value)
             valid = True
         elif key == 'avatarLightingProfiles':
             from mika.avatar_lighting import validate_lighting_profiles
             validate_lighting_profiles(value)
+            valid = True
+        elif key == 'emojiMappings':
+            from mika.emoji_config import validate_emoji_mappings
+            validate_emoji_mappings(value)
             valid = True
         elif key == 'remarkLibrary':
             validate_remark_library(value)
@@ -148,6 +152,8 @@ def validated_settings(values, *, discard_removed=False):
                              and type(rule.get('intensity', 1)) in (int, float) and rule.get('intensity', 1) in (0.5, 1, 1.5, 2))
                     if not valid:
                         break
+        elif key == 'memoryCommandsByLanguage':
+            valid = valid_commands_by_language(value)
         elif key == 'languageProfiles':
             valid = isinstance(value, dict) and set(value) <= {'cs','en'}
             if valid:
@@ -213,7 +219,7 @@ class Store:
         try:
             self.defaults = load_defaults(defaults_path)
             expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCameras', 'avatarModel', 'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
-            expected |= {'avatarLightingProfiles', 'avatarShadowContrast', 'avatarLightingBrightness'} | set(RUNTIME_OPTIONS) | {'eventSchemaVersion', 'eventReactions', 'remarkLibrary', 'speechVolume', 'remarkVolume', 'avatarAutoMinDuration'}
+            expected |= {'memoryCommandsByLanguage', 'avatarLightingProfiles', 'avatarShadowContrast', 'avatarLightingBrightness'} | set(RUNTIME_OPTIONS) | {'emojiMappings', 'eventSchemaVersion', 'eventReactions', 'remarkLibrary', 'speechVolume', 'remarkVolume', 'avatarAutoMinDuration'}
             if set(self.defaults['settings']) != expected:
                 raise ValueError('Distribution defaults must define every shared setting exactly once.')
             validated_settings(self.defaults['settings'])
@@ -288,6 +294,13 @@ class Store:
                     model TEXT NOT NULL, sources TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, id);
                 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS conversation_summaries (
+                    conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+                    content TEXT NOT NULL, message_ids TEXT NOT NULL, model TEXT NOT NULL, updated_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS memories (
+                    id TEXT PRIMARY KEY, content TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
+                    message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL);
             ''')
             columns = {row[1] for row in db.execute('PRAGMA table_info(attachments)')}
             schema = '''(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -366,7 +379,7 @@ class Store:
     def resolved_events(self):
         values = self.settings()['values']
         saved = values.get('eventReactions')
-        if saved == [] and values.get('eventSchemaVersion') == 2 or saved and all('animations' in item for item in saved):
+        if saved == [] and values.get('eventSchemaVersion') in (2, 3, 4, 5, 6, 7, 8, 9) or saved and all('animations' in item for item in saved):
             return migrate_events(self.defaults['settings'], values)
         with self.lock, self.connection() as db:
             uploaded = [{'id': row['id'], 'name': row['name'],
@@ -391,7 +404,7 @@ class Store:
     def patch_settings(self, values, migrate=False):
         values = validated_settings(values)
         if 'eventReactions' in values and all('animations' in item for item in values['eventReactions']):
-            values['eventSchemaVersion'] = 2
+            values['eventSchemaVersion'] = 9
         with self.lock:
             if migrate and self.config['migrated']:
                 return self.settings()
@@ -461,6 +474,54 @@ class Store:
                  **({'attachments':m['attachments']} if m.get('attachments') else {})}
                 for m in self.messages(identifier) if m['status'] == 'complete']
 
+    def summary(self, identifier):
+        self.messages(identifier)
+        with self.lock, self.connection() as db:
+            row = db.execute('SELECT * FROM conversation_summaries WHERE conversation_id=?', (identifier,)).fetchone()
+            return {**dict(row), 'message_ids': json.loads(row['message_ids'])} if row else None
+
+    def save_summary(self, identifier, content, message_ids, model):
+        with self.lock, self.connection() as db:
+            actual = [r[0] for r in db.execute("SELECT id FROM messages WHERE conversation_id=? AND status='complete' ORDER BY id", (identifier,))]
+            if not message_ids or actual[:len(message_ids)] != message_ids or len(message_ids) % 2:
+                raise ValueError('Summary sources must be a completed conversation prefix.')
+            db.execute('INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?)',
+                       (identifier, content, json.dumps(message_ids), model, now()))
+        self.backup_safe()
+
+    def memories(self):
+        with self.lock, self.connection() as db:
+            return [dict(row) for row in db.execute('SELECT * FROM memories ORDER BY updated_at DESC,id')]
+
+    def _save_memory(self, db, identifier, content, conversation_id=None, message_id=None):
+        if not isinstance(content, str) or not 0 < len(content.strip()) <= 1000 or any(ord(c) < 32 and c not in '\n\r\t' for c in content):
+            raise ValueError('A memory must contain 1 to 1,000 characters.')
+        stamp = now()
+        if identifier is not None:
+            if not db.execute('UPDATE memories SET content=?,updated_at=? WHERE id=?', (content.strip(), stamp, identifier)).rowcount:
+                raise ValueError('Memory not found.')
+            return identifier
+        existing = db.execute('SELECT id FROM memories WHERE content=?', (content.strip(),)).fetchone()
+        if existing:
+            return existing[0]
+        if db.execute('SELECT COUNT(*) FROM memories').fetchone()[0] >= 100:
+            raise ValueError('The memory library is full (100 entries). Remove or edit an existing memory.')
+        identifier = uuid.uuid4().hex
+        db.execute('INSERT INTO memories VALUES (?,?,?,?,?,?)', (identifier, content.strip(), stamp, stamp, conversation_id, message_id))
+        return identifier
+
+    def save_memory(self, identifier, content):
+        with self.lock, self.connection() as db:
+            identifier = self._save_memory(db, identifier, content)
+        self.backup_safe()
+        return identifier
+
+    def delete_memory(self, identifier):
+        with self.lock, self.connection() as db:
+            if not db.execute('DELETE FROM memories WHERE id=?', (identifier,)).rowcount:
+                raise ValueError('Memory not found.')
+        self.backup_safe()
+
     def select(self, identifier):
         self.messages(identifier)
         with self.lock, self.connection() as db:
@@ -518,14 +579,33 @@ class Store:
             raise
         return file_id
 
+    def discard_command_turn(self, turn):
+        """Discard a successful local command that has no attachments."""
+        with self.lock, self.connection() as db:
+            row = db.execute('SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1', (turn,)).fetchone()
+            if db.execute('SELECT 1 FROM attachments WHERE turn_id=? LIMIT 1', (turn,)).fetchone():
+                raise StorageError('A command with attachments cannot be discarded.')
+            db.execute('DELETE FROM messages WHERE turn_id=?', (turn,))
+            if row and not db.execute('SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1', (row[0],)).fetchone():
+                db.execute("UPDATE conversations SET title='New conversation' WHERE id=?", (row[0],))
+        self.backup_safe()
+
     def checkpoint(self, turn, text, sources):
         with self.lock, self.connection() as db:
             db.execute("UPDATE messages SET content=?,sources=? WHERE turn_id=? AND role='assistant'",
                        (text, json.dumps(sources, ensure_ascii=False), turn))
 
-    def finish_turn(self, turn, text, sources, status='complete', outputs=None):
+    def finish_turn(self, turn, text, sources, status='complete', outputs=None, memory_text=None, forget_memory_id=None):
         generated = []
         with self.lock, self.connection() as db:
+            if forget_memory_id is not None and status == 'complete':
+                if not db.execute('DELETE FROM memories WHERE id=?', (forget_memory_id,)).rowcount:
+                    raise ValueError('Memory not found.')
+            if memory_text is not None and status == 'complete':
+                row = db.execute("SELECT conversation_id,id FROM messages WHERE turn_id=? AND role='user'", (turn,)).fetchone()
+                if row is None:
+                    raise ValueError('Memory source message was not found.')
+                self._save_memory(db, None, memory_text, row[0], row[1])
             if outputs:
                 row = db.execute('SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1', (turn,)).fetchone()
                 if row is None:

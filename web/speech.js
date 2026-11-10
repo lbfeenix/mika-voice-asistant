@@ -304,6 +304,7 @@
       return;
     }
     if(!own||!el('autoSpeak').checked||!el('streamSpeech').checked||!el('speechVoice').value||suppressedTurns.has(turn))return;
+    if(!text&&phase!=='done')return;
     if(session?.kind==='remark')stop(false);
     let s=sessions.find(candidate=>candidate.turn===turn&&candidate.kind==='stream');
     if(!s){
