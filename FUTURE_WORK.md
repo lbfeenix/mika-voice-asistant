@@ -2,53 +2,53 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Notes agreed with the user on November 5, 2026.
+Ongoing list of deferred tasks and decisions agreed with the user; reviewed November 10, 2026.
 These are deferred tasks for future consideration, not instructions for immediate implementation.
-Recording these notes does not change application code.
+Completed features and current behavior are documented in [README.md](README.md).
 
-## More dimensional avatar lighting and shadows
+## Avatar background, floor and environment
 
-Possible improvement noted November 9, 2026; low priority, deferred by agreement with the user, do not implement now.
+Idea recorded November 10, 2026; deferred for future design, do not implement now. This is a separate environment enhancement, not a reopening of the completed lighting work.
 
-- Consider adjusting the balance of overall and directional lighting to make the avatar look less flat.
-- Investigate cast shadows between body parts and a subtle shadow under the feet; account for the specific model's materials and performance impact.
-- Decide the appearance and implementation scope when revisiting this idea.
+Expanded following discussion with the user on November 10, 2026. Three modes are under consideration; the specific appearance, scope and implementation order remain deferred.
+
+- **Outdoor environment:** a skybox (six cube textures) or 360° panorama combined with a real, large floor or terrain that receives the character's shadow. A panorama alone is not a spatial surface and provides no nearby-object parallax when the camera moves; it is not preferred as the sole environment.
+- Hide the terrain-to-panorama transition using sufficiently large terrain, matched colors and horizon, fog, or distant hills and vegetation. Constrain the camera so terrain edges, views underneath it and other distracting transitions remain hidden.
+- **Indoor environment:** a real, larger room, such as a box with inward-visible walls, a floor, ceiling and objects inside. Individual surfaces can have separate geometry and materials. Reserve enough clear space around Mika for arms, bows, dancing and other animations so she does not pass through furniture.
+- Room geometry alone does not provide collisions. Automatically preventing the character from passing through objects would be a separate enhancement; initially plan safe furniture placement based on animation reach and camera constraints against passing through walls and floors.
+- **Living picture:** a static background image, animated Mika in front of it, and a static frame, optionally with a mat, over the scene. Lock the camera, including orbiting, zooming, panning and automatic reframing; retain speech, facial expressions, gestures and optionally double-click character interactions.
+- In living-picture mode, preserve a shared aspect ratio and composition for the background, character and frame when resizing the window. Choose framing based on animation reach; any hands being cropped by the frame should be a deliberate decision.
+- Build environments directly in Three.js or prepare them in Blender and export as glTF/GLB; load the scene separately from the VRM avatar. Verify supported materials, baking procedural materials into textures, and limitations of light and World environment export; do not assume the appearance will match a Blender render.
+- Separate the visible background from lighting and reflections. Design appropriate camera behavior, lights and animation space for each environment; consider fixed room lighting instead of the current camera-following light direction, and verify consistency with the character's MToon materials.
+- Retain the current simple presentation, optionally with solid-color or gradient backgrounds. Assess chat readability, portrait and full-body framing, the shadow under the feet, asset sizes and performance impact.
+- Store environment selection and editable parameters in `.local/config.json` with distribution defaults in `config.defaults.json`; preserve user changes and explicit empty values. Keep images, textures, models and the environment catalog separate from application code so content changes do not require code changes.
 
 ## Persistent conversation history
 
-The foundation was implemented after subsequent user approval: SQLite, conversation management,
-JSON/Markdown export, restart recovery, incomplete-response states, daily backups and server-side `config.json`.
-Attachments are separate files in `.local/files/`, with metadata in SQLite. Backups include files,
-and the app can create TXT/MD/CSV/JSON locally from model responses.
-Context currently includes only recent completed exchanges. Automatic summaries and retrieval of older passages remain to be done.
+Conversation storage, management and export, restart recovery, exchange statuses, backups and context limits
+that retain recent completed question/answer pairs are implemented and documented in [README.md](README.md#storage-backups-and-conversation-management).
+Remaining work:
 
-- Store questions and answers so they survive server restarts.
-- Support multiple independent conversations and reopening them.
-- Provide history management, deletion and export.
-- Distinguish completed, interrupted and failed exchanges.
-- Design context truncation or summaries for long conversations.
+- Design and implement automatic summaries of older portions of long conversations for model context.
+- Retrieve relevant older passages outside the current context window and include them with the question; coordinate with the long-term memory design below.
 
 ## Relevant long-term memory
 
-A basic manually entered profile is implemented in server configuration: form of address, informal/formal address,
-language, response length, user information and custom instructions.
-Automatic memory and relevant-information selection below remain deferred.
+The manually entered profile is complete; see [README – Basic profile](README.md#basic-profile).
+Automatic long-term memory remains deferred.
+Automatic memory and relevant-information selection remain:
 
+- Select a memory search approach and decide whether to use embeddings.
+- Decide what is retained automatically and what requires explicit saving by the user.
 - Retain important user information, preferences and projects across conversations.
 - Select relevant memories and history passages for the current question instead of sending the entire archive.
 - Distinguish original messages, summaries and inferred information, including their source and age.
 - Let the user inspect, correct and delete memories and control what is retained.
-
-## Importing ordinary ChatGPT conversations
-
-- Investigate importing selected conversations or a user-provided history export.
-- Search imported conversations and include relevant excerpts in context.
-- Handle repeated imports, updates and duplicates while preserving conversation provenance.
-- Recheck official interfaces and permissions available at implementation time.
-- Current Sign in with ChatGPT does not grant access to ordinary chats or memories.
-  Importing an archive does not itself provide live synchronization of new chats.
+- Build Mika's memory from its own conversations and explicitly adopted information; do not use ordinary ChatGPT history as shared history or an automatic source of topics. The user talks differently and about different things with each assistant.
 
 ## Other LLM providers
+
+Support for additional providers remains deferred.
 
 - Support providers besides ChatGPT and local models, for example through Ollama.
 - Separate the LLM provider from STT, TTS, history and memory so it can be replaced without rewriting the app.
@@ -56,12 +56,6 @@ Automatic memory and relevant-information selection below remain deferred.
 - Define history/memory sharing between providers and clearly show where text is sent.
 - Preserve the user's budget preference: no additional subscription, preferably free and local;
   any spending should stay within about USD 15 once unless the user approves a different budget.
-
-## Decisions deferred
-
-- History storage is SQLite and shared configuration is JSON. Memory search and possible embeddings have not been selected.
-- Automatic retention versus explicitly saved memories has not been decided.
-- Long-term memory, importing ordinary ChatGPT chats and other LLM providers remain deferred.
 
 ## Additional bones and custom expressions in VRMA animations
 
@@ -105,16 +99,7 @@ Idea noted November 9, 2026; the user wants to try this later, do not install or
 - Start with a small listening experiment for one voice. Evaluate naturalness, similarity to the speaking voice, preparation time and disk and CPU/GPU requirements; design automatic set preparation only after evaluating the results.
 - Bark alone does not guarantee a match to the selected Piper or XTTS voice and does not officially support custom voice cloning. Compare suitable voice presets, a generator with voice cloning, or subsequent voice conversion.
 - Consider Bark Small and reuse compatible existing dependencies to avoid another unnecessarily large GPU installation. Verify actual sizes and compatibility before installing.
-- Keep sets and their catalog separate from application code and associate them with a specific voice and settings. These are reusable reactions rather than permanent response audio history; the decision below still applies.
-
-## Response audio: intentionally not stored permanently
-
-User decision from November 6, 2026. This is desired behavior, not a missing feature.
-
-- Do not persist generated response audio in files, SQLite or history backups.
-- Regenerate TTS from stored text with the currently selected voice/settings whenever an answer is replayed.
-- The user will keep changing/tuning voices; replaying archived audio would bypass current choices.
-- Temporary in-memory audio for the current response and sentence queue is fine; do not add automatic permanent audio history.
+- Keep sets and their catalog separate from application code and associate them with a specific voice and settings. These are reusable reactions rather than permanent response audio history; audio storage rules are documented in [README – Response voice](README.md#response-voice).
 
 ## Independent speech output language: a subtitled-film experience
 
@@ -129,28 +114,23 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 
 ## Avatar dancing to live music
 
-The foundation is implemented: local analysis, microphone/shared audio/WASAPI, procedural dancing with leg IK,
-BPM-matched uploaded dance clips, controls and diagnostics in conversation Settings and persistent music preferences.
-Current behavior, settings and limitations are described in [README – Avatar dancing to live music](README.md#avatar-dancing-to-live-music).
-Animation editor autosave is also complete and documented in [README – Random and event-driven VRMA animations](README.md#random-and-event-driven-vrma-animations).
+Completed features, settings and limitations are described in [README – Avatar dancing to live music](README.md#avatar-dancing-to-live-music).
 
 Remaining work:
 
 - Visually verify the expanded motion and refinements on the user's avatar: soft squat turnarounds, confidence-based attenuation, symmetry and tempo continuity. Also evaluate additional characters and proportions; automated rig tests do not replace visual assessment.
-- Evaluate more real music and improve beat-tracking reliability, especially dense syncopation and half/double-tempo ambiguity. The Alok – Love Again excerpt correction and synthetic tests are complete; broader verification remains open.
+- Evaluate more real music and improve beat-tracking reliability, especially dense syncopation and half/double-tempo ambiguity.
 - Expand dance elements and choreography with steps and alternating foot-lift transitions; current IK maintains foot-floor contact.
-- Add an adjustable synchronization offset between movement and audible music, including Bluetooth headphones. Configurable tempo hold, fade and motion start/stop timing are already implemented.
+- Add an adjustable synchronization offset between movement and audible music, including Bluetooth headphones.
 - Add first-beat detection within uploaded dance clips and automatic discovery of their BPM; BPM is currently entered manually and the first authored beat is assumed to be at time zero.
 - Implement native Linux capture through PulseAudio/PipeWire monitors; the provider registry is ready, but no working Linux source exists yet.
 - Extend shared-audio verification to more browser/device combinations. Existing user verification and Firefox limitations are documented in README.
 
 ## Avatar direction: retain VRM, MMD only as a future option
 
-Decision agreed with the user on November 7, 2026; this is not a request to implement MMD support or rewrite the application.
+VRM/VRMA remains the application foundation; see [README – Avatar](README.md#avatar).
+MMD support is not currently planned or required for further development. For possible future evaluation:
 
-- Retain VRM/VRMA as Mika's foundation. It is a suitable direction for a personal assistant, facial expressions, gestures and the planned live-music dance feature; dancing alone is not a reason to migrate to MMD.
-- Distinguish VRM capabilities from current player limitations. A VRM skeleton can also be driven procedurally, with layered motion and added IK; VRMA clips are not the only possible motion source.
-- When developing dancing, separate music analysis from the avatar and general behavior from the specific player. Design motion-layer priorities and verify transitions, foot-floor contact and different character proportions early, so problems surface before extensive implementation.
 - Future support for both MMD models and animations alongside VRM is technically possible, but would require a separate integration and evaluation of a suitable runtime. MMD and VRM are not directly interchangeable; motion transfer requires skeleton, IK and proportion adjustments, facial expressions need their own mapping, and physics does not transfer automatically.
 - Existing babylon-mmd demonstrates animation transfer between MMD and humanoid characters, but is not directly integrated into the current Three.js player. This does not guarantee compatibility with every model or animation.
 - MMD does not itself generate dancing to arbitrary live music. Adding or changing systems would be substantial work rather than fundamentally impossible; neither is currently planned or required for Mika's development.

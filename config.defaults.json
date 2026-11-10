@@ -38,6 +38,7 @@
     "remarkGestures": true,
     "avatarEnabled": true,
     "avatarIdle": true,
+    "avatarLimitFps": true,
     "avatarLookAt": false,
     "avatarEmotions": true,
     "avatarAutoGestures": false,
@@ -63,10 +64,77 @@
     "remarkVolume": 50,
     "chatModel": "",
     "avatarView": "portrait",
+    "avatarLightingStyle": "dimensional",
+    "avatarShadows": "none",
+    "avatarShadowContrast": 0.55,
+    "avatarLightingBrightness": 1,
+    "avatarLightingProfiles": [
+      {
+        "id": "original",
+        "label": {
+          "en": "Flat",
+          "cs": "Ploché"
+        },
+        "lights": [
+          {
+            "type": "hemisphere",
+            "color": "#ffffff",
+            "groundColor": "#798a78",
+            "intensity": 2
+          },
+          {
+            "type": "directional",
+            "color": "#fff4e2",
+            "intensity": 2.2,
+            "position": [
+              1,
+              2,
+              3
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dimensional",
+        "label": {
+          "en": "More dimensional",
+          "cs": "Prostorovější"
+        },
+        "lights": [
+          {
+            "type": "hemisphere",
+            "color": "#ffffff",
+            "groundColor": "#798a78",
+            "intensity": 1
+          },
+          {
+            "type": "directional",
+            "color": "#fff4e2",
+            "intensity": 2.2,
+            "position": [
+              3,
+              3,
+              2
+            ]
+          },
+          {
+            "type": "directional",
+            "color": "#dce8ff",
+            "intensity": 0.65,
+            "position": [
+              -2,
+              2,
+              -3
+            ]
+          }
+        ]
+      }
+    ],
     "avatarAutoMinDuration": 4,
     "profileAddress": "auto",
     "profileResponseLength": "auto",
     "profileGender": "auto",
+    "profileAgeGroup": "auto",
     "assistantGender": "auto",
     "responseFormat": "markdown-extended",
     "sttStrictness": "strict",

@@ -2,6 +2,7 @@ import {AnimationClicks} from '../web/avatar-clicks.mjs';
 import {AvatarPicker,bindAvatarDoubleClick} from '../web/avatar-picking.mjs';
 import {AvatarGaze} from '../web/avatar-gaze.mjs';
 import {AvatarPoseFrame} from '../web/avatar-pose.mjs';
+import {AvatarRenderLoop} from '../web/avatar-render-loop.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {JSDOM} from 'jsdom';
@@ -19,7 +20,7 @@ import {mountMusicPanel} from '../web/music-ui.mjs';
 import {mountReactions} from '../web/reactions.mjs';
 const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://127.0.0.1:8765',runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window;
-Object.assign(w,{AvatarPoseFrame});
+Object.assign(w,{AvatarPoseFrame,AvatarRenderLoop});
 Object.assign(w,{MusicAnimations,MusicLegs,MusicDance,applyMusicPose,bindMusicDance,AnimationClicks,AvatarPicker,bindAvatarDoubleClick,AvatarGaze,AvatarGestures,gestureDuration,AnimationCommands,systemGestureIntensity,AnimationAutomation,VRMAPlayback,VRMAUI,AvatarTest,HlasSettings:{has:()=>false,csrf:'test'},matchMedia:()=>({matches:false}),loadVRMA:async()=>({duration:3})});
 w.fetch=async path=>({ok:true,json:async()=>path==='/api/settings'?{values:{assistantAddress:'Miko',systemAnimationRules:{nod:{clickEnabled:true,clickParts:['head'],heightOffsetCm:12.5},shake:{clickEnabled:true,clickParts:['outside']}}}}:{items:[]}});
 let source=fs.readFileSync('web/avatar.js','utf8').replace(/\r\n/g,'\n').replace(/^import .*;\r?\n/gm,'');
@@ -45,6 +46,17 @@ w.dispatchEvent(new w.CustomEvent('hlas:avatar-double-click',{detail:{part:'outs
 w.dispatchEvent(new w.CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:'ukloň se'}}));assert.equal(w.testSample()?.kind,'bow');
 
 w.document.getElementById('avatarRandomIdle').checked=true;w.testAutomation.origin='idle';
+let pointerCancellations=0;
+w.HlasReactions={activeEvent:'idle',cancel:()=>pointerCancellations++};
+for(const target of [w.document.body,w.document.getElementById('question'),w.document.getElementById('avatarCanvas')]){
+  w.testAutomation.nextAt=999;
+  target.dispatchEvent(new w.Event('pointerdown',{bubbles:true}));
+  assert.equal(w.testSample()?.kind,'bow','Pointer activity must preserve an already playing idle animation');
+  assert.equal(w.testAutomation.nextAt,999,'Pointer activity must leave the next idle animation timer unchanged');
+  assert.equal(w.testAutomation.origin,'idle','Pointer activity preserves ownership of the running animation');
+}
+assert.equal(pointerCancellations,0,'Pointer activity must preserve a running unified idle reaction');
+delete w.HlasReactions;
 w.dispatchEvent(new w.CustomEvent('hlas:listener-activity',{detail:{busy:true}}));w.testTick();
 assert.equal(w.testSample()?.kind,'bow','Actual microphone activity handler must preserve ongoing idle gesture');
 w.dispatchEvent(new w.CustomEvent('hlas:listener-activity',{detail:{busy:false}}));w.testAutomation.activity();assert.equal(w.testSample(),null,'Confirmed interaction still clears idle gesture');

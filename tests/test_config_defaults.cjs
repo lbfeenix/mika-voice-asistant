@@ -22,12 +22,36 @@ async function page(device=null){
   assert.equal(w.HlasSettings.speechRecognition.microphone.listener.echoCancellation,true);
   assert.deepEqual(config.values,{},'First-run migration must never save distribution defaults as overrides');
   assert.deepEqual(JSON.parse(w.localStorage.getItem('hlas.device.v1')).values,{});
+  assert.equal(el('avatarLightingBrightness').value,'1');
+  assert.equal(el('avatarShadowContrast').value,'0.55');
+  assert.equal(el('avatarLightingBrightnessValue').textContent,'100 %');
+  assert.equal(el('avatarShadowContrastValue').textContent,'55 %');
+  el('avatarLightingBrightness').value='1.25';el('avatarLightingBrightness').dispatchEvent(new w.Event('input'));
+  el('avatarShadowContrast').value='0';el('avatarShadowContrast').dispatchEvent(new w.Event('input'));
+  assert.equal(el('avatarLightingBrightnessValue').textContent,'125 %');
+  assert.equal(el('avatarShadowContrastValue').textContent,'0 %');
+  await w.HlasSettings.flush();assert.equal(config.values.avatarShadowContrast,0);assert.equal(config.values.avatarLightingBrightness,1.25);
+  assert.equal(el('avatarShadows').value,'none');
+  el('avatarShadows').value='left';el('avatarShadows').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();assert.equal(config.values.avatarShadows,'left');
+  assert.equal(el('avatarLightingStyle').value,'dimensional');
+  el('avatarLightingStyle').value='original';el('avatarLightingStyle').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();assert.equal(config.values.avatarLightingStyle,'original');
+  assert.equal(el('avatarLimitFps').checked,true);
+  el('avatarLimitFps').checked=false;el('avatarLimitFps').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();assert.equal(config.values.avatarLimitFps,false);
+  const reopened=await page();assert.equal(reopened.window.document.getElementById('avatarLimitFps').checked,false);
+  assert.equal(reopened.window.document.getElementById('avatarShadows').value,'left');
+  assert.equal(reopened.window.document.getElementById('avatarLightingStyle').value,'original');
+  assert.equal(reopened.window.document.getElementById('avatarLightingBrightness').value,'1.25');
+  assert.equal(reopened.window.document.getElementById('avatarShadowContrast').value,'0');
+  reopened.window.close();
   el('communicationLanguage').value='en';defaults.languageProfiles.en.wakePhrase='Welcome';
   el('communicationLanguage').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
   // The loaded language profile is a snapshot of the defaults supplied at startup.
   assert.equal(el('wakePhrase').value,'Hello');
   dom.window.close();
-  config={migrated:true,values:{autoSpeak:false,musicTempoHold:0,assistantName:''}};
+  config={migrated:true,values:{autoSpeak:false,musicTempoHold:0,assistantName:'',avatarShadowContrast:0}};
   defaults.listenTimeout='120';defaults.assistantName='Example';
   dom=await page({browserLocation:false,musicSource:'microphone'});w=dom.window;el=id=>w.document.getElementById(id);
   assert.equal(el('listenTimeout').value,'120');assert.equal(el('autoSpeak').checked,false);
@@ -70,5 +94,11 @@ async function page(device=null){
   authoredReaction.text.cs.push('Changed after save');
   assert.equal(w.HlasSettings.get('eventReactions')[0].text.cs.length,0,'Saved reactions are independent snapshots');
   dom.window.close();
+  for(const [legacy,expected] of [[true,'right'],[false,'none']]){
+    config={migrated:true,values:{avatarShadows:legacy}};
+    const legacyPage=await page();assert.equal(legacyPage.window.document.getElementById('avatarShadows').value,expected);legacyPage.window.close();
+  }
+  config={migrated:true,values:{avatarShadowContrast:0}};
+  const contrastPage=await page();assert.equal(contrastPage.window.HlasSettings.get('avatarShadowContrast'),0);contrastPage.window.close();
   console.log('OK: editable distribution defaults, sparse migration, device precedence and explicit empty/false/zero overrides.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -24,8 +24,8 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {'autoStartListening', 'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
-          'autoSpeak', 'streamSpeech', 'splitSpeechClauses', 'xttsAudioStreaming', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled'}
-CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
+          'autoSpeak', 'streamSpeech', 'splitSpeechClauses', 'xttsAudioStreaming', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarLimitFps', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled'}
+CHOICES = {'avatarShadows': {'none', 'left', 'right'}, 'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'musicDanceIntensity': {'0.5', '1', '1.5', '2'}, 'musicDanceRhythm': {'half', 'every'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
@@ -34,8 +34,9 @@ CHOICES = {'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'rec
            'speechSpeed': {'0.5', '0.7', '0.85', '1', '1.15', '1.3', '1.5'}, 'avatarView': {'portrait', 'body', 'free', 'auto'},
            'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
+           'profileAgeGroup': {'auto', 'under8', '8-12', '13-15', '16-17', '18plus'},
            'assistantGender': {'auto', 'feminine', 'masculine', 'neutral'}}
-TEXTS = {'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
+TEXTS = {'avatarLightingStyle': 80, 'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
          'musicStartPhrase': 80, 'musicStopPhrase': 80, 'musicDanceStartPhrase': 80, 'musicDanceStopPhrase': 80,
          'profileDisplayName': 80, 'profileName': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
          'assistantName': 80, 'assistantRole': 300, 'assistantPersona': 2000}
@@ -95,6 +96,8 @@ def validated_settings(values, *, discard_removed=False):
     for key, value in values.items():
         if discard_removed and key in {'remarksEnabled', 'doNotDisturb', 'remarksSnoozedUntil', 'remarkCommands'}:
             continue  # Retire saved remark master/pause settings without rejecting older configurations.
+        if key == 'avatarShadows' and type(value) is bool:
+            value = 'right' if value else 'none'
         if key == 'avatarGestureIntensity' and value == '1.3':
             value = '1.5'
         if key == 'listenSilence' and isinstance(value, str):
@@ -105,12 +108,20 @@ def validated_settings(values, *, discard_removed=False):
         elif key == 'eventReactions':
             validate_reactions(value)
             valid = True
+        elif key == 'avatarLightingProfiles':
+            from mika.avatar_lighting import validate_lighting_profiles
+            validate_lighting_profiles(value)
+            valid = True
         elif key == 'remarkLibrary':
             validate_remark_library(value)
             valid = True
         elif key in {'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd'}:
             validate_remark_schedule({key: value}, partial=True)
             valid = True
+        elif key == 'avatarLightingBrightness':
+            valid = type(value) in (int, float) and math.isfinite(value) and 0.25 <= value <= 2
+        elif key == 'avatarShadowContrast':
+            valid = type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1
         elif key in {'speechVolume', 'remarkVolume'}:
             valid = type(value) is int and 0 <= value <= 100
         elif key == 'speechRecognition':
@@ -202,7 +213,7 @@ class Store:
         try:
             self.defaults = load_defaults(defaults_path)
             expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCameras', 'avatarModel', 'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
-            expected |= set(RUNTIME_OPTIONS) | {'eventSchemaVersion', 'eventReactions', 'remarkLibrary', 'speechVolume', 'remarkVolume', 'avatarAutoMinDuration'}
+            expected |= {'avatarLightingProfiles', 'avatarShadowContrast', 'avatarLightingBrightness'} | set(RUNTIME_OPTIONS) | {'eventSchemaVersion', 'eventReactions', 'remarkLibrary', 'speechVolume', 'remarkVolume', 'avatarAutoMinDuration'}
             if set(self.defaults['settings']) != expected:
                 raise ValueError('Distribution defaults must define every shared setting exactly once.')
             validated_settings(self.defaults['settings'])

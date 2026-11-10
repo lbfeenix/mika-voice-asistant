@@ -2,52 +2,53 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Poznámka z dohody s uživatelem, 5. listopadu 2026.
+Průběžný seznam odložených úkolů a rozhodnutí z dohod s uživatelem; zkontrolováno 10. listopadu 2026.
 Jde o odložené úkoly k budoucímu řešení, nikoli o zadání k okamžité implementaci.
-Při zápisu této poznámky se aplikační kód nemění.
+Hotové funkce a platné chování popisuje [README.cs.md](README.cs.md).
 
-## Prostorovější osvětlení a stíny avatara
+## Pozadí, podlaha a prostředí avatara
 
-Možné vylepšení zaznamenané 9. listopadu 2026; nízká priorita, po dohodě s uživatelem odloženo, nyní neimplementovat.
+Námět zaznamenaný 10. listopadu 2026; odloženo k budoucímu návrhu, nyní neimplementovat. Jde o samostatné rozšíření prostředí, nikoli o znovuotevření dokončeného osvětlení.
 
-- Zvážit úpravu poměru celkového a směrového osvětlení, aby avatar působil méně ploše.
-- Prozkoumat vržené stíny mezi částmi postavy a jemný stín pod nohama; zohlednit materiály konkrétního modelu a dopad na výkon.
-- Konkrétní vzhled a rozsah případné implementace doladit až při návratu k tomuto námětu.
+Rozpracováno po diskusi s uživatelem 10. listopadu 2026. Uvažované jsou tři režimy; konkrétní vzhled, rozsah a pořadí implementace zůstávají na později.
+
+- **Venkovní prostředí:** skybox (šest textur krychle) nebo 360° panorama doplněné skutečnou velkou podlahou či terénem, který přijímá stín postavy. Samotné panorama není prostorový povrch a při posunu kamery neposkytuje paralaxu blízkých objektů; není preferované jako jediné prostředí.
+- Přechod mezi terénem a panoramatem skrýt dostatečnou velikostí terénu, sladěním barev a horizontu, mlhou nebo vzdálenými kopci a vegetací. Omezit kameru tak, aby nebyly vidět okraje, pohled pod terén ani jiné rušivé přechody.
+- **Vnitřní prostředí:** skutečná větší místnost, například box se stěnami viditelnými zevnitř, podlahou, stropem a objekty uvnitř. Jednotlivé povrchy mohou mít samostatnou geometrii a materiály. Vyhradit kolem Miky dostatečně velkou volnou plochu pro ruce, předklony, tanec a další animace, aby neprocházela vybavením.
+- Samotná geometrie místnosti nezajišťuje kolize. Automatické zabránění průchodu postavy objekty by bylo samostatné rozšíření; při prvním návrhu počítat s bezpečným rozmístěním vybavení podle rozsahu animací a s omezením kamery proti průchodu stěnami a podlahou.
+- **Živý obraz:** statický obrázek pozadí, před ním animovaná Mika a nad výjevem statický rám, případně pasparta. Zamknout kameru včetně otáčení, zoomu, posunu a automatických změn záběru; zachovat mluvení, mimiku, gesta a případně dvojklikové interakce s postavou.
+- U živého obrazu zachovat společný poměr stran a kompozici pozadí, postavy i rámu při změně velikosti okna. Záběr navrhnout podle dosahu animací; případné ořezávání rukou rámem má být vědomé rozhodnutí.
+- Prostředí lze vytvořit přímo v Three.js nebo připravit v Blenderu a exportovat jako glTF/GLB; scénu načítat samostatně od VRM avatara. Při exportu ověřit podporované materiály, převod procedurálních materiálů do textur a omezení přenosu světel a World prostředí; nelze předpokládat shodný vzhled s renderem Blenderu.
+- Oddělit viditelné pozadí od osvětlení a odrazů. Pro každé prostředí navrhnout odpovídající kameru, světla a prostor pro animace; v místnosti zvážit pevná světla místo současného směru světla sledujícího kameru a ověřit sladění s MToon materiály postavy.
+- Zachovat možnost současného jednoduchého zobrazení, případně jednobarevného či přechodového pozadí. Posoudit čitelnost chatu, portrétní i celotělový záběr, stín pod nohama, velikost prostředků a dopad na výkon.
+- Volbu prostředí a upravitelné parametry ukládat do `.local/config.json` s distribučními výchozími hodnotami v `config.defaults.json`; zachovat uživatelské úpravy a explicitní prázdné hodnoty. Obrázky, textury, modely a katalog prostředí vést odděleně od aplikačního kódu, aby změny obsahu nevyžadovaly jeho úpravu.
 
 ## Trvalá historie rozhovorů
 
-Základ implementován po následném souhlasu uživatele: SQLite, správa rozhovorů, export JSON/Markdown,
-obnova po restartu, stavy nedokončených odpovědí, denní zálohy a serverový `config.json`.
-Přílohy jsou samostatně v `.local/files/`, v SQLite zůstávají metadata. Zálohy zahrnují i soubory
-a aplikace umí místně vytvořit TXT/MD/CSV/JSON z odpovědi modelu.
-Kontext se zatím omezuje na poslední dokončené výměny. Automatické souhrny a vyhledávání starších pasáží zbývají.
+Ukládání, správa a export rozhovorů, obnova po restartu, stavy výměn, zálohy i omezení kontextu
+na poslední dokončené dvojice otázka/odpověď jsou implementované a popsané v [README.cs.md](README.cs.md#úložiště-zálohy-a-správa-rozhovorů).
+Zbývá:
 
-- Ukládat otázky a odpovědi tak, aby přežily restart serveru.
-- Umožnit více samostatných rozhovorů a jejich opětovné otevření.
-- Vyřešit správu, mazání a případný export historie.
-- Rozlišovat dokončené, přerušené a chybové výměny.
-- Navrhnout, jak dlouhé rozhovory zkracovat či shrnovat při sestavování kontextu.
+- Navrhnout a implementovat automatické souhrny starších částí dlouhých rozhovorů pro kontext modelu.
+- Vyhledávat relevantní starší pasáže mimo aktuální okno kontextu a přikládat je k otázce; sladit s návrhem dlouhodobé paměti níže.
 
 ## Relevantní dlouhodobá paměť
 
-Základní ručně vyplňovaný profil je implementovaný v serverové konfiguraci: oslovení, tykání/vykání,
-jazyk, délka odpovědí, informace o uživateli a vlastní pokyny. Následující automatická paměť a výběr relevantních informací zbývají.
+Ručně vyplňovaný profil je hotový; viz [README – Základní profil](README.cs.md#základní-profil).
+Automatická dlouhodobá paměť zůstává odložená.
+Zbývá automatická paměť a výběr relevantních informací:
 
+- Vybrat způsob vyhledávání v paměti a rozhodnout o případném použití embeddingů.
+- Určit, co se bude pamatovat automaticky a co jen po výslovném uložení uživatelem.
 - Uchovávat důležité informace o uživateli, jeho preferencích a projektech i napříč rozhovory.
 - Pro aktuální otázku vybírat relevantní vzpomínky a pasáže z historie; neposílat vždy celý archiv.
 - Rozlišit původní zprávy, souhrny a odvozené informace, včetně jejich zdroje a stáří.
 - Umožnit uživateli paměť zobrazit, opravit, odstranit a řídit, co se má uchovávat.
-
-## Načítání běžných konverzací z ChatGPT
-
-- Prozkoumat import vybraných konverzací nebo uživatelem dodaného exportu historie.
-- Umožnit v importovaných konverzacích vyhledávat a přikládat relevantní části do kontextu.
-- Vyřešit opakované importy, aktualizace a duplicity; zachovat zdroj konverzací.
-- Před implementací znovu ověřit tehdy dostupná oficiální rozhraní a oprávnění.
-- Současné přihlášení Sign in with ChatGPT neposkytuje přístup k běžným chatům ani vzpomínkám.
-  Import archivu sám o sobě nezajišťuje živou synchronizaci nových chatů.
+- Paměť Miky budovat z jejích vlastních rozhovorů a výslovně převzatých údajů; historii běžného ChatGPT nepoužívat jako společnou historii ani jako automatický zdroj témat. Uživatel s oběma asistenty komunikuje jinak a o jiných věcech.
 
 ## Podpora jiných LLM
+
+Podpora dalších poskytovatelů zůstává odložená.
 
 - Umožnit kromě ChatGPT použít jiné poskytovatele i lokální modely, například přes Ollama.
 - Oddělit poskytovatele LLM od STT, TTS, historie a paměti tak, aby šel vyměnit bez přepisování celé aplikace.
@@ -55,13 +56,6 @@ jazyk, délka odpovědí, informace o uživateli a vlastní pokyny. Následujíc
 - Určit pravidla pro sdílení historie a paměti mezi poskytovateli a srozumitelně zobrazovat, kam se text odesílá.
 - Zachovat rozpočtovou preferenci uživatele: bez dalšího předplatného, přednostně zdarma a lokálně;
   případné výdaje nejvýše přibližně 15 USD jednorázově bez nového souhlasu s jiným rozpočtem.
-
-## Rozhodnutí ponechaná na později
-
-- Úložiště historie je SQLite a společná konfigurace JSON. Vyhledávání a případné embeddingy pro paměť zatím nejsou vybrané.
-- Není rozhodnuto, co se bude pamatovat automaticky a co jen po výslovném uložení uživatelem.
-- Dlouhodobá paměť, import běžných chatů z ChatGPT a další poskytovatelé LLM zůstávají odložené.
-
 
 ## Doplňkové kosti a vlastní výrazy v animacích VRMA
 
@@ -106,16 +100,7 @@ Námět z 9. listopadu 2026; uživatel chce později vyzkoušet, nyní neinstalo
 - Nejprve udělat malý poslechový experiment pro jeden hlas. Ověřit přirozenost, podobnost s hlasem řeči, dobu přípravy a nároky na disk a CPU/GPU; automatickou přípravu sad navrhnout až podle výsledků.
 - Bark sám nezaručuje shodu s vybraným hlasem Piperu nebo XTTS a oficiálně nepodporuje vlastní klonování hlasu. Porovnat vhodné hlasové předvolby, případně generátor s klonováním nebo následnou konverzi hlasu.
 - Zvážit Bark Small a využití kompatibilních existujících závislostí, aby zbytečně nepřibývala další velká GPU instalace. Před instalací ověřit skutečné velikosti a kompatibilitu.
-- Sady a jejich katalog držet odděleně od aplikačního kódu a přiřazovat ke konkrétnímu hlasu a nastavení. Jde o opakovaně použitelné reakce, nikoli trvalou audiohistorii odpovědí; rozhodnutí níže zůstává v platnosti.
-
-## Audio odpovědí: záměrně bez trvalého ukládání
-
-Rozhodnutí uživatele z 6. listopadu 2026; jde o žádoucí chování, nikoli chybějící funkci.
-
-- Vygenerované audio odpovědí neukládat trvale do souborů, SQLite ani záloh historie.
-- Při opakovaném přehrání odpovědi znovu vygenerovat TTS z uloženého textu podle aktuálně zvoleného hlasu a jeho nastavení.
-- Uživatel bude hlas dále měnit a ladit; přehrávání starého uloženého audia by obcházelo aktuální volby.
-- Dočasné držení audia v paměti pro právě přehrávanou odpověď a frontu vět je v pořádku; nezavádět automatickou trvalou audiohistorii.
+- Sady a jejich katalog držet odděleně od aplikačního kódu a přiřazovat ke konkrétnímu hlasu a nastavení. Jde o opakovaně použitelné reakce, nikoli trvalou audiohistorii odpovědí; pravidla ukládání audia popisuje [README – Hlas odpovědi](README.cs.md#hlas-odpovědi).
 
 ## Samostatný jazyk hlasového výstupu: zážitek jako film s titulky
 
@@ -130,28 +115,23 @@ Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 
 ## Tanec avatara podle živé hudby
 
-Základ je implementovaný: místní analýza, mikrofon/sdílený zvuk/WASAPI, procedurální tanec s IK nohou,
-nahrané taneční klipy podle BPM, ovládání a diagnostiku v Nastavení rozhovoru a ukládání hudebních voleb.
-Aktuální chování, nastavení a omezení popisuje [README – Tanec avatara podle živé hudby](README.cs.md#tanec-avatara-podle-živé-hudby).
-Automatické ukládání editoru animací je rovněž hotové a popsané v [README – Náhodné a situační VRMA animace](README.cs.md#náhodné-a-situační-vrma-animace).
+Hotové funkce, nastavení a omezení popisuje [README – Tanec avatara podle živé hudby](README.cs.md#tanec-avatara-podle-živé-hudby).
 
 Zbývá:
 
 - Vizuálně ověřit rozšířený pohyb a jeho doladění na uživatelově avatarovi: měkký obrat podřepu, zeslabení při ztrátě důvěry, souměrnost a návaznost tempa. Ověřit také další postavy a proporce; automatické testy kostry nenahrazují vizuální posouzení.
-- Vyhodnotit další skutečnou hudbu a zlepšovat spolehlivost sledování rytmu, zejména husté synkopy a nejednoznačnost polovičního/dvojnásobného tempa. Oprava na ukázce Alok – Love Again a syntetické testy jsou hotové, širší ověření zůstává otevřené.
+- Vyhodnotit další skutečnou hudbu a zlepšovat spolehlivost sledování rytmu, zejména husté synkopy a nejednoznačnost polovičního/dvojnásobného tempa.
 - Rozšířit taneční prvky a choreografii o kroky a přechody se střídavým zvedáním chodidel; současná IK zachovává kontakt chodidel s podlahou.
-- Doplnit nastavitelný časový posun synchronizace pohybu se slyšenou hudbou, včetně Bluetooth sluchátek. Nastavitelné podržení tempa, zeslabování a náběh/zastavení už jsou implementované.
+- Doplnit nastavitelný časový posun synchronizace pohybu se slyšenou hudbou, včetně Bluetooth sluchátek.
 - Doplnit zjišťování prvního beatu uvnitř nahraného tanečního klipu a automatické určování jeho BPM; nyní se BPM zadává ručně a první autorský beat se předpokládá v čase nula.
 - Implementovat nativní zachytávání pro Linux přes monitory PulseAudio/PipeWire; registr poskytovatelů je připravený, funkční linuxový zdroj zatím není.
 - Rozšířit ověření sdíleného zvuku na další kombinace prohlížečů a zařízení. Dosavadní uživatelské ověření a omezení Firefoxu jsou popsané v README.
 
 ## Směr avatarů: zachovat VRM, MMD pouze jako budoucí možnost
 
-Rozhodnutí z dohody s uživatelem 7. listopadu 2026; nejde o zadání podpory MMD ani přepisu aplikace.
+VRM/VRMA zůstává základem aplikace; viz [README – Avatar](README.cs.md#avatar).
+Podpora MMD není nyní plánovaná ani podmínkou dalšího rozvoje. Pro případné budoucí posouzení:
 
-- Zachovat VRM/VRMA jako základ Miky. Pro osobního asistenta, mimiku, gesta a plánovaný tanec podle živé hudby jde o vhodný směr; samotný tanec není důvodem přecházet na MMD.
-- Rozlišovat možnosti VRM od současných omezení přehrávače. VRM kostru lze řídit i procedurálně, vrstvit pohyby a doplnit IK; VRMA klipy nejsou jediným možným zdrojem pohybu.
-- Při rozvoji tance oddělit analýzu hudby od avatara a obecné chování od konkrétního přehrávače. Navrhnout priority pohybových vrstev a brzy ověřit přechody, kontakt chodidel s podlahou a různé proporce postav, aby se problémy odhalily před rozsáhlou implementací.
 - Případná budoucí podpora MMD modelů i animací vedle VRM je technicky možná, ale vyžadovala by samostatnou integraci a ověření vhodného runtime. MMD a VRM nejsou přímo zaměnitelné; přenos pohybu vyžaduje přizpůsobení kostry, IK a proporcí, mimika vlastní mapování a fyzika se automaticky nepřenáší.
 - Existující babylon-mmd dokládá možnost přenosu animací mezi MMD a humanoidními postavami, ale není přímo zapojený do současného Three.js přehrávače. Nejde o záruku kompatibility každého modelu nebo animace.
 - MMD samo neřeší generování tance podle libovolné živé hudby. Případné doplnění či změna systému by byly náročnější, nikoli principiálně nemožné; nyní nejsou plánované a nejsou podmínkou rozvoje Miky.

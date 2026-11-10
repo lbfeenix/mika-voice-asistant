@@ -200,6 +200,8 @@ Server ukonči Ctrl+C v jeho okně. Není nutné instalovat Ollama, Piper, FFmpe
 
 ## Rozhovor s velkým avatarem a společná nastavení
 
+Osvětlení lze přepínat v **Nastavení → Avatar → Styl osvětlení**. Profil **Ploché** přesně zachovává dosavadní světla, **Prostorovější** používá slabší celkové osvětlení, boční hlavní světlo a jemné světlo zezadu. Volba se ukládá na serveru. Profily jsou v `settings.avatarLightingProfiles` v `config.defaults.json` (identifikátory, přeložené názvy a světla); uživatelská konfigurace `.local/config.json` je přepisuje přes `values.avatarLightingProfiles` a profil vybírá přes `values.avatarLightingStyle`. Seznam nahrazuje výchozí hodnoty i při explicitním prázdném seznamu; nedostupný profil nevytvoří světla. Po úpravě konfigurace restartujte server a obnovte stránku. Profil Prostorovější má celkové světlo 1, hlavní světlo 2,2 a zadní světlo 0,65. Select **Vržené stíny** nabízí **Žádné / Zleva / Zprava**. Zleva a Zprava určují stranu zdroje světla vzhledem k obrazovce (stín dopadá opačně), a to i při otáčení pohledu. Zapínají stíny mezi částmi těla a na průhlednou podložku pod chodidly. Volba `avatarShadows` (`none` / `left` / `right`) se ukládá na serveru, výchozí hodnota je `none`. Starší boolean hodnoty se automaticky převedou: `false` na `none`, `true` na `right`. Stín počítá první směrové světlo profilu; mapa má rozlišení 2048 × 2048 a prostor stínů se přizpůsobí modelu. Průhledné materiály bez alfa výřezu nevrhají stíny, aby nevznikaly neprůhledné siluety. Při zapnutí stínů se u povrchových MToon materiálů zesílí kontrast stínových barev. Globální posuvník **Síla stínů** (0–100 %, výchozí 55 %) společně ovládá kontrast na těle, sílu vrženého stínu a krytí stínu pod nohama; při 0 % jsou tyto stíny potlačené a původní stínové barvy zachované. Globální posuvník **Jas osvětlení** (25–200 %, výchozí 100 %) násobí intenzity všech světel vybraného profilu a zachovává jejich poměr. Oba posuvníky reagují okamžitě a ukládají se na serveru, bez nastavení podle avatara. Hodnoty 100 % jasu a 55 % síly stínů zachovávají dosavadní vzhled. Jas se ukládá jako `avatarLightingBrightness` (0,25–2), síla jako `avatarShadowContrast` (0–1). Parametr `settings.avatarShadowContrast` má výchozí hodnotu 0,55 (rozsah 0–1; 0 zachovává původní barvy); uživatelské přepsání je `values.avatarShadowContrast` v `.local/config.json`. Úprava ovlivňuje i běžné toonové stínování, nejen vržené stíny. Vypnutí stínů obnoví původní barvy, obrysy a ostatní materiály se neupravují. Stíny mohou zvýšit grafickou zátěž; vzhled vyžaduje vizuální posouzení na jednotlivých modelech.
+
 - Jediná obrazovka rozhovoru je na http://127.0.0.1:8765/conversation. Kořenová adresa `/` na ni přesměruje se zachováním parametrů dotazu.
 - Samostatná stránka Laboratoř byla odstraněna. Všechny testy nahrávání, porovnání přepisů a diagnostika jsou dostupné v Nastavení.
 - Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat oslovené otázky** a **Přehrávat hlas odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
@@ -302,6 +304,14 @@ Další otevřená stránka načte změny při otevření nebo obnovení; běž�
 Pro hlasový režim používej jednu kartu. Neukládá se zapnutí mikrofonu, zvukové nahrávky ani rozepsaná neodeslaná otázka.
 Textové rozhovory se ukládají do SQLite; dlouhodobá paměť zůstává odložená v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
 
+### Bluetooth headsety: kvalita hudby při aktivním mikrofonu
+
+Klasické Bluetooth headsety používají A2DP pro kvalitní stereofonní hudbu a HFP/HSP pro současný vstup mikrofonu a přehrávání. Otevření mikrofonu sluchátek může přepnout přehrávání do méně kvalitního, obvykle monofonního hovorového režimu, což ovlivní hudbu i hlas Miky. Průběžné naslouchání drží mikrofon otevřený i při čekání na oslovení. Jde o omezení Bluetooth profilů, nikoli nastavení rozpoznávání řeči nebo analýzy hudby v Mice. Příklady sluchátek bez podpory LE Audio jsou Sony WH-CH700N a WH-CH720N.
+
+- **Dočasné řešení:** při poslechu hudby nebo sledování tančící Miky vypni naslouchání horním tlačítkem a podle potřeby ho zase zapni. Tím se uvolní mikrofon naslouchání; systém obvykle automaticky obnoví hudební režim, případně s krátkou prodlevou. Při vypnutém naslouchání nejsou dostupné hlasové povely. Mikrofon sluchátek musí uvolnit také případné testovací nahrávání, analýza hudby přes mikrofon, jiná karta prohlížeče nebo aplikace. Pouhé ztlumení vstupu ani ukončení hlasového rozhovoru jej nemusí uvolnit. Pro analýzu hudby použij sdílený zvuk nebo Windows WASAPI, aby tanec pokračoval bez mikrofonu sluchátek.
+- **Zachování hlasových povelů:** sluchátka ponech jako výstup Windows pro hudbu i hlas Miky, ale v **Nastavení → Mikrofon** výslovně vyber mikrofon webkamery, notebooku nebo USB mikrofon. Po změně vstupu zastav a znovu spusť naslouchání; uvolni také případný připojený testovací mikrofon. Pro použití mikrofonu webkamery nemusí být zapnutý její obraz. Mikrofon sluchátek nesmí držet otevřený jiná aplikace.
+- **Sluchátka s LE Audio:** Bluetooth přenos a kodeky řeší Windows, ovladače a sluchátka; Mika nepotřebuje zvláštní úpravy kódu, pouze výběr požadovaného mikrofonu. Stereo při aktivním mikrofonu vyžaduje kompatibilní hardware s LE Audio na obou stranách, odpovídající ovladače a aktualizované Windows 11 24H2 nebo novější. Samotné Bluetooth 5.x podporu nezaručuje a ani LE Audio nezaručuje úplně stejnou kvalitu jako při vypnutém mikrofonu. Viz [ověření podpory LE Audio](https://support.microsoft.com/en-gb/windows/hardware/bluetooth/check-if-a-windows-11-device-supports-bluetooth-low-energy-audio) a [nastavení kvality a požadavky](https://support.microsoft.com/en-gb/windows/hardware/bluetooth/configuring-bluetooth-le-audio-quality-settings-on-windows-11) od Microsoftu.
+
 ## Vzhled aplikace
 
 Na stránce rozhovoru otevři **Nastavení → Vzhled aplikace**.
@@ -389,6 +399,14 @@ Oslovení lze zadat rovnou ve tvaru, který má asistent používat, například
 Volba **Pohlaví / rod při oslovování** určuje tvary jako „máš rád“ / „máš ráda“ nebo vyhýbání se rodovým tvarům.
 Je nezávislá na rodu postavy asistenta a ukládá se stejně jako ostatní údaje profilu.
 
+Volitelná **Přibližná věková skupina** nabízí Neuvedeno (výchozí), Méně než 8 let, 8–12, 13–15, 16–17 a 18 a více let.
+Při zapnutém profilu se vybraná skupina předává modelu jako vodítko pro slovník, příklady a složitost vysvětlení;
+neurčuje skutečné znalosti a model má respektovat uvedené zkušenosti bez povýšeného vyjadřování.
+Nejde o přístupové omezení, ověření věku ani záruku vhodnosti odpovědí; podmínky služby a bezpečnostní pravidla zůstávají platné.
+Neuvedeno žádnou skupinu nepředává a věk se neodhaduje z profilu ani historie. Neuchovává se datum narození.
+Volba se ukládá automaticky jako `values.profileAgeGroup`; stávající profily zůstávají bez uvedené skupiny.
+Samotná nabídka dětských skupin neřeší požadavky poskytovatele na používání služby dětmi, zejména mladšími 13 let.
+
 Profil se ukládá automaticky do `.local/config.json` jako pole `profile*` ve `values`, zálohuje se
 a sdílí mezi klienty stejného serveru. Před odesláním otázky se dokončí rozpracované ukládání;
 při neúspěchu otázka zůstane v poli. Server přidává aktuální profil při každém požadavku,
@@ -398,8 +416,27 @@ Změna profilu se projeví od další otázky, ne zpětně v již vytvořených 
 Checkbox **Používat profil v rozhovoru** umožňuje předávání vypnout bez ztráty vyplněných polí.
 Vymazání pole se uloží jako odstranění daného údaje z aktuálního profilu. Starší textové odpovědi a zálohy
 se tím nemažou a informace již zmíněná v daném chatu může být stále v jeho historii.
-Profil se nepřebírá z běžného ChatGPT a nevyplňuje se automatickými odhady. Není to ještě dlouhodobá paměť.
+Profil se nepřebírá automaticky z běžného ChatGPT a nevyplňuje se automatickými odhady. Není to ještě dlouhodobá paměť.
 Při zapnutí se vyplněné údaje posílají do OpenAI spolu s každou otázkou.
+
+Rozbalovací sekce **Převzít vybrané preference z ChatGPT** připraví zadání podle jména, role a povahy
+zapnuté postavy asistenta; při vypnuté postavě je zadání obecné. Jazyk zadání určuje **Jazyk komunikace**.
+Zadání vybírá informace podle účelu a role příjemce, slučuje podobné body a žádá nejvýše 3–5 krátkých bodů v každé sekci, cílově do 500 znaků pro zájmy a 600 pro komunikaci. Technický styl ChatGPT nepřenáší automaticky na přátelskou postavu; soukromé údaje zůstávají vyloučené bez ohledu na roli.
+Uživatelský profil ani rozhovory se do zadání nevkládají. Vpravo v řádku názvu zadání je odkaz **Otevřít ChatGPT** a za ním ikona s tooltipem **Kopírovat zadání**, která zkopíruje aktuální text;
+při nedostupné schránce jej označí k ručnímu kopírování. **Otevřít ChatGPT** otevře běžný web bez předání textu.
+Zadání odešlete sami v novém běžném chatu ChatGPT; dotaz i odpověď budou v jeho historii.
+Odpověď nejprve zkontrolujte tam a do Miky přeneste jen údaje, které s ní chcete sdílet.
+Sekci **Zájmy a zvyklosti** vložte do stávajícího pole **Co o tobě má asistent vědět?** a sekci
+**Preference komunikace** do **Další pokyny pro odpovědi**; zachovejte dosavadní údaje podle potřeby.
+Nevznikají další profilová pole ani tlačítko pro uložení: změny se ukládají automaticky jako dosud.
+Obě textová pole při vložení ze schránky a po dokončení úpravy odstraňují prázdné řádky včetně řádků obsahujících jen mezery; odřádkování jednotlivých položek zůstává zachované.
+Funkce nestahuje historii ani paměť ChatGPT a nic automaticky neodesílá.
+Tento ruční, jednosměrný přenos vybraných údajů je dokončený rozsah funkce; další získávání dat z ChatGPT
+ani opačná synchronizace nejsou plánované. Historie obou prostředí zůstávají oddělené.
+Důvěrné či osobní informace určené pouze pro ChatGPT se nemají přenášet ani prostřednictvím souhrnů
+nebo odvozených preferencí; ani samotné označení údaje jako preference neznamená souhlas se sdílením.
+Výběr probíhá před vložením do Miky, nikoli stažením širšího obsahu a jeho následným filtrováním v aplikaci.
+Nejde o synchronizaci s běžným ChatGPT; předávání zapnutého profilu modelu při odpovídání v Mice funguje jako dosud.
 
 Testy: `python -m unittest tests.test_profile tests.test_backend tests.test_chatgpt`; `node tests/test_settings_view.cjs`.
 
@@ -469,7 +506,10 @@ stav `interrupted` a zobrazí se jako **NEDOKONČENO**. Přerušené a chybové 
 ale nepřidávají se do kontextu pro model. Ukládání běží lokálně i při výpadku připojení k OpenAI.
 
 Archiv nemá původní limit 25 výměn. Model ve výchozím nastavení dostane posledních nejvýše 24 dokončených výměn do 100 000 znaků
-a aktuální otázku. Starší části zůstávají uložené; zatím se automaticky neshrnují ani nevyhledávají jako paměť.
+a aktuální otázku. Limity počtu zpráv a znaků lze měnit v **Nastavení → Konverzace, ukládání a výkon**;
+kontext zachovává celé dvojice otázka/odpověď a jeho zkrácení nemaže archiv.
+Starší části zůstávají uložené; zatím se automaticky neshrnují ani nevyhledávají jako paměť.
+Zbývající rozšíření jsou v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md#trvalá-historie-rozhovorů).
 
 Po spuštění, změně nastavení a dokončení/přerušení odpovědi se aktualizuje dnešní záloha přes SQLite backup API.
 Ve výchozím nastavení se uchovává posledních 7 dat, ve kterých záloha vznikla; počet lze nastavit. Tlačítko **Zálohovat nyní** ji aktualizuje ručně.
@@ -496,6 +536,10 @@ Testy: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ## Avatar
 
+VRM/VRMA zůstává základem Miky; samotný tanec není důvodem ke změně formátu. Kostra VRM se už řídí také procedurálně s IK, takže VRMA klipy nejsou jediným zdrojem pohybu. Analýza hudby je oddělená od řízení avatara. Další ověřování přechodů, kontaktu chodidel a různých proporcí zůstává v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md#tanec-avatara-podle-živé-hudby).
+
+Osvětlení a stíny byly dokončené a uživatelem přijaté 10. listopadu 2026. Další rozšiřování osvětlení, samostatné ovládání podlahového stínu ani nastavení podle avatara se nyní neplánují; prostředí je samostatný odložený námět ve FUTURE_WORK.
+
 ### Vlastní postavy a výběr
 
 V sekci **Nastavení → Avatar** je knihovna postav:
@@ -507,6 +551,8 @@ V sekci **Nastavení → Avatar** je knihovna postav:
 4. **Smazat vybranou postavu** odstraní vlastní model a vrátí výběr k záložní postavě. Záložní model smazat nelze.
 
 Pohled ve všech režimech ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
+**Nastavení → Avatar → Udržovat maximálně 30 FPS** snižuje zatížení procesoru omezením přepočtů avatara na 30 snímků za sekundu. Ve výchozím stavu je zapnuté. Po vypnutí se využije obnovovací frekvence monitoru. Změna platí ihned a ukládá se jako `avatarLimitFps` do `.local/config.json`; skrytý avatar zůstává v obou režimech pozastavený.
+
 **Natočení se ukládá pro konkrétní postavu a zachovává se při přepínání všech čtyř režimů záběru.**
 
 | Záběr | Přiblížení a posun | Reakce na animaci a hovor |
@@ -847,6 +893,8 @@ Jednotlivé uložené účty/workspaces lze vybrat před opětovným přihláše
 Pokud síťové odhlášení selže, aplikace to oznámí a můžeš připojení odpojit v nastavení ChatGPT.
 
 ## Hlas odpovědi
+
+Audio odpovědí se záměrně automaticky neukládá do souborů, SQLite ani záloh. Při novém čtení uložené odpovědi se TTS vytvoří z jejího textu podle aktuálního hlasu a nastavení. Přehrávač a fronta vět drží zvuk dočasně v paměti; ruční stažení WAV zůstává možné. Toto rozhodnutí z 6. listopadu 2026 zachovává účinek pozdějšího ladění hlasů.
 
 **Hlasitost rozhovoru** v sekci Hlas odpovědi (TTS) ovládá odpovědi, opakované čtení i ukázky hlasu (výchozí 100 %).
 **Hlasitost průpovídek** v sekci Spontánní průpovídky platí automaticky pro průpovídky i jejich náhledy (výchozí 50 %).

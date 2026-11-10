@@ -19,10 +19,14 @@ import {MusicLegs} from './avatar-music-legs.mjs';
 import {MusicAnimations} from './music-animations.mjs';
 
 import {AvatarCamera,blockShiftLeftDrag} from './avatar-camera.mjs';
+import {AvatarRenderLoop} from './avatar-render-loop.mjs';
+import {AvatarLighting} from './avatar-lighting.mjs';
+import {AvatarShadows} from './avatar-shadows.mjs';
 
 const el=id=>document.getElementById(id),player=el('speechPlayer'),stage=el('avatarStage');
+let lighting,shadows,applyLighting;
 let vrm,renderer,controls,camera,scene,clip=null,clipUrl='',clipVersion=0,faceCues=[];
-let thinking=false,listening=false,mouth=0,last=0,time=0,nextBlink=2,blinkStart=-10;
+let thinking=false,listening=false,mouth=0,time=0,nextBlink=2,blinkStart=-10;
 const gestures=new AvatarGestures(),gestureTime=()=>performance.now()/1000;
 
 const demo=new AvatarTest(),gaze=new AvatarGaze();
@@ -44,6 +48,11 @@ const bones={};
 const poseFrame=new AvatarPoseFrame();
 const status=(text,error=false)=>{el('avatarStatus').textContent=text;el('avatarStatus').className=error?'hint error':'hint';};
 const active=()=>el('avatarEnabled').checked&&visible&&!document.hidden&&!failed;
+const renderLoop=new AvatarRenderLoop({active:()=>active()&&!!vrm,frame:animate,
+  limited:()=>el('avatarLimitFps').checked,
+  requestFrame:callback=>window.requestAnimationFrame(callback),cancelFrame:id=>window.cancelAnimationFrame(id)});
+document.addEventListener('visibilitychange',()=>renderLoop.wake());
+el('avatarLimitFps').addEventListener('change',()=>renderLoop.wake());
 
 // Decode only the assistant clip. Playback time remains the source of truth,
 // including seeking, replay, pauses and the sentence queue's source changes.
@@ -89,7 +98,10 @@ window.HlasAvatarRemarks={
   },
   stop(){if(remarkGesture&&gestures.current===remarkGesture)gestures.clear();remarkGesture=null;}
 };
-for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,()=>{automation?.activity();if(window.HlasReactions?.activeEvent==='idle')window.HlasReactions.cancel();},true);
+for(const type of ['keydown','input'])document.addEventListener(type,()=>{
+  automation?.activity();
+  if(window.HlasReactions?.activeEvent==='idle')window.HlasReactions.cancel();
+},true);
 window.addEventListener('hlas:animation-rules',()=>{musicAnimations?.cancel();automation?.cancel();if(automation)automation.seen={thinking:false,speaking:false};});
 el('avatarRandomIdle').addEventListener('change',()=>{
   pendingQuestionEnd=false;
@@ -123,9 +135,7 @@ function musicStatus(text){
   const node=el('avatarMusicStatus'),translated=window.HlasI18n?.t(text)||text;
   if(node&&node.textContent!==translated)node.textContent=translated;
 }
-function animate(now){
-  requestAnimationFrame(animate);
-  const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
+function animate(now,dt){
   if(!active()||!vrm){
     musicAnimations?.cancel();
     dance.pause();musicStatus(!dance.enabled?'Music movement is off.':!vrm||failed?'Music movement is waiting for the avatar.':'Music movement is paused while the avatar is hidden.');
@@ -162,7 +172,7 @@ function animate(now){
   if(time>=nextBlink){blinkStart=time;nextBlink=time+2.7+Math.random()*3;}
   const b=(time-blinkStart)/.17;if(b>=0&&b<1)blink=Math.sin(Math.PI*b);
   expression('blink',blink);
-  for(const [name,bone] of Object.entries(bones)){bone.quaternion.identity();bone.position.copy(restPositions[name]);}
+  for(const {name,bone} of poseFrame.entries){bone.quaternion.identity();bone.position.copy(restPositions[name]);}
   const idleScale=(gesture?.kind==='bow'?1-.5*gesture.weight:1)*(1-music.weight);
   const sway=moving?Math.sin(time*.85):0;
   pose('spine',0,0,sway*.030*idleScale);pose('chest',moving?Math.sin(time*1.8)*.018*idleScale:0,0,0);
@@ -191,7 +201,7 @@ function animate(now){
     answerActive:thinking||speechBusy&&!remarkSpeech||playing&&!remarkSpeech,
     conversation:thinking||speechBusy&&!remarkSpeech||playing&&!remarkSpeech||manualAudioBusy||!!window.HlasListener?.conversationActive
   });
-  vrm.update(dt);renderer.render(scene,camera);
+  vrm.update(dt);shadows?.updateDirection(camera);renderer.render(scene,camera);
   const state=playing?'I am speaking':thinking?'Preparing response':listening?'Listening is on':'I am here';
   const stateText=state+(lastPick?' · Double-click: '+(window.HlasI18n?.t(lastPick)||lastPick):'');
   const translatedState=window.HlasI18n?.t(stateText)||stateText;
@@ -217,6 +227,7 @@ async function loadModel(url,item){
     const old=vrm;
     if(old)scene.remove(old.scene);
     vrm=candidate;lastPick='';gaze.reset();dance.pause();scene.add(vrm.scene);candidateScene=null;
+    shadows.setModel(vrm.scene);applyLighting();
     for(const name of Object.keys(bones))delete bones[name];Object.assign(bones,nextBones);
     poseFrame.bind(bones);
     for(const name of Object.keys(restPositions))delete restPositions[name];
@@ -243,8 +254,17 @@ async function init(){
     renderer=new THREE.WebGLRenderer({canvas:el('avatarCanvas'),antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;
     scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(28,1,.01,30);
-    scene.add(new THREE.HemisphereLight(0xffffff,0x798a78,2));
-    const key=new THREE.DirectionalLight(0xfff4e2,2.2);key.position.set(1,2,3);scene.add(key);
+    lighting=new AvatarLighting(scene);shadows=new AvatarShadows(scene,renderer);
+    applyLighting=()=>{
+      lighting.apply(window.HlasSettings.get('avatarLightingProfiles'),el('avatarLightingStyle').value,Number(el('avatarLightingBrightness').value));
+      const side=el('avatarShadows').value;
+      shadows.apply(lighting,side!=='none',Number(el('avatarShadowContrast').value),side);
+      shadows.updateDirection(camera);renderLoop.wake();
+    };
+    applyLighting();el('avatarLightingStyle').addEventListener('change',applyLighting);
+    el('avatarShadows').addEventListener('change',applyLighting);
+    el('avatarLightingBrightness').addEventListener('input',()=>{lighting.setBrightness(Number(el('avatarLightingBrightness').value));renderLoop.wake();});
+    el('avatarShadowContrast').addEventListener('input',()=>{shadows.setStrength(Number(el('avatarShadowContrast').value));renderLoop.wake();});
     const releaseShiftGuard=blockShiftLeftDrag(renderer.domElement);window.addEventListener('beforeunload',releaseShiftGuard,{once:true});
     controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.enablePan=true;controls.screenSpacePanning=true;controls.maxPolarAngle=Math.PI*.72;
     cameraState=new AvatarCamera({camera,controls,view:()=>el('avatarView').value,frame:frameCamera,
@@ -256,8 +276,8 @@ async function init(){
       }});
     graphicsReady=true;
     new ResizeObserver(resize).observe(stage);
-    new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;},{rootMargin:'150px'}).observe(stage);
-    requestAnimationFrame(animate);
+    new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;renderLoop.wake();},{rootMargin:'150px'}).observe(stage);
+    renderLoop.start();
     await new AvatarLibraryUI({document,fetch,loadModel}).start();
   }catch(error){
     failed=true;el('avatarState').textContent='Avatar is unavailable';
@@ -303,11 +323,11 @@ el('avatarTest').onclick=()=>{
   if(!el('avatarEnabled').checked){status('Enable the avatar display before testing.');return;}
   automation?.cancel();pendingQuestionEnd=false;importedMotion.clear();gestures.clear();demo.start(gestureTime(),gestures);status('Testing: right hand with smile → left hand → nod.');
 };
-el('avatarEnabled').onchange=()=>{el('avatarCanvas').hidden=!el('avatarEnabled').checked;el('avatarState').textContent=el('avatarEnabled').checked?'I am here':'Avatar is disabled';};
+el('avatarEnabled').onchange=()=>{el('avatarCanvas').hidden=!el('avatarEnabled').checked;el('avatarState').textContent=el('avatarEnabled').checked?'I am here':'Avatar is disabled';renderLoop.wake();};
 el('avatarCanvas').hidden=!el('avatarEnabled').checked;
 el('avatarCanvas').addEventListener('webglcontextlost',event=>{event.preventDefault();failed=true;status('The graphics context was lost. Reload the page to restore the avatar.',true);});
 window.addEventListener('pagehide',()=>cameraState?.flush());
-window.addEventListener('beforeunload',()=>{cameraState?.flush();controls?.dispose();if(vrm)VRMUtils.deepDispose(vrm.scene);renderer?.dispose();});
+window.addEventListener('beforeunload',()=>{renderLoop.stop();cameraState?.flush();controls?.dispose();if(vrm)VRMUtils.deepDispose(vrm.scene);shadows?.dispose();renderer?.dispose();});
 vrmaUI=new VRMAUI({document,fetch,exportGesture:kind=>exportGestureVRMA(vrm,kind,systemGestureIntensity(vrmaUI?.systemItems||[],{kind})),loadAnimation:loadVRMA,
   playSystem:(item,options={})=>{
     if(!vrm||!el('avatarEnabled').checked)throw Error('Nejprve zapni avatara.');

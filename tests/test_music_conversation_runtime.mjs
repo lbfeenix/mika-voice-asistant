@@ -8,6 +8,7 @@ import {MusicDance,applyMusicPose,bindMusicDance} from '../web/avatar-music.mjs'
 import {MusicLegs} from '../web/avatar-music-legs.mjs';
 import {MusicAnimations} from '../web/music-animations.mjs';
 import {applyArmPose,applyGesturePose,AvatarPoseFrame} from '../web/avatar-pose.mjs';
+import {AvatarRenderLoop} from '../web/avatar-render-loop.mjs';
 import {AvatarGestures,gestureDuration} from '../web/avatar-gestures.mjs';
 import {AvatarTest} from '../web/avatar-test.mjs';
 import {AvatarGaze} from '../web/avatar-gaze.mjs';
@@ -28,7 +29,7 @@ Object.defineProperty(w.performance,'now',{value:()=>clock});
 w.requestAnimationFrame=callback=>{callbacks.set(++serial,callback);return serial;};
 w.cancelAnimationFrame=id=>callbacks.delete(id);
 const rig=sampleRig();rig.update=()=>rig.humanoid.update();
-Object.assign(w,{AvatarPoseFrame});
+Object.assign(w,{AvatarPoseFrame,AvatarRenderLoop});
 Object.assign(w,{THREE,testRig:rig,MusicDance,applyMusicPose,bindMusicDance,MusicLegs,MusicAnimations,applyArmPose,applyGesturePose,
   AvatarGestures,gestureDuration,AvatarTest,AvatarGaze,AvatarPicker,bindAvatarDoubleClick,AnimationClicks,AnimationCommands,
   AnimationAutomation,systemGestureIntensity,VRMAPlayback,loadVRMA,exportGestureVRMA,VRMAUI,
@@ -49,7 +50,7 @@ source=source.replace('vrmaUI.start();\ninit();',`window.testReady=vrmaUI.start(
   musicLegs.bind(bones,1);vrmaUI.setReady(true);
   window.testAnimations=vrmaUI;window.testImported=importedMotion;
   const sample=dance.sample.bind(dance);dance.sample=(...args)=>{window.testMusic=sample(...args);return window.testMusic;};
-  requestAnimationFrame(animate);
+  renderLoop.start();
 });`);
 w.eval(source);await w.testReady;
 el('avatarEnabled').checked=true;el('avatarRandomIdle').checked=false;
@@ -58,6 +59,7 @@ const input={running:false,async start(){this.running=true;return true;},stop(){
   sample(){return {time:clock/1000,rms:.15,energy:.6,silent:false,bands:{bass:.6,mid:.3,treble:.1},bpm:musicBpm,confidence:1,phase:(clock*musicBpm/60000)%1};}};
 const dispose=mountMusicPanel(w.document,w,input);
 const event=(name,detail={})=>w.dispatchEvent(new w.CustomEvent(name,{detail}));
+// Two display frames allow one avatar update at the 30 fps rendering limit.
 const frames=count=>{for(let i=0;i<count;i++){clock+=1000/60;const pending=[...callbacks.values()];callbacks.clear();for(const callback of pending)callback(clock);}};
 el('musicDance').checked=true;el('musicDance').dispatchEvent(new w.Event('change'));
 el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));
@@ -96,25 +98,25 @@ for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
 assert.equal(w.testImported.playing,true,'The real avatar starts a matching uploaded dance after the shared idle interval');
 assert.ok(Math.abs(w.testImported.rate-1.05)<1e-6,'A 120 BPM clip follows 126 BPM music at 1.05 speed');
 assert.ok(w.testImported.start>=clock/1000-1e-8&&w.testImported.start<=clock/1000+.5,'Loaded clips align to the next beat');
-if(w.testImported.start-clock/1000>.05){frames(1);assert.ok(w.testMusic.rotations,'Procedural dancing continues while waiting for the start beat');}
+if(w.testImported.start-clock/1000>.05){frames(2);assert.ok(w.testMusic.rotations,'Procedural dancing continues while waiting for the start beat');}
 frames(40);assert.equal(w.testMusic.rotations,null,'Uploaded dance playback owns the pose while its clip is active');
 assert.equal(w.testFraming.dancing,true,'Music clips keep a wide view when procedural motion yields');
 el('musicDanceRelease').value='2';el('musicDanceRelease').dispatchEvent(new w.Event('change'));
-el('musicAnalysis').click();frames(1);
+el('musicAnalysis').click();frames(2);
 assert.equal(w.testImported.stopping.duration,2,'Stopping music forwards the configured fade to music-owned clips');
 frames(60);assert.equal(w.testImported.playing,true,'A longer configured music stop keeps fading');
-event('hlas:chat-state',{busy:true});frames(1);assert.equal(w.testImported.playing,false,'A priority response can still preempt a long stop fade');
+event('hlas:chat-state',{busy:true});frames(2);assert.equal(w.testImported.playing,false,'A priority response can still preempt a long stop fade');
 event('hlas:chat-state',{busy:false});el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));
 frames(319);for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));frames(40);
-el('musicBpmTolerance').value='3';frames(1);
+el('musicBpmTolerance').value='3';frames(2);
 assert.equal(w.testImported.playing,false,'Narrowing the global BPM tolerance releases a clip that no longer matches');
 el('musicBpmTolerance').value='10';
-el('musicDanceRhythm').value='half';el('musicDanceRhythm').dispatchEvent(new w.Event('change'));frames(1);
+el('musicDanceRhythm').value='half';el('musicDanceRhythm').dispatchEvent(new w.Event('change'));frames(2);
 assert.equal(w.testImported.playing,false,'Changing dance style releases the old music clip without jumping its time');
 frames(319);for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
 assert.ok(Math.abs(w.testImported.rate-.525)<1e-6,'The every-other-beat style also slows matching uploaded dances');
 frames(40);
-event('hlas:chat-state',{busy:true});frames(1);assert.equal(w.testImported.playing,false,'A response preempts music-owned VRMA');
+event('hlas:chat-state',{busy:true});frames(2);assert.equal(w.testImported.playing,false,'A response preempts music-owned VRMA');
 event('hlas:chat-state',{busy:false});frames(90);assert.ok(w.testMusic.rotations,'Procedural dancing resumes after the interaction');
 await w.testAnimations.play({id:'manual-test',name:'Manual test',url:'/test-dance.vrma',rules:{repeatCount:1}});frames(2);
 assert.equal(w.testImported.playing,true);assert.equal(w.testImported.rate,1,'Manual playback retains the authored speed');
@@ -137,10 +139,10 @@ frames(660);await new Promise(resolve=>setImmediate(resolve));
 assert.deepEqual(automaticOrigins,[],'Silence during running analysis cannot start idle clips');
 assert.equal(w.testFraming.dancing,true,'Music mode keeps full-body framing even when silence stops all movement');
 assert.equal(w.testFraming.conversation,false,'Standby background microphone activity does not count as conversation');
-w.HlasListener.conversationActive=true;frames(1);
+w.HlasListener.conversationActive=true;frames(2);
 assert.equal(w.testFraming.conversation,true,'An addressed voice conversation requests portrait framing between answers');
 w.HlasListener.conversationActive=false;
-event('hlas:speech-state',{busy:true,remark:true});frames(1);
+event('hlas:speech-state',{busy:true,remark:true});frames(2);
 assert.equal(w.testFraming.conversation,false,'A spontaneous remark preserves music framing');
 event('hlas:speech-state',{busy:false});
 
@@ -149,10 +151,10 @@ for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
 assert.deepEqual(automaticOrigins,['idle'],'Stopping analysis starts a fresh idle interval and restores idle playback');
 assert.equal(w.testImported.playing,true,'Idle playback still works after analysis stops');
 assert.equal(w.HlasAvatarRemarks.initiativeBusy,false,'A random idle clip must not starve spontaneous remarks');
-assert.equal(w.HlasAvatarRemarks.prepare(),true);frames(1);
+assert.equal(w.HlasAvatarRemarks.prepare(),true);frames(2);
 assert.equal(w.testImported.playing,false,'Remarks can release an idle-owned animation');
 
-el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));frames(1);
+el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));frames(2);
 assert.equal(w.testImported.playing,false,'Starting analysis also stops an already playing idle clip');
 el('musicAnalysis').click();w.testAnimations.stopAnimation();event('hlas:listener-stop');
 el('avatarRandomIdle').checked=false;frames(180);
@@ -165,11 +167,11 @@ Object.defineProperty(w.document,'hidden',{configurable:true,value:false});
 w.HlasAvatarRemarks.play('explain');frames(15);
 assert.equal(w.testFraming.animationDuration,0,'A long remark gesture alone does not widen the view');
 assert.equal(w.HlasAvatarRemarks.busy,true,'The remark uses the real gesture controller');
-w.HlasAvatarRemarks.stop();frames(1);
+w.HlasAvatarRemarks.stop();frames(2);
 assert.equal(w.HlasAvatarRemarks.busy,false,'Cancelling a remark releases its gesture');
 w.HlasAvatarRemarks.play('nod');
 el('avatarThink').disabled=false;
-el('avatarThink').click();frames(1);w.HlasAvatarRemarks.stop();
+el('avatarThink').click();frames(2);w.HlasAvatarRemarks.stop();
 assert.equal(w.HlasAvatarRemarks.busy,true,'Remark cleanup preserves a newer manually started gesture');
 assert.equal(w.HlasAvatarRemarks.initiativeBusy,true,'Manual gestures retain priority over automatic remarks');
 await w.testAnimations.play({id:'long-test',name:'Long test',url:'/test-dance.vrma',rules:{repeatCount:2}});frames(2);

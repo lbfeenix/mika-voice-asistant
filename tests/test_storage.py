@@ -11,6 +11,51 @@ from mika.storage import Store, StorageError, recent_context, PHRASE_FIELDS, val
 
 
 class Persistence(unittest.TestCase):
+    def test_avatar_lighting_brightness_persistence(self):
+        for value in (0.25, 1, 2):
+            self.store.patch_settings({'avatarLightingBrightness': value})
+            self.assertEqual(Store(self.root).settings()['values']['avatarLightingBrightness'], value)
+        for value in (0, 2.1, True, '1', float('nan')):
+            with self.assertRaises(ValueError):
+                validated_settings({'avatarLightingBrightness': value})
+
+    def test_avatar_shadow_contrast_persistence(self):
+        for value in (0, 0.55, 1):
+            self.store.patch_settings({'avatarShadowContrast': value})
+            self.assertEqual(Store(self.root).settings()['values']['avatarShadowContrast'], value)
+        for value in (-0.1, 1.1, True, '0.5', float('nan')):
+            with self.assertRaises(ValueError):
+                validated_settings({'avatarShadowContrast': value})
+
+    def test_avatar_shadow_persistence(self):
+        for value in ('none', 'left', 'right'):
+            self.store.patch_settings({'avatarShadows': value})
+            self.assertEqual(Store(self.root).settings()['values']['avatarShadows'], value)
+        for legacy, expected in ((True, 'right'), (False, 'none')):
+            self.store.patch_settings({'avatarShadows': legacy})
+            self.assertEqual(Store(self.root).settings()['values']['avatarShadows'], expected)
+        for value in ('true', 'invalid', 1, None):
+            with self.assertRaises(ValueError):
+                validated_settings({'avatarShadows': value})
+
+    def test_avatar_lighting_persistence(self):
+        profiles = [{'id': 'custom', 'label': {'en': 'Custom'}, 'lights': []}]
+        self.store.patch_settings({'avatarLightingStyle': 'custom', 'avatarLightingProfiles': profiles})
+        values = Store(self.root).settings()['values']
+        self.assertEqual(values['avatarLightingStyle'], 'custom')
+        self.assertEqual(values['avatarLightingProfiles'], profiles)
+        self.store.patch_settings({'avatarLightingProfiles': []})
+        self.assertEqual(Store(self.root).settings()['values']['avatarLightingProfiles'], [])
+        with self.assertRaises(ValueError):
+            validated_settings({'avatarLightingProfiles': [{'id': 'bad'}]})
+
+    def test_avatar_frame_limit_persistence(self):
+        for value in (False, True):
+            self.store.patch_settings({'avatarLimitFps': value})
+            self.assertEqual(Store(self.root).settings()['values']['avatarLimitFps'], value)
+        with self.assertRaises(ValueError):
+            validated_settings({'avatarLimitFps': 'false'})
+
     def test_phrase_alternatives_survive_restart_and_validation(self):
         phrases = 'First phrase\n\nSecond phrase\r\nThird phrase'
         values = {key: phrases for key in PHRASE_FIELDS}

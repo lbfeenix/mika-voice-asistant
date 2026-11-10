@@ -196,6 +196,8 @@ Stop the server with Ctrl+C in its window. No separate installation of Ollama, P
 
 ## Avatar conversation and shared settings
 
+Lighting can be switched immediately in **Settings → Avatar → Lighting style**. **Flat** preserves the previous lights exactly; **More dimensional** uses weaker overall illumination, a side key light and a subtle back light. The selection is saved on the server. Editable `settings.avatarLightingProfiles` in `config.defaults.json` defines the profiles (IDs, localized labels and lights); `.local/config.json` can override them through `values.avatarLightingProfiles` and select one through `values.avatarLightingStyle`. Profile lists replace defaults, including an explicit empty list; an unavailable selected profile produces no lights. Restart the server and reload after editing configuration. More dimensional uses overall light intensity 1, key intensity 2.2 and back light intensity 0.65. The **Cast shadows** select offers **None / From the left / From the right**. Left and right specify the light source side relative to the screen (shadows fall the other way), including when orbiting the view. They enable shadows between body parts and onto a transparent floor under the feet. The `avatarShadows` selection (`none` / `left` / `right`) is saved on the server and defaults to `none`. Legacy booleans migrate automatically: `false` to `none`, `true` to `right`. The first directional light casts shadows using a 2048 × 2048 map and a shadow volume fitted to the model. Blended materials without alpha cutouts do not cast shadows, avoiding opaque silhouettes. Enabling shadows also strengthens shade-color contrast on surface MToon materials. The global **Shadow strength** slider (0–100%, default 55%) jointly controls body shade contrast, cast-shadow intensity and floor-shadow opacity; at 0%, these shadows are suppressed and authored shade colors are preserved. The global **Lighting brightness** slider (25–200%, default 100%) scales all lights in the selected profile while preserving their ratios. Both sliders update immediately and save on the server, without per-avatar settings. Brightness 100% and shadow strength 55% preserve the previous appearance. Brightness is stored as `avatarLightingBrightness` (0.25–2), strength as `avatarShadowContrast` (0–1). `settings.avatarShadowContrast` defaults to 0.55 (range 0–1; 0 preserves authored colors); override it through `values.avatarShadowContrast` in `.local/config.json`. This affects ordinary toon shading as well as cast shadows. Disabling shadows restores the original colors; outlines and other materials remain unchanged. Shadows may increase graphics load; assess their appearance visually on each model.
+
 - The single conversation screen is at http://127.0.0.1:8765/conversation. The root URL `/` redirects there, preserving query parameters.
 - The separate Laboratory page has been removed. All recording tests, transcription comparisons and diagnostics are available in Settings.
 - Open **Settings** on the conversation screen and check the ChatGPT connection and microphone.
@@ -302,6 +304,14 @@ Other pages read changes when opened or reloaded; a running conversation is not 
 Use one tab for voice mode. Microphone activation, audio recordings and unsent question drafts are not persisted.
 Text conversations are saved in SQLite; long-term memory remains deferred in [FUTURE_WORK.md](FUTURE_WORK.md).
 
+### Bluetooth headsets: music quality while the microphone is active
+
+Classic Bluetooth headsets use A2DP for high-quality stereo music and HFP/HSP for simultaneous microphone input and playback. Opening the headset microphone can switch playback to a lower-quality, usually mono call mode, affecting both music and Mika's voice. Continuous listening keeps the microphone open even while waiting for an address. This is a Bluetooth profile limitation, not a speech-recognition or music-analysis setting in Mika. Sony WH-CH700N and WH-CH720N are examples of headsets without LE Audio support.
+
+- **Temporary workaround:** turn listening off with the top listening button while enjoying music or watching Mika dance, then turn it back on when needed. This releases the listening microphone; the system normally restores music mode automatically, possibly after a short delay. Voice commands are unavailable while listening is off. The headset microphone must also be released by any test recording, microphone-based music analysis, other browser tab or application. Merely muting input or ending a voice conversation does not necessarily release it. Use shared audio or Windows WASAPI for music analysis to keep dancing without the headset microphone.
+- **Keep voice commands available:** leave the headset selected as the Windows output for music and Mika's voice, but select a webcam, laptop or USB microphone explicitly under **Settings → Microphone**. Stop and restart listening after changing the input; release any connected test microphone as well. Webcam video does not need to be enabled to use its microphone. No other application should keep the headset microphone open.
+- **LE Audio headsets:** Bluetooth transport and codecs are handled by Windows, drivers and the headset; Mika needs no special code changes, only selection of the desired microphone. Stereo playback with the microphone active requires compatible LE Audio hardware on both sides, suitable drivers and an updated Windows 11 24H2 or newer. Bluetooth 5.x alone does not guarantee support, nor does LE Audio guarantee exactly the same quality as playback with the microphone off. See Microsoft's [LE Audio support check](https://support.microsoft.com/en-gb/windows/hardware/bluetooth/check-if-a-windows-11-device-supports-bluetooth-low-energy-audio) and [quality settings and requirements](https://support.microsoft.com/en-gb/windows/hardware/bluetooth/configuring-bluetooth-le-audio-quality-settings-on-windows-11).
+
 ## Appearance
 
 Open **Settings → Appearance** on the conversation page.
@@ -390,6 +400,14 @@ user information and additional instructions. The response language is controlle
 **Gender / grammatical form of address** controls Czech forms such as “máš rád” / “máš ráda” or gender-neutral wording.
 It is independent of the assistant persona's gender and is saved with the other profile fields.
 
+The optional **Approximate age group** offers Not specified (default), Under 8 years, 8–12, 13–15, 16–17 and 18 years and older.
+When the profile is enabled, the selected group is sent to the model as guidance for vocabulary, examples and explanation complexity;
+it does not determine actual knowledge, and the model should respect stated experience without patronizing the user.
+This is not an access restriction, age verification or a guarantee of suitable answers; service terms and safety rules still apply.
+Not specified sends no age group, and age is not inferred from the profile or history. No date of birth is stored.
+The selection saves automatically as `values.profileAgeGroup`; existing profiles retain no specified group.
+Offering child age groups alone does not address provider requirements for children using the service, particularly those under 13.
+
 The profile is saved automatically to `.local/config.json` as `profile*` fields in `values`, backed up and shared
 by clients of the same server. Pending saves finish before sending a question; if saving fails, the question stays
 in the field. The server includes the current profile in every request, including new chats and after restarting.
@@ -399,8 +417,27 @@ not answers already generated.
 **Use profile in conversations** disables profile sharing without losing entered values.
 Clearing a field removes it from the active profile. Older answers and backups are not deleted;
 information mentioned earlier in the current chat may remain in its history.
-The profile is not imported from ordinary ChatGPT or filled by automatic guesses. It is not long-term memory yet.
+The profile is not automatically imported from ordinary ChatGPT or filled by automatic guesses. It is not long-term memory yet.
 When enabled, entered details are sent to OpenAI with each question.
+
+The expandable **Bring selected preferences from ChatGPT** section prepares a prompt using the enabled
+assistant persona's name, role and personality; with the persona disabled, the prompt is generic.
+**Conversation language** determines the prompt language. The user profile and conversations are not included.
+The prompt selects information for the recipient's purpose and role, merges similar points and requests at most 3–5 short points per section, targeting 500 characters for interests and 600 for communication. It does not automatically transfer ChatGPT's technical style to a friendly character; private information remains excluded regardless of role.
+The prompt heading has an **Open ChatGPT** link on the right, followed by a copy icon with a **Copy prompt** tooltip. The icon copies the current text; if clipboard access is unavailable, it selects the text for manual copying.
+**Open ChatGPT** opens the regular website without passing any text. Send the prompt yourself in a new regular
+ChatGPT chat; the question and answer will appear in its history. Review the answer there first and bring only
+information you want to share with Mika. Paste **Interests and habits** into the existing **What should the assistant
+know about you?** field and **Communication preferences** into **Additional response instructions**, preserving any
+existing information you still want. There are no additional profile fields or save button: changes save automatically
+as before. Both text fields remove blank lines, including whitespace-only lines, when pasting and after finishing an edit; line breaks between individual items are preserved.
+The feature does not download ChatGPT history or memory or send anything automatically.
+This manual, one-way transfer of selected information is the completed scope of the feature; no further retrieval
+of ChatGPT data or reverse synchronization is planned. The two environments keep separate histories.
+Confidential or personal information intended only for ChatGPT should not be transferred through summaries
+or inferred preferences either; labeling information as a preference does not imply consent to share it.
+Selection happens before pasting into Mika, rather than downloading broader content and filtering it in the app.
+This is not synchronization with ordinary ChatGPT; sending the enabled profile to the model for answers in Mika continues as before.
 
 Tests: `python -m unittest tests.test_profile tests.test_backend tests.test_chatgpt`; `node tests/test_settings_view.cjs`.
 
@@ -470,8 +507,11 @@ and display **INCOMPLETE**. Interrupted and failed exchanges stay in the archive
 Local saving continues even when the OpenAI connection fails.
 
 The archive no longer has the original 25-exchange limit. By default, the model receives up to the last 24 completed
-exchanges within 100,000 characters plus the current question. Older content remains stored;
+exchanges within 100,000 characters plus the current question. Message and character limits are editable in
+**Settings → Conversation, storage and performance**; context retains complete question/answer pairs,
+and shortening it does not delete the archive. Older content remains stored;
 automatic summaries and memory retrieval are not implemented yet.
+Remaining enhancements are tracked in [FUTURE_WORK.md](FUTURE_WORK.md#persistent-conversation-history).
 
 Today's backup is updated using the SQLite backup API at startup, after settings changes and when responses
 finish or are interrupted. By default, the last seven dates on which backups were created are retained; retention is configurable.
@@ -500,7 +540,13 @@ Tests: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ## Avatar
 
+VRM/VRMA remains Mika's foundation; dancing alone is not a reason to change formats. The VRM skeleton is already driven procedurally with IK, so VRMA clips are not the only motion source. Music analysis is separate from avatar control. Further verification of transitions, foot-floor contact and different proportions remains in [FUTURE_WORK.md](FUTURE_WORK.md#avatar-dancing-to-live-music).
+
+Lighting and shadows were completed and accepted by the user on November 10, 2026. Further lighting expansion, separate floor-shadow controls and per-avatar settings are not currently planned; environments are a separate deferred idea in FUTURE_WORK.
+
 ### Custom avatars and selection
+
+**Settings → Avatar → Keep at most 30 FPS** reduces CPU usage by limiting avatar updates to 30 frames per second. It is enabled by default. Turning it off uses the display refresh rate. Changes apply immediately and are saved as `avatarLimitFps` in `.local/config.json`; hidden avatars remain paused in either mode.
 
 The **Settings → Avatar** section contains the avatar library:
 
@@ -847,6 +893,8 @@ Select individual saved accounts/workspaces before signing in again; their regis
 If network sign-out fails, the app reports it; disconnect the application in ChatGPT settings if needed.
 
 ## Response voice
+
+Response audio is intentionally not automatically persisted in files, SQLite or backups. Reading a saved answer again regenerates TTS from its text using the current voice and settings. The player and sentence queue hold audio temporarily in memory; manual WAV downloads remain available. This decision from November 6, 2026 preserves the effect of later voice tuning.
 
 **Conversation volume** in Response voice (TTS) controls answers, repeated reading and voice samples (default 100%).
 **Remark volume** in Spontaneous remarks applies automatically to remarks and their previews (default 50%).

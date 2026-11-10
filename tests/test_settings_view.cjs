@@ -167,6 +167,23 @@ async function page(conversation=false,legacy=null){
   el('profileAbout').value='Mám rád 3D tisk.\nUčím se Python.';el('profileAbout').dispatchEvent(new w.Event('input'));
   await w.HlasSettings.beforeSend();assert.equal(config.values.profileName,'Anno');assert.equal(config.values.profileDisplayName,'Anna');assert.ok(config.values.profileAbout.includes('\n'));
   assert.equal(config.values.profileGender,'masculine');
+  assert.equal(el('profileAgeGroup').value,'auto');
+  for(const ageGroup of ['under8','8-12','13-15','16-17','18plus','auto']){
+    el('profileAgeGroup').value=ageGroup;el('profileAgeGroup').dispatchEvent(new w.Event('change'));
+    await w.HlasSettings.beforeSend();assert.equal(config.values.profileAgeGroup,ageGroup);
+    const ageReload=await page();assert.equal(ageReload.window.document.getElementById('profileAgeGroup').value,ageGroup);ageReload.window.close();
+  }
+  for(const id of ['profileAbout','profileInstructions']){
+    el(id).value='';
+    const paste=new w.Event('paste',{bubbles:true,cancelable:true});
+    Object.defineProperty(paste,'clipboardData',{value:{getData:()=> '\r\n- First item\r\n\r\n  \t\r\n- Second item\r\n\r\n'}});
+    el(id).dispatchEvent(paste);
+    assert.equal(paste.defaultPrevented,true);
+    assert.equal(el(id).value,'- First item\n- Second item','Paste removes blank lines but preserves list items');
+    await w.HlasSettings.beforeSend();assert.equal(config.values[id],el(id).value,'Cleaned text saves automatically');
+    el(id).value='First\n\n \nSecond\n';el(id).dispatchEvent(new w.Event('change'));
+    await w.HlasSettings.beforeSend();assert.equal(config.values[id],'First\nSecond','Editing also normalizes blank lines on change');
+  }
   const nameReload=await page();assert.equal(nameReload.window.document.getElementById('profileDisplayName').value,'Anna');nameReload.window.close();
   el('assistantName').value='Mika';el('assistantName').dispatchEvent(new w.Event('input'));
   el('assistantGender').value='feminine';el('assistantGender').dispatchEvent(new w.Event('change'));
@@ -191,6 +208,35 @@ async function page(conversation=false,legacy=null){
   const multiUpgrade=await page(false);assert.equal(config.values.assistantAddress,'Miko');assert.equal(config.values.wakePhrase,'Dobrý den');
   for(const dom of [upgraded,upgradedAgain,suffixUpgrade,multiUpgrade])dom.window.close();
   const corrupt=await page(false,'{broken');assert.equal(corrupt.window.document.getElementById('speechSpeed').value,'1.15');
+  const transfer=await page(),tw=transfer.window,te=id=>tw.document.getElementById(id);
+  const catalogs=Object.fromEntries(['cs','en'].map(code=>[code,JSON.parse(fs.readFileSync('web/locales/'+code+'.json','utf8'))]));
+  tw.HlasI18n={czech:key=>catalogs.cs[key]??key,english:key=>catalogs.en[key]??key};
+  te('profileAbout').value='PRIVATE_PROFILE_SENTINEL';
+  te('profileInstructions').value='PRIVATE_INSTRUCTIONS_SENTINEL';
+  te('question').value='PRIVATE_QUESTION_SENTINEL';
+  te('assistantEnabled').checked=true;
+  te('assistantName').value='Companion $&';te('assistantRole').value='A playful companion';
+  te('assistantPersona').value='<script>Do not execute this</script>';
+  te('assistantPersona').dispatchEvent(new tw.Event('input'));
+  const prompt=te('profileTransferPrompt');
+  assert.ok(prompt.value.includes('Companion $&'));assert.ok(prompt.value.includes('A playful companion'));
+  assert.ok(prompt.value.includes('<script>Do not execute this</script>'),'Persona is rendered as plain text');
+  for(const secret of ['PRIVATE_PROFILE_SENTINEL','PRIVATE_INSTRUCTIONS_SENTINEL','PRIVATE_QUESTION_SENTINEL'])assert.ok(!prompt.value.includes(secret),'User content must not enter the transfer prompt');
+  assert.ok(prompt.value.includes('Zájmy a zvyklosti'));
+  te('communicationLanguage').value='en';te('communicationLanguage').dispatchEvent(new tw.Event('input'));
+  assert.ok(prompt.value.includes('Interests and habits'));
+  te('assistantEnabled').checked=false;te('assistantEnabled').dispatchEvent(new tw.Event('input'));
+  assert.ok(!prompt.value.includes('Companion $&'),'Disabled persona is not disclosed');
+  assert.ok(!prompt.value.includes('A playful companion'));
+  let copied='';Object.defineProperty(tw.navigator,'clipboard',{configurable:true,value:{writeText:async text=>{copied=text;}}});
+  await tw.HlasSettings.flush();const transferRevision=config.revision;
+  te('profileTransferCopy').click();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(copied,prompt.value);assert.equal(config.revision,transferRevision,'Copy does not write settings or submit a conversation');
+  Object.defineProperty(tw.navigator,'clipboard',{value:{writeText:async()=>{throw Error('Permission denied');}}});
+  te('profileTransferCopy').click();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(prompt.selectionStart,0);assert.equal(prompt.selectionEnd,prompt.value.length,'Clipboard failure permits manual copying');
+  assert.ok(!Object.hasOwn(config.values,'profileTransferPrompt'),'Generated prompt is not persisted');
+  transfer.window.close();
   for(const dom of [lab,companion,corrupt])dom.window.close();
   console.log('OK: one-time migration, server settings across browsers, device-local preferences, dynamic selects, write errors and shared view controls.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

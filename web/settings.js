@@ -1,10 +1,10 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
-  const checks=['autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
-  const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
+  const checks=['autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled', 'avatarLimitFps','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','profileEnabled','assistantEnabled'];
+  const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarShadows','avatarLightingStyle','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
   const texts=['remarkQuietStart','remarkQuietEnd','assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
-  const numberLimits={avatarAutoMinDuration:[0,3600,false],speechVolume:[0,100,true],remarkVolume:[0,100,true],remarkIntervalMin:[1/60,1440,false],remarkIntervalMax:[1/60,1440,false],remarkRepeatMinutes:[1/60,10080,false],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
+  const numberLimits={avatarShadowContrast:[0,1,false],avatarLightingBrightness:[0.25,2,false],avatarAutoMinDuration:[0,3600,false],speechVolume:[0,100,true],remarkVolume:[0,100,true],remarkIntervalMin:[1/60,1440,false],remarkIntervalMax:[1/60,1440,false],remarkRepeatMinutes:[1/60,10080,false],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
   const remarkTimings=new Set(['remarkIntervalMin','remarkIntervalMax','remarkRepeatMinutes']);
   const fromInput=id=>Number(el(id).value)/(remarkTimings.has(id)?60:1);
   const numbers=Object.keys(numberLimits);
@@ -35,10 +35,11 @@
   },true);
   const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')?.values||{};}catch{return {};}};
   const legacy=read('hlas.settings.v1'),device=read(deviceKey);
+  if(typeof legacy.avatarShadows==='boolean')legacy.avatarShadows=legacy.avatarShadows?'right':'none';
   if(legacy.avatarGestureIntensity==='1.3')legacy.avatarGestureIntensity='1.5';
   if(legacy.listenSilence==='1400')legacy.listenSilence='1500';
   if(legacy.listenSilence==='2800')legacy.listenSilence='3000';
-  const fixedSelects=new Set(['uiLanguage','communicationLanguage','recognitionLanguage','model','device','listenTimeout','listenSilence','speechSpeed','avatarView','profileAddress','profileResponseLength','profileGender','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicDanceIntensity','musicDanceRhythm']);
+  const fixedSelects=new Set(['uiLanguage','communicationLanguage','recognitionLanguage','model','device','listenTimeout','listenSilence','speechSpeed','avatarShadows','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicDanceIntensity','musicDanceRhythm']);
   const applyTheme=()=>window.HlasTheme?.apply(el('themeMode').value,el('themeColor').value);
   const limits={staticLocation:300,profileAbout:2000,profileInstructions:3000,assistantRole:300,assistantPersona:2000};
   const phraseFields=['wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase'];
@@ -54,13 +55,18 @@
     const node=el(id),value=values[id];
     if(node&&typeof value==='string'&&Array.from(node.options).some(o=>o.value===value))node.value=value;
   }
+  function updateLightingOutputs(){
+    for(const id of ['avatarShadowContrast','avatarLightingBrightness'])
+      el(id+'Value').textContent=Math.round(Number(el(id).value)*100)+' %';
+  }
+  for(const id of ['avatarShadowContrast','avatarLightingBrightness'])el(id).addEventListener('input',updateLightingOutputs);
   function apply(){
     for(const id of ids){
       const node=el(id);if(!node||!(id in values))continue;
       if(checks.includes(id))node.checked=values[id];else if(selects.includes(id))restoreSelect(id);else node.value=String(remarkTimings.has(id)?Math.round(values[id]*60):values[id]);
     }
     if(el('listenThresholdValue'))el('listenThresholdValue').textContent=`${el('listenThreshold').value} dBFS`;
-    updateBrand();
+    updateLightingOutputs();updateBrand();
     applyTheme();window.HlasI18n?.setLanguage(el('uiLanguage')?.value||'cs');
   }
   async function request(path,body,keepalive=true){
@@ -75,6 +81,19 @@
       try{await request('/api/settings',{values:patch});note('Settings saved on the server.');}
       catch(error){for(const [id,value] of Object.entries(patch))if(values[id]===value&&!(id in outbox))outbox[id]=value;note(`Not saved: ${error.message} Try changing the setting again.`,true);}
     });return chain;
+  }
+  const compactProfileText=text=>text.split(/\r\n?|\n/).filter(line=>line.trim().length>0).join('\n');
+  for(const id of ['profileAbout','profileInstructions']){
+    const node=el(id);
+    node.addEventListener('paste',event=>{
+      if(node.disabled||node.readOnly||!event.clipboardData)return;
+      event.preventDefault();
+      const text=compactProfileText(event.clipboardData.getData('text/plain'));
+      const available=node.maxLength-(node.value.length-(node.selectionEnd-node.selectionStart));
+      node.setRangeText(text.slice(0,Math.max(0,available)),node.selectionStart,node.selectionEnd,'end');
+      node.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    node.addEventListener('change',()=>{node.value=compactProfileText(node.value);});
   }
   for(const id of ids){
     const node=el(id);if(!node)continue;
@@ -114,7 +133,7 @@
       }
     };
     node.addEventListener('change',save);
-    if(texts.includes(id)||id==='listenThreshold'||['speechVolume','remarkVolume'].includes(id))node.addEventListener('input',save);
+    if(texts.includes(id)||id==='listenThreshold'||['speechVolume','remarkVolume','avatarShadowContrast','avatarLightingBrightness'].includes(id))node.addEventListener('input',save);
   }
   window.addEventListener('pagehide',flush);
   const api={get:id=>values[id],get speechRecognition(){return recognition;},get defaults(){return defaults;},restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>explicit.has(id),flush,
@@ -144,6 +163,32 @@
     await flush();
     if(!loaded||runtimeInvalid||Object.keys(outbox).length)throw new Error('Settings or profile could not be saved. Your question remains in the input; check the server and try again.');
   }};window.HlasSettings=api;
+  function updateProfileTransfer(){
+    const field=el('profileTransferPrompt');
+    if(!field||!window.HlasI18n)return;
+    const translate=el('communicationLanguage').value==='en'?window.HlasI18n.english:window.HlasI18n.czech;
+    const persona=el('assistantEnabled').checked?Object.fromEntries(
+      ['assistantName','assistantRole','assistantPersona'].map(id=>[id,el(id).value.trim()]).filter(([,value])=>value)
+    ):{};
+    field.value=translate('Profile transfer prompt').replace('{persona}',()=>JSON.stringify(persona,null,2));
+  }
+  for(const id of ['assistantEnabled','assistantName','assistantRole','assistantPersona','communicationLanguage']){
+    el(id).addEventListener('input',updateProfileTransfer);
+    el(id).addEventListener('change',updateProfileTransfer);
+  }
+  el('profileTransfer').addEventListener('toggle',updateProfileTransfer);
+  window.addEventListener('hlas:ui-language',updateProfileTransfer);
+  el('profileTransferCopy').addEventListener('click',async()=>{
+    updateProfileTransfer();
+    const field=el('profileTransferPrompt');
+    try{
+      await navigator.clipboard.writeText(field.value);
+      note('Prompt copied. Review the answer in ChatGPT before sharing selected information here.');
+    }catch{
+      field.focus();field.select();
+      note('Could not copy automatically. The prompt is selected; copy it manually.',true);
+    }
+  });
   function splitLegacyPhrases(source){
     if(Object.hasOwn(source,'assistantAddress'))return {};
     const wake=String(source.wakePhrase||'Ahoj Miko').trim().split(/\s+/);
@@ -309,6 +354,7 @@
     let config=await request('/api/settings');csrf=config.csrf;
     const runtimeSchema=config.runtimeOptions;
     defaults=config.defaults;
+    if(typeof config.values?.avatarShadows==='boolean')config.values.avatarShadows=config.values.avatarShadows?'right':'none';
     recognition=config.speechRecognition||{};
     if(!defaults||!config.deviceDefaults)throw new Error('Distribution defaults are missing.');
     const deviceOverrides={...values};
@@ -327,6 +373,18 @@
     }
     if(!Object.hasOwn(config.values||{},'assistantAddress')&&(Object.hasOwn(config.values||{},'wakePhrase')||Object.hasOwn(config.values||{},'stopPhrase')))config=await request('/api/settings',{values:splitLegacyPhrases(config.values||{})});
     for(const [id,value] of Object.entries(config.values||{}))if(ids.includes(id)&&!deviceIds.has(id)&&valid(id,value)){values[id]=value;explicit.add(id);}
+    values.avatarLightingProfiles=config.values?.avatarLightingProfiles??defaults.avatarLightingProfiles;
+    const lightingSelect=el('avatarLightingStyle');
+    const populateLighting=()=>{
+      const selected=values.avatarLightingStyle;
+      lightingSelect.replaceChildren(...values.avatarLightingProfiles.map(profile=>{
+        const option=document.createElement('option');option.value=profile.id;
+        option.setAttribute('data-i18n-ignore','');
+        option.textContent=profile.label[el('uiLanguage').value]??profile.label.en??profile.id;return option;
+      }));
+      lightingSelect.value=selected;
+    };
+    populateLighting();el('uiLanguage').addEventListener('change',populateLighting);
     values.speechRecognition=config.values?.speechRecognition||{};
     const remarkLibrary=Object.hasOwn(config.values||{},'remarkLibrary')?config.values.remarkLibrary:defaults.remarkLibrary;
     if(!Array.isArray(remarkLibrary))throw new Error('Invalid remark library configuration.');
@@ -336,6 +394,7 @@
     values.eventReactions=JSON.parse(JSON.stringify(eventReactions));
     values.languageProfiles=Object.fromEntries(Object.entries(defaults.languageProfiles).map(([language,profile])=>[language,{...profile,...config.values?.languageProfiles?.[language]}]));
     setupRuntime(runtimeSchema,config.values||{});setupRecognition();apply();loaded=true;for(const [id,value] of disabled)el(id).disabled=value;
+    updateProfileTransfer();el('profileTransferCopy').disabled=false;
     if(config.warning)note(config.warning,true);
   })();
 })();

@@ -174,8 +174,27 @@
       <div><label for="profileResponseLength">Response length</label><select id="profileResponseLength"><option value="auto">Match the question</option><option value="brief">Brief · suitable for listening</option><option value="detailed">Detailed</option></select></div></div>
       <div class="profile-grid"><div><label for="profileGender">Gender / grammatical form of address</label><select id="profileGender"><option value="auto">Unspecified · follow the conversation</option><option value="masculine">Masculine forms</option><option value="feminine">Feminine grammatical form (user)</option><option value="neutral">Avoid gendered wording (user)</option></select></div><div><label for="responseFormat">Response formatting</label><select id="responseFormat"><option value="plain">Plain text · no formatting</option><option value="markdown">Markdown · CommonMark</option><option value="markdown-extended" selected>Extended Markdown · tables and strikethrough</option></select>
       <p class="hint">Controls text rendering in this app. Does not change model instructions or saved responses.</p></div></div>
+      <label for="profileAgeGroup">Approximate age group (optional)</label>
+      <select id="profileAgeGroup" aria-describedby="profileAgeHint"><option value="auto">Not specified</option><option value="under8">Under 8 years</option><option value="8-12">8–12 years</option><option value="13-15">13–15 years</option><option value="16-17">16–17 years</option><option value="18plus">18 years and older</option></select>
+      <p id="profileAgeHint" class="hint">The age group helps the model adapt vocabulary, examples and explanation complexity. It does not set access restrictions or determine actual knowledge. It is optional guidance for communication, not age verification; service terms and model safety rules still apply.</p>
       <label for="profileAbout">What should the assistant know about you?</label><textarea id="profileAbout" rows="3" maxlength="2000" placeholder="Interests, experience, projects or other context you want to share."></textarea>
       <label for="profileInstructions">Additional response instructions</label><textarea id="profileInstructions" rows="3" maxlength="3000" placeholder="E.g. use plain language and explain technical procedures step by step."></textarea>
+      <details id="profileTransfer" class="recognition-tuning-group">
+        <summary>Bring selected preferences from ChatGPT</summary>
+        <p class="hint">The prompt follows the enabled assistant persona. Only its name, role and personality are included; your user profile and conversations are not included. Nothing is sent automatically.</p>
+        <div class="profile-transfer-heading">
+          <label for="profileTransferPrompt">Prompt to copy into ChatGPT</label>
+          <div class="profile-transfer-actions"><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a><button id="profileTransferCopy" type="button" class="secondary" title="Copy prompt" aria-label="Copy prompt" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></div>
+        </div>
+        <textarea id="profileTransferPrompt" rows="10" readonly aria-describedby="profileTransferSteps"></textarea>
+        <ol id="profileTransferSteps" class="hint">
+          <li>Copy the prompt and send it in a new regular chat in ChatGPT. The question and answer will appear in your ChatGPT history. This app cannot read that history or your ChatGPT memories.</li>
+          <li>Review the answer in ChatGPT first. Copy only specific information you want this assistant to know; leave private information there.</li>
+          <li>Copy Interests and habits into What should the assistant know about you? above. Copy Communication preferences into Additional response instructions. Keep any existing information you still want.</li>
+          <li>Fill in your name, preferred address and response length in the existing fields if needed. All profile fields save automatically; there is no separate import or save button.</li>
+        </ol>
+        <p class="hint">Only the text you put into the profile is retained here. When the profile is enabled, it is sent to OpenAI with each question and included in local backups.</p>
+      </details>
       <div class="location-settings">
         <div class="location-row"><label class="checkbox"><input id="browserLocation" type="checkbox"> Use current browser location</label><div><label for="staticLocation">Default town or address</label><input id="staticLocation" type="text" maxlength="300" placeholder="E.g. city, region, country"></div></div>
         <p class="hint">The default location is used when browser location is off or unavailable. Location is sent to OpenAI with the question; coordinates are not saved in settings.</p>
@@ -302,9 +321,19 @@
         <label for="avatarAutoMinDuration">Minimum animation length for restoring framing (seconds)</label>
         <input id="avatarAutoMinDuration" type="number" min="0" max="3600" step="any" aria-describedby="avatarAutoMinDurationHelp">
         <p id="avatarAutoMinDurationHelp" class="hint">Applies to Portrait, Full body and Automatic. Includes repeats; zero permits every animation. Free ignores these actions. Music keeps a full-body view in Automatic while analysis and music movement are enabled, including silence. Conversation takes priority.</p>
+        <label for="avatarLightingStyle">Lighting style</label><select id="avatarLightingStyle"></select>
+        <label for="avatarLightingBrightness">Lighting brightness</label>
+        <input id="avatarLightingBrightness" type="range" min="0.25" max="2" step="0.05" aria-describedby="avatarLightingBrightnessHelp"><output id="avatarLightingBrightnessValue" for="avatarLightingBrightness" data-i18n-ignore></output>
+        <p id="avatarLightingBrightnessHelp" class="hint">Adjusts all lights together. 100% preserves the selected style.</p>
+        <label for="avatarShadows">Cast shadows</label><select id="avatarShadows"><option value="none">No shadows</option><option value="left">From the left</option><option value="right">From the right</option></select>
+        <label for="avatarShadowContrast">Shadow strength</label>
+        <input id="avatarShadowContrast" type="range" min="0" max="1" step="0.01" aria-describedby="avatarShadowContrastHelp"><output id="avatarShadowContrastValue" for="avatarShadowContrast" data-i18n-ignore></output>
+        <p id="avatarShadowContrastHelp" class="hint">Adjusts body and floor shadows together. 55% preserves the previous appearance. Only applies when shadows are enabled.</p>
+        <p class="hint">Choose the light source side relative to the screen. Shadows fall on the opposite side. May increase graphics load; appearance depends on model materials.</p>
         <label class="checkbox"><input type="checkbox" id="avatarEnabled" checked> Show avatar</label>
         <div class="avatar-motion-controls">
         <label class="checkbox"><input type="checkbox" id="avatarIdle" checked> Idle body movement</label>
+        <label class="checkbox"><input type="checkbox" id="avatarLimitFps" checked> Keep at most 30 FPS</label>
         <label class="checkbox"><input type="checkbox" id="avatarLookAt"> Follow the camera with eyes and head</label>
         <p class="hint">The avatar looks toward the camera. Head gestures and imported animations take priority. Eye movement requires Look At support in the model.</p>
         <label class="checkbox"><input type="checkbox" id="avatarEmotions" checked> Facial expressions from response emoji</label>
