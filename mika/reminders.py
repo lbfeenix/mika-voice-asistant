@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import threading
-import time
 import uuid
 
 
@@ -43,7 +42,6 @@ class ReminderScheduler:
         self.path = Path(directory) / 'reminders.json'
         self.lock = threading.RLock()
         self.events = []
-        self.stopped = threading.Event()
         try:
             self.items = json.loads(self.path.read_text(encoding='utf-8'))
         except FileNotFoundError:
@@ -51,8 +49,6 @@ class ReminderScheduler:
         except (OSError, ValueError):
             self.items = []
         validate(self.items)
-        self.thread = threading.Thread(target=self._run, name='mika-reminders', daemon=True)
-        self.thread.start()
 
     def list(self):
         with self.lock:
@@ -99,27 +95,27 @@ class ReminderScheduler:
                 self.events.append({'event': 'reminder-cancelled', 'reminder': dict(item)})
         return dict(item)
 
+    def acknowledge(self, identifier):
+        with self.lock:
+            item = next((entry for entry in self.items if entry['id'] == identifier), None)
+            if item is None:
+                raise ValueError('The reminder was not found.')
+            if item['status'] == 'completed':
+                return dict(item)
+            if (item['status'] != 'pending'
+                    or datetime.fromisoformat(item['dueAt'].replace('Z', '+00:00')) > datetime.now(timezone.utc)):
+                raise ValueError('The reminder is not due.')
+            completed = {**item, 'status': 'completed'}
+            self._save([completed if entry['id'] == identifier else entry for entry in self.items])
+            return dict(completed)
+
     def drain_events(self):
         with self.lock:
             events, self.events = self.events, []
-            return events
-
-    def _run(self):
-        while not self.stopped.wait(0.5):
             now = datetime.now(timezone.utc)
-            with self.lock:
-                due = [item for item in self.items if item['status'] == 'pending'
-                       and datetime.fromisoformat(item['dueAt'].replace('Z', '+00:00')).astimezone(timezone.utc) <= now]
-                if not due:
-                    continue
-                due_ids = {item['id'] for item in due}
-                updated = [{**item, 'status': 'completed'} if item['id'] in due_ids else item for item in self.items]
-                try:
-                    self._save(updated)
-                except OSError:
-                    continue
-                self.events.extend({'event': 'reminder-fired', 'reminder': dict(item)} for item in due)
+            return events + [{'event': 'reminder-fired', 'reminder': dict(item)} for item in self.items
+                             if item['status'] == 'pending'
+                             and datetime.fromisoformat(item['dueAt'].replace('Z', '+00:00')) <= now]
 
     def close(self):
-        self.stopped.set()
-        self.thread.join(timeout=2)
+        """Keep the scheduler lifecycle compatible with the server."""

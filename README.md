@@ -10,6 +10,8 @@ Optional conversations use official Sign in with ChatGPT and the available limit
 Recorded microphone audio stays local. **Send question** sends the question text and selected conversation context to OpenAI, including enabled summaries and memories; attachments and enabled tools can supply additional data as described below.
 The recognizer downloads the selected model's weights from Hugging Face on first use.
 
+Chat and sign-in updates share an HTTP long poll: the server waits up to 25 seconds for a change. Unchanged chat history is omitted on timeout. Reminder events use a separate long poll with the same wait limit and include the current reminder list. Failed connections retry after five seconds; unacknowledged due reminders remain available for playback retries. WebSockets are not required.
+
 The **Help** button is available in the conversation top bar. It opens a scrollable window with this README in the interface language and a section menu. Close it with **Close** or Escape. The content comes directly from `README.md` or `README.cs.md`, so documentation updates also update the in-app help.
 
 
@@ -353,6 +355,12 @@ The offset includes current daylight saving time and comes from the device clock
 If an older client sends no time, server time is used. No location or other permission is needed.
 Time is captured when sending, not just when opening the page.
 
+## Reminders
+
+In **Settings → Reminders**, enter the text and a future date and time, then click **Add reminder**. Reminders are stored locally; the server checks their due times while running. The application page must be open for spoken playback.
+
+Due reminders remain pending until the frontend confirms that their spoken text finished playing. Failed or interrupted playback is retried. Closing the frontend or restarting the server does not discard pending reminders. If playback finishes but its confirmation is lost, the reminder may be spoken again. Previously completed reminders are not automatically restored.
+
 ## Images and documents
 
 Both screens offer **Attach an image or document**. Supported formats:
@@ -633,8 +641,26 @@ The **Settings → Avatar** section contains the avatar library:
    wave, a neutral left-hand wave and a nod. Play a voice sample to test lip movement.
 4. **Delete selected avatar** removes a custom model and selects the fallback. The fallback cannot be deleted.
 
+During import and loading, the library automatically recovers missing bindings for named mouth, blink and eye shapes. If a model has no eye bones but has all four gaze directions, it enables expression eye tracking and corrects its ranges. Missing shapes can be transferred from another model in the local library only when geometry, vertex order, topology, UVs and skin weights match exactly; this lets the original Zankou use shapes from experimental expressions. Keep the repaired variant in the library as the source. Original files and backups are preserved; derived files are stored in `.local/avatar-cache/` and regenerated after changes to the library or `data/avatar-expression-aliases.json`. Model information indicates automatic repairs. Completely missing shapes on unknown geometry are not invented, and remaining limitations stay visible in the warning.
+
 All modes support the left mouse button for rotation, right button for pan and middle button or wheel for zoom. Shift + left button is disabled.
-**Rotation is saved for each avatar and shared across all four framing modes.**
+**Rotation, zoom and pan use one shared camera state for all avatars. Rotation is shared across all four framing modes.**
+
+Portrait framing uses one shared anatomical algorithm, with no model-name rules or individual tuning.
+It anchors the eyes at 54% of screen height from the bottom, including at saved oblique camera angles.
+The default portrait distance includes three standard wheel steps of extra zoom-out (about 17% farther),
+while retaining that eye line. This also applies to the height-based portrait fallback and Automatic portraits.
+Eye bones provide the eye line when available; neutral vertices affected by blink expressions locate the
+facial surface and eyelid region even when skin and hair share a mesh. Stray extremes are trimmed from this
+region. Facial scale is the smaller of eye-to-neck height and 90% of eyelid-region width. The frame height
+is at least 4.2 times that scale or 1.25 times shoulder width; its width is at least 115% of shoulder width
+or 165% of eyelid-region width. Shoulder width comes from the upper-arm roots. Perspective fitting accounts
+for panel aspect ratio, saved rotation and anatomical depth around the face and shoulders. Total body height,
+the full hairstyle bounds and the previous extra padding for large hairstyles do not set the portrait.
+Oversized hairstyles or accessories may extend outside this face-focused view. Eye bones alone, then head
+and neck proportions, provide fallbacks when blink geometry is unavailable. Without usable head geometry
+or shoulder bones, the previous height-based fallback remains. Automatic mode uses the same portrait.
+Reload the page to apply changes to existing models; no reimport is needed.
 
 | Framing | Zoom and pan | Animation and conversation behavior |
 |---|---|---|
@@ -645,6 +671,8 @@ All modes support the left mouse button for rotation, right button for pan and m
 
 A further long animation or utterance restores framing even if its type stays the same.
 Rotation is retained; temporary zoom and pan hold until the next action. Switching modes discards temporary framing edits.
+Switching avatars retains rotation and the shared Free position and zoom. In the other modes, temporary zoom
+and pan transfer relative to the new model's preset framing, preserving the automatic head-and-shoulder fit.
 Situation-driven transitions wait for an active mouse drag to end. Gestures accompanying conversation or spontaneous remarks do not count as long standalone animations.
 
 Avatar settings provide **Minimum animation length for restoring framing** (0–3600 seconds, default 4 seconds).
@@ -658,15 +686,18 @@ Smooth transitions take **2 seconds**, with a **2-second** return delay after mo
 Full-body framing leaves room above the head and below the feet; a specific clip can still move outside the character's normal space.
 **Portrait** remains the default.
 
-**Reset position** fully resets the current avatar, including the front-facing angle, and removes its saved rotation and Free view.
+**Reset position** resets the shared camera, including the front-facing angle, and clears the saved rotation and Free view for all avatars.
 It keeps the selected mode: Portrait restores a portrait, Full body and Free restore the full body, and Automatic chooses framing for the current situation (full body during dancing, portrait during conversation or rest).
 Resetting Automatic during a dance therefore does not jump to a portrait. **Return to rest** continues to control animations only.
 
-`avatarCameras` in `.local/config.json` stores the shared camera `direction` and a separate `free` view (distance and target), never temporary framing.
-Legacy saved positions and targets load as Free framing, with their angle shared across all modes; the next edit saves the new format.
+`avatarCamera` in `.local/config.json` stores one shared camera `direction` and a separate `free` view (distance and target), never temporary framing.
+Old per-avatar `avatarCameras` migrate once from the selected avatar; the old map is removed. An explicitly
+saved shared reset takes precedence over old records. Legacy positions and targets load as Free framing,
+with their angle shared across all avatars and modes; the next edit saves the new format. Deleting an avatar
+preserves the shared camera. Restart the server and reload the page after this update.
 Window resizing preserves Free and temporarily edited views, while adapting default preset framing to the new dimensions.
 
-Supported files are self-contained binary VRM 0.x and 1.0, up to 50 MiB each and 50 custom models.
+Supported files are self-contained binary VRM 0.x and 1.0, up to 100 MiB each and 50 custom models.
 `.vroid`, FBX and ordinary GLB without a VRM rig are unsupported. Textures and buffers must be embedded;
 external paths or URLs are rejected. Expressions, motion quality and rendering cost depend on the model.
 A failed switch keeps the previous avatar. At startup, an unreadable saved avatar triggers a fallback attempt.
@@ -680,7 +711,13 @@ applying the correction twice.
 
 Automatic placement centers the body horizontally and in depth using the skeleton's hips rather than the
 center of the full geometry bounds. Asymmetric hair, clothing or accessories therefore do not shift the body
-away from the center of default framing. Model height and floor level still come from the full geometry.
+away from the center of default framing. Before measuring, the full hierarchy's world transforms are refreshed
+after axis correction so stale bone transforms cannot inflate the bounds. Height and floor level use actual mesh vertices, including active
+morphs, instead of cached bounds that may include unused morph ranges. When head and foot bones are available,
+detached meshes entirely above the head plus 30% of the foot-to-head distance, or below the feet minus 20%,
+are excluded from framing. This prevents misplaced eyes or stray geometry from shrinking or lowering the
+visible body; excluded mesh names appear in the browser console. The meshes remain visible and their geometry
+is not repaired. Without a usable head-to-foot range, all meshes contribute to framing.
 Saved Free views and manual camera panning follow the framing rules above; use **Reset position** to clear them.
 Both corrections run on every load, leave the original file unchanged and require no reimport; reload the page
 after updating the app. They do not repair incorrect bone assignments or other defects in individual models.
@@ -794,16 +831,18 @@ The oscillator keeps the remembered BPM and free-runs through uncertain phases i
 A sustained level drop below 40% of the recent RMS baseline bypasses the hold after 0.25 seconds;
 silence starts fading motion immediately, and a quiet/silent gap of 1.5 seconds clears the old tempo.
 Lost/stale input or stopping capture also clears the memory. A newly confirmed tempo change replaces the stored estimate.
-A fresh reliable estimate (at least 60%) uses a faster, still blended startup;
-synthetic tests reach over 80% of the final range within 0.3 seconds at the defaults. Uncertain/remembered estimates retain the gentler startup.
+A fresh reliable estimate (at least 60%) uses a faster, still blended startup.
+Startup is smoothed according to the configured attack time. Uncertain/remembered estimates retain the gentler startup.
 The following shared **Music analysis** values save automatically and apply without restarting capture:
+
+Animation source changes crossfade from the last visible pose over 1 second, including lost BPM, silence and interruptions. Imported clips fade in and out over up to 1 second (less for short or faster clips); manual stop takes 1 second. Repeated clips share one fade envelope across the entire series: each ramp is one quarter of the series duration, bounded to 0.5–1 second and at most half the series duration. A 0.77-second clip repeated twice therefore uses 0.5-second ramps. Built-in gestures use 0.5 or 1 second envelopes. Camera transitions remain 2 seconds. Saved dance timing overrides are preserved.
 
 | Timing | Default | Range |
 |---|---|---|
 | Remember tempo after rhythm loss | 10 s | 0–60 s |
 | Fade after tempo hold | 6 s | 0.1–30 s |
-| Dance start time | 0.3 s | 0.1–5 s |
-| Dance stop time | 0.5 s | 0.1–5 s |
+| Dance start time | 0.5 s | 0.1–5 s |
+| Dance stop time | 1 s | 0.1–5 s |
 
 Hold/fade apply to uncertain tempo in still-audible music; quiet gaps and stale input continue to clear history.
 Fade is an exponential response time scale rather than a fixed clip duration. Final memory expiry scales as hold + (20/6) × fade.
@@ -861,7 +900,7 @@ Existing installations need `.\.venv\Scripts\python.exe -m pip install -r requir
 `music_capture.py` captures Windows audio in memory and sends only RMS, sample rate, session time and a bounded spectrum
 to the browser. `web/music-native.mjs` feeds these into the same local feature analysis as browser inputs.
 One native capture is allowed at a time; another tab cannot read or stop its owner's session.
-Stop/navigation sends a release request; a five-second polling lease also releases capture after a crash or lost connection.
+Native music features arrive over one persistent HTTP NDJSON stream instead of repeated frame requests, without WebSockets. Frames retain their capture order and timing. Stop/navigation aborts the stream and sends a release request; a disconnected or stalled stream releases capture, with a five-second lease as a fallback.
 The Windows adapter uses [WASAPI loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording).
 The provider registry in `MusicCapture` and router in `web/music-sources.mjs` allow additional native sources without
 changing the analysis or panel. A future Linux provider can use a PulseAudio monitor source or PipeWire sink capture
@@ -886,7 +925,7 @@ from suppressing a following bass attack. Normalized periodicity and a broad, so
 resolve competing subdivisions; this is not a fixed tempo or a hard limit. Initial acquisition requires at least
 2.5 seconds of spectral history and four onset candidates. Missing beats and extra hits preserve interval history.
 WASAPI keeps up to 96 derived spectral frames in memory and transfers all unread frames in order using a sequence cursor,
-so HTTP polling does not discard intervening attacks. Backlog overflow is counted in `droppedFrames`; no PCM is queued.
+so HTTP streaming does not discard intervening attacks. Backlog overflow is counted in `droppedFrames`; no PCM is queued.
 Continuity favors the current grid, and a different tempo needs repeated supporting evidence before replacing it.
 Brief uncertainty retains a provisional BPM with falling confidence; no supporting beat for two seconds clears it.
 **Music diagnostics** reports whether tempo is tracking, being confirmed after an irregular/missing beat, or still being searched for.
@@ -965,8 +1004,8 @@ Local checks: `node tests/test_web_frontend.cjs`, `node tests/test_settings_view
    Edit it if needed; it is sent only when you click **Send question**.
 
 The connection shares subscription limits rather than adding a separate allowance.
-It cannot access existing ChatGPT chats or memories. It does not provide actual reminder/action tools or an
-interactive browser. Models come from the account; no paid API key or alternative billing is used automatically.
+It cannot access existing ChatGPT chats or memories. Local reminders, Home Assistant tools and web search are described in separate sections of this README.
+Models come from the account; no paid API key or alternative billing is used automatically.
 Subscription usage can only be conclusively verified through user sign-in and the first real response.
 
 **New conversation** creates a saved chat whose history survives restarting.
@@ -1110,6 +1149,113 @@ Real GPU and HTTP check: `.venv\Scripts\python.exe scripts/check_xtts_app.py`.
 It verifies available voices, two Czech syntheses, process reuse across speaker changes and termination when switching back to Piper;
 WAV files and results are saved only under `test-output/xtts-app-check/`. User settings are not changed.
 Verified on November 8, 2026 with an RTX 3070: first load 30.5 s, speaker changes without reloading the model.
+
+### Nonverbal reaction listening experiment
+
+Latest listening feedback (November 11, 2026): only laughter is useful across the tested voices. Gentle breath and short sigh have acceptable vocal timbre but need replacements with a longer sigh and audible voiced breathing. They remain provisional templates until replacements pass listening evaluation. New candidates are defined in `data/vocal-reaction-breath-followup.json`; the listening report is `test-output/vocal-reactions/breath-followup-narelle/index.html`. Repeated breath tokens are experimental and do not guarantee a natural or longer expression.
+
+Follow-up listening evaluation: five of the six candidates were rejected as unusable. Only `breathing-47` was described as a fairly appealing voiced “hah”, potentially expressing resignation or figuratively waving something off. Retain it as a candidate for that expression, not as breathing or a long sigh; speaker similarity was not assessed. Useful replacements for the original breath and sigh remain unresolved.
+
+The first selected **XTTS · Narelle Moon** pack is available in **Settings → Response voice → Saved vocal reactions**:
+laughter from `laughter-pair-41`, a gentle breath from `breath-43` and a short sigh from `laughter-pair-46`.
+Restart the server and reload the page after updating. Buttons play prepared files through the shared
+speech queue and selected audio output; they do not overlap other speech and respond to **Stop speech**,
+**Stop all** and the start of recording. They use speech volume and the character's usual lip movement.
+Clicking does not invoke synthesis or model loading. Sounds can optionally be assigned to events.
+
+Each event in **Settings → Event reactions** has a **Saved vocal reaction** field.
+The selected sound plays before any response text; **Audio and movement together** or
+**Audio before movement** applies to the complete audio (saved sound and text). Sounds also work without text.
+The assignment stores an expression type, such as laughter, and selects a matching clip for the
+current voice on each run. If that type is unavailable for the voice, the sound is skipped while text
+and animation continue. Stopping also cancels pending follow-up text; the event's repeat interval applies.
+**No saved sound** disables the assignment and stays cleared when changing voices.
+
+To try it, create a custom event such as **Laughter**, select the matching sound and leave response text
+empty. The ▶ button previews it; to add a voice command for the prepared Czech voice, enter the Czech trigger phrase **zasměj se**
+and say the character's form of address followed by that phrase while listening is on. Assignments are
+stored as the optional `vocalReaction` field in user event definitions; older definitions without it still work.
+
+The pack is stored independently of experiments under `.local/vocal-reactions/narelle-moon-v1/`;
+its audio totals 144,132 bytes. It is offered only for the exact ID `xtts:cs:narelle-moon`, including
+a server-side voice check when reading audio. Other or empty voices receive no fallback pack.
+Content, labels and assignments live in a manifest outside code; invalid checksums and paths are rejected.
+The library location is configured by `vocalReactions.directory` in `config.defaults.json`, overridden
+in the same section of `.local/config.json`; an explicit empty string disables the library. Content changes need no new model.
+On a new installation, prepare the selected WAV files from existing experiments with
+`python scripts/prepare_vocal_reaction_pack.py data/vocal-reaction-pack.json`; existing packs are not overwritten.
+
+Changing the voice automatically loads its matching saved pack. If none exists, the application first
+shows a warning and prepares one in the background. It converts vetted laughter, breath and sigh
+templates using a short reference from the selected TTS voice. The reference reuses Mika's shared
+voice process and may briefly delay other synthesis; it does not load a second XTTS copy.
+Conversion runs on CPU only, at below-normal priority on one logical processor, without loading
+CosyVoice's language model. A 3 GB available-RAM reserve is monitored. Preparation can take several
+minutes; its phase and completed clip count appear beside the saved sounds.
+
+**Cancel sound preparation** and **Stop all** stop conversion; an already running TTS reference
+finishes first. On Windows, conversion processes share a kill-on-close Job Object; a real test
+verified stopping a helper process and its child within approximately two seconds.
+Changing voices cancels the previous preparation and only the latest selection is
+prepared. Incomplete packs cannot be played. Use **Retry sound preparation** after an error or
+cancellation; reloading the page does not itself retry a cancelled job in the same server session.
+Completed packs stay saved and are reused when returning to a voice. Existing user packs, including
+explicitly empty clip lists, are not overwritten.
+
+Automatic preparation requires an installed generator (`setup_cosyvoice.cmd`); it does not download
+additional models itself. Recipes and templates live outside code in `data/vocal-reaction-recipes.json`
+and `data/vocal-reaction-templates/`. Override `vocalReactions.automatic` (default `true`),
+`selectionDelayMs` (1000 ms) and `timeoutSeconds` (900 s for conversion) in `.local/config.json`.
+New pack IDs use the voice's hash and are marked as automatically prepared: voice similarity and
+naturalness require listening evaluation and are not guaranteed by successful conversion.
+Verified with actual conversion for `cs_CZ-kasandra-medium`: three clips totaling 149,892 bytes,
+followed by reuse without regeneration. Individual logs are in `logs/vocal-prepare-*.log`;
+working references are removed after completion.
+
+`setup_cosyvoice.cmd` prepares an isolated Python 3.11 and CosyVoice 2 under `.local/cosyvoice/`
+and weights under `models/cosyvoice2-0.5b/`. Mika's main environment is unchanged. Selected
+weights require about 4.1 GB; Python, PyTorch, dependencies and the installation cache need
+additional space. Source and weights have pinned revisions. CosyVoice uses the
+[Apache 2.0 license](https://github.com/QwenAudio/CosyVoice/blob/main/LICENSE); TTS voice terms also apply to the reference.
+
+`vocal_reactions.cmd` reads the saved voice and speed, generates a short reference and closes
+its own XTTS process before generating reactions. The reference, nine laughter/breath attempts
+and an `index.html` listening page go into a new `test-output/vocal-reactions/` folder; diagnostics
+go into `logs/`. Pass `--voice xtts:cs:narelle-moon` to select an installed voice without changing
+app settings. An empty voice is not replaced and missing voices are not downloaded automatically.
+
+Preparation and generation start at below-normal priority with affinity to one logical processor
+and one numerical thread; child processes inherit affinity. On this six-thread CPU, this limits
+these processes to approximately one sixth of total CPU. Every two seconds, a supervisor checks
+available RAM and stops the run if it falls below 3 GB; this is not a hard allocation limit.
+Disk and GPU usage are not capped. Cancellation and timeout of the main script stop its process
+tree on Windows. Announce further heavy runs in advance.
+`vocal_reactions.cmd --resume --directory test-output/vocal-reactions/first-narelle` reuses the
+existing reference and skips successful clips, checking the reference checksum first.
+The loader excludes unnecessary training objects from the CosyVoice configuration.
+
+Run a further listening round with `vocal_reactions.cmd --experiment data/vocal-reaction-pair-followup.json`.
+The experiment file selects expression types, seeds, an existing voice reference and comparison clips.
+The selected voice and speed must match the reference, whose checksum is also verified.
+The new page presents selected original clips alongside new candidates. Experiment options are
+saved in the report for later `--resume`; saved application settings are not overwritten.
+
+Create lightweight timing variants of a selected clip without loading a model with
+`python scripts/vocal_reaction_variants.py --experiment data/vocal-reaction-tempo-variants.json --directory test-output/vocal-reactions/tempo-narelle`.
+The output directory must be empty. The input clip and tempos are defined in the data JSON; FFmpeg must be on `PATH`.
+The `atempo` filter changes tempo without an intended pitch change, but naturalness needs listening evaluation.
+These are derivatives of the same expression. This script also uses below-normal priority, one logical processor and RAM monitoring.
+
+Generation defaults to CPU. Individual `vocalReactionLab` defaults in `config.defaults.json`
+can be overridden in the same section of `.local/config.json`, for example setting `device`
+to `cuda` when enough VRAM is available. Inputs and localized references are stored in
+`data/vocal-reaction-samples.json`; empty lists are not replenished. CosyVoice disables
+Hugging Face access during synthesis.
+
+Standalone `[laughter]` and `[breath]` tags are experimental: listeners must judge voice
+similarity, naturalness and unwanted words. A breath is not a guaranteed sigh; melodic
+humming is not included yet. The JSON report records timings, sizes and individual errors.
+Clips are not automatically used during conversations yet.
 
 ### Standalone XTTS-v2 listening test on NVIDIA GPU
 
@@ -1433,7 +1579,7 @@ The former option for follow-up questions without an address was removed; its sa
 Address matching ignores accents, case and punctuation.
 Ending a voice conversation does not erase history or turn off the microphone; disabling listening releases it completely.
 Rules apply to pause-delimited speech segments, not each grammatical sentence within one segment.
-Available inactivity timeouts are 10, 20, 30, 45, 60, 90, 120 and 180 seconds.
+**Never** disables returning to standby after inactivity: an open conversation stays active until explicitly ended. Silent listening in this mode allows spontaneous remarks and idle animations; actual voice activity and response processing still pause them. Otherwise, available inactivity timeouts are 10, 20, 30, 45, 60, 90 or 120 seconds, or 5, 10, 15 or 30 minutes.
 English mode uses its own address/phrases, for example **“Hello Mika”**, **“Mika bow”** and **“Goodbye Mika”**.
 
 ### Local commands from text chat
@@ -1658,7 +1804,7 @@ First roundtrip in Blender with the current **VRM format** add-on:
 
 The library supports uploading, playing, downloading and deleting files.
 Animations stay local in `.local/files/`, with metadata in SQLite `avatar_animations`, and are included in normal backups/restores.
-Limits are 100 files of up to 10 MiB each. The first clip is played, up to 120 s long, retargeted to the avatar's humanoid rig.
+Limits are 100 files of up to 10 MiB each. The first clip is played, up to 300 s long, retargeted to the avatar's humanoid rig.
 Imported intensity is authored in the file. Automatic gestures pause during playback.
 Idle sway remains the baseline for a smooth half-second fade into and out of VRMA; animated bones take priority within the clip.
 **Return to rest**, a manual gesture, addressing or changing avatars stops VRMA.
@@ -1720,7 +1866,18 @@ in the category. Check each author's usage terms.
 
 User tip, November 6, 2026:
 [VRoid Hub – models filtered for use by other users](https://hub.vroid.com/en/models?is_other_users_available=1&is_downloadable=1&characterization_allowed_user=everyone).
+[Free VTuber Models](https://vtubeme.com/free-vrm-avatars).
 
 A possible source of free avatars to try. Check each model's VRM download availability and author terms;
 the filter alone does not mean every model is downloadable or unrestricted.
 Add a downloaded VRM to the app's avatar library.
+
+Applications for managing and editing avatars include:
+[VTuber Maker](https://store.steampowered.com/app/1368950/VTuber_Maker/).
+[VRoidStudio](https://vroid.com/en/studio).
+
+**Avatar → Display** contains the combined **Background and border** choice: **Transparent** shows a transparent background without a border, **Application default** restores the original gradient with its thin border, and **Image** offers a background from the local PNG/JPG/WebP library and a picture frame selector. Changes apply immediately and persist on the server; images are included in backups. The Picture frame selector offers No frame and frame 01. The decorative frame extends beyond the avatar view by the `main` element padding: 24 px above and below and 32 px on either side on desktop (+48 px in height and +64 px in width). Narrow screens use the current page padding. The avatar camera framing and content layout remain unchanged. Images fill the view while preserving their aspect ratio and may be cropped.
+
+Avatar shadows default to a 4096 × 4096 map (limited by GPU capabilities), tighter coverage of the character and filtered edges. Adjust `avatarShadowQuality` in `.local/config.json`; distribution defaults live in `config.defaults.json`. Higher resolution increases graphics memory and rendering costs.
+
+Next to lighting brightness in Avatar settings, color contrast and saturation can be adjusted from 0 to 200%. The 100% value preserves the original appearance; 0% saturation renders the avatar in grayscale. Changes apply immediately, persist on the server and leave the background and controls unchanged.

@@ -42,7 +42,9 @@
   const animationControls=animationSection.querySelector('.avatar-controls');
   animationControls.append(document.querySelector('.avatar-motion-controls'),document.getElementById('emojiMappingEditor'),document.querySelector('.music-avatar-controls'),document.querySelector('.avatar-animations'));
   el('avatarView').after(animationControls.querySelector('#avatarResetPosition'));
-  avatarSection.append(avatarControls);
+  const display=document.querySelector('.display-panel');
+  display.classList.remove('card','settings-panel');
+  avatarSection.append(avatarControls,display);
   drawer.append(avatarSection,animationSection);
   const settingsSections=[...drawer.querySelectorAll(':scope > details')];
   for(const section of settingsSections){
@@ -53,13 +55,13 @@
   }
   el('companionVisual').append(document.querySelector('.avatar-panel'));
   const chatToggle=document.createElement('button');chatToggle.id='toggleChat';chatToggle.type='button';chatToggle.className='avatar-chat-toggle';
-  chatToggle.innerHTML='<span class="chat-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>';
+  chatToggle.innerHTML='<svg class="chat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/><g fill="currentColor" stroke="none"><circle cx="8.5" cy="11.5" r="1"/><circle cx="12.5" cy="11.5" r="1"/><circle cx="16.5" cy="11.5" r="1"/></g></svg>';
   chatToggle.setAttribute('aria-label','Hide chat');chatToggle.title='Hide chat';
   chatToggle.setAttribute('aria-controls','companionChat');chatToggle.setAttribute('aria-expanded','true');chatToggle.setAttribute('aria-pressed','true');
   el('avatarStage').append(chatToggle);
   let scrollBeforeHide=0;
-  chatToggle.onclick=()=>{
-    const hidden=!el('companionChat').hidden;el('companionChat').hidden=hidden;
+  function setChatVisible(visible){
+    const hidden=!visible;el('companionChat').hidden=hidden;
     el('companionVisual').closest('.companion-grid').classList.toggle('chat-hidden',hidden);
     if(hidden)scrollBeforeHide=window.scrollY;
     document.body.classList.toggle('avatar-focus',hidden);
@@ -67,6 +69,12 @@
     chatToggle.classList.toggle('secondary',hidden);chatToggle.setAttribute('aria-expanded',String(!hidden));chatToggle.setAttribute('aria-pressed',String(!hidden));
     if(hidden&&window.scrollY)window.scrollTo(0,0);
     else if(!hidden&&scrollBeforeHide)window.scrollTo(0,scrollBeforeHide);
+  }
+  setChatVisible(window.HlasSettings?.get?.('chatVisible')!==false);
+  chatToggle.onclick=()=>{
+    const visible=el('companionChat').hidden;
+    setChatVisible(visible);
+    window.HlasSettings?.setChatVisible?.(visible);
   };
   el('companionChat').append(document.querySelector('.conversation'));
   const chat=document.querySelector('.conversation');
@@ -151,7 +159,7 @@
     if(dialog.open&&moved){const rect=dialog.getBoundingClientRect();placeSettings(rect.left,rect.top);}
   }
   window.addEventListener('resize',()=>{endSettingsDrag();keepSettingsVisible();});
-  el(openId).onclick=()=>{for(const other of document.querySelectorAll('.conversation-settings[open]'))if(other!==dialog)other.close();dialog.showModal();keepSettingsVisible();};
+  el(openId).onclick=()=>{for(const other of document.querySelectorAll('.conversation-settings[open]'))if(other!==dialog)other.close();dialog.setAttribute('open','');keepSettingsVisible();};
   el(closeId).onclick=()=>dialog.close();
   }
   setupSettingsDialog(el('conversationSettings'),'openSettings','closeSettings');
@@ -165,7 +173,6 @@
   el('stopConversation').onclick=()=>{
     toggleListening(false);
     window.dispatchEvent(new CustomEvent('hlas:stop-all'));
-    el('musicStop').click();
     window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
     window.dispatchEvent(new CustomEvent('hlas:interrupt'));
   };

@@ -10,7 +10,7 @@ class AudioContext{
   async suspend(){this.state='suspended';}
 }
 globalThis.AudioContext=AudioContext;
-const {Playback,consume,pcm}=require('../web/speech-stream.js');
+const {Output,Playback,consume,pcm}=require('../web/speech-stream.js');
 function wav(samples=2400){
   const bytes=new Uint8Array(44+samples*2),view=new DataView(bytes.buffer),tag=(p,s)=>{for(let i=0;i<s.length;i++)bytes[p+i]=s.charCodeAt(i);};
   tag(0,'RIFF');view.setUint32(4,bytes.length-8,true);tag(8,'WAVE');tag(12,'fmt ');view.setUint32(16,16,true);
@@ -20,7 +20,7 @@ function wav(samples=2400){
   return Buffer.from(bytes).toString('base64');
 }
 const packet={ok:true,event:'audio',wav:wav()};
-const player={paused:true,removeAttribute(){},async play(){this.paused=false;}};
+const player={paused:true,pause(){this.paused=true;},removeAttribute(){},async play(){this.paused=false;}};
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
   let ended=0;
@@ -40,6 +40,18 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
   const cancelled=new Playback();cancelled.append(packet);cancelled.start(player,()=>assert.fail('Cancelled stream ended normally'),()=>{});
   cancelled.stop();assert.equal(cancelled.closed,true);assert.equal(cancelled.frame(),null);
   new Playback().stop();
+  const output=new Output(),first=new Playback();
+  first.appendBytes(Buffer.from(wav(),'base64'));first.complete();
+  first.start(player,()=>{},()=>{},output);
+  const sharedStream=player.srcObject;
+  first.context.created.at(-1).onended();
+  assert.equal(player.srcObject,sharedStream,'Keep the output attached while waiting for the next segment');
+  assert.equal(player.paused,false,'Do not pause the media device between segments');
+  const second=new Playback();second.append(packet);second.complete();second.start(player,()=>{},()=>{},output);
+  assert.equal(player.srcObject,sharedStream,'Reuse one output stream across speech segments');
+  second.context.created.at(-1).onended();output.stop();
+  assert.equal(player.srcObject,null);assert.equal(player.paused,true);
+
   assert.throws(()=>new Playback().append({wav:btoa('invalid')}),/invalid audio/);
   let controller;
   const response={body:new ReadableStream({start(value){controller=value;}})},events=[];

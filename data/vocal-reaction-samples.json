@@ -1,0 +1,38 @@
+{
+  "referenceTexts": {
+    "cs": "Ahoj, já jsem Mika. Dnes mám dobrou náladu a těším se na náš rozhovor. Někdy mluvím tiše a klidně, jindy se nechám nadchnout něčím novým. Co hezkého tě dnes potkalo?",
+    "en": "Hi, I am Mika. I am in a good mood today and look forward to our conversation. Sometimes I speak softly and calmly, and sometimes something new makes me excited. What made you happy today?"
+  },
+  "samples": [
+    {
+      "id": "laughter",
+      "text": "[laughter]",
+      "purpose": "Standalone laughter; may fail without spoken context."
+    },
+    {
+      "id": "laughter-pair",
+      "text": "[laughter][laughter]",
+      "purpose": "Two laughter events; inspect for unwanted speech."
+    },
+    {
+      "id": "breath",
+      "text": "[breath]",
+      "purpose": "Breath control comparison; not a guaranteed sigh."
+    },
+    {
+      "id": "sigh",
+      "text": "[sigh]",
+      "purpose": "Sigh candidate; evaluate sustained voiced exhalation and speaker similarity."
+    },
+    {
+      "id": "sigh-breath",
+      "text": "[breath][sigh]",
+      "purpose": "Inhalation followed by a sigh; target a complete longer expression without words."
+    },
+    {
+      "id": "breathing",
+      "text": "[breath][breath][breath]",
+      "purpose": "Audible breathing sequence; reject tiny gasps, unwanted speech and unnatural repetition."
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "aa": [
+    "a",
+    "aa",
+    "Fcl_MTH_A",
+    "mouthOpen",
+    "jawOpen",
+    "viseme_aa"
+  ],
+  "ih": [
+    "i",
+    "ih",
+    "Fcl_MTH_I",
+    "viseme_ih"
+  ],
+  "ou": [
+    "u",
+    "ou",
+    "Fcl_MTH_U",
+    "viseme_ou"
+  ],
+  "ee": [
+    "e",
+    "ee",
+    "Fcl_MTH_E",
+    "viseme_ee"
+  ],
+  "oh": [
+    "o",
+    "oh",
+    "Fcl_MTH_O",
+    "viseme_oh"
+  ],
+  "blink": [
+    "blink",
+    "Fcl_EYE_Close",
+    "eyesClosed"
+  ],
+  "blinkLeft": [
+    "Left Blink",
+    "Blink Left",
+    "blink_l",
+    "blinkLeft",
+    "Fcl_EYE_Close_L",
+    "eyeBlinkLeft"
+  ],
+  "blinkRight": [
+    "Right Blink",
+    "Blink Right",
+    "blink_r",
+    "blinkRight",
+    "Fcl_EYE_Close_R",
+    "eyeBlinkRight"
+  ],
+  "lookLeft": [
+    "Look Left",
+    "lookLeft"
+  ],
+  "lookRight": [
+    "Look Right",
+    "lookRight"
+  ],
+  "lookUp": [
+    "Look Up",
+    "lookUp"
+  ],
+  "lookDown": [
+    "Look Down",
+    "lookDown"
+  ],
+  "happy": [
+    "joy",
+    "happy",
+    "Fcl_ALL_Joy"
+  ],
+  "angry": [
+    "angry",
+    "Fcl_ALL_Angry"
+  ],
+  "sad": [
+    "sorrow",
+    "sad",
+    "Fcl_ALL_Sorrow"
+  ],
+  "relaxed": [
+    "fun",
+    "relaxed",
+    "Fcl_ALL_Fun"
+  ],
+  "surprised": [
+    "surprised",
+    "Fcl_ALL_Surprised"
+  ]
+}

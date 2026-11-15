@@ -1,6 +1,7 @@
 """Local Czech ASR bench. Audio is processed in memory, never saved to disk."""
 import argparse
 import gc
+import hashlib
 import io
 import json
 import os
@@ -18,6 +19,8 @@ from mika.chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancel
 from mika.speech import Speech, SpeechBusy
 from mika.xtts_backend import XttsBackend
 from mika.voice_library import VoiceLibraryBusy
+from mika.vocal_reactions import VocalReactions
+from mika.vocal_preparation import VocalPreparation
 from mika.location_context import validate_location
 from mika.config_defaults import load_defaults
 from mika.storage import Store, StorageError, recent_context
@@ -30,6 +33,7 @@ from mika.attachments import decode_attachments, model_input
 from mika.generated_files import generated_files
 from mika.stt_quality import transcription_quality, QUALITY_LEVELS
 from mika.stt_hints import decode_stt_hints
+from mika.display_images import DisplayImages, MAX_IMAGE_BYTES
 from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES
 from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnectionCache
@@ -59,6 +63,8 @@ MODELS = {"turbo", "large-v3"}
 APP_TOKEN = secrets.token_urlsafe(32)
 MUSIC_CAPTURE = MusicCapture()
 SPEECH = Speech(ROOT / "models" / "piper", xtts=XttsBackend(ROOT))
+VOCAL_PREPARATION = None
+VOCAL_PREPARATION_LOCK = threading.Lock()
 AUTH = None
 AUTH_INIT_LOCK = threading.Lock()
 CHAT_LOCK = threading.Lock()
@@ -70,6 +76,52 @@ DATA = None
 DATA_LOCK = threading.Lock()
 CHAT_INIT_LOCK = threading.Lock()
 REMINDERS = None
+
+
+def chat_updates():
+    """Serialize under the state lock so nested collections cannot change mid-copy."""
+    ensure_chat()
+    try:
+        connection = auth().public_status()
+    except ChatGPTError as exc:
+        connection = {'connected': False, 'accounts': [], 'message': str(exc)}
+    with CHAT_STATE_LOCK:
+        payload = json.dumps({'csrf': APP_TOKEN, 'auth': connection, 'chat': CHAT}, ensure_ascii=False)
+    return payload, hashlib.sha256(payload.encode()).hexdigest()
+
+
+def wait_chat_updates(revision, timeout=25):
+    """Coalesce updates and keep unchanged history off the wire, including on timeout."""
+    deadline = time.monotonic() + timeout
+    while True:
+        payload, current = chat_updates()
+        if current != revision:
+            return {**json.loads(payload), 'revision': current}
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return {'revision': current}
+        time.sleep(min(.15, remaining))
+
+
+def wait_reminder_events(scheduler, timeout=25):
+    """Preserve unacknowledged delivery while waiting through idle periods."""
+    deadline = time.monotonic() + timeout
+    initial = scheduler.list()
+    while True:
+        events = scheduler.drain_events()
+        items = scheduler.list()
+        remaining = deadline - time.monotonic()
+        if events or items != initial or remaining <= 0:
+            return {'events': events, 'items': items, 'csrf': APP_TOKEN}
+        time.sleep(min(.15, remaining))
+
+
+def vocal_preparation():
+    global VOCAL_PREPARATION
+    with VOCAL_PREPARATION_LOCK:
+        if VOCAL_PREPARATION is None:
+            VOCAL_PREPARATION = VocalPreparation(ROOT, SPEECH)
+        return VOCAL_PREPARATION
 
 
 def data_store():
@@ -475,11 +527,41 @@ class LocalHTTPServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def music_stream(self):
+        session = self.headers.get('X-Music-Session', '')
+        after = self.headers.get('X-Music-After', '0')
+        # Validate ownership before committing streaming response headers.
+        packet = MUSIC_CAPTURE.snapshot(session, after)
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.close_connection = True
+        self.connection.settimeout(2)
+        try:
+            while True:
+                self.wfile.write((json.dumps(packet, separators=(',', ':')) + '\n').encode())
+                self.wfile.flush()
+                if packet.get('error'):
+                    break
+                if packet['frames']:
+                    after = packet['frames'][-1]['sequence']
+                time.sleep(.04)
+                try:
+                    packet = MUSIC_CAPTURE.snapshot(session, after)
+                except (MusicCaptureError, ValueError) as exc:
+                    packet = {'error': str(exc)}
+        except (OSError, TimeoutError):
+            pass  # A closed or stalled reader releases capture immediately.
+        finally:
+            MUSIC_CAPTURE.stop(session)
+
     def log_message(self, fmt, *args):
-        # Callback query strings contain authorization codes. Never log them.
-        route = urlparse(self.path).path
-        if route not in ("/api/status", "/api/chat/status", "/api/app", "/api/speech/library", "/api/speech/cache", "/api/music/frame"):
-            print(f"{self.command} {route}", file=sys.stderr, flush=True)
+        """Keep HTTP request logging silent, including sensitive callback URLs."""
+        pass
 
     def local_request(self):
         port = self.server.server_port
@@ -538,7 +620,9 @@ class Handler(BaseHTTPRequestHandler):
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Reload the page and try again.'})
                 return
-            self.reply(200, {'events': reminder_scheduler().drain_events()})
+            scheduler = reminder_scheduler()
+            waiting = parse_qs(urlparse(self.path).query).get('wait') == ['1']
+            self.reply(200, wait_reminder_events(scheduler, 25 if waiting else 0))
             return
         if route == '/api/chat/memory':
             try:
@@ -551,11 +635,14 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, StorageError) as exc:
                 self.reply(400, {'error': str(exc)})
             return
-        if route in ('/api/music/sources', '/api/music/frame'):
+        if route in ('/api/music/sources', '/api/music/frame', '/api/music/stream'):
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Reload the page and try again.'})
                 return
             try:
+                if route.endswith('/stream'):
+                    self.music_stream()
+                    return
                 result = MUSIC_CAPTURE.sources() if route.endswith('/sources') else MUSIC_CAPTURE.snapshot(self.headers.get('X-Music-Session', ''), self.headers.get('X-Music-After'))
                 self.reply(200, result)
             except (MusicCaptureError, ValueError) as exc:
@@ -582,7 +669,22 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, StorageError):
                 self.reply(500, {'error': 'Could not load animation library.'})
             return
+        if route in ('/api/display/images', '/api/display/image'):
+            try:
+                library = DisplayImages(data_store())
+                if route.endswith('/images'):
+                    self.reply(200, library.catalog())
+                else:
+                    identifier = parse_qs(urlparse(self.path).query).get('id', [''])[0]
+                    data, mime = library.read(identifier)
+                    self.reply(200, data, mime)
+            except ValueError as exc:
+                self.reply(404, {'error': str(exc)})
+            except (OSError, StorageError):
+                self.reply(500, {'error': 'Could not load background images.'})
+            return
         if route in ('/api/avatars', '/api/avatars/model'):
+
             try:
                 library = AvatarLibrary(data_store())
                 if route == '/api/avatars':
@@ -613,6 +715,25 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, SPEECH.cache.catalog())
         elif route == "/api/speech/voices":
             self.reply(200, {"voices": SPEECH.cache.catalog()['voices']})
+        elif route == '/api/vocal-reactions/preparation':
+            self.reply(200, {'operation': vocal_preparation().status()})
+        elif route in ('/api/vocal-reactions', '/api/vocal-reactions/audio'):
+            try:
+                query = parse_qs(urlparse(self.path).query)
+                voice = query.get('voice', [''])[0]
+                library = VocalReactions(ROOT)
+                if route.endswith('/audio'):
+                    data, duration = library.read(voice, query.get('id', [''])[0])
+                    self.reply(200, data, 'audio/wav', {'X-Audio-Seconds': str(duration)})
+                else:
+                    self.reply(200, library.catalog(voice))
+            except ValueError as error:
+                self.reply(404, {'error': str(error)})
+            except OSError:
+                self.reply(500, {'error': 'Could not read the saved vocal reactions.'})
+        elif route == '/api/chat/updates':
+            revision = parse_qs(urlparse(self.path).query).get('revision', [''])[0]
+            self.reply(200, wait_chat_updates(revision))
         elif route == "/api/chat/status":
             ensure_chat()
             with CHAT_STATE_LOCK:
@@ -673,9 +794,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(404, {"error": "Help could not be loaded."})
         elif route in ("/confirm-deletion.mjs", "/avatar-clicks.mjs", "/reactions.mjs", "/reaction-runner.mjs", "/music-ui.mjs", "/music-input.mjs", "/music-analysis.mjs", "/music-native.mjs", "/music-sources.mjs", "/music-tempo.mjs", "/music-periodicity.mjs", "/music-timing.mjs", "/avatar-commands.mjs"):
             self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
+        elif route.startswith('/assets/frames/'):
+            root = (ROOT / 'web/assets/frames').resolve()
+            path = (ROOT / 'web' / route.lstrip('/')).resolve()
+            if (not path.is_relative_to(root) or not path.is_file()
+                    or not (path.suffix.lower() == '.png' or path == root / 'catalog.json')):
+                self.reply(404, {'error': 'Not found'})
+            else:
+                kind = 'image/png' if path.suffix.lower() == '.png' else 'application/json; charset=utf-8'
+                self.reply(200, path.read_bytes(), kind)
         elif route == "/assets/avatar.vrm":
             self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
-        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/speech-stream.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/emoji-editor.js", "/location.js", "/boot.js", "/library.js", "/memory.js", "/reminders.js", "/time.js", "/attachments.js"):
+        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/vocal-reactions.js", "/speech-stream.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/display.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/emoji-editor.js", "/location.js", "/boot.js", "/library.js", "/memory.js", "/reminders.js", "/time.js", "/attachments.js"):
             name = "index.html" if route == "/conversation" else route[1:]
             kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()
@@ -692,6 +822,26 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route in ('/api/vocal-reactions/ensure', '/api/vocal-reactions/cancel'):
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            try:
+                body = self.json_body(4096)
+                manager = vocal_preparation()
+                if route.endswith('/cancel'):
+                    operation = manager.cancel(body.get('voice', ''), body.get('revision'))
+                else:
+                    if type(body.get('retry', False)) is not bool:
+                        raise ValueError('Invalid vocal reaction preparation request.')
+                    operation = manager.ensure(body.get('voice', ''), body.get('speed', 1.0), body.get('retry', False),
+                                               body.get('client', ''), body.get('selection', 0))
+                self.reply(200, {'operation': operation})
+            except ValueError as error:
+                self.reply(400, {'error': str(error)})
+            except Exception:
+                self.reply(500, {'error': 'Could not start vocal reaction preparation.'})
+            return
         if route == '/api/reminders':
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Reload the page and try again.'})
@@ -701,6 +851,8 @@ class Handler(BaseHTTPRequestHandler):
                 scheduler = reminder_scheduler()
                 if body.get('action') == 'delete' and set(body) == {'action', 'id'}:
                     self.reply(200, {'item': scheduler.delete(body['id'])})
+                elif body.get('action') == 'acknowledge' and set(body) == {'action', 'id'}:
+                    self.reply(200, {'item': scheduler.acknowledge(body['id'])})
                 elif body.get('action') == 'create' and set(body) == {'action', 'text', 'dueAt'}:
                     self.reply(200, {'item': scheduler.create(body['text'], body['dueAt'])})
                 else:
@@ -799,7 +951,31 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, StorageError):
                 self.reply(500, {'error': 'Could not write animation library.'})
             return
+        if route.startswith('/api/display/'):
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            try:
+                library = DisplayImages(data_store())
+                if route == '/api/display/upload':
+                    size = int(self.headers.get('Content-Length', '0'))
+                    if not 1 <= size <= MAX_IMAGE_BYTES:
+                        raise ValueError('Images must not exceed 20 MiB.')
+                    self.connection.settimeout(60)
+                    name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
+                    self.reply(200, {'id': library.upload(name, self.rfile.read(size))})
+                elif route == '/api/display/delete':
+                    library.delete(self.json_body().get('id'))
+                    self.reply(200, library.catalog())
+                else:
+                    self.reply(404, {'error': 'Not found'})
+            except ValueError as exc:
+                self.reply(400, {'error': str(exc)})
+            except (OSError, StorageError):
+                self.reply(500, {'error': 'Could not save background images.'})
+            return
         if route.startswith('/api/avatars/'):
+
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Reload the page and try again.'})
                 return
@@ -808,19 +984,19 @@ class Handler(BaseHTTPRequestHandler):
                 if route == '/api/avatars/upload':
                     size = int(self.headers.get('Content-Length', '0'))
                     if not 20 <= size <= MAX_AVATAR_BYTES:
-                        raise ValueError('VRM must not exceed 50 MiB.')
+                        raise ValueError('VRM must not exceed 100 MiB.')
                     self.connection.settimeout(60)
                     name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
                     identifier = library.upload(name, self.rfile.read(size))
                     self.reply(200, {'id': identifier})
                 elif route in ('/api/avatars/select', '/api/avatars/delete', '/api/avatars/view'):
                     body = self.json_body(); identifier = body.get('id')
-                    if not isinstance(identifier, str):
+                    if not route.endswith('/view') and not isinstance(identifier, str):
                         raise ValueError('Invalid avatar ID.')
                     if route.endswith('/view'):
                         if 'camera' not in body:
                             raise ValueError('Avatar view is missing.')
-                        library.save_camera(identifier, body['camera'])
+                        library.save_camera(body['camera'])
                     elif route.endswith('/select'):
                         library.select(identifier)
                     else:

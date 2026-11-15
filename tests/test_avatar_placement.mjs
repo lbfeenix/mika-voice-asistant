@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {BoxGeometry,Mesh,MeshBasicMaterial,Vector3} from 'three';
+import {BoxGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,Vector3} from 'three';
 import {sampleRig} from './vrma_fixture.mjs';
 import {avatarPlacement} from '../web/avatar-placement.mjs';
 
@@ -23,3 +23,31 @@ for(const version of ['0','1']){
   body.geometry.dispose();accessory.geometry.dispose();body.material.dispose();
 }
 console.log('OK: VRM 0/1 body centering ignores asymmetric accessories, preserves grounding and is idempotent.');
+
+for(const version of ['0','1'])for(const scale of [.01,1,100]){
+  const vrm=sampleRig(version),material=new MeshBasicMaterial();
+  const body=new Mesh(new BoxGeometry(.4,1.9,.3),material);body.position.y=.95;
+  const eyes=new Mesh(new BoxGeometry(.03,.02,.01),material);eyes.name='Detached eyes';eyes.position.y=3.42;
+  const stray=new Mesh(new BoxGeometry(.02,.02,.02),material);stray.name='Stray geometry';stray.position.y=-2;
+  vrm.scene.add(body,eyes,stray);vrm.scene.scale.setScalar(scale);vrm.scene.position.set(.3,-.7,.2);
+  const result=avatarPlacement(vrm);
+  assert.ok(Math.abs(result.height-1.9*scale)<1e-5,'Detached meshes cannot shrink the visible body');
+  assert.deepEqual(result.ignoredMeshes,['Detached eyes','Stray geometry']);
+  vrm.scene.position.add(result.offset);vrm.scene.updateMatrixWorld(true);
+  assert.ok(Math.abs(body.getWorldPosition(new Vector3()).y-.95*scale)<1e-5,'The body floor ignores stray geometry');
+  assert.ok(avatarPlacement(vrm).offset.length()<1e-5,'Filtered placement is idempotent at every unit scale');
+  body.geometry.dispose();eyes.geometry.dispose();stray.geometry.dispose();material.dispose();
+}
+
+// An inactive morph must not inflate the camera bounds.
+const morphRig=sampleRig(),geometry=new BoxGeometry(.4,1.8,.3),material=new MeshBasicMaterial();
+const positions=geometry.attributes.position.array;
+geometry.morphAttributes.position=[new Float32BufferAttribute(Array.from(positions,(_,i)=>i%3===1?10:0),3)];
+geometry.morphTargetsRelative=true;
+const morphBody=new Mesh(geometry,material);morphBody.position.y=.9;morphRig.scene.add(morphBody);
+assert.ok(Math.abs(avatarPlacement(morphRig).height-1.8)<1e-6,'Inactive morph extents are excluded');
+morphBody.morphTargetInfluences[0]=.1;
+assert.ok(Math.abs(avatarPlacement(morphRig).offset.y+1)<1e-6,'Active morphs use their actual vertex positions');
+geometry.dispose();material.dispose();
+assert.throws(()=>avatarPlacement(sampleRig()),/no valid geometry/);
+console.log('OK: detached geometry filtering, VRM versions, unit scales, grounding, active morphs and invalid geometry.');

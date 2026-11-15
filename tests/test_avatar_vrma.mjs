@@ -62,11 +62,11 @@ console.log('OK: export leaves live pose untouched; playback preserves vertical 
   for(const rate of [1.05,.525]){
     scaled.play(clip,vrm,0,2,0,rate);
     assert.ok(Math.abs(scaled.duration-clip.duration*2/rate)<1e-10,'Music playback rate scales duration and repeats');
-    vrm.humanoid.resetNormalizedPose();applyArmPose(bones);scaled.apply(1);
+    vrm.humanoid.resetNormalizedPose();applyArmPose(bones);scaled.apply(2);
     const actual=bones.spine.quaternion.clone();
-    vrm.humanoid.resetNormalizedPose();applyArmPose(bones);reference.play(clip,vrm,0,2);reference.apply(rate);
+    vrm.humanoid.resetNormalizedPose();applyArmPose(bones);reference.play(clip,vrm,0,2);reference.apply(2*rate);
     assert.ok(actual.angleTo(bones.spine.quaternion)<1e-6,'Music clips sample the correct authored frame at every-beat/half speed');
-    scaled.stop(1);assert.equal(scaled.apply(1.51),false,'Rate-scaled clips still stop smoothly in wall-clock time');
+    scaled.stop(1);assert.equal(scaled.apply(2.01),false,'Rate-scaled clips still stop smoothly in wall-clock time');
   }
   scaled.play(clip,vrm,0,2);scaled.stop(1,2);
   assert.equal(scaled.apply(2),true,'A configured longer music stop keeps fading');
@@ -177,10 +177,10 @@ console.log('OK: full gesture test is exported as a complete 6.8-second VRMA.');
   };
   const beforeStop=sample(1.5);motion.stop(1.5);
   assert.ok(sample(1.5).angleTo(beforeStop)<1e-6,'Stopping must start from the current pose');
-  const half=sample(1.75),almost=sample(1.99);
+  const half=sample(2),almost=sample(2.49);
   assert.ok(half.angleTo(liveIdle)<beforeStop.angleTo(liveIdle),'Stop fades toward idle');
   assert.ok(almost.angleTo(liveIdle)<half.angleTo(liveIdle),'Stop fade continues smoothly');
-  motion.stop(1.8);sample(2);
+  motion.stop(1.8);sample(2.5);
   assert.equal(motion.playing,false);assert.equal(ended,1,'Repeated stop cannot delay completion');
   assert.ok(bones.head.quaternion.angleTo(liveIdle)<1e-6);
   motion.clear();assert.equal(ended,1,'Completion notification fires once');
@@ -194,13 +194,13 @@ console.log('OK: full gesture test is exported as a complete 6.8-second VRMA.');
   const animation=await loadVRMA(bow),motion=new VRMAPlayback(()=>ended++),duration=animation.duration;
   motion.play(animation,vrm,0,3);
   const sample=t=>{vrm.humanoid.resetNormalizedPose();motion.apply(t);return bones.head.quaternion.clone();};
-  const first=sample(.7),second=sample(duration+.7);
+  const first=sample(1.1),second=sample(duration+1.1);
   assert.ok(first.angleTo(second)<1e-6,'Each cycle samples the same clip');
   assert.equal(motion.playing,true);assert.equal(ended,0);
   sample(duration*2+.7);assert.equal(motion.playing,true);
   sample(duration*3+.01);assert.equal(motion.playing,false);assert.equal(ended,1,'Only the entire series completes playback');
   motion.play(animation,vrm,0,20);sample(duration*2+.7);motion.stop(duration*2+.7);
-  sample(duration*2+1.2+.001);assert.equal(motion.playing,false);assert.equal(ended,2,'Stop cancels all remaining cycles');
+  sample(duration*2+1.7+.001);assert.equal(motion.playing,false);assert.equal(ended,2,'Stop cancels all remaining cycles');
   motion.play(animation,vrm,0,20);sample(duration*21);assert.equal(motion.playing,false);assert.equal(ended,3,'A delayed frame cannot replay missed cycles');
   console.log('OK: VRMA repeat cycles, sequence completion, stop during later cycles and delayed frames.');
 }
@@ -213,7 +213,7 @@ console.log('OK: full gesture test is exported as a complete 6.8-second VRMA.');
   for(const offset of [-100,-5.5,0,10.4,100]){
     base.play(animation,vrm,0,3);corrected.play(animation,vrm,0,3,offset);
     assert.ok(Math.abs(sample(corrected,0)-sample(base,0))<1e-6,'Correction fades in');
-    for(const t of [.7,duration+.7,duration*2+.7]){
+    for(const t of [1.1,duration+1.1,duration*2+1.1]){
       assert.ok(Math.abs(sample(corrected,t)-sample(base,t)-offset/100)<1e-6,'Centimeter offset remains constant across cycles');
     }
     assert.ok(Math.abs(sample(corrected,duration*3)-sample(base,duration*3))<1e-6,'Correction fades out at completion');
@@ -222,7 +222,33 @@ console.log('OK: full gesture test is exported as a complete 6.8-second VRMA.');
   base.play(rotationOnly,vrm,0);corrected.play(rotationOnly,vrm,0,1,10);
   assert.ok(Math.abs(sample(corrected,1)-sample(base,1)-.1)<1e-6,'Correction works without a translation track');
   corrected.stop(1);base.stop(1);
-  assert.ok(Math.abs(sample(corrected,1.25)-sample(base,1.25)-.05)<1e-6,'Stop fades out the height correction');
-  assert.ok(Math.abs(sample(corrected,1.5)-sample(base,1.5))<1e-6,'Stop returns to the original height');
+  assert.ok(Math.abs(sample(corrected,1.5)-sample(base,1.5)-.05)<1e-6,'Stop fades out the height correction');
+  assert.ok(Math.abs(sample(corrected,2)-sample(base,2))<1e-6,'Stop returns to the original height');
   console.log('OK: height correction uses centimeters, supports negative values and rotation-only clips, survives repeats and fades on stop/end.');
+}
+
+{
+  const animation=await loadVRMA(bow);
+  animation.duration=.77;
+  // A constant authored head pose makes the actual envelope observable.
+  const target=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),1);
+  animation.humanoidTracks.rotation.clear();
+  animation.humanoidTracks.translation.clear();
+  animation.humanoidTracks.rotation.set('head',new THREE.QuaternionKeyframeTrack('head.quaternion',[0,.77],[...target.toArray(),...target.toArray()]));
+  const motion=new VRMAPlayback();
+  const sample=t=>{vrm.humanoid.resetNormalizedPose();motion.apply(t);return bones.head.quaternion.angleTo(new THREE.Quaternion());};
+  motion.play(animation,vrm,0);
+  assert.ok(Math.abs(motion.fadeDuration-.1925)<1e-10,'A single short clip keeps the quarter-duration ramp');
+  motion.play(animation,vrm,0,2);
+  assert.equal(motion.fadeDuration,.5,'Two short cycles allow half-second ramps');
+  assert.ok(Math.abs(sample(.25)-.5)<1e-6,'The repeated clip is halfway faded in at a quarter second');
+  assert.ok(Math.abs(sample(.5)-1)<1e-6,'The repeated clip reaches full weight after half a second');
+  assert.ok(Math.abs(sample(.77)-1)<1e-6,'Cycle boundaries do not restart the fade');
+  assert.ok(Math.abs(sample(1.29)-.5)<1e-6,'The entire series fades out over its last half second');
+  assert.ok(sample(1.54)<1e-6,'The series ends at the base pose');
+  motion.play(animation,vrm,0,20);assert.equal(motion.fadeDuration,1,'Long series retain the one-second maximum');
+  motion.play(animation,vrm,0,2,0,4);
+  assert.ok(motion.fadeDuration<=motion.duration/2,'Accelerated series leave room for both ramps');
+  assert.ok(sample(motion.duration)<1e-6);
+  console.log('OK: repeated 0.77-second clips share longer entry/exit ramps without fading at cycle boundaries.');
 }

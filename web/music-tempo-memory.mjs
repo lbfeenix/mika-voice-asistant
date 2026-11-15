@@ -21,7 +21,8 @@ export class TempoMemory {
     const level=Number.isFinite(features.rms)?Math.max(0,features.rms):Math.max(0,features.energy||0)/4;
     const quiet=!!features.silent||(this.level>.008&&level<this.level*.4);
     if(quiet)this.quietSince??=now;else this.quietSince=null;
-    this.quiet=quiet&&(features.silent||now-this.quietSince>=.25);
+    // A single silent capture frame is not a sustained quiet passage.
+    this.quiet=quiet&&now-this.quietSince>=.25;
     if(!quiet){
       if(this.level===0)this.level=level;
       else this.level+=(level-this.level)*(1-Math.exp(-dt/(level>this.level?2:8)));

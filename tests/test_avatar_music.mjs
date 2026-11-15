@@ -28,10 +28,10 @@ assert.ok(Math.abs(dance.frequency-2)<.01,'Confident BPM controls movement timin
 assert.equal(dance.sample(3,{blocked:true}).rotations,null,'Priority actions receive no dance offsets');
 assert.equal(dance.sample(3.01,{available:false}).rotations,null,'Hidden avatars do not dance');
 let stale;
-for(let i=0;i<180;i++)stale=dance.sample(3.02+i/60);
+for(let i=0;i<240;i++)stale=dance.sample(3.02+i/60);
 assert.equal(stale.rotations,null);assert.match(stale.reason,/waiting/);
 run(dance,7,1);dance.configure({running:false,dance:true});
-for(let i=0;i<180;i++)stale=dance.sample(8+i/60);
+for(let i=0;i<300;i++)stale=dance.sample(8+i/60);
 assert.equal(stale.rotations,null);assert.equal(stale.reason,'Music movement is off.');
 
 const gentle=new MusicDance(),lively=new MusicDance();
@@ -141,10 +141,10 @@ assert.ok(Math.abs(previousForward-Math.PI/4)<.01,'The strongest dance reaches t
   const degrees=Math.abs(pose.rotations.leftHand[0])*180/Math.PI;
   assert.ok(degrees>=40&&degrees<=45,'Ordinary music levels now produce a stronger wrist roll');
   const elbowDegrees=Math.abs(pose.rotations.leftLowerArm[1])*180/Math.PI;
-  assert.ok(elbowDegrees>=15&&elbowDegrees<=20,'Ordinary music levels now produce a stronger forward elbow turn');
+  assert.ok(elbowDegrees>=20&&elbowDegrees<=26,'Ordinary music levels turn the forearms further forward');
   assert.equal(pose.rotations.leftHand[0],pose.rotations.rightHand[0],'Both wrists use the same roll strength');
   typical.configure({running:false,dance:true});
-  for(let i=0;i<180;i++)pose=typical.sample(3+i/60);
+  for(let i=0;i<300;i++)pose=typical.sample(3+i/60);
   assert.equal(pose.rotations,null);assert.equal(typical.palmRoll,0,'Stopping clears the wrist roll after fading out');
   assert.equal(typical.elbowTurn,0,'Stopping also clears the elbow turn');
 }
@@ -210,7 +210,7 @@ for(const rhythm of ['half','every'])for(const [scale,thigh,calf,yaw,front] of [
   const width=position('leftFoot').distanceTo(position('rightFoot'))-feet[0].distanceTo(feet[1]);
   assert.ok(width>worldLength*.08&&width<worldLength*.10,'The stance widens only slightly');
   test.configure({running:false,dance:true});
-  for(let i=0;i<180;i++){
+  for(let i=0;i<300;i++){
     render(test.sample(6+i/60));
     for(const [side,foot] of ['leftFoot','rightFoot'].entries())assert.ok(Math.abs(position(foot).y-feet[side].y)<.002*scale,'Fade-out must preserve floor contact');
   }

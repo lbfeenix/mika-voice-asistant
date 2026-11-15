@@ -33,7 +33,7 @@
       if(current===revision&&dialog.open)status.textContent=t('Help could not be loaded. Close this window and try again.');
     }
   }
-  button.onclick=()=>{if(!dialog.open){dialog.showModal();load();}};
+  button.onclick=()=>{if(!dialog.open){dialog.setAttribute('open','');load();}};
   dialog.querySelector('#closeHelp').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>{revision++;button.focus();});
   window.addEventListener('hlas:ui-language',()=>{if(dialog.open)load();});
@@ -104,7 +104,7 @@
     for(const group of groups.values())row([...group.phrases],'Play an animation',names([...group.items.values()]));
     el('commandsStatus').textContent=detail.ready?'':t('Animation commands will appear when the avatar library is loaded.');
   }
-  button.onclick=()=>{if(!dialog.open){dialog.showModal();render();}};
+  button.onclick=()=>{if(!dialog.open){dialog.setAttribute('open','');render();}};
   el('closeCommands').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>button.focus());
   for(const event of ['hlas:local-commands-changed','hlas:animation-rules','hlas:communication-language','hlas:ui-language'])window.addEventListener(event,render);

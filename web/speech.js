@@ -7,16 +7,17 @@
   const voicePreparations=new Map();
   let playbackKind='single';
   function updateVolumes(){
-    for(const key of ['speechVolume','remarkVolume']){
+    for(const key of ['speechVolume','remarkVolume','reactionVolume']){
       const node=el(key),output=el(key+'Value');
-      if(output)output.textContent=`${node.value||preference(key,key==='speechVolume'?100:50)} %`;
+      const fallback=key==='speechVolume'?100:key==='reactionVolume'?65:50;
+      if(output)output.textContent=`${node.value!==''?node.value:preference(key,fallback)} %`;
     }
-    const key=playbackKind==='remark'?'remarkVolume':'speechVolume';
+    const key=playbackKind==='remark'?'remarkVolume':playbackKind==='reaction'?'reactionVolume':'speechVolume';
     const raw=el(key)?.value;
-    const value=raw!==undefined&&raw!==''?Number(raw):preference(key,key==='speechVolume'?100:50);
+    const value=raw!==undefined&&raw!==''?Number(raw):preference(key,key==='speechVolume'?100:key==='reactionVolume'?65:50);
     player.volume=Math.max(0,Math.min(100,Number.isFinite(value)?value:100))/100;
   }
-  for(const key of ['speechVolume','remarkVolume']){
+  for(const key of ['speechVolume','remarkVolume','reactionVolume']){
     el(key)?.addEventListener('input',updateVolumes);
     el(key)?.addEventListener('change',updateVolumes);
   }
@@ -43,6 +44,7 @@
     for(const s of old)if(s.kind==='remark')s.onEnd?.(s.error||(s.reaction?{cancelled:true}:undefined));
     for(const s of old){if(s.kind==='stream')suppressedTurns.add(s.turn);s.controller.abort();}
     for(const s of old)for(const item of [...s.ready,s.current].filter(Boolean))item.stream?.stop();
+    for(const s of old)s.output?.stop();
     generation++;session=null;
     player.pause();player.removeAttribute('src');player.load();player.hidden=true;
     for(const s of old)for(const url of s.urls)if(url!==retainedUrl)URL.revokeObjectURL(url);
@@ -67,6 +69,7 @@
   }
   function discard(s){
     if(s===session){stop(false);return;}
+    s.output?.stop();
     s.controller.abort();sessions.splice(sessions.indexOf(s),1);
     for(const item of [...s.ready,s.current].filter(Boolean))item.stream?.stop();
     for(const url of s.urls)URL.revokeObjectURL(url);
@@ -74,16 +77,18 @@
   }
   function finish(s){
     if(!valid(s)||s!==session||!s.final||s.producing||s.text.length||s.ready.length||s.current)return;
+    s.output?.stop();
+    if(s.output&&retainedUrl){player.src=retainedUrl;player.load();}
     sessions.shift();for(const url of s.urls)if(url!==retainedUrl)URL.revokeObjectURL(url);
     if(s.kind==='remark'){
       player.pause();player.removeAttribute('src');player.load();player.hidden=true;
       if(retainedUrl)URL.revokeObjectURL(retainedUrl);retainedUrl=null;
       window.dispatchEvent(new CustomEvent('hlas:speech-target',{detail:{messageKey:null,active:false}}));
-      s.onEnd?.();
+      s.onEnd?.(s.skipped?{unavailable:true}:undefined);
     }
     session=sessions[0]||null;
     if(session){playNext(session);finish(session);pump();}
-    else status(s.played?'Reading complete.':'The response contains no text to read.');
+    else status(s.savedReaction?'Saved vocal reaction finished.':s.played?'Reading complete.':'The response contains no text to read.');
     buttons();
   }
   async function synthesize(s,text,enqueue){
@@ -139,7 +144,13 @@
       }
       const blob=await response.blob();if(!valid(s))return null;
       const url=URL.createObjectURL(blob);s.urls.add(url);
-      return {url,blob,cues,index:++s.produced,load:response.headers.get('X-Voice-Load-Seconds'),
+      let stream=null;
+      if(window.HlasAudioStream?.Output){
+        stream=new window.HlasAudioStream.Playback(cues);
+        stream.appendBytes(new Uint8Array(await blob.arrayBuffer()));stream.complete();
+        if(!valid(s))return null;
+      }
+      return {url,blob,stream,cues,index:++s.produced,load:response.headers.get('X-Voice-Load-Seconds'),
         synthesis:response.headers.get('X-Synthesis-Seconds'),duration:response.headers.get('X-Audio-Seconds')};
     }
     return null;
@@ -164,21 +175,21 @@
     if(item.stream){
       window.dispatchEvent(new CustomEvent('hlas:speech-clip',{detail:{streaming:true,cues:item.cues}}));
       showClip(s,item);
-      status('Playing streamed XTTS audio; the rest is still being generated.');
+      status(s.savedReaction?'Playing saved vocal reaction.':s.audioStreaming?'Playing streamed XTTS audio; the rest is still being generated.':'Playing response.');
+      if(window.HlasAudioStream.Output)s.output??=new window.HlasAudioStream.Output();
       item.stream.start(player,()=>{
         if(!valid(s)||s.current!==item)return;
-        player.pause();
-        if(item.url){player.src=item.url;player.load();retainedUrl=item.url;
-          window.dispatchEvent(new CustomEvent('hlas:speech-clip',{detail:{url:item.url,blob:item.blob,cues:item.cues}}));}
+        if(!s.output)player.pause();
+        if(item.url)retainedUrl=item.url;
         s.played++;s.current=null;playNext(s);pump();finish(s);buttons();
-      },()=>{if(valid(s)&&s.current===item)status('Audio is ready. Click ▶ in the player to continue the queue.');});
+      },()=>{if(valid(s)&&s.current===item)status('Audio is ready. Click ▶ in the player to continue the queue.');},s.output);
       if(s.kind==='remark')s.onPlay?.();
       buttons();return;
     }
     player.srcObject=null;player.src=item.url;
     window.dispatchEvent(new CustomEvent('hlas:speech-clip',{detail:{url:item.url,blob:item.blob,cues:item.cues}}));
     showClip(s,item);
-    player.play().then(()=>{if(valid(s)&&s.current===item){status(s.segmented?`Playing segment ${item.index}; preparing the next segments.`:'Playing response.');if(s.kind==='remark')s.onPlay?.();}})
+    player.play().then(()=>{if(valid(s)&&s.current===item){status(s.savedReaction?'Playing saved vocal reaction.':s.segmented?`Playing segment ${item.index}; preparing the next segments.`:'Playing response.');if(s.kind==='remark')s.onPlay?.();}})
       .catch(()=>{if(valid(s)&&s.current===item){if(s.kind==='remark')fail(s,new Error('Playback was blocked. Try the remark again.'));else status('Audio is ready. Click ▶ in the player to continue the queue.');}});
     buttons();
   }
@@ -186,7 +197,7 @@
     el('downloadSpeech').href=item.url;el('downloadSpeech').download=s.segmented?`hlas-usek-${item.index}.wav`:'hlas-odpovedi.wav';
     el('downloadSpeech').textContent=s.segmented?'Save this segment as WAV':'Save speech as WAV';
     el('downloadSpeech').hidden=s.kind==='remark'||!item.url;
-    el('speechMetrics').textContent=`${s.segmented?`Segment ${item.index} · `:''}synthesis: ${item.synthesis} s · voice loading: ${item.load} s · audio: ${item.duration} s`;
+    el('speechMetrics').textContent=s.savedReaction?'Saved vocal reaction':`${s.segmented?`Segment ${item.index} · `:''}synthesis: ${item.synthesis} s · voice loading: ${item.load} s · audio: ${item.duration} s`;
   }
   async function pump(){
     const run=generation;
@@ -328,8 +339,43 @@
   el('autoSpeak').onchange=()=>{if(!el('autoSpeak').checked&&sessions.length)stop();};
   window.addEventListener('hlas:microphone-start',()=>stop());
   window.addEventListener('hlas:speech-stop',()=>stop(false));
-  window.addEventListener('beforeunload',()=>{for(const s of sessions){s.controller.abort();for(const item of [...s.ready,s.current].filter(Boolean))item.stream?.stop();for(const url of s.urls)URL.revokeObjectURL(url);}if(retainedUrl)URL.revokeObjectURL(retainedUrl);});
-  window.HlasSpeech={reloadVoices:loadVoices,get busy(){return !!session||!player.paused;},
+  window.addEventListener('beforeunload',()=>{for(const s of sessions){s.output?.stop();s.controller.abort();for(const item of [...s.ready,s.current].filter(Boolean))item.stream?.stop();for(const url of s.urls)URL.revokeObjectURL(url);}if(retainedUrl)URL.revokeObjectURL(retainedUrl);});
+  function previewVocalReaction(clip){
+    if(clip?.reaction&&session?.kind==='remark'&&!session.reaction)stop(false);
+    if(session||!player.paused||!clip?.voice||clip.voice!==el('speechVoice').value)return false;
+    const s=begin('remark',null,null,true);s.savedReaction=true;s.audioStreaming=false;s.producing=true;
+    s.onPlay=clip.onPlay;s.onEnd=clip.onEnd;s.canPlay=clip.canPlay;
+    status('Loading saved vocal reaction…');
+    (async()=>{
+      try{
+        let identifier=clip.id;
+        if(!identifier&&clip.kind){
+          const catalog=await fetch('/api/vocal-reactions?'+new URLSearchParams({voice:s.voice}),{signal:s.controller.signal});
+          if(!catalog.ok)throw new Error('Could not load the saved vocal reaction.');
+          const data=await catalog.json();if(!valid(s))return;
+          const choices=data.voice===s.voice?(data.clips||[]).filter(item=>item.kind===clip.kind):[];
+          if(!choices.length){s.skipped=true;return;}
+          identifier=choices[Math.floor(Math.random()*choices.length)].id;
+        }
+        const query=new URLSearchParams({voice:s.voice,id:identifier});
+        const response=await fetch('/api/vocal-reactions/audio?'+query,{signal:s.controller.signal});
+        if(!response.ok){const error=await response.json();throw new Error(error.error||'Could not load the saved vocal reaction.');}
+        const blob=await response.blob();if(!valid(s)||s.voice!==el('speechVoice').value)return;
+        const url=URL.createObjectURL(blob);s.urls.add(url);let stream=null;
+        if(window.HlasAudioStream?.Output){
+          stream=new window.HlasAudioStream.Playback([]);
+          stream.appendBytes(new Uint8Array(await blob.arrayBuffer()));stream.complete();
+        }
+        if(!valid(s)){stream?.stop();return;}
+        s.ready.push({url,blob,stream,cues:[],index:1,load:0,synthesis:0,duration:response.headers.get('X-Audio-Seconds')});
+      }catch(error){if(valid(s)&&error.name!=='AbortError')fail(s,error);}
+      finally{if(valid(s)){s.producing=false;playNext(s);finish(s);buttons();}}
+    })();
+    return true;
+  }
+  window.HlasSpeech={reloadVoices:loadVoices,previewVocalReaction,
+    previewVocalReactionKind:options=>previewVocalReaction({...options,voice:el('speechVoice').value,reaction:true}),
+    get busy(){return !!session||!player.paused;},
     streamFrame(){return session?.current?.stream?.frame()||null;},
     previewRemark({text,emotion,onPlay,onEnd,canPlay,reaction=false}){
       if(reaction&&session?.kind==='remark'&&!session.reaction)stop(false);

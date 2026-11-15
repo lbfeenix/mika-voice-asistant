@@ -176,7 +176,7 @@ export async function loadVRMA(buffer){
   const loader=new GLTFLoader();loader.register(parser=>new VRMAnimationLoaderPlugin(parser));
   const gltf=await loader.parseAsync(buffer,'');
   const animation=gltf.userData.vrmAnimations?.[0];
-  if(!animation||!Number.isFinite(animation.duration)||animation.duration<=0||animation.duration>120)throw Error('Animation duration must be 1–120 seconds.');
+  if(!animation||!Number.isFinite(animation.duration)||animation.duration<=0||animation.duration>300)throw Error('Animation duration must be 1–300 seconds.');
   if(!animation.humanoidTracks.rotation.size)throw Error('VRMA neobsahuje pohyb kostry.');
   if([...animation.humanoidTracks.translation.values()].length&&animation.restHipsPosition.y<.001)throw Error('VRMA has an invalid initial hip height.');
   for(const track of [...animation.humanoidTracks.rotation.values(),...animation.humanoidTracks.translation.values()]){
@@ -189,7 +189,7 @@ export async function loadVRMA(buffer){
 export class VRMAPlayback {
   constructor(onEnd=null){this.clear();this.onEnd=onEnd;}
   clear(){const wasPlaying=typeof this.start==='number';this.tracks=[];this.start=null;this.duration=0;this.stopping=null;if(wasPlaying)this.onEnd?.();}
-  stop(now,duration=.5){if(this.playing&&!this.stopping)this.stopping={at:now,time:Math.max(0,now-this.start),duration:Number.isFinite(duration)?Math.max(.1,Math.min(5,duration)):.5};}
+  stop(now,duration=1){if(this.playing&&!this.stopping)this.stopping={at:now,time:Math.max(0,now-this.start),duration:Number.isFinite(duration)?Math.max(.1,Math.min(5,duration)):1};}
   get playing(){return this.start!==null;}
   play(animation,vrm,now,repeatCount=1,heightOffsetCm=0,rate=1){
     const converted=createVRMAnimationHumanoidTracks(animation,vrm.humanoid,vrm.meta.metaVersion);
@@ -207,6 +207,9 @@ export class VRMAPlayback {
     this.hips=vrm.humanoid.getNormalizedBoneNode('hips');this.heightOffset=heightOffsetCm/100;
     this.rate=Number.isFinite(rate)?Math.max(.25,Math.min(4,rate)):1;
     this.clipDuration=animation.duration;this.duration=animation.duration*repeatCount/this.rate;this.start=now;this.stopping=null;
+    // Repeated short clips share one envelope across the entire series.
+    // Keep at least half a second when the series has enough time for both ramps.
+    this.fadeDuration=repeatCount>1?Math.min(1,this.duration/2,Math.max(.5,this.duration/4)):Math.min(1,this.duration/4);
   }
   apply(now,liveIdle=null){
     if(this.start===null)return false;
@@ -215,7 +218,7 @@ export class VRMAPlayback {
     if(this.stopping&&now-this.stopping.at>=this.stopping.duration){this.clear();return false;}
     if(elapsed>this.duration){this.clear();return false;}
     // Blend against the live idle pose, rather than stopping it at the center.
-    const fade=Math.min(.5,this.clipDuration/this.rate/4),ramp=Math.max(0,Math.min(1,elapsed/fade,(this.duration-elapsed)/fade));
+    const fade=this.fadeDuration,ramp=Math.max(0,Math.min(1,elapsed/fade,(this.duration-elapsed)/fade));
     const stopRamp=this.stopping?Math.max(0,1-(now-this.stopping.at)/this.stopping.duration):1;
     const weight=ramp*ramp*(3-2*ramp)*stopRamp*stopRamp*(3-2*stopRamp);
     const identity=new THREE.Quaternion();

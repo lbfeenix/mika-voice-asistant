@@ -7,6 +7,9 @@ let chat={conversation_id:'chat-a',phase:'answering',turn:1,question:'První',te
 w.fetch=async(path,options={})=>{
   requests.push({path,body:options.body&&JSON.parse(options.body)});
   let payload;
+  if(path.startsWith('/api/chat/updates?'))return new Promise((resolve,reject)=>{
+    options.signal.addEventListener('abort',()=>reject(Object.assign(Error('Aborted'),{name:'AbortError'})));
+  });
   if(path==='/api/app')payload={csrf:'test',auth:{connected:true,plan_enabled:true,active:'account-a',revision:1,accounts:[]}};
   else if(path==='/api/chat/models')payload={models:[{id:'model',name:'Model'}]};
   else if(path==='/api/chat/status')payload=chat;

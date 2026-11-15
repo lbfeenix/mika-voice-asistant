@@ -2,7 +2,7 @@
 // may be handed to the chat. Prefix matching avoids activation by a quoted name.
 class VoiceRouting {
   constructor({wake='Ahoj',stop='Konec',address='Miko',timeoutMs=20000}={}) {
-    this.address=address.trim();this.timeoutMs=timeoutMs;
+    this.address=address.trim();this.timeoutMs=timeoutMs===0?Infinity:timeoutMs;
     const starts=VoiceRouting.phrases(wake),ends=VoiceRouting.phrases(stop);
     const addressed=phrases=>[...new Set(phrases.flatMap(phrase=>[`${phrase} ${this.address}`,`${this.address} ${phrase}`]))];
     this.wakePhrases=addressed(starts);this.stopPhrases=addressed(ends);

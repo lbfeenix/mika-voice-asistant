@@ -11,6 +11,64 @@ from mika.animation_library import AnimationLibrary
 
 
 class DistributionDefaults(unittest.TestCase):
+    def test_picture_frame_selection_and_explicit_empty_persist(self):
+        store = self.store()
+        self.assertEqual(store.effective_settings()['avatarPictureFrame'], '')
+        store.patch_settings({'avatarPictureFrame': '01'})
+        self.assertEqual(self.store().effective_settings()['avatarPictureFrame'], '01')
+        store.patch_settings({'avatarPictureFrame': ''})
+        self.assertEqual(self.store().effective_settings()['avatarPictureFrame'], '')
+        for value in ('../01', '/01', True, None, 'x' * 65):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                store.patch_settings({'avatarPictureFrame': value})
+
+    def test_unified_display_migrates_saved_legacy_settings_and_keeps_image(self):
+        store = self.store()
+        for background, border, expected in [('transparent', 'application', 'transparent'),
+                                             ('gradient', 'none', 'application'),
+                                             ('image', 'none', 'image')]:
+            saved = json.loads(store.config_path.read_text(encoding='utf-8'))
+            saved['values'] = {'avatarBackground': background, 'avatarBorder': border,
+                               'avatarBackgroundImage': 'a' * 32}
+            store.config_path.write_text(json.dumps(saved), encoding='utf-8')
+            restored = self.store()
+            values = restored.settings()['values']
+            self.assertEqual(values['avatarDisplayMode'], expected)
+            self.assertEqual(values['avatarBackgroundImage'], 'a' * 32)
+            self.assertNotIn('avatarBackground', values)
+            self.assertNotIn('avatarBorder', values)
+        store = self.store()
+        store.patch_settings({'avatarDisplayMode': 'transparent', 'avatarBackground': 'image'})
+        self.assertEqual(self.store().effective_settings()['avatarDisplayMode'], 'transparent')
+        for value in ('gradient', 'none', '', True):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                store.patch_settings({'avatarDisplayMode': value})
+
+    def test_avatar_color_adjustments_preserve_zero_and_validate_bounds(self):
+        store = self.store()
+        self.assertEqual(store.effective_settings()['avatarColorContrast'], 1)
+        self.assertEqual(store.effective_settings()['avatarColorSaturation'], 1)
+        store.patch_settings({'avatarColorContrast': 1.4, 'avatarColorSaturation': 0})
+        self.assertEqual(self.store().effective_settings()['avatarColorContrast'], 1.4)
+        self.assertEqual(self.store().effective_settings()['avatarColorSaturation'], 0)
+        for key in ('avatarColorContrast', 'avatarColorSaturation'):
+            for value in (-0.1, 2.1, True, '1', float('nan')):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    store.patch_settings({key: value})
+
+    def test_shadow_quality_defaults_and_partial_overrides(self):
+        store = self.store()
+        self.assertEqual(store.effective_settings()['avatarShadowQuality']['mapSize'], 4096)
+        store.patch_settings({'avatarShadowQuality': {'filterRadius': 0, 'mapSize': 2048}})
+        quality = self.store().effective_settings()['avatarShadowQuality']
+        self.assertEqual(quality['filterRadius'], 0)
+        self.assertEqual(quality['mapSize'], 2048)
+        self.assertEqual(quality['boundsPadding'], 0.1)
+        for value in ({'mapSize': 3000}, {'mapSize': True}, {'filterRadius': -1},
+                      {'filterRadius': float('nan')}, {'boundsPadding': 0}, {'unknown': 1}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                store.patch_settings({'avatarShadowQuality': value})
+
     def test_automatic_conversation_preference_is_optional_and_persistent(self):
         store = self.store()
         self.assertFalse(store.effective_settings()['autoStartConversation'])

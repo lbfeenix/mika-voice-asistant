@@ -10,7 +10,7 @@
     return context||(context=new Constructor());
   }
   function unlock(){
-    if(root.HlasSettings?.get?.('xttsAudioStreaming')){
+    if(context||root.HlasSettings?.get?.('speechVoice')){
       try{audioContext().resume().catch(()=>{});}catch{}
     }
   }
@@ -34,11 +34,27 @@
     if(!rate||!data?.length||data.length%2)throw new Error('XTTS returned invalid audio.');
     return {rate,data};
   }
+  class Output{
+    constructor(){this.context=audioContext();this.destination=this.context.createMediaStreamDestination();}
+    attach(player){
+      this.player=player;
+      if(player.srcObject!==this.destination.stream){player.removeAttribute('src');player.srcObject=this.destination.stream;}
+    }
+    stop(){
+      if(this.player?.srcObject===this.destination.stream){this.player.pause();this.player.srcObject=null;}
+      for(const track of this.destination.stream.getTracks())track.stop();
+      this.destination.disconnect?.();
+    }
+  }
   class Playback{
     constructor(cues=[]){this.cues=cues;this.records=[];this.sources=new Set();this.total=0;this.samples=0;this.done=false;this.closed=false;this.started=false;}
     append(packet){
       if(this.closed)throw new Error('Speech was stopped.');
-      const raw=atob(packet.wav),bytes=Uint8Array.from(raw,char=>char.charCodeAt(0)),part=pcm(bytes);
+      const raw=atob(packet.wav);this.appendBytes(Uint8Array.from(raw,char=>char.charCodeAt(0)));
+    }
+    appendBytes(bytes){
+      if(this.closed)throw new Error('Speech was stopped.');
+      const part=pcm(bytes);
       this.total+=part.data.length;
       if(this.total>LIMIT)throw new Error('XTTS audio exceeded the streaming size limit.');
       if(this.rate&&this.rate!==part.rate)throw new Error('XTTS returned invalid audio.');
@@ -47,11 +63,11 @@
       this.samples+=part.data.length/2;this.records.push(record);
       if(this.started)this.schedule(record);
     }
-    start(player,onEnd,onBlocked){
+    start(player,onEnd,onBlocked,output=null){
       if(this.closed||this.started)return;
       this.started=true;this.player=player;this.onEnd=onEnd;this.onBlocked=onBlocked;
-      this.context=audioContext();this.destination=this.context.createMediaStreamDestination();
-      player.removeAttribute('src');player.srcObject=this.destination.stream;
+      this.ownsOutput=!output;this.output=output||new Output();this.output.attach(player);
+      this.context=this.output.context;this.destination=this.output.destination;
       this.next=this.context.currentTime+.08;
       for(const record of this.records)this.schedule(record);
       this.resume();
@@ -86,8 +102,7 @@
       clearTimeout(this.unlockTimer);
       for(const source of this.sources){source.onended=null;try{source.stop();}catch{}source.disconnect();}
       this.sources.clear();
-      if(this.player&&this.destination&&this.player.srcObject===this.destination.stream)this.player.srcObject=null;
-      for(const track of this.destination?.stream.getTracks()||[])track.stop();
+      if(this.ownsOutput)this.output.stop();
     }
     frame(){
       if(!this.started||this.closed)return null;
@@ -128,6 +143,6 @@
       }
     }finally{signal?.removeEventListener('abort',abort);try{await reader.cancel();}catch{}reader.releaseLock();}
   }
-  root.HlasAudioStream={Playback,consume,pcm};
+  root.HlasAudioStream={Output,Playback,consume,pcm};
   if(typeof module!=='undefined')module.exports=root.HlasAudioStream;
 })(typeof window==='undefined'?globalThis:window);

@@ -6,13 +6,14 @@ export function blockShiftLeftDrag(element){
   return ()=>element.removeEventListener('pointerdown',block,true);
 }
 
-// Rotation belongs to the model. Only Free framing persists distance and target.
+// All models share rotation and Free framing. Fixed modes keep temporary pan/zoom.
 const clone=value=>JSON.parse(JSON.stringify(value));
 const defaults=()=>({direction:[0,0,1],free:null});
 export class AvatarCamera {
   constructor({camera,controls,view,frame,persist,notify=()=>{},schedule=(...args)=>globalThis.setTimeout(...args),cancel=(...args)=>globalThis.clearTimeout(...args)}){
     Object.assign(this,{camera,controls,view,frame,persist,notify,schedule,cancel});
-    this.id=null;this.mode=view();this.state=defaults();this.cache=new Map();this.chain=Promise.resolve();
+    this.id=null;this.mode=view();this.state=defaults();this.latestRecord=null;this.chain=Promise.resolve();
+    this.switchPrepared=false;this.switchPose=null;
     this.timer=null;this.dirty=false;this.interacting=false;this.tracking=false;this.programmatic=false;
     this.transition=null;this.temporary=false;this.pending=false;this.lastObserved=null;this.lastView='portrait';
     this.activity={};this.previous={};this.bodyUntil=-Infinity;this.lastTime=null;
@@ -49,10 +50,11 @@ export class AvatarCamera {
     if(changed){this.state=next;this.dirty=true;if(schedule)this.defer();}
   }
   defer(){this.cancel(this.timer);this.timer=this.schedule(()=>this.flush(),750);}
-  write(id,record){
-    const request=this.chain.then(()=>this.persist(id,record));
+  write(record){
+    this.latestRecord=record;
+    const request=this.chain.then(()=>this.persist(record));
     this.chain=request.then(()=>this.notify(record?'Avatar view saved.':'Avatar view reset.'),error=>{
-      if(this.id===id&&this.cache.get(id)===record)this.dirty=true;
+      if(this.latestRecord===record)this.dirty=true;
       this.notify('Could not save avatar view: '+error.message,true);
     });
     return this.chain;
@@ -61,8 +63,8 @@ export class AvatarCamera {
     if(this.tracking)this.remember(false);
     this.cancel(this.timer);this.timer=null;
     if(!this.dirty||!this.id)return this.chain;
-    this.dirty=false;const record=clone(this.state);this.cache.set(this.id,record);
-    return this.write(this.id,record);
+    this.dirty=false;const record=clone(this.state);
+    return this.write(record);
   }
   controlled(change){
     const previous=this.programmatic;this.programmatic=true;
@@ -93,7 +95,7 @@ export class AvatarCamera {
       const oldMin=this.controls.minDistance,oldMax=this.controls.maxDistance;
       const damping=this.controls.enableDamping;this.controls.enableDamping=false;
       try{
-        this.frame(view);
+        this.frame(view,this.state.direction);
         const distance=this.camera.position.distanceTo(this.controls.target);
         result={view,target:this.controls.target.toArray(),position:this.controls.target.clone().add(this.camera.position.clone().fromArray(this.state.direction).normalize().multiplyScalar(distance)).toArray()};
         this.controls.minDistance=Math.min(oldMin,this.controls.minDistance);this.controls.maxDistance=Math.max(oldMax,this.controls.maxDistance);
@@ -125,12 +127,27 @@ export class AvatarCamera {
     this.transition=smooth&&!this.samePose(from,to)?{from,to,elapsed:0}:null;
     if(!this.transition)this.apply(to);
   }
+  prepareSwitch(){
+    if(!this.id)return;
+    this.settle(()=>{});this.flush();this.switchPrepared=true;this.switchPose=null;
+    if(this.mode==='free'||!this.temporary||this.transition)return;
+    const pose=this.capture(),base=this.preset(this.lastView),distance=this.distance(base);
+    this.switchPose={view:this.lastView,zoom:this.distance(pose)/distance,
+      pan:pose.target.map((value,index)=>(value-base.target[index])/distance)};
+  }
   activate(id,saved){
-    if(this.id){this.settle(()=>{});this.flush();}
-    this.cancel(this.timer);this.timer=null;this.id=id;this.dirty=false;this.tracking=false;this.interacting=false;
-    if(!this.cache.has(id))this.cache.set(id,saved||null);
-    this.state=this.restore(this.cache.get(id));this.mode=this.view();this.transition=null;this.pending=false;this.lastTime=null;
+    if(this.id){if(!this.switchPrepared)this.prepareSwitch();}
+    else this.state=this.restore(saved);
+    const transfer=this.switchPose;this.switchPrepared=false;this.switchPose=null;
+    this.cancel(this.timer);this.timer=null;this.id=id;this.tracking=false;this.interacting=false;
+    this.mode=this.view();this.transition=null;this.pending=false;this.lastTime=null;
     this.reframe();
+    if(transfer&&this.mode!=='free'&&this.lastView===transfer.view){
+      const base=this.capture(),distance=this.distance(base);
+      const target=this.controls.target.clone().add(this.camera.position.clone().fromArray(transfer.pan).multiplyScalar(distance));
+      const position=target.clone().add(this.camera.position.clone().fromArray(this.state.direction).normalize().multiplyScalar(distance*transfer.zoom));
+      this.apply({view:this.lastView,target:target.toArray(),position:position.toArray()});this.temporary=true;
+    }
   }
   changeView(){
     if(!this.id)return this.chain;
@@ -170,7 +187,8 @@ export class AvatarCamera {
     this.cancel(this.timer);this.timer=null;
     this.controlled(()=>{const damping=this.controls.enableDamping;this.controls.enableDamping=false;this.controls.update();this.controls.enableDamping=damping;});
     if(this.mode==='auto')this.bodyUntil=-Infinity;
-    this.state=defaults();this.cache.set(this.id,null);this.dirty=false;this.tracking=false;this.interacting=false;this.transition=null;
-    this.reframe();return this.write(this.id,null);
+    this.state=defaults();this.dirty=false;this.tracking=false;this.interacting=false;this.transition=null;
+    this.switchPrepared=false;this.switchPose=null;
+    this.reframe();return this.write(null);
   }
 }

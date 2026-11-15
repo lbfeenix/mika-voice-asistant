@@ -3,6 +3,10 @@ import {MUSIC_TIMING_DEFAULTS,musicTiming} from '../web/music-timing.mjs';
 import {TempoMemory} from '../web/music-tempo-memory.mjs';
 import {MusicDance} from '../web/avatar-music.mjs';
 
+assert.equal(MUSIC_TIMING_DEFAULTS.attack,.5);
+assert.equal(MUSIC_TIMING_DEFAULTS.release,1);
+assert.equal(musicTiming({attack:.3,release:.5}).release,.5,'Explicit saved timing remains unchanged');
+
 const good={energy:.6,rms:.15,silent:false,bpm:120,confidence:1,phase:0,bands:{bass:.6,mid:.3,treble:.1}};
 const lost={...good,bpm:null,confidence:0,phase:null};
 assert.deepEqual(musicTiming({hold:-1,fade:0,attack:NaN,release:Infinity}),MUSIC_TIMING_DEFAULTS);

@@ -1,0 +1,10 @@
+{
+  "id": "narelle-moon-v1",
+  "voice": "xtts:cs:narelle-moon",
+  "referenceSha256": "9e7a248bc4fe824ed07a11622404c719bdb71b8a2e04bd1ab65c4ee4b5713b03",
+  "clips": [
+    {"id": "laughter", "kind": "laughter", "labels": {"cs": "Smích", "en": "Laughter"}, "sourceReport": "test-output/vocal-reactions/first-narelle/report.json", "sourceClipId": "laughter-pair-41"},
+    {"id": "gentle-breath", "kind": "breath", "labels": {"cs": "Jemný dech", "en": "Gentle breath"}, "sourceReport": "test-output/vocal-reactions/first-narelle/report.json", "sourceClipId": "breath-43"},
+    {"id": "short-sigh", "kind": "sigh", "labels": {"cs": "Krátký povzdech", "en": "Short sigh"}, "sourceReport": "test-output/vocal-reactions/second-narelle/report.json", "sourceClipId": "laughter-pair-46"}
+  ]
+}

@@ -34,7 +34,7 @@ export class ReactionRunner {
     }).catch(error=>this.report(ticket,error.kind==='rejection'?'rejection':'error',error));
     return ticket;
   }
-  run(event,{target='',action=()=>{},failureAction=action,valid=()=>true,silent=false,stop,preview=false,definition}={}){
+  run(event,{target='',action=()=>{},failureAction=action,valid=()=>true,silent=false,stop,preview=false,definition,requireSpeech=false}={}){
     this.cancel();
     const selected=definition||this.find(event,target),item=selected?.enabled?selected:null;
     let resolve,motionResolve;const spoken=new Promise(complete=>{resolve=complete;}),motionDone=new Promise(complete=>{motionResolve=complete;});
@@ -68,8 +68,46 @@ export class ReactionRunner {
     const pool=available.length?available:variants;
     const text=pool[Math.min(pool.length-1,Math.floor(this.random()*pool.length))];
     const cooling=item&&!preview&&this.now()-(this.recent.get(item.id)??-Infinity)<item.cooldown*1000;
-    if(!item||silent||!text||cooling||!valid()){
-      start();finish(valid());return ticket;
+    const hasSound=!!item?.vocalReaction;
+    if(!item||silent||(!text&&!hasSound)||cooling||!valid()){
+      start();finish(!requireSpeech&&valid());return ticket;
+    }
+    if(hasSound){
+      this.onState(true);state.speech=true;let textPlayed=false,failure=null;
+      const cancelled=error=>{
+        if(!error?.cancelled)return false;
+        this.generation++;if(state.started)state.stop?.();if(this.motionState===state)this.motionState=null;finish(false);return true;
+      };
+      const started=isText=>{
+        if(!alive())return;
+        if(isText)textPlayed=true;
+        if(!preview){this.recent.set(item.id,this.now());if(isText)this.lastText.set(item.id,text);}
+        if(item.timing==='together')start();
+      };
+      const complete=error=>{
+        if(!alive()){if(this.current===state)finish(false);return;}
+        if(cancelled(error))return;
+        start();finish(!requireSpeech||textPlayed&&!error);
+        if(error||failure)this.report(ticket,'error',error||failure);
+      };
+      const speakText=()=>{
+        if(!alive())return;
+        if(!text){complete();return;}
+        const accepted=this.speech()?.previewRemark({text,reaction:true,canPlay:alive,
+          onPlay:()=>started(true),onEnd:complete});
+        if(!accepted)complete();
+      };
+      const accepted=this.speech()?.previewVocalReactionKind?.({kind:item.vocalReaction,canPlay:alive,
+        onPlay:()=>started(false),onEnd:error=>{
+          if(!alive()){if(this.current===state)finish(false);return;}
+          if(cancelled(error))return;
+          if(error&&!error.unavailable)failure=error;
+          // Speech releases its session after onEnd returns. Start the text
+          // on the next microtask so the two audio parts cannot overlap.
+          Promise.resolve().then(speakText);
+        }});
+      if(!accepted)speakText();
+      return ticket;
     }
     this.onState(true);let played=false;state.speech=true;
     const accepted=this.speech()?.previewRemark({text,reaction:true,canPlay:alive,
@@ -81,9 +119,9 @@ export class ReactionRunner {
       onEnd:error=>{
         if(!alive()){if(this.current===state)finish(false);return;}
         if(error?.cancelled){this.generation++;if(state.started)state.stop?.();if(this.motionState===state)this.motionState=null;finish(false);return;}
-        start();finish();if(error)this.report(ticket,'error',error);
+        start();finish(!requireSpeech||played&&!error);if(error)this.report(ticket,'error',error);
       }});
-    if(!accepted){state.speech=false;start();finish();}
+    if(!accepted){state.speech=false;start();finish(!requireSpeech);}
     return ticket;
   }
 }

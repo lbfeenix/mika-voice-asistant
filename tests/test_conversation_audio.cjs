@@ -41,7 +41,7 @@ const refresh=async()=>{w.dispatchEvent(new w.Event('focus'));await settle();};
   assert.ok(el('companionVisual').closest('.companion-grid').classList.contains('chat-hidden'));
   assert.ok(w.document.body.classList.contains('avatar-focus'));
   assert.ok(el('toggleChat').classList.contains('secondary'));assert.equal(el('toggleChat').getAttribute('aria-pressed'),'false');
-  assert.equal(el('toggleChat').querySelectorAll('.chat-menu-icon>span').length,3);assert.equal(el('toggleChat').textContent,'');
+  assert.ok(el('toggleChat').querySelector('svg.chat-icon path'));assert.equal(el('toggleChat').textContent,'');
   assert.equal(el('toggleChat').getAttribute('aria-expanded'),'false');assert.equal(player.paused,false);
   el('toggleChat').click();assert.equal(el('companionChat').hidden,false);assert.equal(played.length,1,'Hiding and showing chat must not restart audio');
   assert.equal(w.document.body.classList.contains('avatar-focus'),false);assert.equal(el('toggleChat').classList.contains('secondary'),false);

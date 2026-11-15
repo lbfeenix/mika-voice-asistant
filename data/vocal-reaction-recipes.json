@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "referenceTextsFile": "data/vocal-reaction-samples.json",
+  "sourceVoice": "xtts:cs:narelle-moon",
+  "clips": [
+    {
+      "id": "laughter",
+      "kind": "laughter",
+      "labels": {
+        "cs": "Smích",
+        "en": "Laughter"
+      },
+      "template": "data/vocal-reaction-templates/laughter.wav",
+      "sha256": "e0ac6aaa4e89f1f87b0fde32a2f026d1ec8b721b88bdf9f24b8a2effec5eb48b",
+      "seed": 41
+    },
+    {
+      "id": "gentle-breath",
+      "kind": "breath",
+      "labels": {
+        "cs": "Jemný dech",
+        "en": "Gentle breath"
+      },
+      "template": "data/vocal-reaction-templates/gentle-breath.wav",
+      "sha256": "e8f60dad374ca48818479f45e14d4146f01a639c96030a785e1a3410145bfa7d",
+      "seed": 41
+    },
+    {
+      "id": "short-sigh",
+      "kind": "sigh",
+      "labels": {
+        "cs": "Krátký povzdech",
+        "en": "Short sigh"
+      },
+      "template": "data/vocal-reaction-templates/short-sigh.wav",
+      "sha256": "50cd3aa35880105dced0de5b9ecc50eed577f6788f7f7aea3eb79ab7ed77ef7d",
+      "seed": 41
+    }
+  ]
+}

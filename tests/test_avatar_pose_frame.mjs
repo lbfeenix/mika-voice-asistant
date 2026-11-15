@@ -29,3 +29,24 @@ assert.deepEqual([...frame.liveIdle.keys()],[replacement.head]);assert.equal(fra
 frame.capture();frame.captureIdle();frame.blend(.5);
 frame.bind({});frame.capture();frame.captureIdle();frame.blend(.5);
 console.log('OK: pose snapshots remain stable for 10000 frames, preserve blending and release replaced skeletons.');
+
+// Interruptions crossfade the entire visible skeleton, including hip translation.
+const rig={head:new Object3D(),hips:new Object3D()},crossfade=new AvatarPoseFrame();crossfade.bind(rig);
+crossfade.capture();crossfade.transition('dance',0);
+rig.head.rotation.x=1;rig.hips.position.y=.4;crossfade.capture();
+const outgoing=rig.head.quaternion.clone();
+rig.head.quaternion.identity();rig.hips.position.y=0;crossfade.transition('idle',1);
+assert.ok(rig.head.quaternion.angleTo(outgoing)<1e-7,'Interruption starts at the visible pose');
+assert.equal(rig.hips.position.y,.4);
+crossfade.capture();rig.head.quaternion.identity();rig.hips.position.y=0;crossfade.transition('idle',1.5);
+assert.ok(Math.abs(rig.head.rotation.x-.5)<1e-7);assert.ok(Math.abs(rig.hips.position.y-.2)<1e-7);
+crossfade.capture();const interrupted=rig.head.quaternion.clone();rig.head.rotation.x=-1;
+crossfade.transition('replacement',1.5);assert.ok(rig.head.quaternion.angleTo(interrupted)<1e-7,'Repeated interruption stays continuous');
+crossfade.capture();rig.head.rotation.x=-1;rig.hips.position.y=0;crossfade.transition('replacement',2.5);
+assert.ok(Math.abs(rig.head.rotation.x+1)<1e-7);assert.equal(rig.hips.position.y,0);
+console.log('OK: source transitions preserve pose continuity and reach the moving target after one second.');
+
+// Native gesture envelopes must not be slowed by an additional idle crossfade.
+crossfade.bind(rig);crossfade.capture();crossfade.transition('idle',3);
+crossfade.capture();rig.head.rotation.x=.3;crossfade.transition('gesture',3.1);
+assert.ok(Math.abs(rig.head.rotation.x-.3)<1e-7,'Idle startup retains the native gesture envelope');

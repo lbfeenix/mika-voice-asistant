@@ -16,11 +16,27 @@ export class AvatarLibraryUI {
   }
   render(){
     const select=this.el('avatarModel');select.replaceChildren();
-    for(const item of this.items){const option=this.document.createElement('option');option.value=item.id;option.textContent=item.id==='builtin'?(this.document.defaultView.HlasI18n?.t(item.name)||item.name):item.name;select.append(option);}
+    const collator=new Intl.Collator(this.document.documentElement.lang||'en',{sensitivity:'base',numeric:true});
+    const items=[...this.items].sort((a,b)=>{
+      const nameA=a.id==='builtin'?(this.document.defaultView.HlasI18n?.t(a.name)||a.name):a.name;
+      const nameB=b.id==='builtin'?(this.document.defaultView.HlasI18n?.t(b.name)||b.name):b.name;
+      return collator.compare(nameA,nameB)||a.id.localeCompare(b.id);
+    });
+    for(const item of items){const option=this.document.createElement('option');option.value=item.id;option.textContent=item.id==='builtin'?(this.document.defaultView.HlasI18n?.t(item.name)||item.name):item.name;select.append(option);}
     select.value=this.selected;
     const item=this.items.find(item=>item.id===this.selected);
     this.el('avatarModelInfo').textContent=item?[item.title,item.author&&(this.document.defaultView.HlasI18n?.t("Author:")||'Author:')+' '+item.author,'VRM '+item.version,
-      item.size&&(item.size/1024/1024).toFixed(1)+' MiB',item.license&&(this.document.defaultView.HlasI18n?.t("License:")||'License:')+' '+item.license].filter(Boolean).join(' · '):'';
+      item.size&&(item.size/1024/1024).toFixed(1)+' MiB',item.license&&(this.document.defaultView.HlasI18n?.t("License:")||'License:')+' '+item.license,
+      item.repairs?.length&&(this.document.defaultView.HlasI18n?.t('Automatic facial repairs applied.')||'Automatic facial repairs applied.')].filter(Boolean).join(' · '):'';
+    const warning=this.el('avatarModelWarning'),capabilities=item?.capabilities;
+    const missing=capabilities?[
+      !capabilities.mouth&&'Move its mouth while speaking',
+      !capabilities.emotions&&'Show emotional expressions',
+      !capabilities.blinking&&'Blink',
+      !capabilities.eyeTracking&&'Track its eyes toward the camera'
+    ].filter(Boolean):[];
+    warning.hidden=!missing.length;
+    warning.textContent=missing.length?`${this.document.defaultView.HlasI18n?.t('⚠ This model cannot:')||'⚠ This model cannot:'} ${missing.map(text=>this.document.defaultView.HlasI18n?.t(text)||text).join('; ')}.`:'';
     this.controls();
   }
   async api(path,body){
@@ -44,13 +60,14 @@ export class AvatarLibraryUI {
   async choose(id){
     if(this.busy)return;
     const item=this.items.find(item=>item.id===id);if(!item)return;
-    const previous=this.loaded;this.busy=true;this.controls();this.note('Loading selected avatar…');
+    const previous=this.loaded,previousSelection=this.selected;this.selected=id;this.busy=true;this.render();this.note('Loading selected avatar…');
     let changed=false;
     try{
       await this.loadModel(item.url,item);changed=true;
       await this.api('/api/avatars/select',{id});this.selected=this.loaded=id;this.note('Selected avatar saved.');
     }catch(error){
       if(changed&&previous){try{const old=this.items.find(item=>item.id===previous);await this.loadModel(old.url,old);}catch{}}
+      this.selected=previousSelection;
       this.note('Could not select avatar: '+error.message,true);
     }finally{this.busy=false;this.render();}
   }
@@ -59,7 +76,7 @@ export class AvatarLibraryUI {
     this.busy=true;this.controls();let added=0;
     try{
       for(const file of files){
-        if(!/\.vrm$/i.test(file.name)||file.size>50*1024*1024)throw Error('Select VRM files up to 50 MiB.');
+        if(!/\.vrm$/i.test(file.name)||file.size>100*1024*1024)throw Error('Select VRM files up to 100 MiB.');
         this.note(`Uploading ${file.name}…`);
         const response=await this.fetch('/api/avatars/upload?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':'model/gltf-binary','X-Local-Token':this.csrf},body:file});
         const result=await response.json();if(!response.ok)throw Error(result.error||'Upload failed.');added++;

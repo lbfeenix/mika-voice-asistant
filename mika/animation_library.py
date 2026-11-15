@@ -87,8 +87,8 @@ def animation_metadata(data, *, allow_missing_version=False):
                     raise ValueError('Incomplete VRMA time keys.')
                 for index in range(count):
                     value = struct.unpack_from('<f', binary, offset+index*stride)[0]
-                    if not math.isfinite(value) or not 0 <= value <= 120:
-                        raise ValueError('Animation duration must not exceed 120 seconds.')
+                    if not math.isfinite(value) or not 0 <= value <= 300:
+                        raise ValueError('Animation duration must not exceed 300 seconds.')
                     duration = max(duration, value)
             meta['duration'] = round(duration, 4)
         return meta

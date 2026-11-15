@@ -23,20 +23,20 @@ class StorageError(RuntimeError):
     pass
 
 
-CHECKS = {'autoStartConversation', 'autoStartListening', 'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
+CHECKS = {'chatVisible', 'autoStartConversation', 'autoStartListening', 'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
           'autoSpeak', 'streamSpeech', 'splitSpeechClauses', 'xttsAudioStreaming', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarLimitFps', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled', 'summaryEnabled', 'memoryEnabled', 'localCommandsLLM'}
-CHOICES = {'avatarShadows': {'none', 'left', 'right'}, 'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
+CHOICES = {'avatarDisplayMode': {'transparent', 'application', 'image'}, 'avatarShadows': {'none', 'left', 'right'}, 'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'musicDanceIntensity': {'0.5', '1', '1.5', '2'}, 'musicDanceRhythm': {'half', 'every'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
            'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
            'responseFormat': {'plain', 'markdown', 'markdown-extended'},
-           'listenTimeout': {'10', '20', '30', '45', '60', '90', '120', '180', '300', '600', '900', '1800'}, 'listenSilence': {'500', '1000', '1500', '2000', '2500', '3000'},
+           'listenTimeout': {'0', '10', '20', '30', '45', '60', '90', '120', '180', '300', '600', '900', '1800'}, 'listenSilence': {'500', '1000', '1500', '2000', '2500', '3000'},
            'speechSpeed': {'0.5', '0.7', '0.85', '1', '1.15', '1.3', '1.5'}, 'avatarView': {'portrait', 'body', 'free', 'auto'},
            'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
            'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
            'profileAgeGroup': {'auto', 'under8', '8-12', '13-15', '16-17', '18plus'},
            'assistantGender': {'auto', 'feminine', 'masculine', 'neutral'}}
-TEXTS = {'avatarLightingStyle': 80, 'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
+TEXTS = {'avatarPictureFrame': 64, 'avatarBackgroundImage': 32, 'avatarLightingStyle': 80, 'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
          'musicStartPhrase': 80, 'musicStopPhrase': 80, 'musicDanceStartPhrase': 80, 'musicDanceStopPhrase': 80,
          'profileDisplayName': 80, 'profileName': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
          'assistantName': 80, 'assistantRole': 300, 'assistantPersona': 2000}
@@ -70,7 +70,7 @@ def valid_commands_by_language(value):
 
 
 def valid_camera_pose(pose):
-    """Accept shared model rotation plus optional Free framing, and legacy views."""
+    """Accept global rotation plus optional Free framing, and legacy views."""
     def vector(value):
         return (isinstance(value, list) and len(value) == 3
                 and all(type(x) in (int, float) and abs(x) <= 10000 and math.isfinite(x) for x in value))
@@ -92,6 +92,32 @@ def valid_camera_pose(pose):
 def validated_settings(values, *, discard_removed=False):
     if not isinstance(values, dict):
         raise ValueError('Settings must be an object.')
+    if 'avatarBackground' in values or 'avatarBorder' in values:
+        values = dict(values)
+        background = values.pop('avatarBackground', None)
+        border = values.pop('avatarBorder', None)
+        if (background is not None and (not isinstance(background, str) or background not in {'transparent', 'gradient', 'image'})
+                or border is not None and (not isinstance(border, str) or border not in {'none', 'application', 'picture'})):
+            raise ValueError('Invalid legacy display settings.')
+        # The background determines the closest unified mode; an explicit new mode wins.
+        mode = {'transparent': 'transparent', 'gradient': 'application', 'image': 'image'}.get(background)
+        if mode is None:
+            mode = {'none': 'transparent', 'application': 'application', 'picture': 'image'}.get(border, 'application')
+        values.setdefault('avatarDisplayMode', mode)
+    if 'avatarCameras' in values:
+        values = dict(values)
+        cameras = values.pop('avatarCameras')
+        if (not isinstance(cameras, dict) or len(cameras) > 51
+                or any(not isinstance(identifier, str)
+                       or not re.fullmatch(r'builtin|[0-9a-f]{32}', identifier)
+                       or not valid_camera_pose(pose) for identifier, pose in cameras.items())):
+            raise ValueError('Invalid setting value: avatarCameras')
+        # Migrate the selected avatar once; an explicit shared reset takes precedence.
+        if 'avatarCamera' not in values:
+            selected = values.get('avatarModel', 'builtin')
+            if not isinstance(selected, str):
+                raise ValueError('Invalid setting value: avatarModel')
+            values['avatarCamera'] = cameras.get(selected)
     result = {}
     for key, value in values.items():
         if discard_removed and key in {'remarksEnabled', 'doNotDisturb', 'remarksSnoozedUntil', 'remarkCommands'}:
@@ -105,9 +131,19 @@ def validated_settings(values, *, discard_removed=False):
         valid = False
         if key == 'eventSchemaVersion':
             valid = type(value) is int and value in (2, 3, 4, 5, 6, 7, 8, 9)
+        elif key == 'avatarPictureFrame':
+            valid = isinstance(value, str) and (value == '' or re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,63}', value) is not None)
+        elif key == 'avatarBackgroundImage':
+            valid = isinstance(value, str) and (value == '' or re.fullmatch(r'[0-9a-f]{32}', value) is not None)
         elif key == 'eventReactions':
             validate_reactions(value)
             valid = True
+        elif key == 'avatarShadowQuality':
+            valid = (isinstance(value, dict) and set(value) <= {'mapSize', 'filterRadius', 'boundsPadding'}
+                     and all(type(item) in (int, float) and math.isfinite(item) for item in value.values())
+                     and ('mapSize' not in value or type(value['mapSize']) is int and value['mapSize'] in (512, 1024, 2048, 4096, 8192))
+                     and ('filterRadius' not in value or 0 <= value['filterRadius'] <= 4)
+                     and ('boundsPadding' not in value or 0.01 <= value['boundsPadding'] <= 1))
         elif key == 'avatarLightingProfiles':
             from mika.avatar_lighting import validate_lighting_profiles
             validate_lighting_profiles(value)
@@ -122,11 +158,13 @@ def validated_settings(values, *, discard_removed=False):
         elif key in {'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd'}:
             validate_remark_schedule({key: value}, partial=True)
             valid = True
+        elif key in {'avatarColorContrast', 'avatarColorSaturation'}:
+            valid = type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 2
         elif key == 'avatarLightingBrightness':
             valid = type(value) in (int, float) and math.isfinite(value) and 0.25 <= value <= 2
         elif key == 'avatarShadowContrast':
             valid = type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1
-        elif key in {'speechVolume', 'remarkVolume'}:
+        elif key in {'speechVolume', 'remarkVolume', 'reactionVolume'}:
             valid = type(value) is int and 0 <= value <= 100
         elif key == 'speechRecognition':
             validate_recognition(value, partial=True)
@@ -168,14 +206,8 @@ def validated_settings(values, *, discard_removed=False):
                             if field != 'speechVoice': valid = valid and bool(text.strip())
                         if not valid: break
                     if not valid: break
-        elif key == 'avatarCameras':
-            valid = isinstance(value, dict) and len(value) <= 51
-            if valid:
-                for identifier, pose in value.items():
-                    valid = isinstance(identifier, str) and bool(re.fullmatch(r'builtin|[0-9a-f]{32}', identifier))
-                    valid = valid and valid_camera_pose(pose)
-                    if not valid:
-                        break
+        elif key == 'avatarCamera':
+            valid = value is None or valid_camera_pose(value)
         elif key == 'avatarModel':
             valid = isinstance(value, str) and bool(re.fullmatch(r'builtin|[0-9a-f]{32}', value))
         elif key in RUNTIME_OPTIONS:
@@ -218,8 +250,8 @@ class Store:
     def __init__(self, directory, defaults_path=None):
         try:
             self.defaults = load_defaults(defaults_path)
-            expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCameras', 'avatarModel', 'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
-            expected |= {'memoryCommandsByLanguage', 'avatarLightingProfiles', 'avatarShadowContrast', 'avatarLightingBrightness'} | set(RUNTIME_OPTIONS) | {'emojiMappings', 'eventSchemaVersion', 'eventReactions', 'remarkLibrary', 'speechVolume', 'remarkVolume', 'avatarAutoMinDuration'}
+            expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCamera', 'avatarModel', 'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
+            expected |= {'avatarColorContrast', 'avatarColorSaturation', 'avatarShadowQuality', 'memoryCommandsByLanguage', 'avatarLightingProfiles', 'avatarShadowContrast', 'avatarLightingBrightness'} | set(RUNTIME_OPTIONS) | {'emojiMappings', 'eventSchemaVersion', 'eventReactions', 'remarkLibrary', 'speechVolume', 'remarkVolume', 'reactionVolume', 'avatarAutoMinDuration'}
             if set(self.defaults['settings']) != expected:
                 raise ValueError('Distribution defaults must define every shared setting exactly once.')
             validated_settings(self.defaults['settings'])
@@ -332,6 +364,9 @@ class Store:
                 db.execute('CREATE INDEX IF NOT EXISTS attachments_turn ON attachments(turn_id)')
                 db.execute('PRAGMA user_version=3')
             db.execute("UPDATE messages SET status='interrupted' WHERE status IN ('pending','streaming')")
+            db.execute('''CREATE TABLE IF NOT EXISTS display_images (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
+                sha256 TEXT NOT NULL, mime TEXT NOT NULL, created_at TEXT NOT NULL)''')
             db.execute('''CREATE TABLE IF NOT EXISTS avatar_models (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
                 sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)''')
@@ -343,7 +378,7 @@ class Store:
             with self.connection() as db:
                 db.execute('VACUUM')
         with self.connection() as db:
-            referenced = {row[0] for row in db.execute('SELECT path FROM attachments UNION ALL SELECT path FROM avatar_models UNION ALL SELECT path FROM avatar_animations')}
+            referenced = {row[0] for row in db.execute('SELECT path FROM attachments UNION ALL SELECT path FROM avatar_models UNION ALL SELECT path FROM avatar_animations UNION ALL SELECT path FROM display_images')}
         self.files.collect(referenced)
         self.backup_safe()
 

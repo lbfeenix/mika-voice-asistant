@@ -60,11 +60,26 @@ const input={running:false,async start(){this.running=true;return true;},stop(){
 const dispose=mountMusicPanel(w.document,w,input);
 const event=(name,detail={})=>w.dispatchEvent(new w.CustomEvent(name,{detail}));
 // Two display frames allow one avatar update at the 30 fps rendering limit.
-const frames=count=>{for(let i=0;i<count;i++){clock+=1000/60;const pending=[...callbacks.values()];callbacks.clear();for(const callback of pending)callback(clock);}};
+const frames=(count,{callbackSkew=false,reverse=false}={})=>{for(let i=0;i<count;i++){
+  clock+=1000/60;const frameTime=clock,pending=[...callbacks.values()];callbacks.clear();
+  if(reverse)pending.reverse();
+  for(const callback of pending){if(callbackSkew)clock+=.75;callback(frameTime);}
+}};
 el('musicDance').checked=true;el('musicDance').dispatchEvent(new w.Event('change'));
 el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));
 event('hlas:listener-start');event('hlas:listener-activity',{busy:true});
 frames(120);
+// RAF callbacks share the frame-start timestamp, while performance.now() keeps
+// advancing. Music may publish before the avatar callback within that frame.
+for(const limited of [true,false]){
+  el('avatarLimitFps').checked=limited;el('avatarLimitFps').dispatchEvent(new w.Event('change'));
+  for(let i=0;i<120;i++){
+    frames(1,{callbackSkew:true,reverse:i%2===0});
+    assert.notEqual(w.testMusic.reason,'Music movement is waiting for audible music.','Fresh audio received during the current display frame must remain audible');
+    assert.ok(w.testMusic.weight>.99,'Callback order and processing time must not alternate dance and idle');
+  }
+}
+el('avatarLimitFps').checked=true;el('avatarLimitFps').dispatchEvent(new w.Event('change'));
 const stateNode=el('avatarState').firstChild;
 frames(2);
 assert.equal(el('avatarState').firstChild,stateNode,'Unchanged avatar state must retain its text node across frames');
@@ -89,7 +104,7 @@ const command=new w.CustomEvent('hlas:animation-command',{cancelable:true,detail
 w.dispatchEvent(command);await new Promise(resolve=>setImmediate(resolve));frames(2);
 assert.equal(command.defaultPrevented,true);assert.equal(w.testMusic.rotations,null,'An addressed animation command retains priority');
 frames(360);assert.ok(w.testMusic.rotations,'Dancing resumes after the command while background microphone activity continues');
-el('musicAnalysis').click();frames(180);assert.equal(w.testMusic.rotations,null);assert.equal(input.running,false);
+el('musicAnalysis').click();frames(300);assert.equal(w.testMusic.rotations,null);assert.equal(input.running,false);
 danceFile=exportGestureVRMA(rig,'bow');musicBpm=126;
 w.testAnimations.items=[{id:'dance-test',name:'Dance test',url:'/test-dance.vrma',rules:{danceEnabled:true,danceBpm:120,cooldown:0,repeatCount:2}}];
 el('avatarIdleMin').value='5';el('avatarIdleMax').value='5';
@@ -109,7 +124,9 @@ event('hlas:chat-state',{busy:true});frames(2);assert.equal(w.testImported.playi
 event('hlas:chat-state',{busy:false});el('musicAnalysis').click();await new Promise(resolve=>setImmediate(resolve));
 frames(319);for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));frames(40);
 el('musicBpmTolerance').value='3';frames(2);
-assert.equal(w.testImported.playing,false,'Narrowing the global BPM tolerance releases a clip that no longer matches');
+assert.equal(w.testImported.playing,true,'A BPM mismatch starts a smooth release');
+assert.equal(w.testImported.stopping.duration,1,'A BPM mismatch fades for one second');
+frames(66);assert.equal(w.testImported.playing,false,'The mismatched clip ends after its fade');
 el('musicBpmTolerance').value='10';
 el('musicDanceRhythm').value='half';el('musicDanceRhythm').dispatchEvent(new w.Event('change'));frames(2);
 assert.equal(w.testImported.playing,false,'Changing dance style releases the old music clip without jumping its time');

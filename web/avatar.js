@@ -12,6 +12,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {VRMLoaderPlugin, VRMUtils} from '@pixiv/three-vrm';
 import {applyArmPose,applyGesturePose,AvatarPoseFrame} from './avatar-pose.mjs';
 import {avatarPlacement} from './avatar-placement.mjs';
+import {measureAvatarPortrait,fitAvatarPortrait,PORTRAIT_DISTANCE_SCALE} from './avatar-portrait.mjs';
 import {AvatarGestures,gestureDuration} from './avatar-gestures.mjs';
 import {AvatarLibraryUI} from './avatar-library.mjs';
 import {AvatarTest} from './avatar-test.mjs';
@@ -41,7 +42,7 @@ const musicLegs=new MusicLegs();
 const releaseMusic=bindMusicDance(window,dance,gestureTime,()=>{if(dance.running)automation?.activity();});
 window.addEventListener('beforeunload',releaseMusic,{once:true});
 let microphoneBusy=false,manualAudioBusy=false,speechBusy=false,remarkSpeech=false,reactionSpeech=false,pendingQuestionEnd=false;
-let visible=true,failed=false,modelHeight=1.6;
+let visible=true,failed=false,modelHeight=1.6,portraitFrame=null;
 let viewWidth=0,viewHeight=0;
 let cameraState=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -115,14 +116,17 @@ for(const id of ['avatarIdleMin','avatarIdleMax'])el(id).addEventListener('chang
 
 
 
-function frameCamera(view=el('avatarView').value==='body'?'body':'portrait'){
+function frameCamera(view=el('avatarView').value==='body'?'body':'portrait',direction=cameraState?.state.direction||[0,0,1]){
   if(!camera)return;
   const portrait=view==='portrait';
-  const target=new THREE.Vector3(0,modelHeight*(portrait?.83:.51),0);
+  let target=new THREE.Vector3(0,modelHeight*(portrait?.83:.51),0);
   const span=modelHeight*(portrait?.333:.98),aspect=stage.clientWidth/Math.max(1,stage.clientHeight);
-  const distance=span/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))*Math.max(1,1/aspect);
-  controls.target.copy(target);camera.position.set(0,target.y,distance);
-  controls.minDistance=modelHeight*.35;controls.maxDistance=Math.max(modelHeight*5,distance*1.2);controls.update();
+  let distance=span/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))*Math.max(1,1/aspect);
+  const cameraDirection=new THREE.Vector3().fromArray(direction).normalize();
+  if(portrait&&portraitFrame)({target,distance}=fitAvatarPortrait(portraitFrame,{fov:camera.fov,aspect,direction:cameraDirection}));
+  else if(portrait)distance*=PORTRAIT_DISTANCE_SCALE;
+  controls.target.copy(target);camera.position.copy(target).addScaledVector(cameraDirection,distance);
+  controls.minDistance=Math.min(modelHeight*.35,distance*.5);controls.maxDistance=Math.max(modelHeight*5,distance*1.2);controls.update();
 }
 function resize(){
   if(!renderer)return;
@@ -139,6 +143,10 @@ function musicStatus(text){
   if(node&&node.textContent!==translated)node.textContent=translated;
 }
 function animate(now,dt){
+  // RAF supplies the frame-start time, before music callbacks may receive new
+  // features. Use the same current clock as event handlers to avoid treating
+  // audio received earlier in this frame as future data.
+  now=gestureTime()*1000;
   if(!active()||!vrm){
     musicAnimations?.cancel();
     dance.pause();musicStatus(!dance.enabled?'Music movement is off.':!vrm||failed?'Music movement is waiting for the avatar.':'Music movement is paused while the avatar is hidden.');
@@ -209,9 +217,11 @@ function animate(now,dt){
   const blend=1-Math.exp(-dt*14*(music.rate||1));
   poseFrame.blend(blend);
   musicLegs.solve(music.lowerBody);
+  const motionSource=importedMotion.playing?`clip:${importedMotion.start}`:gesture?gestures.current:demo.startTime!==null?`test:${demo.startTime}`:music.rotations?'music':'idle';
+  poseFrame.transition(motionSource,now/1000);
   const conversational=!!remarkGesture&&gestures.current===remarkGesture||['speaking','thinking','wake','question-end','stop'].includes(importedMotion.playing?importedOrigin:automation?.origin);
   const animationDuration=!conversational?(importedMotion.playing?importedMotion.duration:demo.startTime!==null?6.8:gesture?(gestures.current.framingDuration??=gestureDuration(gesture.kind)*(gesture.remaining??1)):0):0;
-  const commandActivity=dance.enabled||!!window.HlasReactions?.activeEvent&&!['speaking','thinking','wake','question-end','stop','idle'].includes(window.HlasReactions.activeEvent);
+  const commandActivity=dance.enabled||importedMotion.playing&&importedOrigin==='idle'||!!window.HlasReactions?.activeEvent&&!['speaking','thinking','wake','question-end','stop','idle'].includes(window.HlasReactions.activeEvent);
   const answerActive=thinking||(speechBusy||playing)&&!remarkSpeech&&!(reactionSpeech&&commandActivity);
   cameraState?.updateAutomatic(now/1000,{
     dancing:dance.enabled,animationDuration,
@@ -239,9 +249,13 @@ async function loadModel(url,item){
     for(const [name,{node}] of Object.entries(candidate.humanoid.normalizedHumanBones))if(!['leftEye','rightEye','jaw'].includes(name))nextBones[name]=node;
     if(!nextBones.hips||!nextBones.head)throw new Error('The model has no valid humanoid skeleton.');
     candidate.scene.traverse(o=>{o.frustumCulled=false;});
-    const {height,offset}=avatarPlacement(candidate);
+    const {height,offset,ignoredMeshes}=avatarPlacement(candidate);
+    if(ignoredMeshes.length)console.warn('Detached avatar meshes excluded from automatic framing:',ignoredMeshes);
     candidate.scene.position.add(offset);
+    candidate.scene.updateMatrixWorld(true);
+    const nextPortraitFrame=measureAvatarPortrait(candidate,{ignoredMeshes});
     await cameraState.flush();
+    cameraState.prepareSwitch();
     const old=vrm;
     if(old)scene.remove(old.scene);
     vrm=candidate;lastPick='';gaze.reset();dance.pause();scene.add(vrm.scene);candidateScene=null;
@@ -252,7 +266,7 @@ async function loadModel(url,item){
     for(const [name,bone] of Object.entries(bones))restPositions[name]=bone.position.clone();
     musicLegs.bind(bones,candidate.meta?.metaVersion==='0'?-1:1);
     automation?.cancel();pendingQuestionEnd=false;importedMotion.clear();vrmaUI?.setReady(true);
-    modelHeight=height;demo.clear();gestures.clear();mouth=0;failed=false;
+    modelHeight=height;portraitFrame=nextPortraitFrame;demo.clear();gestures.clear();mouth=0;failed=false;
     camera.far=Math.max(30,height*20);camera.updateProjectionMatrix();
     cameraState.activate(item.id,item.camera);resize();
     if(old)VRMUtils.deepDispose(old.scene);
@@ -272,7 +286,7 @@ async function init(){
     renderer=new THREE.WebGLRenderer({canvas:el('avatarCanvas'),antialias:true,alpha:true});
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;
     scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(28,1,.01,30);
-    lighting=new AvatarLighting(scene);shadows=new AvatarShadows(scene,renderer);
+    lighting=new AvatarLighting(scene);shadows=new AvatarShadows(scene,renderer,window.HlasSettings.get('avatarShadowQuality'));
     applyLighting=()=>{
       lighting.apply(window.HlasSettings.get('avatarLightingProfiles'),el('avatarLightingStyle').value,Number(el('avatarLightingBrightness').value));
       const side=el('avatarShadows').value;
@@ -287,9 +301,9 @@ async function init(){
     controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.enablePan=true;controls.screenSpacePanning=true;controls.maxPolarAngle=Math.PI*.72;
     cameraState=new AvatarCamera({camera,controls,view:()=>el('avatarView').value,frame:frameCamera,
       notify:(text,error)=>window.HlasSettings?.notify(text,error),
-      persist:async(id,pose)=>{
+      persist:async pose=>{
         const response=await fetch('/api/avatars/view',{method:'POST',keepalive:true,
-          headers:{'Content-Type':'application/json','X-Local-Token':window.HlasSettings.csrf},body:JSON.stringify({id,camera:pose})});
+          headers:{'Content-Type':'application/json','X-Local-Token':window.HlasSettings.csrf},body:JSON.stringify({camera:pose})});
         const result=await response.json();if(!response.ok)throw Error(result.error||'Save failed.');
       }});
     graphicsReady=true;
@@ -400,7 +414,7 @@ musicAnimations=new MusicAnimations({items:()=>window.HlasReactions?.unified?win
   },stop:()=>{
     if(importedOrigin!=='music')return;
     const now=gestureTime(),priority=thinking||speechBusy||manualAudioBusy||!!gestures.sample(now)||demo.startTime!==null||now<manualUntil||!player.paused&&!player.ended;
-    if(!dance.enabled&&active()&&!priority)importedMotion.stop(now,dance.timing.release);else importedMotion.clear();
+    if(active()&&!priority)importedMotion.stop(now,dance.enabled?1:dance.timing.release);else importedMotion.clear();
   }});
 const commandItems=()=>window.HlasReactions?.unified?window.HlasReactions.library.filter(item=>item.enabled&&!['memory-save','memory-forget','reminder-created','reminder-cancelled','reminder-fired'].includes(item.event)).map(item=>({...item,name:window.HlasReactions.label(item),rules:{commands:item.phrases[el('communicationLanguage').value],events:[]}})):[...vrmaUI.systemItems,...vrmaUI.items.map(item=>({...item,rules:{...item.rules,commands:item.rules?.commandsByLanguage?.[el('communicationLanguage')?.value||'cs']||((el('communicationLanguage')?.value||'cs')==='cs'?item.rules?.commands:[])}}))];
 function playReactionAnimation(kind,animation,valid=()=>true){

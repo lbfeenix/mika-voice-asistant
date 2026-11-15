@@ -39,6 +39,8 @@ assert.ok(el('avatarLibraryStatus').textContent.includes('Bad model'));
 badUrl=null;failSave=true;await ui.choose('model-1');assert.equal(loaded.at(-1),'/model/model-2','Restore visible model if persisting selection fails');failSave=false;
 await ui.remove();assert.equal(selected,'builtin');assert.equal(loaded.at(-1),'/builtin');assert.equal(el('avatarModel').options.length,3);
 assert.equal(el('avatarDelete').disabled,true);
+ui.items.find(item=>item.id==='builtin').repairs=['Enabled expression eye tracking'];ui.render();
+assert.ok(el('avatarModelInfo').textContent.includes('Automatic facial repairs applied.'));
 // A persisted broken model is recovered to the built-in model on startup.
 selected='model-1';badUrl='/model/model-1';await ui.start();assert.equal(selected,'builtin');assert.equal(loaded.at(-1),'/builtin');
 const demo=new AvatarTest(),gestures=new AvatarGestures();

@@ -6,6 +6,17 @@
 <main>
   <p id="settingsStatus" class="hint" role="alert" hidden></p>
   <p class="hint companion-wake">Recognize speech on your computer. Send a question to ChatGPT and continue the conversation.</p>
+  <details class="card settings-panel display-panel"><summary>Display</summary>
+    <label for="avatarDisplayMode">Background and border</label><select id="avatarDisplayMode"><option value="transparent">Transparent</option><option value="application" selected>Application default</option><option value="image">Image</option></select>
+    <div id="displayImageFields" hidden>
+      <label for="avatarBackgroundImage">Background image</label><select id="avatarBackgroundImage"><option value="">No image selected</option></select>
+      <label for="displayImageUpload">Upload images</label><input id="displayImageUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple disabled>
+      <p class="hint">PNG, JPG or WebP, up to 20 MiB per image. Images fill the view and may be cropped.</p>
+      <button id="displayImageDelete" type="button" class="secondary" disabled>Delete selected image</button>
+      <p id="displayImageStatus" class="hint" role="status" aria-live="polite"></p>
+    </div>
+    <div id="displayFrameFields" hidden><label for="avatarPictureFrame">Picture frame</label><select id="avatarPictureFrame"><option value="">No frame</option></select></div>
+  </details>
   <details class="card settings-panel appearance-panel" aria-labelledby="appearanceHeading"><summary id="appearanceHeading">Appearance</summary>
     <div class="appearance-grid"><div><label for="themeMode">Theme</label><select id="themeMode"><option value="dark" selected>Dark</option><option value="light">Light</option></select></div>
       <div><label for="themeColor">Color variant</label><select id="themeColor"><option value="green" selected>Green</option><option value="blue">Blue</option><option value="violet">Purple</option><option value="rose">Rose</option><option value="amber">Amber</option></select></div></div>
@@ -42,7 +53,7 @@
         <p class="hint">Interruption requires listening during responses. A recognized start phrase or addressed question interrupts speech and generation. Use a headset to prevent the microphone from picking up the assistant.</p>
         <p class="hint">Set start and stop phrases in Event reactions and the address in Assistant identity. After starting a conversation, begin each question with that address.</p>
         <div class="listen-settings">
-          <label for="listenTimeout">Return to standby after inactivity</label><select id="listenTimeout"><option value="10">10 seconds</option><option value="20" selected>20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option><option value="90">90 seconds</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option></select>
+          <label for="listenTimeout">Return to standby after inactivity</label><select id="listenTimeout"><option value="0">Never</option><option value="10">10 seconds</option><option value="20" selected>20 seconds</option><option value="30">30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option><option value="90">90 seconds</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option></select>
           <label for="listenSilence">Pause that ends a question</label><select id="listenSilence"><option value="500">0.5 seconds</option><option value="1000">1 second</option><option value="1500">1.5 seconds</option><option value="2000" selected>2 seconds</option><option value="2500">2.5 seconds</option><option value="3000">3 seconds</option></select>
           <label for="sttStrictness">Transcription strictness · cough and noise filtering</label><select id="sttStrictness"><option value="relaxed">Relaxed · accepts less certain speech</option><option value="normal">Normal · original thresholds</option><option value="strict" selected>Strict · recommended</option><option value="very-strict">Very strict · may reject short responses</option></select>
           <p class="hint">Applies to continuous listening from the next transcription. Single-word results are checked more strictly. Reduce strictness if actual speech is rejected. Manual transcription tests are not filtered.</p>
@@ -96,7 +107,6 @@
     <p id="musicSharedHelp" class="hint" hidden>Firefox currently does not provide shared audio. Use Windows audio capture, or open this page in Chrome or Edge and enable audio sharing in the source picker.</p>
     <p class="hint">For computer playback, use Windows capture or shared audio with audio sharing enabled in the browser picker. For room music, use the microphone selected under Microphone.</p>
     <div id="musicTransport">
-      <div class="record-row"><button id="musicStart">Start music analysis</button><button id="musicStop" class="secondary" disabled>Stop music analysis</button></div>
       <p id="musicStatus" class="hint" role="status" aria-live="polite">Music analysis is off.</p>
     </div>
     <label for="musicDanceIntensity">Music movement intensity</label>
@@ -109,8 +119,8 @@
     <div class="appearance-grid">
       <div><label for="musicTempoHold">Remember tempo after rhythm loss (seconds)</label><input id="musicTempoHold" type="number" min="0" max="60" step="any" value="10" required></div>
       <div><label for="musicTempoFade">Fade after tempo hold (seconds)</label><input id="musicTempoFade" type="number" min="0.1" max="30" step="any" value="6" required></div>
-      <div><label for="musicDanceAttack">Dance start time (seconds)</label><input id="musicDanceAttack" type="number" min="0.1" max="5" step="any" value="0.3" required></div>
-      <div><label for="musicDanceRelease">Dance stop time (seconds)</label><input id="musicDanceRelease" type="number" min="0.1" max="5" step="any" value="0.5" required></div>
+      <div><label for="musicDanceAttack">Dance start time (seconds)</label><input id="musicDanceAttack" type="number" min="0.1" max="5" step="any" value="0.5" required></div>
+      <div><label for="musicDanceRelease">Dance stop time (seconds)</label><input id="musicDanceRelease" type="number" min="0.1" max="5" step="any" value="1" required></div>
     </div>
     <p class="hint">Hold applies while audible music loses a reliable beat. Fade controls how gradually movement weakens afterwards. Start time controls the response to a reliable beat; stop time controls fading when music ends or movement is switched off. Priority actions and lost input still take precedence.</p>
     <p class="hint">Uploaded dance animations use the idle animation interval from Avatar settings and each clip's minimum repeat interval. Between clips, the avatar uses procedural music movement.</p>
@@ -279,6 +289,16 @@
       <p id="speechStatus" role="status" aria-live="polite">Loading voice list.</p>
       <p class="hint">Reads the assistant's response. Speech stops before a new recording. Code blocks and web addresses are skipped; use the sample to judge voice quality.</p>
       </details>
+      <details class="diagnostic-panel"><summary>Saved vocal reactions</summary>
+        <label for="reactionVolume">Voice reaction volume</label>
+        <input id="reactionVolume" type="range" min="0" max="100" step="1" aria-describedby="reactionVolumeHelp"><output id="reactionVolumeValue" for="reactionVolume" data-i18n-ignore></output>
+        <p id="reactionVolumeHelp" class="hint">Used for spoken event reactions, saved vocal reactions and their previews. Zero mutes playback.</p>
+        <p class="hint">Prepared sounds for the selected voice. Playback does not generate new audio.</p>
+        <div id="vocalReactionItems" class="speech-actions"></div>
+        <p id="vocalReactionStatus" class="hint" role="status">Loading saved vocal reactions…</p>
+        <progress id="vocalReactionProgress" max="1" value="0" hidden></progress>
+        <div class="speech-actions"><button id="vocalReactionCancel" type="button" class="secondary" hidden>Cancel sound preparation</button><button id="vocalReactionRetry" type="button" class="secondary" hidden>Retry sound preparation</button></div>
+      </details>
   </details>
   <dialog id="planWelcome"><h2>Uses your ChatGPT plan</h2><p>Supported requests in this app share your subscription limits. Manage usage and app access in ChatGPT settings.</p><button id="welcomeOk">Understood</button></dialog>
   <details class="card settings-panel reactions-panel" aria-label="Event reactions">
@@ -343,22 +363,33 @@
         <p class="hint">Lip movement follows the assistant's speech. Try “Play sample” in Response voice.</p>
         <div class="avatar-library">
           <label for="avatarModel">Selected avatar</label><select id="avatarModel" disabled><option value="builtin">Sample avatar · pixiv</option></select>
+          <p id="avatarModelWarning" class="hint error avatar-model-warning" role="status" hidden></p>
           <p id="avatarModelInfo" class="hint"></p>
           <label for="avatarUpload">Add VRM avatars</label><input id="avatarUpload" type="file" accept=".vrm" multiple disabled>
           <p id="avatarLibraryStatus" class="hint" role="status">Loading avatar library…</p>
           <div class="speech-actions"><button id="avatarDelete" class="secondary" disabled>Delete selected avatar</button></div>
-          <p class="hint">VRM 0.x and 1.0, up to 50 MiB per file and 50 custom avatars. Use models you are permitted to use; textures must be embedded. Avatars stay local and are not sent to the LLM.</p>
+          <p class="hint">VRM 0.x and 1.0, up to 100 MiB per file and 50 custom avatars. Use models you are permitted to use; textures must be embedded. Avatars stay local and are not sent to the LLM.</p>
         </div>
         <label for="avatarView">Framing</label><select id="avatarView"><option value="portrait">Portrait</option><option value="body">Full body</option><option value="free">Free</option><option value="auto">Automatic</option></select>
-        <p class="hint">Rotation is saved for each avatar in every mode. Free also saves zoom and pan. In other modes, zoom and pan last until the next long animation, conversation utterance or reset. Automatic chooses framing for the situation.</p>
+        <p class="hint">Camera adjustments are shared by all avatars. Rotation is saved in every mode. Free also saves zoom and pan. In other modes, zoom and pan last until the next long animation, conversation utterance or reset. Automatic chooses framing for the situation.</p>
         <p class="hint">Reset restores the front angle. Free resets to a full-body view; Automatic uses the current situation. The selected mode stays unchanged.</p>
         <label for="avatarAutoMinDuration">Minimum animation length for restoring framing (seconds)</label>
         <input id="avatarAutoMinDuration" type="number" min="0" max="3600" step="any" aria-describedby="avatarAutoMinDurationHelp">
         <p id="avatarAutoMinDurationHelp" class="hint">Applies to Portrait, Full body and Automatic. Includes repeats; zero permits every animation. Free ignores these actions. Music keeps a full-body view in Automatic while analysis and music movement are enabled, including silence. Conversation takes priority.</p>
         <label for="avatarLightingStyle">Lighting style</label><select id="avatarLightingStyle"></select>
+        <div class="recognition-tuning-grid avatar-color-controls"><div>
         <label for="avatarLightingBrightness">Lighting brightness</label>
         <input id="avatarLightingBrightness" type="range" min="0.25" max="2" step="0.05" aria-describedby="avatarLightingBrightnessHelp"><output id="avatarLightingBrightnessValue" for="avatarLightingBrightness" data-i18n-ignore></output>
         <p id="avatarLightingBrightnessHelp" class="hint">Adjusts all lights together. 100% preserves the selected style.</p>
+        </div><div>
+        <label for="avatarColorContrast">Color contrast</label>
+        <input id="avatarColorContrast" type="range" min="0" max="2" step="0.05" aria-describedby="avatarColorContrastHelp"><output id="avatarColorContrastValue" for="avatarColorContrast" data-i18n-ignore></output>
+        <p id="avatarColorContrastHelp" class="hint">Adjusts avatar contrast. 100% preserves the original colors.</p>
+        </div><div>
+        <label for="avatarColorSaturation">Color saturation</label>
+        <input id="avatarColorSaturation" type="range" min="0" max="2" step="0.05" aria-describedby="avatarColorSaturationHelp"><output id="avatarColorSaturationValue" for="avatarColorSaturation" data-i18n-ignore></output>
+        <p id="avatarColorSaturationHelp" class="hint">Adjusts avatar saturation. 0% is grayscale; 100% preserves the original colors. The background is unchanged.</p>
+        </div></div>
         <label for="avatarShadows">Cast shadows</label><select id="avatarShadows"><option value="none">No shadows</option><option value="left">From the left</option><option value="right">From the right</option></select>
         <label for="avatarShadowContrast">Shadow strength</label>
         <input id="avatarShadowContrast" type="range" min="0" max="1" step="0.01" aria-describedby="avatarShadowContrastHelp"><output id="avatarShadowContrastValue" for="avatarShadowContrast" data-i18n-ignore></output>
@@ -392,7 +423,7 @@
           <p class="hint">Use the icons to play or download an animation. Open its name to edit properties; triggers and phrases belong to Event reactions.</p>
           <label for="vrmaUpload">Upload VRMA animations</label><input id="vrmaUpload" type="file" accept=".vrma" multiple disabled>
           <p id="vrmaStatus" class="hint" role="status">Loading animation library…</p>
-          <p class="hint">Up to 10 MiB per file and 100 animations. Plays the first clip, up to 120 seconds. File expressions and horizontal root motion are ignored; speech controls the mouth. Return to idle also stops VRMA playback.</p>
+          <p class="hint">Up to 10 MiB per file and 100 animations. Plays the first clip, up to 300 seconds. File expressions and horizontal root motion are ignored; speech controls the mouth. Return to idle also stops VRMA playback.</p>
           <label class="checkbox"><input id="avatarRandomIdle" type="checkbox"> Enable scheduled event animations</label>
           <div class="appearance-grid"><div><label for="avatarIdleMin">Minimum idle interval (seconds)</label><input id="avatarIdleMin" type="number" min="5" max="3600" step="1" value="30"></div><div><label for="avatarIdleMax">Maximum idle interval (seconds)</label><input id="avatarIdleMax" type="number" min="5" max="3600" step="1" value="90"></div></div>
           <p class="hint">Scheduled idle, thinking and speaking animations use the assignments in Event reactions. Explicit commands and event previews remain available independently.</p>

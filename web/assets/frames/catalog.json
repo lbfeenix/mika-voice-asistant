@@ -1,0 +1,16 @@
+{
+  "frames": [
+    {
+      "id": "01",
+      "name": "Gold Blondel Frame",
+      "corner": "/assets/frames/01/corner.png",
+      "side": "/assets/frames/01/side.png",
+      "cornerSize": 260,
+      "sourceUnit": 260,
+      "sideSize": [
+        50,
+        260
+      ]
+    }
+  ]
+}

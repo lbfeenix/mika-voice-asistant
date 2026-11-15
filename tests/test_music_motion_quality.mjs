@@ -57,7 +57,7 @@ const checked=new MusicDance();checked.configure({running:true,dance:true,intens
 checked.configure({running:true,dance:true,intensity:100});assert.equal(checked.intensity,2);
 for(const confidence of [.6,.8,1]){
   const frames=trajectory(confidence).frames;
-  assert.ok(frames[18].lowerBody.stance>frames.at(-1).lowerBody.stance*.8,'A reliable beat reaches most of its movement range within 0.3 seconds');
+  assert.ok(frames[30].lowerBody.stance>frames.at(-1).lowerBody.stance*.8,'A reliable beat reaches most of its movement range within 0.5 seconds');
   assert.ok(frames[1].lowerBody.stance<frames.at(-1).lowerBody.stance*.15,'Fast startup still fades in without a first-frame snap');
 }
 const jittered=new MusicDance();jittered.configure({running:true,dance:true,intensity:2});
@@ -66,5 +66,5 @@ for(let i=0;i<6*60;i++){
   const time=i/60;jittered.receive({...features,confidence:.8+Math.sin(i)*.01,phase:(time*2)%1},time);
   jitteredFrames.push(jittered.sample(time));
 }
-assert.ok(jitteredFrames[18].lowerBody.stance>jitteredFrames.at(-1).lowerBody.stance*.8,'Small high-confidence fluctuations must not disable the fast startup');
+assert.ok(jitteredFrames[30].lowerBody.stance>jitteredFrames.at(-1).lowerBody.stance*.8,'Small high-confidence fluctuations must not disable the fast startup');
 console.log('OK: broad smooth squat bottoms, frame-rate independence, confidence-scaled motion and very lively intensity.');

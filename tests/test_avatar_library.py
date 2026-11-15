@@ -50,7 +50,7 @@ class AvatarFiles(unittest.TestCase):
             self.assertEqual(len(library.catalog()['items']),4)
             library.select(ids[1]);data=library.read(ids[1])
             camera={'view':'portrait','position':[1,1.5,3],'target':[.2,1.2,0]}
-            library.save_camera(ids[1],camera)
+            library.save_camera(camera)
             self.assertEqual(AvatarLibrary(Store(directory)).catalog()['selected'],ids[1])
             backup=store.backup()
             with tempfile.TemporaryDirectory() as destination:
@@ -60,7 +60,7 @@ class AvatarFiles(unittest.TestCase):
             chat=store.new_conversation();store.delete(chat)
             self.assertEqual(library.read(ids[1]),data,'Deleting a chat must not delete avatar assets')
             library.delete(ids[1]);self.assertEqual(library.catalog()['selected'],'builtin')
-            self.assertNotIn(ids[1],store.settings()['values'].get('avatarCameras',{}))
+            self.assertEqual(store.settings()['values']['avatarCamera'],camera,'Deleting an avatar preserves the shared camera')
             self.assertEqual(len(library.catalog()['items']),3)
             with self.assertRaises(ValueError):library.read(ids[1])
             with self.assertRaises(ValueError):library.delete('builtin')
@@ -74,9 +74,9 @@ class AvatarFiles(unittest.TestCase):
             library.store.patch_settings({'avatarView': 'free'})
             for camera in ({'direction': [0, 0, 1], 'free': None},
                            {'direction': [1, 0, 0], 'free': {'distance': 3.5, 'target': [.2, 1, -.3]}}):
-                library.save_camera('builtin', camera)
+                library.save_camera(camera)
                 reloaded = Store(directory)
-                self.assertEqual(reloaded.settings()['values']['avatarCameras']['builtin'], camera)
+                self.assertEqual(reloaded.settings()['values']['avatarCamera'], camera)
                 self.assertEqual(reloaded.settings()['values']['avatarView'], 'free')
             for broken in (
                 {'direction': [0, 0, 0], 'free': None},
@@ -92,21 +92,56 @@ class AvatarFiles(unittest.TestCase):
                 {'direction': [0, 0, 1], 'free': None, 'extra': 1},
             ):
                 with self.subTest(broken=broken), self.assertRaises(ValueError):
-                    library.save_camera('builtin', broken)
-                self.assertEqual(store.settings()['values']['avatarCameras']['builtin'], camera)
-            library.save_camera('builtin', None)
-            self.assertEqual(Store(directory).settings()['values']['avatarCameras'], {})
+                    library.save_camera(broken)
+                self.assertEqual(store.settings()['values']['avatarCamera'], camera)
+            library.save_camera(None)
+            self.assertIsNone(Store(directory).settings()['values']['avatarCamera'])
+
+    def test_camera_is_shared_across_selection_deletion_and_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory)
+            library = AvatarLibrary(store)
+            identifier = library.upload('Example.vrm', glb(document()))
+            camera = {'direction': [1, 0, 0], 'free': {'distance': 3, 'target': [.2, 1, .1]}}
+            library.save_camera(camera)
+            library.select(identifier)
+            self.assertTrue(all(item['camera'] == camera for item in library.catalog()['items']))
+            reloaded = AvatarLibrary(Store(directory))
+            self.assertTrue(all(item['camera'] == camera for item in reloaded.catalog()['items']))
+            library.delete(identifier)
+            self.assertEqual(library.catalog()['items'][0]['camera'], camera)
+            library.save_camera(None)
+            self.assertTrue(all(item['camera'] is None for item in library.catalog()['items']))
+            self.assertIsNone(Store(directory).settings()['values']['avatarCamera'])
+
+    def test_camera_migrates_selected_avatar_once_and_preserves_explicit_reset(self):
+        for explicit in (False, True):
+            with self.subTest(explicit=explicit), tempfile.TemporaryDirectory() as directory:
+                store = Store(directory)
+                selected = 'a' * 32
+                camera = {'direction': [1, 0, 0], 'free': None}
+                old = store.settings()
+                old['values'] = {'avatarModel': selected, 'avatarCameras': {
+                    'builtin': {'direction': [0, 0, 1], 'free': None}, selected: camera}}
+                if explicit:
+                    old['values']['avatarCamera'] = None
+                store.config_path.write_text(json.dumps(old), encoding='utf-8')
+                migrated = Store(directory)
+                self.assertNotIn('avatarCameras', migrated.settings()['values'])
+                self.assertEqual(migrated.settings()['values']['avatarCamera'], None if explicit else camera)
+                migrated.patch_settings({'avatarCamera': None})
+                self.assertIsNone(Store(directory).settings()['values']['avatarCamera'])
 
     def test_camera_validation_and_reset(self):
         with tempfile.TemporaryDirectory() as directory:
             store=Store(directory);library=AvatarLibrary(store)
             camera={'view':'body','position':[0,1,3],'target':[0,1,0]}
-            library.save_camera('builtin',camera)
+            library.save_camera(camera)
             for broken in [dict(camera,position=[float('nan'),0,3]),dict(camera,position=[10**400,0,3]),
                            dict(camera,position=camera['target']),dict(camera,target=[1,2]),dict(camera,view='invalid'),dict(camera,extra=1)]:
-                with self.subTest(broken=broken),self.assertRaises(ValueError):library.save_camera('builtin',broken)
-                self.assertEqual(store.settings()['values']['avatarCameras']['builtin'],camera)
-            library.save_camera('builtin',None);self.assertEqual(store.settings()['values']['avatarCameras'],{})
+                with self.subTest(broken=broken),self.assertRaises(ValueError):library.save_camera(broken)
+                self.assertEqual(store.settings()['values']['avatarCamera'],camera)
+            library.save_camera(None);self.assertIsNone(store.settings()['values']['avatarCamera'])
 
 
 class AvatarHttp(unittest.TestCase):
@@ -126,12 +161,12 @@ class AvatarHttp(unittest.TestCase):
                     self.assertEqual(error.exception.code,403)
                 with post('/api/avatars/upload?name=test.vrm',glb(document())) as response:identifier=json.load(response)['id']
                 camera={'view':'portrait','position':[.5,1,3],'target':[0,1,0]}
-                with post('/api/avatars/view',json.dumps({'id':identifier,'camera':camera}).encode()) as response:
-                    self.assertEqual(next(item['camera'] for item in json.load(response)['items'] if item['id']==identifier),camera)
+                with post('/api/avatars/view',json.dumps({'camera':camera}).encode()) as response:
+                    self.assertTrue(all(item['camera'] == camera for item in json.load(response)['items']))
                 camera={'direction':[0,0,1],'free':{'distance':4,'target':[.2,1,0]}}
-                with post('/api/avatars/view',json.dumps({'id':identifier,'camera':camera}).encode()) as response:
+                with post('/api/avatars/view',json.dumps({'camera':camera}).encode()) as response:
                     self.assertEqual(next(item['camera'] for item in json.load(response)['items'] if item['id']==identifier),camera)
-                with post('/api/avatars/view',json.dumps({'id':identifier,'camera':None}).encode()) as response:
+                with post('/api/avatars/view',json.dumps({'camera':None}).encode()) as response:
                     self.assertIsNone(next(item['camera'] for item in json.load(response)['items'] if item['id']==identifier))
                 body=json.dumps({'id':identifier}).encode()
                 with post('/api/avatars/select',body) as response:self.assertEqual(json.load(response)['selected'],identifier)

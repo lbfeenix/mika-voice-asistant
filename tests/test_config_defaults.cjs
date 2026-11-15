@@ -15,6 +15,19 @@ async function page(device=null){
 (async()=>{
   defaults.listenTimeout='90';defaults.autoSpeak=true;defaults.musicTempoHold=22;deviceDefaults.musicSource='shared';
   let dom=await page(),w=dom.window,el=id=>w.document.getElementById(id);
+  w.eval(fs.readFileSync('web/conversation.js','utf8'));
+  assert.equal(el('companionChat').hidden,false);
+  el('toggleChat').click();await w.HlasSettings.flush();
+  assert.equal(config.values.chatVisible,false);
+  const hiddenPage=await page();
+  hiddenPage.window.eval(fs.readFileSync('web/conversation.js','utf8'));
+  const hiddenChat=hiddenPage.window.document.getElementById('companionChat');
+  assert.equal(hiddenChat.hidden,true,'A reload restores the saved hidden chat');
+  assert.equal(hiddenPage.window.document.getElementById('toggleChat').getAttribute('aria-expanded'),'false');
+  hiddenPage.window.document.getElementById('toggleChat').click();await hiddenPage.window.HlasSettings.flush();
+  assert.equal(config.values.chatVisible,true);
+  hiddenPage.window.close();
+  delete config.values.chatVisible;
   assert.equal(el('listenTimeout').value,'90');assert.equal(el('autoSpeak').checked,true);
   assert.equal(el('musicTempoHold').value,'22');assert.equal(el('musicSource').value,'shared');
   assert.equal(w.HlasSettings.has('avatarIdle'),false,'Inherited defaults are not explicit accessibility preferences');

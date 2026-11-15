@@ -45,7 +45,12 @@ async function page(conversation=false,legacy=null){
     el(id).replaceChildren(new w.Option('Fallback','fallback'),new w.Option('Preferred',value));
     w.HlasSettings.restoreSelect(id);assert.equal(el(id).value,value);
   }
-  assert.deepEqual([...el('listenTimeout').options].map(option=>option.value),['10','20','30','45','60','90','120','300','600','900','1800']);
+  assert.deepEqual([...el('listenTimeout').options].map(option=>option.value),['0','10','20','30','45','60','90','120','300','600','900','1800']);
+  el('listenTimeout').value='0';el('listenTimeout').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
+  assert.equal(config.values.listenTimeout,'0','Never is saved as an explicit zero timeout');
+  const unlimited=await page(true);
+  assert.equal(unlimited.window.document.getElementById('listenTimeout').value,'0','Never survives a page reload');
+  unlimited.window.close();
   el('listenTimeout').value='300';el('listenTimeout').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();assert.equal(config.values.listenTimeout,'300');
   assert.equal(el('speechVolume').value,'100');assert.equal(el('remarkVolume').value,'50');
   assert.equal(Number(el('remarkIntervalMin').value),distributionDefaults.settings.remarkIntervalMin*60);

@@ -1,0 +1,16 @@
+{
+  "referenceDirectory": "test-output/vocal-reactions/first-narelle",
+  "sourceClipId": "laughter-pair-41",
+  "variants": [
+    {
+      "id": "laughter-41-slower",
+      "tempo": 0.94,
+      "purpose": "The selected laughter slowed by 6 percent without intentionally changing pitch."
+    },
+    {
+      "id": "laughter-41-faster",
+      "tempo": 1.06,
+      "purpose": "The selected laughter sped up by 6 percent without intentionally changing pitch."
+    }
+  ]
+}

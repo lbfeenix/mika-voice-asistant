@@ -5,16 +5,64 @@ from pathlib import Path
 import re
 import struct
 import uuid
+import hashlib
 
-MAX_AVATAR_BYTES = 50 * 1024 * 1024
+from .avatar_repair import ALIASES_PATH, repair_vrm
+
+MAX_AVATAR_BYTES = 100 * 1024 * 1024
 BUILTIN = {'id': 'builtin', 'name': 'Sample avatar · pixiv', 'author': 'pixiv Inc.',
            'version': '1.0', 'builtin': True, 'url': '/assets/avatar.vrm',
            'license': 'https://vrm.dev/licenses/1.0/'}
 
+MOUTH_PRESETS = {'aa', 'oh'}
+EMOTION_PRESETS = {'happy', 'sad', 'angry', 'surprised', 'relaxed'}
+EYE_PRESETS = {'lookLeft', 'lookRight', 'lookUp', 'lookDown'}
+
+
+def vrm_capabilities(document):
+    """Return facial features backed by usable VRM expression bindings."""
+    extensions = document.get('extensions', {})
+    expressions = {}
+    vrm1 = extensions.get('VRMC_vrm')
+    if vrm1:
+        definitions = vrm1.get('expressions', {})
+        expressions = definitions.get('preset', {}) or {}
+        humanoid = vrm1.get('humanoid', {}).get('humanBones', {})
+        eye_bones = all(name in humanoid for name in ('leftEye', 'rightEye'))
+        look_at = vrm1.get('lookAt') or {}
+        look_at_type = look_at.get('type')
+        def usable(value):
+            return any(value.get(key) for key in ('morphTargetBinds', 'materialColorBinds', 'textureTransformBinds'))
+    else:
+        vrm0 = extensions.get('VRM', {})
+        groups = vrm0.get('blendShapeMaster', {}).get('blendShapeGroups', [])
+        humanoid = {item.get('bone') for item in vrm0.get('humanoid', {}).get('humanBones', [])}
+        eye_bones = {'leftEye', 'rightEye'} <= humanoid
+        look_at = vrm0.get('firstPerson') or {}
+        look_at_type = 'expression' if look_at.get('lookAtTypeName') == 'BlendShape' else 'bone'
+        aliases = {'a': 'aa', 'o': 'oh', 'i': 'ih', 'u': 'ou', 'e': 'ee',
+                   'joy': 'happy', 'sorrow': 'sad', 'fun': 'relaxed',
+                   'blink_l': 'blinkLeft', 'blink_r': 'blinkRight',
+                   'lookup': 'lookUp', 'lookdown': 'lookDown',
+                   'lookleft': 'lookLeft', 'lookright': 'lookRight'}
+        expressions = {aliases.get(str(group.get('presetName', '')).lower(), group.get('presetName')): group
+                       for group in groups}
+        def usable(value):
+            return bool(value.get('binds') or value.get('materialValues'))
+    available = {name for name, value in expressions.items() if value and usable(value)}
+    eye_expressions = EYE_PRESETS <= available
+    eye_tracking = bool(look_at) and (eye_expressions if look_at_type == 'expression' else eye_bones)
+    return {
+        'mouth': MOUTH_PRESETS <= available,
+        'emotions': EMOTION_PRESETS <= available,
+        'blinking': 'blink' in available or {'blinkLeft', 'blinkRight'} <= available,
+        'eyeTracking': eye_tracking,
+    }
+
 
 def vrm_metadata(data):
     if not 20 <= len(data) <= MAX_AVATAR_BYTES:
-        raise ValueError('VRM must not exceed 50 MiB.')
+        raise ValueError('VRM must not exceed 100 MiB.')
     magic, version, length = struct.unpack_from('<4sII', data)
     if magic != b'glTF' or version != 2 or length != len(data):
         raise ValueError('The file is not valid binary VRM/glTF 2.0.')
@@ -77,7 +125,8 @@ def vrm_metadata(data):
             if not isinstance(value, str):
                 raise ValueError()
             return ''.join(c for c in value if ord(c) >= 32)[:300]
-        return {'title': text(title), 'author': text(author), 'version': version, 'license': text(license_text)}
+        return {'title': text(title), 'author': text(author), 'version': version, 'license': text(license_text),
+                'capabilities': vrm_capabilities(document)}
     except (KeyError, TypeError, AttributeError):
         raise ValueError('The file does not contain a supported humanoid VRM 0.x or 1.0 model.') from None
 
@@ -86,15 +135,57 @@ class AvatarLibrary:
     def __init__(self, store):
         self.store = store
 
+    def prepared(self, row, rows, metadata_only=False):
+        """Cache derived files separately; originals and backup checksums stay intact."""
+        signature = hashlib.sha256(ALIASES_PATH.read_bytes() + b'repair-v2' +
+                                   ''.join(sorted(item['sha256'] for item in rows)).encode()).hexdigest()
+        cache = self.store.files.directory / 'avatar-cache'
+        target = cache / (row['sha256'] + '.vrm')
+        report = target.with_suffix('.json')
+        if report.exists():
+            cached = json.loads(report.read_text(encoding='utf-8'))
+            if cached.get('signature') == signature and (not cached.get('derived', True) or target.exists()):
+                raw = None if metadata_only else target.read_bytes() if cached.get('derived', True) else self.store.files.read(dict(row))
+                return raw, cached['meta']
+        raw = self.store.files.read(dict(row))
+        initial, initial_changes = repair_vrm(raw)
+        capabilities = vrm_metadata(initial)['capabilities']
+        def donors():
+            for item in rows:
+                if item['id'] != row['id']:
+                    candidate = self.store.files.read(dict(item))
+                    candidate, _ = repair_vrm(candidate)
+                    if any(vrm_metadata(candidate)['capabilities'].values()):
+                        yield candidate
+        prepared, changes = repair_vrm(raw, donors() if not all(capabilities.values()) else ())
+        if len(prepared) > MAX_AVATAR_BYTES:
+            prepared, changes = initial, initial_changes
+        meta = vrm_metadata(prepared)
+        meta['repairs'] = changes
+        from .file_storage import atomic_bytes
+        if changes:
+            atomic_bytes(target, prepared)
+        atomic_bytes(report, json.dumps({'signature': signature, 'meta': meta, 'derived': bool(changes)}, ensure_ascii=False).encode('utf-8'))
+        return prepared, meta
+
     def catalog(self):
         with self.store.lock, self.store.connection() as db:
             items = [dict(BUILTIN)]
-            for row in db.execute('SELECT id,name,size,meta FROM avatar_models ORDER BY created_at,id'):
+            builtin_path = Path(__file__).resolve().parent.parent / 'web' / 'assets' / 'avatar.vrm'
+            try:
+                raw = builtin_path.read_bytes()
+                length = struct.unpack_from('<I', raw, 12)[0]
+                items[0]['capabilities'] = vrm_capabilities(json.loads(raw[20:20+length]))
+            except (OSError, ValueError, struct.error, json.JSONDecodeError):
+                items[0]['capabilities'] = None
+            rows = list(db.execute('SELECT id,name,path,size,sha256,meta FROM avatar_models ORDER BY created_at,id'))
+            for row in rows:
+                _, meta = self.prepared(row, rows, metadata_only=True)
                 items.append({'id': row['id'], 'name': row['name'], 'size': row['size'],
-                              **json.loads(row['meta']), 'builtin': False, 'url': '/api/avatars/model?id='+row['id']})
+                              **meta, 'builtin': False, 'url': '/api/avatars/model?id='+row['id']})
             values = self.store.effective_settings()
             for item in items:
-                item['camera'] = values.get('avatarCameras', {}).get(item['id'])
+                item['camera'] = values.get('avatarCamera')
             selected = values.get('avatarModel', 'builtin')
             if selected not in {item['id'] for item in items}:
                 selected = 'builtin'
@@ -135,12 +226,9 @@ class AvatarLibrary:
                 if not row:
                     raise ValueError('Avatar not found.')
                 path = row['path']
-            values = self.store.settings()['values']; changes = {}
+            changes = {}
             if self.catalog()['selected'] == identifier:
                 changes['avatarModel'] = 'builtin'
-            cameras = values.get('avatarCameras', {})
-            if identifier in cameras:
-                del cameras[identifier]; changes['avatarCameras'] = cameras
             if changes:
                 self.store.patch_settings(changes)
             with self.store.connection() as db:
@@ -150,18 +238,12 @@ class AvatarLibrary:
 
     def read(self, identifier):
         with self.store.lock, self.store.connection() as db:
-            row = db.execute('SELECT path,size,sha256 FROM avatar_models WHERE id=?', (identifier,)).fetchone()
+            rows = list(db.execute('SELECT id,path,size,sha256 FROM avatar_models'))
+            row = next((row for row in rows if row['id'] == identifier), None)
             if row is None:
                 raise ValueError('Avatar not found.')
-            return self.store.files.read(dict(row))
+            return self.prepared(row, rows)[0]
 
-    def save_camera(self, identifier, camera):
+    def save_camera(self, camera):
         with self.store.lock:
-            if identifier not in {item['id'] for item in self.catalog()['items']}:
-                raise ValueError('Avatar not found.')
-            cameras = self.store.settings()['values'].get('avatarCameras', {})
-            if camera is None:
-                cameras.pop(identifier, None)
-            else:
-                cameras[identifier] = camera
-            self.store.patch_settings({'avatarCameras': cameras})
+            self.store.patch_settings({'avatarCamera': camera})

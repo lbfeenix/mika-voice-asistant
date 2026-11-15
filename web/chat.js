@@ -6,6 +6,7 @@
   let chat = {phase:'idle', history:[], question:'', text:''};
   let messageHeaders=[],headerKey='';
   let refreshing = false, pollTimer, lastQuestion = '', lastQuestionSource='manual';
+  let updateRevision='',updateController=null,disposed=false;
   let awaitingReply = false,awaitingTurn=null;
   let interruptionActive=false,interruptPromise=null,submissionVersion=0;
   const seenTranscripts=new Set(),claimedActions=new Set();
@@ -248,21 +249,45 @@
     if(memoryFinished)window.dispatchEvent(new CustomEvent(chat.reaction.event==='memory-save'?'hlas:memory-saved':'hlas:local-event-completed',{detail:chat.reaction}));
     else if(memoryFailed)window.HlasReactions?.run(chat.local_error_kind==='rejection'?'rejection':'error');
   }
-  async function refresh() {
+  async function pollUpdates(){
+    if(disposed||updateController)return;
+    const controller=new AbortController();updateController=controller;
+    let retry=0;
+    try{
+      const response=await fetch('/api/chat/updates?revision='+encodeURIComponent(updateRevision),{signal:controller.signal});
+      const result=await response.json();
+      if(!response.ok)throw Error(result.error||'The request failed.');
+      if(controller.signal.aborted)return;
+      updateRevision=result.revision;
+      if(result.chat){updateController=null;await refresh(result);return;}
+    }catch(error){
+      if(controller.signal.aborted)return;
+      retry=5000;message('Server unavailable. Run start.cmd or reload the page.',true);
+    }finally{
+      if(updateController===controller){
+        updateController=null;clearTimeout(pollTimer);
+        if(!disposed)pollTimer=setTimeout(pollUpdates,retry);
+      }
+    }
+  }
+  async function refresh(update) {
     if (refreshing || changingAccount) return;
+    updateController?.abort();updateController=null;
+    clearTimeout(pollTimer);
     refreshing=true;
+    let retry=0;
     try {
-      const app=await api('/api/app');csrf=app.csrf;connection=app.auth;renderConnection();
+      const app=update?.chat?update:await api('/api/app');csrf=app.csrf;connection=app.auth;renderConnection();
       if(connection.connected && connection.plan_enabled && !connection.pending && loadedFor!==connection.active+':'+connection.revision) await models();
       if(!connection.connected || !connection.plan_enabled) {
         loadedFor=null;el('chatModel').replaceChildren(new Option('Connect ChatGPT first',''));
       }
-      chat=await api('/api/chat/status'); renderChat();
-    } catch(error) { message('Server unavailable. Run start.cmd or reload the page.',true); }
+      chat=update?.chat||await api('/api/chat/status'); renderChat();
+    } catch(error) { retry=5000;message('Server unavailable. Run start.cmd or reload the page.',true); }
     finally {
       refreshing=false;clearTimeout(pollTimer);
       scheduleVoiceQueue();
-      pollTimer=setTimeout(refresh,['answering','cancelling'].includes(chat.phase)?150:connection.pending?1000:5000);
+      if(!disposed)pollTimer=setTimeout(pollUpdates,retry);
     }
   }
   el('chatLogin').onclick=async()=> {
@@ -390,6 +415,8 @@
   for(const id of ['profileDisplayName','assistantName'])for(const event of ['input','change'])el(id)?.addEventListener(event,()=>refreshMessageHeaders());
   window.addEventListener('hlas:ui-language',()=>refreshMessageHeaders(true));
   window.addEventListener('focus',refresh);
+  window.addEventListener('pagehide',()=>{disposed=true;clearTimeout(pollTimer);updateController?.abort();});
+  window.addEventListener('pageshow',()=>{if(disposed){disposed=false;refresh();}});
   // Remove callback-result markers, never keep OAuth parameters in the app URL.
   if(new URLSearchParams(window.location.search).has('auth')) history.replaceState(null,'',window.location.pathname);
   refresh();

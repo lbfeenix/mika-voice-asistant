@@ -53,7 +53,10 @@
   function show(){el('remarkText').textContent=selected()?.text[language()]||'';refresh();}
   function populate(){
     const choice=el('remarkChoice'),previous=choice.value,mood=el('remarkMood').value;
-    choice.replaceChildren(...library.filter(item=>!mood||item.mood===mood).map(item=>new Option(item.text[language()],item.id)));
+    const collator=new Intl.Collator(language(),{sensitivity:'base',numeric:true});
+    choice.replaceChildren(...library.filter(item=>!mood||item.mood===mood)
+      .sort((a,b)=>collator.compare(a.text[language()]||'',b.text[language()]||'')||a.id.localeCompare(b.id))
+      .map(item=>new Option(item.text[language()],item.id)));
     if([...choice.options].some(option=>option.value===previous))choice.value=previous;
     show();
   }

@@ -9,7 +9,7 @@ export const SYSTEM_EVENTS={'actions-stop':'Stop actions',wake:'Conversation gre
   'memory-save':'Save a memory','memory-forget':'Forget a memory','reminder-created':'Reminder created','reminder-cancelled':'Reminder cancelled','reminder-fired':'Reminder due',error:'Error',rejection:'Rejection'};
 const PHRASE_FIELDS={wake:'wakePhrase',stop:'stopPhrase','music-start':'musicStartPhrase','music-stop':'musicStopPhrase','dance-start':'musicDanceStartPhrase','dance-stop':'musicDanceStopPhrase'};
 const emptyEvent=id=>({id,event:'custom',name:'',enabled:true,animations:[],selection:'random',phrases:{cs:[],en:[]},
-  text:{cs:[],en:[]},timing:'together',cooldown:0,clickParts:[]});
+  text:{cs:[],en:[]},vocalReaction:'',timing:'together',cooldown:0,clickParts:[]});
 
 export function mountReactions(document,window){
   const el=id=>document.getElementById(id);if(!el('reactionItems'))return;
@@ -82,7 +82,8 @@ export function mountReactions(document,window){
     const response=event.detail.event==='reminder-fired'&&text
       ?variants.length?variants.map(value=>value.includes('{reminder}')?value.replaceAll('{reminder}',text):`${text}. ${value}`):[text]
       :text?[text]:variants;
-    api.run(definition.event,{definition:{...definition,text:{cs:[],en:[],[code]:response}}});
+    const ticket=api.run(definition.event,{requireSpeech:event.detail.event==='reminder-fired',definition:{...definition,text:{cs:[],en:[],[code]:response}}});
+    event.detail.processed=ticket.spoken;
   };
   window.addEventListener('hlas:memory-saved',completed);
   window.addEventListener('hlas:local-event-completed',completed);
@@ -102,6 +103,19 @@ export function mountReactions(document,window){
   }
   window.addEventListener('hlas:communication-language',()=>{api.cancel();syncPhrases();});
   const editors=new Map();
+  function refreshVocal(editor,selected=editor.vocal.value){
+    const language=el('uiLanguage')?.value||'en',kinds=new Map();
+    for(const clip of window.HlasVocalReactions?.clips?.()||[]){
+      if(clip.kind&&!kinds.has(clip.kind))kinds.set(clip.kind,clip.labels[language]||clip.labels.en||clip.labels.cs||clip.kind);
+    }
+    editor.vocal.replaceChildren(new window.Option(t('No saved sound'),''));
+    if(selected&&!kinds.has(selected))editor.vocal.add(new window.Option(t('Unavailable saved sound')+' · '+selected,selected));
+    for(const [kind,label] of kinds)editor.vocal.add(new window.Option(label,kind));
+    editor.vocal.value=selected;
+  }
+  for(const name of ['hlas:vocal-reactions','hlas:ui-language'])window.addEventListener(name,()=>{
+    for(const editor of editors.values())refreshVocal(editor);
+  });
   function refreshAnimations(editor){
     const chosen=new Set([...editor.motion.querySelectorAll('input:checked')].map(node=>node.value));
     const ids=editor.initial?editor.item.animations:[...chosen];editor.initial=false;
@@ -170,7 +184,9 @@ export function mountReactions(document,window){
         texts[code].value=item.text[code].join('\n');texts[code].rows=2;texts[code].maxLength=40039;texts[code].dataset.field='text-'+code;texts[code].dataset.i18nIgnore='';
       }
       const reminderHint=document.createElement('p');reminderHint.className='hint';reminderHint.textContent=t('For a due reminder, insert {reminder} where its text should appear.');detail.append(reminderHint);reminderHint.hidden=item.event!=='reminder-fired';
-      const timing=select('Timing',[['together','Speak and move together'],['before','Speak before moving']],item.timing);timing.dataset.field='timing';
+      const vocal=field('Saved vocal reaction',document.createElement('select'));vocal.dataset.field='vocalReaction';vocal.dataset.i18nIgnore='';
+      const vocalHint=document.createElement('p');vocalHint.className='hint';vocalHint.textContent=t('The saved sound plays before response text. Uses the current voice; unavailable sounds are skipped.');detail.append(vocalHint);
+      const timing=select('Timing',[['together','Audio and movement together'],['before','Audio before movement']],item.timing);timing.dataset.field='timing';
       const cooldown=field('Minimum repeat interval (seconds)',document.createElement('input'));cooldown.type='number';cooldown.min=0;cooldown.max=3600;cooldown.step=1;cooldown.value=item.cooldown;cooldown.dataset.field='cooldown';
       const playbackRow=document.createElement('div');playbackRow.className='appearance-grid animation-timing';detail.insertBefore(playbackRow,selection.parentElement);
       playbackRow.append(selection.parentElement,timing.parentElement,cooldown.parentElement);
@@ -186,14 +202,14 @@ export function mountReactions(document,window){
       const memoryHint=document.createElement('p');memoryHint.className='hint';memoryHint.textContent=t('Memory commands require a fact to save or forget. Speech and animation start only after a successful change.');detail.append(memoryHint);
       const updateMemoryFields=()=>{const memory=['memory-save','memory-forget'].includes(system.value);partsColumn.hidden=memory;memoryHint.hidden=!memory;};
       system.addEventListener('change',updateMemoryFields);updateMemoryFields();
-      const editor={item,motion,initial:true};editors.set(item.id,editor);refreshAnimations(editor);
+      const editor={item,motion,vocal,initial:true};editors.set(item.id,editor);refreshAnimations(editor);refreshVocal(editor,item.vocalReaction||'');
       const read=()=>{
         if(!cooldown.value||!cooldown.checkValidity())throw Error('Enter a repeat interval from 0 to 3600 seconds.');
         if(system.value==='custom'&&!name.value.trim())throw Error('Enter a name for the custom event.');
         return {...item,event:system.value,name:system.value==='custom'?name.value.trim():'',enabled:enabled.checked,
           animations:[...motion.querySelectorAll('input:checked')].map(node=>node.value),selection:selection.value,
           phrases:{cs:variants(phrases.cs,20,80),en:variants(phrases.en,20,80)},
-          text:{cs:variants(texts.cs,40,1000),en:variants(texts.en,40,1000)},
+          text:{cs:variants(texts.cs,40,1000),en:variants(texts.en,40,1000)},vocalReaction:vocal.value,
           timing:timing.value,cooldown:Number(cooldown.value),clickParts:['memory-save','memory-forget'].includes(system.value)?[]:[...parts.querySelectorAll('input:checked')].map(input=>input.value)};
       };
       preview.onclick=()=>{try{if(window.HlasSpeech?.busy&&!runner.busy)throw Error('Finish the current speech before trying a reaction.');const draft=read();api.run(draft.event,{definition:{...draft,enabled:true},preview:true});status('Trying reaction.');}catch(error){status(error.message,true);}};

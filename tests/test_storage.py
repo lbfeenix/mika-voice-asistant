@@ -11,6 +11,14 @@ from mika.storage import Store, StorageError, recent_context, PHRASE_FIELDS, val
 
 
 class Persistence(unittest.TestCase):
+    def test_chat_visibility_persistence(self):
+        for value in (False, True):
+            self.store.patch_settings({'chatVisible': value})
+            self.assertEqual(Store(self.root).settings()['values']['chatVisible'], value)
+        for value in ('false', 0, None):
+            with self.assertRaises(ValueError):
+                validated_settings({'chatVisible': value})
+
     def test_avatar_lighting_brightness_persistence(self):
         for value in (0.25, 1, 2):
             self.store.patch_settings({'avatarLightingBrightness': value})
@@ -103,9 +111,10 @@ class Persistence(unittest.TestCase):
     def test_volume_settings_preserve_mute_and_validate(self):
         self.assertEqual(self.store.defaults['settings']['speechVolume'], 100)
         self.assertEqual(self.store.defaults['settings']['remarkVolume'], 50)
-        self.store.patch_settings({'speechVolume': 0, 'remarkVolume': 27})
-        self.assertEqual(Store(self.root).settings()['values'], {'speechVolume': 0, 'remarkVolume': 27})
-        for key in ('speechVolume', 'remarkVolume'):
+        self.assertEqual(self.store.defaults['settings']['reactionVolume'], 65)
+        self.store.patch_settings({'speechVolume': 0, 'remarkVolume': 27, 'reactionVolume': 42})
+        self.assertEqual(Store(self.root).settings()['values'], {'speechVolume': 0, 'remarkVolume': 27, 'reactionVolume': 42})
+        for key in ('speechVolume', 'remarkVolume', 'reactionVolume'):
             for value in (-1, 101, True, '50', 1.5, None):
                 with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                     self.store.patch_settings({key: value})
@@ -171,7 +180,7 @@ class Persistence(unittest.TestCase):
                 self.store.patch_settings({'systemAnimationRules': value})
 
     def test_extended_voice_inactivity_timeouts(self):
-        for seconds in ('45','60','90','120','180','300','600','900','1800'):
+        for seconds in ('0','45','60','90','120','180','300','600','900','1800'):
             self.store.patch_settings({'listenTimeout': seconds})
             self.assertEqual(Store(self.root).settings()['values']['listenTimeout'], seconds)
         with self.assertRaises(ValueError):

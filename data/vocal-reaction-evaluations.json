@@ -1,0 +1,179 @@
+{
+  "evaluations": [
+    {
+      "id": "first-narelle",
+      "date": "2026-11-11",
+      "voice": "xtts:cs:narelle-moon",
+      "referenceSha256": "9e7a248bc4fe824ed07a11622404c719bdb71b8a2e04bd1ab65c4ee4b5713b03",
+      "reportFile": "test-output/vocal-reactions/first-narelle/report.json",
+      "preferredClipIds": {
+        "laughter": [
+          "laughter-pair-41",
+          "laughter-pair-42",
+          "laughter-42"
+        ],
+        "breath": [
+          "breath-43",
+          "breath-41"
+        ]
+      },
+      "notes": [
+        "Preference lists are ordered from best to less preferred.",
+        "The preferred standalone laughter is less appealing than the preferred paired variants.",
+        "The preferred breath is the gentlest one.",
+        "Unlisted clips have not been explicitly rejected.",
+        "Use laughter-pair-41 as the primary reference for further experiments; voice fidelity takes priority over sound appeal.",
+        "Breath expressions sound feminine, which matches the user's expectation, but their speaker identity cannot be judged by the user."
+      ],
+      "voiceSimilarity": {
+        "laughter-pair-41": {
+          "assessment": "similar",
+          "note": "The user recognizes similarity to the selected speaking voice."
+        },
+        "laughter-pair-42": {
+          "assessment": "somewhat similar",
+          "note": "Some similarity, weaker than laughter-pair-41."
+        },
+        "laughter-42": {
+          "assessment": "not very similar",
+          "note": "Appealing as a sound, but speaker similarity is weak."
+        },
+        "breath-43": {
+          "assessment": "indeterminate",
+          "note": "Sounds feminine; the user cannot judge similarity to the specific speaker."
+        },
+        "breath-41": {
+          "assessment": "indeterminate",
+          "note": "Sounds feminine; the user cannot judge similarity to the specific speaker."
+        }
+      }
+    },
+    {
+      "id": "second-narelle",
+      "date": "2026-11-11",
+      "voice": "xtts:cs:narelle-moon",
+      "referenceSha256": "9e7a248bc4fe824ed07a11622404c719bdb71b8a2e04bd1ab65c4ee4b5713b03",
+      "reportFile": "test-output/vocal-reactions/second-narelle/report.json",
+      "comparisonClipIds": [
+        "laughter-pair-41"
+      ],
+      "candidateClipIds": [
+        "laughter-pair-44",
+        "laughter-pair-45",
+        "laughter-pair-46"
+      ],
+      "preferredClipIds": {
+        "laughter": [
+          "laughter-pair-41"
+        ]
+      },
+      "voiceSimilarity": {
+        "laughter-pair-46": {
+          "assessment": "acceptable vocal timbre",
+          "note": "The user describes this as a brief sigh, not laughter."
+        }
+      },
+      "notes": [
+        "None of the new candidates sounds better than laughter-pair-41 to the user.",
+        "Laughter-pair-46 has acceptable voice coloration, but the actual expression is a brief sigh rather than laughter.",
+        "The double-laughter prompt does not reliably determine the perceived expression type."
+      ],
+      "newCandidatePreferred": false,
+      "expressionTypes": {
+        "laughter-pair-46": "brief sigh"
+      }
+    },
+    {
+      "id": "tempo-narelle",
+      "date": "2026-11-11",
+      "voice": "xtts:cs:narelle-moon",
+      "referenceSha256": "9e7a248bc4fe824ed07a11622404c719bdb71b8a2e04bd1ab65c4ee4b5713b03",
+      "reportFile": "test-output/vocal-reactions/tempo-narelle/report.json",
+      "comparisonClipIds": [
+        "laughter-pair-41"
+      ],
+      "candidateClipIds": [
+        "laughter-41-slower",
+        "laughter-41-faster"
+      ],
+      "preferredClipIds": {
+        "laughter": []
+      },
+      "voiceSimilarity": null,
+      "notes": [
+        "The user considers the original and both tempo variants nearly identical.",
+        "The tempo derivatives do not provide meaningful perceived variety; retain the original laughter-pair-41 as the primary clip."
+      ]
+    },
+    {
+      "id": "saved-pack-utility",
+      "date": "2026-11-11",
+      "scope": "Saved reactions, including conversion to several voices",
+      "preferredClipIds": {
+        "laughter": [
+          "laughter-pair-41"
+        ]
+      },
+      "notes": [
+        "The user tried several voices and considers only laughter useful; its voice similarity is acceptable.",
+        "Gentle breath and short sigh have the right vocal timbre but are nearly useless as expressions. This supersedes their earlier provisional selection.",
+        "Seek a longer sigh and audible voiced breathing as replacements. New candidates require listening evaluation before becoming conversion templates."
+      ],
+      "rejectedForUtility": [
+        "gentle-breath",
+        "short-sigh"
+      ],
+      "requestedExpressions": [
+        "long sigh",
+        "audible voiced breathing"
+      ]
+    },
+    {
+      "id": "breath-followup-narelle",
+      "date": "2026-11-11",
+      "voice": "xtts:cs:narelle-moon",
+      "reportFile": "test-output/vocal-reactions/breath-followup-narelle/report.json",
+      "candidateDurationsSeconds": {
+        "sigh-47": 0.8,
+        "sigh-48": 0.68,
+        "sigh-breath-47": 0.92,
+        "sigh-breath-48": 1.04,
+        "breathing-47": 1.44,
+        "breathing-48": 0.76
+      },
+      "listeningStatus": "evaluated",
+      "notes": [
+        "All six files were generated and validated as readable nonempty WAV audio.",
+        "Sigh candidates remain about one second long; the long-sigh requirement is not met.",
+        "Duration and valid audio do not establish expression quality, speaker similarity or usefulness. No candidate was promoted to a production template.",
+        "The user evaluated all six candidates. Only breathing-47 is worth retaining as a candidate for a resigned or dismissive vocal reaction, not as breathing or a long sigh.",
+        "The user did not assess speaker similarity in this round.",
+        "A useful long sigh and audible voiced breathing remain unresolved."
+      ],
+      "preferredClipIds": {
+        "resigned-exhalation": [
+          "breathing-47"
+        ]
+      },
+      "rejectedForUtility": [
+        "sigh-47",
+        "sigh-48",
+        "sigh-breath-47",
+        "sigh-breath-48",
+        "breathing-48"
+      ],
+      "expressionTypes": {
+        "breathing-47": "resigned voiced exhalation"
+      },
+      "clipAssessments": {
+        "sigh-47": "Unusable bark-like sound.",
+        "sigh-48": "Unusable sound.",
+        "sigh-breath-47": "Very faint scratchy vocalization; unusable.",
+        "sigh-breath-48": "Blowing air rather than a breathing expression; unusable.",
+        "breathing-47": "Fairly appealing voiced hah; could express figuratively waving something off, rather than literal hand movement.",
+        "breathing-48": "Unusable sound."
+      },
+      "voiceSimilarity": null
+    }
+  ]
+}

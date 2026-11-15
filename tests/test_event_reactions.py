@@ -17,6 +17,19 @@ from tests.test_animation_library import glb, document
 
 
 class EventReactions(unittest.TestCase):
+    def test_saved_sound_assignment_survives_storage_and_can_be_cleared(self):
+        output = Path(__file__).resolve().parents[1] / 'test-output'
+        output.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=output) as directory:
+            event = deepcopy(load_defaults()['settings']['eventReactions'][0])
+            event['vocalReaction'] = 'laughter'
+            store = Store(directory)
+            store.patch_settings({'eventReactions': [event]})
+            self.assertEqual(Store(directory).resolved_events(), [event])
+            event['vocalReaction'] = ''
+            store.patch_settings({'eventReactions': [event]})
+            self.assertEqual(Store(directory).resolved_events(), [event])
+
     def test_action_stop_upgrade_preserves_authored_events_and_empty_values(self):
         defaults = load_defaults()['settings']
         previous = [deepcopy(item) for item in defaults['eventReactions'] if item['event'] != 'actions-stop']
@@ -52,7 +65,7 @@ class EventReactions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = Store(directory)
             store.patch_settings({'eventReactions': result})
-            self.assertEqual(store.settings()['values']['eventSchemaVersion'], 5)
+            self.assertEqual(store.settings()['values']['eventSchemaVersion'], defaults['eventSchemaVersion'])
             result[-1]['enabled'] = False
             result[-1]['text'] = {'cs': [], 'en': []}
             result[-1]['animations'] = []
@@ -71,7 +84,7 @@ class EventReactions(unittest.TestCase):
             self.assertTrue(all(not any(item['text'].values()) for item in items))
             self.assertEqual(restored.settings()['values']['eventReactions'], [])
             restored.patch_settings({'eventReactions': []})
-            self.assertEqual(restored.settings()['values']['eventSchemaVersion'], 5)
+            self.assertEqual(restored.settings()['values']['eventSchemaVersion'], load_defaults()['settings']['eventSchemaVersion'])
             self.assertEqual(Store(directory).resolved_events(), [])
 
     def test_large_authored_library_can_be_saved_over_http(self):

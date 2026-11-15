@@ -4,7 +4,8 @@ import {Quaternion,Vector3,Matrix4} from 'three';
 export class AvatarPoseFrame {
   constructor(){this.bind({});}
   bind(bones){
-    this.entries=Object.entries(bones).filter(([,bone])=>bone).map(([name,bone])=>({name,bone,previous:new Quaternion()}));
+    this.entries=Object.entries(bones).filter(([,bone])=>bone).map(([name,bone])=>({name,bone,previous:new Quaternion(),outgoing:new Quaternion()}));
+    this.source=undefined;this.transitionAt=null;this.outgoingHips=new Vector3();
     this.hips=bones.hips||null;this.previousHips=new Vector3();this.target=new Quaternion();
     this.liveIdle=new Map(['spine','chest','head'].filter(name=>bones[name]).map(name=>[bones[name],new Quaternion()]));
   }
@@ -27,6 +28,26 @@ export class AvatarPoseFrame {
       rotation.x*=-1;rotation.z*=-1;
     }
   }
+  // Crossfade source changes from the last visible pose to the moving target.
+  // A second interruption starts from the current result, without a pose jump.
+  transition(source,now,duration=1){
+    if(source!==this.source){
+      if(this.source!==undefined&&(this.source!=='idle'||this.transitionAt!==null)){
+        this.transitionAt=now;
+        for(const entry of this.entries)entry.outgoing.copy(entry.previous);
+        this.outgoingHips.copy(this.previousHips);
+      }
+      this.source=source;
+    }
+    if(this.transitionAt===null)return;
+    const progress=Math.max(0,Math.min(1,(now-this.transitionAt)/duration));
+    const weight=progress*progress*(3-2*progress);
+    for(const {bone,outgoing} of this.entries){
+      this.target.copy(bone.quaternion);bone.quaternion.slerpQuaternions(outgoing,this.target,weight);
+    }
+    if(this.hips)this.hips.position.lerpVectors(this.outgoingHips,this.hips.position,weight);
+    if(progress===1)this.transitionAt=null;
+  }
   blend(amount){
     if(this.hips)this.hips.position.lerpVectors(this.previousHips,this.hips.position,amount);
     for(const {bone,previous} of this.entries){
@@ -39,7 +60,7 @@ export class AvatarPoseFrame {
 // Lowering the arms therefore needs negative Z on the left, positive on the right.
 export function waveAmount(seconds){
   if(seconds===null||seconds<0||seconds>=2.6)return 0;
-  const ramp=Math.max(0,Math.min(1,seconds/.4,(2.6-seconds)/.4));
+  const ramp=Math.max(0,Math.min(1,seconds/.5,(2.6-seconds)/.5));
   return ramp*ramp*(3-2*ramp);
 }
 

@@ -6,17 +6,30 @@ const settle=async()=>{for(let i=0;i<4;i++)await new Promise(resolve=>setImmedia
 function fixture(){
   let serial=0;
   const requests=[],timers=new Map();
+  let deliver;
   const frame={sequence:1,time:.1,rms:.2,sampleRate:48000,spectrum:new Array(1024).fill(-30)};
   const env={HlasSettings:{csrf:'local-token'},crypto:{randomUUID:()=>`native-session-${++serial}`},AbortController,
     setTimeout:callback=>{timers.set(++serial,callback);return serial;},clearTimeout:id=>timers.delete(id),
     async fetch(url,options){
       requests.push({url,...options});
+      if(url.endsWith('/stream')){
+        let first=true;
+        return {ok:true,body:{getReader:()=>({
+          async read(){
+            if(first)first=false;else await new Promise((resolve,reject)=>{
+              deliver=resolve;options.signal.addEventListener('abort',()=>reject(Error('Aborted')),{once:true});
+            });
+            const packet=await env.response('/frame').json();
+            return {value:new TextEncoder().encode(JSON.stringify(packet)+'\n'),done:false};
+          },async cancel(){},releaseLock(){},
+        })}};
+      }
       return env.response(url,options);
     },
     response(url){return {ok:true,json:async()=>url.endsWith('/frame')?{frame:env.frame}:url.endsWith('/sources')?{sources:[]}:{}};}
   };
   env.frame=frame;
-  const tick=async()=>{const entries=[...timers.values()];timers.clear();for(const callback of entries)callback();await settle();};
+  const tick=async()=>{deliver?.();await settle();};
   return {env,requests,timers,tick,input:new NativeMusicInput(env)};
 }
 {
@@ -28,7 +41,7 @@ function fixture(){
   const request=requests.find(item=>item.url.endsWith('/start')),body=JSON.parse(request.body);
   assert.deepEqual(body,{session:'native-session-1',source:'windows-loopback',deviceId:'47'});
   assert.ok(requests.every(item=>item.headers['X-Local-Token']==='local-token'));
-  assert.equal(requests.find(item=>item.url.endsWith('/frame')).headers['X-Music-Session'],body.session);
+  assert.equal(requests.find(item=>item.url.endsWith('/stream')).headers['X-Music-Session'],body.session);
   assert.equal(input.sample().rms,.2);assert.equal(input.sample(),null,'Each frame is consumed once');
   await tick();assert.equal(input.sample(),null,'Repeated server sequences must not be analysed twice');
   env.frame={...env.frame,sequence:2,time:.15,rms:0,spectrum:new Array(1024).fill(-120)};
@@ -47,10 +60,11 @@ function fixture(){
   await tick();
   assert.deepEqual(times,[.2,.3,.4],'Every queued frame reaches analysis in order');
   const state=input.sample();assert.equal(state.time,.4);assert.equal(state.onset,true);assert.equal(state.droppedFrames,1);
-  assert.equal(requests.filter(item=>item.url.endsWith('/frame')).at(-1).headers['X-Music-After'],'1');
+  assert.equal(input.session.sequence,4);
   env.response=()=>({ok:true,json:async()=>({frames:[],dropped:0})});
   await tick();assert.equal(input.sample(),null);
-  assert.equal(requests.at(-1).headers['X-Music-After'],'4');
+  assert.equal(requests.filter(item=>item.url.endsWith('/stream')).length,1,'Frames share one HTTP connection');
+  assert.equal(requests.some(item=>item.url.endsWith('/frame')),false,'No frame polling requests');
   input.stop();await settle();
 }
 {
@@ -62,6 +76,19 @@ function fixture(){
   assert.equal(await starting,false);assert.equal(input.running,false);
   assert.equal(requests.filter(item=>item.url.endsWith('/frame')).length,0);
   assert.ok(requests.find(item=>item.url.endsWith('/stop')));
+}
+{
+  const {input,env}=fixture();
+  const original=env.fetch;let stream;
+  env.fetch=async(url,options)=>url.endsWith('/stream')?{ok:true,body:new ReadableStream({start(controller){stream=controller;}})}:original(url,options);
+  await input.start('windows-loopback');await settle();
+  const packet=JSON.stringify({frames:[env.frame],dropped:0})+'\n';
+  stream.enqueue(new TextEncoder().encode(packet.slice(0,17)));await settle();
+  assert.equal(input.sample(),null,'Partial JSON waits for the next chunk');
+  stream.enqueue(new TextEncoder().encode(packet.slice(17)+JSON.stringify({frames:[],dropped:0})+'\n'));await settle();
+  assert.equal(input.sample().rms,.2,'Split and combined NDJSON packets are decoded');
+  stream.close();await settle();assert.throws(()=>input.sample(),/ended/);
+  input.stop();
 }
 {
   const {input,env}=fixture();
@@ -86,4 +113,4 @@ function fixture(){
   assert.equal(selected.source,'future-linux-monitor');assert.equal(selected.label,'native');
   sources.stop();assert.equal(sources.running,false);assert.equal(sources.sample(),null);
 }
-console.log('OK: native audio API, ownership, single-use features, polling, late cancellation, failures and extensible source routing.');
+console.log('OK: native audio API, ownership, single-use features, streaming, late cancellation, failures and extensible source routing.');

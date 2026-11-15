@@ -1,0 +1,6 @@
+{
+  "referenceDirectory": "test-output/vocal-reactions/first-narelle",
+  "sampleIds": ["laughter-pair"],
+  "seeds": [44, 45, 46],
+  "comparisonClipIds": ["laughter-pair-41"]
+}

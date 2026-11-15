@@ -57,8 +57,11 @@ def validate_event(item, identifiers, triggers):
     """Validate the unified schema while retaining legacy readers for migration."""
     from mika.animation_interactions import CLICK_PARTS
     expected = {'id', 'event', 'name', 'enabled', 'text', 'animations', 'selection', 'phrases', 'timing', 'cooldown', 'clickParts'}
-    if set(item) != expected:
+    if not expected <= set(item) or not set(item) <= expected | {'vocalReaction'}:
         raise ValueError('Invalid event definition fields.')
+    sound = item.get('vocalReaction', '')
+    if not isinstance(sound, str) or not re.fullmatch(r'[a-z0-9_-]{0,80}', sound):
+        raise ValueError('Invalid saved vocal reaction type.')
     identifier = item['id']
     if not isinstance(identifier, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,79}', identifier) or identifier in identifiers:
         raise ValueError('Event IDs must be unique lowercase identifiers.')

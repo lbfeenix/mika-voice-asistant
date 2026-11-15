@@ -1,4 +1,27 @@
 {
+  "vocalReactions": {
+    "directory": ".local/vocal-reactions",
+    "automatic": true,
+    "selectionDelayMs": 1000,
+    "recipeFile": "data/vocal-reaction-recipes.json",
+    "timeoutSeconds": 900
+  },
+  "vocalReactionLab": {
+    "sourceDirectory": ".local/cosyvoice/source",
+    "sourceRevision": "074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc",
+    "pythonPath": ".local/cosyvoice/venv/Scripts/python.exe",
+    "modelDirectory": "models/cosyvoice2-0.5b",
+    "modelRepository": "FunAudioLLM/CosyVoice2-0.5B",
+    "modelRevision": "eec1ae6c79877dbd9379285cf8789c9e0879293d",
+    "samplesFile": "data/vocal-reaction-samples.json",
+    "outputDirectory": "test-output/vocal-reactions",
+    "seeds": [
+      41,
+      42,
+      43
+    ],
+    "device": "cpu"
+  },
   "version": 1,
   "xtts": {
     "enabled": true,
@@ -30,6 +53,7 @@
     "autoSendSTT": false,
     "autoStartListening": false,
     "autoStartConversation": false,
+    "chatVisible": true,
     "listenWhileSpeaking": false,
     "interruptOnQuestion": false,
     "autoSpeak": false,
@@ -63,6 +87,7 @@
     "speechSpeed": "1",
     "speechVolume": 100,
     "remarkVolume": 50,
+    "reactionVolume": 65,
     "chatModel": "",
     "avatarView": "portrait",
     "avatarLightingStyle": "dimensional",
@@ -161,11 +186,11 @@
     "musicBpmTolerance": 10,
     "musicTempoHold": 10,
     "musicTempoFade": 6,
-    "musicDanceAttack": 0.3,
-    "musicDanceRelease": 0.5,
+    "musicDanceAttack": 0.5,
+    "musicDanceRelease": 1,
     "followupMode": false,
     "avatarModel": "builtin",
-    "avatarCameras": {},
+    "avatarCamera": null,
     "systemAnimationRules": {
       "wake": {
         "name": "Right-hand wave",
@@ -1307,10 +1332,26 @@
         "event": "reminder-created",
         "name": "",
         "enabled": true,
-        "text": {"cs": ["Připomínku jsem uložila."], "en": ["I saved the reminder."]},
+        "text": {
+          "cs": [
+            "Připomínku jsem uložila."
+          ],
+          "en": [
+            "I saved the reminder."
+          ]
+        },
         "animations": [],
         "selection": "random",
-        "phrases": {"cs": ["připomeň mi", "nastav připomínku"], "en": ["remind me", "set a reminder"]},
+        "phrases": {
+          "cs": [
+            "připomeň mi",
+            "nastav připomínku"
+          ],
+          "en": [
+            "remind me",
+            "set a reminder"
+          ]
+        },
         "timing": "together",
         "cooldown": 0,
         "clickParts": []
@@ -1320,10 +1361,26 @@
         "event": "reminder-cancelled",
         "name": "",
         "enabled": true,
-        "text": {"cs": ["Připomínku jsem zrušila."], "en": ["I cancelled the reminder."]},
+        "text": {
+          "cs": [
+            "Připomínku jsem zrušila."
+          ],
+          "en": [
+            "I cancelled the reminder."
+          ]
+        },
         "animations": [],
         "selection": "random",
-        "phrases": {"cs": ["zruš připomínku", "smaž připomínku"], "en": ["cancel reminder", "delete reminder"]},
+        "phrases": {
+          "cs": [
+            "zruš připomínku",
+            "smaž připomínku"
+          ],
+          "en": [
+            "cancel reminder",
+            "delete reminder"
+          ]
+        },
         "timing": "together",
         "cooldown": 0,
         "clickParts": []
@@ -1333,10 +1390,20 @@
         "event": "reminder-fired",
         "name": "",
         "enabled": true,
-        "text": {"cs": ["{reminder}"], "en": ["{reminder}"]},
+        "text": {
+          "cs": [
+            "{reminder}"
+          ],
+          "en": [
+            "{reminder}"
+          ]
+        },
         "animations": [],
         "selection": "random",
-        "phrases": {"cs": [], "en": []},
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
         "timing": "together",
         "cooldown": 0,
         "clickParts": []
@@ -1770,7 +1837,17 @@
         "enabled": true
       }
     ],
-    "localCommandsLLM": true
+    "localCommandsLLM": true,
+    "avatarBackgroundImage": "",
+    "avatarShadowQuality": {
+      "mapSize": 4096,
+      "filterRadius": 2,
+      "boundsPadding": 0.1
+    },
+    "avatarColorContrast": 1,
+    "avatarColorSaturation": 1,
+    "avatarDisplayMode": "application",
+    "avatarPictureFrame": ""
   },
   "device": {
     "browserLocation": false,

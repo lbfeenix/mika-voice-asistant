@@ -10,6 +10,8 @@ Volitelný rozhovor používá oficiální Sign in with ChatGPT a dostupné limi
 Nahraný zvuk mikrofonu zůstává místní. Tlačítko **Odeslat otázku** pošle do OpenAI text otázky a vybraný kontext rozhovoru včetně zapnutých souhrnů a vzpomínek; přílohy a zapnuté nástroje mohou přidat další údaje, jak je popsáno níže.
 První použití rozpoznávače stahuje váhy vybraného modelu z Hugging Face.
 
+Změny chatu a přihlášení sdílejí HTTP long polling: server čeká na změnu nejvýše 25 sekund. Při vypršení čekání neposílá nezměněnou historii chatu. Události připomínek používají samostatný long polling se stejnou délkou čekání a obsahují aktuální seznam připomínek. Po výpadku spojení se pokus opakuje za pět sekund; nepotvrzené splatné připomínky zůstávají dostupné pro další pokusy o přehrání. WebSockety nejsou potřeba.
+
 Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno s tímto README v jazyce rozhraní a nabídkou kapitol. Zavřete ho tlačítkem **Zavřít** nebo klávesou Escape. Obsah se načítá přímo z `README.md` nebo `README.cs.md`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
 
 
@@ -353,6 +355,12 @@ ne k hodinám domácího serveru. U webového vyhledávání má časové pásmo
 Posun zachycuje i aktuální letní čas; zdrojem jsou hodiny zařízení. Pokud starý klient čas neposlal, použije se čas serveru.
 Není potřeba povolovat polohu ani žádné další oprávnění. Čas se snímá při odeslání, nikoli pouze při otevření stránky.
 
+## Připomínky
+
+V **Nastavení → Připomínky** zadej text a budoucí datum a čas a klikni na **Přidat připomínku**. Připomínky se ukládají místně; server kontroluje jejich čas, dokud běží. K hlasovému přehrání musí být otevřená stránka aplikace.
+
+Připomínky po dosažení času zůstávají čekající, dokud frontend nepotvrdí dokončení přehrání jejich textu. Neúspěšné nebo přerušené přehrání se opakuje. Zavření frontendu ani restart serveru čekající připomínky nezahodí. Pokud přehrání skončí, ale potvrzení se ztratí, připomínka může zaznít znovu. Dříve dokončené připomínky se automaticky neobnovují.
+
 ## Obrázky a dokumenty
 
 U otázky lze vybrat **Přiložit obrázek nebo dokument** v obou obrazovkách. Podporovány jsou:
@@ -630,7 +638,25 @@ V sekci **Nastavení → Avatar** je knihovna postav:
 Pohled ve všech režimech ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
 **Nastavení → Avatar → Udržovat maximálně 30 FPS** snižuje zatížení procesoru omezením přepočtů avatara na 30 snímků za sekundu. Ve výchozím stavu je zapnuté. Po vypnutí se využije obnovovací frekvence monitoru. Změna platí ihned a ukládá se jako `avatarLimitFps` do `.local/config.json`; skrytý avatar zůstává v obou režimech pozastavený.
 
-**Natočení se ukládá pro konkrétní postavu a zachovává se při přepínání všech čtyř režimů záběru.**
+Při importu a načtení knihovna automaticky obnovuje chybějící vazby pojmenovaných tvarů úst, mrkání a očí. Pokud model nemá oční kosti, ale má všechny čtyři směry pohledu, zapne řízení očí pomocí tvarů a opraví jejich rozsahy. Chybějící tvary může převzít z jiného modelu v místní knihovně pouze při přesné shodě geometrie, pořadí vrcholů, topologie, UV a vah kostry; takto původní Zankou využije tvary z varianty experimental expressions. Opravenou variantu ponech v knihovně jako zdroj. Původní soubory i zálohy se zachovávají; odvozené soubory jsou v `.local/avatar-cache/` a po změně knihovny nebo `data/avatar-expression-aliases.json` se znovu připraví. Informace o modelu označí použití automatických oprav. Zcela chybějící tvary na neznámé geometrii se nevymýšlejí a zbývající omezení zůstávají uvedená ve varování.
+
+**Natočení, přiblížení a posun používají jeden společný stav kamery pro všechny avatary. Natočení se zachovává při přepínání všech čtyř režimů záběru.**
+
+Portrét používá jeden společný anatomický algoritmus bez pravidel podle jména modelu či individuálního ladění.
+Ukotvuje oči do 54 % výšky obrazu odspodu i při uloženém šikmém natočení kamery.
+Výchozí portrét má navíc odstup odpovídající třem běžným krokům kolečka směrem ven (přibližně o 17 % dál),
+při zachování této výšky očí. Platí to i pro záložní portrét podle výšky postavy a portrét v automatickém režimu.
+Výšku očí určují oční kosti, jsou-li dostupné; neutrální vrcholy ovlivněné mrkáním určují povrch obličeje
+a oblast víček i tehdy, když kůže a vlasy sdílejí geometrii. Z této oblasti se odfiltrují ojedinělé extrémy.
+Měřítko obličeje je menší ze vzdálenosti očí od krku a 90 % šířky oblasti víček. Výška záběru je alespoň
+4,2násobek tohoto měřítka nebo 1,25násobek šířky ramen; šířka záběru je alespoň 115 % šířky ramen
+nebo 165 % šířky oblasti víček. Šířka ramen se měří mezi začátky paží. Perspektivní výpočet zohledňuje
+poměr stran panelu, uložené natočení a anatomickou hloubku kolem obličeje a ramen. Celková výška postavy,
+obal celého účesu ani předchozí dodatečná rezerva pro velké účesy portrét neurčují.
+Rozměrné účesy nebo doplňky mohou přesáhnout tento záběr zaměřený na obličej. Pokud není dostupná geometrie
+mrkání, použijí se jako náhrada samotné oční kosti a následně proporce hlavy a krku. Bez použitelné geometrie
+hlavy nebo kostí ramen zůstává původní záložní výpočet podle výšky postavy. Automatický režim používá stejný
+portrét. Pro použití změn u existujících modelů stačí obnovit stránku; opětovný import není potřeba.
 
 | Záběr | Přiblížení a posun | Reakce na animaci a hovor |
 |---|---|---|
@@ -641,6 +667,8 @@ Pohled ve všech režimech ovládáš levým tlačítkem (otáčení), pravým t
 
 Další dlouhá animace či promluva obnoví záběr i tehdy, když je jeho typ stejný jako předtím.
 Pouhé otočení se zachová; dočasný zoom a posun se do další akce drží. Při přechodu mezi režimy se dočasné úpravy zahodí.
+Přepnutí avatara zachovává natočení i společnou pozici a přiblížení režimu Volné. V ostatních režimech se
+dočasný zoom a posun přenesou relativně k výchozímu záběru nového modelu, aby se zachovalo automatické rámování hlavy a ramen.
 Pokud právě táhneš myší, situační přechod počká na uvolnění. Gesta doprovázející hovor nebo samostatné průpovídky se za dlouhou samostatnou animaci nepovažují.
 
 V nastavení avatara lze upravit **Minimální délku animace pro obnovení záběru** (0–3600 sekund, výchozí 4 sekundy).
@@ -654,15 +682,18 @@ Plynulé přechody trvají **2 sekundy**, návrat po skončení pohybu v automat
 Celá postava má rezervu nad hlavou a pod chodidly; konkrétní klip přesto může vystoupit z běžného prostoru postavy.
 Výchozí volba zůstává **Portrét**.
 
-**Reset pozice** provede úplný reset pro danou postavu včetně natočení zepředu a odstraní její uložené natočení i volný pohled.
+**Reset pozice** obnoví společnou kameru včetně natočení zepředu a odstraní uložené natočení i volný pohled pro všechny avatary.
 Režim nemění: Portrét obnoví portrét, Celá postava i Volné obnoví celou postavu a Automaticky zvolí záběr podle aktuální situace (při tanci celou postavu, při hovoru nebo v klidu portrét).
 V automatice tedy reset uprostřed tance neodskočí na portrét. **Návrat do klidu** dál ovládá pouze animace.
 
-Do `avatarCameras` v `.local/config.json` se ukládá společný směr kamery `direction` a samostatný volný pohled `free` (vzdálenost a cíl), nikoli dočasné záběry.
-Starší uložené pozice a cíle se načtou jako pohled režimu Volné a jejich natočení se použije ve všech režimech; při další úpravě se uloží v novém formátu.
+Do `avatarCamera` v `.local/config.json` se ukládá jeden společný směr kamery `direction` a samostatný volný pohled `free` (vzdálenost a cíl), nikoli dočasné záběry.
+Starší `avatarCameras` pro jednotlivé postavy se jednorázově převedou z vybraného avatara a původní mapa se
+odstraní. Výslovně uložený reset společné kamery má přednost před starými záznamy. Starší pozice a cíle se
+načtou jako pohled režimu Volné, jejich natočení se použije pro všechny avatary a režimy; při další úpravě
+se uloží v novém formátu. Smazání avatara společnou kameru zachová. Po této aktualizaci restartuj server a obnov stránku.
 Změna velikosti okna zachovává volný i dočasně upravený pohled, výchozí rámování ostatních záběrů přizpůsobí novým rozměrům.
 
-Podporované jsou samostatné binární VRM 0.x a 1.0, nejvýše 50 MiB na soubor a 50 vlastních modelů.
+Podporované jsou samostatné binární VRM 0.x a 1.0, nejvýše 100 MiB na soubor a 50 vlastních modelů.
 Soubory `.vroid`, FBX a běžné GLB bez VRM kostry nejsou podporované. Textury a buffery musí být uvnitř VRM;
 modely s externími cestami či URL se odmítnou. Dostupnost výrazů, kvalita pohybů a náročnost vykreslování závisejí na modelu.
 Při neúspěšném přepnutí zůstává předchozí model; při startu s nenačitatelnou uloženou postavou se zkusí záložní.
@@ -675,7 +706,13 @@ importované VRMA se převádějí pro cílový model samostatně, bez dvojí ko
 
 Automatické umístění centruje tělo vodorovně i do hloubky podle pánve kostry, nikoli podle středu obalu
 celé geometrie. Nesymetrické vlasy, oblečení nebo doplňky tak neposouvají tělo mimo střed výchozího záběru.
-Výška a úroveň podlahy se dál určují z celé geometrie modelu. Uložený volný pohled a ruční posun kamery
+Před měřením se po korekci os přepočítají světové transformace celé hierarchie, aby zastaralé transformace
+kostí nezvětšovaly obal modelu. Výška a úroveň podlahy se určují ze skutečných vrcholů včetně aktivních tvarů, nikoli z uložených obalů,
+které mohou zahrnovat nepoužité rozsahy tvarů. Pokud jsou dostupné kosti hlavy a chodidel, ze záběru se vyřadí
+oddělené geometrie celé nad hlavou plus 30 % vzdálenosti chodidla–hlava nebo pod chodidly minus 20 % této vzdálenosti.
+Chybně odsazené oči nebo zatoulaná geometrie tak nezmenšují ani nesnižují viditelné tělo; názvy vyřazených
+geometrií se vypíší do konzole prohlížeče. Geometrie zůstávají viditelné a jejich vady se neopravují.
+Bez použitelné vzdálenosti hlavy od chodidel se do záběru započítají všechny geometrie. Uložený volný pohled a ruční posun kamery
 se řídí pravidly záběru výše; pro jejich odstranění použij **Reset pozice**.
 Obě korekce fungují při každém načtení, nemění původní soubor a nevyžadují opětovný import;
 po aktualizaci aplikace stačí obnovit stránku. Neopravují chybné přiřazení kostí ani jiné vady konkrétního modelu.
@@ -792,16 +829,18 @@ Oscilátor drží zapamatované BPM a při nejisté fázi pokračuje vlastním �
 Trvalejší pokles úrovně pod 40 % nedávné referenční RMS obejde podržení po 0,25 sekundy;
 při tichu začne pohyb okamžitě slábnout a tichá pasáž/pauza trvající 1,5 sekundy staré tempo vymaže.
 Paměť vymaže také ztracený/zastaralý vstup nebo zastavení zachytávání. Nově potvrzená změna tempa nahradí uložený odhad.
-Čerstvý spolehlivý odhad (alespoň 60 %) využívá rychlejší, stále plynulý náběh;
-syntetické testy při výchozích hodnotách dosahují přes 80 % konečného rozsahu do 0,3 sekundy. Nejisté/zapamatované odhady zachovávají jemnější rozběh.
+Čerstvý spolehlivý odhad (alespoň 60 %) využívá rychlejší, stále plynulý náběh.
+Rozběh se vyhlazuje podle nastaveného času náběhu. Nejisté/zapamatované odhady zachovávají jemnější rozběh.
 Následující společné hodnoty v **Analýze hudby** se ukládají automaticky a platí bez restartu zachytávání:
+
+Změny zdroje animace se prolínají z poslední zobrazené pózy po dobu 1 sekundy, včetně ztráty BPM, ticha a přerušení. Importované klipy mají náběh a doběh nejvýše 1 sekundu (méně u krátkých nebo zrychlených klipů); ruční zastavení trvá 1 sekundu. Opakované klipy mají jednu společnou obálku přes celou sérii: každý náběh/doběh trvá čtvrtinu délky série, omezenou na 0,5–1 sekundu a nejvýše polovinu délky série. Klip dlouhý 0,77 sekundy přehrávaný dvakrát má tedy náběh i doběh 0,5 sekundy. Vestavěná gesta mají obálky 0,5 nebo 1 sekundu. Přechody kamery zůstávají 2 sekundy. Uložené uživatelské časování tance se zachovává.
 
 | Časování | Výchozí hodnota | Rozsah |
 |---|---|---|
 | Podržení tempa při ztrátě rytmu | 10 s | 0–60 s |
 | Zeslabování po podržení tempa | 6 s | 0,1–30 s |
-| Náběh tance | 0,3 s | 0,1–5 s |
-| Zastavení tance | 0,5 s | 0,1–5 s |
+| Náběh tance | 0,5 s | 0,1–5 s |
+| Zastavení tance | 1 s | 0,1–5 s |
 
 Podržení/zeslabování platí pro nejisté tempo ve stále slyšitelné hudbě; tiché pauzy a zastaralý vstup nadále mažou historii.
 Zeslabování je časová konstanta exponenciální odezvy, nikoli pevná délka klipu. Konečné vypršení paměti se škáluje jako podržení + (20/6) × zeslabování.
@@ -859,7 +898,7 @@ Také `setup.cmd` instaluje závislost `PyAudioWPatch==0.2.12.9`, pouze ve Windo
 `music_capture.py` zachytává zvuk Windows v paměti a do prohlížeče posílá jen RMS, vzorkovací frekvenci, čas relace a omezené spektrum.
 `web/music-native.mjs` je předává stejné místní analýze parametrů jako vstupy prohlížeče.
 Současně je povolené jedno nativní zachytávání; jiná karta nemůže číst ani zastavit relaci jejího vlastníka.
-Zastavení/opuštění stránky odešle požadavek na uvolnění; pětisekundová platnost obnovovaná dotazováním uvolní vstup i po pádu nebo ztrátě spojení.
+Odvozené hudební parametry přicházejí jedním trvale otevřeným HTTP streamem NDJSON namísto opakovaných požadavků na snímky, bez WebSocketů. Snímky zachovávají pořadí a čas zachycení. Zastavení/opuštění stránky přeruší stream a odešle požadavek na uvolnění; odpojený nebo zablokovaný stream uvolní vstup, se záložní pětisekundovou platností relace.
 Adaptér Windows používá [WASAPI loopback](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording).
 Registr poskytovatelů v `MusicCapture` a směrování v `web/music-sources.mjs` umožňují další nativní zdroje bez změny analýzy či panelu.
 Budoucí poskytovatel pro Linux může využít monitorovací zdroj PulseAudio nebo zachytávání výstupu PipeWire
@@ -884,7 +923,7 @@ aby výrazný zvuk ve výškách potlačil následující basový nástup. Norma
 pomáhají rozlišit soupeřící rytmická dělení; nejde o pevné tempo ani tvrdý limit. První odhad vyžaduje alespoň
 2,5 sekundy spektrální historie a čtyři kandidáty nástupů. Vynechané beaty a údery navíc zachovávají historii intervalů.
 WASAPI drží v paměti nejvýše 96 odvozených spektrálních snímků a předává všechny nepřečtené snímky v pořadí pomocí pořadového ukazatele,
-takže dotazování HTTP nezahazuje mezilehlé nástupy. Přetečení fronty se počítá v `droppedFrames`; PCM se do fronty neukládá.
+takže streamování HTTP nezahazuje mezilehlé nástupy. Přetečení fronty se počítá v `droppedFrames`; PCM se do fronty neukládá.
 Návaznost zvýhodňuje současnou mřížku a jiné tempo potřebuje před nahrazením opakované potvrzení.
 Krátká nejistota ponechá předběžné BPM s klesající důvěrou; dvě sekundy bez podporujícího beatu jej vymažou.
 **Diagnostika hudby** hlásí, zda tempo sleduje rytmus, ověřuje jej po nepravidelném/vynechaném beatu, nebo jej teprve hledá.
@@ -965,7 +1004,7 @@ Lokální kontroly: `node tests/test_web_frontend.cjs`, `node tests/test_setting
    Text můžeš upravit a odešle se až tlačítkem **Odeslat otázku**.
 
 Připojení používá společné limity předplatného, nevytváří novou zásobu používání.
-Nemá přístup k existujícím chatům a vzpomínkám v ChatGPT. Neobsahuje nástroje pro skutečné připomínky, akce nebo procházení webu.
+Nemá přístup k existujícím chatům a vzpomínkám v ChatGPT. Místní připomínky, nástroje Home Assistanta a webové vyhledávání popisují samostatné kapitoly tohoto README.
 Modely se načítají z účtu; žádný placený API klíč ani alternativní účtování se automaticky nepoužije.
 Dostupnost čerpání předplatného lze definitivně ověřit až přihlášením uživatele a první skutečnou odpovědí.
 
@@ -1107,6 +1146,109 @@ Skutečný test GPU a HTTP: `.venv\Scripts\python.exe scripts/check_xtts_app.py`
 Ověří dostupné hlasy, dvě české syntézy, zachování stejného procesu při změně mluvčího a jeho ukončení po návratu na Piper;
 WAV a výsledky ukládá pouze do `test-output/xtts-app-check/`. Uživatelské nastavení nemění.
 Ověřeno 8. listopadu 2026 na RTX 3070: první načtení 30,5 s, přepnutí mluvčího bez opětovného načtení.
+
+### Poslechový experiment s neverbálními reakcemi
+
+Nejnovější poslechové hodnocení (11. listopadu 2026): napříč vyzkoušenými hlasy je použitelný pouze smích. Jemný dech a krátký povzdech mají vhodné hlasové zabarvení, ale potřebují náhradu dlouhým povzdechem a slyšitelným hlasovým dýcháním. Do poslechového ověření náhrad zůstávají předběžnými předlohami. Noví kandidáti jsou definováni v `data/vocal-reaction-breath-followup.json`; poslechový přehled je `test-output/vocal-reactions/breath-followup-narelle/index.html`. Opakované značky dechu jsou experimentální a nezaručují přirozený ani delší projev.
+
+Poslechové hodnocení navazujícího kola: pět ze šesti kandidátů bylo odmítnuto jako nepoužitelných. Pouze `breathing-47` uživatel popsal jako docela pěkné hlasové „háh“, které by mohlo vyjadřovat rezignaci nebo obrazné mávnutí nad něčím rukou. Zachovat jej jako kandidáta na tento projev, nikoli jako dýchání nebo dlouhý povzdech; podobnost hlasu nebyla posouzena. Použitelné náhrady původního dechu a povzdechu zůstávají nevyřešené.
+
+První vybraná sada pro **XTTS · Narelle Moon** je dostupná v **Nastavení → Hlas odpovědi → Uložené hlasové projevy**:
+smích z `laughter-pair-41`, jemný dech z `breath-43` a krátký povzdech z `laughter-pair-46`.
+Po aktualizaci restartuj server a obnov stránku. Tlačítka přehrávají hotové soubory přes společnou
+hlasovou frontu a nastavený zvukový výstup; nepřekrývají jinou řeč a zastaví je **Zastavit hlas**,
+**Zastavit vše** i zahájení nahrávání. Používají hlasitost řeči a obvyklý pohyb úst postavy.
+Při kliknutí se nespouští syntéza ani načítání hlasového modelu. Projevy lze nepovinně přiřadit událostem.
+
+V **Nastavení → Reakce na události** má každá událost pole **Uložený hlasový projev**.
+Vybraný zvuk zazní před případným textem reakce; časování **Zvuk a pohyb současně** nebo
+**Zvuk před pohybem** se vztahuje na celé audio (projev i text). Projev může fungovat i bez textu.
+Přiřazuje se typ projevu, například smích, a při každém spuštění se vybere odpovídající klip
+pro aktuální hlas. Pokud pro něj daný typ není dostupný, zvuk se přeskočí a text i animace pokračují.
+Zastavení ruší i čekající navazující text; projev respektuje nastavený interval opakování události.
+Volba **Žádný uložený zvuk** přiřazení vypne a zůstává zachovaná i po změně hlasu.
+
+Pro vyzkoušení vytvoř vlastní událost například **Smích**, zvol stejnojmenný hlasový projev a nech
+text prázdný. Tlačítko ▶ ji přehraje; pro hlasový povel přidej českou spouštěcí frázi **zasměj se**
+a při zapnutém naslouchání použij oslovení postavy a tuto frázi. Přiřazení se ukládá jako nepovinné
+`vocalReaction` v uživatelských definicích událostí; původní definice bez tohoto pole fungují dál.
+
+Sada je samostatně v `.local/vocal-reactions/narelle-moon-v1/`, nezávisle na pokusných souborech;
+audio má dohromady 144 132 bajtů. Nabízí se pouze pro přesné ID `xtts:cs:narelle-moon`, včetně
+kontroly hlasu na serveru při načtení zvuku. Pro jiný nebo prázdný hlas není žádná náhradní sada.
+Obsah, názvy a přiřazení jsou v manifestu oddělené od kódu; chybné kontrolní součty a cesty se odmítnou.
+Umístění knihovny určuje `vocalReactions.directory` v `config.defaults.json`, s přepsáním ve stejné
+sekci `.local/config.json`; explicitní prázdný řetězec knihovnu vypne. Změny obsahu nevyžadují nový model.
+Na nové instalaci připraví vybrané WAV z existujících pokusů příkaz
+`python scripts/prepare_vocal_reaction_pack.py data/vocal-reaction-pack.json`; existující sadu nepřepisuje.
+
+Při změně hlasu se odpovídající uložená sada automaticky načte. Pokud chybí, aplikace předem zobrazí
+upozornění a připraví ji na pozadí. Převádí ověřené předlohy smíchu, dechu a povzdechu podle krátké
+reference z vybraného TTS hlasu. Reference používá sdílený hlasový proces Miky a může krátce pozdržet
+jinou syntézu; druhá kopie XTTS se kvůli ní nenačítá. Konverze běží pouze na CPU, na jednom logickém
+jádře s nízkou prioritou, bez načítání jazykového modelu CosyVoice. Hlídá se rezerva 3 GB volné RAM.
+Příprava může trvat několik minut; stav i počet hotových klipů jsou přímo u uložených projevů.
+
+**Zrušit přípravu zvuků** i **Zastavit vše** ukončí převod; právě běžící TTS reference se nejprve dokončí.
+Ve Windows jsou procesy převodu ve společném Job Object s ukončením potomků při zavření;
+skutečný test ověřil zastavení pomocného procesu i jeho potomka přibližně do dvou sekund.
+Při změně hlasu se předchozí příprava zruší a připravuje se pouze poslední výběr. Neúplná sada není
+dostupná k přehrání. Po chybě či zrušení slouží **Zkusit přípravu zvuků znovu**; obnovení stránky
+samo nezahájí nový pokus u zrušené úlohy v témže běhu serveru. Dokončené sady zůstávají uložené
+a při návratu se negenerují znovu. Existující uživatelské sady, včetně prázdných seznamů klipů, se nepřepisují.
+
+Automatická příprava vyžaduje již nainstalovaný generátor (`setup_cosyvoice.cmd`); další modely sama
+nestahuje. Recepty a předlohy jsou mimo kód v `data/vocal-reaction-recipes.json` a
+`data/vocal-reaction-templates/`. Parametry `vocalReactions.automatic` (výchozí `true`),
+`selectionDelayMs` (1000 ms) a `timeoutSeconds` (900 s pro převod) lze přepsat v `.local/config.json`.
+Nové sady mají ID podle otisku hlasu a označení automatické přípravy: podobnost a přirozenost je
+potřeba poslechnout, samotné dokončení konverze je nezaručuje. Ověřeno skutečným převodem pro
+`cs_CZ-kasandra-medium`: tři klipy, celkem 149 892 bajtů, následné použití bez opětovného generování.
+Logy jednotlivých pokusů jsou v `logs/vocal-prepare-*.log`; pracovní reference se po dokončení odstraní.
+
+`setup_cosyvoice.cmd` připraví oddělený Python 3.11 a CosyVoice 2 v `.local/cosyvoice/`
+a model v `models/cosyvoice2-0.5b/`. Hlavní prostředí Miky se nemění. Vybrané váhy potřebují
+přibližně 4,1 GB; další místo zabere Python, PyTorch, závislosti a instalační mezipaměť.
+Zdrojový kód i váhy mají připnuté revize. CosyVoice používá licenci
+[Apache 2.0](https://github.com/QwenAudio/CosyVoice/blob/main/LICENSE); pro referenci platí i podmínky hlasu TTS.
+
+`vocal_reactions.cmd` načte uložený hlas a rychlost, vytvoří jimi krátkou referenci a ukončí svůj
+proces XTTS před generováním reakcí. Referenci, devět pokusů se smíchem/dechem a poslechovou
+stránku `index.html` ukládá do nové složky `test-output/vocal-reactions/`, diagnostiku do `logs/`.
+Volba `--voice xtts:cs:narelle-moon` vybere nainstalovaný hlas bez změny nastavení aplikace.
+Prázdný hlas se nenahrazuje jiným a chybějící hlas se automaticky nestahuje.
+
+Příprava i generování mají od startu nízkou prioritu, afinitu na jediné logické jádro
+a jedno výpočetní vlákno; omezení afinity dědí i podřízené procesy. Na tomto šestivláknovém
+CPU to omezuje tyto procesy přibližně na šestinu celkového CPU. Dohled každé dvě sekundy
+kontroluje dostupnou RAM a při poklesu pod 3 GB běh ukončí; nejde o pevný limit přidělené paměti.
+Spotřeba disku a GPU omezena není. Přerušení a časový limit hlavního skriptu ukončí jeho strom
+procesů ve Windows. Další náročný běh je potřeba předem oznámit.
+`vocal_reactions.cmd --resume --directory test-output/vocal-reactions/first-narelle` pokračuje
+s existující referencí a přeskočí úspěšné klipy; kontroluje přitom kontrolní součet reference.
+Při načítání se vynechávají nepotřebné trénovací objekty z konfigurace CosyVoice.
+
+Pro další poslechové kolo slouží `vocal_reactions.cmd --experiment data/vocal-reaction-pair-followup.json`.
+Soubor experimentu vybírá typy projevů, seedy, existující hlasovou referenci a srovnávací klipy.
+Zvolený hlas i rychlost musí odpovídat referenci; kontroluje se i její kontrolní součet.
+Na nové stránce jsou vybrané původní klipy vedle nových kandidátů. Nastavení experimentu se
+uloží do zprávy pro pozdější `--resume`; uložené nastavení aplikace se nepřepisuje.
+
+Lehké časové obměny vybraného klipu bez načítání modelu připraví
+`python scripts/vocal_reaction_variants.py --experiment data/vocal-reaction-tempo-variants.json --directory test-output/vocal-reactions/tempo-narelle`.
+Výstupní složka musí být prázdná. Vstupní klip a tempa jsou v datovém JSON; FFmpeg musí být v `PATH`.
+Filtr `atempo` mění tempo bez zamýšlené změny výšky hlasu, ale přirozenost výsledku je třeba poslechnout.
+Jde o odvozené varianty stejného projevu. Také tento skript používá nízkou prioritu, jediné jádro a dohled nad RAM.
+
+Výchozí generování běží na CPU. Jednotlivé volby `vocalReactionLab` v `config.defaults.json`
+lze přepsat ve stejnojmenné sekci `.local/config.json`, například `device` na `cuda`, pokud
+je dost volné VRAM. Vstupy a lokalizované reference jsou v `data/vocal-reaction-samples.json`;
+prázdné seznamy se nedoplňují. CosyVoice při syntéze vypíná přístup k Hugging Face.
+
+Samostatné značky `[laughter]` a `[breath]` jsou experiment: podobnost hlasu, přirozenost
+a případná nechtěná slova musí posoudit posluchač. Dech není zaručený povzdech, melodické
+pobrukování zatím není zahrnuto. Zpráva JSON obsahuje časy, velikosti a chyby jednotlivých
+pokusů. Klipy se zatím automaticky nepoužívají při rozhovoru.
 
 ### Samostatný poslechový test XTTS-v2 na NVIDIA GPU
 
@@ -1428,7 +1570,7 @@ Ukončení hlasového rozhovoru nemaže historii ani nevypíná mikrofon; vypnut
 naslouchání jej uvolní úplně. Pravidla platí pro hlasové úseky vymezené pauzou,
 ne pro každou gramatickou větu uvnitř jednoho úseku.
 
-Interval nečinnosti lze zvolit 10, 20, 30, 45, 60, 90, 120 nebo 180 sekund.
+Volba **Nikdy** vypne návrat k čekání na oslovení po nečinnosti: otevřený rozhovor zůstane aktivní až do výslovného ukončení. Tiché naslouchání v tomto režimu neblokuje spontánní průpovídky ani animace při nečinnosti; skutečná hlasová aktivita a zpracování odpovědi je nadále pozastavují. Jinak lze zvolit 10, 20, 30, 45, 60, 90 nebo 120 sekund či 5, 10, 15 nebo 30 minut.
 
 ### Místní povely z textového chatu
 
@@ -1668,7 +1810,7 @@ První ověření v Blenderu s aktuálním doplňkem **VRM format**:
 Knihovna podporuje nahrání, přehrání, stažení a smazání souborů. Animace zůstávají
 místně jako soubory v `.local/files/`, metadata jsou v SQLite `avatar_animations`;
 jsou zahrnuté do běžných záloh a obnovy. Nejvýše 100 souborů, každý do 10 MiB.
-Přehrává se první klip délky do 120 s, s přizpůsobením humanoidní kostře avatara.
+Přehrává se první klip délky do 300 s, s přizpůsobením humanoidní kostře avatara.
 Importované pohyby mají vlastní intenzitu uloženou v souboru. Během přehrávání se
 pozastaví automatická gesta. Klidové pohupování běží dál jako základ pro plynulé
 půlsekundové prolnutí do VRMA i zpět; uvnitř klipu mají přednost jeho animované kosti.
@@ -1737,8 +1879,19 @@ kompatibility všech položek v uvedené kategorii. U každé animace zkontroluj
 
 Tip od uživatele (6. listopadu 2026):
 [VRoid Hub – modely s filtrem použití ostatními uživateli](https://hub.vroid.com/en/models?is_other_users_available=1&is_downloadable=1&characterization_allowed_user=everyone).
+[Free VTuber Models](https://vtubeme.com/free-vrm-avatars).
 
 Možný zdroj bezplatných avatarů pro vyzkoušení. U konkrétního modelu ověřit možnost
 stažení jako VRM a podmínky použití autora; samotný filtr neznamená, že každý model
 lze stáhnout nebo libovolně používat. Stažený soubor VRM lze přidat do knihovny postav
 v aplikaci.
+
+Aplikace na správu avatarů a jejich editaci jsou:
+[VTuber Maker](https://store.steampowered.com/app/1368950/VTuber_Maker/).
+[VRoidStudio](https://vroid.com/en/studio).
+
+Podsekce **Avatar → Zobrazení** obsahuje společnou volbu **Pozadí a orámování**: **Transparentní** zobrazuje průhledné pozadí bez rámečku, **Dle aplikace** původní gradient s tenkým rámečkem a **Obraz** nabízí obrázek z místní knihovny PNG/JPG/WebP a výběr rámu obrazu. Změny se projeví ihned a ukládají se na serveru; obrázky jsou součástí záloh. Výběr Rám obrazu nabízí Bez rámu a rám 01. Dekorativní rám přesahuje oblast avatara o odsazení elementu `main`: na desktopu o 24 px nahoře a dole a 32 px vlevo a vpravo (celkem +48 px na výšku a +64 px na šířku). Na užším displeji přebírá aktuální odsazení stránky. Záběr avatara a rozvržení obsahu se nemění. Obrázky vyplňují plochu se zachováním poměru stran a mohou se oříznout.
+
+Stíny avatara používají ve výchozím nastavení mapu 4096 × 4096 (s omezením podle možností grafiky), přesnější pokrytí postavy a filtrované hrany. Parametry `avatarShadowQuality` lze upravit v `.local/config.json`; distribuční hodnoty jsou v `config.defaults.json`. Vyšší rozlišení zvyšuje nároky na grafickou paměť a vykreslování.
+
+Vedle jasu osvětlení v nastavení Avataru lze upravit kontrast a sytost barev od 0 do 200 %. Hodnota 100 % zachovává původní vzhled; sytost 0 % zobrazuje avatara černobíle. Změny se projeví ihned, ukládají se na serveru a nemění pozadí ani ovládací prvky.

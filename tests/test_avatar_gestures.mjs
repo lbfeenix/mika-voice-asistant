@@ -43,11 +43,11 @@ console.log('OK: new gesture envelopes, opt-in automatic timing, manual priority
 
 const mirrored=new AvatarGestures();mirrored.request('think',0);
 const firstDirection=mirrored.sample(.4).direction;
-assert.ok(mirrored.sample(.4).weight<.25,'Thinking must ease in slowly');
+assert.ok(mirrored.sample(.4).weight<.36,'Thinking must ease in slowly');
 assert.equal(mirrored.sample(1.4).weight,1);
 assert.equal(mirrored.sample(1.8).weight,1);
-assert.ok(mirrored.sample(2).weight<1,'Short hold must end before 2 seconds');
-assert.ok(mirrored.sample(2.8).weight<.25,'Thinking must ease out slowly');
+assert.ok(mirrored.sample(2.3).weight<1,'Thinking must fade during its final second');
+assert.ok(mirrored.sample(2.8).weight<.36,'Thinking must ease out slowly');
 mirrored.clear();mirrored.request('think',4);
 assert.equal(mirrored.sample(4.4).direction,-firstDirection,'Repeated manual tests must alternate sides');
 console.log('OK: slow thinking transitions, short hold and alternating directions.');

@@ -1,7 +1,9 @@
 """Synthetic native capture and HTTP checks; no real sound device is opened."""
 import json
+import socket
 from concurrent.futures import ThreadPoolExecutor
 import threading
+import time
 import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
@@ -221,7 +223,7 @@ class NativeHttpTests(unittest.TestCase):
             return json.load(response)
 
     def test_token_origin_ownership_and_assets(self):
-        for path, data in [('sources', None), ('frame', None), ('start', {'session': SESSION}), ('stop', {'session': SESSION})]:
+        for path, data in [('sources', None), ('frame', None), ('stream', None), ('start', {'session': SESSION}), ('stop', {'session': SESSION})]:
             with self.subTest(path=path), self.assertRaises(HTTPError) as error:
                 self.request(path, data, token=False)
             self.assertEqual(error.exception.code, 403)
@@ -240,6 +242,8 @@ class NativeHttpTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 400)
         with self.assertRaises(HTTPError):
             self.request('frame', session=OTHER)
+        with self.assertRaises(HTTPError):
+            self.request('stream', session=OTHER)
         with self.assertRaises(HTTPError) as error:
             self.request('start', {'session': OTHER, 'source': 'test-native'})
         self.assertEqual(error.exception.code, 409)
@@ -248,3 +252,38 @@ class NativeHttpTests(unittest.TestCase):
         for name in ('music-native.mjs', 'music-sources.mjs'):
             with urlopen(self.url+'/'+name) as response:
                 self.assertEqual(response.headers.get_content_type(), 'text/javascript')
+
+    def test_stream_delivers_new_frames_on_one_connection_and_stops(self):
+        self.request('start', {'session': SESSION, 'source': 'test-native'})
+        self.provider.on_frame(.2, [-30]*1024, 48000)
+        request = Request(self.url+'/api/music/stream', headers={
+            'X-Local-Token': server.APP_TOKEN, 'X-Music-Session': SESSION, 'X-Music-After': '0'})
+        with urlopen(request, timeout=2) as response:
+            self.assertEqual(response.headers.get_content_type(), 'application/x-ndjson')
+            first = json.loads(response.readline())
+            self.assertEqual(first['frames'][0]['sequence'], 1)
+            self.provider.on_frame(.4, [-20]*1024, 48000)
+            while True:
+                packet = json.loads(response.readline())
+                if packet['frames']:
+                    break
+            self.assertEqual(packet['frames'][0]['sequence'], 2)
+            self.request('stop', {'session': SESSION})
+            while 'error' not in json.loads(response.readline()):
+                pass
+            self.assertEqual(response.read(), b'')
+        self.provider.handle.close.assert_called_once()
+
+    def test_disconnected_stream_releases_capture(self):
+        self.request('start', {'session': SESSION, 'source': 'test-native'})
+        request = Request(self.url+'/api/music/stream', headers={
+            'X-Local-Token': server.APP_TOKEN, 'X-Music-Session': SESSION})
+        response = urlopen(request, timeout=2)
+        response.readline()
+        response.fp.raw._sock.shutdown(socket.SHUT_RDWR)
+        response.close()
+        deadline = time.monotonic() + 2
+        while self.capture.session and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertIsNone(self.capture.session)
+        self.provider.handle.close.assert_called_once()

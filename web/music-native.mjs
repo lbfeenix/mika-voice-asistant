@@ -15,24 +15,45 @@ export class NativeMusicInput {
   async start(source,{outputId=''}={}){
     this.stop();
     const session={id:this.environment.crypto.randomUUID(),ready:false,analysis:new MusicAnalysis(),sequence:0,
-      pending:null,error:null,dropped:0,controller:new this.environment.AbortController(),timer:null};
+      pending:null,error:null,dropped:0,controller:new this.environment.AbortController()};
     this.session=session;
     try{
       await this.request('start',{method:'POST',signal:session.controller.signal,headers:{'Content-Type':'application/json'},
         body:JSON.stringify({session:session.id,source,deviceId:outputId})});
       if(this.session!==session)return false;
       session.ready=true;
-      void this.poll(session);
+      void this.stream(session);
       return true;
     }catch(error){
       if(this.session!==session)return false;
       this.stop();throw error;
     }
   }
-  async poll(session){
+  async stream(session){
+    let reader;
     try{
-      const result=await this.request('frame',{signal:session.controller.signal,headers:{'X-Music-Session':session.id,'X-Music-After':String(session.sequence)}});
-      if(this.session!==session)return;
+      const response=await this.environment.fetch('/api/music/stream',{signal:session.controller.signal,
+        headers:{'X-Local-Token':this.environment.HlasSettings?.csrf||'','X-Music-Session':session.id,'X-Music-After':String(session.sequence)}});
+      if(!response.ok){const result=await response.json();throw Error(result.error||'Native music capture failed.');}
+      if(this.session!==session){await response.body?.cancel();return;}
+      reader=response.body.getReader();
+      const decoder=new TextDecoder();let buffer='';
+      while(this.session===session){
+        const {value,done}=await reader.read();
+        if(this.session!==session)return;
+        if(done)throw Error('Native music capture ended. Start the analysis again.');
+        buffer+=decoder.decode(value,{stream:true});
+        let end;
+        while((end=buffer.indexOf('\n'))>=0){
+          const line=buffer.slice(0,end);buffer=buffer.slice(end+1);
+          if(line.trim())this.consume(session,JSON.parse(line));
+        }
+      }
+    }catch(error){if(this.session===session)session.error=error;}
+    finally{if(reader){try{await reader.cancel();}catch{}reader.releaseLock();}}
+  }
+  consume(session,result){
+      if(result.error)throw Error(result.error);
       session.dropped+=Number(result.dropped)||0;
       const frames=Array.isArray(result.frames)?result.frames:result.frame?[result.frame]:[];
       for(const frame of frames)if(frame.sequence>session.sequence){
@@ -41,8 +62,6 @@ export class NativeMusicInput {
         const features=session.analysis.updateFeatures(frame.rms,frame.spectrum,frame.sampleRate,frame.time);
         session.pending={...features,droppedFrames:session.dropped,onset:features.onset||!!session.pending?.onset};
       }
-      session.timer=this.environment.setTimeout(()=>{void this.poll(session);},40);
-    }catch(error){if(this.session===session)session.error=error;}
   }
   sample(){
     const session=this.session;
@@ -54,7 +73,7 @@ export class NativeMusicInput {
   stop(){
     const session=this.session;this.session=null;
     if(!session)return;
-    session.controller.abort();this.environment.clearTimeout(session.timer);
+    session.controller.abort();
     // Keepalive covers navigation; the server lease covers crashes or lost POSTs.
     void this.request('stop',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
       body:JSON.stringify({session:session.id})}).catch(()=>{});

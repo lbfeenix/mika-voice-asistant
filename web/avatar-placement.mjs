@@ -1,11 +1,33 @@
 import {Box3,Vector3} from 'three';
 
-// Accessories can make the geometry bounds asymmetric. Anchor the body to
-// its hips instead, while retaining the full geometry height and floor level.
+// Use the rendered vertices, since cached bounds can include unused morph ranges.
+// Detached geometry outside the humanoid's vertical range must not set the zoom.
 export function avatarPlacement(vrm){
-  const box=new Box3().setFromObject(vrm.scene),height=box.max.y-box.min.y;
+  vrm.scene.updateMatrixWorld(true);
+  const bonePosition=name=>vrm.humanoid.getRawBoneNode(name)?.getWorldPosition(new Vector3());
+  const head=bonePosition('head'),feet=['leftFoot','rightFoot'].map(bonePosition).filter(Boolean);
+  const footY=feet.length?Math.min(...feet.map(foot=>foot.y)):NaN;
+  const stature=head?.y-footY;
+  const hasBodyRange=Number.isFinite(stature)&&stature>0;
+  const box=new Box3(),ignoredMeshes=[],vertex=new Vector3();
+  vrm.scene.traverse(object=>{
+    if(!object.isMesh)return;
+    // Measure this mesh alone; child meshes are checked independently.
+    const bounds=new Box3(),positions=object.geometry?.attributes.position;
+    if(!positions)return;
+    for(let index=0;index<positions.count;index++){
+      object.getVertexPosition(index,vertex).applyMatrix4(object.matrixWorld);
+      bounds.expandByPoint(vertex);
+    }
+    if(bounds.isEmpty())return;
+    if(hasBodyRange&&(bounds.min.y>head.y+stature*.3||bounds.max.y<footY-stature*.2)){
+      ignoredMeshes.push(object.name||object.uuid);return;
+    }
+    box.union(bounds);
+  });
+  const height=box.max.y-box.min.y;
   if(!Number.isFinite(height)||height<=0)throw new Error('The model has no valid geometry.');
   const hips=vrm.humanoid.getRawBoneNode('hips');
   const center=hips?hips.getWorldPosition(new Vector3()):box.getCenter(new Vector3());
-  return {height,offset:new Vector3(-center.x,-box.min.y,-center.z)};
+  return {height,offset:new Vector3(-center.x,-box.min.y,-center.z),ignoredMeshes};
 }

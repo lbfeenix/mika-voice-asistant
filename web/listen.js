@@ -318,5 +318,5 @@
     speechBusy=event.detail.busy;gate();
   });
   window.addEventListener('beforeunload',()=>{controller?.abort();stream?.getTracks().forEach(track=>track.stop());});
-  window.HlasListener={get conversationActive(){return !!(router&&router.deadline>(router.pausedAt??Date.now()));},get occupied(){return starting||capturing||localPending||!!(router&&router.deadline>(router.pausedAt??Date.now()));}};
+  window.HlasListener={get conversationActive(){return !!(router&&router.deadline>(router.pausedAt??Date.now()));},get occupied(){return starting||capturing||localPending||!!(router&&Number.isFinite(router.timeoutMs)&&router.deadline>(router.pausedAt??Date.now()));}};
 })();

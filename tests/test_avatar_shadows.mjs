@@ -87,3 +87,35 @@ lighting.apply(profiles,'original');shadows.apply(lighting,false,0.55);
 shadows.setStrength(1);assert.deepEqual(toon.shadeColorFactor,original,'Changing strength while disabled preserves original colors');
 shadows.dispose();
 console.log('OK: continuous shared body/floor strength, zero, baseline and disabled restoration.');
+
+const quality=JSON.parse(fs.readFileSync('config.defaults.json','utf8')).settings.avatarShadowQuality;
+for(const limit of [1024,4096,8192]){
+  const gpu={shadowMap:{},capabilities:{maxTextureSize:limit}};
+  const testScene=new Scene(),lights=new AvatarLighting(testScene);
+  const detailed=new AvatarShadows(testScene,gpu,quality);
+  const figure=new Group();figure.add(new Mesh(new BoxGeometry(.6,2,.4),new MeshStandardMaterial()));
+  testScene.add(figure);detailed.setModel(figure);
+  for(const position of [[0,0,3],[3,1,0],[0,0,-3]]){
+    view.position.fromArray(position);view.lookAt(0,0,0);view.updateMatrixWorld();
+    lights.apply(profiles,'dimensional');detailed.apply(lights,true,.55);detailed.updateDirection(view);
+    const key=detailed.key,shadow=key.shadow,projection=shadow.camera;
+    assert.equal(shadow.mapSize.x,Math.min(quality.mapSize,limit));
+    assert.equal(shadow.radius,quality.filterRadius);
+    assert.ok(projection.right-projection.left<detailed.extent*2,'Tighter horizontal coverage improves detail at the same map size');
+    assert.ok(projection.top-projection.bottom<detailed.extent*2);
+    for(const x of [detailed.bounds.min.x,detailed.bounds.max.x])
+      for(const y of [detailed.bounds.min.y,detailed.bounds.max.y])
+        for(const z of [detailed.bounds.min.z,detailed.bounds.max.z]){
+          const corner=new Vector3(x,y,z).applyMatrix4(projection.matrixWorldInverse);
+          assert.ok(corner.x>projection.left&&corner.x<projection.right,'All body casters stay inside the map');
+          assert.ok(corner.y>projection.bottom&&corner.y<projection.top);
+          assert.ok(-corner.z>projection.near&&-corner.z<projection.far);
+        }
+    const before=[projection.left,projection.right,projection.bottom,projection.top];
+    detailed.updateDirection(view);
+    assert.deepEqual([projection.left,projection.right,projection.bottom,projection.top],before,'An unchanged view keeps a stable shadow projection');
+    assert.ok(shadow.normalBias<detailed.extent*.001,'Fine shadow detail uses a smaller world-space offset');
+  }
+  detailed.dispose();
+}
+console.log('OK: detailed filtered shadows, GPU limits, tighter full-caster coverage and stable orbit projection.');

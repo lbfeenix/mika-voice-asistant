@@ -280,13 +280,13 @@ const stream=(turn,text,phase='answering')=>fire('hlas:answer-stream',{turn,mess
   assert.equal(streamPlayers.length,streamsBeforePiper,'XTTS streaming never changes Piper delivery');
   fire('hlas:speech-stop');delete context.window.HlasSettings;
   let reactionStarted=0,reactionEnded;
-  el('speechVolume').value='65';el('remarkVolume').value='20';
+  el('speechVolume').value='65';el('remarkVolume').value='20';el('reactionVolume').value='45';
   assert.equal(context.window.HlasSpeech.previewRemark({text:'Authored confirmation.',reaction:true,onPlay(){reactionStarted++;},onEnd:error=>{reactionEnded=error;}}),true);
-  await settle();assert.equal(reactionStarted,1);assert.equal(el('speechPlayer').volume,.65,'Event reactions use conversation volume');
+  await settle();assert.equal(reactionStarted,1);assert.equal(el('speechPlayer').volume,.45,'Event reactions use their own volume');
   fire('hlas:speech-stop');assert.equal(reactionEnded?.cancelled,true,'Interrupted reaction reports cancellation instead of completion');
   context.window.HlasSpeech.previewRemark({text:'Idle remark.',onEnd:()=>{}});await settle();
   assert.equal(el('speechPlayer').volume,.2);
   assert.equal(context.window.HlasSpeech.previewRemark({text:'Priority confirmation.',reaction:true,onPlay(){reactionStarted++;}}),true,'Event reactions may replace idle remarks');
-  await settle();assert.equal(reactionStarted,2);fire('hlas:speech-stop');
+  await settle();assert.equal(reactionStarted,2);assert.equal(el('speechPlayer').volume,.45,'Event reactions retain their own volume when replacing a remark');fire('hlas:speech-stop');
   console.log('OK: early playback, ordered bounded prefetch, cancellation, stale rejection, busy retry and facial cues in normal/emoji-only clips.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

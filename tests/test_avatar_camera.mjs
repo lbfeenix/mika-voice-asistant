@@ -11,10 +11,10 @@ function fixture(saved=null,initialView='portrait'){
   const camera=new THREE.PerspectiveCamera(28,640/480,.01,30);
   blockShiftLeftDrag(canvas);
   const controls=new OrbitControls(camera,canvas);controls.enablePan=true;controls.enableDamping=true;
-  let view=initialView;const writes=[];
-  const frame=(preset=view)=>{camera.position.set(0,preset==='portrait'?1.3:.8,preset==='portrait'?3:5);controls.target.set(0,preset==='portrait'?1.3:.8,0);controls.update();};
+  let view=initialView,modelScale=1;const writes=[];
+  const frame=(preset=view)=>{camera.position.set(0,(preset==='portrait'?1.3:.8)*modelScale,(preset==='portrait'?3:5)*modelScale);controls.target.set(0,(preset==='portrait'?1.3:.8)*modelScale,0);controls.update();};
   const state=new AvatarCamera({camera,controls,view:()=>view,frame,
-    persist:async(id,pose)=>{writes.push({id,pose:structuredClone(pose)});},schedule:()=>1,cancel:()=>{}});
+    persist:async pose=>{writes.push({pose:structuredClone(pose)});},schedule:()=>1,cancel:()=>{}});
   state.activate('builtin',saved);
   function drag(button=0,shift=false){
     const fire=(target,type,x,y)=>{
@@ -31,7 +31,7 @@ function fixture(saved=null,initialView='portrait'){
     }
     controls.update();
   }
-  return{dom,camera,controls,state,writes,drag,click,setView:value=>{view=value;},close:()=>{controls.dispose();dom.window.close();}};
+  return{dom,camera,controls,state,writes,drag,click,setView:value=>{view=value;},setModelScale:value=>{modelScale=value;},close:()=>{controls.dispose();dom.window.close();}};
 }
 
 
@@ -152,12 +152,40 @@ for(const [mode,activity,expected] of [
   f.close();
 }
 
-// Model caches and resize preserve only the intended persistent data.
+// All avatars use the latest shared data, even when catalog metadata is stale.
 const cached=fixture(null,'free');cached.drag(0);cached.drag(2);await cached.state.flush();const cacheRecord=cached.writes.at(-1).pose;
-cached.state.activate('other-model',null);front(cached);cached.state.activate('builtin',null);
-assert.deepEqual(cached.state.state,cacheRecord,'Cached latest model state wins over stale metadata');
+const cachedAngle=cached.camera.quaternion.clone(),cachedFreePose=cached.state.capture();
+cached.state.activate('other-model',null);sameAngle(cached,cachedAngle);cached.state.activate('builtin',record);
+assert.deepEqual(cached.state.state,cacheRecord,'Shared latest state wins over stale model metadata');
+assert.ok(cached.state.samePose(cachedFreePose,cached.state.capture()),'Free position and zoom transfer between avatars');
 const cachedPose=cached.state.capture();cached.state.resize();assert.ok(cached.state.samePose(cachedPose,cached.state.capture()),'Resize preserves a Free view');cached.close();
-console.log('OK: four camera modes, real mouse controls, shared persistent rotation, isolated Free framing, temporary zoom/pan, same-view actions, migration, activity transitions, reset targets and per-model cache.');
+
+for(const mode of ['portrait','body','auto','free']){
+  const f=fixture(null,mode);f.drag(0);f.drag(2);f.drag(1);
+  const angle=f.camera.quaternion.clone(),pose=f.state.capture();
+  const oldBase=f.state.preset(f.state.lastView),zoom=distance(f)/f.state.distance(oldBase);
+  const pan=pose.target.map((value,index)=>(value-oldBase.target[index])/f.state.distance(oldBase));
+  f.state.prepareSwitch();f.setModelScale(1.7);f.state.activate('new-model',record);
+  sameAngle(f,angle,'Switching avatars keeps the latest rotation in every mode');
+  if(mode==='free')assert.ok(f.state.samePose(pose,f.state.capture()),'Free shares the exact target and distance');
+  else{
+    const base=f.state.preset(f.state.lastView),baseDistance=f.state.distance(base);
+    close(distance(f)/baseDistance,zoom,'Temporary zoom carries over relative to the new framing');
+    f.controls.target.toArray().forEach((value,index)=>close((value-base.target[index])/baseDistance,pan[index]));
+    assert.equal(f.state.temporary,true);
+    run(f,2.2,{conversation:true,answerActive:true});
+    close(distance(f),1.7*(mode==='body'?5:3),'The next action still resets temporary zoom');
+  }
+  f.close();
+}
+
+const retry=fixture();let attempts=0;
+retry.state.persist=async()=>{if(++attempts===1)throw Error('Temporary failure');};
+retry.drag(0);const retryAngle=retry.camera.quaternion.clone();await retry.state.flush();
+assert.equal(retry.state.dirty,true,'A failed shared save remains pending');
+retry.state.activate('other-model',null);await retry.state.flush();
+sameAngle(retry,retryAngle);assert.ok(attempts>=2&&!retry.state.dirty,'Switching models does not discard a failed shared save');retry.close();
+console.log('OK: four camera modes, real mouse controls, globally shared rotation and Free framing, temporary zoom/pan, same-view actions, migration, activity transitions and shared reset.');
 
 const resetIdle=fixture(null,'auto');run(resetIdle,2.2,{dancing:true});run(resetIdle,.2);
 assert.equal(resetIdle.state.lastView,'body','Return delay is still active');

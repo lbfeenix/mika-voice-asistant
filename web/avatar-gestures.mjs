@@ -1,6 +1,6 @@
 export const animationDurationLabel=seconds=>Number(seconds).toLocaleString(globalThis.window?.HlasI18n?.locale||'cs-CZ',{maximumFractionDigits:2})+' s';
 export const gestureDuration=kind=>({nod:1.2,shake:1.6,think:3.2,explain:4.4,explainLeft:4.4,shrug:3.4,explainBoth:4.4,bow:3.6,welcome:3.2,amused:3,curious:3.8}[kind]||2.6);
-export function gestureWeight(age,duration,transition=.4){
+export function gestureWeight(age,duration,transition=.5){
   const ramp=Math.max(0,Math.min(1,age/transition,(duration-age)/transition));
   return ramp*ramp*(3-2*ramp);
 }
@@ -37,7 +37,7 @@ export class AvatarGestures {
     }
     if(!this.current)return null;
     const age=Math.max(0,now-this.current.start);
-    return {...this.current,age,weight:gestureWeight(age,gestureDuration(this.current.kind),this.current.kind==='think'?1.4:['shrug','explainBoth','explain','explainLeft','bow','welcome','curious'].includes(this.current.kind)?.9:.4)};
+    return {...this.current,age,weight:gestureWeight(age,gestureDuration(this.current.kind),['think','shrug','explainBoth','explain','explainLeft','bow','welcome','curious'].includes(this.current.kind)?1:.5)};
   }
 }
 

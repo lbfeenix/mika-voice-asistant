@@ -1,10 +1,10 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
-  const checks=['autoStartConversation','autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled', 'avatarLimitFps','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','summaryEnabled','memoryEnabled','localCommandsLLM','profileEnabled','assistantEnabled'];
-  const selects=['uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarShadows','avatarLightingStyle','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
+  const checks=['chatVisible','autoStartConversation','autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled', 'avatarLimitFps','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','summaryEnabled','memoryEnabled','localCommandsLLM','profileEnabled','assistantEnabled'];
+  const selects=['avatarPictureFrame','avatarDisplayMode','avatarBackgroundImage','uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarShadows','avatarLightingStyle','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
   const texts=['remarkQuietStart','remarkQuietEnd','assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
-  const numberLimits={avatarShadowContrast:[0,1,false],avatarLightingBrightness:[0.25,2,false],avatarAutoMinDuration:[0,3600,false],speechVolume:[0,100,true],remarkVolume:[0,100,true],remarkIntervalMin:[1/60,1440,false],remarkIntervalMax:[1/60,1440,false],remarkRepeatMinutes:[1/60,10080,false],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
+  const numberLimits={avatarColorContrast:[0,2,false],avatarColorSaturation:[0,2,false],avatarShadowContrast:[0,1,false],avatarLightingBrightness:[0.25,2,false],avatarAutoMinDuration:[0,3600,false],speechVolume:[0,100,true],remarkVolume:[0,100,true],reactionVolume:[0,100,true],remarkIntervalMin:[1/60,1440,false],remarkIntervalMax:[1/60,1440,false],remarkRepeatMinutes:[1/60,10080,false],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
   const remarkTimings=new Set(['remarkIntervalMin','remarkIntervalMax','remarkRepeatMinutes']);
   const fromInput=id=>Number(el(id).value)/(remarkTimings.has(id)?60:1);
   const numbers=Object.keys(numberLimits);
@@ -39,7 +39,8 @@
   if(legacy.avatarGestureIntensity==='1.3')legacy.avatarGestureIntensity='1.5';
   if(legacy.listenSilence==='1400')legacy.listenSilence='1500';
   if(legacy.listenSilence==='2800')legacy.listenSilence='3000';
-  const fixedSelects=new Set(['uiLanguage','communicationLanguage','recognitionLanguage','model','device','listenTimeout','listenSilence','speechSpeed','avatarShadows','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicDanceIntensity','musicDanceRhythm']);
+  if(!Object.hasOwn(legacy,'avatarDisplayMode')&&(Object.hasOwn(legacy,'avatarBackground')||Object.hasOwn(legacy,'avatarBorder')))legacy.avatarDisplayMode=({transparent:'transparent',gradient:'application',image:'image'})[legacy.avatarBackground]??({none:'transparent',application:'application',picture:'image'})[legacy.avatarBorder]??'application';
+  const fixedSelects=new Set(['avatarDisplayMode','uiLanguage','communicationLanguage','recognitionLanguage','model','device','listenTimeout','listenSilence','speechSpeed','avatarShadows','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicDanceIntensity','musicDanceRhythm']);
   const applyTheme=()=>window.HlasTheme?.apply(el('themeMode').value,el('themeColor').value);
   const limits={staticLocation:300,profileAbout:2000,profileInstructions:3000,assistantRole:300,assistantPersona:2000};
   const phraseFields=['wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase'];
@@ -56,17 +57,26 @@
     if(node&&typeof value==='string'&&Array.from(node.options).some(o=>o.value===value))node.value=value;
   }
   function updateLightingOutputs(){
-    for(const id of ['avatarShadowContrast','avatarLightingBrightness'])
+    for(const id of ['avatarShadowContrast','avatarLightingBrightness','avatarColorContrast','avatarColorSaturation'])
       el(id+'Value').textContent=Math.round(Number(el(id).value)*100)+' %';
+    el('avatarCanvas').style.filter=`contrast(${Number(el('avatarColorContrast').value)}) saturate(${Number(el('avatarColorSaturation').value)})`;
   }
-  for(const id of ['avatarShadowContrast','avatarLightingBrightness'])el(id).addEventListener('input',updateLightingOutputs);
+  function updateVolumeOutputs(){
+    for(const id of ['speechVolume','remarkVolume','reactionVolume']){
+      const node=el(id),output=el(id+'Value');
+      if(node&&output)output.textContent=`${node.value!==''?node.value:values[id]??defaults[id]??0} %`;
+    }
+  }
+  for(const id of ['speechVolume','remarkVolume','reactionVolume'])el(id)?.addEventListener('input',updateVolumeOutputs);
+  for(const id of ['avatarShadowContrast','avatarLightingBrightness','avatarColorContrast','avatarColorSaturation'])el(id).addEventListener('input',updateLightingOutputs);
   function apply(){
     for(const id of ids){
       const node=el(id);if(!node||!(id in values))continue;
       if(checks.includes(id))node.checked=values[id];else if(selects.includes(id))restoreSelect(id);else node.value=String(remarkTimings.has(id)?Math.round(values[id]*60):values[id]);
     }
     if(el('listenThresholdValue'))el('listenThresholdValue').textContent=`${el('listenThreshold').value} dBFS`;
-    updateLightingOutputs();updateBrand();
+    updateLightingOutputs();updateVolumeOutputs();updateBrand();
+    window.dispatchEvent(new CustomEvent('hlas:display-settings'));
     applyTheme();window.HlasI18n?.setLanguage(el('uiLanguage')?.value||'cs');
   }
   async function request(path,body,keepalive=true){
@@ -122,6 +132,7 @@
         profiles[previousLanguage]={...profiles[previousLanguage],...Object.fromEntries(['assistantAddress','wakePhrase','stopPhrase','speechVoice'].map(field=>[field,values[field]??el(field).value]))};
         values.languageProfiles=profiles;outbox.languageProfiles=profiles;
       }
+      if(['avatarPictureFrame','avatarDisplayMode','avatarBackgroundImage'].includes(id))window.dispatchEvent(new CustomEvent('hlas:display-settings'));
       if(id==='assistantName')updateBrand();
       if(id==='themeMode'||id==='themeColor')applyTheme();
       if(deviceIds.has(id)){
@@ -133,10 +144,15 @@
       }
     };
     node.addEventListener('change',save);
-    if(texts.includes(id)||id==='listenThreshold'||['speechVolume','remarkVolume','avatarShadowContrast','avatarLightingBrightness'].includes(id))node.addEventListener('input',save);
+    if(texts.includes(id)||id==='listenThreshold'||['speechVolume','remarkVolume','reactionVolume','avatarShadowContrast','avatarLightingBrightness','avatarColorContrast','avatarColorSaturation'].includes(id))node.addEventListener('input',save);
   }
   window.addEventListener('pagehide',flush);
   const api={get:id=>values[id],get speechRecognition(){return recognition;},get defaults(){return defaults;},restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>explicit.has(id),flush,
+    setChatVisible(visible){
+      if(!loaded||typeof visible!=='boolean')return;
+      values.chatVisible=visible;explicit.add('chatVisible');outbox.chatVisible=visible;
+      return flush();
+    },
     async saveEventReactions(reactions){
       if(!loaded||!Array.isArray(reactions))throw new Error('The reactions could not be saved.');
       const next=JSON.parse(JSON.stringify(reactions));
@@ -384,6 +400,7 @@
     for(const [id,value] of Object.entries(config.values||{}))if(ids.includes(id)&&!deviceIds.has(id)&&valid(id,value)){values[id]=value;explicit.add(id);}
     values.emojiMappings=Object.hasOwn(config.values||{},'emojiMappings')?config.values.emojiMappings:defaults.emojiMappings;
     values.memoryCommandsByLanguage={...defaults.memoryCommandsByLanguage,...config.values?.memoryCommandsByLanguage};
+    values.avatarShadowQuality={...defaults.avatarShadowQuality,...config.values?.avatarShadowQuality};
     values.avatarLightingProfiles=config.values?.avatarLightingProfiles??defaults.avatarLightingProfiles;
     const lightingSelect=el('avatarLightingStyle');
     const populateLighting=()=>{
