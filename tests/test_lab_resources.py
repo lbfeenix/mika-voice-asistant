@@ -14,6 +14,34 @@ from scripts import lab_resources
 
 
 class LabResourceTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows affinity and priority')
+    def test_half_cpu_budget_is_inherited_without_expanding_affinity(self):
+        code = '''
+import ctypes, json, os, subprocess, sys
+from scripts.downloaded_vocal_reaction_lab import processor_budget
+from scripts.lab_resources import limit_resources, child_flags
+available, budget = processor_budget()
+limit_resources(budget)
+probe = """
+import ctypes, json, os
+kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+kernel.GetCurrentProcess.restype = ctypes.c_void_p
+kernel.GetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_size_t)]
+kernel.GetPriorityClass.argtypes = [ctypes.c_void_p]
+mask, system = ctypes.c_size_t(), ctypes.c_size_t()
+assert kernel.GetProcessAffinityMask(kernel.GetCurrentProcess(), ctypes.byref(mask), ctypes.byref(system))
+print(json.dumps([mask.value.bit_count(), kernel.GetPriorityClass(kernel.GetCurrentProcess()), os.environ['OMP_NUM_THREADS']]))
+"""
+child = subprocess.run([sys.executable, '-c', probe], capture_output=True, text=True,
+                       creationflags=child_flags(), check=True)
+count, priority, threads = json.loads(child.stdout)
+assert count == budget and count <= available // 2
+assert priority == 0x4000 and int(threads) == budget
+'''
+        result = subprocess.run([sys.executable, '-c', code], cwd=Path(__file__).resolve().parents[1],
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     @unittest.skipUnless(os.name == 'nt', 'Windows process tree cleanup')
     def test_real_cancellation_stops_a_child_and_grandchild(self):
         import ctypes

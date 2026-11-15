@@ -160,24 +160,36 @@
     </details>
     <details id="conversationMemory" class="memory-panel settings-panel">
       <summary>Conversation summaries and memories</summary>
-      <label class="checkbox"><input id="summaryEnabled" type="checkbox" checked> Use automatic conversation summaries</label>
-      <p class="hint">Older completed messages in this conversation are summarized with the selected model. This uses additional requests and may delay a response. Original messages are retained.</p>
-      <label class="checkbox"><input id="memoryEnabled" type="checkbox" checked> Use saved memories across conversations</label>
-      <p class="hint">Memories are saved only by an explicit remember command or in this editor. Relevant entries and recent memories are sent to OpenAI when enabled. Disabling use retains saved entries.</p>
-      <p class="hint">Say “Mika, remember that I prefer short answers”. Only the text after the command is saved; the command does not resolve references such as “this”.</p>
-      <p class="hint">To forget, say “Mika, forget that I like astronomy”. An exact saved fact is removed locally; flexible wording can be resolved by the conversation model when enabled. Original messages and summaries are retained.</p>
       <button id="refreshMemory" type="button" class="secondary">Refresh summaries and memories</button>
-      <h3>Summary of the selected saved conversation</h3>
-      <p id="summaryMetadata" class="hint" data-i18n-ignore></p>
-      <pre id="summaryContent" class="memory-content" data-i18n-ignore></pre>
-      <button id="rebuildSummary" type="button" class="secondary">Rebuild summary with selected model</button>
-      <details><summary>Original summary messages</summary><div id="summarySources" data-i18n-ignore></div></details>
-      <h3>Saved memories</h3>
-      <div id="memoryItems"></div>
-      <label for="newMemory">New memory (up to 1,000 characters)</label>
-      <textarea id="newMemory" rows="2" maxlength="1000"></textarea>
-      <button id="addMemory" type="button" class="secondary">Save new memory</button>
-      <p id="memoryStatus" class="hint" role="status" aria-live="polite"></p>
+      <fieldset id="conversationSummaryBox" class="memory-settings-box" aria-labelledby="conversationSummaryHeading">
+        <legend id="conversationSummaryHeading">Summary of the selected saved conversation</legend>
+        <label class="checkbox"><input id="summaryEnabled" type="checkbox" checked> Use automatic conversation summaries</label>
+        <p class="hint">Older completed messages in this conversation are summarized with the selected model. This uses additional requests and may delay a response. Original messages are retained.</p>
+        <p id="summaryMetadata" class="hint" data-i18n-ignore></p>
+        <pre id="summaryContent" class="memory-content" data-i18n-ignore></pre>
+        <button id="rebuildSummary" type="button" class="secondary">Rebuild summary with selected model</button>
+        <details><summary>Original summary messages</summary><div id="summarySources" data-i18n-ignore></div></details>
+      </fieldset>
+      <fieldset id="topicHistoryBox" class="memory-settings-box" aria-labelledby="topicHistoryHeading">
+        <legend id="topicHistoryHeading">Topics and message history</legend>
+        <label class="checkbox"><input id="topicsEnabled" type="checkbox" checked> Automatically organize messages into topics</label>
+        <p class="hint">Topic assignment and topic summaries use occasional background requests with the conversation model. While enabled, they replace automatic conversation-summary requests. Manual topic controls remain available when disabled.</p>
+        <button id="manageTopics" type="button" class="secondary">Topics and message history</button>
+      </fieldset>
+      <fieldset id="savedMemoriesBox" class="memory-settings-box" aria-labelledby="savedMemoriesHeading">
+        <legend id="savedMemoriesHeading">Saved memories</legend>
+        <label class="checkbox"><input id="memoryEnabled" type="checkbox" checked> Use saved memories across conversations</label>
+        <p class="hint">Memories are saved only by an explicit remember command or in this editor. Relevant entries and recent memories are sent to OpenAI when enabled. Disabling use retains saved entries.</p>
+        <p class="hint">Say “Mika, remember that I prefer short answers”. Only the text after the command is saved; the command does not resolve references such as “this”.</p>
+        <p class="hint">To forget, say “Mika, forget that I like astronomy”. An exact saved fact is removed locally; flexible wording can be resolved by the conversation model when enabled. Original messages and summaries are retained.</p>
+        <label for="memorySearch">Search saved memories</label><input id="memorySearch" maxlength="300">
+        <div class="speech-actions"><button id="searchMemories" type="button" class="secondary">Search memories</button><button id="previousMemories" type="button" class="secondary">Previous memories</button><button id="nextMemories" type="button" class="secondary">More memories</button></div>
+        <div id="memoryItems"></div>
+        <label for="newMemory">New memory (up to 1,000 characters)</label>
+        <textarea id="newMemory" rows="2" maxlength="1000"></textarea>
+        <button id="addMemory" type="button" class="secondary">Save new memory</button>
+        <p id="memoryStatus" class="hint" role="status" aria-live="polite"></p>
+      </fieldset>
     </details>
     <details class="settings-panel connection-panel"><summary>AI model and chat</summary>
     <div class="account-panel">
@@ -293,8 +305,13 @@
         <label for="reactionVolume">Voice reaction volume</label>
         <input id="reactionVolume" type="range" min="0" max="100" step="1" aria-describedby="reactionVolumeHelp"><output id="reactionVolumeValue" for="reactionVolume" data-i18n-ignore></output>
         <p id="reactionVolumeHelp" class="hint">Used for spoken event reactions, saved vocal reactions and their previews. Zero mutes playback.</p>
-        <p class="hint">Prepared sounds for the selected voice. Playback does not generate new audio.</p>
-        <div id="vocalReactionItems" class="speech-actions"></div>
+          <p class="hint">Prepared sounds for the selected voice. Playback does not generate new audio.</p>
+          <div id="vocalLibrary" class="vocal-library">
+            <p class="hint">Create a reaction and upload female or male recordings. Mika's gender selects the sources. Missing conversions use the original recording.</p>
+            <div class="speech-actions"><input id="vocalLibraryName" maxlength="80" placeholder="New vocal reaction name" aria-label="New vocal reaction name"><button id="vocalLibraryAdd" type="button" class="secondary">Add vocal reaction</button><button id="vocalLibraryPrepare" type="button" class="secondary">Prepare missing sounds</button></div>
+            <div id="vocalLibraryGroups" class="vrma-items"></div>
+            <p id="vocalLibraryStatus" class="hint" role="status" aria-live="polite"></p>
+          </div>
         <p id="vocalReactionStatus" class="hint" role="status">Loading saved vocal reactions…</p>
         <progress id="vocalReactionProgress" max="1" value="0" hidden></progress>
         <div class="speech-actions"><button id="vocalReactionCancel" type="button" class="secondary" hidden>Cancel sound preparation</button><button id="vocalReactionRetry" type="button" class="secondary" hidden>Retry sound preparation</button></div>

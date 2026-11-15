@@ -60,6 +60,11 @@ function fixture(changes={}){
   assert.equal(saved.at(-1)[0].vocalReaction,'');
   clips=[{kind:'laughter',labels:{en:'Laughter'}}];w.dispatchEvent(new w.Event('hlas:vocal-reactions'));
   assert.equal(select().value,'','Do not restore an explicitly cleared assignment');
+  w.HlasVocalLibrary={groups:()=>[{id:'custom-empty',labels:{en:'New empty reaction'}},{id:'laughter',labels:{en:'Renamed laughter'}}]};
+  w.dispatchEvent(new w.Event('hlas:vocal-library'));
+  assert.ok([...select().options].some(option=>option.value==='custom-empty'&&option.textContent==='New empty reaction'),'Offer user groups before uploading a recording');
+  assert.ok([...select().options].some(option=>option.value==='laughter'&&option.textContent==='Renamed laughter'),'Prefer the editable group name');
+  assert.equal(select().value,'','Library updates keep explicitly cleared assignments');
   api.cancel();dom.window.close();
 }
 console.log('OK: event sound/text ordering, animation timing, cancellation, cooldown, missing sounds and editable assignments.');

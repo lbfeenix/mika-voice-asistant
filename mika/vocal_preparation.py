@@ -13,6 +13,7 @@ import uuid
 
 from mika.speech import SpeechBusy
 from mika.vocal_reactions import ID, MAX_AUDIO_BYTES, VocalReactions, audio_details
+from mika.vocal_library import VocalLibrary
 from scripts.lab_resources import available_memory_mb, run_bounded
 
 
@@ -21,6 +22,7 @@ class VocalPreparation:
         self.root = Path(root)
         self.speech = speech
         self.library = VocalReactions(root)
+        self.managed = VocalLibrary(root)
         self.process_runner = process_runner
         self.reference_builder = reference_builder or self._reference
         self.condition = threading.Condition()
@@ -73,28 +75,36 @@ class VocalPreparation:
                     self.clients.pop(next(iter(self.clients)))
             try:
                 # An explicit empty user pack is final, not a missing default.
-                existing = bool(voice) and self.library.has_pack(voice)
-                if existing:
+                managed = self.managed.active()
+                library_revision, managed_recipe = self.managed.pending(voice, speed) if managed and voice else (None, None)
+                existing = not managed_recipe['clips'] if managed_recipe is not None else bool(voice) and self.library.has_pack(voice)
+                if existing and not managed:
                     self.library.catalog(voice)
                 options = self.library.options()
                 automatic = options.get('automatic', True)
                 if type(automatic) is not bool:
                     raise ValueError('Invalid automatic vocal preparation setting.')
-                disabled = not automatic or self.library.directory() is None
+                disabled = (not automatic and not (managed and retry)) or (self.managed.directory is None if managed else self.library.directory() is None)
             except (OSError, ValueError) as error:
                 self._select(voice, 'error')
                 self.operation['message'] = str(error)
                 self.condition.notify_all()
                 return dict(self.operation)
-            same = self.operation['voice'] == voice
+            same = (self.operation['voice'] == voice and (not managed or
+                    self.operation.get('libraryRevision') == library_revision and
+                    self.operation.get('gender') == self.managed.gender() and self.operation.get('speed') == speed))
             if same and not existing and not disabled and not retry and self.operation['phase'] not in ('idle', 'ready', 'disabled'):
                 return dict(self.operation)
             phase = 'ready' if existing else 'queued' if voice else 'idle'
             if voice and not existing and disabled:
                 phase = 'disabled'
             self._select(voice, phase)
+            if managed:
+                self.operation.update(libraryRevision=library_revision, gender=self.managed.gender(), speed=speed)
             if phase == 'queued':
                 self.pending = {'revision': self.revision, 'voice': voice, 'speed': speed, 'cancel': threading.Event()}
+                if managed:
+                    self.pending.update(managedRevision=library_revision, managedRecipe=managed_recipe)
                 if not self.thread or not self.thread.is_alive():
                     self.thread = threading.Thread(target=self._loop, daemon=True, name='vocal-preparation')
                     self.thread.start()
@@ -114,6 +124,12 @@ class VocalPreparation:
             self.operation.update(phase='cancelling' if active else 'cancelled', message='')
             self.condition.notify_all()
             return dict(self.operation)
+
+    def library_changed(self):
+        """Invalidate queued and running work after an editable-library mutation."""
+        with self.condition:
+            self._select(self.operation['voice'], 'idle')
+            self.condition.notify_all()
 
     def close(self):
         with self.condition:
@@ -223,10 +239,14 @@ class VocalPreparation:
     def _generate(self, job):
         self._check(job)
         options = self.library.options()
-        recipe_path = self.root / options['recipeFile']
-        if recipe_path.stat().st_size > 1024 * 1024:
-            raise ValueError('The vocal reaction recipe file is too large.')
-        recipe = json.loads(recipe_path.read_text(encoding='utf-8'))
+        managed = 'managedRecipe' in job
+        if managed:
+            recipe = job['managedRecipe']
+        else:
+            recipe_path = self.root / options['recipeFile']
+            if recipe_path.stat().st_size > 1024 * 1024:
+                raise ValueError('The vocal reaction recipe file is too large.')
+            recipe = json.loads(recipe_path.read_text(encoding='utf-8'))
         if not isinstance(recipe.get('clips'), list) or not 1 <= len(recipe['clips']) <= 200:
             raise ValueError('No vocal reaction templates are configured.')
         seen = set()
@@ -269,7 +289,7 @@ class VocalPreparation:
         self._check(job)
         if not 3 <= audio_details(reference)['audio_seconds'] <= 30:
             raise ValueError('The voice reference must be between 3 and 30 seconds.')
-        base = self.library.directory()
+        base = self.managed.directory if managed else self.library.directory()
         staging = base / '.staging'
         staging.mkdir(parents=True, exist_ok=True)
         pack_id = 'auto-' + hashlib.sha256((job['voice'] + '\0' + str(job['speed'])).encode()).hexdigest()[:24]
@@ -280,6 +300,8 @@ class VocalPreparation:
         (directory / 'reference.wav').write_bytes(reference)
         payload = {'voice': job['voice'], 'speed': job['speed'], 'packId': pack_id,
                    'referenceSha256': reference_hash, 'generator': generator, 'recipe': recipe}
+        if managed:
+            payload['outputProcessing'] = self.managed.defaults().get('outputProcessing', {})
         job_file = directory / 'job.json'
         job_file.write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
         log_directory = self.root / 'logs'
@@ -331,7 +353,9 @@ class VocalPreparation:
             self._check(job)
             if job['revision'] != self.revision:
                 raise InterruptedError('Voice selection changed.')
-            if not self.library.has_pack(job['voice']):
+            if managed:
+                self.managed.publish(job['voice'], job['speed'], job['managedRevision'], recipe['clips'], pack)
+            elif not self.library.has_pack(job['voice']):
                 target = base / pack_id
                 if target.exists():
                     existing = json.loads((target / 'manifest.json').read_text(encoding='utf-8'))
@@ -341,3 +365,6 @@ class VocalPreparation:
                     pack.rename(target)
             self.operation.update(phase='ready', completed=len(recipe['clips']), total=len(recipe['clips']), message='')
         self._diagnostic(job, 'phase=publish_complete')
+        if managed and directory.resolve().is_relative_to(staging.resolve()):
+            import shutil
+            shutil.rmtree(directory)

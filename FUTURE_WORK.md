@@ -2,9 +2,19 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Ongoing list of deferred tasks and decisions agreed with the user; reviewed November 10, 2026.
-These are deferred tasks for future consideration, not instructions for immediate implementation.
-Completed features and current behavior are documented in [README.md](README.md).
+Remaining implementation, validation and deferred ideas; updated November 16, 2026.
+Completed features and their controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
+Sections marked 💡 contain open tasks; ❌ sections contain deferred options. Recording a task does not authorize starting its implementation automatically.
+
+## 💡 Google Calendar and Tasks: spoken reminders
+
+Idea confirmed by the user on November 15, 2026; record only for now and defer implementation.
+
+- Connect a Google account through OAuth, initially with read-only access, with selection of calendars and task lists. Use Mika's existing local reminders and speech playback; offer configurable advance warnings for events and an optional daily agenda and task overview.
+- Synchronize event changes and cancellations, account for recurring and all-day events and time zones, and guard against duplicates. Design behavior after connection outages or restarts and rules for missed reminders.
+- Remind the user of incomplete tasks due today and overdue tasks. The public Tasks API currently exposes the due date without a specific time; verify this limitation again during implementation and offer a separate reminder time in Mika if needed. Leave voice creation and editing of events or tasks as a further, separately agreed enhancement.
+- The first version may require both a running backend and an open frontend. Once a Windows application exists, allow synchronization and reminders while minimized, potentially using a system tray icon and Windows notifications. Verify scheduling and speech playback with a hidden window; wrapping the website alone does not provide this behavior. Reminders while the computer is powered off are outside this proposal.
+- Protect authentication tokens locally and allow account disconnection. Store settings in `.local/config.json` with defaults in `config.defaults.json`; keep editable text and translations outside code and preserve custom and explicitly empty values.
 
 ## 💡 Camera: presence, greetings, gestures and visual analysis
 
@@ -31,6 +41,98 @@ Long-term direction recorded with the user on November 12, 2026; a possible even
 - Before public distribution, inventory licenses for application code, bundled libraries and runtime components, STT/TTS weights, voice references and preset characters, animations, sounds, textures and other assets. Record each item's origin, author, specific license, redistribution and modification permissions, any commercial restrictions and required attribution; resolve missing or unclear permissions through replacement or exclusion from the distribution package. Private use or availability for download does not establish permission to bundle an asset.
 - Prepare a clean installation for another user: separate application files from writable settings, models and history, preserve custom content and explicit empty values during updates, and exclude personal data and credentials. Validate installation, updating, uninstallation and first launch on a clean machine; also review distribution terms for the authentication method and external services before release.
 
+## 💡 Small application core and optional voice components
+
+Preferred direction confirmed by the user on November 16, 2026, following the distributable Windows application proposal. Record only for now; this entry does not start implementation or removal of existing environments and models.
+
+- The core should include Piper with one Czech voice and upload, management and playback of vocal sounds. Merely playing these sounds should not require installing their generator or voice conversion tools. Offer additional Piper voices as separate downloads.
+- Offer STT, XTTS and CosyVoice as independent optional components installed through a button in the application, including the required Python environment, libraries and model weights. Users may choose XTTS, CosyVoice or both; the core must also work without them and without STT. Preserve local offline operation of voice features after installation.
+- Separate CosyVoice sound-template conversion from the extension for full TTS. Preserve and play completed sounds even after uninstalling the generator. Evaluate the already downloaded CosyVoice2-0.5B as another TTS engine: laboratory text generation already exists, but integration with normal speech output is still missing. Czech is not a declared supported language; validate pronunciation, reliability, quality and latency before offering Czech TTS. Installing both engines does not by itself guarantee the best quality for every voice or language.
+- Component management should show installation status, download and installed sizes, required free space, progress, errors and options to retry or uninstall. Preserve user sounds and settings; do not remove shared models or dependencies needed by another feature. Build on the existing on-demand XTTS environment installation and model download and the separate CosyVoice installer. Updates should not download unchanged models again.
+- The working estimate for a small core without STT/XTTS/CosyVoice is 300–500 MiB; this is an unverified estimate of installed data, not installer size. A core retaining the current GPU STT is approximately 4 GiB. Indicative optional totals: XTTS 8.67 GiB; CosyVoice reaction conversion 6.4 GiB, with another 2.80 GiB for full TTS. Validate through a clean build including the Python runtime and desktop wrapper; exclude working backups, test data and personal assets rather than including them in the core estimate.
+- When measuring, distinguish file sizes, actual disk usage and hard links: the current CosyVoice cache and environment share about 5.28 GiB of data, so removing the cache alone does not reclaim its entire apparent size. Evaluate CPU/GPU variants, compatible dependency sharing and environment reduction separately; optional downloading alone does not shrink an installation with every feature enabled.
+- Store component configuration in `.local/config.json` with defaults in `config.defaults.json`; keep resource catalogs and translations outside code and preserve custom and explicitly empty values. Before distribution, validate licenses and first installation on a clean machine as described in the related distribution task.
+
+## 💡 Automatic organization of continuous communication
+
+Remaining work from the November 12, 2026 design; status clarified on November 15, 2026. The following list contains only outstanding implementation and validation; [README.md](README.md#topics-and-bulk-message-management) describes completed functionality and its controls. Do not start further work automatically without choosing the next task with the user.
+
+- **Automatic sessions and boundaries.** Create time groupings based on inactivity, goodbyes and subsequent greetings, with correction or merging of incorrectly split sessions. Explicit continuity takes precedence over elapsed time. Boundaries must not mean forgetting a topic; normal use should eventually stop requiring manual discussion creation and switching. Current saved conversations are not yet these automatic sessions.
+- **Unified views.** Complete Now, History, Conversations, Topics and Memory views over a shared message stream. Browsing older content must not change where new messages go; do not duplicate messages across views.
+- **Resuming a specific message and temporary mode.** Add explicit continuation from a specific older message and design a separate user choice for a temporary conversation without long-term memory; the current global switch for using memories does not replace this choice.
+- **Spoken and typed topic-management commands.** Extend validated tools in the normal model request with explicit topic assignment, removal and merging, with the same priority as manual controls. Resolve target messages and topics unambiguously and ask when unclear.
+- **More precise topic state and provenance.** The current model is instructed to distinguish user statements, assistant proposals, accepted decisions and uncertain inferences, but a topic stores one text summary. Separately design structured decisions and open questions, per-claim sources, validity, corrections and conflict handling. Persistent personal memories must still require explicit instruction or approval; newer explicit corrections must take precedence. Mentioning a task does not itself create a reminder.
+- **Context selection and original-passage retrieval.** Evaluate when current local full-text search, recent topics and bounded source excerpts suffice and when a longer original passage must be retrieved explicitly. Semantic search and synonym recognition are not implemented. Any extension must not automatically add another local LLM when using ChatGPT; similarity alone must not decide continuity. Avoid permanent assignment when uncertain and ask only when ambiguity changes the answer.
+- **Real-world validation.** Try classification and summaries with a real model in Czech and English: diversions, returns to similar topics, corrections, conflicts, recovery of open decisions and source traceability. Measure actual ChatGPT usage and tune default batches and limits accordingly. Complete visual and usability review in a browser. Local automated tests alone do not establish model quality, appearance or actual consumption.
+
+## 💡 Further vocal reaction development and validation
+
+- Evaluate naturalness, similarity to ordinary speech, loudness and artifacts across a broader set of male/female sources and multiple voices. Prefer originals that work generally across voices; remove unsuitable sources and upload alternatives. Individual manual edits are not a general converter repair.
+- Consider diagnostic assistance for new impulses or cracking by comparing original and converted audio. Flag suspicious regions for listening review; a prominent peak alone does not establish a defect and must not trigger automatic cutting or attenuation.
+- Add and evaluate a male sigh source, potentially a longer sigh and further useful laughter types. Breathing remains excluded by user decision. Evaluate melodic humming as a separate experiment.
+- Design possible automatic insertion of vocal reactions into ordinary answers, including frequency, timing and interruption. Do not introduce permanent storage of generated responses or audio history.
+- Assess additional input formats and compression of stored variants; compare disk space, quality and playback support while preserving originals and voice associations.
+- If defects persist, consider comparing other maintained voice converters using identical sources and voice references. Decide from listening and measured resource use, prioritizing fidelity to the selected voice.
+
+## 💡 Context-based conversation initiation
+
+Confirmed plan agreed with the user on November 7, 2026; implement in the future, not as part of recording this note.
+
+- Allow Mika to occasionally initiate an ordinary conversation, beyond task reminders: revisit an earlier topic, ask about its outcome, offer an interesting fact or pose a playful question based on the user's interests.
+- Use relevant history, available memory and genuinely known events; do not imply knowledge of the surroundings, the user's activity or music content without an appropriate source.
+- Separate the application's decision about suitable timing from the model's proposed utterance; the model may also choose silence. Do not call the LLM continuously or require an utterance whenever an interval expires.
+- Track recently used topics to avoid repetition. If the user is uninterested or does not respond, do not keep prompting or demand attention.
+- Offer adjustable initiative, frequency, quiet hours and easy temporary or permanent disabling, including a voice command such as “Mika, do not disturb me now”.
+- Coordinate initiative with listening, voice and text conversations, TTS and animations; do not speak over the user or an ongoing answer. The design must work within Mika without relying on scheduled tasks in ChatGPT itself.
+
+## 💡 Living picture: composition, camera and video
+
+- Add a living-picture mode with a locked camera: prevent orbiting, zooming, panning and automatic reframing while preserving speech, expressions, gestures and optional double-click interactions.
+- In living-picture mode, preserve a shared aspect ratio and composition for the background, character and frame when resizing the window. Choose framing based on animation reach; any hands being cropped by the frame should be a deliberate decision.
+- As another optional improvement, allow uploading background videos alongside the current images; idea noted November 15, 2026, with implementation deferred. For the first version, consider short videos in supported formats (such as MP4/WebM), playing automatically in a muted loop, with animated Mika in front and an optional static frame. Retain image background selection and a shared composition when resizing the window. Extend the library, upload validation, storage and backups; define size limits and serve video in portions without loading the entire file into memory. Handle unsupported videos, playback errors and pausing when the view is not visible; verify the impact on performance and backup size. Assess automatic conversion and compression of arbitrary formats separately. This is an option for the living picture within the application, not a change to the preferred desktop-character direction.
+
+## 💡 Retrieval and validation of older history
+
+- Refine targeted retrieval of longer original passages outside the current context. Assess when available summaries, local search and limited excerpts are insufficient; coordinate continuity with topic organization.
+- Evaluate summary quality, update frequency and latency when catching up a large archive through actual use.
+
+## 💡 Relevant long-term memory extensions
+
+Automatic long-term memory suggestions remain deferred; first design consent and conflict-handling rules.
+
+- Evaluate semantic retrieval, synonyms and possible embeddings to improve relevant-memory selection.
+- Design possible automatic memory suggestions, consent rules and conflict handling; currently saving is explicit only.
+- Keep distinguishing original messages, summaries and inferred information, including sources and age, when extending the feature.
+- Build Mika's memory from its own conversations and explicitly adopted information; do not use ordinary ChatGPT history as shared history or an automatic source of topics. The user talks differently and about different things with each assistant.
+
+## 💡 Validation of flexible commands and response emoji
+
+- Evaluate Czech/English paraphrases, ambiguous requests, actual STT transcripts and latency with the connected model; synthetic tests do not establish interpretation reliability.
+- Visually check emoji timing and animation priority with actual voices, uploaded clips and different avatars; timing remains approximate rather than word-aligned.
+
+## 💡 Extensions and validation of avatar dancing to live music
+
+- Visually verify the expanded motion and refinements on the user's avatar: soft squat turnarounds, confidence-based attenuation, symmetry and tempo continuity. Also evaluate additional characters and proportions; automated rig tests do not replace visual assessment.
+- Evaluate more real music and improve beat-tracking reliability, especially dense syncopation and half/double-tempo ambiguity.
+- Expand dance elements and choreography with steps and alternating foot-lift transitions; current IK maintains foot-floor contact.
+- Add an adjustable synchronization offset between movement and audible music, including Bluetooth headphones.
+- Add first-beat detection within uploaded dance clips and automatic discovery of their BPM; BPM is currently entered manually and the first authored beat is assumed to be at time zero.
+- Implement native Linux capture through PulseAudio/PipeWire monitors; the provider registry is ready, but no working Linux source exists yet.
+- Extend shared-audio verification to more browser/device combinations. Existing user verification and Firefox limitations are documented in README.
+
+## 💡 Extensions and refinement of spontaneous remarks
+
+- Tune frequency, line variety and delivery with the selected voice through use.
+- Optionally add occasional generation of new variants through an LLM.
+- Consider expanding movement accompaniment with swaying or dance elements.
+- Consider separate short character audio assets for genuinely musical humming; do not introduce permanent storage of generated responses or audio history.
+- Require an appropriate data source for any factual remarks, such as weather statements.
+
+## 💡 Event reaction refinement
+
+- Tune default lines, timing and the scope of automatic events through use.
+- After validating older configuration conversion, consider removing unused historical keys from metadata and language profiles. Retain them for compatibility for now; runtime has one trigger path only.
+
 ## ❌ 3D avatar environment
 
 Idea recorded November 10, 2026; deferred for future design, do not implement now. This is a separate environment enhancement, not a reopening of the completed lighting work.
@@ -45,57 +147,6 @@ Expanded following discussion with the user on November 10, 2026. Two types of 3
 - Separate the visible background from lighting and reflections. Design appropriate camera behavior, lights and animation space for each environment; consider fixed room lighting instead of the current camera-following light direction, and verify consistency with the character's MToon materials.
 - Retain the current simple presentation, optionally with solid-color or gradient backgrounds. Assess chat readability, portrait and full-body framing, the shadow under the feet, asset sizes and performance impact.
 - Store environment selection and editable parameters in `.local/config.json` with distribution defaults in `config.defaults.json`; preserve user changes and explicit empty values. Keep images, textures, models and the environment catalog separate from application code so content changes do not require code changes.
-
-## ✔️ Living picture
-
-Avatar → Display settings now combine Background and border: Transparent (no border), Application default (gradient with a thin border), and Image (background image and picture frame selection). Images are stored in the local library and backups. The frame selector offers No frame and the first frame 01, assembled from rotated corners and repeated edges using a data catalog. The decorative layer adapts to the view size and extends beyond the avatar view by the page padding. Remaining original concept: a static background image, animated Mika in front of it, and a static frame, optionally with a mat, over the scene. Lock the camera, including orbiting, zooming, panning and automatic reframing; retain speech, facial expressions, gestures and optionally double-click character interactions.
-
-- In living-picture mode, preserve a shared aspect ratio and composition for the background, character and frame when resizing the window. Choose framing based on animation reach; any hands being cropped by the frame should be a deliberate decision.
-- As another optional improvement, allow uploading background videos alongside the current images; idea noted November 15, 2026, with implementation deferred. For the first version, consider short videos in supported formats (such as MP4/WebM), playing automatically in a muted loop, with animated Mika in front and an optional static frame. Retain image background selection and a shared composition when resizing the window. Extend the library, upload validation, storage and backups; define size limits and serve video in portions without loading the entire file into memory. Handle unsupported videos, playback errors and pausing when the view is not visible; verify the impact on performance and backup size. Assess automatic conversion and compression of arbitrary formats separately. This is an option for the living picture within the application, not a change to the preferred desktop-character direction.
-
-## ✔️ Persistent conversation history
-
-Conversation storage, management and export, restart recovery, exchange statuses, backups, recent-context limits
-and automatic summaries of older completed exchanges are implemented; see [README.md](README.md#conversation-summaries-and-memories).
-Summaries can be inspected with sources, disabled and rebuilt. Remaining work:
-
-- Retrieve relevant original older passages outside the recent context window and include them with the question; the current implementation uses a summary.
-- Evaluate summary quality, update frequency and latency when catching up a large archive through actual use.
-
-## 💡 Automatic organization of continuous communication
-
-Design discussed with the user on November 12, 2026; this is future design and implementation work, not an instruction to implement now. Mika is intended to remain continuously available, so normal use should not require manually creating, switching, or ending discussions. The foundation is one continuous stream of received messages with several views over the same record.
-
-- Distinguish time-based **conversations/sessions** from long-lived **topics**. A message may belong to a session and a topic at the same time; brief diversions need not be forced into a topic. Do not duplicate messages across views.
-- Provide **Now** (live interaction), **History** (complete searchable chronology), **Conversations** (time groupings and summaries), **Topics** (status, decisions, open questions and related messages), and **Memory** (persistent facts with sources and validity) views. Live interaction remains the default; browsing older content does not by itself change where new messages go.
-- The interface should let users resume a topic or message, correct an inaccurate automatic assignment, and explicitly save or forget a memory. A temporary conversation without long-term memory may be a separate user choice. When returning to an old topic, provide an explicit “Resume this” action.
-- Create conversations automatically based on inactivity, goodbyes and a subsequent greeting. Boundaries organize history rather than cause a topic to be forgotten; explicit continuity later takes precedence over elapsed time. Allow incorrectly split sessions to be corrected or merged.
-- For each question, quickly select bounded context: recent exchanges, the likely topic state, relevant explicit memories, and retrieved original passages when needed. Semantic search can find candidate passages, but must not decide continuity by itself. Avoid permanent assignment when uncertain; ask only when ambiguity changes the answer.
-- Update topics and summaries in the background so recomputation does not block the response. Organization failures must not prevent ordinary conversation. Original messages remain authoritative; derived assignments and summaries can be rebuilt after corrections or regeneration.
-- Distinguish user statements, assistant suggestions, accepted decisions and uncertain inferences. Automatic topic summaries may capture working state, but persistent personal memories should be created only on explicit instruction or after offering them for approval. Preserve source, time, validity and corrections; a newer explicit correction takes precedence and conflicts must not be silently merged.
-- The data design should separate original messages/exchanges, time-based conversation groupings, topics and their links to messages, derived state summaries, and individual memories. Attachments remain linked to their source exchanges. A mention of a possible task does not by itself create a reminder.
-- Evaluate Czech and English classification, diversions and returns to similar topics, recovery of open decisions, handling of corrections and conflicts, latency, and traceability of every derived fact to its source. Speech records apply only to communication received as intended for Mika, not continuous storage of ambient audio.
-## ✔️ Relevant long-term memory
-
-The manually entered profile, explicit saving and forgetting of memories are complete. The conversation model can recognize flexible wording in the same request, phrase a supplied fact concisely or select a memory ID for removal. Exact local phrases remain the first path without an LLM.
-The panel supports adding, correcting, deleting and disabling memory use, retaining sources and creation/update dates.
-Basic selection by shared words and recent memories works across conversations without embeddings;
-see [README.md](README.md#conversation-summaries-and-memories).
-Automatic long-term memory remains deferred. Remaining work:
-
-- Evaluate semantic retrieval, synonyms and possible embeddings to improve relevant-memory selection.
-- Design possible automatic memory suggestions, consent rules and conflict handling; currently saving is explicit only.
-- Keep distinguishing original messages, summaries and inferred information, including sources and age, when extending the feature.
-- Build Mika's memory from its own conversations and explicitly adopted information; do not use ordinary ChatGPT history as shared history or an automatic source of topics. The user talks differently and about different things with each assistant.
-
-## ✔️ Flexible commands and response emoji
-
-Model interpretation of local events, music/dance controls and explicit memory operations is implemented in the normal conversation request, with identifier validation and acknowledgment from the submitting page. Editable response emoji mappings, facial expressions, built-in/VRMA gestures and direct animation previews are also implemented; see [README.md](README.md#flexible-local-commands-through-the-model).
-
-Remaining validation:
-
-- Evaluate Czech/English paraphrases, ambiguous requests, actual STT transcripts and latency with the connected model; synthetic tests do not establish interpretation reliability.
-- Visually check emoji timing and animation priority with actual voices, uploaded clips and different avatars; timing remains approximate rather than word-aligned.
 
 ## ❌ Other LLM providers
 
@@ -133,36 +184,14 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 
 ## ❌ Third local speech model alongside Piper and XTTS
 
+The general choice of another model remains deferred. The specific evaluation of the already installed CosyVoice and its optional distribution are now tracked under “Small application core and optional voice components”; this does not confirm its suitability for Czech TTS.
+
 Idea noted November 9, 2026; deferred by agreement with the user, do not implement now.
 
 - Evaluate multilingual TTS with Czech support: aim for a more natural voice than Piper and shorter waits than XTTS; the Czech-only Pocket TTS Czech model does not meet the multilingual requirement.
 - Compare Supertonic 3, OmniVoice and Chatterbox using the same Czech and other-language samples: naturalness, pronunciation, time to first audio, overall speed and CPU/GPU and memory requirements on the user's computer.
 - For Supertonic 3, account for discontinued official support and check for a successor or maintained community version before selection; for Chatterbox, verify the specific Czech variant and its multilingual capabilities rather than assuming the speed of English Turbo/Nano variants applies to Czech.
 - Chatterbox was the previously discussed project, but the user has no preference for it. Recommend a specific model only after listening and measurement; currently record the idea without installation or integration.
-
-## 💡 Generated sets of laughter and other vocal reactions
-
-Listening experiment from November 11, 2026: isolated CosyVoice 2 generated a first set of six laughter attempts and three breath expressions using a reference from the saved XTTS Narelle Moon voice. The listening page is at `test-output/vocal-reactions/first-narelle/index.html`; the user confirmed manual playback of the selected pack in the application. Optional sound assignments to events are now implemented.
-
-- Following the user's report of 99% CPU, announce further heavy runs in advance. Preparation, installation and generation use a single logical processor and below-normal priority; inheritance was verified with an actual child process. A supervisor checks available RAM every two seconds and stops generation if it falls below 3 GB. This is not a hard allocation limit; disk and GPU usage are not capped.
-
-- Highest priority is fidelity to Mika's currently selected voice; the model need not speak Czech or generate words for this task.
-- Latest user evaluation (November 11, 2026) supersedes the provisional breath/sigh selection: only laughter is useful across several tested voices. Gentle breath and short sigh match the voice but are not useful expressions. Replace them with a longer sigh and audible voiced breathing after listening evaluation. New candidates use the exact original reference in `data/vocal-reaction-breath-followup.json`; do not promote unreviewed candidates to conversion templates.
-- Follow-up listening evaluation: five of the six candidates were rejected as unusable. Only `breathing-47` was described as a fairly appealing voiced “hah”, potentially expressing resignation or figuratively waving something off. Retain it as a candidate for that expression, not as breathing or a long sigh; speaker similarity was not assessed. Useful replacements for the original breath and sigh remain unresolved.
-- User listening evaluation: `laughter-pair-41` sounds best and resembles Narelle Moon, making it the primary reference for further experiments. `laughter-pair-42` is the second choice and somewhat resembles the voice. Standalone `laughter-42` is appealing as a sound but does not resemble the voice much; sound appeal alone does not meet the voice fidelity priority. For breath expressions, the gentlest `breath-43` ranks first, followed by `breath-41`; they sound feminine, which is appropriate, but the user cannot judge similarity to the specific speaker. Other clips were not explicitly rejected. Preferences and assessments are stored in `data/vocal-reaction-evaluations.json`.
-- In the second round, none of `laughter-pair-44`, `45` and `46` surpassed the original `laughter-pair-41` according to the user. The voice coloration of `46` is appropriate, but it is a brief sigh rather than laughter; treat it as a sigh candidate without assuming a ranking against the earlier breaths. A double-laughter tag does not guarantee the actual expression type.
-- The user perceives the 0.94 and 1.06 tempo derivatives of `laughter-pair-41` as almost identical to the original; they do not provide meaningful variety. Keep the original as the primary laughter clip.
-- The first persistent pack `narelle-moon-v1` contains laughter `41`, gentle breath `43` and short sigh `46`, totaling 144,132 bytes of audio. The user confirmed manual application playback. The pack is strictly matched to its voice ID, with no fallback for other voices; files, labels and assignments live outside application code under `.local/vocal-reactions/`.
-- Automatic preparation on voice changes is implemented: existing packs are reused, while missing packs are created by converting vetted data templates using a reference from the selected TTS voice. A single job follows the latest selection; stale requests and cancelled jobs are not published. The UI shows progress, cancellation and retry. Conversion uses one CPU core, below-normal priority and a 3 GB RAM reserve; the reference shares normal TTS without another XTTS copy. Existing and explicitly empty packs are preserved. Actual conversion for Kasandra produced three clips (149,892 bytes) and confirmed reuse without generation. Evaluate new packs for voice similarity by listening; melodic humming and further expression types remain open.
-- Events can now be assigned a saved expression type. It plays before response text and respects animation timing, repeat intervals and cancellation of the whole reaction. Missing audio for the current voice is skipped, without substituting another character's voice or synthesis. Existing definitions and explicitly cleared assignments are preserved. Evaluate specific assignments and naturalness in event context; automatic insertion into regular text responses and melodic humming remain further steps.
-- The first set uses direct generation with a voice reference. Based on listening, consider subsequent conversion to the same voice, additional laughter types, sighs and a separate melodic humming experiment.
-- Generation does not need to happen in real time: prepare a set of multiple variants for the currently selected voice, store it, and reuse and alternate variants during conversations. Release the generator from GPU memory after preparation.
-- The user has no studio or people with matching voices; recording custom samples or sourcing inconsistent downloaded recordings is not the preferred approach.
-- The initial listening evaluation and clip selection are stored as data. Evaluate further automatically converted packs for naturalness, similarity to speech and unwanted words; successful automatic conversion does not confirm listening quality.
-- Bark or another generator used without a voice reference does not guarantee similarity to the selected Piper or XTTS voice; prefer a voice-reference or subsequent-conversion path if listening confirms better similarity.
-- Check currently maintained voice converters and their suitability for nonverbal sounds; Seed-VC is archived, so do not treat it as the default without further verification.
-- Measure downloaded model sizes and output clip sizes. Store only short compressed clips in a set separate from application code, keyed to voice ID and settings; prepare them in advance and only select and alternate clips during conversation.
-- Keep sets and their catalog separate from application code and associate them with a specific voice and settings. These are reusable reactions rather than permanent response audio history; audio storage rules are documented in [README – Response voice](README.md#response-voice).
 
 ## ❌ Independent speech output language: a subtitled-film experience
 
@@ -175,55 +204,10 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 - Design any timing or highlighting of Czech text alongside foreign-language audio later; translation can change sentence lengths and boundaries.
 - Preserve the decision not to persist audio; replay should respect the currently selected language and voice.
 
-## ✔️ Avatar dancing to live music
+## ❌ MMD support alongside VRM
 
-Completed features, settings and limitations are described in [README – Avatar dancing to live music](README.md#avatar-dancing-to-live-music).
+MMD support is not currently planned or required for further development; assess any integration separately.
 
-Remaining work:
-
-- Visually verify the expanded motion and refinements on the user's avatar: soft squat turnarounds, confidence-based attenuation, symmetry and tempo continuity. Also evaluate additional characters and proportions; automated rig tests do not replace visual assessment.
-- Evaluate more real music and improve beat-tracking reliability, especially dense syncopation and half/double-tempo ambiguity.
-- Expand dance elements and choreography with steps and alternating foot-lift transitions; current IK maintains foot-floor contact.
-- Add an adjustable synchronization offset between movement and audible music, including Bluetooth headphones.
-- Add first-beat detection within uploaded dance clips and automatic discovery of their BPM; BPM is currently entered manually and the first authored beat is assumed to be at time zero.
-- Implement native Linux capture through PulseAudio/PipeWire monitors; the provider registry is ready, but no working Linux source exists yet.
-- Extend shared-audio verification to more browser/device combinations. Existing user verification and Firefox limitations are documented in README.
-
-## ✔️ Avatar direction: retain VRM, MMD only as a future option
-
-VRM/VRMA remains the application foundation; see [README – Avatar](README.md#avatar).
-MMD support is not currently planned or required for further development. For possible future evaluation:
-
-- Future support for both MMD models and animations alongside VRM is technically possible, but would require a separate integration and evaluation of a suitable runtime. MMD and VRM are not directly interchangeable; motion transfer requires skeleton, IK and proportion adjustments, facial expressions need their own mapping, and physics does not transfer automatically.
-- Existing babylon-mmd demonstrates animation transfer between MMD and humanoid characters, but is not directly integrated into the current Three.js player. This does not guarantee compatibility with every model or animation.
-- MMD does not itself generate dancing to arbitrary live music. Adding or changing systems would be substantial work rather than fundamentally impossible; neither is currently planned or required for Mika's development.
-
-## 💡 Context-based conversation initiation
-
-Confirmed plan agreed with the user on November 7, 2026; implement in the future, not as part of recording this note.
-
-- Allow Mika to occasionally initiate an ordinary conversation, beyond task reminders: revisit an earlier topic, ask about its outcome, offer an interesting fact or pose a playful question based on the user's interests.
-- Use relevant history, available memory and genuinely known events; do not imply knowledge of the surroundings, the user's activity or music content without an appropriate source.
-- Separate the application's decision about suitable timing from the model's proposed utterance; the model may also choose silence. Do not call the LLM continuously or require an utterance whenever an interval expires.
-- Track recently used topics to avoid repetition. If the user is uninterested or does not respond, do not keep prompting or demand attention.
-- Offer adjustable initiative, frequency, quiet hours and easy temporary or permanent disabling, including a voice command such as “Mika, do not disturb me now”.
-- Coordinate initiative with listening, voice and text conversations, TTS and animations; do not speak over the user or an ongoing answer. The design must work within Mika without relying on scheduled tasks in ChatGPT itself.
-
-## ✔️ Short spontaneous remarks and vocal expressions
-
-Current behavior and settings are described in [README – Short spontaneous remarks](README.md#short-spontaneous-remarks).
-
-Remaining work:
-
-- Tune frequency, line variety and delivery with the selected voice through use.
-- Optionally add occasional generation of new variants through an LLM.
-- Consider expanding movement accompaniment with swaying or dance elements.
-- Consider separate short character audio assets for genuinely musical humming; do not introduce permanent storage of generated responses or audio history.
-- Require an appropriate data source for any factual remarks, such as weather statements.
-
-## ✔️ Event reactions
-
-The unified system/custom event list, trigger migration from animations and queued Error/Rejection reactions are implemented; see [README – Event reactions](README.md#event-reactions).
-
-- Tune default lines, timing and the scope of automatic events through use.
-- After validating older configuration conversion, consider removing unused historical keys from metadata and language profiles. Retain them for compatibility for now; runtime has one trigger path only.
+- Before adding MMD models and animations, evaluate a suitable runtime and integration with the current Three.js player.
+- Design and verify skeleton, IK, proportion, expression and physics transfer; do not assume direct interchangeability with VRM/VRMA or compatibility with every model.
+- Separately assess benefits and implementation cost; MMD support should not be treated as a solution for generating dance to arbitrary live music.

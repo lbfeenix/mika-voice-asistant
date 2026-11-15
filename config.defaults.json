@@ -4,7 +4,9 @@
     "automatic": true,
     "selectionDelayMs": 1000,
     "recipeFile": "data/vocal-reaction-recipes.json",
-    "timeoutSeconds": 900
+    "timeoutSeconds": 900,
+    "libraryDirectory": ".local/vocal-reaction-library",
+    "libraryDefaultsFile": "data/vocal-reaction-library.defaults.json"
   },
   "vocalReactionLab": {
     "sourceDirectory": ".local/cosyvoice/source",
@@ -1599,6 +1601,11 @@
     "remarkQuietStart": "22:00",
     "remarkQuietEnd": "08:00",
     "summaryEnabled": true,
+    "topicsEnabled": true,
+    "topicMinMessages": 4,
+    "topicBatchMessages": 12,
+    "topicMinIntervalSeconds": 600,
+    "topicDailyCalls": 8,
     "memoryEnabled": true,
     "memoryCommandsByLanguage": {
       "cs": [

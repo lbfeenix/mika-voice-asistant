@@ -3,8 +3,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require
 const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://127.0.0.1:8765',runScripts:'outside-only'});
 const w=dom.window,d=w.document,el=id=>d.getElementById(id),voice='xtts:cs:narelle-moon';
 const player=el('speechPlayer');let paused=true,plays=0,holdAudio=false,resolveAudio,lastSignal;
-const savedSection=el('vocalReactionItems').closest('fieldset');
-assert.equal(savedSection.parentElement,d.querySelector('.speech-panel'),'Saved reactions must be directly visible in voice settings');
+const savedSection=el('vocalReactionStatus').closest('details');
+assert.ok(savedSection,'Saved reactions have their own collapsible section');
+assert.equal(savedSection.parentElement,d.querySelector('.speech-panel'),'Saved reactions belong directly to voice settings');
 assert.equal(savedSection.closest('#speechTest'),null,'Saved reactions must not be hidden inside the collapsed voice test');
 Object.defineProperty(player,'paused',{get:()=>paused});
 player.load=()=>{};player.pause=()=>{paused=true;player.dispatchEvent(new w.Event('pause'));};
@@ -35,18 +36,17 @@ const settle=async()=>{for(let i=0;i<15;i++)await new Promise(resolve=>setImmedi
 (async()=>{
   w.eval(fs.readFileSync('web/speech.js','utf8'));await settle();
   w.eval(fs.readFileSync('web/vocal-reactions.js','utf8'));await settle();
-  assert.equal(el('vocalReactionItems').children.length,1);
+  assert.equal(el('vocalReactionItems'),null,'Playback controls belong only to the editable recording list');
+  assert.equal(w.HlasVocalReactions.clips().length,1);
   el('uiLanguage').value='en';w.dispatchEvent(new w.Event('hlas:ui-language'));
-  assert.equal(el('vocalReactionItems').textContent,'Laughter');
+  assert.equal(w.HlasVocalReactions.clips()[0].labels.en,'Laughter');
   calls.length=0;
-  el('vocalReactionItems').querySelector('button').click();await settle();
+  assert.equal(w.HlasSpeech.previewVocalReaction({...catalog.clips[0],voice}),true);await settle();
   assert.equal(plays,1);assert.equal(w.HlasSpeech.busy,true);
-  assert.equal(el('vocalReactionItems').querySelector('button').disabled,true);
   assert.equal(w.HlasSpeech.previewVocalReaction({...catalog.clips[0],voice}),false);
   assert.equal(calls.some(path=>path.includes('/api/speech/')),false,'No synthesis, download or preparation during stored playback');
   paused=true;player.dispatchEvent(new w.Event('ended'));await settle();
   assert.equal(w.HlasSpeech.busy,false);
-  assert.equal(el('vocalReactionItems').querySelector('button').disabled,false);
   let streaming,outputStops=0;
   w.HlasAudioStream={Output:class{stop(){outputStops++;}},Playback:class{
     constructor(){streaming=this;}
@@ -66,6 +66,12 @@ const settle=async()=>{for(let i=0;i<15;i++)await new Promise(resolve=>setImmedi
   await settle();assert.equal(soundStarted,1);
   paused=true;player.dispatchEvent(new w.Event('ended'));await settle();assert.equal(soundEnded,1);
   assert.equal(calls.some(path=>path.includes('/api/speech/')),false,'Event sounds never fall back to TTS');
+  catalog.clips.push({id:'fixture:other-laughter',kind:'laughter',labels:{en:'Laughter'},original:true});
+  calls.length=0;
+  assert.equal(w.HlasSpeech.previewVocalReactionKind({kind:'laughter'}),true);await settle();
+  assert.ok(calls.some(path=>path.includes('id=fixture%3Aother-laughter')),'Avoid immediately repeating the previous file and allow an original-fallback candidate');
+  paused=true;player.dispatchEvent(new w.Event('ended'));await settle();
+  catalog.clips.pop();
   const beforeMissing=plays;let missing;
   assert.equal(w.HlasSpeech.previewVocalReactionKind({kind:'unavailable',onEnd:result=>{missing=result;}}),true);
   await settle();assert.equal(missing.unavailable,true);assert.equal(plays,beforeMissing);assert.equal(w.HlasSpeech.busy,false);
@@ -77,7 +83,7 @@ const settle=async()=>{for(let i=0;i<15;i++)await new Promise(resolve=>setImmedi
   assert.equal(plays,completedPlays,'Cancelled loading cannot start stale audio');assert.equal(w.HlasSpeech.busy,false);
   assert.equal(w.HlasSpeech.previewVocalReaction({...catalog.clips[0],voice:'other'}),false);
   el('speechVoice').value='other';el('speechVoice').dispatchEvent(new w.Event('change'));await settle();
-  assert.equal(el('vocalReactionItems').children.length,0,'Never show a different voice pack as fallback');
+  assert.equal(w.HlasVocalReactions.clips().length,0,'Never use a different voice pack as fallback');
   dom.window.close();
   console.log('OK: saved reaction playback, queue exclusion, microphone cancellation, localization and voice changes.');
 })().catch(error=>{console.error(error);dom.window.close();process.exitCode=1;});

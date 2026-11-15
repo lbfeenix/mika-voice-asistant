@@ -105,6 +105,9 @@ export function mountReactions(document,window){
   const editors=new Map();
   function refreshVocal(editor,selected=editor.vocal.value){
     const language=el('uiLanguage')?.value||'en',kinds=new Map();
+    for(const group of window.HlasVocalLibrary?.groups?.()||[]){
+      kinds.set(group.id,group.labels[language]||group.labels.en||group.labels.cs||group.id);
+    }
     for(const clip of window.HlasVocalReactions?.clips?.()||[]){
       if(clip.kind&&!kinds.has(clip.kind))kinds.set(clip.kind,clip.labels[language]||clip.labels.en||clip.labels.cs||clip.kind);
     }
@@ -113,7 +116,7 @@ export function mountReactions(document,window){
     for(const [kind,label] of kinds)editor.vocal.add(new window.Option(label,kind));
     editor.vocal.value=selected;
   }
-  for(const name of ['hlas:vocal-reactions','hlas:ui-language'])window.addEventListener(name,()=>{
+  for(const name of ['hlas:vocal-reactions','hlas:vocal-library','hlas:ui-language'])window.addEventListener(name,()=>{
     for(const editor of editors.values())refreshVocal(editor);
   });
   function refreshAnimations(editor){

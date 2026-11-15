@@ -49,7 +49,7 @@
   el('renameConversation').onclick=()=>action('/api/chat/rename',{id:el('conversationPicker').value,title:el('conversationTitle').value.trim()});
   el('deleteConversation').onclick=()=>{
     const item=items.find(c=>c.id===el('conversationPicker').value);
-    if(item&&confirm((window.HlasI18n?.t||((text)=>text))(`Delete conversation “${item.title}” and its messages? Existing backups and exports will be retained.`)))action('/api/chat/delete',{id:item.id});
+    if(item&&confirm((window.HlasI18n?.t||((text)=>text))(`Mark conversation “${item.title}” and its messages as deleted? Attachments remain stored until permanent cleanup. Existing backups and exports will be retained.`)))action('/api/chat/delete',{id:item.id});
   };
   el('backupData').onclick=async()=>{try{const result=await api('/api/settings/backup',{});note('Backup saved: .local/backups/'+result.file);}catch(error){note(error.message,true);}};
   window.addEventListener('hlas:chat-state',event=>{busy=event.detail.busy;controls();});

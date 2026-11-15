@@ -31,7 +31,7 @@ function fixture(conversation=false){
   el('musicSource').value='microphone';el('musicSource').dispatchEvent(new w.Event('change'));
   assert.equal(el('musicSharedHelp').hidden,true);
   el('microphone').add(new w.Option('Music microphone','device-2'));el('microphone').value='device-2';
-  el('musicStart').click();assert.equal(el('musicStart').disabled,true);assert.equal(el('musicStop').disabled,false);
+  el('musicAnalysis').click();assert.equal(el('musicAnalysis').checked,true);assert.equal(el('musicAnalysis').disabled,false,'Pending capture can be cancelled');
   await settle();assert.deepEqual(input.calls,[['microphone',{deviceId:'device-2'}]]);
   tick(0);assert.equal(el('musicFrames').textContent,'1');assert.equal(el('musicOnsets').textContent,'1');
   assert.equal(el('musicTempo').textContent,'120 BPM');assert.equal(el('musicConfidence').textContent,'80 %');
@@ -44,31 +44,31 @@ function fixture(conversation=false){
   assert.match(el('musicStatus').textContent,/silence/);assert.equal(el('musicTempo').textContent,'—');
   w.HlasI18n.language='cs';w.HlasI18n.locale='cs-CZ';w.dispatchEvent(new w.Event('hlas:ui-language'));
   assert.equal(el('musicStatus').textContent,cs['Analyzing locally · silence or very quiet input.']);
-  el('musicStop').click();assert.equal(input.running,false);assert.equal(callbacks.size,0);
-  assert.equal(el('musicEnergy').value,0);assert.equal(el('musicStart').disabled,false);
+  el('musicAnalysis').click();assert.equal(input.running,false);assert.equal(callbacks.size,0);
+  assert.equal(el('musicEnergy').value,0);assert.equal(el('musicAnalysis').disabled,false);
   assert.equal(el('musicStatus').textContent,cs['Music analysis is off.']);
-  el('musicSource').value='shared';el('musicStart').click();await settle();
+  el('musicSource').value='shared';el('musicAnalysis').click();await settle();
   assert.equal(input.calls.at(-1)[0],'shared');
   input.running=false;tick(330);assert.equal(el('musicStatus').textContent,cs['Music sharing ended.']);
-  el('musicStart').click();await settle();
+  el('musicAnalysis').click();await settle();
   Object.defineProperty(d,'hidden',{value:true,configurable:true});d.dispatchEvent(new w.Event('visibilitychange'));
-  assert.equal(input.running,false);assert.equal(callbacks.size,0);assert.equal(el('musicStop').disabled,true);
+  assert.equal(input.running,false);assert.equal(callbacks.size,0);assert.equal(el('musicAnalysis').checked,false);
   dispose();dom.window.close();
 }
 {
   const {dom,el,input,dispose}=fixture();
   input.start=async()=>{throw Object.assign(Error('Denied'),{name:'NotAllowedError'});};
-  el('musicStart').click();await settle();
+  el('musicAnalysis').click();await settle();
   assert.match(el('musicStatus').textContent,/denied/);assert.match(el('musicStatus').className,/error/);
-  assert.equal(el('musicStart').disabled,false);assert.equal(el('musicSource').disabled,false);
+  assert.equal(el('musicAnalysis').disabled,false);assert.equal(el('musicSource').disabled,false);
   input.start=async()=>{input.running=true;return true;};
-  el('musicStart').click();await settle();assert.equal(input.running,true,'A failed start can be retried');
+  el('musicAnalysis').click();await settle();assert.equal(input.running,true,'A failed start can be retried');
   dispose();dom.window.close();
 }
 {
   const {dom,w,d,el,input,dispose}=fixture();let reject;
   input.start=()=>new Promise((resolve,fail)=>{reject=fail;});
-  el('musicSource').value='shared';el('musicStart').click();
+  el('musicSource').value='shared';el('musicAnalysis').click();
   const stops=input.stops;
   Object.defineProperty(d,'hidden',{value:true,configurable:true});d.dispatchEvent(new w.Event('visibilitychange'));
   assert.equal(input.stops,stops,'Temporarily hiding the source page must not cancel a pending picker');
@@ -76,7 +76,7 @@ function fixture(conversation=false){
   reject(Error('The selected source did not share audio. Enable audio sharing in the browser picker, or try Chrome or Edge. Firefox currently does not provide shared audio.'));
   await settle();
   assert.match(el('musicStatus').textContent,/Firefox/,'Preserve the actionable no-audio error after the picker closes');
-  assert.match(el('musicStatus').className,/error/);assert.equal(el('musicStart').disabled,false);
+  assert.match(el('musicStatus').className,/error/);assert.equal(el('musicAnalysis').disabled,false);
   w.HlasI18n.language='cs';w.dispatchEvent(new w.Event('hlas:ui-language'));
   assert.match(el('musicStatus').textContent,/Firefox zatím/);
   dispose();dom.window.close();
@@ -84,7 +84,7 @@ function fixture(conversation=false){
 {
   const {dom,w,d,el,input,tick,dispose}=fixture();let resolve;
   input.start=()=>new Promise(done=>{resolve=done;});
-  el('musicStart').click();
+  el('musicAnalysis').click();
   Object.defineProperty(d,'hidden',{value:true,configurable:true});d.dispatchEvent(new w.Event('visibilitychange'));
   Object.defineProperty(d,'hidden',{value:false,configurable:true});d.dispatchEvent(new w.Event('visibilitychange'));
   input.running=true;resolve(true);await settle();tick(0);
@@ -94,40 +94,40 @@ function fixture(conversation=false){
 {
   const {dom,el,input,callbacks,dispose}=fixture();let resolve;
   input.start=()=>new Promise(done=>{resolve=done;});
-  el('musicStart').click();el('musicStop').click();resolve(true);await settle();
+  el('musicAnalysis').click();el('musicAnalysis').click();resolve(true);await settle();
   assert.equal(el('musicStatus').textContent,'Music analysis is off.');assert.equal(callbacks.size,0);
-  assert.equal(el('musicStart').disabled,false);dispose();dom.window.close();
+  assert.equal(el('musicAnalysis').disabled,false);dispose();dom.window.close();
 }
 {
   const {dom,w,el,input,callbacks,dispose}=fixture();
-  el('musicStart').click();await settle();w.dispatchEvent(new w.Event('pagehide'));
+  el('musicAnalysis').click();await settle();w.dispatchEvent(new w.Event('pagehide'));
   assert.equal(input.running,false);assert.equal(callbacks.size,0);dispose();dom.window.close();
 }
 {
   const {dom,el,input,tick,dispose}=fixture();
-  el('musicStart').click();await settle();input.sample=()=>{throw Error('Analysis error');};tick(0);
+  el('musicAnalysis').click();await settle();input.sample=()=>{throw Error('Analysis error');};tick(0);
   assert.equal(input.running,false);assert.match(el('musicStatus').textContent,/Analysis error/);
-  assert.equal(el('musicStart').disabled,false);dispose();dom.window.close();
+  assert.equal(el('musicAnalysis').disabled,false);dispose();dom.window.close();
 }
 {
   const {dom,w,el,input,dispose}=fixture();
   input.catalog=async()=>({sources:[{id:'windows-loopback',label:'Windows',available:true,devices:[{id:'headphones',name:'Test headphones'}]},
     {id:'future-linux-monitor',label:'Future Linux monitor',available:false,devices:[]}]});
   el('musicSource').value='windows-loopback';el('musicSource').dispatchEvent(new w.Event('change'));
-  assert.equal(el('musicStart').disabled,true);await settle();
+  assert.equal(el('musicAnalysis').disabled,true);await settle();
   assert.equal(input.calls.length,0,'Listing native outputs must not start capture');
-  assert.equal(el('musicNativeControls').hidden,false);assert.equal(el('musicStart').disabled,false);
+  assert.equal(el('musicNativeControls').hidden,false);assert.equal(el('musicAnalysis').disabled,false);
   assert.equal(el('musicOutput').options[1].textContent,'Test headphones');
   assert.ok([...el('musicSource').options].some(option=>option.value==='future-linux-monitor'));
-  el('musicOutput').value='headphones';el('musicStart').click();await settle();
+  el('musicOutput').value='headphones';el('musicAnalysis').click();await settle();
   assert.deepEqual(input.calls[0],['windows-loopback',{outputId:'headphones'}]);
   assert.equal(el('musicRefreshOutputs').disabled,true);assert.equal(el('musicOutput').disabled,true);
-  el('musicStop').click();assert.equal(el('musicOutput').disabled,false);
+  el('musicAnalysis').click();assert.equal(el('musicOutput').disabled,false);
   input.catalog=async()=>({sources:[{id:'windows-loopback',available:false,devices:[],error:'Windows loopback is only available on Windows.'}]});
-  el('musicRefreshOutputs').click();await settle();assert.equal(el('musicStart').disabled,true);
+  el('musicRefreshOutputs').click();await settle();assert.equal(el('musicAnalysis').disabled,true);
   assert.match(el('musicNativeStatus').textContent,/only available/);
   el('musicSource').value='microphone';el('musicSource').dispatchEvent(new w.Event('change'));
-  assert.equal(el('musicStart').disabled,false);assert.equal(el('musicNativeControls').hidden,true);
+  assert.equal(el('musicAnalysis').disabled,false);assert.equal(el('musicNativeControls').hidden,true);
   dispose();dom.window.close();
 }
 {
@@ -137,7 +137,7 @@ function fixture(conversation=false){
   assert.equal(el('musicDance').checked,false,'Movement is off by default');
   el('musicDance').checked=true;el('musicDance').dispatchEvent(new w.Event('change'));
   assert.equal(states.at(-1).running,false);assert.equal(input.calls.length,0,'Opting into motion does not start audio capture');
-  el('musicStart').click();await settle();tick(0);
+  el('musicAnalysis').click();await settle();tick(0);
   assert.equal(states.at(-1).running,true);assert.equal(states.at(-1).dance,true);
   assert.equal(frames[0],feature);assert.equal(el('avatarStopMusicDance'),null,'The redundant stop dancing button is removed');
   el('musicDanceIntensity').value='0.5';el('musicDanceIntensity').dispatchEvent(new w.Event('change'));
@@ -158,19 +158,19 @@ function fixture(conversation=false){
   el('musicDance').checked=false;el('musicDance').dispatchEvent(new w.Event('change'));
   assert.equal(el('musicDance').checked,false);
   assert.equal(states.at(-1).dance,false);assert.equal(input.running,true,'Stopping dancing leaves the analysis available');
-  el('musicStop').click();assert.equal(states.at(-1).running,false);
+  el('musicAnalysis').click();assert.equal(states.at(-1).running,false);
   dispose();dom.window.close();
 }
 {
   const {dom,el,input,tick,dispose}=fixture();
-  el('musicStart').click();await settle();tick(0);
+  el('musicAnalysis').click();await settle();tick(0);
   assert.equal(el('musicTempoStatus').textContent,'Tempo is tracking the detected beat.');
   input.next={...feature,time:2,tempoState:'coasting'};tick(110);
   assert.equal(el('musicTempo').textContent,'120 BPM');
   assert.equal(el('musicTempoStatus').textContent,'Tempo is being confirmed after an irregular or missing beat.');
   input.next={...feature,time:3,bpm:null,tempoState:'searching'};tick(220);
   assert.equal(el('musicTempo').textContent,'—');assert.equal(el('musicTempoStatus').textContent,'Searching for a regular beat.');
-  el('musicStop').click();assert.equal(el('musicTempoStatus').textContent,'Tempo analysis is waiting for audio.');
+  el('musicAnalysis').click();assert.equal(el('musicTempoStatus').textContent,'Tempo analysis is waiting for audio.');
   dispose();dom.window.close();
 }
 {
@@ -178,13 +178,13 @@ function fixture(conversation=false){
   assert.ok(el('musicPanel').closest('#conversationSettings'));
   assert.equal(el('musicToggle'),null);assert.ok(el('musicAnalysis').closest('#conversationSettings'));
   assert.equal(el('musicAnalysis').checked,false);assert.equal(input.calls.length,0);
-  assert.ok(el('musicStart').closest('#conversationSettings'),'Manual analysis controls remain available');
+  assert.equal(el('musicStart'),null);assert.equal(el('musicStop'),null,'The analysis checkbox replaces separate start and stop buttons');
   assert.ok(el('musicTempo').closest('#musicDiagnostics'),'Tempo belongs to collapsible diagnostics');
   assert.equal(el('musicDiagnostics').closest('[hidden]'),null,'Detailed analysis is available in settings');
   assert.equal(el('musicHeading').textContent,'Music analysis');
   el('musicAnalysis').click();await settle();tick(0);
   assert.equal(input.calls.length,1);assert.equal(input.running,true);
-  assert.equal(el('musicAnalysis').checked,true);assert.equal(el('musicAnalysis').checked,true);
+  assert.equal(el('musicAnalysis').checked,true);assert.equal(el('musicAnalysis').disabled,false);
   w.HlasI18n.language='cs';w.dispatchEvent(new w.Event('hlas:ui-language'));
   assert.equal(el('musicAnalysis').checked,true);
   el('musicAnalysis').click();assert.equal(input.running,false);

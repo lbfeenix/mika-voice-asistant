@@ -21,10 +21,11 @@ from mika.xtts_backend import XttsBackend
 from mika.voice_library import VoiceLibraryBusy
 from mika.vocal_reactions import VocalReactions
 from mika.vocal_preparation import VocalPreparation
+from mika.vocal_library import VocalLibrary, MAX_UPLOAD_BYTES as MAX_VOCAL_UPLOAD_BYTES
 from mika.location_context import validate_location
 from mika.config_defaults import load_defaults
 from mika.storage import Store, StorageError, recent_context
-from mika.conversation_memory import remember_command, forget_command, memory_context, update_summary, resources as memory_resources
+from mika.conversation_memory import remember_command, forget_command, memory_command, memory_context, update_summary, resources as memory_resources
 from mika.local_tools import LocalAction, LocalTools, resources as local_resources
 from mika.profile_context import profile_from_settings
 from mika.assistant_context import assistant_from_settings
@@ -39,6 +40,7 @@ from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnectionCache
 from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
 from mika.reminders import ReminderScheduler
+from mika.topics import TopicOrganizer
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME_SETTINGS = ConnectionSettings(ROOT / '.local')
@@ -76,6 +78,19 @@ DATA = None
 DATA_LOCK = threading.Lock()
 CHAT_INIT_LOCK = threading.Lock()
 REMINDERS = None
+TOPICS = None
+TOPICS_LOCK = threading.Lock()
+
+
+def topic_organizer():
+    global TOPICS
+    with TOPICS_LOCK:
+        store = data_store()
+        if TOPICS is None or TOPICS.store is not store:
+            if TOPICS is not None:
+                TOPICS.stop()
+            TOPICS = TopicOrganizer(store, auth, lambda: CHAT_LOCK.locked())
+        return TOPICS
 
 
 def chat_updates():
@@ -141,8 +156,9 @@ def reminder_scheduler():
 
 def load_conversation(identifier):
     store = data_store()
-    messages = store.messages(identifier)
-    history = store.history(identifier)
+    limit = max(200, store.effective_settings()['contextMaxMessages']) + 2
+    messages = store.messages(identifier, limit)
+    history = store.history(identifier, limit)
     store.select(identifier)
     with CHAT_STATE_LOCK:
         CHAT.update(phase='idle', text='', question='', history=history, saved_messages=messages,
@@ -263,7 +279,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
         # Display-only source metadata must not become extra API input fields.
         values = data_store().effective_settings()
         memory_text = remember_command(question, values) if not attached else None
-        forget_id = forget_command(question, values, data_store().memories()) if not attached else None
+        forget_id = forget_command(question, values, data_store().memories()) if not attached and memory_command(question, values, 'memory-forget') else None
         action = None
         if memory_text or forget_id:
             kind = 'memory-save' if memory_text else 'memory-forget'
@@ -275,10 +291,13 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
         reference = {}
         if not action:
             if values['localCommandsLLM']:
-                tools = LocalTools(values, data_store().memories(), local_event_ids, reminder_scheduler().list())
+                tools = LocalTools(values, data_store().candidate_memories(question), local_event_ids, reminder_scheduler().list())
                 if tools.tools:
                     options['local_tools'] = tools
-            if values['summaryEnabled']:
+            topics = data_store().topic_context(question, explicit_only=not values['topicsEnabled'])
+            if topics:
+                reference['topics'] = topics
+            if values['summaryEnabled'] and not values['topicsEnabled']:
                 try:
                     summary = update_summary(data_store(), identifier, model, auth(), values, CHAT_CANCEL)
                     if summary:
@@ -297,7 +316,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
                     if values['contextMaxMessages'] and values['contextMaxChars'] and summary and summary['message_ids'] == older_ids[:len(summary['message_ids'])] and len(summary['message_ids']) <= older_count:
                         reference['summary'] = summary
             if values['memoryEnabled']:
-                memories = memory_context(data_store().memories(), question)
+                memories = memory_context(data_store().candidate_memories(question), question)
                 if memories:
                     reference['memories'] = memories
             if reference:
@@ -378,9 +397,9 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
             saved_after = None
             if db_turn and transient_command:
                 data_store().discard_command_turn(db_turn)
-                saved_after = data_store().messages(identifier)
+                saved_after = data_store().messages(identifier, max(200, values['contextMaxMessages']) + 2)
             elif db_turn:
-                saved_after = data_store().messages(identifier)
+                saved_after = data_store().messages(identifier, max(200, values['contextMaxMessages']) + 2)
                 for saved_message in saved_after:
                     if saved_message['turn_id'] == db_turn:
                         saved_message['status'] = 'complete'
@@ -393,7 +412,7 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
                     for saved_message in saved_after:
                         if saved_message['turn_id']==db_turn and saved_message['role']=='assistant':
                             saved_message['attachments'] = generated
-            CHAT.update(phase="done", history=history, text="", question="", message="Response complete.",
+            CHAT.update(phase="done", history=history[-max(200, values['contextMaxMessages']):], text="", question="", message="Response complete.",
                         reaction=reaction,
                         total_seconds=round(time.perf_counter() - started, 2))
             if saved_after is not None:
@@ -414,6 +433,8 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
         if home_entry is not None:
             HOME_CONNECTION.release(home_entry, failed=home_failed)
         CHAT_LOCK.release()
+        if TOPICS is not None and TOPICS.store is data_store():
+            TOPICS.wake.set()
 
 
 def update(**values):
@@ -610,6 +631,21 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route in ('/api/chat/topics', '/api/chat/messages', '/api/chat/topics/status'):
+            try:
+                query = parse_qs(urlparse(self.path).query)
+                if route.endswith('/status'):
+                    result = topic_organizer().status()
+                elif route.endswith('/topics'):
+                    result = {'topics': data_store().list_topics(query.get('q', [''])[0], int(query.get('offset', ['0'])[0])),
+                              'status': topic_organizer().status()}
+                else:
+                    result = data_store().browse_messages(before=int(query['before'][0]) if 'before' in query else None,
+                        topic=query.get('topic', [None])[0], conversation=query.get('conversation', [None])[0], query=query.get('q', [''])[0])
+                self.reply(200, result)
+            except (ValueError, StorageError) as exc:
+                self.reply(400, {'error': str(exc)})
+            return
         if route == '/api/reminders':
             try:
                 self.reply(200, {'items': reminder_scheduler().list(), 'csrf': APP_TOKEN})
@@ -626,12 +662,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == '/api/chat/memory':
             try:
-                identifier = parse_qs(urlparse(self.path).query).get('id', [data_store().active()])[0]
-                messages = data_store().messages(identifier)
+                query = parse_qs(urlparse(self.path).query)
+                identifier = query.get('id', [data_store().active()])[0]
                 summary = data_store().summary(identifier)
-                sources = set(summary['message_ids']) if summary else set()
-                self.reply(200, {'conversation_id': identifier, 'summary': summary, 'memories': data_store().memories(),
-                                 'sources': [{k: m[k] for k in ('id', 'role', 'content', 'created_at')} for m in messages if m['id'] in sources]})
+                sources = summary['message_ids'][:100] if summary else []
+                with data_store().lock, data_store().connection() as db:
+                    messages = [dict(r) for r in db.execute('SELECT id,role,content,created_at FROM messages WHERE deleted_at IS NULL AND id IN (' + ','.join('?' for _ in sources) + ') ORDER BY id', sources)] if sources else []
+                self.reply(200, {'conversation_id': identifier, 'summary': summary,
+                                 **data_store().browse_memories(query.get('q', [''])[0], int(query.get('memory_offset', ['0'])[0])),
+                                 'sources': messages, 'sources_truncated': bool(summary and len(summary['message_ids']) > 100)})
             except (ValueError, StorageError) as exc:
                 self.reply(400, {'error': str(exc)})
             return
@@ -696,6 +735,27 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(404, {'error': str(exc)})
             except (OSError, StorageError):
                 self.reply(500, {'error': 'Could not load avatar library.'})
+            return
+        if route in ('/api/vocal-library', '/api/vocal-library/audio'):
+            try:
+                library = VocalLibrary(ROOT)
+                query = parse_qs(urlparse(self.path).query)
+                voice = query.get('voice', [''])[0]
+                if route.endswith('/audio'):
+                    data, duration = library.read(voice, query.get('id', [''])[0],
+                                                  original=query.get('mode', [''])[0] == 'original',
+                                                  require_converted=query.get('mode', [''])[0] == 'converted')
+                    self.reply(200, data, 'audio/wav', {'X-Audio-Seconds': str(duration)})
+                else:
+                    initialized = library.active()
+                    catalog = library.catalog(voice)
+                    if not initialized:
+                        vocal_preparation().library_changed()
+                    self.reply(200, {**catalog, 'csrf': APP_TOKEN})
+            except ValueError as error:
+                self.reply(400, {'error': str(error)})
+            except OSError:
+                self.reply(500, {'error': 'Could not load the vocal reaction library.'})
             return
         if route == '/api/settings':
             try:
@@ -805,7 +865,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, path.read_bytes(), kind)
         elif route == "/assets/avatar.vrm":
             self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
-        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/vocal-reactions.js", "/speech-stream.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/display.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/emoji-editor.js", "/location.js", "/boot.js", "/library.js", "/memory.js", "/reminders.js", "/time.js", "/attachments.js"):
+        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/vocal-reactions.js", "/vocal-library.js", "/speech-stream.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/display.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/emoji-editor.js", "/location.js", "/boot.js", "/library.js", "/topics.js", "/memory.js", "/reminders.js", "/time.js", "/attachments.js"):
             name = "index.html" if route == "/conversation" else route[1:]
             kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()
@@ -822,6 +882,39 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route.startswith('/api/vocal-library/'):
+            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
+                self.reply(403, {'error': 'Reload the page and try again.'})
+                return
+            try:
+                library = VocalLibrary(ROOT)
+                if route == '/api/vocal-library/upload':
+                    size = int(self.headers.get('Content-Length', '0'))
+                    if not 44 <= size <= MAX_VOCAL_UPLOAD_BYTES:
+                        raise ValueError('Upload a WAV recording up to 12 MiB.')
+                    self.connection.settimeout(30)
+                    query = parse_qs(urlparse(self.path).query)
+                    identifier = library.upload(query.get('group', [''])[0], query.get('name', [''])[0],
+                                                query.get('gender', [''])[0], self.rfile.read(size))
+                else:
+                    body = self.json_body(4096)
+                    if route == '/api/vocal-library/create':
+                        identifier = library.create(body.get('name'))
+                    elif route == '/api/vocal-library/rename':
+                        library.rename(body.get('id'), body.get('name'))
+                        identifier = body.get('id')
+                    elif route == '/api/vocal-library/delete':
+                        library.delete(body.get('id'), body.get('file'))
+                        identifier = body.get('id')
+                    else:
+                        raise ValueError('Unknown vocal library action.')
+                vocal_preparation().library_changed()
+                self.reply(200, {'id': identifier})
+            except ValueError as error:
+                self.reply(400, {'error': str(error)})
+            except OSError:
+                self.reply(500, {'error': 'Could not save the vocal reaction library.'})
+            return
         if route in ('/api/vocal-reactions/ensure', '/api/vocal-reactions/cancel'):
             if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
                 self.reply(403, {'error': 'Reload the page and try again.'})
@@ -1118,7 +1211,55 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.json_body(request_limit if route == '/api/chat/send' else 16 * 1024 * 1024 if route in ('/api/settings', '/api/settings/migrate') else 160_000)
                 if route in ('/api/settings', '/api/settings/migrate'):
                     result = data_store().patch_settings(data.get('values'), migrate=route.endswith('/migrate'))
+                    if TOPICS is not None:
+                        topic_organizer().settings_changed()
                     self.reply(200, result)
+                    return
+                if route in ('/api/chat/topics/change', '/api/chat/topics/assign', '/api/chat/topics/undo', '/api/chat/topics/recompute',
+                             '/api/chat/topics/stop', '/api/chat/messages/preview-delete', '/api/chat/messages/delete',
+                             '/api/chat/messages/preview-purge', '/api/chat/messages/purge'):
+                    if not CHAT_LOCK.acquire(blocking=False):
+                        self.reply(409, {'error': 'Wait for the response to finish first.'})
+                        return
+                    try:
+                        store = data_store()
+                        if route.endswith('/preview-delete'):
+                            result = store.deletion_preview(data.get('ids'))
+                        elif route.endswith('/preview-purge'):
+                            result = store.purge_preview()
+                        elif route == '/api/chat/messages/purge':
+                            if data.get('confirmed') is not True:
+                                raise ValueError('Confirm permanent removal of deleted messages and attachments first.')
+                            result = store.purge_deleted_messages(data.get('token'))
+                            if CHAT.get('conversation_id'):
+                                load_conversation(store.active())
+                        elif route == '/api/chat/messages/delete':
+                            result = store.delete_messages(data.get('ids'), data.get('token'), data.get('delete_memories', False))
+                            if CHAT.get('conversation_id'):
+                                load_conversation(CHAT['conversation_id'])
+                        elif route.endswith('/assign'):
+                            result = {'undo': store.assign_topics(data.get('ids'), data.get('topics', []), data.get('action'))}
+                        elif route.endswith('/undo'):
+                            store.undo_assignment(data.get('undo'))
+                            result = {'ok': True}
+                        elif route.endswith('/change'):
+                            if data.get('action') == 'clear-resume':
+                                with store.lock, store.connection() as db:
+                                    db.execute("DELETE FROM metadata WHERE key='topics_resume'")
+                                result = {'ok': True}
+                            else:
+                                result = {'id': store.change_topic(data.get('action'), topic=data.get('topic'), title=data.get('title'), target=data.get('target'))}
+                        elif route.endswith('/recompute'):
+                            if data.get('confirmed') is not True:
+                                raise ValueError('Confirm recomputation and its possible ChatGPT usage first.')
+                            topic_organizer().recompute(data.get('mode'))
+                            result = topic_organizer().status()
+                        else:
+                            topic_organizer().cancel_job()
+                            result = topic_organizer().status()
+                        self.reply(200, result)
+                    finally:
+                        CHAT_LOCK.release()
                     return
                 if route == '/api/settings/backup':
                     self.reply(200, {'file': data_store().backup()})
@@ -1199,7 +1340,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not isinstance(question, str) or not 0 < len(question.strip()) <= 12000:
                         raise ValueError("The question must contain 1 to 12,000 characters.")
                     memory_text = remember_command(question, values) if not attachments else None
-                    forget_id = forget_command(question, values, data_store().memories()) if not attachments else None
+                    forget_id = forget_command(question, values, data_store().memories()) if not attachments and memory_command(question, values, 'memory-forget') else None
                     local_event_ids = data.get('local_event_ids', [])
                     if (not isinstance(local_event_ids, list) or len(local_event_ids) > 200
                             or any(not isinstance(item, str) or not 0 < len(item) <= 80 for item in local_event_ids)
@@ -1218,9 +1359,9 @@ class Handler(BaseHTTPRequestHandler):
                         identifier = CHAT['conversation_id']
                         if data.get('conversation_id') and data['conversation_id'] != identifier:
                             raise ValueError('The conversation changed in another tab. Reload before sending.')
-                        saved = data_store().messages(identifier)
+                        saved = data_store().messages(identifier, max(200, values['contextMaxMessages']) + 2)
                         db_turn = data_store().begin_turn(identifier, question.strip(), 'local-memory' if memory_text or forget_id else model, attachments)
-                        turn_messages = [m for m in data_store().messages(identifier) if m['turn_id']==db_turn]
+                        turn_messages = [m for m in data_store().messages(identifier, 2) if m['turn_id']==db_turn]
                         pending = next(m.get('attachments', []) for m in turn_messages if m['role']=='user')
                         stamps = {m['role']:m['created_at'] for m in turn_messages}
                     except Exception:
@@ -1335,6 +1476,7 @@ if __name__ == "__main__":
     try:
         reminder_scheduler()
         ensure_chat()
+        topic_organizer().start()
         try:
             prepare_home_connection()
         except ChatGPTError:
@@ -1347,6 +1489,8 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        if TOPICS is not None:
+            TOPICS.stop()
         HOME_CONNECTION.close()
         if REMINDERS is not None:
             REMINDERS.close()

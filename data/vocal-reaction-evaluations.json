@@ -174,6 +174,235 @@
         "breathing-48": "Unusable sound."
       },
       "voiceSimilarity": null
+    },
+    {
+      "id": "downloaded-two-voices",
+      "date": "2026-11-15",
+      "reportFile": "test-output/vocal-reactions/downloaded-two-voices/report.json",
+      "voices": [
+        "xtts:cs:narelle-moon",
+        "cs_CZ-jirka-medium"
+      ],
+      "listeningStatus": "evaluated",
+      "notes": [
+        "The user reports that Jirka's laughter sounds odd. Both laughter templates were female; the user did not distinguish the two laughter variants in this assessment.",
+        "The user requests separate male and female source templates for every expression. Better results from matched templates are a hypothesis awaiting evaluation, not a confirmed outcome.",
+        "The longer breath is much louder after conversion and contains added growling or rumbling. The user suggests the very quiet original may contribute; causation has not been established and the affected target voice was not specified.",
+        "Measured source RMS is approximately 0.001716 full scale, versus approximately 0.044 for Narelle and 0.042 for Jirka. The source is already quiet in each stereo channel; mono downmixing is not responsible for the low level.",
+        "The user considers the other sounds a fairly good fit. No individual rankings or separate similarity scores were supplied.",
+        "Keep the results as evaluated experiment candidates; no automatic promotion to production templates."
+      ],
+      "expressionAssessments": {
+        "laughter": {
+          "voice": "cs_CZ-jirka-medium",
+          "assessment": "Sounds odd with the female source templates."
+        },
+        "breath": {
+          "assessment": "Excessively amplified, with added growling or rumbling.",
+          "status": "excluded-by-user"
+        },
+        "other": {
+          "assessment": "Generally a fairly good fit, without individual clip ratings."
+        }
+      },
+      "followupDecision": {
+        "date": "2026-11-15",
+        "excludedExpressions": [
+          "breath"
+        ],
+        "notes": [
+          "The user excludes breathing from further work because it is unlikely to be used; the previously proposed breath follow-up is cancelled.",
+          "The user authorizes trying male and female templates. Both are currently available only for agreement murmurs."
+        ]
+      },
+      "nextSteps": [
+        "Compare the two available male and two female agreement templates using the same Narelle and Jirka references.",
+        "Collect missing male templates for laughter, sighs and thoughtful hmm; do not substitute female templates as male sources.",
+        "Evaluate matched source templates before changing application recipes."
+      ]
+    },
+    {
+      "id": "downloaded-expanded-v2",
+      "date": "2026-11-15",
+      "specificationFile": "data/vocal-reaction-expanded-experiment.json",
+      "reportFile": "test-output/vocal-reactions/downloaded-expanded-v2/report.json",
+      "voices": [
+        "xtts:cs:narelle-moon",
+        "cs_CZ-jirka-medium"
+      ],
+      "listeningStatus": "evaluated",
+      "sourceCount": 14,
+      "convertedClipCount": 28,
+      "excludedExpressions": [
+        "breath"
+      ],
+      "notes": [
+        "The user supplied new sounds, corrected existing sounds and authorized a somewhat larger generation batch.",
+        "Male laughter, hmm and aaah templates are now available. The agreement source agree-man-01.wav differs from the earlier evaluated file; use the current source and retain source checksums.",
+        "The selection contains four laughter, four hmm, four agreement and two aaah templates. Every template is converted to both target voices using the exact references from previous rounds.",
+        "Breathing remains excluded by user decision. A male sigh template is still unavailable.",
+        "The user considers the expanded batch generally reasonably successful, with specific cracking and loudness issues below. This is not individual approval of every candidate or authorization for automatic promotion."
+      ],
+      "clipAssessments": {
+        "laugh-man-01": {
+          "assessment": "The user hears cracking, especially in the Jirka conversion.",
+          "mostAffectedVoice": "cs_CZ-jirka-medium"
+        },
+        "aaah-man-01": {
+          "assessment": "The user reports excessive amplification, especially in Narelle and also in Jirka.",
+          "mostAffectedVoice": "xtts:cs:narelle-moon"
+        }
+      },
+      "diagnostics": {
+        "aaah-man-01": {
+          "templateRms": 0.0195,
+          "narelleRms": 0.18849,
+          "jirkaRms": 0.2043,
+          "note": "Approximately tenfold RMS amplification in both conversions. RMS alone does not establish perceived loudness or which conversion sounds louder."
+        },
+        "vocoderPeakLimit": {
+          "limit": 0.99,
+          "sourceFile": ".local/cosyvoice/source/cosyvoice/hifigan/generator.py",
+          "note": "The vocoder hard-clamps internally at 0.99, below full-scale PCM saturation. Earlier full-scale clipping checks do not detect this limit. Both target laughter files have samples at the internal limit; this is a possible contributor to cracking, not proof of its audible cause."
+        }
+      }
+    },
+    {
+      "id": "downloaded-level-followup",
+      "date": "2026-11-15",
+      "listeningStatus": "evaluated",
+      "specificationFile": "data/vocal-reaction-level-followup.json",
+      "reportFile": "test-output/vocal-reactions/downloaded-level-followup/report.json",
+      "voices": [
+        "xtts:cs:narelle-moon",
+        "cs_CZ-jirka-medium"
+      ],
+      "candidateClipIds": [
+        "laugh-man-01",
+        "aaah-man-01"
+      ],
+      "notes": [
+        "Targeted follow-up for cracking in male-source laughter and excessive male-source aaah amplification.",
+        "Reuse the exact source templates, voice references and seed 41 from the expanded batch. Preserve raw vocoder peaks, then apply one gain to match template RMS while keeping the peak within 0.99.",
+        "This is an opt-in experiment. Existing default conversion behavior remains unchanged. Include old converted files on the listening page for comparison.",
+        "The experiment is not proof that cracking has been eliminated; user listening evaluation is required. Breathing remains excluded.",
+        "User evaluation confirms aaah is fixed, but preserving vocoder peaks and level matching alone did not eliminate laughter cracking. Do not treat internal peak clamping as the established or sole cause."
+      ],
+      "clipAssessments": {
+        "aaah-man-01": {
+          "assessment": "The user confirms this correction resolves the excessive amplification.",
+          "status": "correction-accepted"
+        },
+        "laugh-man-01": {
+          "assessment": "Cracking remains between seconds 2 and 3; the user did not specify a target voice in this follow-up.",
+          "status": "unresolved",
+          "affectedIntervalSeconds": [
+            2,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "id": "downloaded-laughter-seeds",
+      "date": "2026-11-15",
+      "listeningStatus": "evaluated",
+      "specificationFile": "data/vocal-reaction-laughter-seeds.json",
+      "reportFile": "test-output/vocal-reactions/downloaded-laughter-seeds/report.json",
+      "voices": [
+        "xtts:cs:narelle-moon",
+        "cs_CZ-jirka-medium"
+      ],
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "comparisonSeed": 41,
+      "notes": [
+        "Generate three fresh conversions of the same male laughter template for both target voices, preserving the exact references and the peak-preserving, template-RMS processing.",
+        "Evaluate the reported crack between seconds 2 and 3 and naturalness of the entire laugh. Large waveform steps around 2.37–2.40 seconds in the previous conversions are diagnostic observations, not proof of the audible cause.",
+        "No manual removal, filtering or interpolation is applied. Aaah remains unchanged after user acceptance of its correction; breathing remains excluded.",
+        "The user reports no improvement across new seeds and describes two consecutive spikes around approximately 2.5 seconds. Seed changes did not resolve the artifact; do not keep generating further seeds as the same attempted fix."
+      ],
+      "assessment": "Cracking persists; two consecutive transient-like artifacts around the reported 2–3 second interval."
+    },
+    {
+      "id": "downloaded-laughter-local-repair",
+      "date": "2026-11-15",
+      "listeningStatus": "evaluated",
+      "specificationFile": "data/vocal-reaction-local-repair.json",
+      "reportFile": "test-output/vocal-reactions/downloaded-laughter-local-repair/report.json",
+      "notes": [
+        "No new model generation. Use the peak-preserving, level-matched seed-41 laughter as a baseline and attenuate only two short regions using smooth cosine gain envelopes.",
+        "Diagnostic centers are approximately 2.396 and 2.588 seconds for Narelle, and 2.373 and 2.593 seconds for Jirka. These are measured large waveform transitions within the user-reported interval, not proven locations of every audible artifact.",
+        "Compare a gentler 25-ms half-window with minimum gain 0.2 against a stronger 45-ms half-window with minimum gain 0.05. Preserve total duration and exact samples outside the configured windows.",
+        "Provide full laughter and 1.9–2.9-second excerpts for baseline and both variants. Listening must determine whether crack suppression and overall naturalness are acceptable.",
+        "Aaah remains accepted and unchanged. Breathing remains excluded. Do not promote a local repair as an automatic rule for other clips or voices."
+      ],
+      "voiceAssessments": {
+        "xtts:cs:narelle-moon": {
+          "acceptedVariant": "strong",
+          "file": "test-output/vocal-reactions/downloaded-laughter-local-repair/narelle/strong.wav",
+          "assessment": "The user confirms the stronger attenuation is acceptable. Preserve this exact audio."
+        },
+        "cs_CZ-jirka-medium": {
+          "variant": "strong",
+          "assessment": "One strong spike remains despite stronger attenuation.",
+          "status": "unresolved"
+        }
+      }
+    },
+    {
+      "id": "downloaded-jirka-local-repair-v2",
+      "date": "2026-11-15",
+      "listeningStatus": "evaluated",
+      "specificationFile": "data/vocal-reaction-jirka-local-repair.json",
+      "reportFile": "test-output/vocal-reactions/downloaded-jirka-local-repair-v2/report.json",
+      "voice": "cs_CZ-jirka-medium",
+      "notes": [
+        "Modify only the previous stronger Jirka repair; accepted Narelle audio remains unchanged.",
+        "The remaining measured maximum is near 2.558 seconds, on the leading shoulder of the second attenuation window. This observation is consistent with the reported residual transient, but audible success still needs evaluation.",
+        "Apply a cosine gain envelope with a 70-ms hold centered at 2.578 seconds, minimum gain 0.03, and 15-ms transitions: support 2.528–2.628 seconds, hold 2.543–2.613 seconds.",
+        "Preserve the previously repaired first transient and all samples outside the new support exactly. Provide full recordings and 1.9–2.9-second excerpts.",
+        "Aaah remains accepted and unchanged; breathing remains excluded. No new model generation or global loudness change.",
+        "The previous 2.528–2.628-second edit did not target the newly clarified audible location. Do not infer audible artifact locations solely from the largest steps elsewhere in the waveform."
+      ],
+      "assessment": "The user still hears cracking, approximately one quarter into the 1.9–2.9-second excerpt. This maps to roughly 2.15 seconds of the full recording, earlier than the previous edit."
+    },
+    {
+      "id": "downloaded-jirka-local-repair-v3",
+      "date": "2026-11-15",
+      "listeningStatus": "evaluated",
+      "specificationFile": "data/vocal-reaction-jirka-quarter-repair.json",
+      "reportFile": "test-output/vocal-reactions/downloaded-jirka-local-repair-v3/report.json",
+      "voice": "cs_CZ-jirka-medium",
+      "notes": [
+        "The user localizes the remaining crack about one quarter into the one-second excerpt, corresponding to approximately 2.15 seconds of the full recording.",
+        "A pronounced short waveform event is present near 2.156 seconds. Target this clarified location instead of the previously treated later events.",
+        "Starting from the previous Jirka v2 result, apply minimum gain 0.01 over a 40-ms hold centered at 2.155 seconds with 10-ms cosine transitions; total support 2.125–2.185 seconds. Preserve every sample outside this interval exactly.",
+        "Retain the same 1.9–2.9-second excerpt so the reported position remains approximately 0.25 seconds into playback. Listening evaluation is required.",
+        "Accepted Narelle and aaah recordings remain unchanged; breathing remains excluded."
+      ],
+      "assessment": "The user confirms the crack is removed, but the sound is suppressed at the error, creating an unattractive dip. Better than cracking, but only a fallback rather than a natural repair.",
+      "status": "fallback-only"
+    },
+    {
+      "id": "downloaded-jirka-texture-repair",
+      "date": "2026-11-15",
+      "listeningStatus": "evaluated",
+      "specificationFile": "data/vocal-reaction-jirka-texture-repair.json",
+      "reportFile": "test-output/vocal-reactions/downloaded-jirka-texture-repair/report.json",
+      "voice": "cs_CZ-jirka-medium",
+      "notes": [
+        "Replace the defective 2.125–2.185-second region instead of suppressing it to near silence. Start from the pre-muting Jirka v2 repair.",
+        "Candidates A and B use 60-ms donors starting at 0.65 and 1.69 seconds in the exact same recording, respectively. Match donor RMS to the clean 1.9–2.0-second reference and use smooth 10-ms crossfades at both boundaries.",
+        "Preserve every sample outside the replacement region, total duration and the previously repaired later events. Include the muted excerpt for comparison.",
+        "Listening must assess residual cracking, perceived repetition and overall naturalness. Neither candidate is approved yet; accepted Narelle and aaah recordings remain unchanged, and breathing remains excluded.",
+        "The user shifts priority to a reusable review workflow: playback during sound import, exclusion and replacement recordings. Review should cover both source templates and voice-specific converted results; local replacement remains an individual experiment."
+      ],
+      "assessment": "The user tentatively prefers replacement B over A; this is not final approval or confirmation of a general repair method.",
+      "tentativelyPreferredVariant": "patch-b"
     }
   ]
 }

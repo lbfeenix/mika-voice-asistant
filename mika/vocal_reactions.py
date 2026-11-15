@@ -110,10 +110,18 @@ class VocalReactions:
         return clips
 
     def catalog(self, voice):
+        from mika.vocal_library import VocalLibrary
+        managed = VocalLibrary(self.root)
+        if managed.active():
+            return managed.catalog(voice)
         return {'voice': voice, 'clips': [{key: value for key, value in clip.items() if not key.startswith('_')}
                                          for clip in self._clips(voice)]}
 
     def read(self, voice, identifier):
+        from mika.vocal_library import VocalLibrary
+        managed = VocalLibrary(self.root)
+        if managed.active():
+            return managed.read(voice, identifier)
         for clip in self._clips(voice):
             if clip['id'] == identifier:
                 data = clip['_path'].read_bytes()

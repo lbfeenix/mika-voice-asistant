@@ -21,11 +21,36 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def convert(job_file):
+def match_template_level(audio, template):
+    """Apply one gain to the whole waveform, preserving transient shape."""
+    import numpy as np
+    audio = np.asarray(audio, dtype=np.float64)
+    template = np.asarray(template, dtype=np.float64)
+    if (not audio.size or not template.size or not np.isfinite(audio).all()
+            or not np.isfinite(template).all()):
+        raise ValueError('Level matching requires finite nonempty audio.')
+    peak = float(np.max(np.abs(audio)))
+    source_rms = float(np.sqrt(np.mean(template ** 2)))
+    raw_rms = float(np.sqrt(np.mean(audio ** 2)))
+    if peak == 0 or raw_rms == 0 or source_rms == 0:
+        raise ValueError('Level matching requires audible input and output.')
+    gain = min(source_rms / raw_rms, 0.99 / peak)
+    return (audio * gain).astype(np.float32), {
+        'rawPeak': peak, 'rawRms': raw_rms, 'templateRms': source_rms, 'gain': gain,
+        'outputRms': raw_rms * gain, 'peakLimitedByGain': gain < source_rms / raw_rms}
+
+
+def convert(job_file, cpu_threads=1):
     job = json.loads(job_file.read_text(encoding='utf-8'))
     progress = job_file.parent / 'progress.json'
     recipe = job['recipe']
     clips = recipe['clips']
+    processing = job.get('outputProcessing', {})
+    if (not isinstance(processing, dict) or not processing.keys() <= {'preserveVocoderPeaks', 'matchTemplateRms'}
+            or any(type(value) is not bool for value in processing.values())):
+        raise ValueError('Invalid experiment output processing options.')
+    if processing.get('preserveVocoderPeaks') and not processing.get('matchTemplateRms'):
+        raise ValueError('Preserving raw vocoder peaks requires subsequent level matching.')
     def update(phase, completed):
         write_json(progress, {'phase': phase, 'completed': completed, 'total': len(clips)})
     update('loading', 0)
@@ -47,7 +72,7 @@ def convert(job_file):
     from mika.vocal_reactions import MAX_AUDIO_BYTES, audio_details
     print('phase=imports_complete elapsed_seconds=' + str(round(time.monotonic() - started, 3)), flush=True)
     phase_started = time.monotonic()
-    torch.set_num_threads(1)
+    torch.set_num_threads(cpu_threads)
     torch.set_num_interop_threads(1)
     use_cuda = torch.cuda.is_available()
     device = torch.device('cuda' if use_cuda else 'cpu')
@@ -72,6 +97,9 @@ def convert(job_file):
     state = torch.load(model_dir / 'hift.pt', map_location=device, weights_only=True)
     model.hift.load_state_dict({key.replace('generator.', ''): value for key, value in state.items()}, strict=True)
     model.hift.to(device).eval()
+    if processing.get('preserveVocoderPeaks'):
+        # Keep raw peaks until a single gain can bring the whole clip into range.
+        model.hift.audio_limit = float('inf')
     del state
     model.flow.eval();model.hift.eval()
     print('phase=model_ready device=' + str(device) + ' fp16=' + str(use_cuda) +
@@ -100,12 +128,21 @@ def convert(job_file):
         audio = torch.cat([chunk['tts_speech'].cpu() for chunk in chunks], dim=1).numpy().reshape(-1)
         if not len(audio) or not np.isfinite(audio).all() or np.max(np.abs(audio)) < 0.0001:
             raise ValueError('Conversion produced empty or silent audio.')
+        processing_details = {}
+        if processing.get('matchTemplateRms'):
+            source_audio, _ = sf.read(str(template), dtype='float64')
+            if source_audio.ndim != 1:
+                raise ValueError('Level matching requires a mono template.')
+            audio, processing_details = match_template_level(audio, source_audio)
         filename = clip['id'] + '.wav'
         sf.write(str(output / filename), audio, config['sample_rate'], subtype='PCM_16')
         details = audio_details((output / filename).read_bytes())
         print('phase=audio_written clip=' + clip['id'] + ' elapsed_seconds=' + str(round(time.monotonic() - clip_started, 3)), flush=True)
         manifest['clips'].append({'id': clip['id'], 'kind': clip['kind'], 'labels': clip['labels'],
-                                  'file': filename, **details, 'sourceTemplateSha256': clip['sha256']})
+                                  'file': filename, **details, 'sourceTemplateSha256': clip['sha256'],
+                                  'seed': clip['seed']})
+        if processing:
+            manifest['clips'][-1]['outputProcessing'] = {**processing, **processing_details}
         update('converting', index + 1)
     write_json(output / 'manifest.json', manifest)
     update('complete', len(clips))
@@ -115,6 +152,7 @@ def convert(job_file):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--job', type=Path, required=True)
+    parser.add_argument('--cpu-threads', type=int, default=1)
     args = parser.parse_args()
-    limit_resources()
-    convert(args.job.resolve())
+    limit_resources(args.cpu_threads)
+    convert(args.job.resolve(), args.cpu_threads)

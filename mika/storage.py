@@ -17,6 +17,7 @@ import threading
 import uuid
 from mika.file_storage import DiskFiles, backup_files
 from mika.runtime_options import RUNTIME_OPTIONS, validate_runtime, public_runtime_options
+from mika.topic_storage import TopicStorage, initialize as initialize_topics
 
 
 class StorageError(RuntimeError):
@@ -24,7 +25,7 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {'chatVisible', 'autoStartConversation', 'autoStartListening', 'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
-          'autoSpeak', 'streamSpeech', 'splitSpeechClauses', 'xttsAudioStreaming', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarLimitFps', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled', 'summaryEnabled', 'memoryEnabled', 'localCommandsLLM'}
+          'autoSpeak', 'streamSpeech', 'splitSpeechClauses', 'xttsAudioStreaming', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarLimitFps', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled', 'summaryEnabled', 'memoryEnabled', 'localCommandsLLM', 'topicsEnabled'}
 CHOICES = {'avatarDisplayMode': {'transparent', 'application', 'image'}, 'avatarShadows': {'none', 'left', 'right'}, 'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
            'musicDanceIntensity': {'0.5', '1', '1.5', '2'}, 'musicDanceRhythm': {'half', 'every'},
            'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
@@ -246,7 +247,7 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec='milliseconds')
 
 
-class Store:
+class Store(TopicStorage):
     def __init__(self, directory, defaults_path=None):
         try:
             self.defaults = load_defaults(defaults_path)
@@ -373,6 +374,7 @@ class Store:
             db.execute('''CREATE TABLE IF NOT EXISTS avatar_animations (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
                 sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)''')
+            initialize_topics(db)
         if 'data' in columns:
             # Release the pages previously occupied by BLOBs, after migration commits.
             with self.connection() as db:
@@ -460,36 +462,32 @@ class Store:
         with self.lock, self.connection() as db:
             identifier = uuid.uuid4().hex
             stamp = now()
-            db.execute('INSERT INTO conversations VALUES (?,?,?,?)', (identifier, 'New conversation', stamp, stamp))
+            db.execute('INSERT INTO conversations(id,title,created_at,updated_at) VALUES (?,?,?,?)', (identifier, 'New conversation', stamp, stamp))
             db.execute("INSERT OR REPLACE INTO metadata VALUES ('active',?)", (identifier,))
             return identifier
 
     def active(self):
         with self.lock, self.connection() as db:
             row = db.execute("SELECT value FROM metadata WHERE key='active'").fetchone()
-            if row and db.execute('SELECT id FROM conversations WHERE id=?', (row[0],)).fetchone():
+            if row and db.execute('SELECT id FROM conversations WHERE id=? AND deleted_at IS NULL', (row[0],)).fetchone():
                 return row[0]
         return self.new_conversation()
 
-    def messages(self, identifier):
+    def messages(self, identifier, limit=None):
         with self.lock, self.connection() as db:
-            if not db.execute('SELECT id FROM conversations WHERE id=?', (identifier,)).fetchone():
+            if not db.execute('SELECT id FROM conversations WHERE id=? AND deleted_at IS NULL', (identifier,)).fetchone():
                 raise ValueError('Conversation not found.')
-            rows = db.execute('SELECT * FROM messages WHERE conversation_id=? ORDER BY id', (identifier,)).fetchall()
-            files = [dict(row) for row in db.execute('SELECT id,turn_id,name,mime,kind,size,direction,created_at FROM attachments WHERE conversation_id=? ORDER BY rowid', (identifier,))]
-            result = []
-            for row in rows:
-                message = {**dict(row), 'sources': json.loads(row['sources'])}
-                direction = 'input' if row['role']=='user' else 'output'
-                attached = [f for f in files if f['turn_id']==row['turn_id'] and f['direction']==direction]
-                if attached:
-                    message['attachments'] = attached
-                result.append(message)
-            return result
+            if limit is None:
+                rows = db.execute('SELECT * FROM messages WHERE conversation_id=? AND deleted_at IS NULL ORDER BY id', (identifier,)).fetchall()
+            else:
+                rows = list(reversed(db.execute('SELECT * FROM messages WHERE conversation_id=? AND deleted_at IS NULL ORDER BY id DESC LIMIT ?', (identifier, limit)).fetchall()))
+            return self._decorate_messages(db, rows)
 
     def attachment(self, identifier):
         with self.lock, self.connection() as db:
-            row = db.execute('SELECT * FROM attachments WHERE id=?', (identifier,)).fetchone()
+            row = db.execute('''SELECT a.* FROM attachments a WHERE a.id=? AND EXISTS (SELECT 1 FROM messages m
+                WHERE m.turn_id=a.turn_id AND m.deleted_at IS NULL
+                AND a.direction=CASE m.role WHEN 'user' THEN 'input' ELSE 'output' END)''', (identifier,)).fetchone()
             if row is None:
                 raise ValueError('Attachment not found.')
             item = dict(row)
@@ -504,20 +502,24 @@ class Store:
                 item['text_content'] = decode_attachments([{'name':item['name'],'data':base64.b64encode(item['data']).decode()}])[0]['text_content']
             return item
 
-    def history(self, identifier):
+    def history(self, identifier, limit=None):
+        messages = self.messages(identifier, limit)
+        complete = {m['turn_id'] for m in messages if m['role'] == 'user' and m['status'] == 'complete'} & {
+            m['turn_id'] for m in messages if m['role'] == 'assistant' and m['status'] == 'complete'}
         return [{**{'role': m['role'], 'content': m['content']}, **({'sources': m['sources']} if m['sources'] else {}),
                  **({'attachments':m['attachments']} if m.get('attachments') else {})}
-                for m in self.messages(identifier) if m['status'] == 'complete']
+                for m in messages if m['status'] == 'complete' and m['turn_id'] in complete]
 
     def summary(self, identifier):
-        self.messages(identifier)
         with self.lock, self.connection() as db:
+            if not db.execute('SELECT 1 FROM conversations WHERE id=? AND deleted_at IS NULL', (identifier,)).fetchone():
+                raise ValueError('Conversation not found.')
             row = db.execute('SELECT * FROM conversation_summaries WHERE conversation_id=?', (identifier,)).fetchone()
             return {**dict(row), 'message_ids': json.loads(row['message_ids'])} if row else None
 
     def save_summary(self, identifier, content, message_ids, model):
         with self.lock, self.connection() as db:
-            actual = [r[0] for r in db.execute("SELECT id FROM messages WHERE conversation_id=? AND status='complete' ORDER BY id", (identifier,))]
+            actual = [r[0] for r in db.execute("SELECT id FROM messages WHERE conversation_id=? AND status='complete' AND deleted_at IS NULL ORDER BY id", (identifier,))]
             if not message_ids or actual[:len(message_ids)] != message_ids or len(message_ids) % 2:
                 raise ValueError('Summary sources must be a completed conversation prefix.')
             db.execute('INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?)',
@@ -526,23 +528,23 @@ class Store:
 
     def memories(self):
         with self.lock, self.connection() as db:
-            return [dict(row) for row in db.execute('SELECT * FROM memories ORDER BY updated_at DESC,id')]
+            deleted = {r[0] for r in db.execute('SELECT memory_id FROM deleted_memory_sources')}
+            return [{**dict(row), **({'source_deleted': True} if row['id'] in deleted else {})}
+                    for row in db.execute('SELECT * FROM memories WHERE deleted_at IS NULL ORDER BY updated_at DESC,id')]
 
     def _save_memory(self, db, identifier, content, conversation_id=None, message_id=None):
         if not isinstance(content, str) or not 0 < len(content.strip()) <= 1000 or any(ord(c) < 32 and c not in '\n\r\t' for c in content):
             raise ValueError('A memory must contain 1 to 1,000 characters.')
         stamp = now()
         if identifier is not None:
-            if not db.execute('UPDATE memories SET content=?,updated_at=? WHERE id=?', (content.strip(), stamp, identifier)).rowcount:
+            if not db.execute('UPDATE memories SET content=?,updated_at=? WHERE id=? AND deleted_at IS NULL', (content.strip(), stamp, identifier)).rowcount:
                 raise ValueError('Memory not found.')
             return identifier
-        existing = db.execute('SELECT id FROM memories WHERE content=?', (content.strip(),)).fetchone()
+        existing = db.execute('SELECT id FROM memories WHERE content=? AND deleted_at IS NULL', (content.strip(),)).fetchone()
         if existing:
             return existing[0]
-        if db.execute('SELECT COUNT(*) FROM memories').fetchone()[0] >= 100:
-            raise ValueError('The memory library is full (100 entries). Remove or edit an existing memory.')
         identifier = uuid.uuid4().hex
-        db.execute('INSERT INTO memories VALUES (?,?,?,?,?,?)', (identifier, content.strip(), stamp, stamp, conversation_id, message_id))
+        db.execute('INSERT INTO memories(id,content,created_at,updated_at,conversation_id,message_id) VALUES (?,?,?,?,?,?)', (identifier, content.strip(), stamp, stamp, conversation_id, message_id))
         return identifier
 
     def save_memory(self, identifier, content):
@@ -565,39 +567,36 @@ class Store:
     def list_conversations(self):
         with self.lock, self.connection() as db:
             return [dict(row) for row in db.execute('''SELECT c.*, COUNT(m.id) AS message_count FROM conversations c
-                       LEFT JOIN messages m ON m.conversation_id=c.id GROUP BY c.id ORDER BY c.updated_at DESC, c.id''')]
+                       LEFT JOIN messages m ON m.conversation_id=c.id AND m.deleted_at IS NULL WHERE c.deleted_at IS NULL GROUP BY c.id ORDER BY c.updated_at DESC, c.id''')]
 
     def rename(self, identifier, title):
         if not isinstance(title, str) or not 0 < len(title.strip()) <= 120:
             raise ValueError('The name must contain 1 to 120 characters.')
         with self.lock, self.connection() as db:
-            if not db.execute('UPDATE conversations SET title=?,updated_at=? WHERE id=?', (title.strip(), now(), identifier)).rowcount:
+            if not db.execute('UPDATE conversations SET title=?,updated_at=? WHERE id=? AND deleted_at IS NULL', (title.strip(), now(), identifier)).rowcount:
                 raise ValueError('Conversation not found.')
 
     def delete(self, identifier):
         with self.lock, self.connection() as db:
-            paths = [row[0] for row in db.execute('SELECT path FROM attachments WHERE conversation_id=?', (identifier,))]
-            if not db.execute('DELETE FROM conversations WHERE id=?', (identifier,)).rowcount:
+            if not db.execute('UPDATE conversations SET deleted_at=? WHERE id=? AND deleted_at IS NULL', (now(), identifier)).rowcount:
                 raise ValueError('Conversation not found.')
+            self._mark_messages_deleted(db, 'm.conversation_id=?', [identifier])
             db.execute("DELETE FROM metadata WHERE key='active' AND value=?", (identifier,))
-        with self.lock:
-            for path in paths:
-                try:
-                    self.files.remove(path)
-                except OSError:
-                    self.warning = 'Some files from the deleted conversation could not be removed.'
 
     def begin_turn(self, identifier, question, model, attachments=None):
         with self.lock, self.connection() as db:
             turn = uuid.uuid4().hex
             stamp = now()
-            count = db.execute('SELECT COUNT(*) FROM messages WHERE conversation_id=?', (identifier,)).fetchone()[0]
+            count = db.execute('SELECT COUNT(*) FROM messages WHERE conversation_id=? AND deleted_at IS NULL', (identifier,)).fetchone()[0]
             db.execute('UPDATE conversations SET updated_at=? WHERE id=?', (stamp, identifier))
             if not count:
                 db.execute('UPDATE conversations SET title=? WHERE id=?', (re.sub(r'\s+', ' ', question)[:70], identifier))
             for role, content, status in [('user', question, 'pending'), ('assistant', '', 'streaming')]:
-                db.execute('INSERT INTO messages (conversation_id,turn_id,role,content,status,model,created_at) VALUES (?,?,?,?,?,?,?)',
-                           (identifier, turn, role, content, status, model, stamp))
+                sequence = max(int(db.execute("SELECT value FROM metadata WHERE key='message_sequence'").fetchone()[0]),
+                               db.execute('SELECT COALESCE(MAX(id),0) FROM messages').fetchone()[0]) + 1
+                db.execute("UPDATE metadata SET value=? WHERE key='message_sequence'", (sequence,))
+                db.execute('INSERT INTO messages (id,conversation_id,turn_id,role,content,status,model,created_at) VALUES (?,?,?,?,?,?,?,?)',
+                           (sequence, identifier, turn, role, content, status, model, stamp))
             for item in attachments or []:
                 self._insert_file(db, identifier, turn, item, 'input')
             return turn
@@ -649,6 +648,9 @@ class Store:
                     file_id = self._insert_file(db, row[0], turn, item, 'output')
                     generated.append(dict(db.execute('SELECT id,turn_id,name,mime,kind,size,direction,created_at FROM attachments WHERE id=?',(file_id,)).fetchone()))
             db.execute('UPDATE messages SET status=? WHERE turn_id=?', (status, turn))
+            if status == 'complete':
+                db.execute('''INSERT OR IGNORE INTO topic_pending SELECT id FROM messages WHERE turn_id=? AND deleted_at IS NULL
+                              AND id>CAST((SELECT value FROM metadata WHERE key='topics_baseline') AS INTEGER)''', (turn,))
             db.execute("UPDATE messages SET content=?,sources=? WHERE turn_id=? AND role='assistant'",
                        (text, json.dumps(sources, ensure_ascii=False), turn))
             db.execute('UPDATE conversations SET updated_at=? WHERE id=(SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1)', (now(), turn))

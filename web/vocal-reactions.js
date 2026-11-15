@@ -1,7 +1,7 @@
 (() => {
   'use strict';
-  const el=id=>document.getElementById(id),items=el('vocalReactionItems'),status=el('vocalReactionStatus');
-  if(!items||!status)return;
+  const el=id=>document.getElementById(id),status=el('vocalReactionStatus');
+  if(!status)return;
   const t=text=>window.HlasI18n?.t(text)||text;
   const active=new Set(['queued','waiting-voice','reference','loading','converting','publishing','cancelling']);
   const messages={queued:'Preparing missing sounds can take several minutes. Conversion uses one CPU core.',
@@ -15,15 +15,6 @@
   let voice=null,clips=[],error='',loading=false,revision=0,controller=null,timer=null,operation=null,ensuring=false,cancelRequested=false;
   const changed=()=>window.dispatchEvent(new window.Event('hlas:vocal-reactions'));
   function render(){
-    items.replaceChildren();
-    const language=el('uiLanguage')?.value||document.documentElement.lang||'en';
-    for(const clip of clips){
-      const button=document.createElement('button');button.type='button';button.className='secondary';
-      button.textContent=clip.labels[language]||clip.labels.en||clip.labels.cs||clip.id;
-      button.disabled=!!window.HlasSpeech?.busy||loading;
-      button.onclick=()=>{if(!window.HlasSpeech?.previewVocalReaction({...clip,voice}))status.textContent=t('Wait for the current audio to finish.');};
-      items.append(button);
-    }
     const phase=operation?.phase,busy=ensuring||active.has(phase);
     let message=error||operation?.message;
     if(!message)message=loading?'Loading saved vocal reactions…':messages[phase]||
@@ -82,14 +73,18 @@
   async function load(){
     const run=++revision;controller?.abort();controller=new AbortController();window.clearTimeout(timer);
     voice=el('speechVoice').value;clips=[];error='';operation=null;cancelRequested=false;ensuring=false;loading=!!voice;render();changed();
-    try{if(voice)await catalog(run);if(run!==revision)return;loading=false;
+    try{await window.HlasSettings?.beforeSend?.();if(run!==revision)return;if(voice)await catalog(run);if(run!==revision)return;loading=false;
       if(voice&&!clips.length)operation={phase:'queued'};render();await ensure(run);
     }catch(caught){if(run===revision&&caught.name!=='AbortError'){loading=false;error=caught.message;operation={phase:'error'};render();void ensure(run);}}
   }
   window.HlasVocalReactions={clips:()=>voice===el('speechVoice').value?clips.slice():[]};
+  window.HlasVocalReactions.prepare=()=>{error='';void ensure(revision,true);};
   el('vocalReactionCancel')?.addEventListener('click',()=>void cancel());
   el('vocalReactionRetry')?.addEventListener('click',()=>{error='';void ensure(revision,true);});
   el('speechVoice').addEventListener('change',load);
+  el('assistantGender')?.addEventListener('change',load);
+  el('speechSpeed')?.addEventListener('change',load);
+  window.addEventListener('hlas:vocal-library-changed',load);
   window.addEventListener('hlas:speech-state',()=>{if(voice!==el('speechVoice').value)void load();else render();});
   window.addEventListener('hlas:ui-language',render);
   window.addEventListener('hlas:communication-language',load);

@@ -1,7 +1,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
-const {JSDOM}=require('jsdom');
+const {JSDOM,VirtualConsole}=require('jsdom');
 for(const conversation of [false,true]){
-  const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://localhost:8765',runScripts:'outside-only'});
+  const errors=[],virtualConsole=new VirtualConsole();
+  virtualConsole.on('jsdomError',error=>errors.push(error));
+  const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://localhost:8765',runScripts:'outside-only',virtualConsole});
   const w=dom.window,d=w.document,el=id=>d.getElementById(id);
   w.eval(fs.readFileSync('web/conversation.js','utf8'));
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
@@ -47,11 +49,12 @@ for(const conversation of [false,true]){
   assert.match(el('commandsRows').textContent,/Amy, remember that …/);
   assert.doesNotMatch(el('commandsRows').textContent,/zapamatuj si/);
   const memoryEvent={event:'memory-save',enabled:true,phrases:memoryCommands,animations:[]};
-  w.HlasReactions={unified:true,library:[memoryEvent],label:()=> 'Save a memory'};w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
+  w.HlasReactions={unified:true,library:[memoryEvent],definition:event=>event===memoryEvent.event?memoryEvent:null,label:()=> 'Save a memory'};w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
   assert.match(el('commandsRows').textContent,/Amy, remember that …/);
   memoryCommands.en=[];w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
   assert.doesNotMatch(el('commandsRows').textContent,/remember that/);
   el('closeCommands').click();assert.equal(dialog.open,false);assert.equal(d.activeElement,button);
+  assert.deepEqual(errors,[],'Command overview events must not produce uncaught errors');
   dom.window.close();
 }
 console.log('OK: Command overview on both pages, current phrases, shared animations, live updates, translations, safe names and close focus.');

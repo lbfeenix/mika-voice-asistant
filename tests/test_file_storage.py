@@ -63,7 +63,8 @@ class DiskAndGeneratedFiles(unittest.TestCase):
             with tempfile.TemporaryDirectory() as target:
                 restore_backup(Path(directory)/'backups',first,target)
                 restored=Store(target);self.assertEqual(restored.attachment(file_id)['data'],item['data'])
-            live=store.files.path(item['path']);store.delete(conversation);self.assertFalse(live.exists())
+            live=store.files.path(item['path']);store.delete(conversation);self.assertTrue(live.exists())
+            store.purge_deleted_messages(store.purge_preview()['token']);self.assertFalse(live.exists())
             self.assertTrue((Path(directory)/'backups/objects'/item['sha256']).exists(),'Deleting a live file must not remove a retained backup object')
 
     def test_invalid_artifacts_and_safe_paths(self):

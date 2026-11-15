@@ -1,3 +1,5 @@
+import {confirmDeletion} from './confirm-deletion.mjs';
+
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),list=el('reminderItems'),status=el('reminderStatus');
@@ -16,7 +18,11 @@
       title.textContent=item.text;time.className='hint';time.textContent=`${new Intl.DateTimeFormat(window.HlasSettings.get('uiLanguage')||'cs',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.dueAt))} · ${t(item.status==='pending'?'Upcoming':'Already reminded')}`;detail.append(title,time);
       const remove=document.createElement('button');remove.type='button';remove.className='vrma-icon reminder-remove';remove.title=t('Remove');remove.setAttribute('aria-label',`${t('Remove')} · ${item.text}`);
       remove.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
-      remove.onclick=async()=>{try{const result=await api({action:'delete',id:item.id});items=items.filter(entry=>entry.id!==result.item.id);render();status.textContent='Reminder removed.';}catch(error){status.textContent=error.message;}};
+      remove.onclick=async()=>{
+        if(!await confirmDeletion(document,'Delete reminder?',item.text))return;
+        try{const result=await api({action:'delete',id:item.id});items=items.filter(entry=>entry.id!==result.item.id);render();status.textContent=t('Reminder removed.');}
+        catch(error){status.textContent=error.message;}
+      };
       row.append(detail,remove);list.append(row);
     }
   };

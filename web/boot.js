@@ -10,8 +10,10 @@
     await script('/vendor/markdown.bundle.js');
     for(const name of ['conversation','display','microphone-indicator','home-assistant','help','time','location','attachments','expressions','voice-routing','speech-chunks','speech-stream','app','listen','speech','voice-library','vocal-reactions','remarks-scheduler','remarks','memory','chat','library','lip-sync'])await script('/'+name+'.js');
     await script('/emoji-editor.js',true);
+    await script('/vocal-library.js',true);
     await script('/reactions.mjs',true);
-    await script('/reminders.js');
+    await script('/reminders.js',true);
+    await script('/topics.js');
     await script('/music-ui.mjs',true);
     await script('/vendor/avatar.bundle.js',true);
     window.dispatchEvent(new CustomEvent('hlas:ready'));

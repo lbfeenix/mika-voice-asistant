@@ -1,0 +1,172 @@
+{
+  "id": "downloaded-expanded-v2",
+  "voices": [
+    {
+      "id": "xtts:cs:narelle-moon",
+      "name": "Narelle Moon",
+      "directory": "narelle",
+      "referenceDirectory": "test-output/vocal-reactions/downloaded-two-voices/narelle"
+    },
+    {
+      "id": "cs_CZ-jirka-medium",
+      "name": "Jirka",
+      "directory": "jirka",
+      "referenceDirectory": "test-output/vocal-reactions/downloaded-two-voices/jirka"
+    }
+  ],
+  "comparisons": [],
+  "clips": [
+    {
+      "id": "laugh-girl-01",
+      "kind": "laughter",
+      "source": "downloaded/audio/laugh-girl-01.wav",
+      "sourceGender": "female",
+      "labels": {
+        "cs": "Smích – ženská girl-01",
+        "en": "Laughter – female girl-01"
+      }
+    },
+    {
+      "id": "laugh-girl-03",
+      "kind": "laughter",
+      "source": "downloaded/audio/laugh-girl-03.wav",
+      "sourceGender": "female",
+      "labels": {
+        "cs": "Smích – ženská girl-03",
+        "en": "Laughter – female girl-03"
+      }
+    },
+    {
+      "id": "laugh-man-01",
+      "kind": "laughter",
+      "source": "downloaded/audio/laugh-man-01.wav",
+      "sourceGender": "male",
+      "labels": {
+        "cs": "Smích – mužská man-01",
+        "en": "Laughter – male man-01"
+      }
+    },
+    {
+      "id": "laugh-man-02",
+      "kind": "laughter",
+      "source": "downloaded/audio/laugh-man-02.wav",
+      "sourceGender": "male",
+      "labels": {
+        "cs": "Smích – mužská man-02",
+        "en": "Laughter – male man-02"
+      }
+    },
+    {
+      "id": "hmm-girl-01",
+      "kind": "hmm",
+      "source": "downloaded/audio/hmm-girl-01.wav",
+      "sourceGender": "female",
+      "labels": {
+        "cs": "Hmm – ženská girl-01",
+        "en": "Hmm – female girl-01"
+      }
+    },
+    {
+      "id": "hmm-woman-01",
+      "kind": "hmm",
+      "source": "downloaded/audio/hmm-woman-01.wav",
+      "sourceGender": "female",
+      "labels": {
+        "cs": "Hmm – ženská woman-01",
+        "en": "Hmm – female woman-01"
+      }
+    },
+    {
+      "id": "hmm-man-01",
+      "kind": "hmm",
+      "source": "downloaded/audio/hmm-man-01.wav",
+      "sourceGender": "male",
+      "labels": {
+        "cs": "Hmm – mužská man-01",
+        "en": "Hmm – male man-01"
+      }
+    },
+    {
+      "id": "hmm-man-04",
+      "kind": "hmm",
+      "source": "downloaded/audio/hmm-man-04.wav",
+      "sourceGender": "male",
+      "labels": {
+        "cs": "Hmm – mužská man-04",
+        "en": "Hmm – male man-04"
+      }
+    },
+    {
+      "id": "agree-girl-01",
+      "kind": "agreement",
+      "source": "downloaded/audio/agree-girl-01.wav",
+      "sourceGender": "female",
+      "labels": {
+        "cs": "Souhlas – ženská girl-01",
+        "en": "Agreement – female girl-01"
+      }
+    },
+    {
+      "id": "agree-man-01",
+      "kind": "agreement",
+      "source": "downloaded/audio/agree-man-01.wav",
+      "sourceGender": "male",
+      "labels": {
+        "cs": "Souhlas – mužská man-01",
+        "en": "Agreement – male man-01"
+      }
+    },
+    {
+      "id": "agree-man-03",
+      "kind": "agreement",
+      "source": "downloaded/audio/agree-man-03.wav",
+      "sourceGender": "male",
+      "labels": {
+        "cs": "Souhlas – mužská man-03",
+        "en": "Agreement – male man-03"
+      }
+    },
+    {
+      "id": "agree-man-04",
+      "kind": "agreement",
+      "source": "downloaded/audio/agree-man-04.wav",
+      "sourceGender": "male",
+      "labels": {
+        "cs": "Souhlas – mužská man-04",
+        "en": "Agreement – male man-04"
+      }
+    },
+    {
+      "id": "aaah-girl-01",
+      "kind": "aaah",
+      "source": "downloaded/audio/aaah-girl-01.wav",
+      "sourceGender": "female",
+      "labels": {
+        "cs": "Aaah – ženská girl-01",
+        "en": "Aaah – female girl-01"
+      }
+    },
+    {
+      "id": "aaah-man-01",
+      "kind": "aaah",
+      "source": "downloaded/audio/aaah-man-01.wav",
+      "sourceGender": "male",
+      "labels": {
+        "cs": "Aaah – mužská man-01",
+        "en": "Aaah – male man-01"
+      }
+    }
+  ],
+  "seed": 41,
+  "page": {
+    "cs": {
+      "title": "Rozšířené hlasové reakce: mužské a ženské předlohy",
+      "instructions": "Čtrnáct aktuálních předloh, každá převedená do Narelle a Jirky. Nejprve si poslechni běžnou řeč, potom porovnej reakce z mužských a ženských vzorů. Hodnoť přirozenost, zachování projevu a podobnost s řečí samostatně. Používáme stejné hlasové reference jako v předchozích kolech a novou opravenou verzi agree-man-01.wav. Dech je vyřazený. Kandidáti zatím nejsou přidaní do aplikace.",
+      "source": "Aktuální předloha (mono)",
+      "expression": "Projev a vzor",
+      "sequence": "Řeč → převedená reakce",
+      "stop": "Zastavit",
+      "note": "Každá předloha je převedena do obou hlasů. Při přípravě se nemění tempo, výška ani hlasitost; hlasitost se po převodu může lišit. Ve výběru jsou smích, hmm, souhlas a aaah. Mužský vzor povzdechu zatím není dostupný."
+    }
+  }
+}

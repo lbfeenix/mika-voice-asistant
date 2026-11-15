@@ -14,10 +14,10 @@ const input={running:false,start:()=>new Promise(resolve=>{resolveStart=ready=>{
 const dispose=mountMusicPanel(d,w,input);
 const settle=async()=>{for(let i=0;i<3;i++)await new Promise(resolve=>setImmediate(resolve));};
 const command=id=>{const event=new w.CustomEvent('hlas:music-command',{cancelable:true,detail:{text:el(id).value}});w.dispatchEvent(event);assert.ok(event.defaultPrevented);};
-el('musicStart').click();assert.deepEqual(events,[],'Source selection emits no event');resolveStart(true);await settle();
+el('musicAnalysis').click();assert.deepEqual(events,[],'Source selection emits no event');resolveStart(true);await settle();
 assert.deepEqual(events,['music-start']);assert.equal(motions.length,1);assert.equal(motions[0][0],'music-start');
 command('musicStartPhrase');assert.equal(events.length,1,'Already running capture is not a new start');
-el('musicStop').click();assert.deepEqual(events,['music-start','music-stop']);assert.equal(motions.length,2);
+el('musicAnalysis').click();assert.deepEqual(events,['music-start','music-stop']);assert.equal(motions.length,2);
 command('musicStopPhrase');assert.equal(events.length,2,'Repeated stop emits nothing');
 command('musicStartPhrase');resolveStart(false);await settle();assert.equal(events.length,2,'Cancelled source picker emits nothing');
 input.start=async()=>{throw Error('Capture failed');};command('musicStartPhrase');await settle();assert.equal(events.length,2,'Failed capture emits no success or stop event');
@@ -28,7 +28,7 @@ toggle.checked=false;toggle.dispatchEvent(new w.Event('change'));assert.deepEqua
 command('musicStartPhrase');await settle();input.running=false;nextFrame(0);assert.equal(events.at(-1),'music-stop','Normal source ending emits one stop');
 const beforeDance=events.length;command('musicDanceStartPhrase');await settle();
 assert.deepEqual(events.slice(beforeDance),['dance-start'],'Implicit capture for a dance command produces a single dance reaction');
-const beforeStopAll=events.length;w.dispatchEvent(new w.Event('hlas:stop-all'));el('musicStop').click();
+const beforeStopAll=events.length;w.dispatchEvent(new w.Event('hlas:stop-all'));command('musicStopPhrase');
 assert.equal(events.length,beforeStopAll,'Stop all remains silent');assert.equal(input.running,false);
 dispose();dom.window.close();
-console.log('OK: music lifecycle events from commands/buttons/toggle/source end, failure/cancellation guards and single dance reaction.');
+console.log('OK: music lifecycle events from commands/toggle/source end, failure/cancellation guards and single dance reaction.');

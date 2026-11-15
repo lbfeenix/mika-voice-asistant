@@ -2,6 +2,10 @@
 
 # The defaults live in config.defaults.json; this schema defines accepted values.
 RUNTIME_OPTIONS = {
+    'topicMinMessages': (2, 100, 'Topic organization', 'Related messages before publishing a topic', 'Counts individual user and assistant messages. Smaller groups remain provisional.'),
+    'topicBatchMessages': (2, 48, 'Topic organization', 'New messages per organization batch', 'Automatic organization waits for this many eligible messages. Manual recomputation can process smaller batches.'),
+    'topicMinIntervalSeconds': (30, 86400, 'Topic organization', 'Minimum organization request interval (seconds)', 'Applies to automatic and manual recomputation requests, including failed attempts.'),
+    'topicDailyCalls': (0, 100, 'Topic organization', 'Maximum organization requests per UTC day', 'Shared by automatic and manual topic jobs. Zero disables organization requests; conversation and manual assignment remain available.'),
     'contextMaxMessages': (0, 2000, 'Conversation context and backups', 'Previous messages sent to the model', 'Complete question/answer pairs are retained. Zero sends no previous messages; stored conversations are unchanged.'),
     'contextMaxChars': (0, 2000000, 'Conversation context and backups', 'Previous conversation characters', 'A second limit on previous message text. Attachment content has separate limits. Zero sends no previous messages.'),
     'backupRetentionCount': (1, 365, 'Conversation context and backups', 'Backup dates to retain', 'One snapshot per backup date is kept. Lowering this removes older backups on the next successful backup.'),

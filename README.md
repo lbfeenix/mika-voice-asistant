@@ -18,12 +18,16 @@ The **Help** button is available in the conversation top bar. It opens a scrolla
 ## Current implementation
 
 Reviewed against the working tree on November 10, 2026, including changes not yet committed.
+Topic organization, message management and vocal reactions updated on November 15, 2026; remaining extensions and validation are explicitly marked below.
 
 - Conversation history, backups, automatic source-linked summaries and explicitly managed memories are implemented.
+- Topics, background batch classification and summaries with auxiliary request limits, paginated history and manual bulk management are implemented.
+- Message and conversation deletion is soft and retains attachments; separate permanent cleanup displays the message count and requires confirmation.
 - Exact local commands run without a model; optional model tools interpret flexible event, music, dance and memory requests in the normal conversation request.
 - Response emoji mappings are editable, including facial expressions, built-in gestures and uploaded VRMA animations, with animation previews in the editor.
 - Avatar lighting profiles, directional shadows, brightness, shadow strength and FPS controls are available. Spatial environments remain deferred.
 - Piper and XTTS voice selection, model downloads, streaming speech and separate Czech/English listening-test resources are available.
+- The vocal reaction library provides collapsible named groups, batch upload, original/conversion previews, deletion and event assignments. Source selection follows Mika's gender; missing conversions use the original.
 
 Implementation and automated coverage do not establish real-world speech recognition, model interpretation or visual quality; remaining evaluation is tracked in [FUTURE_WORK.md](FUTURE_WORK.md).
 
@@ -380,7 +384,7 @@ SQLite stores original names, relative paths, sizes, checksums and message assoc
 They are saved with the question even if the answer later fails.
 Click their names in history to download them. Reopening a conversation includes them for the model again
 if the original exchange is still in context. By default, attachments in one context are limited to 20 MiB and 100,000 text characters; both budgets are configurable.
-Backups include attachments. Deleting a conversation removes its live files; older backups remain.
+Backups include attachments. Deleting messages or a conversation is soft deletion and retains attachments; their live files are removed only by separately confirmed permanent cleanup. Older backups remain.
 JSON/Markdown exports include metadata and names, not binary content; full restoration requires the backup and its `objects` folder.
 
 Selected files are sent to OpenAI with the question. Image/PDF support also depends on the selected model;
@@ -565,6 +569,10 @@ Tests: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ### Conversation summaries and memories
 
+The settings panel contains three permanently expanded boxes: **Summary of the selected saved conversation** (summary option, content, sources and rebuilding), **Topics and message history** (automatic assignment, opening history and nested collapsible **Topic organization** limits) and **Saved memories** (memory use, search, pagination and editing). The shared summary/memory refresh control sits above the boxes; original summary messages remain separately expandable.
+
+When topic organization is enabled, background topic classification and summaries replace automatic summaries of individual conversations. The following automatic conversation-summary behavior applies when topic organization is disabled. Manually rebuilding an old summary remains available and uses an additional AI request.
+
 **Settings → Conversation summaries and memories** has two independent options, both enabled by default:
 **Use automatic conversation summaries** and **Use saved memories across conversations**.
 Disabling use does not delete saved data. A summary belongs to one conversation; memories are shared by this installation.
@@ -589,10 +597,10 @@ It uses the current address and language profiles, ignores case and accents and 
 It does not resolve references such as “remember this”: state the complete fact. Questions with attachments go to the normal model.
 Voice commands still follow addressing and transcript-submission rules. The **Commands** overview also lists memory saving using the current language and configured prefixes. Editing happens in the panel; deletion is also available through a forgetting command, described below.
 
-The panel supports adding, editing and deleting up to 100 memories of 1,000 characters each; identical new text does not create duplicates.
+The panel supports adding, editing and deleting memories of 1,000 characters each, with search and pages of 100 entries; identical new text does not create duplicates.
 Entries retain creation/update dates and a source conversation link and message ID when saved by command.
-Deleting the source chat retains its memories and removes their message links. Unsaved edits survive a failed save.
-Selection uses shared words with accents removed plus the three most recently updated entries,
+Soft-deleting the source chat retains its memories and marks their source as deleted; links are physically removed only during permanent cleanup. Unsaved edits survive a failed save.
+A local full-text index retrieves at most 20 candidates plus the three most recently updated memories. Selection among these uses shared words with accents removed,
 up to 12 entries and 8,000 characters; this is simple matching without embeddings or synonym recognition.
 When enabled, selected facts are sent to OpenAI. Disabling memories does not filter the same facts out of original messages or the current conversation summary. They are supplied as reference data;
 the current question and profile take precedence. When model commands are enabled, validated tools additionally support explicit saving and forgetting, as described below.
@@ -607,6 +615,42 @@ Summary instructions and localized acknowledgments live separately in `data/conv
 
 Validation: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
 
+### Topics and bulk message management
+
+**Topics and message history**, above live chat and in settings, opens history pages of 50 messages, full-text search and topics. Live chat loads a bounded recent window (at least 200 messages); older content remains in history. Separate links allow one message in several topics or none.
+
+Checkboxes select up to 500 messages across pages; Shift-click selects a range on the current page. Checked topics are the targets of bulk actions. Create a topic from the selection, rename, close, reopen or merge topics. **Resume this topic** prioritizes its context without forcing diversions into it; continuation can be cleared. Manual assignments are marked and protected; releasing them returns links to automatic management. Removal creates a prohibition against automatic reassignment. **Allow automatic assignment again** removes that prohibition for checked topics and also clears global exclusion of messages. The last bulk change can be undone if organization has not changed the data since.
+
+**Automatically organize messages into topics** defaults to enabled, initially for new messages only. One occasional request to the same selected ChatGPT conversation model classifies messages and summarizes topics, without another local LLM or action tools. Defaults: batches of 12 messages, publishing a topic after 4 related messages, at most 8 attempts per UTC day and at least 600 seconds between calls. Individual user and assistant messages count. Configure these under **Topic organization**; zero daily requests stops organization calls. Auxiliary calls also consume ChatGPT usage; their separate request-count tracking does not precisely measure credits.
+
+Disabling automation retains data and manual controls. Recomputing unassigned messages or the entire history, including old messages, requires confirmation, preserves manual interventions and runs in stoppable batches with progress; it resumes after restart. It remains available with automation off. Limits and intervals include manual recomputation and failed attempts and survive restart. Ordinary answers do not wait for organization.
+
+Summaries are bounded working views, not exhaustive transcripts. The model receives a text batch, several candidate topics and source excerpts; long messages have marked beginning/end excerpts. Corrections and deletion invalidate affected summaries and queue only a bounded recent topic batch for rebuilding, not the entire archive. Concurrent results based on changed data are discarded. Personal memories are never created automatically.
+
+**Delete selected messages** works independently of automation and performs only soft deletion: it sets `messages.deleted_at`, retaining original content, links and attachments. Marked messages are excluded from history, topics, new exports, search and AI context; their attachments cannot be downloaded even through an old link. Affected summaries are invalidated and stale organization results discarded. Deleting an entire conversation works the same way and also hides that conversation. An orphan question or answer after partial exchange deletion is not sent as conversation context.
+
+The dialog explains attachment retention. A checkbox, unchecked by default, offers soft deletion of related saved memories; these are hidden and no longer used. Retained memories mark their deleted source and lose their physical message link during later cleanup. Separate memory-editor deletion and explicit forgetting are unchanged.
+
+**Permanently clean deleted messages (count)** displays the total number of soft-deleted messages across this installation. Only its separate confirmation dialog, showing message, attachment and marked-memory counts, permanently removes them from the current database and disk. A changed scope requires renewed confirmation. Physically shared files remain while another retained attachment uses them. Existing backups and exports are unchanged. The interface provides neither a deleted-message browser nor a restore button; before cleanup, restoration requires manual database changes.
+
+Settings live in `.local/config.json` with defaults in `config.defaults.json`; model instructions live in `data/topic_organization.json`. Tests without real AI calls: `python -m unittest tests.test_topics tests.test_topics_http`, `node tests/test_topics.cjs`. Larger-history benchmark: `python scripts/benchmark_topics.py`, output `test-output/topics-benchmark.json`. The following table summarizes remaining implementation and validation; FUTURE_WORK contains the detailed list.
+
+### Remaining communication-organization work
+
+Status as of November 15, 2026: topics, bulk controls and soft deletion with permanent cleanup are implemented. [FUTURE_WORK.md](FUTURE_WORK.md) lists remaining tasks and validation; completed functionality is documented here in README.
+
+| Area | Current status |
+| --- | --- |
+| Automatic time-based sessions, correction and merging | Not implemented; current saved conversations are not created this way automatically. |
+| Unified Now / History / Conversations / Topics / Memory views | Partial: live chat, history with topics and a memory editor exist; the target unified interface remains outstanding. |
+| Resuming a specific older message and a separate temporary mode without long-term memory | Not implemented; resuming an entire topic already works. |
+| Spoken and typed commands that change topic assignments and merge topics | Not implemented; current changes use buttons and checkboxes. |
+| Structured decisions, open questions, per-claim provenance and validity | Currently one text summary and model instructions; a separate data design remains outstanding. |
+| Semantic search, synonyms and targeted retrieval of longer original passages | Currently local full-text search and bounded excerpts; the need and design of an extension require evaluation. |
+| Actual classification/summary quality, ChatGPT consumption and visual interface review | Requires real-world validation. Automated tests did not call a real model and appearance was not checked in a browser. |
+
+Automated verification of completed functionality: 118 Python tests in the selected suite and all 88 JavaScript test files passed. The local benchmark used 100,000 messages and 10,000 memories; it does not measure the entire application with AI, TTS and normal backups or guarantee its capacity. Results are in `test-output/topics-benchmark.json`, logs in `logs/soft-delete-*.log`. Restart the server and reload the page to load the new version.
+
 ### Flexible local commands through the model
 
 **Understand flexible local commands with the conversation model** in model settings is enabled by default (`localCommandsLLM`). Existing local phrases are checked first without changes. On a mismatch, the selected model receives the question, context and structured tools for available enabled events in the same request. There is no separate classification request. For example, “please stop moving around” can select stopping the dance, while “why do people dance?” should get a normal answer. The model should ask when intent or target is ambiguous.
@@ -615,7 +659,7 @@ The catalog includes conversation start/end, music and dance controls, custom ev
 
 The model can phrase an explicitly requested fact concisely through the memory-saving tool. Exact local saving commands still retain literal text. The **Forget a memory** system event has its own phrases, responses and animations; its default is a short acknowledgment and a nod. **Mika, forget that I like astronomy** locally removes the single exactly matching memory (ignoring case and accents). For paraphrases or spelling errors, the model can select the semantically matching ID. It should ask when multiple targets are possible; one action never clears the entire library.
 
-When memory use is enabled, selecting a memory to forget can send the entire bounded catalog to the model, up to 100 entries of 1,000 characters each, in addition to normal relevant-memory selection. Disabling memory use excludes that catalog and the model forgetting tool; exact local forgetting and manual management still work. Forgetting does not delete original messages, summaries, exports or backups, and the same facts may remain in the current chat context.
+When memory use is enabled, selecting a memory to forget can send a bounded selection of at most 23 candidate and recent memories of 1,000 characters each to the model, in addition to normal relevant-memory selection. Disabling memory use excludes that catalog and the model forgetting tool; exact local forgetting and manual management still work. Forgetting does not delete original messages, summaries, exports or backups, and the same facts may remain in the current chat context.
 
 Memory changes and acknowledgment text commit together in one transaction. Music and listening operations execute only in the page that submitted the question; the server waits for its result. A single claim prevents polling from replaying an action, and interruption cancels actions not yet executed. An operation already started cannot be undone by interruption. Failure, rejection or missing acknowledgment does not create a successful exchange and never automatically retries the action. Success plays the configured response and animations without duplicate ordinary answer reading.
 
@@ -1150,67 +1194,25 @@ It verifies available voices, two Czech syntheses, process reuse across speaker 
 WAV files and results are saved only under `test-output/xtts-app-check/`. User settings are not changed.
 Verified on November 8, 2026 with an RTX 3070: first load 30.5 s, speaker changes without reloading the model.
 
-### Nonverbal reaction listening experiment
+### Vocal reaction management and listening experiments
 
-Latest listening feedback (November 11, 2026): only laughter is useful across the tested voices. Gentle breath and short sigh have acceptable vocal timbre but need replacements with a longer sigh and audible voiced breathing. They remain provisional templates until replacements pass listening evaluation. New candidates are defined in `data/vocal-reaction-breath-followup.json`; the listening report is `test-output/vocal-reactions/breath-followup-narelle/index.html`. Repeated breath tokens are experimental and do not guarantee a natural or longer expression.
+In **Settings → Response voice → Saved vocal reactions**, create named reactions and upload several source recordings per reaction. Each reaction has a collapsible row styled like the animation list. The heading shows its name and recording count; click it to reveal recordings and controls. Delete the entire reaction with the trash icon in the heading, then confirm in the dialog. At most one reaction remains expanded, and its state survives list updates. Names save automatically after a short typing pause or when leaving the field; event assignments retain their identity. Choose a female or male source before selecting files. Uploads start automatically when files are selected. Multiple files can be uploaded together: mono or stereo 16-bit PCM WAV, 16–48 kHz, up to 30 seconds and 12 MiB per file. Stereo is downmixed to mono without gain adjustment.
 
-Follow-up listening evaluation: five of the six candidates were rejected as unusable. Only `breathing-47` was described as a fairly appealing voiced “hah”, potentially expressing resignation or figuratively waving something off. Retain it as a candidate for that expression, not as breathing or a long sigh; speaker similarity was not assessed. Useful replacements for the original breath and sigh remain unresolved.
+Recordings appear in an always-open bordered panel as compact rows without expansion, styled like the animation list. Each row has three icons on the right: **Play original**, **Play converted** and **Delete recording**. Conversion preview becomes available after preparation for the current voice and speed. Deletion removes the original and its conversions for every voice; use the shared upload action to add another recording. There are no file-disable controls, separate replacement actions or per-voice rejection states. **Delete reaction** removes the entire group and its recordings; existing event references remain unavailable until reassigned.
 
-The first selected **XTTS · Narelle Moon** pack is available in **Settings → Response voice → Saved vocal reactions**:
-laughter from `laughter-pair-41`, a gentle breath from `breath-43` and a short sigh from `laughter-pair-46`.
-Restart the server and reload the page after updating. Buttons play prepared files through the shared
-speech queue and selected audio output; they do not overlap other speech and respond to **Stop speech**,
-**Stop all** and the start of recording. They use speech volume and the character's usual lip movement.
-Clicking does not invoke synthesis or model loading. Sounds can optionally be assigned to events.
+Sources follow the **How should the assistant refer to itself?** setting: female or male. Automatic and neutral values specify neither binary gender, so both source types are eligible. There is no additional gender selector per TTS voice. In **Event reactions**, select a user group in **Saved vocal reaction**, including groups without recordings. An event randomly selects an eligible file, avoiding the last file where possible. It plays the current conversion for the selected voice, or its corresponding original when conversion is missing, outdated or corrupt. With no eligible original, sound is skipped while text and animation continue. Event playback never generates audio.
 
-Each event in **Settings → Event reactions** has a **Saved vocal reaction** field.
-The selected sound plays before any response text; **Audio and movement together** or
-**Audio before movement** applies to the complete audio (saved sound and text). Sounds also work without text.
-The assignment stores an expression type, such as laughter, and selects a matching clip for the
-current voice on each run. If that type is unavailable for the voice, the sound is skipped while text
-and animation continue. Stopping also cancels pending follow-up text; the event's repeat interval applies.
-**No saved sound** disables the assignment and stays cleared when changing voices.
+Changing voice, speed, gender or library contents prepares only missing conversions. **Prepare missing sounds** also starts preparation with automatic generation disabled. The interface shows phase and file count, cancellation and retry. One job runs at a time, superseding earlier selections. A completed job cannot republish a deleted source or publish against an outdated catalog or converter configuration. Cache identity includes source ID and content, voice, speed and generator settings. Renaming a group does not invalidate its conversions.
 
-To try it, create a custom event such as **Laughter**, select the matching sound and leave response text
-empty. The ▶ button previews it; to add a voice command for the prepared Czech voice, enter the Czech trigger phrase **zasměj se**
-and say the character's form of address followed by that phrase while listening is on. Assignments are
-stored as the optional `vocalReaction` field in user event definitions; older definitions without it still work.
+Install the generator with `setup_cosyvoice.cmd`. Preparation uses one logical CPU, below-normal priority, the available GPU and a monitored 3 GB RAM reserve; references share Mika's normal TTS process. Generation may take several minutes. Originals remain playable without the generator. Current processing preserves raw peaks before matching template RMS; this does not guarantee crack removal or perceptual quality. Playback uses the shared speech queue, voice reaction volume and selected audio output. Stopping speech or the event, or starting recording, interrupts it.
 
-The pack is stored independently of experiments under `.local/vocal-reactions/narelle-moon-v1/`;
-its audio totals 144,132 bytes. It is offered only for the exact ID `xtts:cs:narelle-moon`, including
-a server-side voice check when reading audio. Other or empty voices receive no fallback pack.
-Content, labels and assignments live in a manifest outside code; invalid checksums and paths are rejected.
-The library location is configured by `vocalReactions.directory` in `config.defaults.json`, overridden
-in the same section of `.local/config.json`; an explicit empty string disables the library. Content changes need no new model.
-On a new installation, prepare the selected WAV files from existing experiments with
-`python scripts/prepare_vocal_reaction_pack.py data/vocal-reaction-pack.json`; existing packs are not overwritten.
+The catalog, originals and derived files live in `.local/vocal-reaction-library/`, configured by `vocalReactions.libraryDirectory`; an empty value disables this library. The older disable setting through an empty `vocalReactions.directory` is also respected. Distribution names, migration selection, reference text location and processing settings live in `data/vocal-reaction-library.defaults.json` through `libraryDefaultsFile`. Shared options in `config.defaults.json` can be overridden in `.local/config.json`, including `automatic`, `selectionDelayMs` and `timeoutSeconds`. An explicitly empty catalog stays empty. First opening imports available original templates from the previous recipe and preserves group IDs; breathing is not reimported as an active source. Previous packs under `.local/vocal-reactions/` are retained. Downloaded experiments and manually repaired clips are not imported automatically; upload them after listening review.
 
-Changing the voice automatically loads its matching saved pack. If none exists, the application first
-shows a warning and prepares one in the background. It converts vetted laughter, breath and sigh
-templates using a short reference from the selected TTS voice. The reference reuses Mika's shared
-voice process and may briefly delay other synthesis; it does not load a second XTTS copy.
-Conversion runs on CPU only, at below-normal priority on one logical processor, without loading
-CosyVoice's language model. A 3 GB available-RAM reserve is monitored. Preparation can take several
-minutes; its phase and completed clip count appear beside the saved sounds.
+Library verification on November 15, 2026: 54 targeted vocal-reaction Python tests and all 89 JavaScript test files passed. A real Narelle conversion produced one 1.38-second clip (66,284 bytes); the next request reused the cache without regeneration. The result is in `test-output/vocal-library-smoke/result.json`, with logs in `logs/vocal-library-*.log`. The complete Python run was not green: ChatGPT and Home Assistant connection tests encountered 12 Windows DPAPI errors; this is not a claim that the full suite passed. Automated checks alone do not establish listening quality.
 
-**Cancel sound preparation** and **Stop all** stop conversion; an already running TTS reference
-finishes first. On Windows, conversion processes share a kill-on-close Job Object; a real test
-verified stopping a helper process and its child within approximately two seconds.
-Changing voices cancels the previous preparation and only the latest selection is
-prepared. Incomplete packs cannot be played. Use **Retry sound preparation** after an error or
-cancellation; reloading the page does not itself retry a cancelled job in the same server session.
-Completed packs stay saved and are reused when returning to a voice. Existing user packs, including
-explicitly empty clip lists, are not overwritten.
+#### Standalone listening experiments and diagnostics
 
-Automatic preparation requires an installed generator (`setup_cosyvoice.cmd`); it does not download
-additional models itself. Recipes and templates live outside code in `data/vocal-reaction-recipes.json`
-and `data/vocal-reaction-templates/`. Override `vocalReactions.automatic` (default `true`),
-`selectionDelayMs` (1000 ms) and `timeoutSeconds` (900 s for conversion) in `.local/config.json`.
-New pack IDs use the voice's hash and are marked as automatically prepared: voice similarity and
-naturalness require listening evaluation and are not guaranteed by successful conversion.
-Verified with actual conversion for `cs_CZ-kasandra-medium`: three clips totaling 149,892 bytes,
-followed by reuse without regeneration. Individual logs are in `logs/vocal-prepare-*.log`;
-working references are removed after completion.
+Standalone experiments and evaluations live under `test-output/vocal-reactions/` and `data/vocal-reaction-evaluations.json`. Narelle's stronger local laughter repair and corrected aaah were accepted by listening; replacement B for Jirka's problematic laughter is only tentatively preferred. A manual edit of one recording is not a general library repair. Breathing was excluded from further experiments.
 
 `setup_cosyvoice.cmd` prepares an isolated Python 3.11 and CosyVoice 2 under `.local/cosyvoice/`
 and weights under `models/cosyvoice2-0.5b/`. Mika's main environment is unchanged. Selected
@@ -1218,13 +1220,23 @@ weights require about 4.1 GB; Python, PyTorch, dependencies and the installation
 additional space. Source and weights have pinned revisions. CosyVoice uses the
 [Apache 2.0 license](https://github.com/QwenAudio/CosyVoice/blob/main/LICENSE); TTS voice terms also apply to the reference.
 
+The following helpers support comparisons and experiment reproduction. Content is selected by data specifications; some require downloaded originals and earlier-round artifacts that are not included in a clean installation.
+
+| Tool | Purpose |
+| --- | --- |
+| `scripts/downloaded_vocal_reaction_lab.py` | Convert downloaded templates to multiple voices; `--spec` selects the data experiment and `--directory` a new output directory. |
+| `scripts/repair_vocal_transients.py` | Attenuate or replace selected regions according to `--spec`, with complete WAV files and short comparison excerpts. These are manual experiments, not automatic application repairs. |
+| `scripts/vocal_reaction_variants.py` | Timing variants of existing audio selected by a data specification; requires FFmpeg. |
+
+Downloaded-template comparison uses at most half the available logical processors: three of six on the tested computer. Application preparation, the original generation experiment and local repairs remain on one processor. Reuse stored references where possible instead of unnecessarily rerunning reference synthesis and heavy models. Application preparation logs are in `logs/vocal-prepare-*.log`; working references are removed after successful completion.
+
 `vocal_reactions.cmd` reads the saved voice and speed, generates a short reference and closes
 its own XTTS process before generating reactions. The reference, nine laughter/breath attempts
 and an `index.html` listening page go into a new `test-output/vocal-reactions/` folder; diagnostics
 go into `logs/`. Pass `--voice xtts:cs:narelle-moon` to select an installed voice without changing
 app settings. An empty voice is not replaced and missing voices are not downloaded automatically.
 
-Preparation and generation start at below-normal priority with affinity to one logical processor
+The original generation experiment starts at below-normal priority with affinity to one logical processor
 and one numerical thread; child processes inherit affinity. On this six-thread CPU, this limits
 these processes to approximately one sixth of total CPU. Every two seconds, a supervisor checks
 available RAM and stops the run if it falls below 3 GB; this is not a hard allocation limit.
@@ -1255,7 +1267,7 @@ Hugging Face access during synthesis.
 Standalone `[laughter]` and `[breath]` tags are experimental: listeners must judge voice
 similarity, naturalness and unwanted words. A breath is not a guaranteed sigh; melodic
 humming is not included yet. The JSON report records timings, sizes and individual errors.
-Clips are not automatically used during conversations yet.
+Standalone experiment outputs are not imported into the application library automatically; upload usable recordings after listening review.
 
 ### Standalone XTTS-v2 listening test on NVIDIA GPU
 

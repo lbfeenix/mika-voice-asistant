@@ -94,11 +94,11 @@ const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmedia
   const count=spoken.length;api.match('custom dance',{peek:true});assert.equal(spoken.length,count,'Command probes never execute reactions');
   Object.defineProperty(d,'hidden',{value:false,configurable:true});w.requestAnimationFrame=()=>1;w.cancelAnimationFrame=()=>{};
   const input={running:false,start:async()=>{throw Object.assign(Error('Denied'),{name:'NotAllowedError'});},stop(){this.running=false;},sample:()=>null};
-  const dispose=mountMusicPanel(d,w,input);el('musicStart').click();const initial=callbacks;assert.ok(Object.values(api.definition('music-start').text).flat().includes(initial.text));
+  const dispose=mountMusicPanel(d,w,input);el('musicAnalysis').click();const initial=callbacks;assert.ok(Object.values(api.definition('music-start').text).flat().includes(initial.text));
   await settle();assert.equal(callbacks,initial,'Permission rejection does not interrupt the original line');initial.onPlay();initial.onEnd();await settle();
   assert.ok(Object.values(api.definition('rejection').text).flat().includes(callbacks.text));callbacks.onEnd();
-  input.start=async()=>{throw Error('Broken device');};el('musicStart').click();const failing=callbacks;await settle();failing.onEnd();await settle();assert.ok(Object.values(api.definition('error').text).flat().includes(callbacks.text));callbacks.onEnd();
-  input.start=async()=>{input.running=true;return true;};el('musicStart').click();callbacks.onEnd();await settle();assert.equal(input.running,true);
+  input.start=async()=>{throw Error('Broken device');};el('musicAnalysis').click();const failing=callbacks;await settle();failing.onEnd();await settle();assert.ok(Object.values(api.definition('error').text).flat().includes(callbacks.text));callbacks.onEnd();
+  input.start=async()=>{input.running=true;return true;};el('musicAnalysis').click();callbacks.onEnd();await settle();assert.equal(input.running,true);
   const beforeStop=spoken.length;w.dispatchEvent(new w.Event('hlas:stop-all'));assert.equal(spoken.length,beforeStop);assert.equal(input.running,false);
   const requests=[],request=api.request;let movementState;
   w.addEventListener('hlas:music-state',event=>{movementState=event.detail.dance;});

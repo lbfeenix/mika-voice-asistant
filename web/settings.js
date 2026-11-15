@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
-  const checks=['chatVisible','autoStartConversation','autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled', 'avatarLimitFps','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','summaryEnabled','memoryEnabled','localCommandsLLM','profileEnabled','assistantEnabled'];
+  const checks=['chatVisible','autoStartConversation','autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled', 'avatarLimitFps','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','summaryEnabled','memoryEnabled','topicsEnabled','localCommandsLLM','profileEnabled','assistantEnabled'];
   const selects=['avatarPictureFrame','avatarDisplayMode','avatarBackgroundImage','uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarShadows','avatarLightingStyle','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
   const texts=['remarkQuietStart','remarkQuietEnd','assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
   const numberLimits={avatarColorContrast:[0,2,false],avatarColorSaturation:[0,2,false],avatarShadowContrast:[0,1,false],avatarLightingBrightness:[0.25,2,false],avatarAutoMinDuration:[0,3600,false],speechVolume:[0,100,true],remarkVolume:[0,100,true],reactionVolume:[0,100,true],remarkIntervalMin:[1/60,1440,false],remarkIntervalMax:[1/60,1440,false],remarkRepeatMinutes:[1/60,10080,false],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
@@ -240,7 +240,8 @@
       'Conversation context and backups':'.connection-panel',
       'Speech playback':'.speech-panel',
       'Browser location':'.location-settings',
-      'Attachments':'.connection-panel'
+      'Attachments':'.connection-panel',
+      'Topic organization':'#topicHistoryBox'
     };
     for(const [key,spec] of Object.entries(schema)){
       const timeout=spec.group==='Network timeouts';

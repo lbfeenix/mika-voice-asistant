@@ -335,7 +335,7 @@ class ChatGPT:
                 raise ConnectionError("The account returned no available models for this app.")
             return self.catalog
 
-    def answer(self, model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None, profile=None, persona=None, client_clock=None, home_client=None, home_tools=None, home_unavailable=False, on_home=None, network_timeout=120, reference_context=None, task_instructions=None, local_tools=None):
+    def answer(self, model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None, profile=None, persona=None, client_clock=None, home_client=None, home_tools=None, home_unavailable=False, on_home=None, network_timeout=120, reference_context=None, task_instructions=None, local_tools=None, max_output_tokens=None):
         if cancel_event is not None and cancel_event.is_set():
             raise RequestCancelled("The response was interrupted.")
         if model not in [item["id"] for item in self.catalog]:
@@ -346,6 +346,10 @@ class ChatGPT:
         body = {"model": model, "input": history,
                 "instructions": "You are a friendly conversational assistant. Reply naturally and reasonably concisely. The current profile determines the default language; if none is specified, use Czech. Honor explicit requests for another language. Do not invent completed actions or access to tools.",
                 "store": False, "stream": True}
+        if max_output_tokens is not None:
+            if type(max_output_tokens) is not int or not 1 <= max_output_tokens <= 32000:
+                raise ValueError('Invalid output token limit.')
+            body['max_output_tokens'] = max_output_tokens
         if task_instructions is not None:
             body['instructions'] = task_instructions
         elif not local_tools or not local_tools.tools:

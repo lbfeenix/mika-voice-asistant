@@ -414,7 +414,7 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(server.DATA.memories(), [])
 
     def test_summary_is_separate_from_question_and_failure_does_not_fail_answer(self):
-        server.DATA.patch_settings({'contextMaxMessages': 2})
+        server.DATA.patch_settings({'contextMaxMessages': 2, 'topicsEnabled': False})
         for index in range(5):
             turn = server.DATA.begin_turn(server.DATA.active(), 'Question ' + str(index), 'test-model')
             server.DATA.finish_turn(turn, 'Answer ' + str(index), [])
@@ -457,7 +457,8 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_complete_reply_and_followup_history(self):
         seen_history = []
-        def answer(model, history, on_delta, cancel_event=None, profile=None):
+        def answer(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
+            self.assertEqual(local_tools.names, {'create_reminder', 'list_reminders'})
             seen_history.append([dict(item) for item in history])
             on_delta('Dobrý ')
             on_delta('den.')
@@ -479,7 +480,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_failed_reply_is_not_committed(self):
         from mika.chatgpt import ConnectionError
-        def fail(model, history, on_delta, cancel_event=None, profile=None):
+        def fail(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
             on_delta('Nedokončený text')
             raise ConnectionError('Interrupted connection')
         self.fake.answer.side_effect = fail
@@ -493,7 +494,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_web_sources_preserved_but_not_sent_as_api_history_fields(self):
         calls=[]
-        def answer(model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None, profile=None):
+        def answer(model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None, profile=None, local_tools=None):
             calls.append(history)
             self.assertTrue(web_search)
             self.assertEqual(location,{'mode':'static','text':'Brno'})
@@ -574,7 +575,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_attachment_and_browser_clock_roundtrip(self):
         received=[]
-        def answer(model,history,on_delta,cancel_event=None,client_clock=None, profile=None):
+        def answer(model,history,on_delta,cancel_event=None,client_clock=None, profile=None,local_tools=None):
             received.append((history,client_clock));return 'Přečteno.',None
         self.fake.answer.side_effect=answer
         self.post('/api/chat/send',{'question':'','model':'test-model','attachments':[
@@ -607,7 +608,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_profile_applies_to_new_chats_and_can_be_disabled(self):
         seen=[]
-        def answer(model,history,on_delta,cancel_event=None,profile=None,persona=None):
+        def answer(model,history,on_delta,cancel_event=None,profile=None,persona=None,local_tools=None):
             seen.append((profile,persona))
             return 'Testovací odpověď.',None
         self.fake.answer.side_effect=answer
@@ -626,7 +627,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_interrupt_discards_partial_and_accepts_next_question(self):
         started = threading.Event()
-        def interrupted(model, history, on_delta, cancel_event=None, profile=None):
+        def interrupted(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
             on_delta('Část původní odpovědi')
             started.set()
             self.assertTrue(cancel_event.wait(2))
@@ -646,7 +647,7 @@ class ChatHttpFlow(unittest.TestCase):
         for _ in range(100):
             if not server.CHAT_LOCK.locked():break
             time.sleep(.01)
-        def reply(model, history, on_delta, cancel_event=None, profile=None):
+        def reply(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
             self.assertFalse(cancel_event.is_set())
             on_delta('Nová odpověď')
             return 'Nová odpověď',None

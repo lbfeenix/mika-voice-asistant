@@ -80,12 +80,14 @@ def available_memory_mb():
     return status.available / (1024 * 1024)
 
 
-def limit_resources():
+def limit_resources(logical_processors=1):
     """Apply limits before importing numerical libraries or starting children."""
+    if type(logical_processors) is not int or logical_processors < 1:
+        raise ValueError('The logical processor limit must be a positive integer.')
     for name in ('OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS',
                  'NUMEXPR_NUM_THREADS', 'RAYON_NUM_THREADS', 'UV_CONCURRENT_INSTALLS',
                  'UV_CONCURRENT_BUILDS'):
-        os.environ[name] = '1'
+        os.environ[name] = str(logical_processors)
     os.environ['TOKENIZERS_PARALLELISM'] = 'false'
     os.environ['UV_CONCURRENT_DOWNLOADS'] = '2'
     if os.name == 'nt':
@@ -100,14 +102,18 @@ def limit_resources():
         process_mask, system_mask = ctypes.c_size_t(), ctypes.c_size_t()
         if not kernel.GetProcessAffinityMask(handle, ctypes.byref(process_mask), ctypes.byref(system_mask)):
             raise ctypes.WinError(ctypes.get_last_error())
-        # One allowed logical processor; Windows children inherit this affinity.
-        mask = process_mask.value & -process_mask.value
+        # Select only allowed processors; Windows children inherit this affinity.
+        remaining, mask = process_mask.value, 0
+        for _ in range(min(logical_processors, remaining.bit_count())):
+            bit = remaining & -remaining
+            mask |= bit
+            remaining &= ~bit
         if not kernel.SetProcessAffinityMask(handle, mask):
             raise ctypes.WinError(ctypes.get_last_error())
         if not kernel.SetPriorityClass(handle, 0x00004000):  # BELOW_NORMAL_PRIORITY_CLASS
             raise ctypes.WinError(ctypes.get_last_error())
     elif hasattr(os, 'sched_getaffinity'):
-        os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
+        os.sched_setaffinity(0, set(sorted(os.sched_getaffinity(0))[:logical_processors]))
         os.nice(10)
 
 

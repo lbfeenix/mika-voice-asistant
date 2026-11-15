@@ -46,8 +46,10 @@ class LocalToolTests(unittest.TestCase):
         disabled = deepcopy(self.values)
         for event in disabled['eventReactions']:
             event['enabled'] = False
-        self.assertEqual(LocalTools(disabled, self.memories, self.ids).tools, [])
-        self.assertEqual(LocalTools(self.values, self.memories, []).tools, [])
+        for tools in (LocalTools(disabled, self.memories, self.ids), LocalTools(self.values, self.memories, [])):
+            self.assertEqual(tools.events, {})
+            self.assertEqual(tools.names, {'create_reminder', 'list_reminders'},
+                             'Server-owned reminders remain available without browser event handlers')
 
     def test_memory_catalog_obeys_memory_use_setting(self):
         disabled = {**self.values, 'memoryEnabled': False}

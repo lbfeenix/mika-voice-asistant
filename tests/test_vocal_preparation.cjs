@@ -29,13 +29,13 @@ const select=async value=>{el('speechVoice').value=value;el('speechVoice').dispa
 const poll=async()=>{const callbacks=[...timers.values()];timers.clear();callbacks.forEach(callback=>callback());await settle();};
 (async()=>{
   w.eval(fs.readFileSync('web/vocal-reactions.js','utf8'));await settle();
-  assert.equal(el('vocalReactionItems').textContent,'a');assert.equal(timers.size,0);
-  await select('b');assert.equal(el('vocalReactionItems').children.length,0,'Hide the previous voice immediately');
+  assert.equal(w.HlasVocalReactions.clips()[0].labels.en,'a');assert.equal(timers.size,0);
+  await select('b');assert.equal(w.HlasVocalReactions.clips().length,0,'Clear the previous voice immediately');
   assert.equal(el('vocalReactionProgress').hidden,false);assert.equal(el('vocalReactionCancel').hidden,false);
   operation={...operation,phase:'converting',completed:2};await poll();
   assert.match(el('vocalReactionStatus').textContent,/2\/3/);
   catalogs.set('b',[clip('b')]);operation={...operation,phase:'ready'};await poll();
-  assert.equal(el('vocalReactionItems').textContent,'b');assert.equal(el('vocalReactionProgress').hidden,true);
+  assert.equal(w.HlasVocalReactions.clips()[0].labels.en,'b');assert.equal(el('vocalReactionProgress').hidden,true);
   assert.ok(changed>=4,'Refresh event type choices after a set is ready');
   await select('c');el('vocalReactionCancel').click();await settle();
   assert.equal(cancels.at(-1).voice,'c');assert.equal(cancels.at(-1).revision,operation.revision);
@@ -46,8 +46,8 @@ const poll=async()=>{const callbacks=[...timers.values()];timers.clear();callbac
   assert.equal(el('vocalReactionRetry').hidden,false);
   await select('d');assert.equal(typeof releaseD,'function');
   await select('a');releaseD();await settle();
-  assert.equal(el('vocalReactionItems').textContent,'a');assert.equal(ensures.some(body=>body.voice==='d'),false,'Ignore stale selections before starting a job');
+  assert.equal(w.HlasVocalReactions.clips()[0].labels.en,'a');assert.equal(ensures.some(body=>body.voice==='d'),false,'Ignore stale selections before starting a job');
   assert.ok(ensures.every((body,index)=>!index||body.selection>=ensures[index-1].selection));
-  await select('');assert.equal(ensures.at(-1).voice,'');assert.equal(el('vocalReactionItems').children.length,0);
+  await select('');assert.equal(ensures.at(-1).voice,'');assert.equal(w.HlasVocalReactions.clips().length,0);
   dom.window.close();console.log('OK: cached sets, missing-set preparation, progress, cancellation, retry, stale replies and empty selection.');
 })().catch(error=>{console.error(error);dom.window.close();process.exitCode=1;});

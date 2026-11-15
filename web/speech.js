@@ -5,6 +5,7 @@
   let lastAnswer='',lastAnswerKey=null,session=null,generation=0,retainedUrl=null,voiceCatalog=[];
   const sessions=[];
   const voicePreparations=new Map();
+  const lastVocal=new Map();
   let playbackKind='single';
   function updateVolumes(){
     for(const key of ['speechVolume','remarkVolume','reactionVolume']){
@@ -342,7 +343,7 @@
   window.addEventListener('beforeunload',()=>{for(const s of sessions){s.output?.stop();s.controller.abort();for(const item of [...s.ready,s.current].filter(Boolean))item.stream?.stop();for(const url of s.urls)URL.revokeObjectURL(url);}if(retainedUrl)URL.revokeObjectURL(retainedUrl);});
   function previewVocalReaction(clip){
     if(clip?.reaction&&session?.kind==='remark'&&!session.reaction)stop(false);
-    if(session||!player.paused||!clip?.voice||clip.voice!==el('speechVoice').value)return false;
+    if(session||!player.paused||(!clip?.voice&&!clip?.originalPreview)||clip.voice!==el('speechVoice').value)return false;
     const s=begin('remark',null,null,true);s.savedReaction=true;s.audioStreaming=false;s.producing=true;
     s.onPlay=clip.onPlay;s.onEnd=clip.onEnd;s.canPlay=clip.canPlay;
     status('Loading saved vocal reaction…');
@@ -355,10 +356,14 @@
           const data=await catalog.json();if(!valid(s))return;
           const choices=data.voice===s.voice?(data.clips||[]).filter(item=>item.kind===clip.kind):[];
           if(!choices.length){s.skipped=true;return;}
-          identifier=choices[Math.floor(Math.random()*choices.length)].id;
+          const key=s.voice+'\0'+clip.kind,alternatives=choices.filter(item=>item.id!==lastVocal.get(key));
+          const pool=alternatives.length?alternatives:choices;
+          identifier=pool[Math.floor(Math.random()*pool.length)].id;
+          lastVocal.set(key,identifier);
         }
         const query=new URLSearchParams({voice:s.voice,id:identifier});
-        const response=await fetch('/api/vocal-reactions/audio?'+query,{signal:s.controller.signal});
+        if(clip.libraryPreview)query.set('mode',clip.originalPreview?'original':'converted');
+        const response=await fetch((clip.libraryPreview?'/api/vocal-library/audio?':'/api/vocal-reactions/audio?')+query,{signal:s.controller.signal});
         if(!response.ok){const error=await response.json();throw new Error(error.error||'Could not load the saved vocal reaction.');}
         const blob=await response.blob();if(!valid(s)||s.voice!==el('speechVoice').value)return;
         const url=URL.createObjectURL(blob);s.urls.add(url);let stream=null;

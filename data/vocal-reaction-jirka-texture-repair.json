@@ -1,0 +1,80 @@
+{
+  "id": "downloaded-jirka-texture-repair",
+  "sourceTemplate": "downloaded/audio/laugh-man-01.wav",
+  "voices": [
+    {
+      "id": "cs_CZ-jirka-medium",
+      "name": "Jirka",
+      "directory": "jirka",
+      "source": "test-output/vocal-reactions/downloaded-jirka-local-repair-v2/jirka/wide-second-transient.wav",
+      "referenceDirectory": "test-output/vocal-reactions/downloaded-two-voices/jirka",
+      "centersSeconds": [
+        2.155
+      ]
+    }
+  ],
+  "variants": [
+    {
+      "id": "patch-a",
+      "method": "replacement",
+      "targetSeconds": [
+        2.125,
+        2.185
+      ],
+      "donorStartSeconds": 0.65,
+      "crossfadeMs": 10,
+      "levelReferenceSeconds": [
+        1.9,
+        2.0
+      ],
+      "labels": {
+        "cs": "Náhrada čistým smíchem A",
+        "en": "Clean laughter replacement A"
+      }
+    },
+    {
+      "id": "patch-b",
+      "method": "replacement",
+      "targetSeconds": [
+        2.125,
+        2.185
+      ],
+      "donorStartSeconds": 1.69,
+      "crossfadeMs": 10,
+      "levelReferenceSeconds": [
+        1.9,
+        2.0
+      ],
+      "labels": {
+        "cs": "Náhrada čistým smíchem B",
+        "en": "Clean laughter replacement B"
+      }
+    }
+  ],
+  "excerptSeconds": [
+    1.9,
+    2.9
+  ],
+  "ui": {
+    "cs": {
+      "title": "Jirka: náhrada prasknutí čistou texturou smíchu",
+      "instructions": "Samotné ztišení odstranilo prasknutí, ale vytvořilo nepřirozený propad. Nové kandidáty místo toho nahrazují pouze úsek 2,125–2,185 s čistým šedesátimilisenkundovým úsekem stejného Jirkova smíchu. Varianta A používá úsek od 0,65 s, varianta B od 1,69 s. Hlasitost náhrady se srovnává s čistým úsekem 1,9–2,0 s a na obou koncích se používají plynulé 10ms přechody. Poslouchej kolem čtvrtiny výřezu a potom přirozenost celku. Jde o nové kandidáty, nikoli potvrzenou opravu.",
+      "reference": "Běžná řeč",
+      "original": "Před náhradou (s prasknutím)",
+      "version": "Verze",
+      "excerpt": "Výřez 1,9–2,9 s",
+      "full": "Celý smích",
+      "stop": "Zastavit"
+    }
+  },
+  "comparisons": [
+    {
+      "source": "test-output/vocal-reactions/downloaded-jirka-local-repair-v3/jirka/quarter-excerpt-transient-excerpt.wav",
+      "file": "muted-excerpt.wav",
+      "labels": {
+        "cs": "Předchozí ztišení s propadem (výřez)",
+        "en": "Previous attenuation with a dip (excerpt)"
+      }
+    }
+  ]
+}

@@ -18,12 +18,16 @@ Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuv
 ## Aktuální stav implementace
 
 Zkontrolováno podle pracovního stromu 10. listopadu 2026, včetně dosud necommitnutých změn.
+Organizace témat, správa zpráv a hlasové reakce aktualizovány 15. listopadu 2026; zbývající rozšíření a ověření jsou výslovně vyznačené níže.
 
 - Historie rozhovorů, zálohy, automatické souhrny se zdroji a výslovně spravované vzpomínky jsou implementované.
+- Témata, dávkové třídění a souhrny na pozadí s limity pomocných dotazů, stránkovaná historie a ruční hromadná správa jsou implementované.
+- Mazání zpráv a rozhovorů je měkké, zachovává přílohy; samostatné trvalé vyčištění ukazuje počet zpráv a vyžaduje potvrzení.
 - Přesné místní povely fungují bez modelu; volitelné modelové nástroje rozpoznávají volné formulace událostí, hudby, tance a paměťových operací v běžném požadavku rozhovoru.
 - Mapování emoji odpovědí lze upravovat včetně mimiky, vestavěných gest a nahraných animací VRMA; editor umožňuje náhled animace.
 - Dostupné jsou profily osvětlení avatara, směrové stíny, jas, síla stínů a ovládání FPS. Prostorová prostředí zůstávají odložená.
 - Dostupný je výběr hlasů Piper a XTTS, stahování modelů, průběžná řeč a oddělené české/anglické prostředky poslechových testů.
+- Knihovna hlasových reakcí má sbalovací pojmenované skupiny, hromadný upload, náhled originálu a převodu, mazání a přiřazení událostem. Výběr respektuje pohlaví Miky a při chybějícím převodu použije originál.
 
 Implementace a automatické testy nepotvrzují kvalitu skutečného rozpoznávání řeči, interpretace modelem ani vzhledu; zbývající vyhodnocení eviduje [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
 
@@ -379,7 +383,7 @@ SQLite obsahuje jejich původní názvy, relativní cesty, velikosti, kontrolní
 Uloží se spolu s otázkou, i když odpověď později selže.
 V historii je lze stáhnout kliknutím na název. Po znovuotevření rozhovoru je model dostane znovu,
 pokud je původní výměna stále v používaném kontextu. Pro přílohy v jednom kontextu výchozí limit činí 20 MiB a 100 000 znaků textu; oba rozpočty lze nastavit.
-Přílohy jsou součástí zálohování a smazání rozhovoru odstraní jejich živé soubory; starší zálohy zůstávají.
+Přílohy jsou součástí zálohování. Smazání zpráv nebo rozhovoru je pouze měkké a přílohy zachová; jejich živé soubory odstraní až samostatně potvrzené trvalé vyčištění. Starší zálohy zůstávají.
 Export JSON/Markdown uvádí metadata a názvy příloh, ne jejich binární obsah; pro úplnou obnovu použij zálohu včetně složky `objects`.
 
 Vybrané soubory se při odeslání předají OpenAI. Podpora obrazu/PDF závisí i na zvoleném modelu;
@@ -561,6 +565,10 @@ Testy: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ### Souhrny rozhovorů a vzpomínky
 
+Panel nastavení je rozdělený do tří trvale otevřených boxů: **Souhrn vybraného uloženého rozhovoru** (volba souhrnů, obsah, zdroje a přegenerování), **Témata a historie zpráv** (automatické zařazování, otevření historie a vnořená sbalovací **Organizace témat** s limity) a **Uložené vzpomínky** (používání paměti, hledání, stránkování a editor). Společné obnovení souhrnů a vzpomínek je nad boxy; původní zprávy souhrnu zůstávají samostatně rozbalitelné.
+
+Při zapnuté organizaci témat se automatické dotazy na souhrny jednotlivých rozhovorů nahrazují tříděním a souhrny témat na pozadí. Následující popis automatických souhrnů rozhovorů platí při vypnuté organizaci témat. Ruční přegenerování starého souhrnu zůstává dostupné a používá další AI požadavek.
+
 V **Nastavení → Souhrny rozhovorů a vzpomínky** jsou dvě nezávislé volby, výchozí zapnuté:
 **Používat automatické souhrny rozhovorů** a **Používat uložené vzpomínky napříč rozhovory**.
 Vypnutí používání nesmaže uložená data. Souhrn patří jednomu rozhovoru; vzpomínky jsou společné pro tuto instalaci.
@@ -585,10 +593,10 @@ Používá aktuální oslovení a jazykové profily, ignoruje velikost písmen a
 Neřeší odkazy typu „zapamatuj si tohle“: uveď celý údaj. Otázky s přílohami se zpracují běžným modelem.
 Hlasový povel dál podléhá pravidlům oslovení a odesílání přepisu. Přehled **Povely** zobrazuje také ukládání vzpomínek podle aktuálního jazyka a nastavených prefixů. Úpravy vzpomínek se provádějí v přehledu; mazání je dostupné také povelem pro zapomenutí, viz níže.
 
-Přehled umožňuje ruční přidání, úpravu a smazání nejvýše 100 vzpomínek po 1 000 znacích; shodný nový text nevytvoří duplicitu.
+Přehled umožňuje ruční přidání, úpravu a smazání vzpomínek po 1 000 znacích, s hledáním a stránkováním po 100 položkách; shodný nový text nevytvoří duplicitu.
 Zachovává datum vzniku a úpravy i odkaz na zdrojový rozhovor a číslo zprávy, pokud vznikla povelem.
-Smazání zdrojového chatu vzpomínku ponechá a odstraní vazbu na jeho zprávy. Rozepsané úpravy se při chybě zápisu zachovají.
-Pro otázku se vybírají vzpomínky podle společných slov bez diakritiky a tři nejnovější položky,
+Měkké smazání zdrojového chatu vzpomínku ponechá a označí její zdroj jako smazaný; vazby se fyzicky odstraní až při trvalém vyčištění. Rozepsané úpravy se při chybě zápisu zachovají.
+Pro otázku místní fulltextový index dohledá nejvýše 20 kandidátů a tři nejnovější vzpomínky. Z nich se vybírá podle společných slov bez diakritiky,
 nejvýše 12 položek a 8 000 znaků; jde o jednoduchý výběr bez embeddingů a rozpoznávání synonym.
 Při zapnutém používání se vybrané údaje posílají do OpenAI. Vypnutí vzpomínek nefiltruje stejné údaje z původních zpráv ani souhrnu aktuálního rozhovoru. Model je dostává jako referenční data;
 aktuální otázka a profil mají přednost. Při zapnutých modelových povelech jsou navíc dostupné ověřované nástroje pro výslovné uložení a zapomenutí, viz níže.
@@ -603,6 +611,42 @@ Zadání pro souhrny a lokalizovaná potvrzení jsou samostatně v `data/convers
 
 Ověření: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
 
+### Témata a hromadná správa zpráv
+
+**Témata a historie zpráv** nad živým chatem a v nastavení otevírají historii po 50 zprávách, fulltextové hledání a témata. Živý chat načítá omezené poslední okno (nejméně 200 zpráv); starší obsah zůstává v historii. Samostatné vazby umožňují jednu zprávu v několika tématech nebo bez tématu.
+
+Checkboxy vybírají nejvýše 500 zpráv i napříč stránkami, Shift-klik blok na aktuální stránce. Zaškrtnutá témata jsou cílem hromadných akcí. Lze vytvořit téma z výběru, přejmenovat, uzavřít, znovu otevřít a sloučit témata. **Navázat na toto téma** upřednostní jeho kontext bez vynucení zařazení odboček; návaznost lze zrušit. Ruční přiřazení jsou označená a chráněná; odvolání vrací vazbu do automatické správy. Odebrání vytváří zákaz automatického návratu do tématu. **Znovu povolit automatické zařazení** tento zákaz ruší u zaškrtnutých témat a také ruší celkové vyloučení zpráv. Poslední hromadnou úpravu lze vrátit, pokud organizace mezitím nezměnila data.
+
+**Automaticky zařazovat zprávy do témat** je výchozí zapnuté, při zavedení pouze pro nové zprávy. Jeden občasný dotaz na stejný vybraný model ChatGPT jako rozhovor třídí zprávy a shrnuje témata, bez dalšího lokálního LLM a akčních nástrojů. Výchozí hodnoty: dávka 12 zpráv, zveřejnění tématu po 4 souvisejících zprávách, nejvýše 8 pokusů za den UTC a odstup alespoň 600 sekund. Počítají se jednotlivé zprávy uživatele i asistenta. Nastavení je v **Organizaci témat**; nula denních dotazů zastaví organizační volání. Pomocné dotazy také čerpají využití ChatGPT; jejich samostatná evidence počtů není přesným údajem o kreditech.
+
+Vypnutí automatiky ponechá data a ruční správu. Přepočet nezařazených i celé historie včetně starých zpráv vyžaduje potvrzení, zachovává ruční zásahy a běží po dávkách s průběhem a zastavením; pokračuje po restartu. Je dostupný i s vypnutou automatikou. Limity a odstup zahrnují také ruční přepočty a neúspěšné pokusy a přežijí restart. Běžná odpověď na organizaci nečeká.
+
+Souhrny jsou omezený pracovní přehled, nikoli úplný přepis. Model dostává dávku textu, několik kandidátních témat a zdrojové výtahy; u dlouhé zprávy označený začátek a konec. Opravy a mazání zneplatní dotčené souhrny a k obnově zařadí pouze omezenou nedávnou dávku tématu, nikoli celý archiv. Souběžný výsledek nad změněnými daty se zahodí. Osobní vzpomínky se automaticky nevytvářejí.
+
+**Smazat vybrané zprávy** funguje nezávisle na automatice a provádí pouze měkké mazání: nastaví `messages.deleted_at`, původní obsah, vazby a přílohy zůstanou uložené. Označené zprávy se neukazují v historii, tématech ani nových exportech, nevracejí se z hledání a neposílají se AI; jejich přílohy nejdou stáhnout ani přes původní odkaz. Dotčené souhrny se zneplatní a zastaralý výsledek organizace se zahodí. Stejně funguje smazání celého rozhovoru, který se také skryje. Osamocená otázka či odpověď po částečném smazání výměny se neposílá jako kontext rozhovoru.
+
+Dialog vysvětluje zachování příloh. Výchozí nezaškrtnutý checkbox nabízí měkké smazání souvisejících uložených vzpomínek; ty se skryjí a přestanou používat. Ponechané vzpomínky označí smazaný zdroj a při pozdějším vyčištění ztratí fyzickou vazbu na zprávu. Samostatné mazání vzpomínek v jejich editoru a výslovné zapomenutí touto změnou nejsou dotčené.
+
+Tlačítko **Trvale vyčistit smazané zprávy (počet)** ukazuje celkový počet měkce smazaných zpráv v celé instalaci. Teprve samostatný potvrzovací dialog s počty zpráv, příloh a označených vzpomínek provede jejich tvrdé odstranění z aktuální databáze a disku. Při změně rozsahu je nutné potvrzení zopakovat. Fyzicky sdílený soubor zůstane, dokud ho používá jiná zachovaná příloha. Existující zálohy a exporty se nemění. Přehled smazaných zpráv ani tlačítko obnovení nejsou součástí rozhraní; před vyčištěním lze obnovu řešit jen ručním zásahem do databáze.
+
+Nastavení je v `.local/config.json` s výchozími hodnotami v `config.defaults.json`, zadání modelu v `data/topic_organization.json`. Testy bez skutečných AI volání: `python -m unittest tests.test_topics tests.test_topics_http`, `node tests/test_topics.cjs`. Měření větší historie: `python scripts/benchmark_topics.py`, výsledek `test-output/topics-benchmark.json`. Zbývající implementaci a ověření shrnuje následující tabulka; podrobný seznam je ve FUTURE_WORK.
+
+### Co ještě zbývá u organizace komunikace
+
+Stav k 15. listopadu 2026: témata, hromadné ovládání a měkké mazání s trvalým vyčištěním jsou implementované. [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md) obsahuje zbývající úkoly a ověření; popis hotových funkcí zůstává zde v README.
+
+| Oblast | Aktuální stav |
+| --- | --- |
+| Automatické časové rozdělení na setkání, jejich opravy a slučování | Zbývá implementovat; dnešní uložené rozhovory se takto samy nevytvářejí. |
+| Jednotné pohledy Právě teď / Historie / Rozhovory / Témata / Paměť | Částečně: existuje živý chat, historie s tématy a editor paměti; cílové sjednocení zbývá. |
+| Navázání na konkrétní starší zprávu a samostatný dočasný režim bez dlouhodobé paměti | Zbývá implementovat; navázání na celé téma již funguje. |
+| Hlasové a textové povely měnící přiřazení a slučování témat | Zbývá implementovat; nyní se změny provádějí tlačítky a checkboxy. |
+| Strukturovaná rozhodnutí, otevřené otázky, původ a platnost jednotlivých tvrzení | Zatím jeden textový souhrn a pokyny pro model; samostatný datový návrh zbývá. |
+| Sémantické hledání, synonyma a cílené načítání delších původních pasáží | Dnes místní fulltext a omezené výtahy; potřebu a podobu rozšíření je nutné ověřit. |
+| Skutečná kvalita třídění a souhrnů, čerpání ChatGPT a vizuální kontrola rozhraní | Zbývá ověřit v reálném provozu. Automatické testy skutečný model nevolaly a vzhled nebyl ověřen v prohlížeči. |
+
+Automatické ověření dokončené části: 118 Python testů ve vybrané sadě a všech 88 JavaScriptových testovacích souborů prošlo. Místní benchmark použil 100 000 zpráv a 10 000 vzpomínek; nejde o měření celé aplikace s AI, TTS a běžným zálohováním ani o záruku její kapacity. Výsledky jsou v `test-output/topics-benchmark.json`, logy v `logs/soft-delete-*.log`. Pro načtení nové verze restartuj server a obnov stránku.
+
 ### Volně formulované místní povely přes model
 
 Volba **Rozumět volně formulovaným místním povelům pomocí modelu rozhovoru** v nastavení modelu je výchozí zapnutá (`localCommandsLLM`). Nejprve se beze změn zkoušejí současné místní fráze. Při neshodě dostane vybraný model v témže požadavku otázku, kontext a strukturované nástroje pro dostupné zapnuté události. Samostatný klasifikační požadavek se neposílá. Například „už se přestaň vrtět“ může vybrat zastavení tance, zatímco otázka „proč lidé tancují?“ má dostat běžnou odpověď. Při nejasném záměru nebo cíli se má model doptat.
@@ -611,7 +655,7 @@ Nabídka obsahuje zahájení/ukončení rozhovoru, ovládání hudby a tance, vl
 
 Model může výslovně požadovaný údaj formulovat stručněji nástrojem pro uložení vzpomínky. Přesný místní povel pro uložení dál zapisuje doslovný text. Systémová událost **Zapomenout vzpomínku** má vlastní fráze, odpovědi a animace; výchozí je krátké potvrzení a přikývnutí. **Miko, zapomeň, mám rád astronomii** odstraní místně jedinou přesně odpovídající vzpomínku (bez rozlišení velikosti písmen a diakritiky). Při jiné formulaci nebo překlepu může model vybrat významově odpovídající ID. Má-li více možných cílů, má se zeptat; jedna akce nikdy nemaže celý seznam.
 
-Pro výběr vzpomínky k zapomenutí se při zapnutém používání paměti může modelu předat celý omezený katalog, nejvýše 100 položek po 1 000 znacích. To je navíc k běžnému výběru relevantních vzpomínek. Při vypnutém používání paměti se katalog nepředává a modelový nástroj pro zapomenutí není dostupný; přesné místní zapomenutí a ruční správa fungují dál. Zapomenutí nemaže původní zprávy, souhrny, exporty ani zálohy a stejné údaje mohou zůstat v kontextu aktuálního chatu.
+Pro výběr vzpomínky k zapomenutí se při zapnutém používání paměti může modelu předat omezený výběr nejvýše 23 kandidátních a nedávných vzpomínek po 1 000 znacích. To je navíc k běžnému výběru relevantních vzpomínek. Při vypnutém používání paměti se katalog nepředává a modelový nástroj pro zapomenutí není dostupný; přesné místní zapomenutí a ruční správa fungují dál. Zapomenutí nemaže původní zprávy, souhrny, exporty ani zálohy a stejné údaje mohou zůstat v kontextu aktuálního chatu.
 
 Změny paměti a text potvrzení se zapisují společně v jedné transakci. Hudbu a naslouchání provede pouze stránka, která otázku odeslala; server čeká na její potvrzení. Jednorázové převzetí brání opakování při pollingu a přerušení ruší dosud neprovedenou akci. Již zahájenou operaci nelze přerušením vzít zpět. Při chybě, zamítnutí či chybějícím potvrzení nevznikne úspěšná výměna a akce se automaticky neopakuje. Po úspěchu zazní nakonfigurovaná reakce a přehrají se její animace, bez druhého běžného předčítání.
 
@@ -1147,64 +1191,25 @@ Ověří dostupné hlasy, dvě české syntézy, zachování stejného procesu p
 WAV a výsledky ukládá pouze do `test-output/xtts-app-check/`. Uživatelské nastavení nemění.
 Ověřeno 8. listopadu 2026 na RTX 3070: první načtení 30,5 s, přepnutí mluvčího bez opětovného načtení.
 
-### Poslechový experiment s neverbálními reakcemi
+### Správa hlasových reakcí a poslechové experimenty
 
-Nejnovější poslechové hodnocení (11. listopadu 2026): napříč vyzkoušenými hlasy je použitelný pouze smích. Jemný dech a krátký povzdech mají vhodné hlasové zabarvení, ale potřebují náhradu dlouhým povzdechem a slyšitelným hlasovým dýcháním. Do poslechového ověření náhrad zůstávají předběžnými předlohami. Noví kandidáti jsou definováni v `data/vocal-reaction-breath-followup.json`; poslechový přehled je `test-output/vocal-reactions/breath-followup-narelle/index.html`. Opakované značky dechu jsou experimentální a nezaručují přirozený ani delší projev.
+V **Nastavení → Hlas odpovědi → Uložené hlasové projevy** lze vytvářet pojmenované reakce a nahrávat k nim několik zvukových předloh. Každá reakce má sbalovací řádek ve stejném stylu jako seznam animací. Záhlaví ukazuje název a počet nahrávek, kliknutím rozbalíš soubory a ovládání. Smazání celé reakce je dostupné ikonou koše v záhlaví a vyžaduje potvrzení v dialogu. Rozbalená zůstává nejvýše jedna reakce a její stav se zachová při aktualizaci seznamu. Název se ukládá automaticky po krátké pauze v psaní nebo při opuštění pole; přiřazení k událostem se zachová. Před výběrem souborů zvol ženskou nebo mužskou předlohu. Nahrávání začne automaticky po výběru souborů. Lze nahrát více souborů najednou: podporované jsou mono nebo stereo WAVy s 16bitovým PCM, 16–48 kHz, nejvýše 30 sekund a 12 MiB na soubor. Stereo se převede na mono beze změny hlasitosti.
 
-Poslechové hodnocení navazujícího kola: pět ze šesti kandidátů bylo odmítnuto jako nepoužitelných. Pouze `breathing-47` uživatel popsal jako docela pěkné hlasové „háh“, které by mohlo vyjadřovat rezignaci nebo obrazné mávnutí nad něčím rukou. Zachovat jej jako kandidáta na tento projev, nikoli jako dýchání nebo dlouhý povzdech; podobnost hlasu nebyla posouzena. Použitelné náhrady původního dechu a povzdechu zůstávají nevyřešené.
+Nahrávky jsou ve stále otevřeném ohraničeném panelu jako kompaktní seznam bez rozbalování, ve stejném stylu jako animace. Každý řádek má vpravo tři ikony: **Přehrát originál**, **Přehrát převod** a **Smazat nahrávku**. Převod lze přehrát až po jeho přípravě pro aktuální hlas a rychlost. Smazání odstraní originál i jeho převody pro všechny hlasy; další nahrávku přidej společným uploadem. Není zde vypínání souborů, samostatná výměna ani vyřazování převodů podle hlasu. **Smazat reakci** odstraní celou skupinu se soubory; existující odkaz události zůstane neobsazený, dokud se nezmění přiřazení.
 
-První vybraná sada pro **XTTS · Narelle Moon** je dostupná v **Nastavení → Hlas odpovědi → Uložené hlasové projevy**:
-smích z `laughter-pair-41`, jemný dech z `breath-43` a krátký povzdech z `laughter-pair-46`.
-Po aktualizaci restartuj server a obnov stránku. Tlačítka přehrávají hotové soubory přes společnou
-hlasovou frontu a nastavený zvukový výstup; nepřekrývají jinou řeč a zastaví je **Zastavit hlas**,
-**Zastavit vše** i zahájení nahrávání. Používají hlasitost řeči a obvyklý pohyb úst postavy.
-Při kliknutí se nespouští syntéza ani načítání hlasového modelu. Projevy lze nepovinně přiřadit událostem.
+Předlohy se vybírají podle nastavení **Jak o sobě má mluvit?**: ženské nebo mužské. Hodnoty automaticky a neutrálně neurčují mužský či ženský výběr, proto dovolují obě předlohy. Neexistuje další volba pohlaví podle hlasu TTS. V **Reakcích na události** vyber vlastní skupinu v poli **Uložený hlasový projev**, včetně skupin bez nahrávek. Při spuštění se náhodně vybere její odpovídající soubor, pokud možno jiný než naposledy. Použije se aktuální převod pro zvolený hlas; chybějící, neaktuální nebo poškozený převod nahradí příslušný originál. Bez odpovídajícího originálu se zvuk přeskočí a text i animace pokračují. Při události se nikdy negeneruje audio.
 
-V **Nastavení → Reakce na události** má každá událost pole **Uložený hlasový projev**.
-Vybraný zvuk zazní před případným textem reakce; časování **Zvuk a pohyb současně** nebo
-**Zvuk před pohybem** se vztahuje na celé audio (projev i text). Projev může fungovat i bez textu.
-Přiřazuje se typ projevu, například smích, a při každém spuštění se vybere odpovídající klip
-pro aktuální hlas. Pokud pro něj daný typ není dostupný, zvuk se přeskočí a text i animace pokračují.
-Zastavení ruší i čekající navazující text; projev respektuje nastavený interval opakování události.
-Volba **Žádný uložený zvuk** přiřazení vypne a zůstává zachovaná i po změně hlasu.
+Při změně hlasu, rychlosti, pohlaví nebo knihovny se doplní pouze chybějící převody. **Připravit chybějící zvuky** přípravu spustí i při vypnuté automatice. Rozhraní ukazuje fázi a počet souborů; přípravu lze zrušit nebo opakovat. Probíhá jedna úloha, starší požadavky se ruší. Smazaný zdroj ani změněný katalog či nastavení převodníku nesmí dokončená úloha znovu zveřejnit jako aktuální. Převody se ukládají podle ID a obsahu předlohy, hlasu, rychlosti a nastavení generátoru. Přejmenování skupiny je nezneplatní.
 
-Pro vyzkoušení vytvoř vlastní událost například **Smích**, zvol stejnojmenný hlasový projev a nech
-text prázdný. Tlačítko ▶ ji přehraje; pro hlasový povel přidej českou spouštěcí frázi **zasměj se**
-a při zapnutém naslouchání použij oslovení postavy a tuto frázi. Přiřazení se ukládá jako nepovinné
-`vocalReaction` v uživatelských definicích událostí; původní definice bez tohoto pole fungují dál.
+Generátor vyžaduje instalaci přes `setup_cosyvoice.cmd`. Příprava používá jedno logické jádro, nízkou prioritu, dostupnou GPU a hlídání rezervy 3 GB RAM; reference sdílí běžný TTS proces Miky. Generování může trvat několik minut. Bez generátoru zůstávají originály přehratelné. Aktuální úprava zachovává špičky před následným srovnáním RMS s předlohou; nezaručuje odstranění praskání ani poslechovou kvalitu. Přehrávání používá společnou hlasovou frontu, hlasitost hlasových reakcí a vybraný zvukový výstup. Zastaví je zastavení hlasu, celé reakce i zahájení nahrávání.
 
-Sada je samostatně v `.local/vocal-reactions/narelle-moon-v1/`, nezávisle na pokusných souborech;
-audio má dohromady 144 132 bajtů. Nabízí se pouze pro přesné ID `xtts:cs:narelle-moon`, včetně
-kontroly hlasu na serveru při načtení zvuku. Pro jiný nebo prázdný hlas není žádná náhradní sada.
-Obsah, názvy a přiřazení jsou v manifestu oddělené od kódu; chybné kontrolní součty a cesty se odmítnou.
-Umístění knihovny určuje `vocalReactions.directory` v `config.defaults.json`, s přepsáním ve stejné
-sekci `.local/config.json`; explicitní prázdný řetězec knihovnu vypne. Změny obsahu nevyžadují nový model.
-Na nové instalaci připraví vybrané WAV z existujících pokusů příkaz
-`python scripts/prepare_vocal_reaction_pack.py data/vocal-reaction-pack.json`; existující sadu nepřepisuje.
+Katalog, originály a odvozené soubory jsou v `.local/vocal-reaction-library/`; umístění řídí `vocalReactions.libraryDirectory`, prázdná hodnota tuto knihovnu vypne. Respektuje se i dřívější vypnutí pomocí prázdného `vocalReactions.directory`. Distribuční pojmenování, migrační výběr, text reference a parametry jsou v `data/vocal-reaction-library.defaults.json` přes `libraryDefaultsFile`. Sdílené volby v `config.defaults.json` lze přepsat v `.local/config.json`, včetně `automatic`, `selectionDelayMs` a `timeoutSeconds`. Výslovně prázdný katalog zůstává prázdný. Při prvním otevření se převezmou dostupné původní předlohy z dřívějšího receptu a zachovají se jejich ID skupin; dech se znovu neimportuje jako aktivní předloha. Předchozí sady v `.local/vocal-reactions/` zůstávají zachované. Experimentální stažené a ručně opravované klipy se automaticky nepřebírají; lze je nahrát po vlastním poslechu.
 
-Při změně hlasu se odpovídající uložená sada automaticky načte. Pokud chybí, aplikace předem zobrazí
-upozornění a připraví ji na pozadí. Převádí ověřené předlohy smíchu, dechu a povzdechu podle krátké
-reference z vybraného TTS hlasu. Reference používá sdílený hlasový proces Miky a může krátce pozdržet
-jinou syntézu; druhá kopie XTTS se kvůli ní nenačítá. Konverze běží pouze na CPU, na jednom logickém
-jádře s nízkou prioritou, bez načítání jazykového modelu CosyVoice. Hlídá se rezerva 3 GB volné RAM.
-Příprava může trvat několik minut; stav i počet hotových klipů jsou přímo u uložených projevů.
+Ověření správy knihovny z 15. listopadu 2026: prošlo 54 cílených Python testů hlasových reakcí a všech 89 JavaScriptových testovacích souborů. Skutečný převod Narelle vytvořil jeden klip o délce 1,38 s (66 284 bajtů); další požadavek použil mezipaměť bez dalšího generování. Výsledek je v `test-output/vocal-library-smoke/result.json`, logy v `logs/vocal-library-*.log`. Celkový Pythonový běh nebyl zelený: testy připojení ChatGPT a Home Assistantu narazily na 12 chyb Windows DPAPI; nejde o potvrzení úspěchu celé sady. Samotné automatické kontroly nepotvrzují poslechovou kvalitu.
 
-**Zrušit přípravu zvuků** i **Zastavit vše** ukončí převod; právě běžící TTS reference se nejprve dokončí.
-Ve Windows jsou procesy převodu ve společném Job Object s ukončením potomků při zavření;
-skutečný test ověřil zastavení pomocného procesu i jeho potomka přibližně do dvou sekund.
-Při změně hlasu se předchozí příprava zruší a připravuje se pouze poslední výběr. Neúplná sada není
-dostupná k přehrání. Po chybě či zrušení slouží **Zkusit přípravu zvuků znovu**; obnovení stránky
-samo nezahájí nový pokus u zrušené úlohy v témže běhu serveru. Dokončené sady zůstávají uložené
-a při návratu se negenerují znovu. Existující uživatelské sady, včetně prázdných seznamů klipů, se nepřepisují.
+#### Samostatné poslechové experimenty a diagnostika
 
-Automatická příprava vyžaduje již nainstalovaný generátor (`setup_cosyvoice.cmd`); další modely sama
-nestahuje. Recepty a předlohy jsou mimo kód v `data/vocal-reaction-recipes.json` a
-`data/vocal-reaction-templates/`. Parametry `vocalReactions.automatic` (výchozí `true`),
-`selectionDelayMs` (1000 ms) a `timeoutSeconds` (900 s pro převod) lze přepsat v `.local/config.json`.
-Nové sady mají ID podle otisku hlasu a označení automatické přípravy: podobnost a přirozenost je
-potřeba poslechnout, samotné dokončení konverze je nezaručuje. Ověřeno skutečným převodem pro
-`cs_CZ-kasandra-medium`: tři klipy, celkem 149 892 bajtů, následné použití bez opětovného generování.
-Logy jednotlivých pokusů jsou v `logs/vocal-prepare-*.log`; pracovní reference se po dokončení odstraní.
+Samostatné poslechové pokusy a jejich hodnocení jsou v `test-output/vocal-reactions/` a `data/vocal-reaction-evaluations.json`. Smích Narelle se silnější lokální opravou a opravené „aaah“ byly poslechově přijaté; u Jirkova problémového smíchu je náhrada B pouze předběžně lepší. Ruční úprava jednoho zvuku není obecnou opravou celé knihovny. Dech byl z dalšího experimentování vyřazen.
 
 `setup_cosyvoice.cmd` připraví oddělený Python 3.11 a CosyVoice 2 v `.local/cosyvoice/`
 a model v `models/cosyvoice2-0.5b/`. Hlavní prostředí Miky se nemění. Vybrané váhy potřebují
@@ -1212,13 +1217,23 @@ přibližně 4,1 GB; další místo zabere Python, PyTorch, závislosti a instal
 Zdrojový kód i váhy mají připnuté revize. CosyVoice používá licenci
 [Apache 2.0](https://github.com/QwenAudio/CosyVoice/blob/main/LICENSE); pro referenci platí i podmínky hlasu TTS.
 
+Pro porovnávání a reprodukci pokusů jsou k dispozici následující pomocné skripty. Obsah vybírají datové specifikace; některé vyžadují stažené originály a výstupy předchozích kol, které nejsou součástí čisté instalace.
+
+| Nástroj | Použití |
+| --- | --- |
+| `scripts/downloaded_vocal_reaction_lab.py` | Převod stažených předloh do více hlasů; `--spec` vybírá datový experiment, `--directory` nový výstupní adresář. |
+| `scripts/repair_vocal_transients.py` | Lokální zeslabení nebo náhrada vybraného úseku podle `--spec`, včetně celých WAVů a krátkých srovnávacích výřezů. Jde o ruční pokusy, ne automatickou opravu aplikace. |
+| `scripts/vocal_reaction_variants.py` | Časové obměny existujícího zvuku podle datové specifikace; vyžaduje FFmpeg. |
+
+Porovnání stažených předloh používá nejvýše polovinu dostupných logických jader; na ověřeném počítači tři ze šesti. Aplikační příprava, původní generovací experiment a lokální opravy zůstávají na jednom jádru. Referenční řeč a náročné modely nespouštěj zbytečně znovu, pokud lze použít uloženou referenci. Logy přípravy aplikace jsou v `logs/vocal-prepare-*.log` a pracovní reference se po úspěšném dokončení odstraní.
+
 `vocal_reactions.cmd` načte uložený hlas a rychlost, vytvoří jimi krátkou referenci a ukončí svůj
 proces XTTS před generováním reakcí. Referenci, devět pokusů se smíchem/dechem a poslechovou
 stránku `index.html` ukládá do nové složky `test-output/vocal-reactions/`, diagnostiku do `logs/`.
 Volba `--voice xtts:cs:narelle-moon` vybere nainstalovaný hlas bez změny nastavení aplikace.
 Prázdný hlas se nenahrazuje jiným a chybějící hlas se automaticky nestahuje.
 
-Příprava i generování mají od startu nízkou prioritu, afinitu na jediné logické jádro
+Původní generovací experiment má od startu nízkou prioritu, afinitu na jediné logické jádro
 a jedno výpočetní vlákno; omezení afinity dědí i podřízené procesy. Na tomto šestivláknovém
 CPU to omezuje tyto procesy přibližně na šestinu celkového CPU. Dohled každé dvě sekundy
 kontroluje dostupnou RAM a při poklesu pod 3 GB běh ukončí; nejde o pevný limit přidělené paměti.
@@ -1248,7 +1263,7 @@ prázdné seznamy se nedoplňují. CosyVoice při syntéze vypíná přístup k 
 Samostatné značky `[laughter]` a `[breath]` jsou experiment: podobnost hlasu, přirozenost
 a případná nechtěná slova musí posoudit posluchač. Dech není zaručený povzdech, melodické
 pobrukování zatím není zahrnuto. Zpráva JSON obsahuje časy, velikosti a chyby jednotlivých
-pokusů. Klipy se zatím automaticky nepoužívají při rozhovoru.
+pokusů. Výstupy samostatných experimentů se automaticky neimportují do aplikační knihovny; použitelné nahrávky přidej uploadem po poslechové kontrole.
 
 ### Samostatný poslechový test XTTS-v2 na NVIDIA GPU
 
