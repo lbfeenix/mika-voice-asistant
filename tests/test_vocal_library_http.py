@@ -43,6 +43,7 @@ class VocalLibraryHTTPTests(unittest.TestCase):
 
     def request(self, path, body=None, raw=None, token="token", origin=None):
         namespace = {
+            "resources_active": lambda: False,
             "ROOT": self.root,
             "VocalLibrary": VocalLibrary,
             "MAX_VOCAL_UPLOAD_BYTES": MAX_UPLOAD_BYTES,

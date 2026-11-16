@@ -4,15 +4,14 @@ export class AvatarRenderLoop {
     active,
     frame,
     limited = () => true,
+    suspend = () => {},
     requestFrame = (callback) => globalThis.requestAnimationFrame(callback),
     cancelFrame = (id) => globalThis.cancelAnimationFrame(id),
-    delay = (callback, ms) => globalThis.setTimeout(callback, ms),
-    cancelDelay = (id) => globalThis.clearTimeout(id),
   }) {
-    Object.assign(this, { active, frame, limited, requestFrame, cancelFrame, delay, cancelDelay });
+    Object.assign(this, { active, frame, limited, suspend, requestFrame, cancelFrame });
     this.running = false;
     this.pending = null;
-    this.timer = null;
+    this.sleeping = false;
     this.last = null;
     this.next = 0;
     this.tick = this.tick.bind(this);
@@ -25,23 +24,22 @@ export class AvatarRenderLoop {
   wake() {
     if (!this.running) return;
     if (this.pending !== null) this.cancelFrame(this.pending);
-    if (this.timer !== null) this.cancelDelay(this.timer);
-    this.timer = null;
+    this.pending = null;
     this.last = null;
     this.next = 0;
+    if (!this.active()) {
+      if (!this.sleeping) this.suspend();
+      this.sleeping = true;
+      return;
+    }
+    this.sleeping = false;
     this.pending = this.requestFrame(this.tick);
   }
   tick(now) {
     this.pending = null;
     if (!this.running) return;
     if (!this.active()) {
-      this.last = null;
-      this.next = 0;
-      this.frame(now, 0);
-      this.timer = this.delay(() => {
-        this.timer = null;
-        this.pending = this.requestFrame(this.tick);
-      }, 250);
+      this.wake();
       return;
     }
     const limited = this.limited();
@@ -62,8 +60,6 @@ export class AvatarRenderLoop {
   stop() {
     this.running = false;
     if (this.pending !== null) this.cancelFrame(this.pending);
-    if (this.timer !== null) this.cancelDelay(this.timer);
     this.pending = null;
-    this.timer = null;
   }
 }

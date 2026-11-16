@@ -24,6 +24,7 @@ import { MusicAnimations } from './music-animations.mjs';
 
 import { AvatarCamera, blockShiftLeftDrag } from './avatar-camera.mjs';
 import { AvatarRenderLoop } from './avatar-render-loop.mjs';
+import { releaseAvatarRenderBuffers } from './avatar-render-resources.mjs';
 import { AvatarLighting } from './avatar-lighting.mjs';
 import { AvatarShadows } from './avatar-shadows.mjs';
 
@@ -77,6 +78,7 @@ let microphoneBusy = false,
   remarkSpeech = false,
   reactionSpeech = false;
 let visible = true,
+  resourceContextLost = false,
   failed = false,
   modelHeight = 1.6,
   portraitFrame = null;
@@ -91,15 +93,42 @@ const status = (text, error = false) => {
   el('avatarStatus').textContent = text;
   el('avatarStatus').className = error ? 'hint error' : 'hint';
 };
-const active = () => el('avatarEnabled').checked && visible && !document.hidden && !failed;
+const active = () =>
+  el('avatarEnabled').checked &&
+  visible &&
+  !document.hidden &&
+  !failed &&
+  !resourceContextLost &&
+  !window.HlasResources?.active;
 const renderLoop = new AvatarRenderLoop({
   active: () => active() && !!vrm,
   frame: animate,
+  suspend: () => {
+    animate(0, 0);
+    if (renderer) releaseAvatarRenderBuffers(renderer, scene);
+    viewWidth = 0;
+    viewHeight = 0;
+  },
   limited: () => el('avatarLimitFps').checked,
   requestFrame: (callback) => window.requestAnimationFrame(callback),
   cancelFrame: (id) => window.cancelAnimationFrame(id),
 });
 document.addEventListener('visibilitychange', () => renderLoop.wake());
+window.addEventListener('hlas:resource-state', () => {
+  if (
+    renderer &&
+    window.HlasResources?.active &&
+    !resourceContextLost &&
+    renderer.extensions.has('WEBGL_lose_context')
+  ) {
+    renderLoop.wake();
+    resourceContextLost = true;
+    renderer.forceContextLoss();
+  } else if (renderer && !window.HlasResources?.active && resourceContextLost) {
+    renderer.forceContextRestore();
+  }
+  renderLoop.wake();
+});
 el('avatarLimitFps').addEventListener('change', () => renderLoop.wake());
 
 // Decode only the assistant clip. Playback time remains the source of truth,
@@ -269,7 +298,7 @@ function frameCamera(
   controls.update();
 }
 function resize() {
-  if (!renderer) return;
+  if (!renderer || !active() || !vrm) return;
   const w = stage.clientWidth,
     h = stage.clientHeight;
   if (!w || !h || (w === viewWidth && h === viewHeight)) return;
@@ -310,6 +339,7 @@ function animate(now, dt) {
     automation?.activity();
     return;
   }
+  resize();
   time += dt;
   controls.update();
   musicAnimations?.tick(now / 1000);
@@ -601,6 +631,7 @@ async function loadModel(url, item) {
     for (const button of document.querySelectorAll('[data-avatar-action]')) button.disabled = false;
     manualUntil = 0;
     status('The avatar is ready. Try gestures, expressions or a voice sample.');
+    renderLoop.wake();
   } catch (error) {
     if (candidateScene) VRMUtils.deepDispose(candidateScene);
     status(
@@ -682,7 +713,7 @@ async function init() {
         visible = entries[0].isIntersecting;
         renderLoop.wake();
       },
-      { rootMargin: '150px' },
+      { rootMargin: '0px' },
     ).observe(stage);
     renderLoop.start();
     await new AvatarLibraryUI({ document, fetch, loadModel }).start();
@@ -775,8 +806,19 @@ el('avatarEnabled').onchange = () => {
 el('avatarCanvas').hidden = !el('avatarEnabled').checked;
 el('avatarCanvas').addEventListener('webglcontextlost', (event) => {
   event.preventDefault();
+  if (resourceContextLost) return;
   failed = true;
   status('The graphics context was lost. Reload the page to restore the avatar.', true);
+});
+el('avatarCanvas').addEventListener('webglcontextrestored', () => {
+  if (!resourceContextLost) return;
+  resourceContextLost = false;
+  if (window.HlasResources?.active) {
+    resourceContextLost = true;
+    renderer.forceContextLoss();
+    return;
+  }
+  renderLoop.wake();
 });
 window.addEventListener('pagehide', () => cameraState?.flush());
 window.addEventListener('beforeunload', () => {
@@ -983,6 +1025,8 @@ async function playEventAnimations(ids, valid = () => true, options = {}) {
   for (let index = 0; index < ids.length; index++) {
     if (!valid()) return;
     if (!el('avatarEnabled').checked) return true;
+    // Hidden motion is optional; voice reactions must not turn into rejection speech.
+    if (!visible || document.hidden || window.HlasResources?.active) return true;
     const item = vrmaUI.findItem(ids[index]);
     if (!item) throw Error('The reaction animation is unavailable.');
     if (!active() || !vrmaUI.ready || vrmaUI.busy)
@@ -990,10 +1034,10 @@ async function playEventAnimations(ids, valid = () => true, options = {}) {
         kind: 'rejection',
       });
     const ok = await vrmaUI.play(item, { ...options, valid, reaction: true });
-    if (!el('avatarEnabled').checked) return true;
+    if (!el('avatarEnabled').checked || !visible || document.hidden) return true;
     if (!ok && valid()) throw Error('Unable to play the event animation.');
     const deadline = gestureTime() + item.duration * (item.rules.repeatCount ?? 1);
-    while (valid() && el('avatarEnabled').checked && gestureTime() < deadline)
+    while (valid() && active() && gestureTime() < deadline)
       await new Promise((resolve) => setTimeout(resolve, 50));
   }
   return true;

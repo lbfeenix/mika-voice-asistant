@@ -28,6 +28,7 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {
+    "nativeReminders",
     "chatVisible",
     "autoStartConversation",
     "autoStartListening",
@@ -59,6 +60,7 @@ CHECKS = {
     "topicsEnabled",
 }
 CHOICES = {
+    "resourceMode": {"off", "automatic", "paused"},
     "avatarDisplayMode": {"transparent", "application", "image"},
     "avatarShadows": {"none", "left", "right"},
     "uiLanguage": {"cs", "en"},
@@ -97,6 +99,7 @@ CHOICES = {
     "assistantGender": {"auto", "feminine", "masculine", "neutral"},
 }
 TEXTS = {
+    "resourceGames": 4000,
     "avatarPictureFrame": 64,
     "avatarBackgroundImage": 64,
     "avatarLightingStyle": 80,
@@ -294,7 +297,13 @@ def validated_settings(values):
                 and not any(
                     ord(c) < 32
                     and not (
-                        key in ("profileAbout", "profileInstructions", "assistantPersona")
+                        key
+                        in (
+                            "profileAbout",
+                            "profileInstructions",
+                            "assistantPersona",
+                            "resourceGames",
+                        )
                         and c in "\n\r\t"
                     )
                     for c in value

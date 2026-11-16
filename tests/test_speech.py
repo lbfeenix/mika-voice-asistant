@@ -40,7 +40,11 @@ class SpeechInput(unittest.TestCase):
                 load.return_value.synthesize_wav.side_effect = write_audio
                 speech.prepare(identifier)
                 speech.prepare(identifier)
-                data, metrics = speech.synthesize("Hello.", identifier)
+                data, metrics = speech.synthesize("Temperature: -10 to +5 °C.", identifier)
+                self.assertEqual(
+                    load.return_value.synthesize_wav.call_args.args[0],
+                    "Temperature: mínus 10 to plus 5 stupňů Celsia.",
+                )
                 load.assert_called_once()
                 self.assertGreater(len(data), 44)
                 self.assertLess(metrics["load_seconds"], 0.1)
@@ -79,16 +83,43 @@ class SpeechInput(unittest.TestCase):
             frames = audio.readframes(audio.getnframes())
         self.assertTrue(frames.endswith(pcm), "The complete original PCM must remain unchanged")
         prefix = frames[: -len(pcm)]
-        self.assertAlmostEqual(len(prefix) / 2 / 22050, 0.25, places=4)
+        self.assertAlmostEqual(len(prefix) / 2 / 22050, 0.125, places=4)
         self.assertFalse(any(prefix), "Only silent samples may be prepended")
 
     def test_emojis_are_not_spoken(self):
         self.assertEqual(spoken_text("Ahoj 😊, mám radost! ❤️ 👍🏽 🇨🇿"), "Ahoj , mám radost!")
         self.assertEqual(spoken_text("Česky :-) a smutně :("), "Česky a smutně")
         self.assertEqual(
-            spoken_text("V 8:30, disk C:/Data a 23 °C."), "V 8:30, disk C:/Data a 23 °C."
+            spoken_text("V 8:30, disk C:/Data a 23 °C."), "V 8:30, disk C:/Data a 23 stupňů Celsia."
         )
         self.assertNotIn("1", spoken_text("Volba 1️⃣"))
+
+    def test_numeric_signs_are_spoken_in_the_voice_language(self):
+        for language, minus in (("cs", "mínus"), ("en", "minus")):
+            degrees = "stupňů Celsia" if language == "cs" else "degrees Celsius"
+            for text, expected in (
+                ("-10 °C", f"{minus} 10 {degrees}"),
+                ("Temperature: -10 to +5 °C.", f"Temperature: {minus} 10 to plus 5 {degrees}."),
+                ("Value −2.5 and +0,5.", f"Value {minus} 2.5 and plus 0,5."),
+                ("(-10) [+5] {−3}", f"({minus} 10) [plus 5] {{{minus} 3}}"),
+                ("**-10** and **+5**", f"{minus} 10 and plus 5"),
+                ("- -10 °C\n+ +5 °C", f"{minus} 10 {degrees}\nplus 5 {degrees}"),
+            ):
+                with self.subTest(language=language, text=text):
+                    self.assertEqual(spoken_text(text, language), expected)
+
+    def test_ranges_dates_and_list_markers_are_not_numeric_signs(self):
+        for language in ("cs", "en"):
+            text = "10-15 unknown; 2026-11-16; A-10; C++; - text; + text"
+            self.assertEqual(spoken_text(text, language), text)
+            self.assertEqual(spoken_text("- 10 apples\n+ 5 pears", language), "10 apples\n5 pears")
+
+    def test_numeric_sign_translations_are_editable_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "symbols.json"
+            path.write_text(json.dumps({"cs": {"-": "CUSTOM"}}), encoding="utf-8")
+            with patch("mika.speech.SYMBOLS_PATH", path):
+                self.assertEqual(spoken_text("-10", "cs"), "CUSTOM 10")
 
     def test_emoji_only_is_a_silent_cue_without_loading_piper(self):
         with tempfile.TemporaryDirectory() as directory:

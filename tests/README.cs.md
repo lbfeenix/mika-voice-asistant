@@ -91,3 +91,13 @@ přepínání za běhu, rozsah podřepu a levopravou souměrnost při třech FPS
 Testy `test_emoji_mappings.cjs`, `test_emoji_editor.cjs`, `test_emoji_playback.cjs` a `test_emoji_config.py` pokrývají upravitelná přiřazení smajlíků, varianty emoji, editor, prázdné přepsání konfigurace, časování a přednost probíhajících animací.
 
 `python -m unittest tests.test_local_tools tests.test_backend tests.test_event_reactions` ověřuje nabídku a validaci modelových místních povelů v běžném požadavku, skutečné identifikátory, přesné a významové zapomenutí, transakční potvrzení, jednorázové převzetí akce stránkou, zamítnutí a přerušení. Test transportu používá skutečný SSE parser se simulovaným modelem a ověřuje streamování finálního textu bez předřazené klasifikace. `node tests/test_chat_frontend.cjs` ověřuje předání akce stránce bez dvojího provedení či předčítání.
+
+`test_resource_saving.py`, `test_recognition_backend.py`, `test_resources_frontend.cjs` a
+`test_avatar_render_resources.mjs` ověřují povolování operací v úsporném režimu, ukončení pracovních
+procesů, prahy monitorování, prodlevu obnovení, předání připomínek Windows a uvolnění/obnovu grafiky.
+`test_avatar_render_loop.mjs` a `test_avatar_hidden_reactions.mjs` ověřují skryté zobrazení a časování reakcí.
+`test_notifications.py` a `test_notifications.cjs` ověřují trvalou historii připomínek, stránkování,
+počty nepřečtených položek, výslovné označení přečtení, opakování a mazání nezávisle na potvrzení doručení.
+`test_tts_notation.py`, `test_xtts_text.py` a testy řeči ověřují znaménka čísel, jednotky, rovnice,
+české řadové rozsahy, průběžné dělení textu a ticho při přehrávání. Kontroly používají syntetické
+vstupy; skutečné bannery Windows, zátěž GPU a zvukový výstup vyžadují ověření na cílovém počítači.

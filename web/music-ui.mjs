@@ -266,6 +266,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     frameId = window.requestAnimationFrame(tick);
   }
   async function begin({ react = true, reportFailure = false } = {}) {
+    if (window.HlasResources?.active) return false;
     finish();
     const current = version,
       reactionRevision = window.HlasReactions?.revision;
@@ -323,6 +324,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
   // A source picker may temporarily hide this page. Keep its result/error visible
   // instead of cancelling the pending request before we can inspect its tracks.
   async function operateMusic(event, ticket, { fromCheckbox = false } = {}) {
+    if (window.HlasResources?.active && !['music-stop', 'dance-stop'].includes(event)) return false;
     if (event === 'music-stop') {
       finish();
       return true;
@@ -410,6 +412,10 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
   window.addEventListener('hlas:music-command', command);
   window.addEventListener('hlas:animation-vocabulary', vocabulary);
   window.addEventListener('hlas:stop-all', leave);
+  const resourceChanged = () => {
+    if (window.HlasResources?.active) leave();
+  };
+  window.addEventListener('hlas:resource-state', resourceChanged);
   source.addEventListener('change', sourceHint);
   sourceHint();
   refresh.addEventListener('click', refreshOutputs);
@@ -431,6 +437,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     window.removeEventListener('hlas:music-command', command);
     window.removeEventListener('hlas:animation-vocabulary', vocabulary);
     window.removeEventListener('hlas:stop-all', leave);
+    window.removeEventListener('hlas:resource-state', resourceChanged);
     source.removeEventListener('change', sourceHint);
     disposed = true;
     outputVersion++;

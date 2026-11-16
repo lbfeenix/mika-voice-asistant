@@ -376,6 +376,7 @@
     )
       clearVoiceQueue();
     const key = JSON.stringify([
+      chat.conversation_id,
       chat.history,
       chat.saved_messages,
       chat.question,
@@ -388,7 +389,6 @@
     const changed = key !== renderKey;
     if (changed) {
       const holder = el('chatMessages');
-      const nearBottom = holder.scrollHeight - holder.scrollTop - holder.clientHeight < 90;
       const nodes = [];
       messageHeaders = [];
       const stored = chat.saved_messages || chat.history || [];
@@ -428,10 +428,14 @@
       }
       if (window.HlasConversationAudio) window.HlasConversationAudio.renderMessages(holder, nodes);
       else holder.replaceChildren(...nodes);
-      if (nearBottom) holder.scrollTop = holder.scrollHeight;
       renderKey = key;
     }
     refreshMessageHeaders(changed);
+    if (changed) {
+      const holder = el('chatMessages');
+      if (holder.scrollTo) holder.scrollTo({ top: holder.scrollHeight, behavior: 'smooth' });
+      else holder.scrollTop = holder.scrollHeight;
+    }
     if (chat.phase === 'answering')
       message(
         chat.pending_local_action

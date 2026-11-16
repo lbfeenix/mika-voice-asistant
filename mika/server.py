@@ -7,6 +7,7 @@ import io
 import json
 import os
 import secrets
+import subprocess
 import socket
 from pathlib import Path
 import sys
@@ -50,6 +51,11 @@ from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnecti
 from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
 from mika.reminders import ReminderScheduler
 from mika.topics import TopicOrganizer
+from mika.resource_policy import ResourcePolicy
+from mika.windows_resources import WindowsResources
+from mika.windows_notifications import WindowsNotifications, ReminderDelivery
+from mika.recognition_backend import RecognitionBackend
+from mika.config_defaults import merge_defaults
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
@@ -89,6 +95,81 @@ CHAT_INIT_LOCK = threading.Lock()
 REMINDERS = None
 TOPICS = None
 TOPICS_LOCK = threading.Lock()
+RESOURCES = None
+NATIVE_REMINDERS = None
+RECOGNITION = RecognitionBackend(ROOT)
+
+
+def resources_active():
+    return RESOURCES is not None and RESOURCES.active
+
+
+def resource_failure(error):
+    if RESOURCES is not None:
+        RESOURCES.memory_failure(error)
+
+
+def release_resources():
+    global MODEL, MODEL_KEY
+    SPEECH.suspended = True
+    RECOGNITION.suspended = True
+    RECOGNITION.close()
+    speech_released = SPEECH.release_resources()
+    MUSIC_CAPTURE.pause()
+    if VOCAL_PREPARATION is not None:
+        VOCAL_PREPARATION.pause()
+    if TOPICS is not None:
+        TOPICS.cancel.set()
+    if not MODEL_LOCK.acquire(blocking=False):
+        return False
+    try:
+        if MODEL is not None and MODEL is not RECOGNITION:
+            MODEL.model.unload_model()
+        MODEL = None
+        MODEL_KEY = None
+        gc.collect()
+    finally:
+        MODEL_LOCK.release()
+    return speech_released
+
+
+def resume_resources():
+    SPEECH.suspended = False
+    SPEECH.xtts.suspended = False
+    RECOGNITION.suspended = False
+    if VOCAL_PREPARATION is not None:
+        VOCAL_PREPARATION.resume()
+    if TOPICS is not None:
+        TOPICS.wake.set()
+
+
+def native_reminders_enabled():
+    return (
+        NATIVE_REMINDERS is not None
+        and os.name == "nt"
+        and (data_store().effective_settings()["nativeReminders"] or resources_active())
+    )
+
+
+def start_resource_services(port):
+    global RESOURCES, NATIVE_REMINDERS
+    options = merge_defaults(
+        load_defaults()["resourceMonitor"], data_store().settings().get("resourceMonitor", {})
+    )
+    RESOURCES = ResourcePolicy(
+        lambda: data_store().effective_settings(),
+        WindowsResources(options["ignoredProcesses"]),
+        release_resources,
+        resume_resources,
+        options,
+    )
+    RESOURCES.tick()
+    RESOURCES.start()
+    notifier = WindowsNotifications(ROOT, f"http://127.0.0.1:{port}/")
+    NATIVE_REMINDERS = ReminderDelivery(
+        reminder_scheduler(), native_reminders_enabled, notifier.send
+    )
+    NATIVE_REMINDERS.start()
 
 
 def topic_organizer():
@@ -98,7 +179,7 @@ def topic_organizer():
         if TOPICS is None or TOPICS.store is not store:
             if TOPICS is not None:
                 TOPICS.stop()
-            TOPICS = TopicOrganizer(store, auth, lambda: CHAT_LOCK.locked())
+            TOPICS = TopicOrganizer(store, auth, lambda: CHAT_LOCK.locked() or resources_active())
         return TOPICS
 
 
@@ -126,20 +207,29 @@ def wait_chat_updates(revision, timeout=25):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return {"revision": current}
-        time.sleep(min(0.15, remaining))
+        time.sleep(min(1 if resources_active() else 0.15, remaining))
 
 
 def wait_reminder_events(scheduler, timeout=25):
     """Preserve unacknowledged delivery while waiting through idle periods."""
     deadline = time.monotonic() + timeout
     initial = scheduler.list()
+    initial_notifications = scheduler.notifications.summary()
     while True:
-        events = scheduler.drain_events()
+        native = native_reminders_enabled()
+        events = scheduler.drain_events(include_due=False) if native else scheduler.drain_events()
         items = scheduler.list()
+        notifications = scheduler.notifications.summary()
         remaining = deadline - time.monotonic()
-        if events or items != initial or remaining <= 0:
-            return {"events": events, "items": items, "csrf": APP_TOKEN}
-        time.sleep(min(0.15, remaining))
+        if events or items != initial or notifications != initial_notifications or remaining <= 0:
+            return {
+                "events": events,
+                "items": items,
+                "csrf": APP_TOKEN,
+                "nativeReminders": native,
+                "notifications": notifications,
+            }
+        time.sleep(min(1 if resources_active() else 0.15, remaining))
 
 
 def vocal_preparation():
@@ -147,6 +237,8 @@ def vocal_preparation():
     with VOCAL_PREPARATION_LOCK:
         if VOCAL_PREPARATION is None:
             VOCAL_PREPARATION = VocalPreparation(ROOT, SPEECH)
+            if resources_active():
+                VOCAL_PREPARATION.pause()
         return VOCAL_PREPARATION
 
 
@@ -622,9 +714,25 @@ def validate_wav(data):
         raise ValueError("The file is not a valid PCM WAV recording.") from exc
 
 
-def load_recognition_model(model_name, device, cached_only=False):
+def load_recognition_model(model_name, device, cached_only=False, *, isolated=True):
     """Load under MODEL_LOCK; optional preloading never downloads weights."""
     global MODEL, MODEL_KEY
+    if resources_active() or RECOGNITION.suspended:
+        raise ValueError("Speech recognition is paused to save resources.")
+    if MODEL_KEY == (model_name, device) and MODEL is not None:
+        return
+    if isolated:
+        if MODEL_KEY == (model_name, device) and MODEL is RECOGNITION:
+            return
+        if MODEL is not None and MODEL is not RECOGNITION:
+            MODEL.model.unload_model()
+            MODEL = None
+            MODEL_KEY = None
+            gc.collect()
+        if RECOGNITION.prepare(model_name, device, cached_only):
+            MODEL = RECOGNITION
+            MODEL_KEY = (model_name, device)
+        return
     from faster_whisper import WhisperModel
     from faster_whisper.utils import download_model
 
@@ -728,6 +836,7 @@ def transcribe(
         update(phase="done", message="Transcription complete.", result=result)
     except Exception as exc:
         # Do not auto-fallback: a CPU result must not be mistaken for a GPU benchmark.
+        resource_failure(exc)
         message = str(exc)
         if "cublas" in message.lower() or "cudnn" in message.lower():
             message += " | NVIDIA library missing. Run setup.cmd and restart the server."
@@ -839,6 +948,29 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == "/api/resources":
+            self.reply(
+                200,
+                {
+                    **(
+                        RESOURCES.status()
+                        if RESOURCES is not None
+                        else {
+                            "active": False,
+                            "released": False,
+                            "reason": "",
+                            "error": "",
+                            "supported": os.name == "nt",
+                            "metrics": {},
+                        }
+                    ),
+                    "nativeReminders": native_reminders_enabled(),
+                    "notificationError": NATIVE_REMINDERS.error
+                    if NATIVE_REMINDERS is not None
+                    else "",
+                },
+            )
+            return
         if route in ("/api/chat/topics", "/api/chat/messages", "/api/chat/topics/status"):
             try:
                 query = parse_qs(urlparse(self.path).query)
@@ -861,6 +993,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, result)
             except (ValueError, StorageError) as exc:
                 self.reply(400, {"error": str(exc)})
+            return
+        if route == "/api/notifications":
+            try:
+                query = parse_qs(urlparse(self.path).query)
+                before = int(query["before"][0]) if "before" in query else None
+                result = reminder_scheduler().notifications.browse(before)
+                self.reply(200, {**result, "csrf": APP_TOKEN})
+            except ValueError as exc:
+                self.reply(400, {"error": str(exc)})
+            except OSError:
+                self.reply(500, {"error": "Could not load notifications."})
             return
         if route == "/api/reminders":
             try:
@@ -1245,6 +1388,7 @@ class Handler(BaseHTTPRequestHandler):
             "/vendor/avatar.bundle.js",
             "/vendor/markdown.bundle.js",
             "/settings.js",
+            "/resources.js",
             "/display.js",
             "/i18n.js",
             "/locales/en.json",
@@ -1260,6 +1404,7 @@ class Handler(BaseHTTPRequestHandler):
             "/topics.js",
             "/memory.js",
             "/reminders.js",
+            "/notifications.js",
             "/time.js",
             "/attachments.js",
         ):
@@ -1287,6 +1432,45 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == "/api/resources/notification-test":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                language = data_store().effective_settings()["uiLanguage"]
+                messages = json.loads(
+                    (ROOT / "web/locales" / (language + ".json")).read_text(encoding="utf-8")
+                )
+                WindowsNotifications(ROOT, f"http://127.0.0.1:{self.server.server_port}/").send(
+                    {
+                        "id": "test",
+                        "text": messages.get("Mika notification test", "Mika notification test"),
+                    }
+                )
+                self.reply(200, {"ok": True})
+            except (OSError, subprocess.TimeoutExpired):
+                self.reply(
+                    503,
+                    {
+                        "error": "Windows could not accept the reminder. Check notification permissions."
+                    },
+                )
+            return
+        if resources_active() and route in {
+            "/api/transcribe",
+            "/api/recognition/prepare",
+            "/api/speech/prepare",
+            "/api/speech/synthesize",
+            "/api/speech/stream",
+            "/api/speech/ensure",
+            "/api/vocal-reactions/ensure",
+            "/api/music/start",
+        }:
+            self.reply(
+                409,
+                {"error": "Voice processing is paused to save resources.", "resourcePaused": True},
+            )
+            return
         if route.startswith("/api/vocal-library/"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -1348,6 +1532,21 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(400, {"error": str(error)})
             except Exception:
                 self.reply(500, {"error": "Could not start vocal reaction preparation."})
+            return
+        if route == "/api/notifications":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                body = self.json_body(4096)
+                if set(body) != {"action", "id"} or body["action"] != "read":
+                    raise ValueError("Invalid notification request.")
+                summary = reminder_scheduler().notifications.mark_read(body["id"])
+                self.reply(200, {"summary": summary})
+            except ValueError as exc:
+                self.reply(400, {"error": str(exc)})
+            except OSError:
+                self.reply(500, {"error": "Could not update notifications."})
             return
         if route == "/api/reminders":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
@@ -1640,6 +1839,7 @@ class Handler(BaseHTTPRequestHandler):
                     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                         pass
                     except Exception as error:
+                        resource_failure(error)
                         try:
                             self.wfile.write(
                                 (
@@ -1678,8 +1878,10 @@ class Handler(BaseHTTPRequestHandler):
             except SpeechBusy as exc:
                 self.reply(409, {"error": str(exc), "code": "speech_busy"})
             except ValueError as exc:
+                resource_failure(exc)
                 self.reply(400, {"error": str(exc)})
-            except Exception:
+            except Exception as exc:
+                resource_failure(exc)
                 self.reply(
                     500, {"error": "Could not generate speech. Check installation using setup.cmd."}
                 )
@@ -1707,6 +1909,8 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 if route == "/api/settings":
                     result = data_store().patch_settings(data.get("values"))
+                    if RESOURCES is not None:
+                        RESOURCES.wake.set()
                     if TOPICS is not None:
                         topic_organizer().settings_changed()
                     self.reply(200, result)
@@ -2130,6 +2334,7 @@ if __name__ == "__main__":
     server.daemon_threads = True
     try:
         reminder_scheduler()
+        start_resource_services(args.port)
         ensure_chat()
         topic_organizer().start()
         try:
@@ -2149,6 +2354,12 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        if NATIVE_REMINDERS is not None:
+            NATIVE_REMINDERS.close()
+        if RESOURCES is not None:
+            RESOURCES.close()
+        RECOGNITION.suspended = True
+        RECOGNITION.close()
         if TOPICS is not None:
             TOPICS.stop()
         HOME_CONNECTION.close()

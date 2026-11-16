@@ -24,6 +24,7 @@ class XttsBackend:
         self.responses = None
         self.worker_key = None
         self.lock = threading.RLock()
+        self.suspended = False
         document = json.loads((self.root / "data/xtts-voices.json").read_text(encoding="utf-8"))
         self.items = {}
         for language in document["languages"]:
@@ -133,6 +134,8 @@ class XttsBackend:
             responses.put(None)
 
     def _start(self, options):
+        if self.suspended:
+            raise ValueError("XTTS is paused to save resources.")
         key = (options["pythonPath"], options["modelDirectory"])
         if self.process is not None and self.process.poll() is None and self.worker_key == key:
             return
@@ -321,6 +324,11 @@ class XttsBackend:
 
     def shutdown(self):
         """Wake an in-flight request before acquiring its lock during app exit."""
+        while not self.lock.acquire(timeout=0.1):
+            process = self.process
+            if process is not None and process.poll() is None:
+                self._terminate(process)
+        self.lock.release()
         process = self.process
         if process is not None and process.poll() is None:
             self._terminate(process)

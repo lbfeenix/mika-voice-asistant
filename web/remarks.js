@@ -50,6 +50,7 @@
   const language = () => (el('communicationLanguage').value === 'en' ? 'en' : 'cs');
   const selected = () => library.find((item) => item.id === el('remarkChoice').value);
   const busy = (automatic = false) =>
+    window.HlasResources?.active ||
     chatBusy ||
     manualBusy ||
     listenerBusy ||

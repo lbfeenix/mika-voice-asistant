@@ -863,6 +863,23 @@ async function clip(text) {
     'Disabling the preference restores standby on the next start',
   );
   assert.equal(greetingCount(), greetingsBeforeStartup + 2);
+  window.HlasResources = { active: true };
+  fire('hlas:resource-state');
+  await drain();
+  assert.equal(el('continuousListen').checked, false, 'Resource saving releases the microphone');
+  assert.equal(stopped, true);
+  window.HlasResources.active = false;
+  fire('hlas:resource-state');
+  await drain();
+  assert.equal(el('continuousListen').checked, true, 'Listening resumes after resource saving');
+  window.HlasResources.active = true;
+  fire('hlas:resource-state');
+  await drain();
+  fire('hlas:stop-all');
+  window.HlasResources.active = false;
+  fire('hlas:resource-state');
+  await drain();
+  assert.equal(el('continuousListen').checked, false, 'Explicit stop cancels automatic resumption');
   el('continuousListen').checked = false;
   await el('continuousListen').onchange();
   console.log(

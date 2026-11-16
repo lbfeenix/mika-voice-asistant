@@ -96,10 +96,19 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || 'Could not load reminders.');
+      window.dispatchEvent(
+        new CustomEvent('hlas:notification-summary', { detail: result.notifications }),
+      );
       if (result.events?.length) delay = 1500;
       for (const item of result.events || []) {
         if (item.event === 'reminder-fired') {
           status.textContent = `Reminder: ${item.reminder.text}`;
+          if (
+            result.nativeReminders ||
+            window.HlasResources?.nativeReminders ||
+            window.HlasResources?.active
+          )
+            continue;
           const detail = { event: item.event, text: item.reminder.text };
           window.dispatchEvent(new CustomEvent('hlas:local-event-completed', { detail }));
           window.dispatchEvent(new CustomEvent('hlas:reminder-fired', { detail: item.reminder }));

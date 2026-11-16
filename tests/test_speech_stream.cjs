@@ -102,10 +102,20 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   const full = await playback.blob().arrayBuffer();
   assert.equal(pcm(new Uint8Array(full)).data.length, 9600);
   playback.complete();
+  assert.equal(context.created.length, 3, 'Add silence only after the complete sentence');
+  const endSilence = context.created[2];
+  assert.equal(endSilence.time, context.created[1].time + 0.1);
+  assert.equal(endSilence.buffer.duration, 0.125, 'Keep a short silent tail before advancing');
+  assert.ok(endSilence.buffer.getChannelData(0).every((sample) => sample === 0));
+  playback.complete();
+  assert.equal(context.created.length, 3, 'Do not add the silent tail twice');
   assert.equal(ended, 0, 'Wait for actual audio playback after network completion');
   context.created[0].onended();
   assert.equal(ended, 0);
   context.created[1].onended();
+  assert.equal(ended, 0, 'Keep the output active until the silent tail finishes');
+  assert.notEqual(player.srcObject, null);
+  endSilence.onended();
   assert.equal(ended, 1);
   assert.equal(player.srcObject, null);
   const cancelled = new Playback();
@@ -130,6 +140,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
     output,
   );
   const sharedStream = player.srcObject;
+  first.context.created.at(-2).onended();
   first.context.created.at(-1).onended();
   assert.equal(
     player.srcObject,
@@ -147,6 +158,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
     output,
   );
   assert.equal(player.srcObject, sharedStream, 'Reuse one output stream across speech segments');
+  second.context.created.at(-2).onended();
   second.context.created.at(-1).onended();
   output.stop();
   assert.equal(player.srcObject, null);

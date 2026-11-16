@@ -312,7 +312,10 @@ class MusicCapture:
             with self.lock:
                 self._expire()
 
-    def close(self):
-        self.shutdown.set()
+    def pause(self):
         with self.lock:
             self._stop()
+
+    def close(self):
+        self.shutdown.set()
+        self.pause()

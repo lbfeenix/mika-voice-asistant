@@ -28,6 +28,7 @@ class PreparationHTTPTests(unittest.TestCase):
             cancel=lambda *args: calls.append(("cancel", args)) or {"phase": "cancelled"},
         )
         namespace = {
+            "resources_active": lambda: False,
             "urlparse": urlparse,
             "secrets": secrets,
             "APP_TOKEN": "token",

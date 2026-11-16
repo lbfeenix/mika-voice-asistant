@@ -1,4 +1,61 @@
 /* Colors are defined in theme.css. */
+.notification-bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.notification-count {
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 20px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+}
+.notification-count[hidden] {
+  display: none;
+}
+.notification-center {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+  overflow: auto;
+}
+.notification-center::backdrop {
+  background: var(--backdrop);
+}
+.notification-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.notification-items {
+  display: grid;
+  gap: 10px;
+}
+.notification-item {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.notification-item.unread {
+  border-color: var(--accent);
+  background: var(--user-bg);
+}
+.notification-item .hint {
+  margin: 0;
+  font-weight: 400;
+}
 .profile-transfer-heading {
   display: flex;
   align-items: center;

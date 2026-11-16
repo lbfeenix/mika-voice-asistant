@@ -69,6 +69,45 @@
       hidden
     ></div>
     <main inert>
+      <p id="resourceBanner" class="hint" role="status" hidden></p>
+      <details class="card settings-panel resource-panel">
+        <summary>Resource saving and notifications</summary>
+        <label for="resourceMode">Yield resources to other applications</label>
+        <select id="resourceMode">
+          <option value="off">Off</option>
+          <option value="automatic">Automatically on Windows</option>
+          <option value="paused">Always save resources</option>
+        </select>
+        <p class="hint">
+          Resource saving pauses listening, speech, animations and voice preparation. Scheduled
+          reminders continue through Windows notifications, even without an open browser tab.
+        </p>
+        <label for="resourceGames">Games that should always take priority</label>
+        <textarea
+          id="resourceGames"
+          rows="3"
+          maxlength="4000"
+          placeholder="One executable name per line, for example game.exe"
+        ></textarea>
+        <p class="hint">
+          Automatic mode watches sustained external 3D/CPU load and low NVIDIA video memory. Listed
+          games trigger saving immediately and keep it active until they exit. GPU detection also
+          keeps saving active until the detected application exits.
+        </p>
+        <label class="checkbox"
+          ><input id="nativeReminders" type="checkbox" /> Deliver reminders through Windows
+          notifications</label
+        >
+        <p class="hint">
+          Windows notifications are always used while saving resources. Allow Mika in Windows
+          priority notifications to see banners during Do Not Disturb. Failed deliveries stay
+          pending and are retried.
+        </p>
+        <button id="testNativeNotification" class="secondary" type="button">
+          Test Windows notification
+        </button>
+        <p id="resourceStatus" class="hint" role="status"></p>
+      </details>
       <p id="settingsStatus" class="hint" role="alert" hidden></p>
       <p class="hint companion-wake">
         Recognize speech on your computer. Send a question to ChatGPT and continue the conversation.

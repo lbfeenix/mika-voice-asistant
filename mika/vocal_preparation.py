@@ -30,6 +30,7 @@ class VocalPreparation:
         self.active = None
         self.thread = None
         self.closed = False
+        self.paused = False
         self.revision = 0
         self.clients = {}
         self.operation = {
@@ -68,6 +69,8 @@ class VocalPreparation:
         }
 
     def ensure(self, voice, speed=1.0, retry=False, client="", selection=0):
+        if self.paused:
+            raise SpeechBusy("Voice preparation is paused to save resources.")
         if not isinstance(voice, str) or len(voice) > 256:
             raise ValueError("Invalid voice ID.")
         if type(speed) not in (int, float) or not 0.5 <= speed <= 1.5:
@@ -84,6 +87,8 @@ class VocalPreparation:
         if voice:
             self.speech._item(voice)
         with self.condition:
+            if self.paused:
+                raise SpeechBusy("Voice preparation is paused to save resources.")
             if self.closed:
                 raise ValueError("Vocal reaction preparation is shutting down.")
             if client:
@@ -169,6 +174,17 @@ class VocalPreparation:
         with self.condition:
             self._select(self.operation["voice"], "idle")
             self.condition.notify_all()
+
+    def pause(self):
+        with self.condition:
+            if not self.paused:
+                self.paused = True
+                self._select(self.operation["voice"], "paused")
+                self.condition.notify_all()
+
+    def resume(self):
+        with self.condition:
+            self.paused = False
 
     def close(self):
         with self.condition:

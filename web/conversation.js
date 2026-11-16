@@ -24,11 +24,13 @@
   main.append(shell);
   window.HlasSettings?.updateBrand();
   const drawer = el('sharedSettings');
+  shell.querySelector('.companion-header').after(el('resourceBanner'));
   drawer.append(el('settingsStatus'));
   drawer.append(
     document.querySelector('.appearance-panel'),
     document.querySelector('.language-panel'),
   );
+  drawer.append(document.querySelector('.resource-panel'));
   const mic = document.querySelector('.microphone-panel');
   mic.append(
     document.querySelector('.listen-panel'),
@@ -68,7 +70,7 @@
   avatarSection.className = 'settings-panel';
   animationSection.id = 'animationSettingsSection';
   animationSection.className = 'settings-panel';
-  avatarSection.innerHTML = '<summary>Avatar</summary>';
+  avatarSection.innerHTML = '<summary>Avatar and its display</summary>';
   animationSection.innerHTML = '<summary>Animations</summary><div class="avatar-controls"></div>';
   const animationControls = animationSection.querySelector('.avatar-controls');
   animationControls.append(

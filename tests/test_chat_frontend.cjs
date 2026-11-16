@@ -13,6 +13,11 @@ class Element {
     this.scrollHeight = 0;
     this.scrollTop = 0;
     this.clientHeight = 0;
+    this.scrollCalls = [];
+  }
+  scrollTo(options) {
+    this.scrollCalls.push(options);
+    this.scrollTop = options.top;
   }
   replaceChildren(...children) {
     this.childNodes = children;
@@ -145,8 +150,39 @@ const context = vm.createContext({
 });
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 (async () => {
+  const messages = el('chatMessages');
+  messages.scrollHeight = 1200;
+  messages.clientHeight = 200;
+  current = {
+    ...current,
+    conversation_id: 'initial',
+    history: [{ role: 'assistant', content: 'An existing answer' }],
+  };
   vm.runInContext(fs.readFileSync('web/chat.js', 'utf8'), context);
   await settle();
+  assert.equal(messages.scrollCalls.length, 1, 'Loading history scrolls to the latest message');
+  assert.equal(messages.scrollCalls.at(-1).top, 1200);
+  assert.equal(messages.scrollCalls.at(-1).behavior, 'smooth');
+  messages.scrollTop = 0;
+  messages.scrollHeight = 1600;
+  current = { ...current, phase: 'answering', question: 'New question', text: 'Partial answer' };
+  await listeners.get('focus')();
+  assert.equal(messages.scrollCalls.length, 2, 'New messages scroll even from older history');
+  assert.equal(messages.scrollCalls.at(-1).top, 1600);
+  current = { ...current, text: 'A longer partial answer' };
+  messages.scrollHeight = 1800;
+  await listeners.get('focus')();
+  assert.equal(messages.scrollCalls.at(-1).top, 1800, 'Streaming follows the growing answer');
+  assert.equal(messages.scrollCalls.at(-1).behavior, 'smooth');
+  const scrollCount = messages.scrollCalls.length;
+  messages.scrollTop = 0;
+  await listeners.get('focus')();
+  assert.equal(messages.scrollCalls.length, scrollCount, 'Unchanged polling preserves scrolling');
+  current = { ...current, conversation_id: 'another' };
+  await listeners.get('focus')();
+  assert.equal(messages.scrollCalls.length, scrollCount + 1, 'Opening another chat scrolls down');
+  current = { phase: 'idle', history: [], text: '', question: '', turn: 0 };
+  await listeners.get('focus')();
   assert.equal(el('sendQuestion').disabled, true);
   assert.equal(el('chatLogin').disabled, false);
   connected = true;

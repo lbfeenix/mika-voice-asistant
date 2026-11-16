@@ -206,6 +206,9 @@ def load_defaults(path=None):
                 raise ValueError("Invalid section: " + section)
         validate_recognition(document["speechRecognition"])
         validate_runtime(document["settings"])
+        from mika.resource_policy import validate_monitor
+
+        validate_monitor(document["resourceMonitor"])
         from mika.emoji_config import validate_emoji_mappings
 
         validate_emoji_mappings(document["settings"]["emojiMappings"])

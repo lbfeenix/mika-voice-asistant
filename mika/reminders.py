@@ -7,6 +7,8 @@ from pathlib import Path
 import threading
 import uuid
 
+from mika.notifications import NotificationHistory
+
 
 MAX_REMINDERS = 500
 
@@ -65,6 +67,7 @@ class ReminderScheduler:
         except (OSError, ValueError):
             self.items = []
         validate(self.items)
+        self.notifications = NotificationHistory(directory)
 
     def list(self):
         with self.lock:
@@ -135,16 +138,34 @@ class ReminderScheduler:
             self._save([completed if entry["id"] == identifier else entry for entry in self.items])
             return dict(completed)
 
-    def drain_events(self):
+    def drain_events(self, include_due=True):
         with self.lock:
             events, self.events = self.events, []
-            now = datetime.now(timezone.utc)
             return events + [
                 {"event": "reminder-fired", "reminder": dict(item)}
+                for item in (self.due_items() if include_due else [])
+            ]
+
+    def due_items(self):
+        with self.lock:
+            now = datetime.now(timezone.utc)
+            items = [
+                dict(item)
                 for item in self.items
                 if item["status"] == "pending"
                 and datetime.fromisoformat(item["dueAt"].replace("Z", "+00:00")) <= now
             ]
+            self.notifications.record(items)
+            return items
+
+    def deliver(self, identifier, sender):
+        with self.lock:
+            item = next((item for item in self.due_items() if item["id"] == identifier), None)
+            if item is None:
+                return False
+            sender(item)
+            self.acknowledge(identifier)
+            return True
 
     def close(self):
         """Keep the scheduler lifecycle compatible with the server."""

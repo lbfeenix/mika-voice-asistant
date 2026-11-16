@@ -1,6 +1,11 @@
 const assert = require('node:assert/strict');
 const SpeechChunks = require('../web/speech-chunks.js');
 const fs = require('node:fs');
+assert.deepEqual(
+  new SpeechChunks().push('**-10** °C. Later +5 °C and −2 °C.', true).join(' '),
+  '-10 °C. Later +5 °C and −2 °C.',
+  'Preserve numeric signs for language-specific TTS preparation on the server',
+);
 const shortChunks = new SpeechChunks(80);
 const longChunks = new SpeechChunks(500);
 const longText = 'word '.repeat(40);
@@ -78,6 +83,21 @@ function checkBoundaries(text, expected, minClauseChars = 0) {
   assert.deepEqual(incremental, expected, 'Character-by-character streaming: ' + text);
   assert.deepEqual(parser.push(text, true), [], 'Final snapshots must not repeat audio');
 }
+checkBoundaries('Temperature -10 - -5 °C, wind 10 - 20 km/h.', [
+  'Temperature -10 - -5 °C,',
+  'wind 10 - 20 km/h.',
+]);
+checkBoundaries('5 kg - 2 kg = 3 kg. Next sentence.', ['5 kg - 2 kg = 3 kg.', 'Next sentence.']);
+checkBoundaries('5 * -2 = -10; ≥10 and <3, > 2.', ['5 × -2 = -10;', '≥10 and <3,', '> 2.']);
+checkBoundaries('>=10; <=20.', ['>=10;', '<=20.']);
+checkBoundaries('Kolem 10.–11. hodiny, potom **21.–22. listopadu**.', [
+  'Kolem 10.–11. hodiny,',
+  'potom 21.–22. listopadu.',
+]);
+checkBoundaries('Kolem 10. - 11. hodiny, potom 21. – 22. listopadu.', [
+  'Kolem 10. - 11. hodiny,',
+  'potom 21. – 22. listopadu.',
+]);
 checkBoundaries('První část, druhá část; další část: závěr.', [
   'První část,',
   'druhá část;',

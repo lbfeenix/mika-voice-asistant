@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+from mika.tts_notation import normalize_ordinal_ranges, protect_math_periods
 
 DATA_PATH = Path(__file__).resolve().parents[1] / "data/tts-numbers.cs.json"
 
@@ -33,6 +34,8 @@ class SpeechTokenizer:
 def normalize_text(text, language, data_path=DATA_PATH):
     if language != "cs":
         return text
+    text = normalize_ordinal_ranges(text, language, data_path)
+    text = protect_math_periods(text, language)
     data = json.loads(Path(data_path).read_text(encoding="utf-8"))
     months, ordinals, dates = data["months"], data["ordinals"], data["dateOrdinals"]
     if (

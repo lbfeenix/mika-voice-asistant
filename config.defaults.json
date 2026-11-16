@@ -47,7 +47,19 @@
     "speed": 1.0,
     "seed": 42
   },
+  "resourceMonitor": {
+    "pollSeconds": 3,
+    "enterSeconds": 6,
+    "resumeSeconds": 45,
+    "gpuPercent": 60,
+    "cpuPercent": 85,
+    "minFreeVramMiB": 768,
+    "ignoredProcesses": ["dwm.exe", "explorer.exe", "firefox.exe", "chrome.exe", "msedge.exe"]
+  },
   "settings": {
+    "resourceMode": "off",
+    "resourceGames": "",
+    "nativeReminders": false,
     "vad": false,
     "autoTranscribe": false,
     "autoSendSTT": false,
@@ -295,7 +307,7 @@
     "contextMaxMessages": 48,
     "contextMaxChars": 100000,
     "backupRetentionCount": 7,
-    "speechLeadInMs": 250,
+    "speechLeadInMs": 125,
     "speechChunkChars": 320,
     "speechClauseMinChars": 24,
     "speechBufferTotal": 8,

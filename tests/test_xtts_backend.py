@@ -115,6 +115,42 @@ class XttsIntegration(unittest.TestCase):
         self.assertEqual(requests[-1]["text"], "The code sample is in the text.")
         self.assertEqual(requests[2]["speed"], 0.85)
 
+    def test_numeric_signs_reach_full_and_streamed_xtts_in_the_voice_language(self):
+        for language, minus in (("cs", "mínus"), ("en", "minus")):
+            voice = f"xtts:{language}:ana-florence"
+            self.speech.synthesize("Temperature: -10 to +5 °C.", voice)
+            list(self.speech.stream("Temperature: −10 to +5 °C.", voice))
+            requests = [
+                json.loads(line)
+                for line in (self.root / "mika/requests.jsonl").read_text().splitlines()
+            ]
+            spoken = [item for item in requests if item["action"] in ("synthesize", "stream")]
+            degrees = "stupňů Celsia" if language == "cs" else "degrees Celsius"
+            for item in spoken[-2:]:
+                self.assertEqual(item["text"], f"Temperature: {minus} 10 to plus 5 {degrees}.")
+
+    def test_units_ranges_and_equations_reach_full_and_streamed_xtts(self):
+        text = "5-10 mg/mol; 5-5=0; ≥10 km/h"
+        for language, expected in (
+            (
+                "cs",
+                "5 až 10 miligramů na mol; 5 mínus 5 rovná se 0; více nebo rovno 10 kilometrů za hodinu",
+            ),
+            (
+                "en",
+                "5 to 10 milligrams per mole; 5 minus 5 equals 0; greater than or equal to 10 kilometres per hour",
+            ),
+        ):
+            voice = f"xtts:{language}:ana-florence"
+            self.speech.synthesize(text, voice)
+            list(self.speech.stream(text, voice))
+            requests = [
+                json.loads(line)
+                for line in (self.root / "mika/requests.jsonl").read_text().splitlines()
+            ]
+            spoken = [item for item in requests if item["action"] in ("synthesize", "stream")]
+            self.assertEqual([item["text"] for item in spoken[-2:]], [expected, expected])
+
     def test_switching_to_piper_releases_the_xtts_process(self):
         self.speech.prepare("xtts:cs:ana-florence")
         process = self.backend.process

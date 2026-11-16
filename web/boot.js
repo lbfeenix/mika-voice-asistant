@@ -19,6 +19,8 @@
     await window.HlasI18n?.ready;
     await script('/settings.js');
     await window.HlasSettings.ready;
+    await script('/resources.js');
+    await window.HlasResources?.ready;
     await script('/vendor/markdown.bundle.js');
     for (const name of [
       'conversation',
@@ -49,6 +51,7 @@
     await script('/emoji-editor.js', true);
     await script('/vocal-library.js', true);
     await script('/reactions.mjs', true);
+    await script('/notifications.js');
     await script('/reminders.js', true);
     await script('/topics.js');
     await script('/music-ui.mjs', true);

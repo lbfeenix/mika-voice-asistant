@@ -9,6 +9,8 @@
     context = null,
     node = null,
     sink = null;
+  let resourceWanted = false;
+  let resourceTransition = Promise.resolve();
   let router = null,
     localPending = false,
     chatBusy = false,
@@ -409,6 +411,10 @@
     });
   }
   async function start(automatic = false) {
+    if (window.HlasResources?.active) {
+      resourceWanted = true;
+      return;
+    }
     if (enabled || starting) return;
     starting = true;
     lastCommandStatus = '';
@@ -509,6 +515,7 @@
         continuationMs: tuning().continuationMs ?? 120,
       });
       enabled = true;
+      el('continuousListen').checked = true;
       starting = false;
       lastGate = null;
       if (el('autoStartConversation').checked) {
@@ -669,7 +676,13 @@
   });
   el('continuousListen').checked = false;
   updateIndicator();
-  el('continuousListen').onchange = () => (el('continuousListen').checked ? start() : stop());
+  el('continuousListen').onchange = () => {
+    resourceWanted = false;
+    return el('continuousListen').checked ? start() : stop();
+  };
+  window.addEventListener('hlas:stop-all', () => {
+    resourceWanted = false;
+  });
   window.addEventListener(
     'hlas:ready',
     () =>
@@ -724,4 +737,17 @@
       );
     },
   };
+  window.addEventListener('hlas:resource-state', () => {
+    resourceTransition = resourceTransition
+      .catch(() => {})
+      .then(async () => {
+        if (window.HlasResources.active) {
+          resourceWanted ||= enabled || starting;
+          await stop();
+        } else if (resourceWanted) {
+          resourceWanted = false;
+          await start(true);
+        }
+      });
+  });
 })();

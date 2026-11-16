@@ -25,8 +25,8 @@ class RecognitionPreparation(unittest.TestCase):
                 patch("faster_whisper.WhisperModel") as model,
             ):
                 with server.MODEL_LOCK:
-                    server.load_recognition_model("turbo", "cuda", cached_only=True)
-                    server.load_recognition_model("turbo", "cuda")
+                    server.load_recognition_model("turbo", "cuda", cached_only=True, isolated=False)
+                    server.load_recognition_model("turbo", "cuda", isolated=False)
                 download.assert_called_once_with("turbo", local_files_only=True)
                 model.assert_called_once_with(
                     folder, device="cuda", compute_type="int8_float16", cpu_threads=4, num_workers=1
@@ -41,7 +41,7 @@ class RecognitionPreparation(unittest.TestCase):
             patch("faster_whisper.WhisperModel") as model,
         ):
             with server.MODEL_LOCK:
-                server.load_recognition_model("large-v3", "cuda", cached_only=True)
+                server.load_recognition_model("large-v3", "cuda", cached_only=True, isolated=False)
             download.assert_called_once_with("large-v3", local_files_only=True)
             model.assert_not_called()
             self.assertIs(server.MODEL, current)

@@ -279,7 +279,7 @@ Po aktualizaci jednou restartujte server a obnovte stránku. Další změny v ro
 | `contextMaxMessages` · Předchozí zprávy odesílané modelu | 48 | 0–2000 |
 | `contextMaxChars` · Znaky předchozí konverzace | 100000 | 0–2000000 |
 | `backupRetentionCount` · Počet uchovávaných dat záloh | 7 | 1–365 |
-| `speechLeadInMs` · Ticho před každým hlasovým úsekem (ms) | 250 | 0–2000 |
+| `speechLeadInMs` · Ticho před každým hlasovým úsekem (ms) | 125 | 0–2000 |
 | `speechChunkChars` · Délka dlouhého hlasového úseku (znaky) | 320 | 80–4000 |
 | `speechClauseMinChars` · Minimální délka části souvětí pro čtení (znaky) | 24 | 0–4000 |
 | `speechBufferTotal` · Celkový počet připravených hlasových úseků | 8 | 1–32 |
@@ -383,6 +383,8 @@ Posun zachycuje i aktuální letní čas; zdrojem jsou hodiny zařízení. Pokud
 Není potřeba povolovat polohu ani žádné další oprávnění. Čas se snímá při odeslání, nikoli pouze při otevření stránky.
 
 ## Připomínky
+
+Zvoneček v liště konverzace otevírá **Upozornění**, samostatnou historii spuštěných připomínek. Číslo u ikony udává počet nepřečtených položek. Kliknutím na položku ji označíš jako přečtenou; otevření seznamu, hlasové přehrání ani doručení přes Windows stav přečtení nemění. Seznam nejprve zobrazí posledních 20 položek; **Načíst další** zpřístupní starší. Historie a stav přečtení se ukládají do `.local/notifications.sqlite3` a zůstávají zachované po restartu i smazání naplánované připomínky. Opakované pokusy o doručení používají stejnou položku. Historie začíná připomínkami spuštěnými po instalaci této funkce; dříve dokončené připomínky se nedoplňují. Historie upozornění je oddělená od záloh konverzací a jejich zálohování ani obnova ji nezahrnují.
 
 V **Nastavení → Připomínky** zadej text a budoucí datum a čas a klikni na **Přidat připomínku**. Připomínky se ukládají místně; server kontroluje jejich čas, dokud běží. K hlasovému přehrání musí být otevřená stránka aplikace.
 
@@ -677,6 +679,18 @@ Jedna modelová odpověď může vybrat nejvýše jednu místní akci; současno
 
 Ověření: `python -m unittest tests.test_local_tools tests.test_backend tests.test_event_reactions`; `node tests/test_chat_frontend.cjs`, `node tests/test_event_reactions.mjs`. Testy používají simulovaný model a prohlížeč; skutečná spolehlivost volných formulací a prodleva vyžadují ověření při používání.
 
+## Automatická úspora prostředků a oznámení Windows
+
+V **Nastavení → Úspora prostředků a oznámení** zvol **Vypnuto** (výchozí), **Automaticky ve Windows** nebo **Trvale úsporný režim**. Volba se ukládá jako `resourceMode` do `.local/config.json`. Automatika nezávisí na fokusu Firefoxu: každé 3 sekundy sleduje zátěž jiných procesů přes nativní čítače Windows. Výchozí podmínky jsou nejméně 60 % 3D zátěže nebo 85 % celkového CPU při jiné aplikaci v popředí po dobu 6 sekund, případně méně než 768 MiB volné VRAM NVIDIA. Spotřeba CPU při jiné aplikaci v popředí je odhad zátěže počítače, nikoli přesné přiřazení spotřeby této aplikaci. Procesy Miky a jejich potomci se z detekce 3D vylučují; běžné prohlížeče a systémová plocha se výchozím seznamem ignorují.
+
+Do **Hry, které mají vždy dostat přednost** lze zadat názvy `.exe`, každý na samostatný řádek (`resourceGames`). Jejich běh spouští úsporu při nejbližší kontrole i bez vysokého vytížení. U zadané hry nebo procesu rozpoznaného podle 3D zátěže se prostředky neobnovují během menu, načítání ani Alt+Tab: čeká se na ukončení procesu a poté na 45 sekund klidu. Bez dostupných GPU čítačů zůstávají funkční zadané hry a CPU; měření volné VRAM vyžaduje dostupnou NVIDIA NVML. Automatika je reakce na měřenou zátěž, nikoli záruka, že hra nikdy nenarazí na nedostatek paměti. Selhání přidělení paměti při hlasovém zpracování vyvolá v automatickém režimu okamžité pozastavení a následný úklid, bez automatického opakování neúspěšného požadavku.
+
+Úspora zastaví naslouchání, hlasové přehrávání, hudební analýzu a přípravu zvukových projevů, přeruší pracovní procesy Whisperu a XTTS a uvolní hlasové modely. Avatar ztratí svůj WebGL kontext řízeně, pokud to prohlížeč podporuje, aby uvolnil také GPU textury a geometrii. CPU kopie postavy zůstává pro návrat; nejde o vypnutí celého Firefoxu ani záruku nulové spotřeby VRAM ovladače. Backend, uložená data a plánované připomínky pokračují. Po návratu se obnoví obraz a dříve zapnuté naslouchání; STT se znovu načte a TTS se načítá až při použití. Výslovné **Zastavit vše** během úspory zruší automatický návrat naslouchání.
+
+**Doručovat připomínky přes oznámení Windows** (`nativeReminders`, výchozí vypnuto; mimo úsporu se zachovává hlasové doručení) doručuje stávající místní připomínky přímo z backendu i bez otevřené stránky. V úsporném režimu je tento způsob vynucený. Oznámení jsou tichá, mají obsah připomínky a po kliknutí otevřou místní aplikaci. Při prvním oznámení vznikne zástupce **Mika Local Assistant** v nabídce Start. Přijetí oznámení Windows označí připomínku za dokončenou v uloženém seznamu; neznamená to potvrzení přečtení uživatelem. Při chybě zůstává čekající a pokus se opakuje za 60 sekund. Nedostupnost se zobrazí v nastavení. Tlačítko **Otestovat oznámení Windows** ověří příjem systémem; viditelnost banneru závisí na oprávněních a režimu Nerušit. Povol Miku v prioritních oznámeních Windows, pokud mají bannery procházet během hry. Server musí běžet a počítač nesmí být uspaný; funkce nepřidává propojení s externím kalendářem.
+
+Prahy, intervaly a seznam ignorovaných procesů jsou v sekci `resourceMonitor` v `config.defaults.json`; vlastní dílčí přepsání lze uložit do stejnojmenné sekce `.local/config.json`. Změny těchto pokročilých hodnot vyžadují restart serveru. Běžná volba režimu, seznam her a oznámení se mění za běhu. Po aktualizaci kódu restartuj server a obnov stránku.
+
 ## Avatar
 
 VRM/VRMA zůstává základem Miky; samotný tanec není důvodem ke změně formátu. Kostra VRM se už řídí také procedurálně s IK, takže VRMA klipy nejsou jediným zdrojem pohybu. Analýza hudby je oddělená od řízení avatara. Další ověřování přechodů, kontaktu chodidel a různých proporcí zůstává v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md#tanec-avatara-podle-živé-hudby).
@@ -695,6 +709,8 @@ V sekci **Nastavení → Avatar** je knihovna postav:
 
 Pohled ve všech režimech ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
 **Nastavení → Avatar → Udržovat maximálně 30 FPS** snižuje zatížení procesoru omezením přepočtů avatara na 30 snímků za sekundu. Ve výchozím stavu je zapnuté. Po vypnutí se využije obnovovací frekvence monitoru. Změna platí ihned a ukládá se jako `avatarLimitFps` do `.local/config.json`; skrytý avatar zůstává v obou režimech pozastavený.
+
+Při minimalizaci okna, přepnutí na jiný tab nebo odsunutí avatara mimo zobrazenou část stránky se vykreslovací smyčka úplně zastaví, bez pravidelného kontrolování. Uvolní se vykreslovací buffery a mapy stínů; model a jeho textury zůstávají připravené pro rychlý návrat. STT, TTS a přehrávání zvuku se tím nevypínají. Po návratu se obraz obnoví bez dohánění skrytého času. Samotná neaktivita okna animaci nepozastaví, takže Mika může běžet na druhém monitoru. Úplné překrytí jinou aplikací uspí obraz pouze tehdy, pokud prohlížeč nahlásí stránku jako skrytou; ve Firefoxu na to nelze spoléhat ve všech prostředích.
 
 Při importu a načtení knihovna automaticky obnovuje chybějící vazby pojmenovaných tvarů úst, mrkání a očí. Pokud model nemá oční kosti, ale má všechny čtyři směry pohledu, zapne řízení očí pomocí tvarů a opraví jejich rozsahy. Chybějící tvary může převzít z jiného modelu v místní knihovně pouze při přesné shodě geometrie, pořadí vrcholů, topologie, UV a vah kostry; takto původní Zankou využije tvary z varianty experimental expressions. Opravenou variantu ponech v knihovně jako zdroj. Původní soubory i zálohy se zachovávají; odvozené soubory jsou v `.local/avatar-cache/` a po změně knihovny nebo `data/avatar-expression-aliases.json` se znovu připraví. Informace o modelu označí použití automatických oprav. Zcela chybějící tvary na neznámé geometrii se nevymýšlejí a zbývající omezení zůstávají uvedená ve varování.
 
@@ -788,7 +804,7 @@ Pokud oslovení i otázka přijdou v jednom úseku, gesta proběhnou postupně. 
 Gesta čekají na potvrzení lokálním Whisperem po pauze, nejde o průběžnou detekci oslovení uprostřed nahrávky.
 Tato potvrzovací gesta jsou nezávislá na klidových pohybech a na volbě výrazů podle emoji.
 Pohyb úst vychází z amplitudové obálky přehrávaného WAVu asistenta, respektuje pauzu, posun i větnou frontu.
-Každý hlasový WAV má před řečí nastavitelnou rezervu ticha, výchozí hodnota je 250 ms. To poskytne přehrávači a zvukovému zařízení čas
+Každý hlasový WAV má před řečí nastavitelnou rezervu ticha, výchozí hodnota je 125 ms. To poskytne přehrávači a zvukovému zařízení čas
 na rozběh a omezuje useknutí prvního slova při spouštění jednotlivých vět. Původní zvukové vzorky se neořezávají;
 délka WAVu i animace úst zahrnují toto úvodní ticho. Na konkrétním headsetu je potřeba výsledek ověřit poslechem.
 Nejde zatím o přesné rozpoznávání hlásek; mikrofon pohyb úst neřídí.
@@ -1156,9 +1172,41 @@ přes stávající přehrávač. Zachovává hlasitost, pozastavení a pokračov
 Úsek je omezen na 64 MiB PCM; neúplný nebo neplatný stream oznámí chybu. Celkové limity i limity počtu připravených
 úseků na odpověď nadále platí pro textové úseky. Streamování zkracuje čekání na první slova, může však prodloužit
 celkové generování; při syntéze pomalejší než přehrávání může zvuk stále čekat na další data. Piper nadále používá celé WAV.
+U Piperu i XTTS ponechává Web Audio po celou odpověď připojený jeden výstupní stream a po každém textovém úseku
+přehraje 125 ms ticha před přechodem na další úsek nebo uzavřením výstupu. Toto koncové ticho slouží pouze při přehrávání;
+nevkládá se mezi technické bloky streamu ani do stahovaných WAV. Stávající úvodní ticho má výchozí délku 125 ms.
 Ověření GPU a HTTP: `.venv\Scripts\python.exe scripts/check_xtts_stream.py`; používá dočasné nastavení, nepřehrává zvuk
 a zapisuje pouze do `test-output/xtts-stream-check/`. Dne 9. listopadu 2026, RTX 3070: první zvuk za 1,675 s,
 7 paketů, celkové generování 10,583 s pro 6,511 s zvuku, po samostatném načtení a zahřátí modelu.
+
+**Čísla se znaménky:** vstup do TTS převádí `-10`, `−10` a `+5` na vyslovená znaménka podle jazyka hlasu
+(česky „mínus“/„plus“, anglicky „minus“/„plus“). Platí to na začátku textu, po bílém znaku nebo
+otevírací závorce, pokud po znaménku bezprostředně následuje číslice. Piper i oba režimy XTTS používají
+stejnou přípravu; zobrazené a uložené odpovědi se nemění. Rozsahy jako `10-15`, datumy a značky odrážek
+Markdownu se za znaménka nepovažují. Překlady jsou v `data/tts-symbols.json`.
+
+**Jednotky, rozsahy a rovnice:** oba enginy před syntézou rozepisují známé značky jednotek včetně předpon SI,
+součinů, podílů a mocnin (`km/h`, `mg/mol`, `µg/m³`, `m/s²`). České tvary rozlišují jednu, dvě až čtyři,
+ostatní celá a desetinná čísla; anglické tvary jednotné a množné číslo. Předpony rozlišují velikost písmen:
+`mg` je miligram a `Mg` megagram. Katalog předpon vychází z [tabulky BIPM](https://www.bipm.org/en/measurement-units/si-prefixes/).
+Značky, skloňované názvy, aliasy, názvy předpon, čtení operátorů a kontextové nápovědy jsou v `data/tts-notation.json`.
+Katalog lze rozšiřovat bez změny aplikačního kódu; neznámé jednotky zůstávají beze změny.
+
+- `10-20 km/h` se čte „10 až 20 kilometrů za hodinu“; rozsah rozpoznají i známé jednotky zapsané slovně.
+- Typografická pomlčka označuje rozsah i bez známé jednotky. Nejednoznačné samotné `5-10` se nemění.
+- Číselné výpočty podporují `+`, `-`, `−`, `*`, `×`, `/`, `÷` a znaky rovnosti či nerovnosti.
+  `5-5=0` se čte „5 mínus 5 rovná se 0“; výslovný kontext výpočtu má přednost před rozsahem.
+  Odčítání rozpoznají i slovní nápovědy výsledku jako „je“/„rovná“. Výsledky se pouze čtou, nepočítají ani neopravují.
+- `≥10`/`>=10` se čte „více nebo rovno 10“; čtou se také `≤`, `<=`, `<`, `>`, `≠`, `!=`, `≈` a `±`.
+
+Jde o konzervativní pravidla zápisu, nikoli obecný algebraický parser. Číselná data a identifikátory se zachovávají;
+libovolné jednotky, závorkované výrazy jednotek a nejednoznačný slovní kontext mohou vyžadovat doplnění katalogu či pravidel.
+Prohlížeč zachovává číselné operátory a před odesláním do TTS nedělí číselné rozsahy na jejich pomlčce.
+V českém XTTS zůstávají tečky za výsledky vyslovených rovnic a konci rozsahů větnou interpunkcí, nikoli řadovou příponou.
+České rozsahy řadových číslovek využívají také kontext: `10.–11. hodiny` se čte „desáté až jedenácté hodiny“ a
+`**21.–22. listopadu**` jako „dvacátého prvního až dvacátého druhého listopadu“. Oba enginy sdílejí tuto
+přípravu. Tvary hodin, datumů, následující podstatná jména a oddělovače rozsahů jsou v `data/tts-numbers.cs.json`;
+prohlížeč zachovává rozsahy řadových číslovek pohromadě i při postupném přijímání textu.
 
 **Hack pro koncovou tečku v XTTS:** tečka na konci věty může vyvolat nepříjemný zvuk navíc,
 například slabiku „čé“ nebo „ké“. Projev závisí na větě a je zvlášť rušivý u krátkých průpovídek;
@@ -1383,7 +1431,7 @@ apostrofy uvnitř slov, desetinná čísla, časy, číselné rozsahy a spojovn�
 `speechClauseMinChars` (výchozí 24) brání drobným úsekům na čárkách, dvojtečkách, střednících a pomlčkách;
 v **Nastavení → Konverzace, ukládání a výkon** lze nastavit 0 pro dělení i krátkých částí. Uvozovky, závorky a konce vět
 na tomto limitu nezávisí. Každý úsek zachovává interpunkci i nastavené ticho `speechLeadInMs`
-(výchozí 250 ms), které tvoří také pauzu mezi úseky. To může zkrátit čekání na první slova,
+(výchozí 125 ms), které tvoří také pauzu mezi úseky. To může zkrátit čekání na první slova,
 zvlášť u XTTS; větší počet krátkých požadavků na syntézu však může prodloužit celkové generování.
 Velmi dlouhé úseky se dál dělí na hranici slov podle `speechChunkChars`. Dělení zohledňuje běžné
 české i anglické zkratky a Markdown kód či odkazy; není to úplný jazykový parser.

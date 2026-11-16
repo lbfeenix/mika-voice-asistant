@@ -15,9 +15,11 @@ class SpeechChunks {
     for (let i = ranges.length - 1; i >= 0; i--)
       text = text.slice(0, ranges[i].start) + ' ' + text.slice(ranges[i].end);
     return text
-      .replace(/<[^>\n]+>/g, ' ')
+      .replace(/<\s*>/g, ' ')
+      .replace(/<\/?[A-Za-z][\w:-]*(?:\s[^>\n]*)?\/?>|<!--[\s\S]*?-->/g, ' ')
       .replace(/^[ \t]*[-|: ]{3,}$/gm, ' ')
-      .replace(/^[ \t]*(?:#{1,6}\s+|>\s*|[-*+]\s+)/gm, '')
+      .replace(/^[ \t]*(?:#{1,6}\s+|>(?!\s*=?\s*[+−-]?\d)\s*|[-*+]\s+)/gm, '')
+      .replace(/(\d)\s*\*(?=\s*[+−-]?\d)/g, '$1 × ')
       .replace(/[*_`|]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
@@ -188,8 +190,15 @@ class SpeechChunks {
       if (i < this.offset) continue;
       const sentence = /[.!?…]/u.test(char);
       const clause = this.splitClauses && /[,;:]/u.test(char);
+      const numericLeft = /\d\.?(?:\s*[\p{L}µμ°/%²³^·]+)*\s*$/u.test(
+        snapshot.slice(this.offset, i),
+      );
+      const numericRight = snapshot.slice(i + 1).trimStart();
+      if (/[–—-]/u.test(char) && numericLeft && !final && /^[+−-]?$/u.test(numericRight)) continue;
+      const numericDash = numericLeft && /^[+−-]?\d/u.test(numericRight);
       const dash =
         this.splitClauses &&
+        !numericDash &&
         ((/[–—]/u.test(char) &&
           !(/\d/u.test(snapshot[i - 1] || '') && /\d/u.test(snapshot[i + 1] || ''))) ||
           (char === '-' && /\s/u.test(snapshot[i - 1] || '') && /\s/u.test(snapshot[i + 1] || '')));

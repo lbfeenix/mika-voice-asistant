@@ -605,6 +605,31 @@ async function page(conversation = false, legacy = null) {
     'Generated prompt is not persisted',
   );
   transfer.window.close();
+  const resources = await page(true);
+  const rw = resources.window,
+    re = (id) => rw.document.getElementById(id);
+  assert.ok(re('resourceMode').closest('#conversationSettings'));
+  re('resourceMode').value = 'automatic';
+  re('resourceMode').dispatchEvent(new rw.Event('change'));
+  re('resourceGames').value = 'game.exe\nother.exe';
+  re('resourceGames').dispatchEvent(new rw.Event('input'));
+  re('nativeReminders').checked = true;
+  re('nativeReminders').dispatchEvent(new rw.Event('change'));
+  await rw.HlasSettings.beforeSend();
+  assert.equal(config.values.resourceGames, 'game.exe\nother.exe');
+  assert.equal(config.values.resourceMode, 'automatic');
+  assert.equal(config.values.nativeReminders, true);
+  const reopened = await page(true);
+  assert.equal(
+    reopened.window.document.getElementById('resourceGames').value,
+    'game.exe\nother.exe',
+  );
+  re('resourceGames').value = '';
+  re('resourceGames').dispatchEvent(new rw.Event('change'));
+  await rw.HlasSettings.beforeSend();
+  assert.equal(config.values.resourceGames, '', 'An explicit empty game list is retained');
+  resources.window.close();
+  reopened.window.close();
   for (const dom of [lab, companion, corrupt]) dom.window.close();
   console.log(
     'OK: server settings across browsers, device-local preferences, dynamic selects, write errors and shared view controls.',

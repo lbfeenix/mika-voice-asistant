@@ -3,6 +3,7 @@
   const el = (id) => document.getElementById(id),
     deviceKey = 'hlas.device.v1';
   const checks = [
+    'nativeReminders',
     'chatVisible',
     'autoStartConversation',
     'autoStartListening',
@@ -35,6 +36,7 @@
     'assistantEnabled',
   ];
   const selects = [
+    'resourceMode',
     'avatarPictureFrame',
     'avatarDisplayMode',
     'avatarBackgroundImage',
@@ -67,6 +69,7 @@
     'musicDanceRhythm',
   ];
   const texts = [
+    'resourceGames',
     'remarkQuietStart',
     'remarkQuietEnd',
     'assistantAddress',
@@ -159,6 +162,7 @@
   };
   const device = read(deviceKey);
   const fixedSelects = new Set([
+    'resourceMode',
     'avatarDisplayMode',
     'uiLanguage',
     'communicationLanguage',
@@ -184,6 +188,7 @@
   ]);
   const applyTheme = () => window.HlasTheme?.apply(el('themeMode').value, el('themeColor').value);
   const limits = {
+    resourceGames: 4000,
     staticLocation: 300,
     profileAbout: 2000,
     profileInstructions: 3000,

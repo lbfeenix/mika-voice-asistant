@@ -3,24 +3,22 @@ import { AvatarRenderLoop } from '../web/avatar-render-loop.mjs';
 import vm from 'node:vm';
 import fs from 'node:fs';
 
-// Browser scheduling APIs require their Window receiver, unlike Node timers.
+// Browser scheduling APIs require their Window receiver.
 const browser = vm.createContext({ assert });
 vm.runInContext(
   `
-  let callback,timer,active=false,updates=0;
+  let callback,active=false,updates=0,sleeps=0;
   globalThis.requestAnimationFrame=function(fn){assert.equal(this,globalThis);callback=fn;return 1;};
   globalThis.cancelAnimationFrame=function(){assert.equal(this,globalThis);callback=null;};
-  globalThis.setTimeout=function(fn){assert.equal(this,globalThis);timer=fn;return 2;};
-  globalThis.clearTimeout=function(){assert.equal(this,globalThis);timer=null;};
   ${fs.readFileSync(new URL('../web/avatar-render-loop.mjs', import.meta.url), 'utf8').replace('export class', 'class')}
-  const loop=new AvatarRenderLoop({active:()=>active,frame:()=>updates++});
-  loop.start();callback(0);
-  assert.equal(typeof timer,'function');
-  active=true;timer();callback(250);
-  assert.equal(updates,2);
+  const loop=new AvatarRenderLoop({active:()=>active,frame:()=>updates++,suspend:()=>sleeps++});
+  loop.start();
+  assert.equal(callback,undefined);
+  assert.equal(sleeps,1);
+  active=true;loop.wake();callback(250);
+  assert.equal(updates,1);
   loop.wake();loop.stop();
-  active=false;loop.start();callback(500);loop.stop();
-  assert.equal(timer,null);
+  assert.equal(callback,null);
 `,
   browser,
 );
@@ -28,29 +26,27 @@ vm.runInContext(
 function harness() {
   let id = 0,
     active = true,
-    limited = true;
+    limited = true,
+    sleeps = 0;
   const frames = new Map(),
-    timers = new Map(),
     updates = [];
   const loop = new AvatarRenderLoop({
     active: () => active,
     limited: () => limited,
+    suspend: () => sleeps++,
     frame: (now, dt) => updates.push({ now, dt }),
     requestFrame: (callback) => {
       frames.set(++id, callback);
       return id;
     },
     cancelFrame: (id) => frames.delete(id),
-    delay: (callback, ms) => {
-      timers.set(++id, { callback, ms });
-      return id;
-    },
-    cancelDelay: (id) => timers.delete(id),
   });
   return {
     loop,
     frames,
-    timers,
+    get sleeps() {
+      return sleeps;
+    },
     updates,
     setActive: (value) => {
       active = value;
@@ -86,12 +82,17 @@ h.step(0);
 h.setActive(false);
 h.step(16);
 assert.equal(h.frames.size, 0);
-assert.equal(h.timers.size, 1);
-assert.equal([...h.timers.values()][0].ms, 250);
+assert.equal(h.sleeps, 1);
+const hiddenUpdates = h.updates.length;
+h.loop.wake();
+h.step(9000);
+assert.equal(h.frames.size, 0);
+assert.equal(h.sleeps, 1);
+assert.equal(h.updates.length, hiddenUpdates);
 // Visibility changes resume immediately, without integrating the hidden time.
 h.setActive(true);
 h.loop.wake();
-assert.equal(h.timers.size, 0);
+assert.equal(h.frames.size, 1);
 h.step(10000);
 assert.deepEqual(h.updates.at(-1), { now: 10000, dt: 0 });
 h.step(11000);
@@ -99,7 +100,7 @@ assert.equal(h.updates.at(-1).dt, 0.05);
 h.setActive(false);
 h.step(11020);
 h.loop.stop();
-assert.equal(h.timers.size, 0);
+assert.equal(h.sleeps, 2);
 assert.equal(h.frames.size, 0);
 // Switching the limit takes effect without recreating the renderer or model.
 const toggle = harness();
@@ -120,8 +121,24 @@ toggle.setLimited(false);
 toggle.setActive(false);
 toggle.step(3000);
 assert.equal(toggle.frames.size, 0);
-assert.equal(toggle.timers.size, 1);
+assert.equal(toggle.sleeps, 1);
 toggle.loop.stop();
 console.log(
   'OK: avatar rendering stays at 30 fps, suspends hidden work and resumes without a time jump.',
 );
+
+// Visibility events must cancel an already scheduled frame synchronously.
+const hidden = harness();
+hidden.loop.start();
+hidden.setActive(false);
+hidden.loop.wake();
+assert.equal(hidden.frames.size, 0);
+assert.equal(hidden.updates.length, 0);
+assert.equal(hidden.sleeps, 1);
+hidden.setActive(true);
+hidden.loop.wake();
+hidden.loop.wake();
+assert.equal(hidden.frames.size, 1);
+hidden.step(60000);
+assert.deepEqual(hidden.updates, [{ now: 60000, dt: 0 }]);
+hidden.loop.stop();

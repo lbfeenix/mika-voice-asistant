@@ -91,3 +91,13 @@ live switching, squat range and left/right symmetry at three frame rates. Rig te
 `test_emoji_mappings.cjs`, `test_emoji_editor.cjs`, `test_emoji_playback.cjs` and `test_emoji_config.py` cover editable emoji mappings, emoji variants, editing, empty configuration overrides, timing and active-animation priority.
 
 `python -m unittest tests.test_local_tools tests.test_backend tests.test_event_reactions` checks local model-tool catalogs and validation in the normal request, actual identifiers, exact and semantic forgetting, transactional acknowledgments, single page claims, rejection and interruption. Transport tests use the real SSE parser with a synthetic model and verify final-answer streaming without preliminary classification. `node tests/test_chat_frontend.cjs` verifies page execution without duplicate actions or speech.
+
+`test_resource_saving.py`, `test_recognition_backend.py`, `test_resources_frontend.cjs` and
+`test_avatar_render_resources.mjs` cover resource admission, worker shutdown, monitoring thresholds,
+resume delays, native reminder handoff and graphics release/restoration. `test_avatar_render_loop.mjs`
+and `test_avatar_hidden_reactions.mjs` cover hidden views and reaction timing.
+`test_notifications.py` and `test_notifications.cjs` cover persistent reminder history, pagination,
+unread counts, explicit read state, retries and deletion independently of delivery acknowledgment.
+`test_tts_notation.py`, `test_xtts_text.py` and speech tests cover signed numbers, units, equations,
+Czech ordinal ranges, incremental segmentation and playback silence. These checks use synthetic
+inputs; real Windows banners, GPU pressure and audio output require validation on the target machine.

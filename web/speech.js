@@ -50,10 +50,13 @@
     el('speechStatus').className = error ? 'error' : '';
   }
   function valid(s) {
-    return !!s && sessions.includes(s) && s.generation === generation;
+    return (
+      !window.HlasResources?.active && !!s && sessions.includes(s) && s.generation === generation
+    );
   }
   function buttons() {
     const ready =
+        !window.HlasResources?.active &&
         !!el('speechVoice').value &&
         voiceCatalog.find((voice) => voice.id === el('speechVoice').value)?.installed !== false,
       busy = !!session;
@@ -477,6 +480,7 @@
     }
   }
   function speak(text, turn = null, automatic = false, messageKey = null, segment = true) {
+    if (window.HlasResources?.active) return;
     if (automatic && session?.kind === 'remark') stop(false);
     if (!automatic) stop(false);
     const s = begin('single', turn, messageKey);
@@ -485,6 +489,7 @@
     pump();
   }
   async function prepareVoice() {
+    if (window.HlasResources?.active) return;
     const voice = el('speechVoice').value;
     buttons();
     if (!voice || session) return;
@@ -630,6 +635,7 @@
       fail(session, new Error('Could not play audio. Try reading the response manually.'));
   });
   window.addEventListener('hlas:answer-stream', (event) => {
+    if (window.HlasResources?.active) return;
     const { turn, messageKey, text, phase, own } = event.detail;
     if (['error', 'cancelling', 'cancelled', 'idle'].includes(phase)) {
       if (phase === 'idle') stop(false);
@@ -670,6 +676,7 @@
     lastAnswerKey = event.detail.messageKey || null;
     if (event.detail.reset) stop(false);
     buttons();
+    if (window.HlasResources?.active) return;
     if (
       event.detail.auto &&
       lastAnswer &&
@@ -714,6 +721,7 @@
     if (retainedUrl) URL.revokeObjectURL(retainedUrl);
   });
   function previewVocalReaction(clip) {
+    if (window.HlasResources?.active) return false;
     if (clip?.reaction && session?.kind === 'remark' && !session.reaction) stop(false);
     if (
       session ||
@@ -815,6 +823,7 @@
       return session?.current?.stream?.frame() || null;
     },
     previewRemark({ text, emotion, onPlay, onEnd, canPlay, reaction = false }) {
+      if (window.HlasResources?.active) return false;
       if (reaction && session?.kind === 'remark' && !session.reaction) stop(false);
       if (session || !player.paused || !el('speechVoice').value) return false;
       const s = begin('remark', null, null, reaction);
@@ -831,4 +840,8 @@
     },
   };
   loadVoices();
+  window.addEventListener('hlas:resource-state', () => {
+    if (window.HlasResources.active) stop(false);
+    buttons();
+  });
 })();

@@ -22,6 +22,7 @@ const status = (text, kind = '') => {
   }
 };
 async function prepareRecognition() {
+  if (window.HlasResources?.active) return;
   const model = $('model').value,
     device = $('device').value;
   try {
@@ -50,6 +51,8 @@ function buttons() {
   $('stop').disabled = !recording;
   $('transcribe').disabled = !wav || busy || recording || preparing || listenerActive;
   $('continuousListen').disabled = !listenerActive && (busy || recording || preparing);
+  if (window.HlasResources?.active)
+    for (const id of ['connect', 'record', 'transcribe', 'continuousListen']) $(id).disabled = true;
   for (const id of ['model', 'device', 'vad']) $(id).disabled = busy || recording || listenerActive;
   $('export').disabled = !results.length || busy;
 }
@@ -74,6 +77,7 @@ async function release() {
   $('level').style.width = '0%';
 }
 async function connect() {
+  if (window.HlasResources?.active) return;
   preparing = true;
   buttons();
   prepareRecognition();
@@ -92,6 +96,10 @@ async function connect() {
         }),
       },
     });
+    if (window.HlasResources?.active) {
+      await release();
+      return;
+    }
     recordedDevice = stream.getAudioTracks()[0].label;
     context = new AudioContext();
     await context.resume();
@@ -445,4 +453,11 @@ function updateSampleLanguage() {
       : 'Ahoj, dnes zkouším české rozpoznávání řeči. Zítra v půl třetí mi připomeň schůzku s Petrem.';
 }
 window.addEventListener('hlas:communication-language', updateSampleLanguage);
+window.addEventListener('hlas:resource-state', async () => {
+  if (window.HlasResources.active) {
+    if (recording) await stopRecording({ transcribe: false });
+    else await release();
+  }
+  buttons();
+});
 updateSampleLanguage();

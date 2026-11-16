@@ -3,6 +3,7 @@
 (function (root) {
   'use strict';
   const LIMIT = 64 * 1024 * 1024;
+  const END_SILENCE_SECONDS = 0.125;
   let context = null;
   function audioContext() {
     const Constructor = root.AudioContext || root.webkitAudioContext;
@@ -108,6 +109,7 @@
       this.destination = this.output.destination;
       this.next = this.context.currentTime + 0.08;
       for (const record of this.records) this.schedule(record);
+      this.scheduleEndSilence();
       this.resume();
       player
         .play()
@@ -155,7 +157,18 @@
     }
     complete() {
       this.done = true;
+      this.scheduleEndSilence();
       this.checkEnd();
+    }
+    scheduleEndSilence() {
+      if (!this.started || !this.done || this.closed || this.endSilence || !this.rate) return;
+      this.endSilence = true;
+      // Keep the shared output running briefly after the final block of each sentence.
+      // Never insert this silence between technical blocks within a streamed sentence.
+      this.schedule({
+        rate: this.rate,
+        data: new Uint8Array(Math.round(this.rate * END_SILENCE_SECONDS) * 2),
+      });
     }
     checkEnd() {
       if (this.started && this.done && !this.closed && !this.sources.size) {

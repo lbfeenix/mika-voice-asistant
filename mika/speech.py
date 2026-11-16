@@ -3,6 +3,7 @@
 import io
 import base64
 import contextlib
+import json
 from pathlib import Path
 import re
 import threading
@@ -10,12 +11,15 @@ import time
 import wave
 from mika.voice_library import VoiceLibrary
 from mika.voice_cache import VoiceCache
+from mika.tts_notation import normalize_notation
 
 VOICE_NAMES = {
     "cs_CZ-kasandra-medium": "Kasandra · female Czech voice",
     "cs_CZ-jirka-medium": "Jirka · male Czech voice",
     "en_US-lessac-medium": "Lessac · English (US)",
 }
+
+SYMBOLS_PATH = Path(__file__).resolve().parents[1] / "data/tts-symbols.json"
 
 
 class SpeechBusy(ValueError):
@@ -86,7 +90,7 @@ def speech_links(text):
     return WEB_ADDRESS.sub(remove, text)
 
 
-def add_audio_lead_in(data, milliseconds=250):
+def add_audio_lead_in(data, milliseconds=125):
     """Give the playback device the configured lead-in before speech starts.
 
     Piper can start speaking almost immediately. Each sentence starts a separate
@@ -117,11 +121,19 @@ def spoken_text(text, language="cs"):
         text,
     )
     text = speech_links(text)
-    text = re.sub(r"<[^>\n]+>", "", text)
-    text = EMOTICON.sub(" ", EMOJI.sub(" ", text))
-    text = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s+|>\s*|[-*+]\s+)", "", text)
+    text = re.sub(r"<\s*>", "", text)
+    text = re.sub(r"</?[A-Za-z][\w:-]*(?:\s[^>\n]*)?/?>|<!--[\s\S]*?-->", "", text)
+    text = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s+|>(?!\s*=?\s*[+−-]?\d)\s*|[-*+]\s+)", "", text)
     text = re.sub(r"(?m)^\s*[-|: ]{3,}\s*$", "", text)
+    text = re.sub(r"(\d)\s*\*(?=\s*[+−-]?\d)", r"\1 × ", text)
     text = re.sub(r"[*_`|]", "", text)
+    text = normalize_notation(text, language)
+    text = EMOTICON.sub(" ", EMOJI.sub(" ", text))
+    signs = json.loads(SYMBOLS_PATH.read_text(encoding="utf-8")).get(language, {})
+    if signs:
+        # Expand unary signs only; keep ranges, dates and list markers unchanged.
+        pattern = r"(^|[\s(\[{])([" + re.escape("".join(signs)) + r"])(?=\d)"
+        text = re.sub(pattern, lambda match: match[1] + signs[match[2]] + " ", text)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
@@ -136,6 +148,21 @@ class Speech:
         self.voice_id = None
         self.xtts = xtts
         self.cache = VoiceCache(self)
+        self.suspended = False
+
+    def release_resources(self):
+        self.suspended = True
+        if self.xtts is not None:
+            self.xtts.suspended = True
+            self.xtts.shutdown()
+        if not self.lock.acquire(blocking=False):
+            return False
+        try:
+            self.voice = None
+            self.voice_id = None
+            return True
+        finally:
+            self.lock.release()
 
     def _item(self, voice_id):
         if isinstance(voice_id, str) and voice_id.startswith("xtts:") and self.xtts is not None:
@@ -168,6 +195,8 @@ class Speech:
 
     def _load_voice(self, voice_id, *, warmup=False):
         """Load the selected model while the caller holds the speech lock."""
+        if self.suspended:
+            raise SpeechBusy("Speech is paused to save resources.")
         if self._item(voice_id)["engine"] == "xtts":
             self.voice = None
             self.voice_id = None
@@ -206,7 +235,7 @@ class Speech:
         finally:
             self.lock.release()
 
-    def synthesize(self, text, voice_id, speed=1.0, lead_in_ms=250):
+    def synthesize(self, text, voice_id, speed=1.0, lead_in_ms=125):
         item = self._item(voice_id)
         if (
             isinstance(speed, bool)
@@ -264,7 +293,9 @@ class Speech:
         finally:
             self.lock.release()
 
-    def stream(self, text, voice_id, speed=1.0, lead_in_ms=250):
+    def stream(self, text, voice_id, speed=1.0, lead_in_ms=125):
+        if self.suspended:
+            raise SpeechBusy("Speech is paused to save resources.")
         if self._item(voice_id)["engine"] != "xtts":
             raise ValueError("Audio streaming is only available for XTTS voices.")
         if type(speed) not in (int, float) or not 0.5 <= speed <= 1.5:
@@ -286,6 +317,8 @@ class Speech:
         if not self.lock.acquire(blocking=False):
             raise SpeechBusy("The previous speech is still being generated. Try again in a moment.")
         try:
+            if self.suspended:
+                raise SpeechBusy("Speech is paused to save resources.")
             self.voice = None
             self.voice_id = voice_id
             first = True

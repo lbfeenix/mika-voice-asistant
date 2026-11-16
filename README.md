@@ -279,7 +279,7 @@ Restart the server and reload the page once after upgrading. Subsequent UI chang
 | `contextMaxMessages` · Previous messages sent to the model | 48 | 0–2000 |
 | `contextMaxChars` · Previous conversation characters | 100000 | 0–2000000 |
 | `backupRetentionCount` · Backup dates to retain | 7 | 1–365 |
-| `speechLeadInMs` · Silence before each speech clip (ms) | 250 | 0–2000 |
+| `speechLeadInMs` · Silence before each speech clip (ms) | 125 | 0–2000 |
 | `speechChunkChars` · Long speech segment length (characters) | 320 | 80–4000 |
 | `speechClauseMinChars` · Minimum clause length for speech (characters) | 24 | 0–4000 |
 | `speechBufferTotal` · Total buffered speech clips | 8 | 1–32 |
@@ -383,6 +383,8 @@ If an older client sends no time, server time is used. No location or other perm
 Time is captured when sending, not just when opening the page.
 
 ## Reminders
+
+The bell in the conversation toolbar opens **Notifications**, a separate history of fired reminders. Its badge counts unread entries. Select an entry to mark it read; opening the list, spoken playback and Windows delivery do not mark entries read. The list starts with the latest 20 entries; **Load more** retrieves older ones. History and read state are stored in `.local/notifications.sqlite3` and survive restarts and deletion of the scheduled reminder. Delivery retries reuse the same entry. History starts with reminders fired after this feature is installed; previously completed reminders are not imported. Notification history is separate from conversation backups and is not included in their backup/restore workflow.
 
 In **Settings → Reminders**, enter the text and a future date and time, then click **Add reminder**. Reminders are stored locally; the server checks their due times while running. The application page must be open for spoken playback.
 
@@ -681,6 +683,18 @@ A model response can select at most one local action; the server rejects a simul
 
 Validation: `python -m unittest tests.test_local_tools tests.test_backend tests.test_event_reactions`; `node tests/test_chat_frontend.cjs`, `node tests/test_event_reactions.mjs`. Tests use a synthetic model and browser; actual paraphrase reliability and latency require real-use validation.
 
+## Automatic resource saving and Windows notifications
+
+In **Settings → Resource saving and notifications**, choose **Off** (default), **Automatically on Windows** or **Always save resources**. The choice is saved as `resourceMode` in `.local/config.json`. Detection is independent of Firefox focus: native Windows counters sample other processes every 3 seconds. Default triggers are at least 60% 3D utilization or 85% overall CPU with another application in the foreground for 6 seconds, or less than 768 MiB of free NVIDIA VRAM. CPU utilization with another foreground application estimates overall system load; it does not attribute that CPU usage to the application. Mika and its descendants are excluded from 3D detection; common browsers and the system desktop are ignored by default.
+
+Enter executable names under **Games that should always take priority**, one per line (`resourceGames`). A listed process triggers saving at the next sample even without high utilization. For listed games and applications detected through 3D load, saving remains active through menus, loading screens and Alt+Tab until the process exits, followed by 45 quiet seconds. Configured games and CPU detection remain available without GPU counters; free-VRAM monitoring requires NVIDIA NVML. Automatic detection responds to observed load and cannot guarantee that a game never encounters memory pressure. A memory-allocation failure during voice processing triggers immediate admission blocking and subsequent cleanup in automatic mode, without automatically retrying the failed request.
+
+Saving stops listening, speech playback, music analysis and vocal preparation, interrupts Whisper and XTTS worker processes and releases voice models. The avatar deliberately loses its WebGL context when supported by the browser, releasing GPU textures and geometry too. Its CPU copy remains ready for restoration; this does not shut down Firefox or guarantee zero driver VRAM usage. The backend, saved data and scheduled reminders continue. Returning restores graphics and previously enabled listening; STT reloads and TTS loads on demand. An explicit **Stop all** during saving cancels automatic listening resumption.
+
+**Deliver reminders through Windows notifications** (`nativeReminders`, disabled by default to retain voice delivery outside resource saving) delivers existing local reminders directly from the backend without an open page. This route is mandatory while saving resources. Notifications are silent, contain the reminder text and open the local app when clicked. The first notification creates a **Mika Local Assistant** Start menu shortcut. Windows accepting a notification marks the reminder completed in persistent storage; this is not confirmation that the user read it. A failed delivery stays pending and retries after 60 seconds. Errors appear in settings. **Test Windows notification** checks acceptance by Windows; banner visibility depends on notification permissions and Do Not Disturb. Allow Mika in Windows priority notifications if banners should appear during games. The server must remain running and the computer awake; this feature does not add an external calendar integration.
+
+Thresholds, intervals and ignored processes live in the `resourceMonitor` section of `config.defaults.json`; partial personal overrides can be saved in the same section of `.local/config.json`. Advanced changes require a server restart. The normal mode selector, game list and notification preference apply at runtime. Restart the server and reload the page after updating the code.
+
 ## Avatar
 
 VRM/VRMA remains Mika's foundation; dancing alone is not a reason to change formats. The VRM skeleton is already driven procedurally with IK, so VRMA clips are not the only motion source. Music analysis is separate from avatar control. Further verification of transitions, foot-floor contact and different proportions remains in [FUTURE_WORK.md](FUTURE_WORK.md#avatar-dancing-to-live-music).
@@ -690,6 +704,8 @@ Lighting and shadows were completed and accepted by the user on November 10, 202
 ### Custom avatars and selection
 
 **Settings → Avatar → Keep at most 30 FPS** reduces CPU usage by limiting avatar updates to 30 frames per second. It is enabled by default. Turning it off uses the display refresh rate. Changes apply immediately and are saved as `avatarLimitFps` in `.local/config.json`; hidden avatars remain paused in either mode.
+
+When the window is minimized, another tab is selected or the avatar leaves the visible page area, the render loop stops completely without polling. Render buffers and shadow maps are released; the model and its textures remain ready for a quick return. This does not disable STT, TTS or audio playback. Returning restores the image without catching up on hidden time. An unfocused window keeps animating, allowing Mika to run on a second monitor. Full coverage by another application suspends rendering only if the browser reports the page as hidden; this cannot be relied on in every Firefox environment.
 
 The **Settings → Avatar** section contains the avatar library:
 
@@ -792,7 +808,7 @@ When the greeting and question arrive together, gestures play sequentially. Unad
 Gestures wait for local Whisper confirmation after a pause, rather than detecting a name partway through recording.
 Acknowledgement gestures are independent of idle motion and emoji expression settings.
 Lip movement follows the amplitude envelope of the assistant's WAV, including pauses, seeking and the sentence queue.
-By default, each voice WAV starts with a configurable 250 ms of silence to let the player and audio device start, reducing clipped first words
+By default, each voice WAV starts with a configurable 125 ms of silence to let the player and audio device start, reducing clipped first words
 between sentences. Original samples are not trimmed; WAV duration and lip animation include that silence.
 Check the result on the actual headset. This is not phoneme-level lip sync; microphone input does not move the mouth.
 
@@ -1158,9 +1174,41 @@ complete segment arrives. Autoplay restrictions may require clicking ▶. A segm
 incomplete or invalid streams report an error. The total/per-answer clip-buffer limits still apply to text segments.
 Streaming shortens the wait for the first words but can increase total generation time; when synthesis is slower
 than playback, it can still pause while waiting for more audio. Piper keeps the complete-WAV path.
+For both Piper and XTTS, Web Audio keeps one output stream attached throughout an answer and plays 125 ms of
+silence after each text segment before advancing or closing the output. This playback-only tail is not added
+between technical streaming blocks or included in downloaded WAV files. The existing lead-in defaults to 125 ms.
 GPU/HTTP check: `.venv\Scripts\python.exe scripts/check_xtts_stream.py`; it uses temporary settings, plays no audio,
 and writes only to `test-output/xtts-stream-check/`. On November 9, 2026, RTX 3070: first audio after 1.675 s,
 7 packets, total generation 10.583 s for 6.511 s of audio, after separate model loading and warm-up.
+
+**Signed numbers:** the TTS input expands `-10`, `−10` and `+5` to spoken signs in the voice language
+(Czech “mínus”/“plus”, English “minus”/“plus”). This applies at the start of text, after whitespace or
+an opening parenthesis/bracket, with the sign immediately followed by a digit. Piper and both XTTS modes
+share this preparation; displayed and stored answers are unchanged. Ranges such as `10-15`, dates and
+Markdown list markers are not treated as signs. Translations live in `data/tts-symbols.json`.
+
+**Units, ranges and equations:** before synthesis, both engines expand known unit symbols, including SI prefixes,
+products, quotients and powers (`km/h`, `mg/mol`, `µg/m³`, `m/s²`). Czech unit forms distinguish one, two to four,
+other integers and decimals; English distinguishes singular and plural. Prefix symbols are case sensitive:
+`mg` is a milligram and `Mg` a megagram. The prefix catalog follows the [BIPM table](https://www.bipm.org/en/measurement-units/si-prefixes/).
+Symbols, inflected names, aliases, prefix names, operator wording and context hints live in `data/tts-notation.json`.
+This catalog can be extended without editing application code; unknown units remain unchanged.
+
+- `10-20 km/h` becomes “10 to 20 kilometres per hour”; written-out known units also identify ranges.
+- A typographic dash also identifies a range without a known unit. An ambiguous bare `5-10` stays unchanged.
+- Numeric arithmetic supports `+`, `-`, `−`, `*`, `×`, `/`, `÷` and equality/inequality signs.
+  `5-5=0` becomes “5 minus 5 equals 0”; explicit calculation context takes precedence over range detection.
+  Verbal result cues such as “is”/“equals” also identify subtraction. Results are read, never calculated or corrected.
+- `≥10`/`>=10` becomes “greater than or equal to 10”; `≤`, `<=`, `<`, `>`, `≠`, `!=`, `≈` and `±` are also read.
+
+These are conservative notation rules, not a general algebra parser. Numeric dates and identifiers are preserved;
+arbitrary units, grouped unit expressions and ambiguous natural-language context may need catalog/rule additions.
+The browser preserves numeric operators and avoids splitting numeric ranges at their dash before sending text to TTS.
+In Czech XTTS, periods after spoken equation results/range endpoints remain sentence punctuation, not ordinal suffixes.
+Czech ordinal ranges also use their context: `10.–11. hodiny` becomes “desáté až jedenácté hodiny” and
+`**21.–22. listopadu**` becomes “dvacátého prvního až dvacátého druhého listopadu”. Both engines share this
+preparation. Hour forms, date forms, following nouns and range separators live in `data/tts-numbers.cs.json`;
+the browser keeps ordinal ranges together while receiving text incrementally.
 
 **XTTS trailing-period hack:** a sentence-final period can trigger an unpleasant extra sound,
 such as a syllable resembling Czech “čé” or “ké”. This depends on the sentence and is especially disruptive in short remarks;
@@ -1387,7 +1435,7 @@ apostrophes within words, decimals, times, numeric ranges and word-internal hyph
 `speechClauseMinChars` (24 by default) avoids tiny clips at commas, colons, semicolons and dashes;
 set it to 0 in **Settings → Conversation, storage and performance** to split even short clauses. Quotes, parentheses and sentence endings
 are independent of that limit. Each clip retains its punctuation and the configured `speechLeadInMs` silence
-(250 ms by default), which also provides a pause between segments. This can shorten the wait for the first words,
+(125 ms by default), which also provides a pause between segments. This can shorten the wait for the first words,
 especially with XTTS; more short synthesis requests can increase total generation time.
 Very long segments still split at word boundaries according to `speechChunkChars`. Splitting handles common
 Czech and English abbreviations and Markdown code/links, but is not a complete language parser.
