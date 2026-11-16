@@ -1,0 +1,12 @@
+{
+  "avatars": [
+    {
+      "id": "builtin",
+      "name": "Sample avatar · pixiv",
+      "author": "pixiv Inc.",
+      "version": "1.0",
+      "file": "avatar.vrm",
+      "license": "https://vrm.dev/licenses/1.0/"
+    }
+  ]
+}

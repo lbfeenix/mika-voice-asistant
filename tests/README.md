@@ -42,7 +42,7 @@ Sign-in tests exercise Windows DPAPI under the current user and may require envi
 
 `test_recording_diagnostics.cjs` verifies the unified Settings workflow with synthetic audio: manual recording, microphone release (including Stop all), WAV playback/download availability, repeated transcription of the same WAV with different settings, word error rate and JSON export. `test_settings_view.cjs` also verifies that all diagnostics belong to the appropriate dialog sections and no hidden Laboratory remains.
 
-`test_config_defaults.py` and `test_config_defaults.cjs` verify editable distribution defaults, sparse migration, precedence of saved values (including empty text, false and zero), nested language profiles, browser-specific choices, animation defaults and invalid/missing default files.
+`test_config_defaults.py` and `test_config_defaults.cjs` verify editable distribution defaults, sparse initialization, precedence of saved values (including empty text, false and zero), nested language profiles, browser-specific choices, animation defaults and invalid/missing default files.
 
 `tests/test_i18n.mjs` checks the interface, language profiles, commands and preservation of user content.
 `tests/test_languages.py` checks persistence, STT, LLM context and TTS.

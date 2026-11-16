@@ -1,117 +1,228 @@
-const assert=require('node:assert/strict'),fs=require('node:fs');
-const {JSDOM}=require('jsdom');
-const distribution=JSON.parse(fs.readFileSync('config.defaults.json','utf8'));
-const html=fs.readFileSync('web/index.html','utf8'),script=fs.readFileSync('web/settings.js','utf8');
-let config={migrated:false,values:{}},defaults=structuredClone(distribution.settings),deviceDefaults=structuredClone(distribution.device);
-async function page(device=null){
-  const dom=new JSDOM(html,{url:'http://localhost:8765',runScripts:'outside-only'}),w=dom.window;
-  if(device)w.localStorage.setItem('hlas.device.v1',JSON.stringify({values:device}));
-  w.fetch=async(path,options={})=>{
-    if(options.method){const patch=JSON.parse(options.body).values;if(Object.hasOwn(patch,'eventReactions'))assert.equal(options.keepalive,false,'Authored event libraries must not use the browser keepalive body quota');config={...config,migrated:true,values:{...config.values,...patch}};}
-    return {ok:true,json:async()=>({...config,defaults,deviceDefaults,speechRecognition:distribution.speechRecognition,csrf:'test'})};
+const assert = require('node:assert/strict'),
+  fs = require('node:fs');
+const { JSDOM } = require('jsdom');
+const distribution = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
+const html = fs.readFileSync('web/index.html', 'utf8'),
+  script = fs.readFileSync('web/settings.js', 'utf8');
+let config = { values: {} },
+  defaults = structuredClone(distribution.settings),
+  deviceDefaults = structuredClone(distribution.device);
+async function page(device = null) {
+  const dom = new JSDOM(html, { url: 'http://localhost:8765', runScripts: 'outside-only' }),
+    w = dom.window;
+  w.localStorage.setItem(
+    'hlas.settings.v1',
+    JSON.stringify({ values: { speechSpeed: '0.5', avatarShadows: true, listenSilence: '1400' } }),
+  );
+  if (device) w.localStorage.setItem('hlas.device.v1', JSON.stringify({ values: device }));
+  w.fetch = async (path, options = {}) => {
+    if (options.method) {
+      const patch = JSON.parse(options.body).values;
+      if (Object.hasOwn(patch, 'eventReactions'))
+        assert.equal(
+          options.keepalive,
+          false,
+          'Authored event libraries must not use the browser keepalive body quota',
+        );
+      config = { ...config, values: { ...config.values, ...patch } };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        ...config,
+        defaults,
+        deviceDefaults,
+        speechRecognition: distribution.speechRecognition,
+        csrf: 'test',
+      }),
+    };
   };
-  w.eval(script);await w.HlasSettings.ready;return dom;
+  w.eval(script);
+  await w.HlasSettings.ready;
+  return dom;
 }
-(async()=>{
-  defaults.listenTimeout='90';defaults.autoSpeak=true;defaults.musicTempoHold=22;deviceDefaults.musicSource='shared';
-  let dom=await page(),w=dom.window,el=id=>w.document.getElementById(id);
-  w.eval(fs.readFileSync('web/conversation.js','utf8'));
-  assert.equal(el('companionChat').hidden,false);
-  el('toggleChat').click();await w.HlasSettings.flush();
-  assert.equal(config.values.chatVisible,false);
-  const hiddenPage=await page();
-  hiddenPage.window.eval(fs.readFileSync('web/conversation.js','utf8'));
-  const hiddenChat=hiddenPage.window.document.getElementById('companionChat');
-  assert.equal(hiddenChat.hidden,true,'A reload restores the saved hidden chat');
-  assert.equal(hiddenPage.window.document.getElementById('toggleChat').getAttribute('aria-expanded'),'false');
-  hiddenPage.window.document.getElementById('toggleChat').click();await hiddenPage.window.HlasSettings.flush();
-  assert.equal(config.values.chatVisible,true);
+(async () => {
+  defaults.listenTimeout = '90';
+  defaults.autoSpeak = true;
+  defaults.musicTempoHold = 22;
+  deviceDefaults.musicSource = 'shared';
+  let dom = await page(),
+    w = dom.window,
+    el = (id) => w.document.getElementById(id);
+  w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
+  assert.equal(el('companionChat').hidden, false);
+  el('toggleChat').click();
+  await w.HlasSettings.flush();
+  assert.equal(config.values.chatVisible, false);
+  const hiddenPage = await page();
+  hiddenPage.window.eval(fs.readFileSync('web/conversation.js', 'utf8'));
+  const hiddenChat = hiddenPage.window.document.getElementById('companionChat');
+  assert.equal(hiddenChat.hidden, true, 'A reload restores the saved hidden chat');
+  assert.equal(
+    hiddenPage.window.document.getElementById('toggleChat').getAttribute('aria-expanded'),
+    'false',
+  );
+  hiddenPage.window.document.getElementById('toggleChat').click();
+  await hiddenPage.window.HlasSettings.flush();
+  assert.equal(config.values.chatVisible, true);
   hiddenPage.window.close();
   delete config.values.chatVisible;
-  assert.equal(el('listenTimeout').value,'90');assert.equal(el('autoSpeak').checked,true);
-  assert.equal(el('musicTempoHold').value,'22');assert.equal(el('musicSource').value,'shared');
-  assert.equal(w.HlasSettings.has('avatarIdle'),false,'Inherited defaults are not explicit accessibility preferences');
-  assert.equal(w.HlasSettings.speechRecognition.preRollMs,500);
-  assert.equal(w.HlasSettings.speechRecognition.microphone.listener.echoCancellation,true);
-  assert.deepEqual(config.values,{},'First-run migration must never save distribution defaults as overrides');
-  assert.deepEqual(JSON.parse(w.localStorage.getItem('hlas.device.v1')).values,{});
-  assert.equal(el('avatarLightingBrightness').value,'1');
-  assert.equal(el('avatarShadowContrast').value,'0.55');
-  assert.equal(el('avatarLightingBrightnessValue').textContent,'100 %');
-  assert.equal(el('avatarShadowContrastValue').textContent,'55 %');
-  el('avatarLightingBrightness').value='1.25';el('avatarLightingBrightness').dispatchEvent(new w.Event('input'));
-  el('avatarShadowContrast').value='0';el('avatarShadowContrast').dispatchEvent(new w.Event('input'));
-  assert.equal(el('avatarLightingBrightnessValue').textContent,'125 %');
-  assert.equal(el('avatarShadowContrastValue').textContent,'0 %');
-  await w.HlasSettings.flush();assert.equal(config.values.avatarShadowContrast,0);assert.equal(config.values.avatarLightingBrightness,1.25);
-  assert.equal(el('avatarShadows').value,'none');
-  el('avatarShadows').value='left';el('avatarShadows').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();assert.equal(config.values.avatarShadows,'left');
-  assert.equal(el('avatarLightingStyle').value,'dimensional');
-  el('avatarLightingStyle').value='original';el('avatarLightingStyle').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();assert.equal(config.values.avatarLightingStyle,'original');
-  assert.equal(el('avatarLimitFps').checked,true);
-  el('avatarLimitFps').checked=false;el('avatarLimitFps').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();assert.equal(config.values.avatarLimitFps,false);
-  const reopened=await page();assert.equal(reopened.window.document.getElementById('avatarLimitFps').checked,false);
-  assert.equal(reopened.window.document.getElementById('avatarShadows').value,'left');
-  assert.equal(reopened.window.document.getElementById('avatarLightingStyle').value,'original');
-  assert.equal(reopened.window.document.getElementById('avatarLightingBrightness').value,'1.25');
-  assert.equal(reopened.window.document.getElementById('avatarShadowContrast').value,'0');
+  assert.equal(el('listenTimeout').value, '90');
+  assert.equal(el('autoSpeak').checked, true);
+  assert.equal(el('musicTempoHold').value, '22');
+  assert.equal(el('musicSource').value, 'shared');
+  assert.equal(
+    w.HlasSettings.has('avatarIdle'),
+    false,
+    'Inherited defaults are not explicit accessibility preferences',
+  );
+  assert.equal(w.HlasSettings.speechRecognition.preRollMs, 500);
+  assert.equal(w.HlasSettings.speechRecognition.microphone.listener.echoCancellation, true);
+  assert.deepEqual(
+    config.values,
+    {},
+    'First-run initialization must never save distribution defaults as overrides',
+  );
+  assert.deepEqual(JSON.parse(w.localStorage.getItem('hlas.device.v1')).values, {});
+  assert.equal(el('avatarLightingBrightness').value, '1');
+  assert.equal(el('avatarShadowContrast').value, '0.55');
+  assert.equal(el('avatarLightingBrightnessValue').textContent, '100 %');
+  assert.equal(el('avatarShadowContrastValue').textContent, '55 %');
+  el('avatarLightingBrightness').value = '1.25';
+  el('avatarLightingBrightness').dispatchEvent(new w.Event('input'));
+  el('avatarShadowContrast').value = '0';
+  el('avatarShadowContrast').dispatchEvent(new w.Event('input'));
+  assert.equal(el('avatarLightingBrightnessValue').textContent, '125 %');
+  assert.equal(el('avatarShadowContrastValue').textContent, '0 %');
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarShadowContrast, 0);
+  assert.equal(config.values.avatarLightingBrightness, 1.25);
+  assert.equal(el('avatarShadows').value, 'none');
+  el('avatarShadows').value = 'left';
+  el('avatarShadows').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarShadows, 'left');
+  assert.equal(el('avatarLightingStyle').value, 'dimensional');
+  el('avatarLightingStyle').value = 'original';
+  el('avatarLightingStyle').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarLightingStyle, 'original');
+  assert.equal(el('avatarLimitFps').checked, true);
+  el('avatarLimitFps').checked = false;
+  el('avatarLimitFps').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarLimitFps, false);
+  const reopened = await page();
+  assert.equal(reopened.window.document.getElementById('avatarLimitFps').checked, false);
+  assert.equal(reopened.window.document.getElementById('avatarShadows').value, 'left');
+  assert.equal(reopened.window.document.getElementById('avatarLightingStyle').value, 'original');
+  assert.equal(reopened.window.document.getElementById('avatarLightingBrightness').value, '1.25');
+  assert.equal(reopened.window.document.getElementById('avatarShadowContrast').value, '0');
   reopened.window.close();
-  el('communicationLanguage').value='en';defaults.languageProfiles.en.wakePhrase='Welcome';
-  el('communicationLanguage').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
+  el('communicationLanguage').value = 'en';
+  defaults.languageProfiles.en.assistantAddress = 'Welcome';
+  el('communicationLanguage').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
   // The loaded language profile is a snapshot of the defaults supplied at startup.
-  assert.equal(el('wakePhrase').value,'Hello');
+  assert.equal(el('assistantAddress').value, 'Mika');
   dom.window.close();
-  config={migrated:true,values:{autoSpeak:false,musicTempoHold:0,assistantName:'',avatarShadowContrast:0}};
-  defaults.listenTimeout='120';defaults.assistantName='Example';
-  dom=await page({browserLocation:false,musicSource:'microphone'});w=dom.window;el=id=>w.document.getElementById(id);
-  assert.equal(el('listenTimeout').value,'120');assert.equal(el('autoSpeak').checked,false);
-  assert.equal(el('musicTempoHold').value,'0');assert.equal(el('assistantName').value,'');
-  assert.equal(el('musicSource').value,'microphone');assert.equal(el('continuousListen').checked,false);
-  assert.equal(w.HlasSettings.get('languageProfiles').en.wakePhrase,'Welcome');
+  config = {
+    values: { autoSpeak: false, musicTempoHold: 0, assistantName: '', avatarShadowContrast: 0 },
+  };
+  defaults.listenTimeout = '120';
+  defaults.assistantName = 'Example';
+  dom = await page({ browserLocation: false, musicSource: 'microphone' });
+  w = dom.window;
+  el = (id) => w.document.getElementById(id);
+  assert.equal(el('listenTimeout').value, '120');
+  assert.equal(el('autoSpeak').checked, false);
+  assert.equal(el('musicTempoHold').value, '0');
+  assert.equal(el('assistantName').value, '');
+  assert.equal(el('musicSource').value, 'microphone');
+  assert.equal(el('continuousListen').checked, false);
+  assert.equal(w.HlasSettings.get('languageProfiles').en.assistantAddress, 'Welcome');
   dom.window.close();
-  const {systemAnimations}=await import('../web/avatar-system.mjs');
-  const rules=structuredClone(defaults.systemAnimationRules);
-  Object.assign(rules.bow,{name:'Custom bow',cooldown:47,intensity:2,repeatCount:3});
-  rules.bow.commandsByLanguage.en=['show respect'];
-  const bow=systemAnimations({},false,undefined,'en',rules).find(item=>item.kind==='bow');
-  assert.equal(bow.rules.name,'Custom bow');assert.equal(bow.rules.cooldown,47);
-  assert.equal(bow.rules.intensity,2);assert.equal(bow.rules.repeatCount,3);
-  assert.deepEqual(bow.rules.commands,['show respect']);
-  const customRemark=structuredClone(defaults.remarkLibrary[0]);
-  customRemark.id='custom-line';customRemark.text={cs:'Moje vlastní hláška.',en:'My custom remark.'};
-  config={migrated:true,values:{remarkLibrary:[customRemark]}};
-  dom=await page();w=dom.window;el=id=>w.document.getElementById(id);
-  w.eval(fs.readFileSync('web/remarks-scheduler.js','utf8'));w.eval(fs.readFileSync('web/remarks.js','utf8'));
-  assert.equal(el('remarkChoice').options.length,1,'The browser uses the configured library instead of bundled lines');
-  assert.equal(el('remarkText').textContent,customRemark.text.cs);
-  el('communicationLanguage').value='en';el('communicationLanguage').dispatchEvent(new w.Event('change'));
-  assert.equal(el('remarkText').textContent,customRemark.text.en,'Configured translations follow the conversation language');
-  await w.HlasSettings.flush();dom.window.close();
-  config={migrated:true,values:{remarkLibrary:[]}};
-  dom=await page();w=dom.window;el=id=>w.document.getElementById(id);
-  w.eval(fs.readFileSync('web/remarks-scheduler.js','utf8'));w.eval(fs.readFileSync('web/remarks.js','utf8'));
-  assert.equal(w.HlasSettings.get('remarkLibrary').length,0,'An empty library replaces the defaults');
-  assert.equal(el('remarkChoice').options.length,0);assert.equal(el('remarkText').textContent,'');
-  assert.equal(el('previewRemark').disabled,true);assert.equal(el('randomRemark').disabled,true);
-  assert.match(el('remarkStatus').textContent,/library is empty/);
+  const { systemAnimations } = await import('../web/avatar-system.mjs');
+  const rules = structuredClone(defaults.systemAnimationRules);
+  Object.assign(rules.bow, { name: 'Custom bow', intensity: 2, repeatCount: 3 });
+  const bow = systemAnimations({}, rules).find((item) => item.kind === 'bow');
+  assert.equal(bow.rules.name, 'Custom bow');
+  assert.equal(bow.rules.cooldown, undefined);
+  assert.equal(bow.rules.intensity, 2);
+  assert.equal(bow.rules.repeatCount, 3);
+  assert.equal(bow.rules.commands, undefined);
+  const customRemark = structuredClone(defaults.remarkLibrary[0]);
+  customRemark.id = 'custom-line';
+  customRemark.text = { cs: 'Moje vlastní hláška.', en: 'My custom remark.' };
+  config = { values: { remarkLibrary: [customRemark] } };
+  dom = await page();
+  w = dom.window;
+  el = (id) => w.document.getElementById(id);
+  w.eval(fs.readFileSync('web/remarks-scheduler.js', 'utf8'));
+  w.eval(fs.readFileSync('web/remarks.js', 'utf8'));
+  assert.equal(
+    el('remarkChoice').options.length,
+    1,
+    'The browser uses the configured library instead of bundled lines',
+  );
+  assert.equal(el('remarkText').textContent, customRemark.text.cs);
+  el('communicationLanguage').value = 'en';
+  el('communicationLanguage').dispatchEvent(new w.Event('change'));
+  assert.equal(
+    el('remarkText').textContent,
+    customRemark.text.en,
+    'Configured translations follow the conversation language',
+  );
+  await w.HlasSettings.flush();
   dom.window.close();
-  config={migrated:true,values:{eventReactions:[]}};
-  dom=await page();w=dom.window;
-  assert.equal(w.HlasSettings.get('eventReactions').length,0,'An explicit empty reaction library replaces defaults');
-  const authoredReaction=structuredClone(defaults.eventReactions[0]);authoredReaction.text.cs=[];
+  config = { values: { remarkLibrary: [] } };
+  dom = await page();
+  w = dom.window;
+  el = (id) => w.document.getElementById(id);
+  w.eval(fs.readFileSync('web/remarks-scheduler.js', 'utf8'));
+  w.eval(fs.readFileSync('web/remarks.js', 'utf8'));
+  assert.equal(
+    w.HlasSettings.get('remarkLibrary').length,
+    0,
+    'An empty library replaces the defaults',
+  );
+  assert.equal(el('remarkChoice').options.length, 0);
+  assert.equal(el('remarkText').textContent, '');
+  assert.equal(el('previewRemark').disabled, true);
+  assert.equal(el('randomRemark').disabled, true);
+  assert.match(el('remarkStatus').textContent, /library is empty/);
+  dom.window.close();
+  config = { values: { eventReactions: [] } };
+  dom = await page();
+  w = dom.window;
+  assert.equal(
+    w.HlasSettings.get('eventReactions').length,
+    0,
+    'An explicit empty reaction library replaces defaults',
+  );
+  const authoredReaction = structuredClone(defaults.eventReactions[0]);
+  authoredReaction.text.cs = [];
   await w.HlasSettings.saveEventReactions([authoredReaction]);
-  assert.deepEqual(config.values.eventReactions[0].text.cs,[],'Reaction silence persists through the settings API');
+  assert.deepEqual(
+    config.values.eventReactions[0].text.cs,
+    [],
+    'Reaction silence persists through the settings API',
+  );
   authoredReaction.text.cs.push('Changed after save');
-  assert.equal(w.HlasSettings.get('eventReactions')[0].text.cs.length,0,'Saved reactions are independent snapshots');
+  assert.equal(
+    w.HlasSettings.get('eventReactions')[0].text.cs.length,
+    0,
+    'Saved reactions are independent snapshots',
+  );
   dom.window.close();
-  for(const [legacy,expected] of [[true,'right'],[false,'none']]){
-    config={migrated:true,values:{avatarShadows:legacy}};
-    const legacyPage=await page();assert.equal(legacyPage.window.document.getElementById('avatarShadows').value,expected);legacyPage.window.close();
-  }
-  config={migrated:true,values:{avatarShadowContrast:0}};
-  const contrastPage=await page();assert.equal(contrastPage.window.HlasSettings.get('avatarShadowContrast'),0);contrastPage.window.close();
-  console.log('OK: editable distribution defaults, sparse migration, device precedence and explicit empty/false/zero overrides.');
-})().catch(error=>{console.error(error);process.exitCode=1;});
+  config = { values: { avatarShadowContrast: 0 } };
+  const contrastPage = await page();
+  assert.equal(contrastPage.window.HlasSettings.get('avatarShadowContrast'), 0);
+  contrastPage.window.close();
+  console.log(
+    'OK: editable distribution defaults, sparse settings, device precedence and explicit empty/false/zero overrides.',
+  );
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

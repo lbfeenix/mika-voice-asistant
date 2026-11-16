@@ -38,6 +38,7 @@ Dlouhodobý směr zaznamenaný s uživatelem 12. listopadu 2026; možný výsled
 - Rozlišit jednu aplikaci či instalátor od doslova jediného souboru EXE. Posoudit instalovanou i přenosnou distribuci, start a ukončení backendu a hlasových procesů, ikonu u hodin, návrat z režimu postavičky do plného okna a volitelné spuštění po přihlášení. Pro postavičku ověřit průhlednost s 3D vykreslováním, přesouvání, více monitorů a DPI, volbu vždy navrchu a propouštění kliknutí mimo postavu.
 - Hlavní překážkou je velikost STT/TTS knihoven, modelů a GPU závislostí včetně odděleného XTTS prostředí. Změřit velikost stažení, instalace i provozní nároky; navrhnout malý základ a volitelně stahované hlasové/modelové balíčky, sdílení použitelných komponent, odinstalaci nepotřebných balíčků a aktualizace bez opětovného stahování všech modelů.
 - Stanovit podporované verze Windows a hardwarové profily; ověřit běh bez NVIDIA GPU, CPU variantu a případné jiné GPU backendy místo předpokládané univerzální kompatibility. Měřit RAM/VRAM, místo na disku, latenci a kvalitu, zjistit dostupné prostředky a nabídnout odpovídající modely či srozumitelné omezení funkcí. Podporu dalších operačních systémů posoudit samostatně; balení pro Windows ji samo nezajišťuje.
+- Před distribucí připravit a ověřit výchozí sadu avatarů, zvukových reakcí, událostí včetně jejich přiřazení, pozadí a rámů. Nyní tuto sadu neimplementovat: zvukové reakce mají být výhradně uživatelem nahrané soubory a jejich převody, bez systémového smíchu, dechu, povzdechu či automaticky vytvářených skupin. Katalogy ve `web/assets/backgrounds/`, `web/assets/animations/` a `web/assets/sounds/` jsou napojené na knihovny a HTTP cesty k prostředkům. Zůstávají prázdné; příprava distribučního obsahu a vyřešení licencí nadále zbývá. Budoucí distribuční sadu vést v samostatných datových katalozích, odděleně od osobního obsahu; její instalace ani aktualizace nesmí přepsat uživatelské úpravy nebo obnovit explicitně odstraněné položky. Před zařazením každého prostředku vyřešit licence, redistribuci, úpravy a případné požadavky na uvedení autorství podle následující inventury.
 - Před veřejnou distribucí provést inventuru licencí kódu, přibalených knihoven a runtime komponent, STT/TTS vah, hlasových referencí a přednastavených postav, animací, zvuků, textur a dalších prostředků. U každé položky evidovat původ, autora, konkrétní licenci, oprávnění k redistribuci a úpravám, případná komerční omezení a požadované uvedení autorství; chybějící nebo nejasná oprávnění vyřešit náhradou či vyřazením z distribučního balíčku. Soukromé použití ani možnost soubor stáhnout nejsou potvrzením práva jej přibalit.
 - Připravit čistou instalaci pro jiného uživatele: oddělit aplikační soubory od zapisovatelných nastavení, modelů a historie, zachovat vlastní obsah a explicitní prázdné hodnoty při aktualizacích a nepřibalovat osobní data ani přihlášení. Ověřit instalaci, aktualizaci, odinstalaci a první spuštění na čistém počítači; před vydáním prověřit také distribuční podmínky používaného přihlašování a externích služeb.
 
@@ -127,11 +128,6 @@ Automatické návrhy dlouhodobých vzpomínek zůstávají odložené; nejprve n
 - Případně rozšířit pohybový doprovod o pohupování nebo taneční prvky.
 - Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prostředky postavy; nezavádět trvalé ukládání generovaných odpovědí ani audiohistorii.
 - Případné faktické hlášky (například o počasí) podmínit odpovídajícím zdrojem dat.
-
-## 💡 Doladění reakcí na události
-
-- Používáním doladit výchozí repliky, časování a rozsah automatických událostí.
-- Po ověření převodu starších konfigurací zvážit odstranění nepoužívaných historických klíčů z metadat a jazykových profilů. Zatím je uchovat pro kompatibilitu; runtime má pouze jednu cestu spouštění.
 
 ## ❌ 3D prostředí avatara
 

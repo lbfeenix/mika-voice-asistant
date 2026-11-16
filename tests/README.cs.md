@@ -42,7 +42,7 @@ Testy přihlášení ověřují Windows DPAPI pod aktuálním uživatelem a moho
 
 `test_recording_diagnostics.cjs` ověřuje sjednocený postup v Nastavení se syntetickým zvukem: ruční nahrávání, uvolnění mikrofonu (včetně Zastavit vše), dostupnost přehrání/stažení WAV, opakovaný přepis stejného WAV s různými nastaveními, slovní chybovost a export JSON. `test_settings_view.cjs` také ověřuje zařazení všech diagnostik do správných sekcí dialogů a odstranění skryté Laboratoře.
 
-`test_config_defaults.py` a `test_config_defaults.cjs` ověřují upravitelné distribuční defaulty, migraci bez kopírování defaultů, přednost uložených hodnot (včetně prázdného textu, false a nuly), vnořené jazykové profily, volby konkrétního prohlížeče, defaulty animací a neplatný či chybějící soubor defaultů.
+`test_config_defaults.py` a `test_config_defaults.cjs` ověřují upravitelné distribuční defaulty, inicializaci bez kopírování defaultů, přednost uložených hodnot (včetně prázdného textu, false a nuly), vnořené jazykové profily, volby konkrétního prohlížeče, defaulty animací a neplatný či chybějící soubor defaultů.
 
 Jazyky ověřují `tests/test_i18n.mjs` (rozhraní, jazykové profily, povely a ochrana
 uživatelského obsahu) a `tests/test_languages.py` (uložení, STT, kontext LLM a TTS).

@@ -1,429 +1,1089 @@
 (() => {
   'use strict';
-  const el=id=>document.getElementById(id),deviceKey='hlas.device.v1';
-  const checks=['chatVisible','autoStartConversation','autoStartListening','vad','autoTranscribe','autoSendSTT','listenWhileSpeaking','interruptOnQuestion','autoSpeak','streamSpeech','splitSpeechClauses','xttsAudioStreaming','remarksAutomatic','remarkQuietHours','remarkGestures','avatarEnabled', 'avatarLimitFps','avatarIdle','avatarLookAt','avatarEmotions','avatarAutoGestures','avatarRandomIdle','musicDance','webSearch','browserLocation','summaryEnabled','memoryEnabled','topicsEnabled','localCommandsLLM','profileEnabled','assistantEnabled'];
-  const selects=['avatarPictureFrame','avatarDisplayMode','avatarBackgroundImage','uiLanguage','communicationLanguage','recognitionLanguage','microphone','model','device','listenTimeout','listenSilence','speechVoice','speechSpeed','chatModel','avatarShadows','avatarLightingStyle','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicSource','musicOutput','musicDanceIntensity','musicDanceRhythm'];
-  const texts=['remarkQuietStart','remarkQuietEnd','assistantAddress','wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase','staticLocation','profileDisplayName','profileName','profileAbout','profileInstructions','assistantName','assistantRole','assistantPersona'];
-  const numberLimits={avatarColorContrast:[0,2,false],avatarColorSaturation:[0,2,false],avatarShadowContrast:[0,1,false],avatarLightingBrightness:[0.25,2,false],avatarAutoMinDuration:[0,3600,false],speechVolume:[0,100,true],remarkVolume:[0,100,true],reactionVolume:[0,100,true],remarkIntervalMin:[1/60,1440,false],remarkIntervalMax:[1/60,1440,false],remarkRepeatMinutes:[1/60,10080,false],avatarIdleMin:[5,3600,true],avatarIdleMax:[5,3600,true],musicBpmTolerance:[0,50,true],musicTempoHold:[0,60,false],musicTempoFade:[.1,30,false],musicDanceAttack:[.1,5,false],musicDanceRelease:[.1,5,false]};
-  const remarkTimings=new Set(['remarkIntervalMin','remarkIntervalMax','remarkRepeatMinutes']);
-  const fromInput=id=>Number(el(id).value)/(remarkTimings.has(id)?60:1);
-  const numbers=Object.keys(numberLimits);
-  const ids=[...numbers,...checks,...selects,...texts,'listenThreshold'];
-  const deviceIds=new Set(['microphone','browserLocation','musicSource','musicOutput']);
-  function updateBrand(){
-    const name=el('assistantName').value.trim()||'Test';
-    for(const node of document.querySelectorAll('.brand-name'))node.textContent=name;
+  const el = (id) => document.getElementById(id),
+    deviceKey = 'hlas.device.v1';
+  const checks = [
+    'chatVisible',
+    'autoStartConversation',
+    'autoStartListening',
+    'vad',
+    'autoTranscribe',
+    'autoSendSTT',
+    'listenWhileSpeaking',
+    'interruptOnQuestion',
+    'autoSpeak',
+    'streamSpeech',
+    'splitSpeechClauses',
+    'xttsAudioStreaming',
+    'remarksAutomatic',
+    'remarkQuietHours',
+    'remarkGestures',
+    'avatarEnabled',
+    'avatarLimitFps',
+    'avatarIdle',
+    'avatarLookAt',
+    'avatarEmotions',
+    'avatarRandomIdle',
+    'musicDance',
+    'webSearch',
+    'browserLocation',
+    'summaryEnabled',
+    'memoryEnabled',
+    'topicsEnabled',
+    'localCommandsLLM',
+    'profileEnabled',
+    'assistantEnabled',
+  ];
+  const selects = [
+    'avatarPictureFrame',
+    'avatarDisplayMode',
+    'avatarBackgroundImage',
+    'uiLanguage',
+    'communicationLanguage',
+    'recognitionLanguage',
+    'microphone',
+    'model',
+    'device',
+    'listenTimeout',
+    'listenSilence',
+    'speechVoice',
+    'speechSpeed',
+    'chatModel',
+    'avatarShadows',
+    'avatarLightingStyle',
+    'avatarView',
+    'profileAddress',
+    'profileResponseLength',
+    'profileGender',
+    'profileAgeGroup',
+    'assistantGender',
+    'responseFormat',
+    'sttStrictness',
+    'themeMode',
+    'themeColor',
+    'musicSource',
+    'musicOutput',
+    'musicDanceIntensity',
+    'musicDanceRhythm',
+  ];
+  const texts = [
+    'remarkQuietStart',
+    'remarkQuietEnd',
+    'assistantAddress',
+    'staticLocation',
+    'profileDisplayName',
+    'profileName',
+    'profileAbout',
+    'profileInstructions',
+    'assistantName',
+    'assistantRole',
+    'assistantPersona',
+  ];
+  const numberLimits = {
+    avatarColorContrast: [0, 2, false],
+    avatarColorSaturation: [0, 2, false],
+    avatarShadowContrast: [0, 1, false],
+    avatarLightingBrightness: [0.25, 2, false],
+    avatarAutoMinDuration: [0, 3600, false],
+    speechVolume: [0, 100, true],
+    remarkVolume: [0, 100, true],
+    reactionVolume: [0, 100, true],
+    remarkIntervalMin: [1 / 60, 1440, false],
+    remarkIntervalMax: [1 / 60, 1440, false],
+    remarkRepeatMinutes: [1 / 60, 10080, false],
+    avatarIdleMin: [5, 3600, true],
+    avatarIdleMax: [5, 3600, true],
+    musicBpmTolerance: [0, 50, true],
+    musicTempoHold: [0, 60, false],
+    musicTempoFade: [0.1, 30, false],
+    musicDanceAttack: [0.1, 5, false],
+    musicDanceRelease: [0.1, 5, false],
+  };
+  const remarkTimings = new Set(['remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes']);
+  const fromInput = (id) => Number(el(id).value) / (remarkTimings.has(id) ? 60 : 1);
+  const numbers = Object.keys(numberLimits);
+  const ids = [...numbers, ...checks, ...selects, ...texts, 'listenThreshold'];
+  const deviceIds = new Set(['microphone', 'browserLocation', 'musicSource', 'musicOutput']);
+  function updateBrand() {
+    const name = el('assistantName').value.trim() || 'Test';
+    for (const node of document.querySelectorAll('.brand-name')) node.textContent = name;
   }
-  const explicit=new Set();
-  let defaults={},values={},recognition={},csrf='',outbox={},timer,chain=Promise.resolve(),loaded=false,runtimeInvalid=false;
-  const disabled=new Map();
-  for(const id of ids){const node=el(id);if(node){disabled.set(id,node.disabled);node.disabled=true;}}
+  const explicit = new Set();
+  let defaults = {},
+    values = {},
+    recognition = {},
+    csrf = '',
+    outbox = {},
+    timer,
+    chain = Promise.resolve(),
+    loaded = false,
+    runtimeInvalid = false;
+  const disabled = new Map();
+  for (const id of ids) {
+    const node = el(id);
+    if (node) {
+      disabled.set(id, node.disabled);
+      node.disabled = true;
+    }
+  }
   let toastTimer;
-  const toast=el('settingsToast');
-  const note=(text,error=false)=>{
+  const toast = el('settingsToast');
+  const note = (text, error = false) => {
     clearTimeout(toastTimer);
     // A dialog lives in the browser's top layer; its notification must live
     // inside it to remain visible above the settings drawer.
-    (document.querySelector('dialog[open]')||document.body).append(toast);
-    toast.textContent=text;toast.classList.toggle('error',error);
-    toast.setAttribute('role',error?'alert':'status');
-    toast.setAttribute('aria-live',error?'assertive':'polite');toast.hidden=false;
-    toastTimer=setTimeout(()=>{toast.hidden=true;toast.textContent='';},5000);
+    (document.querySelector('dialog[open]') || document.body).append(toast);
+    toast.textContent = text;
+    toast.classList.toggle('error', error);
+    toast.setAttribute('role', error ? 'alert' : 'status');
+    toast.setAttribute('aria-live', error ? 'assertive' : 'polite');
+    toast.hidden = false;
+    toastTimer = setTimeout(() => {
+      toast.hidden = true;
+      toast.textContent = '';
+    }, 5000);
   };
-  document.addEventListener('close',()=>{
-    if(toast.closest('dialog')&&!toast.closest('dialog').open)document.body.append(toast);
-  },true);
-  const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')?.values||{};}catch{return {};}};
-  const legacy=read('hlas.settings.v1'),device=read(deviceKey);
-  if(typeof legacy.avatarShadows==='boolean')legacy.avatarShadows=legacy.avatarShadows?'right':'none';
-  if(legacy.avatarGestureIntensity==='1.3')legacy.avatarGestureIntensity='1.5';
-  if(legacy.listenSilence==='1400')legacy.listenSilence='1500';
-  if(legacy.listenSilence==='2800')legacy.listenSilence='3000';
-  if(!Object.hasOwn(legacy,'avatarDisplayMode')&&(Object.hasOwn(legacy,'avatarBackground')||Object.hasOwn(legacy,'avatarBorder')))legacy.avatarDisplayMode=({transparent:'transparent',gradient:'application',image:'image'})[legacy.avatarBackground]??({none:'transparent',application:'application',picture:'image'})[legacy.avatarBorder]??'application';
-  const fixedSelects=new Set(['avatarDisplayMode','uiLanguage','communicationLanguage','recognitionLanguage','model','device','listenTimeout','listenSilence','speechSpeed','avatarShadows','avatarView','profileAddress','profileResponseLength','profileGender','profileAgeGroup','assistantGender','responseFormat','sttStrictness','themeMode','themeColor','avatarGestureIntensity','musicDanceIntensity','musicDanceRhythm']);
-  const applyTheme=()=>window.HlasTheme?.apply(el('themeMode').value,el('themeColor').value);
-  const limits={staticLocation:300,profileAbout:2000,profileInstructions:3000,assistantRole:300,assistantPersona:2000};
-  const phraseFields=['wakePhrase','stopPhrase','musicStartPhrase','musicStopPhrase','musicDanceStartPhrase','musicDanceStopPhrase'];
-  for(const id of phraseFields)limits[id]=809;
-  const validPhrases=(id,value)=>{
-    const phrases=value.split(/\r?\n/).map(phrase=>phrase.trim()).filter(Boolean);
-    return phrases.length<=10&&phrases.every(phrase=>phrase.length<=80)&&!/[\x00-\x09\x0b-\x1f]/.test(value.replace(/\r\n/g,'\n'))&&(!['wakePhrase','stopPhrase'].includes(id)||phrases.length>0);
+  document.addEventListener(
+    'close',
+    () => {
+      if (toast.closest('dialog') && !toast.closest('dialog').open) document.body.append(toast);
+    },
+    true,
+  );
+  const read = (key) => {
+    try {
+      return JSON.parse(localStorage.getItem(key) || 'null')?.values || {};
+    } catch {
+      return {};
+    }
   };
-  const valid=(id,value)=>checks.includes(id)?typeof value==='boolean':numbers.includes(id)?Number.isFinite(value)&&(!numberLimits[id][2]||Number.isInteger(value))&&value>=numberLimits[id][0]&&value<=numberLimits[id][1]:id==='listenThreshold'?typeof value==='number'&&value>=-60&&value<=-20:typeof value==='string'&&value.length<=(limits[id]||(selects.includes(id)?256:80))&&(!fixedSelects.has(id)||Array.from(el(id).options).some(o=>o.value===value))&&(!phraseFields.includes(id)||validPhrases(id,value))&&(!['remarkQuietStart','remarkQuietEnd'].includes(id)||/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))&&(id!=='assistantAddress'||!!value.trim());
-  for(const id of deviceIds){const value=id in device?device[id]:legacy[id];if(valid(id,value)){values[id]=value;explicit.add(id);}}
-  try{localStorage.setItem(deviceKey,JSON.stringify({version:1,values}));}catch{/* Server settings remain usable without browser storage. */}
-  function restoreSelect(id){
-    const node=el(id),value=values[id];
-    if(node&&typeof value==='string'&&Array.from(node.options).some(o=>o.value===value))node.value=value;
-  }
-  function updateLightingOutputs(){
-    for(const id of ['avatarShadowContrast','avatarLightingBrightness','avatarColorContrast','avatarColorSaturation'])
-      el(id+'Value').textContent=Math.round(Number(el(id).value)*100)+' %';
-    el('avatarCanvas').style.filter=`contrast(${Number(el('avatarColorContrast').value)}) saturate(${Number(el('avatarColorSaturation').value)})`;
-  }
-  function updateVolumeOutputs(){
-    for(const id of ['speechVolume','remarkVolume','reactionVolume']){
-      const node=el(id),output=el(id+'Value');
-      if(node&&output)output.textContent=`${node.value!==''?node.value:values[id]??defaults[id]??0} %`;
+  const device = read(deviceKey);
+  const fixedSelects = new Set([
+    'avatarDisplayMode',
+    'uiLanguage',
+    'communicationLanguage',
+    'recognitionLanguage',
+    'model',
+    'device',
+    'listenTimeout',
+    'listenSilence',
+    'speechSpeed',
+    'avatarShadows',
+    'avatarView',
+    'profileAddress',
+    'profileResponseLength',
+    'profileGender',
+    'profileAgeGroup',
+    'assistantGender',
+    'responseFormat',
+    'sttStrictness',
+    'themeMode',
+    'themeColor',
+    'musicDanceIntensity',
+    'musicDanceRhythm',
+  ]);
+  const applyTheme = () => window.HlasTheme?.apply(el('themeMode').value, el('themeColor').value);
+  const limits = {
+    staticLocation: 300,
+    profileAbout: 2000,
+    profileInstructions: 3000,
+    assistantRole: 300,
+    assistantPersona: 2000,
+  };
+  const valid = (id, value) =>
+    checks.includes(id)
+      ? typeof value === 'boolean'
+      : numbers.includes(id)
+        ? Number.isFinite(value) &&
+          (!numberLimits[id][2] || Number.isInteger(value)) &&
+          value >= numberLimits[id][0] &&
+          value <= numberLimits[id][1]
+        : id === 'listenThreshold'
+          ? typeof value === 'number' && value >= -60 && value <= -20
+          : typeof value === 'string' &&
+            value.length <= (limits[id] || (selects.includes(id) ? 256 : 80)) &&
+            (!fixedSelects.has(id) || Array.from(el(id).options).some((o) => o.value === value)) &&
+            (!['remarkQuietStart', 'remarkQuietEnd'].includes(id) ||
+              /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) &&
+            (id !== 'assistantAddress' || !!value.trim());
+  for (const id of deviceIds) {
+    const value = device[id];
+    if (valid(id, value)) {
+      values[id] = value;
+      explicit.add(id);
     }
   }
-  for(const id of ['speechVolume','remarkVolume','reactionVolume'])el(id)?.addEventListener('input',updateVolumeOutputs);
-  for(const id of ['avatarShadowContrast','avatarLightingBrightness','avatarColorContrast','avatarColorSaturation'])el(id).addEventListener('input',updateLightingOutputs);
-  function apply(){
-    for(const id of ids){
-      const node=el(id);if(!node||!(id in values))continue;
-      if(checks.includes(id))node.checked=values[id];else if(selects.includes(id))restoreSelect(id);else node.value=String(remarkTimings.has(id)?Math.round(values[id]*60):values[id]);
+  try {
+    localStorage.setItem(deviceKey, JSON.stringify({ version: 1, values }));
+  } catch {
+    /* Server settings remain usable without browser storage. */
+  }
+  function restoreSelect(id) {
+    const node = el(id),
+      value = values[id];
+    if (
+      node &&
+      typeof value === 'string' &&
+      Array.from(node.options).some((o) => o.value === value)
+    )
+      node.value = value;
+  }
+  function updateLightingOutputs() {
+    for (const id of [
+      'avatarShadowContrast',
+      'avatarLightingBrightness',
+      'avatarColorContrast',
+      'avatarColorSaturation',
+    ])
+      el(id + 'Value').textContent = Math.round(Number(el(id).value) * 100) + ' %';
+    el('avatarCanvas').style.filter =
+      `contrast(${Number(el('avatarColorContrast').value)}) saturate(${Number(el('avatarColorSaturation').value)})`;
+  }
+  function updateVolumeOutputs() {
+    for (const id of ['speechVolume', 'remarkVolume', 'reactionVolume']) {
+      const node = el(id),
+        output = el(id + 'Value');
+      if (node && output)
+        output.textContent = `${node.value !== '' ? node.value : (values[id] ?? defaults[id] ?? 0)} %`;
     }
-    if(el('listenThresholdValue'))el('listenThresholdValue').textContent=`${el('listenThreshold').value} dBFS`;
-    updateLightingOutputs();updateVolumeOutputs();updateBrand();
+  }
+  for (const id of ['speechVolume', 'remarkVolume', 'reactionVolume'])
+    el(id)?.addEventListener('input', updateVolumeOutputs);
+  for (const id of [
+    'avatarShadowContrast',
+    'avatarLightingBrightness',
+    'avatarColorContrast',
+    'avatarColorSaturation',
+  ])
+    el(id).addEventListener('input', updateLightingOutputs);
+  function apply() {
+    for (const id of ids) {
+      const node = el(id);
+      if (!node || !(id in values)) continue;
+      if (checks.includes(id)) node.checked = values[id];
+      else if (selects.includes(id)) restoreSelect(id);
+      else node.value = String(remarkTimings.has(id) ? Math.round(values[id] * 60) : values[id]);
+    }
+    if (el('listenThresholdValue'))
+      el('listenThresholdValue').textContent = `${el('listenThreshold').value} dBFS`;
+    updateLightingOutputs();
+    updateVolumeOutputs();
+    updateBrand();
     window.dispatchEvent(new CustomEvent('hlas:display-settings'));
-    applyTheme();window.HlasI18n?.setLanguage(el('uiLanguage')?.value||'cs');
+    applyTheme();
+    window.HlasI18n?.setLanguage(el('uiLanguage')?.value || 'cs');
   }
-  async function request(path,body,keepalive=true){
-    const response=await fetch(path,body===undefined?{}:{method:'POST',keepalive,headers:{'Content-Type':'application/json','X-Local-Token':csrf},body:JSON.stringify(body)});
-    const result=await response.json();if(!response.ok)throw new Error(result.error||'Could not save settings.');return result;
+  async function request(path, body, keepalive = true) {
+    const response = await fetch(
+      path,
+      body === undefined
+        ? {}
+        : {
+            method: 'POST',
+            keepalive,
+            headers: { 'Content-Type': 'application/json', 'X-Local-Token': csrf },
+            body: JSON.stringify(body),
+          },
+    );
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not save settings.');
+    return result;
   }
-  function flush(){
+  function flush() {
     clearTimeout(timer);
-    if(!loaded||!Object.keys(outbox).length)return chain;
-    const patch=outbox;outbox={};
-    chain=chain.catch(()=>{}).then(async()=>{
-      try{await request('/api/settings',{values:patch});note('Settings saved on the server.');}
-      catch(error){for(const [id,value] of Object.entries(patch))if(values[id]===value&&!(id in outbox))outbox[id]=value;note(`Not saved: ${error.message} Try changing the setting again.`,true);}
-    });return chain;
+    if (!loaded || !Object.keys(outbox).length) return chain;
+    const patch = outbox;
+    outbox = {};
+    chain = chain
+      .catch(() => {})
+      .then(async () => {
+        try {
+          await request('/api/settings', { values: patch });
+          note('Settings saved on the server.');
+        } catch (error) {
+          for (const [id, value] of Object.entries(patch))
+            if (values[id] === value && !(id in outbox)) outbox[id] = value;
+          note(`Not saved: ${error.message} Try changing the setting again.`, true);
+        }
+      });
+    return chain;
   }
-  const compactProfileText=text=>text.split(/\r\n?|\n/).filter(line=>line.trim().length>0).join('\n');
-  for(const id of ['profileAbout','profileInstructions']){
-    const node=el(id);
-    node.addEventListener('paste',event=>{
-      if(node.disabled||node.readOnly||!event.clipboardData)return;
+  const compactProfileText = (text) =>
+    text
+      .split(/\r\n?|\n/)
+      .filter((line) => line.trim().length > 0)
+      .join('\n');
+  for (const id of ['profileAbout', 'profileInstructions']) {
+    const node = el(id);
+    node.addEventListener('paste', (event) => {
+      if (node.disabled || node.readOnly || !event.clipboardData) return;
       event.preventDefault();
-      const text=compactProfileText(event.clipboardData.getData('text/plain'));
-      const available=node.maxLength-(node.value.length-(node.selectionEnd-node.selectionStart));
-      node.setRangeText(text.slice(0,Math.max(0,available)),node.selectionStart,node.selectionEnd,'end');
-      node.dispatchEvent(new Event('input',{bubbles:true}));
+      const text = compactProfileText(event.clipboardData.getData('text/plain'));
+      const available =
+        node.maxLength - (node.value.length - (node.selectionEnd - node.selectionStart));
+      node.setRangeText(
+        text.slice(0, Math.max(0, available)),
+        node.selectionStart,
+        node.selectionEnd,
+        'end',
+      );
+      node.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    node.addEventListener('change',()=>{node.value=compactProfileText(node.value);});
+    node.addEventListener('change', () => {
+      node.value = compactProfileText(node.value);
+    });
   }
-  for(const id of ids){
-    const node=el(id);if(!node)continue;
-    const save=event=>{
-      if(numbers.includes(id)&&node.value==='')return;
-      const value=checks.includes(id)?node.checked:(id==='listenThreshold'||numbers.includes(id))?fromInput(id):node.value;
-      if(!valid(id,value)||(remarkTimings.has(id)&&!node.checkValidity()))return;
-      if(['remarkIntervalMin','remarkIntervalMax'].includes(id)){
-        const minimum=fromInput('remarkIntervalMin'),maximum=fromInput('remarkIntervalMax');
-        if(!el('remarkIntervalMin').value||!el('remarkIntervalMax').value||!valid('remarkIntervalMin',minimum)||!valid('remarkIntervalMax',maximum)||minimum>maximum){note('Minimum remark interval must not exceed maximum.',true);return;}
-        values.remarkIntervalMin=minimum;values.remarkIntervalMax=maximum;
-        outbox.remarkIntervalMin=minimum;outbox.remarkIntervalMax=maximum;
+  for (const id of ids) {
+    const node = el(id);
+    if (!node) continue;
+    const save = (event) => {
+      if (numbers.includes(id) && node.value === '') return;
+      const value = checks.includes(id)
+        ? node.checked
+        : id === 'listenThreshold' || numbers.includes(id)
+          ? fromInput(id)
+          : node.value;
+      if (!valid(id, value) || (remarkTimings.has(id) && !node.checkValidity())) return;
+      if (['remarkIntervalMin', 'remarkIntervalMax'].includes(id)) {
+        const minimum = fromInput('remarkIntervalMin'),
+          maximum = fromInput('remarkIntervalMax');
+        if (
+          !el('remarkIntervalMin').value ||
+          !el('remarkIntervalMax').value ||
+          !valid('remarkIntervalMin', minimum) ||
+          !valid('remarkIntervalMax', maximum) ||
+          minimum > maximum
+        ) {
+          note('Minimum remark interval must not exceed maximum.', true);
+          return;
+        }
+        values.remarkIntervalMin = minimum;
+        values.remarkIntervalMax = maximum;
+        outbox.remarkIntervalMin = minimum;
+        outbox.remarkIntervalMax = maximum;
       }
-      const previousLanguage=values.communicationLanguage||'cs';
-      values[id]=value;explicit.add(id);
-      if(id==='uiLanguage')window.HlasI18n?.setLanguage(value);
-      if(id==='communicationLanguage'){
-        const profiles=JSON.parse(JSON.stringify(values.languageProfiles||{})),fields=['assistantAddress','wakePhrase','stopPhrase','speechVoice'];
-        profiles[previousLanguage]=Object.fromEntries(fields.map(field=>[field,values[field]??el(field).value]));
-        const profile={...defaults.languageProfiles[value],...profiles[value]};
-        for(const field of fields){values[field]=profile[field]||'';outbox[field]=values[field];if(field==='speechVoice')restoreSelect(field);else el(field).value=values[field];}
-        profiles[value]={...profile};values.languageProfiles=profiles;outbox.languageProfiles=profiles;
-        window.dispatchEvent(new CustomEvent('hlas:communication-language',{detail:{language:value}}));
-      }else if(['assistantAddress','wakePhrase','stopPhrase','speechVoice'].includes(id)){
-        const profiles=JSON.parse(JSON.stringify(values.languageProfiles||{}));
-        profiles[previousLanguage]={...profiles[previousLanguage],...Object.fromEntries(['assistantAddress','wakePhrase','stopPhrase','speechVoice'].map(field=>[field,values[field]??el(field).value]))};
-        values.languageProfiles=profiles;outbox.languageProfiles=profiles;
+      const previousLanguage = values.communicationLanguage || 'cs';
+      values[id] = value;
+      explicit.add(id);
+      if (id === 'uiLanguage') window.HlasI18n?.setLanguage(value);
+      if (id === 'communicationLanguage') {
+        const profiles = JSON.parse(JSON.stringify(values.languageProfiles || {})),
+          fields = ['assistantAddress', 'speechVoice'];
+        profiles[previousLanguage] = Object.fromEntries(
+          fields.map((field) => [field, values[field] ?? el(field).value]),
+        );
+        const profile = { ...defaults.languageProfiles[value], ...profiles[value] };
+        for (const field of fields) {
+          values[field] = profile[field] || '';
+          outbox[field] = values[field];
+          if (field === 'speechVoice') restoreSelect(field);
+          else el(field).value = values[field];
+        }
+        profiles[value] = { ...profile };
+        values.languageProfiles = profiles;
+        outbox.languageProfiles = profiles;
+        window.dispatchEvent(
+          new CustomEvent('hlas:communication-language', { detail: { language: value } }),
+        );
+      } else if (['assistantAddress', 'speechVoice'].includes(id)) {
+        const profiles = JSON.parse(JSON.stringify(values.languageProfiles || {}));
+        profiles[previousLanguage] = {
+          ...profiles[previousLanguage],
+          ...Object.fromEntries(
+            ['assistantAddress', 'speechVoice'].map((field) => [
+              field,
+              values[field] ?? el(field).value,
+            ]),
+          ),
+        };
+        values.languageProfiles = profiles;
+        outbox.languageProfiles = profiles;
       }
-      if(['avatarPictureFrame','avatarDisplayMode','avatarBackgroundImage'].includes(id))window.dispatchEvent(new CustomEvent('hlas:display-settings'));
-      if(id==='assistantName')updateBrand();
-      if(id==='themeMode'||id==='themeColor')applyTheme();
-      if(deviceIds.has(id)){
-        try{localStorage.setItem(deviceKey,JSON.stringify({version:1,values:{...read(deviceKey),[id]:value}}));note('Device selection saved in this browser.');}
-        catch{note('Could not save device selection in this browser.',true);}
-      }else{
-        outbox[id]=value;
-        if(event.type==='change')flush();else{clearTimeout(timer);timer=setTimeout(flush,300);}
+      if (['avatarPictureFrame', 'avatarDisplayMode', 'avatarBackgroundImage'].includes(id))
+        window.dispatchEvent(new CustomEvent('hlas:display-settings'));
+      if (id === 'assistantName') updateBrand();
+      if (id === 'themeMode' || id === 'themeColor') applyTheme();
+      if (deviceIds.has(id)) {
+        try {
+          localStorage.setItem(
+            deviceKey,
+            JSON.stringify({ version: 1, values: { ...read(deviceKey), [id]: value } }),
+          );
+          note('Device selection saved in this browser.');
+        } catch {
+          note('Could not save device selection in this browser.', true);
+        }
+      } else {
+        outbox[id] = value;
+        if (event.type === 'change') flush();
+        else {
+          clearTimeout(timer);
+          timer = setTimeout(flush, 300);
+        }
       }
     };
-    node.addEventListener('change',save);
-    if(texts.includes(id)||id==='listenThreshold'||['speechVolume','remarkVolume','reactionVolume','avatarShadowContrast','avatarLightingBrightness','avatarColorContrast','avatarColorSaturation'].includes(id))node.addEventListener('input',save);
+    node.addEventListener('change', save);
+    if (
+      texts.includes(id) ||
+      id === 'listenThreshold' ||
+      [
+        'speechVolume',
+        'remarkVolume',
+        'reactionVolume',
+        'avatarShadowContrast',
+        'avatarLightingBrightness',
+        'avatarColorContrast',
+        'avatarColorSaturation',
+      ].includes(id)
+    )
+      node.addEventListener('input', save);
   }
-  window.addEventListener('pagehide',flush);
-  const api={get:id=>values[id],get speechRecognition(){return recognition;},get defaults(){return defaults;},restoreSelect,updateBrand,notify:note,get csrf(){return csrf;},has:id=>explicit.has(id),flush,
-    setChatVisible(visible){
-      if(!loaded||typeof visible!=='boolean')return;
-      values.chatVisible=visible;explicit.add('chatVisible');outbox.chatVisible=visible;
+  window.addEventListener('pagehide', flush);
+  const api = {
+    get: (id) => values[id],
+    get speechRecognition() {
+      return recognition;
+    },
+    get defaults() {
+      return defaults;
+    },
+    restoreSelect,
+    updateBrand,
+    notify: note,
+    get csrf() {
+      return csrf;
+    },
+    has: (id) => explicit.has(id),
+    flush,
+    setChatVisible(visible) {
+      if (!loaded || typeof visible !== 'boolean') return;
+      values.chatVisible = visible;
+      explicit.add('chatVisible');
+      outbox.chatVisible = visible;
       return flush();
     },
-    async saveEventReactions(reactions){
-      if(!loaded||!Array.isArray(reactions))throw new Error('The reactions could not be saved.');
-      const next=JSON.parse(JSON.stringify(reactions));
+    async saveEventReactions(reactions) {
+      if (!loaded || !Array.isArray(reactions))
+        throw new Error('The reactions could not be saved.');
+      const next = JSON.parse(JSON.stringify(reactions));
       await flush();
-      const operation=chain.catch(()=>{}).then(async()=>{
-        await request('/api/settings',{values:{eventReactions:next,eventSchemaVersion:9}},false);
-        values.eventReactions=next;explicit.add('eventReactions');
-        return JSON.parse(JSON.stringify(next));
-      });
-      chain=operation.catch(()=>{});return operation;
-    },
-    async saveEmojiMappings(mappings){
-      await api.ready; await flush();
-      const next=JSON.parse(JSON.stringify(mappings));
-      const operation=chain.catch(()=>{}).then(async()=>{
-        await request('/api/settings',{values:{emojiMappings:next}},false);
-        values.emojiMappings=next;explicit.add('emojiMappings');
-      });
-      chain=operation.catch(()=>{});return operation;
-    },
-    async saveRemarkLibrary(library){
-      if(!loaded||!Array.isArray(library))throw new Error('The remark library could not be saved.');
-      const next=JSON.parse(JSON.stringify(library));
-      await flush();
-      const operation=chain.catch(()=>{}).then(async()=>{
-        await request('/api/settings',{values:{remarkLibrary:next}});
-        values.remarkLibrary=next;explicit.add('remarkLibrary');
-        return JSON.parse(JSON.stringify(next));
-      });
-      chain=operation.catch(()=>{});
+      const operation = chain
+        .catch(() => {})
+        .then(async () => {
+          await request('/api/settings', { values: { eventReactions: next } }, false);
+          values.eventReactions = next;
+          explicit.add('eventReactions');
+          return JSON.parse(JSON.stringify(next));
+        });
+      chain = operation.catch(() => {});
       return operation;
-    },beforeSend:async()=>{
-    await flush();
-    if(!loaded||runtimeInvalid||Object.keys(outbox).length)throw new Error('Settings or profile could not be saved. Your question remains in the input; check the server and try again.');
-  }};window.HlasSettings=api;
-  function updateProfileTransfer(){
-    const field=el('profileTransferPrompt');
-    if(!field||!window.HlasI18n)return;
-    const translate=el('communicationLanguage').value==='en'?window.HlasI18n.english:window.HlasI18n.czech;
-    const persona=el('assistantEnabled').checked?Object.fromEntries(
-      ['assistantName','assistantRole','assistantPersona'].map(id=>[id,el(id).value.trim()]).filter(([,value])=>value)
-    ):{};
-    field.value=translate('Profile transfer prompt').replace('{persona}',()=>JSON.stringify(persona,null,2));
+    },
+    async saveEmojiMappings(mappings) {
+      await api.ready;
+      await flush();
+      const next = JSON.parse(JSON.stringify(mappings));
+      const operation = chain
+        .catch(() => {})
+        .then(async () => {
+          await request('/api/settings', { values: { emojiMappings: next } }, false);
+          values.emojiMappings = next;
+          explicit.add('emojiMappings');
+        });
+      chain = operation.catch(() => {});
+      return operation;
+    },
+    async saveRemarkLibrary(library) {
+      if (!loaded || !Array.isArray(library))
+        throw new Error('The remark library could not be saved.');
+      const next = JSON.parse(JSON.stringify(library));
+      await flush();
+      const operation = chain
+        .catch(() => {})
+        .then(async () => {
+          await request('/api/settings', { values: { remarkLibrary: next } });
+          values.remarkLibrary = next;
+          explicit.add('remarkLibrary');
+          return JSON.parse(JSON.stringify(next));
+        });
+      chain = operation.catch(() => {});
+      return operation;
+    },
+    beforeSend: async () => {
+      await flush();
+      if (!loaded || runtimeInvalid || Object.keys(outbox).length)
+        throw new Error(
+          'Settings or profile could not be saved. Your question remains in the input; check the server and try again.',
+        );
+    },
+  };
+  window.HlasSettings = api;
+  function updateProfileTransfer() {
+    const field = el('profileTransferPrompt');
+    if (!field || !window.HlasI18n) return;
+    const translate =
+      el('communicationLanguage').value === 'en' ? window.HlasI18n.english : window.HlasI18n.czech;
+    const persona = el('assistantEnabled').checked
+      ? Object.fromEntries(
+          ['assistantName', 'assistantRole', 'assistantPersona']
+            .map((id) => [id, el(id).value.trim()])
+            .filter(([, value]) => value),
+        )
+      : {};
+    field.value = translate('Profile transfer prompt').replace('{persona}', () =>
+      JSON.stringify(persona, null, 2),
+    );
   }
-  for(const id of ['assistantEnabled','assistantName','assistantRole','assistantPersona','communicationLanguage']){
-    el(id).addEventListener('input',updateProfileTransfer);
-    el(id).addEventListener('change',updateProfileTransfer);
+  for (const id of [
+    'assistantEnabled',
+    'assistantName',
+    'assistantRole',
+    'assistantPersona',
+    'communicationLanguage',
+  ]) {
+    el(id).addEventListener('input', updateProfileTransfer);
+    el(id).addEventListener('change', updateProfileTransfer);
   }
-  el('profileTransfer').addEventListener('toggle',updateProfileTransfer);
-  window.addEventListener('hlas:ui-language',updateProfileTransfer);
-  el('profileTransferCopy').addEventListener('click',async()=>{
+  el('profileTransfer').addEventListener('toggle', updateProfileTransfer);
+  window.addEventListener('hlas:ui-language', updateProfileTransfer);
+  el('profileTransferCopy').addEventListener('click', async () => {
     updateProfileTransfer();
-    const field=el('profileTransferPrompt');
-    try{
+    const field = el('profileTransferPrompt');
+    try {
       await navigator.clipboard.writeText(field.value);
       note('Prompt copied. Review the answer in ChatGPT before sharing selected information here.');
-    }catch{
-      field.focus();field.select();
-      note('Could not copy automatically. The prompt is selected; copy it manually.',true);
+    } catch {
+      field.focus();
+      field.select();
+      note('Could not copy automatically. The prompt is selected; copy it manually.', true);
     }
   });
-  function splitLegacyPhrases(source){
-    if(Object.hasOwn(source,'assistantAddress'))return {};
-    const wake=String(source.wakePhrase||'Ahoj Miko').trim().split(/\s+/);
-    const normalize=text=>text.toLocaleLowerCase('cs').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]/gu,'');
-    let stop=String(source.stopPhrase||'Miko konec').trim().split(/\s+/);
-    const same=(a,b)=>a.length===b.length&&a.every((text,i)=>normalize(text)===normalize(b[i]));
-    let parts=wake.length>1?wake.slice(1):['Miko'];
-    for(let count=Math.min(wake.length-1,stop.length-1);count>=1;count--){
-      const suffix=wake.slice(-count);
-      if(same(stop.slice(0,count),suffix)||same(stop.slice(-count),suffix)){parts=suffix;break;}
-    }
-    const address=parts.join(' '),start=wake.length>parts.length?wake.slice(0,-parts.length).join(' '):wake.join(' ');
-    if(stop.length>parts.length&&same(stop.slice(0,parts.length),parts))stop=stop.slice(parts.length);
-    else if(stop.length>parts.length&&same(stop.slice(-parts.length),parts))stop=stop.slice(0,-parts.length);
-    else if(normalize(stop[0])==='miko'&&stop.length>1)stop=stop.slice(1);
-    return {assistantAddress:address,wakePhrase:start||'Ahoj',stopPhrase:stop.join(' ')||'Konec'};
-  }
-  function setupRuntime(schema,overrides){
-    if(!schema)return;
-    const controls=[],groups=new Map();
-    const status=document.createElement('p');status.id='applicationOptionsStatus';status.className='hint';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  function setupRuntime(schema, overrides) {
+    if (!schema) return;
+    const controls = [],
+      groups = new Map();
+    const status = document.createElement('p');
+    status.id = 'applicationOptionsStatus';
+    status.className = 'hint';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
     document.querySelector('.connection-panel').append(status);
-    const targets={
-      'Conversation context and backups':'.connection-panel',
-      'Speech playback':'.speech-panel',
-      'Browser location':'.location-settings',
-      'Attachments':'.connection-panel',
-      'Topic organization':'#topicHistoryBox'
+    const targets = {
+      'Conversation context and backups': '.connection-panel',
+      'Speech playback': '.speech-panel',
+      'Browser location': '.location-settings',
+      Attachments: '.connection-panel',
+      'Topic organization': '#topicHistoryBox',
     };
-    for(const [key,spec] of Object.entries(schema)){
-      const timeout=spec.group==='Network timeouts';
-      const groupKey=timeout?key:spec.group;
-      if(!groups.has(groupKey)){
-        const target=document.querySelector(timeout?(key==='homeTimeoutSeconds'?'.home-assistant-panel':'.connection-panel'):targets[spec.group]);
-        const group=document.createElement(timeout?'div':spec.group==='Conversation context and backups'?'section':'details');
-        group.dataset.runtimeGroup=groupKey;
-        group.className=timeout?'runtime-options-fields':'recognition-tuning-group';
-        if(!timeout){
-          const title=document.createElement(group.tagName==='DETAILS'?'summary':'h3');title.textContent=spec.group;group.append(title);
+    for (const [key, spec] of Object.entries(schema)) {
+      const timeout = spec.group === 'Network timeouts';
+      const groupKey = timeout ? key : spec.group;
+      if (!groups.has(groupKey)) {
+        const target = document.querySelector(
+          timeout
+            ? key === 'homeTimeoutSeconds'
+              ? '.home-assistant-panel'
+              : '.connection-panel'
+            : targets[spec.group],
+        );
+        const group = document.createElement(
+          timeout
+            ? 'div'
+            : spec.group === 'Conversation context and backups'
+              ? 'section'
+              : 'details',
+        );
+        group.dataset.runtimeGroup = groupKey;
+        group.className = timeout ? 'runtime-options-fields' : 'recognition-tuning-group';
+        if (!timeout) {
+          const title = document.createElement(group.tagName === 'DETAILS' ? 'summary' : 'h3');
+          title.textContent = spec.group;
+          group.append(title);
         }
-        const grid=document.createElement('div');grid.className='recognition-tuning-grid';group.append(grid);
-        target.append(group);groups.set(groupKey,grid);
+        const grid = document.createElement('div');
+        grid.className = 'recognition-tuning-grid';
+        group.append(grid);
+        target.append(group);
+        groups.set(groupKey, grid);
       }
-      const container=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),hint=document.createElement('p');
-      const boolean=spec.min===null;
-      const valid=value=>boolean?typeof value==='boolean':Number.isInteger(value)&&value>=spec.min&&value<=spec.max;
-      if(!valid(values[key]))throw new Error('Invalid distribution default: '+key);
-      if(Object.hasOwn(overrides,key)&&valid(overrides[key])){values[key]=overrides[key];explicit.add(key);}
-      input.id=key;input.dataset.runtimeOption=key;input.type=boolean?'checkbox':'number';label.htmlFor=key;label.textContent=spec.label;
-      if(boolean){input.checked=values[key];label.className='checkbox';label.prepend(input);container.append(label);}
-      else{input.min=spec.min;input.max=spec.max;input.step=1;input.value=values[key];container.append(label,input);}
-      hint.id=key+'-help';hint.className='hint';hint.textContent=spec.help;
-      if(!boolean){const range=document.createElement('span'),title=document.createElement('span');range.className='recognition-range';title.textContent='Allowed range';range.append(title,`: ${spec.min} – ${spec.max}`);hint.append(range);}
-      container.append(hint);input.setAttribute('aria-describedby',hint.id);groups.get(groupKey).append(container);controls.push(input);
-      input.addEventListener('change',()=>{
-        const next={};
+      const container = document.createElement('div'),
+        label = document.createElement('label'),
+        input = document.createElement('input'),
+        hint = document.createElement('p');
+      const boolean = spec.min === null;
+      const valid = (value) =>
+        boolean
+          ? typeof value === 'boolean'
+          : Number.isInteger(value) && value >= spec.min && value <= spec.max;
+      if (!valid(values[key])) throw new Error('Invalid distribution default: ' + key);
+      if (Object.hasOwn(overrides, key) && valid(overrides[key])) {
+        values[key] = overrides[key];
+        explicit.add(key);
+      }
+      input.id = key;
+      input.dataset.runtimeOption = key;
+      input.type = boolean ? 'checkbox' : 'number';
+      label.htmlFor = key;
+      label.textContent = spec.label;
+      if (boolean) {
+        input.checked = values[key];
+        label.className = 'checkbox';
+        label.prepend(input);
+        container.append(label);
+      } else {
+        input.min = spec.min;
+        input.max = spec.max;
+        input.step = 1;
+        input.value = values[key];
+        container.append(label, input);
+      }
+      hint.id = key + '-help';
+      hint.className = 'hint';
+      hint.textContent = spec.help;
+      if (!boolean) {
+        const range = document.createElement('span'),
+          title = document.createElement('span');
+        range.className = 'recognition-range';
+        title.textContent = 'Allowed range';
+        range.append(title, `: ${spec.min} – ${spec.max}`);
+        hint.append(range);
+      }
+      container.append(hint);
+      input.setAttribute('aria-describedby', hint.id);
+      groups.get(groupKey).append(container);
+      controls.push(input);
+      input.addEventListener('change', () => {
+        const next = {};
         input.closest('[data-runtime-group]').append(status);
-        for(const control of controls)control.removeAttribute('aria-invalid');
-        const fail=(message,control)=>{runtimeInvalid=true;status.textContent=message;status.classList.add('error');control?.setAttribute('aria-invalid','true');};
-        for(const control of controls){
-          if(control.type==='number'&&(control.value===''||!control.checkValidity())){fail('Not saved. Use a value within the displayed range.',control);return;}
-          next[control.id]=control.type==='checkbox'?control.checked:Number(control.value);
+        for (const control of controls) control.removeAttribute('aria-invalid');
+        const fail = (message, control) => {
+          runtimeInvalid = true;
+          status.textContent = message;
+          status.classList.add('error');
+          control?.setAttribute('aria-invalid', 'true');
+        };
+        for (const control of controls) {
+          if (control.type === 'number' && (control.value === '' || !control.checkValidity())) {
+            fail('Not saved. Use a value within the displayed range.', control);
+            return;
+          }
+          next[control.id] = control.type === 'checkbox' ? control.checked : Number(control.value);
         }
-        for(const [small,large] of [['speechBufferPerAnswer','speechBufferTotal'],['attachmentMaxFileMiB','attachmentMaxTotalMiB'],['attachmentMaxTotalMiB','contextAttachmentMiB'],['attachmentMaxTextChars','attachmentMaxTotalTextChars'],['attachmentMaxTotalTextChars','contextAttachmentTextChars']]){
-          if(next[small]>next[large]){fail('The per-item limit must not exceed its combined limit.',el(small));return;}
+        for (const [small, large] of [
+          ['speechBufferPerAnswer', 'speechBufferTotal'],
+          ['attachmentMaxFileMiB', 'attachmentMaxTotalMiB'],
+          ['attachmentMaxTotalMiB', 'contextAttachmentMiB'],
+          ['attachmentMaxTextChars', 'attachmentMaxTotalTextChars'],
+          ['attachmentMaxTotalTextChars', 'contextAttachmentTextChars'],
+        ]) {
+          if (next[small] > next[large]) {
+            fail('The per-item limit must not exceed its combined limit.', el(small));
+            return;
+          }
         }
-        runtimeInvalid=false;
-        for(const [id,value] of Object.entries(next))if(values[id]!==value){values[id]=value;outbox[id]=value;explicit.add(id);}
-        status.textContent='Settings will be used by the next request or backup.';status.classList.remove('error');
-        window.dispatchEvent(new CustomEvent('hlas:runtime-settings'));flush();
+        runtimeInvalid = false;
+        for (const [id, value] of Object.entries(next))
+          if (values[id] !== value) {
+            values[id] = value;
+            outbox[id] = value;
+            explicit.add(id);
+          }
+        status.textContent = 'Settings will be used by the next request or backup.';
+        status.classList.remove('error');
+        window.dispatchEvent(new CustomEvent('hlas:runtime-settings'));
+        flush();
       });
     }
   }
-  function setupRecognition(){
-    const holder=el('recognitionTuningFields');
-    if(!holder||!recognition.microphone)return;
-    const controls=[];
-    const at=(object,path)=>path.split('.').reduce((value,key)=>value?.[key],object);
-    function put(object,path,value){
-      const keys=path.split('.'),last=keys.pop();
-      for(const key of keys)object=object[key]??={};
-      object[last]=value;
+  function setupRecognition() {
+    const holder = el('recognitionTuningFields');
+    if (!holder || !recognition.microphone) return;
+    const controls = [];
+    const at = (object, path) => path.split('.').reduce((value, key) => value?.[key], object);
+    function put(object, path, value) {
+      const keys = path.split('.'),
+        last = keys.pop();
+      for (const key of keys) object = object[key] ??= {};
+      object[last] = value;
     }
-    function group(title,help,parent=holder,collapsible=true){
-      const details=document.createElement(collapsible?'details':'section'),summary=document.createElement(collapsible?'summary':'h3');
-      details.className='recognition-tuning-group';summary.textContent=title;details.append(summary);
-      const hint=document.createElement('p');hint.className='hint';hint.textContent=help;details.append(hint);parent.append(details);
-      const grid=document.createElement('div');grid.className='recognition-tuning-grid';details.append(grid);return grid;
+    function group(title, help, parent = holder, collapsible = true) {
+      const details = document.createElement(collapsible ? 'details' : 'section'),
+        summary = document.createElement(collapsible ? 'summary' : 'h3');
+      details.className = 'recognition-tuning-group';
+      summary.textContent = title;
+      details.append(summary);
+      const hint = document.createElement('p');
+      hint.className = 'hint';
+      hint.textContent = help;
+      details.append(hint);
+      parent.append(details);
+      const grid = document.createElement('div');
+      grid.className = 'recognition-tuning-grid';
+      details.append(grid);
+      return grid;
     }
-    function field(parent,path,title,min,max,step,help){
-      const container=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
-      input.id='recognition-'+path.replaceAll('.','-');input.dataset.recognition=path;label.htmlFor=input.id;label.textContent=title;
-      const checkbox=typeof at(recognition,path)==='boolean';input.type=checkbox?'checkbox':'number';
-      if(checkbox){input.checked=at(recognition,path);label.className='checkbox';label.prepend(input);container.append(label);}
-      else{input.min=min;input.max=max;input.step=path==='beamSize'?step:'any';input.value=at(recognition,path);container.append(label,input);}
-      if(help){
-        const hint=document.createElement('p');hint.id=input.id+'-help';hint.className='hint';hint.textContent=help;
-        if(!checkbox){const range=document.createElement('span'),title=document.createElement('span');range.className='recognition-range';title.textContent='Allowed range';range.append(title,`: ${min} – ${max}`);hint.append(range);}
-        container.append(hint);input.setAttribute('aria-describedby',hint.id);
+    function field(parent, path, title, min, max, step, help) {
+      const container = document.createElement('div'),
+        label = document.createElement('label'),
+        input = document.createElement('input');
+      input.id = 'recognition-' + path.replaceAll('.', '-');
+      input.dataset.recognition = path;
+      label.htmlFor = input.id;
+      label.textContent = title;
+      const checkbox = typeof at(recognition, path) === 'boolean';
+      input.type = checkbox ? 'checkbox' : 'number';
+      if (checkbox) {
+        input.checked = at(recognition, path);
+        label.className = 'checkbox';
+        label.prepend(input);
+        container.append(label);
+      } else {
+        input.min = min;
+        input.max = max;
+        input.step = path === 'beamSize' ? step : 'any';
+        input.value = at(recognition, path);
+        container.append(label, input);
       }
-      parent.append(container);controls.push(input);input.addEventListener('change',saveRecognition);
-    }
-    const microphone=group('Microphone processing','Your browser may not support every processing option. Noise suppression can remove quiet syllables; automatic gain can also amplify background noise.',el('microphoneProcessingFields'),false);
-    for(const [mode,title] of [['listener','Continuous listening'],['manual','Manual recording']]){
-      const box=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=title;box.append(legend);microphone.append(box);
-      for(const [key,label] of [['echoCancellation','Echo cancellation'],['noiseSuppression','Noise suppression'],['autoGainControl','Automatic microphone gain']])field(box,'microphone.'+mode+'.'+key,label);
-    }
-    const segmentation=group('Speech detection and timing','These values control the microphone before STT. The speech threshold and end-of-question pause remain in the listening settings.');
-    for(const row of [
-      ['preRollMs','Audio retained before speech (ms)',0,3000,10,'Increase this if the beginnings of words disappear. Must cover speech confirmation.'],
-      ['startMs','Speech confirmation (ms)',10,1000,10,'Increase to ignore bumps; decrease for brief speech.'],
-      ['continuationMs','Continuation confirmation (ms)',10,1000,10,'Increase to ignore clicks; decrease if short continuations are missed.'],
-      ['minVoicedMs','Minimum voiced audio (ms)',0,3000,10,'Decrease if short answers never reach transcription.'],
-      ['outputCooldownMs','Wait after assistant playback (ms)',0,5000,10,'Increase if the microphone captures the end of the assistant voice.']
-    ])field(segmentation,...row);
-    const decoder=group('Decoder and speech filter','Decoder and Silero values apply to the next manual or automatic transcription. Automatic VAD is independent of the manual VAD checkbox.');
-    for(const row of [
-      ['beamSize','Decoder search width',1,20,1,'Lower values can reduce processing time; higher values explore more alternatives.'],
-      ['temperature','Decoder temperature',0,1,.01,'Zero favors repeatable results. Nonzero values introduce variation.'],
-      ['vadThreshold','Silero speech threshold',0,1,.01,'Lower values admit quieter speech and more noise.'],
-      ['vadMinSpeechMs','Silero minimum speech (ms)',0,3000,10,'Shorter speech chunks are discarded. Increase cautiously for brief commands.'],
-      ['vadSilenceMs','Silero separation silence (ms)',0,5000,10,'Separates speech chunks inside uploaded audio; not the end-of-question pause.'],
-      ['vadSpeechPadMs','Silero padding on each side (ms)',0,3000,10,'Increase if filtering clips word boundaries.']
-    ])field(decoder,...row);
-    field(decoder,'automaticVad','Use Silero VAD for automatic listening');
-    field(decoder,'conditionOnPreviousText','Reuse text from previous decoder windows',null,null,null,'Applies within one recording. May improve continuity but propagate repetitions.');
-    const quality=group('Transcript quality thresholds','Only automatic submissions are rejected by these thresholds. Manual diagnostics retain raw text and confidence scores. Scores are heuristics, not calibrated probabilities.');
-    quality.classList.add('recognition-quality-groups');
-    for(const [level,title] of [['relaxed','Relaxed'],['normal','Normal'],['strict','Strict'],['very-strict','Very strict']]){
-      const profile=group(title,'This profile is used when selected in Transcription strictness.',quality);
-      for(const row of [
-        ['wordNoSpeech','Single word: maximum no-speech score',0,1,.01,'Increase to admit more uncertain single-word transcripts.'],
-        ['wordLogprob','Single word: minimum log probability',-10,0,.01,'Decrease to admit more uncertain single-word transcripts.'],
-        ['noSpeech','Longer text: maximum no-speech score',0,1,.01,'Increase to admit more uncertain longer transcripts.'],
-        ['logprob','Longer text: minimum log probability',-10,0,.01,'Decrease to admit more uncertain longer transcripts.'],
-        ['compressionRatio','Maximum repetition ratio',1,10,.1,'Increase to admit more repetition; decrease to reject repetitive text.']
-      ])field(profile,'qualityLevels.'+level+'.'+row[0],...row.slice(1));
-    }
-    function saveRecognition(event){
-      const next=JSON.parse(JSON.stringify(recognition)),status=el('recognitionTuningStatus');
-      event.target.closest('.recognition-tuning-group').append(status);
-      for(const input of controls){input.setCustomValidity('');input.removeAttribute('aria-invalid');}
-      for(const input of controls){
-        if(input.type==='number'&&(input.value===''||!input.checkValidity())){
-          input.setAttribute('aria-invalid','true');status.textContent='Not saved. Use a value within the displayed range.';status.classList.add('error');return;
+      if (help) {
+        const hint = document.createElement('p');
+        hint.id = input.id + '-help';
+        hint.className = 'hint';
+        hint.textContent = help;
+        if (!checkbox) {
+          const range = document.createElement('span'),
+            title = document.createElement('span');
+          range.className = 'recognition-range';
+          title.textContent = 'Allowed range';
+          range.append(title, `: ${min} – ${max}`);
+          hint.append(range);
         }
-        put(next,input.dataset.recognition,input.type==='checkbox'?input.checked:Number(input.value));
+        container.append(hint);
+        input.setAttribute('aria-describedby', hint.id);
       }
-      if(next.preRollMs<next.startMs){
-        el('recognition-preRollMs').setAttribute('aria-invalid','true');status.textContent='Not saved. Retained audio must cover speech confirmation.';status.classList.add('error');return;
-      }
-      const overrides=JSON.parse(JSON.stringify(values.speechRecognition||{}));
-      for(const input of controls){const path=input.dataset.recognition;if(at(next,path)!==at(recognition,path))put(overrides,path,at(next,path));}
-      recognition=next;values.speechRecognition=overrides;outbox.speechRecognition=overrides;
-      status.textContent='Speech recognition changes apply to the next recording or transcription.';status.classList.remove('error');flush();
+      parent.append(container);
+      controls.push(input);
+      input.addEventListener('change', saveRecognition);
     }
-    let listening=false,manualBusy=false;
-    const lock=()=>{for(const input of controls)input.disabled=listening||manualBusy;};
-    window.addEventListener('hlas:listener-start',()=>{listening=true;lock();});
-    window.addEventListener('hlas:listener-stop',()=>{listening=false;lock();});
-    window.addEventListener('hlas:manual-audio-state',event=>{manualBusy=!!event.detail.busy;lock();});
-  }
-  api.ready=(async()=>{
-    let config=await request('/api/settings');csrf=config.csrf;
-    const runtimeSchema=config.runtimeOptions;
-    defaults=config.defaults;
-    if(typeof config.values?.avatarShadows==='boolean')config.values.avatarShadows=config.values.avatarShadows?'right':'none';
-    recognition=config.speechRecognition||{};
-    if(!defaults||!config.deviceDefaults)throw new Error('Distribution defaults are missing.');
-    const deviceOverrides={...values};
-    values={...defaults,...config.deviceDefaults,...deviceOverrides};
-    for(const id of ids)if(!(id in values)||!valid(id,values[id]))throw new Error('Invalid distribution default: '+id);
-    if(!config.migrated){
-      const imported={};
-      const voiceLegacy=Object.hasOwn(legacy,'wakePhrase')||Object.hasOwn(legacy,'stopPhrase')?splitLegacyPhrases(legacy):{};
-      for(const id of ids){
-        if(deviceIds.has(id)||!el(id))continue;
-        const candidate=Object.hasOwn(voiceLegacy,id)?voiceLegacy[id]:legacy[id];
-        const value=candidate;
-        if(valid(id,value))imported[id]=value;
-      }
-      config=await request('/api/settings/migrate',{values:imported});
+    const microphone = group(
+      'Microphone processing',
+      'Your browser may not support every processing option. Noise suppression can remove quiet syllables; automatic gain can also amplify background noise.',
+      el('microphoneProcessingFields'),
+      false,
+    );
+    for (const [mode, title] of [
+      ['listener', 'Continuous listening'],
+      ['manual', 'Manual recording'],
+    ]) {
+      const box = document.createElement('fieldset'),
+        legend = document.createElement('legend');
+      legend.textContent = title;
+      box.append(legend);
+      microphone.append(box);
+      for (const [key, label] of [
+        ['echoCancellation', 'Echo cancellation'],
+        ['noiseSuppression', 'Noise suppression'],
+        ['autoGainControl', 'Automatic microphone gain'],
+      ])
+        field(box, 'microphone.' + mode + '.' + key, label);
     }
-    if(!Object.hasOwn(config.values||{},'assistantAddress')&&(Object.hasOwn(config.values||{},'wakePhrase')||Object.hasOwn(config.values||{},'stopPhrase')))config=await request('/api/settings',{values:splitLegacyPhrases(config.values||{})});
-    for(const [id,value] of Object.entries(config.values||{}))if(ids.includes(id)&&!deviceIds.has(id)&&valid(id,value)){values[id]=value;explicit.add(id);}
-    values.emojiMappings=Object.hasOwn(config.values||{},'emojiMappings')?config.values.emojiMappings:defaults.emojiMappings;
-    values.memoryCommandsByLanguage={...defaults.memoryCommandsByLanguage,...config.values?.memoryCommandsByLanguage};
-    values.avatarShadowQuality={...defaults.avatarShadowQuality,...config.values?.avatarShadowQuality};
-    values.avatarLightingProfiles=config.values?.avatarLightingProfiles??defaults.avatarLightingProfiles;
-    const lightingSelect=el('avatarLightingStyle');
-    const populateLighting=()=>{
-      const selected=values.avatarLightingStyle;
-      lightingSelect.replaceChildren(...values.avatarLightingProfiles.map(profile=>{
-        const option=document.createElement('option');option.value=profile.id;
-        option.setAttribute('data-i18n-ignore','');
-        option.textContent=profile.label[el('uiLanguage').value]??profile.label.en??profile.id;return option;
-      }));
-      lightingSelect.value=selected;
+    const segmentation = group(
+      'Speech detection and timing',
+      'These values control the microphone before STT. The speech threshold and end-of-question pause remain in the listening settings.',
+    );
+    for (const row of [
+      [
+        'preRollMs',
+        'Audio retained before speech (ms)',
+        0,
+        3000,
+        10,
+        'Increase this if the beginnings of words disappear. Must cover speech confirmation.',
+      ],
+      [
+        'startMs',
+        'Speech confirmation (ms)',
+        10,
+        1000,
+        10,
+        'Increase to ignore bumps; decrease for brief speech.',
+      ],
+      [
+        'continuationMs',
+        'Continuation confirmation (ms)',
+        10,
+        1000,
+        10,
+        'Increase to ignore clicks; decrease if short continuations are missed.',
+      ],
+      [
+        'minVoicedMs',
+        'Minimum voiced audio (ms)',
+        0,
+        3000,
+        10,
+        'Decrease if short answers never reach transcription.',
+      ],
+      [
+        'outputCooldownMs',
+        'Wait after assistant playback (ms)',
+        0,
+        5000,
+        10,
+        'Increase if the microphone captures the end of the assistant voice.',
+      ],
+    ])
+      field(segmentation, ...row);
+    const decoder = group(
+      'Decoder and speech filter',
+      'Decoder and Silero values apply to the next manual or automatic transcription. Automatic VAD is independent of the manual VAD checkbox.',
+    );
+    for (const row of [
+      [
+        'beamSize',
+        'Decoder search width',
+        1,
+        20,
+        1,
+        'Lower values can reduce processing time; higher values explore more alternatives.',
+      ],
+      [
+        'temperature',
+        'Decoder temperature',
+        0,
+        1,
+        0.01,
+        'Zero favors repeatable results. Nonzero values introduce variation.',
+      ],
+      [
+        'vadThreshold',
+        'Silero speech threshold',
+        0,
+        1,
+        0.01,
+        'Lower values admit quieter speech and more noise.',
+      ],
+      [
+        'vadMinSpeechMs',
+        'Silero minimum speech (ms)',
+        0,
+        3000,
+        10,
+        'Shorter speech chunks are discarded. Increase cautiously for brief commands.',
+      ],
+      [
+        'vadSilenceMs',
+        'Silero separation silence (ms)',
+        0,
+        5000,
+        10,
+        'Separates speech chunks inside uploaded audio; not the end-of-question pause.',
+      ],
+      [
+        'vadSpeechPadMs',
+        'Silero padding on each side (ms)',
+        0,
+        3000,
+        10,
+        'Increase if filtering clips word boundaries.',
+      ],
+    ])
+      field(decoder, ...row);
+    field(decoder, 'automaticVad', 'Use Silero VAD for automatic listening');
+    field(
+      decoder,
+      'conditionOnPreviousText',
+      'Reuse text from previous decoder windows',
+      null,
+      null,
+      null,
+      'Applies within one recording. May improve continuity but propagate repetitions.',
+    );
+    const quality = group(
+      'Transcript quality thresholds',
+      'Only automatic submissions are rejected by these thresholds. Manual diagnostics retain raw text and confidence scores. Scores are heuristics, not calibrated probabilities.',
+    );
+    quality.classList.add('recognition-quality-groups');
+    for (const [level, title] of [
+      ['relaxed', 'Relaxed'],
+      ['normal', 'Normal'],
+      ['strict', 'Strict'],
+      ['very-strict', 'Very strict'],
+    ]) {
+      const profile = group(
+        title,
+        'This profile is used when selected in Transcription strictness.',
+        quality,
+      );
+      for (const row of [
+        [
+          'wordNoSpeech',
+          'Single word: maximum no-speech score',
+          0,
+          1,
+          0.01,
+          'Increase to admit more uncertain single-word transcripts.',
+        ],
+        [
+          'wordLogprob',
+          'Single word: minimum log probability',
+          -10,
+          0,
+          0.01,
+          'Decrease to admit more uncertain single-word transcripts.',
+        ],
+        [
+          'noSpeech',
+          'Longer text: maximum no-speech score',
+          0,
+          1,
+          0.01,
+          'Increase to admit more uncertain longer transcripts.',
+        ],
+        [
+          'logprob',
+          'Longer text: minimum log probability',
+          -10,
+          0,
+          0.01,
+          'Decrease to admit more uncertain longer transcripts.',
+        ],
+        [
+          'compressionRatio',
+          'Maximum repetition ratio',
+          1,
+          10,
+          0.1,
+          'Increase to admit more repetition; decrease to reject repetitive text.',
+        ],
+      ])
+        field(profile, 'qualityLevels.' + level + '.' + row[0], ...row.slice(1));
+    }
+    function saveRecognition(event) {
+      const next = JSON.parse(JSON.stringify(recognition)),
+        status = el('recognitionTuningStatus');
+      event.target.closest('.recognition-tuning-group').append(status);
+      for (const input of controls) {
+        input.setCustomValidity('');
+        input.removeAttribute('aria-invalid');
+      }
+      for (const input of controls) {
+        if (input.type === 'number' && (input.value === '' || !input.checkValidity())) {
+          input.setAttribute('aria-invalid', 'true');
+          status.textContent = 'Not saved. Use a value within the displayed range.';
+          status.classList.add('error');
+          return;
+        }
+        put(
+          next,
+          input.dataset.recognition,
+          input.type === 'checkbox' ? input.checked : Number(input.value),
+        );
+      }
+      if (next.preRollMs < next.startMs) {
+        el('recognition-preRollMs').setAttribute('aria-invalid', 'true');
+        status.textContent = 'Not saved. Retained audio must cover speech confirmation.';
+        status.classList.add('error');
+        return;
+      }
+      const overrides = JSON.parse(JSON.stringify(values.speechRecognition || {}));
+      for (const input of controls) {
+        const path = input.dataset.recognition;
+        if (at(next, path) !== at(recognition, path)) put(overrides, path, at(next, path));
+      }
+      recognition = next;
+      values.speechRecognition = overrides;
+      outbox.speechRecognition = overrides;
+      status.textContent =
+        'Speech recognition changes apply to the next recording or transcription.';
+      status.classList.remove('error');
+      flush();
+    }
+    let listening = false,
+      manualBusy = false;
+    const lock = () => {
+      for (const input of controls) input.disabled = listening || manualBusy;
     };
-    populateLighting();el('uiLanguage').addEventListener('change',populateLighting);
-    values.speechRecognition=config.values?.speechRecognition||{};
-    const remarkLibrary=Object.hasOwn(config.values||{},'remarkLibrary')?config.values.remarkLibrary:defaults.remarkLibrary;
-    if(!Array.isArray(remarkLibrary))throw new Error('Invalid remark library configuration.');
-    values.remarkLibrary=JSON.parse(JSON.stringify(remarkLibrary));
-    const eventReactions=config.eventDefinitions??(Object.hasOwn(config.values||{},'eventReactions')?config.values.eventReactions:defaults.eventReactions);
-    if(!Array.isArray(eventReactions))throw new Error('Invalid event reaction configuration.');
-    values.eventReactions=JSON.parse(JSON.stringify(eventReactions));
-    values.languageProfiles=Object.fromEntries(Object.entries(defaults.languageProfiles).map(([language,profile])=>[language,{...profile,...config.values?.languageProfiles?.[language]}]));
-    setupRuntime(runtimeSchema,config.values||{});setupRecognition();apply();loaded=true;for(const [id,value] of disabled)el(id).disabled=value;
-    updateProfileTransfer();el('profileTransferCopy').disabled=false;
-    if(config.warning)note(config.warning,true);
+    window.addEventListener('hlas:listener-start', () => {
+      listening = true;
+      lock();
+    });
+    window.addEventListener('hlas:listener-stop', () => {
+      listening = false;
+      lock();
+    });
+    window.addEventListener('hlas:manual-audio-state', (event) => {
+      manualBusy = !!event.detail.busy;
+      lock();
+    });
+  }
+  api.ready = (async () => {
+    let config = await request('/api/settings');
+    csrf = config.csrf;
+    const runtimeSchema = config.runtimeOptions;
+    defaults = config.defaults;
+    recognition = config.speechRecognition || {};
+    if (!defaults || !config.deviceDefaults) throw new Error('Distribution defaults are missing.');
+    const deviceOverrides = { ...values };
+    values = { ...defaults, ...config.deviceDefaults, ...deviceOverrides };
+    for (const id of ids)
+      if (!(id in values) || !valid(id, values[id]))
+        throw new Error('Invalid distribution default: ' + id);
+    for (const [id, value] of Object.entries(config.values || {}))
+      if (ids.includes(id) && !deviceIds.has(id) && valid(id, value)) {
+        values[id] = value;
+        explicit.add(id);
+      }
+    values.emojiMappings = Object.hasOwn(config.values || {}, 'emojiMappings')
+      ? config.values.emojiMappings
+      : defaults.emojiMappings;
+    values.avatarShadowQuality = {
+      ...defaults.avatarShadowQuality,
+      ...config.values?.avatarShadowQuality,
+    };
+    values.avatarLightingProfiles =
+      config.values?.avatarLightingProfiles ?? defaults.avatarLightingProfiles;
+    const lightingSelect = el('avatarLightingStyle');
+    const populateLighting = () => {
+      const selected = values.avatarLightingStyle;
+      lightingSelect.replaceChildren(
+        ...values.avatarLightingProfiles.map((profile) => {
+          const option = document.createElement('option');
+          option.value = profile.id;
+          option.setAttribute('data-i18n-ignore', '');
+          option.textContent =
+            profile.label[el('uiLanguage').value] ?? profile.label.en ?? profile.id;
+          return option;
+        }),
+      );
+      lightingSelect.value = selected;
+    };
+    populateLighting();
+    el('uiLanguage').addEventListener('change', populateLighting);
+    values.speechRecognition = config.values?.speechRecognition || {};
+    const remarkLibrary = Object.hasOwn(config.values || {}, 'remarkLibrary')
+      ? config.values.remarkLibrary
+      : defaults.remarkLibrary;
+    if (!Array.isArray(remarkLibrary)) throw new Error('Invalid remark library configuration.');
+    values.remarkLibrary = JSON.parse(JSON.stringify(remarkLibrary));
+    const eventReactions =
+      config.eventDefinitions ??
+      (Object.hasOwn(config.values || {}, 'eventReactions')
+        ? config.values.eventReactions
+        : defaults.eventReactions);
+    if (!Array.isArray(eventReactions)) throw new Error('Invalid event reaction configuration.');
+    values.eventReactions = JSON.parse(JSON.stringify(eventReactions));
+    values.languageProfiles = Object.fromEntries(
+      Object.entries(defaults.languageProfiles).map(([language, profile]) => [
+        language,
+        { ...profile, ...config.values?.languageProfiles?.[language] },
+      ]),
+    );
+    setupRuntime(runtimeSchema, config.values || {});
+    setupRecognition();
+    apply();
+    loaded = true;
+    for (const [id, value] of disabled) el(id).disabled = value;
+    updateProfileTransfer();
+    el('profileTransferCopy').disabled = false;
+    if (config.warning) note(config.warning, true);
   })();
 })();

@@ -17,6 +17,15 @@
 - Communicate with the user in Czech.
 - Write all text in code, including comments, docstrings, messages and other string literals, strictly in English, except for explicit translations and localized content.
 
+## Code formatting
+
+- Follow `.prettierrc.json` for JavaScript, HTML and CSS, and `ruff.toml` for Python. Use a target line width of 100 characters, two spaces for web code and four spaces for Python.
+- Write readable code with one statement per line and blank lines between logical sections. Keep new and edited code consistent with the configured formatters.
+- Use the pinned development tools: `npm ci` and `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`.
+- After editing, format only the changed source files with `npx prettier --write <files>` or `.\.venv\Scripts\python.exe -m ruff format <files>`. Use `npm run format:check` to check the full source tree when needed. Avoid repeatedly reformatting unchanged files.
+- `npm run format` formats all project-owned source files. Never format generated bundles, third-party libraries, downloaded assets or user data. Respect `.prettierignore` and Ruff exclusions.
+- Ruff is used only through `ruff format`; linting is not part of this workflow.
+
 ## Oddělení dat od kódu
 
 - Upravitelná obsahová data (například knihovny průpovídek, texty postavy a jejich překlady) neukládej přímo do zdrojového kódu.

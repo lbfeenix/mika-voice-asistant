@@ -1,175 +1,567 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {JSDOM} from 'jsdom';
-import {ReactionRunner} from '../web/reaction-runner.mjs';
-import {mountReactions} from '../web/reactions.mjs';
-import {mountMusicPanel} from '../web/music-ui.mjs';
-const defaults=JSON.parse(fs.readFileSync('config.defaults.json','utf8')).settings;
-const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
+import { JSDOM } from 'jsdom';
+import { ReactionRunner } from '../web/reaction-runner.mjs';
+import { mountReactions } from '../web/reactions.mjs';
+import { mountMusicPanel } from '../web/music-ui.mjs';
+const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+};
 {
-  let callback,finishMotion;
-  const definitions=structuredClone(defaults.eventReactions);
-  const runner=new ReactionRunner({items:()=>definitions,language:()=> 'cs',speech:()=>({previewRemark(options){callback=options;return true;},stopRemark(){}})});
-  runner.request('wake',{action:()=>new Promise(resolve=>{finishMotion=resolve;}),failureAction:()=>{},operation:async()=>false});
-  const initial=callback;initial.onPlay();initial.onEnd();await settle();
-  assert.equal(callback,initial,'Failure waits for both the original voice and animation');
-  finishMotion(true);await settle();assert.notEqual(callback,initial);callback.onEnd();
+  let callback, finishMotion;
+  const definitions = structuredClone(defaults.eventReactions);
+  const runner = new ReactionRunner({
+    items: () => definitions,
+    language: () => 'cs',
+    speech: () => ({
+      previewRemark(options) {
+        callback = options;
+        return true;
+      },
+      stopRemark() {},
+    }),
+  });
+  runner.request('wake', {
+    action: () =>
+      new Promise((resolve) => {
+        finishMotion = resolve;
+      }),
+    failureAction: () => {},
+    operation: async () => false,
+  });
+  const initial = callback;
+  initial.onPlay();
+  initial.onEnd();
+  await settle();
+  assert.equal(callback, initial, 'Failure waits for both the original voice and animation');
+  finishMotion(true);
+  await settle();
+  assert.notEqual(callback, initial);
+  callback.onEnd();
 }
 {
-  let callbacks,actions=[],errors=[];
-  const definitions=structuredClone(defaults.eventReactions);const greeting=definitions.find(item=>item.event==='wake');
-  greeting.animations=['first','second'];greeting.selection='sequence';greeting.cooldown=0;
-  const runner=new ReactionRunner({items:()=>definitions,language:()=> 'cs',speech:()=>({previewRemark(options){callbacks=options;return true;},stopRemark(){callbacks.onEnd({cancelled:true});}}),onError:error=>errors.push(error)});
-  const ticket=runner.request('wake',{action:ids=>actions.push(ids),failureAction:ids=>actions.push(ids),operation:async()=>{throw Error('Synthetic failure');}});
-  await settle();const first=callbacks;assert.equal(actions.length,0);first.onPlay();first.onPlay();assert.deepEqual(actions,[['first','second']]);
-  assert.equal(callbacks,first,'Failure waits for the complete initial line');first.onEnd();await settle();
-  assert.notEqual(callbacks,first);assert.ok(Object.values(definitions.find(item=>item.event==='error').text).flat().includes(callbacks.text));
-  callbacks.onPlay();callbacks.onEnd();await settle();assert.equal(actions.length,2);assert.equal(errors.length,1);
-  runner.request('wake',{action:()=>{},operation:async()=>false});await settle();const rejected=callbacks;rejected.onEnd();await settle();
-  assert.ok(Object.values(definitions.find(item=>item.event==='rejection').text).flat().includes(callbacks.text));callbacks.onEnd();
-  runner.request('wake',{action:()=>{},operation:async()=>{throw Error('Late failure');}});await settle();runner.cancel();const old=callbacks;old.onEnd();await settle();assert.equal(callbacks,old,'Cancellation invalidates pending failure reactions');
-  runner.run('error',{action:()=>{throw Error('Failure animation failed');}});callbacks.onPlay();callbacks.onEnd();await settle();assert.equal(runner.busy,false,'Failure handlers cannot recurse');
+  let callbacks,
+    actions = [],
+    errors = [];
+  const definitions = structuredClone(defaults.eventReactions);
+  const greeting = definitions.find((item) => item.event === 'wake');
+  greeting.animations = ['first', 'second'];
+  greeting.selection = 'sequence';
+  greeting.cooldown = 0;
+  const runner = new ReactionRunner({
+    items: () => definitions,
+    language: () => 'cs',
+    speech: () => ({
+      previewRemark(options) {
+        callbacks = options;
+        return true;
+      },
+      stopRemark() {
+        callbacks.onEnd({ cancelled: true });
+      },
+    }),
+    onError: (error) => errors.push(error),
+  });
+  const ticket = runner.request('wake', {
+    action: (ids) => actions.push(ids),
+    failureAction: (ids) => actions.push(ids),
+    operation: async () => {
+      throw Error('Synthetic failure');
+    },
+  });
+  await settle();
+  const first = callbacks;
+  assert.equal(actions.length, 0);
+  first.onPlay();
+  first.onPlay();
+  assert.deepEqual(actions, [['first', 'second']]);
+  assert.equal(callbacks, first, 'Failure waits for the complete initial line');
+  first.onEnd();
+  await settle();
+  assert.notEqual(callbacks, first);
+  assert.ok(
+    Object.values(definitions.find((item) => item.event === 'error').text)
+      .flat()
+      .includes(callbacks.text),
+  );
+  callbacks.onPlay();
+  callbacks.onEnd();
+  await settle();
+  assert.equal(actions.length, 2);
+  assert.equal(errors.length, 1);
+  runner.request('wake', { action: () => {}, operation: async () => false });
+  await settle();
+  const rejected = callbacks;
+  rejected.onEnd();
+  await settle();
+  assert.ok(
+    Object.values(definitions.find((item) => item.event === 'rejection').text)
+      .flat()
+      .includes(callbacks.text),
+  );
+  callbacks.onEnd();
+  runner.request('wake', {
+    action: () => {},
+    operation: async () => {
+      throw Error('Late failure');
+    },
+  });
+  await settle();
+  runner.cancel();
+  const old = callbacks;
+  old.onEnd();
+  await settle();
+  assert.equal(callbacks, old, 'Cancellation invalidates pending failure reactions');
+  runner.run('error', {
+    action: () => {
+      throw Error('Failure animation failed');
+    },
+  });
+  callbacks.onPlay();
+  callbacks.onEnd();
+  await settle();
+  assert.equal(runner.busy, false, 'Failure handlers cannot recurse');
 }
 {
-  const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://localhost:8765',runScripts:'outside-only'}),w=dom.window,d=w.document,el=id=>d.getElementById(id);
-  let stored=structuredClone(defaults.eventReactions),callbacks,spoken=[],motions=[],failSave=false;
-  w.HlasSettings={get:key=>key==='eventReactions'?structuredClone(stored):defaults[key],notify:()=>{},async saveEventReactions(items){if(failSave)throw Error('Synthetic save failure');stored=structuredClone(items);return structuredClone(items);}};
-  w.HlasSpeech={busy:false,previewRemark(options){callbacks=options;spoken.push(options.text);return true;},stopRemark(){callbacks?.onEnd({cancelled:true});}};
-  w.HlasAvatarReactions={items:()=>[{id:'system-bow',name:'Bow'},{id:'system-shake',name:'Shake'},{id:'system-shrug',name:'Shrug'}],playList:(ids,valid)=>{if(valid())motions.push(ids);return true;},stop:()=>{}};
-  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
-  w.HTMLDialogElement.prototype.close=function(value){this.returnValue=value;this.open=false;this.dispatchEvent(new w.Event('close'));};
-  const api=mountReactions(d,w);
-  assert.equal(d.getElementById('reactionChoice'),null,'The event editor is a list, never a dropdown');
-  assert.equal(d.querySelectorAll('[data-event-id]').length,stored.length);
+  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+      url: 'http://localhost:8765',
+      runScripts: 'outside-only',
+    }),
+    w = dom.window,
+    d = w.document,
+    el = (id) => d.getElementById(id);
+  let stored = structuredClone(defaults.eventReactions),
+    callbacks,
+    spoken = [],
+    motions = [],
+    failSave = false;
+  w.HlasSettings = {
+    get: (key) => (key === 'eventReactions' ? structuredClone(stored) : defaults[key]),
+    notify: () => {},
+    async saveEventReactions(items) {
+      if (failSave) throw Error('Synthetic save failure');
+      stored = structuredClone(items);
+      return structuredClone(items);
+    },
+  };
+  w.HlasSpeech = {
+    busy: false,
+    previewRemark(options) {
+      callbacks = options;
+      spoken.push(options.text);
+      return true;
+    },
+    stopRemark() {
+      callbacks?.onEnd({ cancelled: true });
+    },
+  };
+  w.HlasAvatarReactions = {
+    items: () => [
+      { id: 'system-bow', name: 'Bow' },
+      { id: 'system-shake', name: 'Shake' },
+      { id: 'system-shrug', name: 'Shrug' },
+    ],
+    playList: (ids, valid) => {
+      if (valid()) motions.push(ids);
+      return true;
+    },
+    stop: () => {},
+  };
+  w.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  w.HTMLDialogElement.prototype.close = function (value) {
+    this.returnValue = value;
+    this.open = false;
+    this.dispatchEvent(new w.Event('close'));
+  };
+  const api = mountReactions(d, w);
+  assert.equal(
+    d.getElementById('reactionChoice'),
+    null,
+    'The event editor is a list, never a dropdown',
+  );
+  assert.equal(d.querySelectorAll('[data-event-id]').length, stored.length);
   assert.ok(api.definition('memory-save'));
-  assert.equal(api.match('zapamatuj si'),null,'A bare memory prefix cannot acknowledge an unsaved fact');
-  assert.equal(d.querySelector('[data-event-id=memory-save] [data-field=clickParts]').parentElement.hidden,true);
-  const previewCount=spoken.length;
-  w.dispatchEvent(new w.CustomEvent('hlas:memory-saved',{detail:{text:'Successfully saved'}}));
-  assert.equal(callbacks.text,'Successfully saved');callbacks.onPlay();callbacks.onEnd();await settle();
-  assert.equal(spoken.length,previewCount+1);motions.length=0;
-  const row=()=>d.querySelector('[data-event-id=wake]');
-  assert.equal(d.querySelector('[data-save-event]'),null,'Events save automatically');
-  assert.equal(row().querySelector('.event-animations').parentElement.parentElement,row().querySelector('[data-field=clickParts]').parentElement.parentElement,'Animation and double-click choices share a row');
-  assert.equal(row().querySelector('[data-field=name]').parentElement.hidden,true,'System names come from translations');
-  const originalGreeting=defaults.eventReactions.find(item=>item.event==='wake');
-  for(const language of ['cs','en']){
-    assert.deepEqual(row().querySelector(`[data-field=text-${language}]`).value.split('\n'),originalGreeting.text[language]);
-    assert.deepEqual(row().querySelector(`[data-field=phrases-${language}]`).value.split('\n'),originalGreeting.phrases[language]);
+  assert.equal(
+    api.match('zapamatuj si'),
+    null,
+    'A bare memory prefix cannot acknowledge an unsaved fact',
+  );
+  assert.equal(
+    d.querySelector('[data-event-id=memory-save] [data-field=clickParts]').parentElement.hidden,
+    true,
+  );
+  const previewCount = spoken.length;
+  w.dispatchEvent(
+    new w.CustomEvent('hlas:memory-saved', { detail: { text: 'Successfully saved' } }),
+  );
+  assert.equal(callbacks.text, 'Successfully saved');
+  callbacks.onPlay();
+  callbacks.onEnd();
+  await settle();
+  assert.equal(spoken.length, previewCount + 1);
+  motions.length = 0;
+  const row = () => d.querySelector('[data-event-id=wake]');
+  assert.equal(d.querySelector('[data-save-event]'), null, 'Events save automatically');
+  assert.equal(
+    row().querySelector('.event-animations').parentElement.parentElement,
+    row().querySelector('[data-field=clickParts]').parentElement.parentElement,
+    'Animation and double-click choices share a row',
+  );
+  assert.equal(
+    row().querySelector('[data-field=name]').parentElement.hidden,
+    true,
+    'System names come from translations',
+  );
+  const originalGreeting = defaults.eventReactions.find((item) => item.event === 'wake');
+  for (const language of ['cs', 'en']) {
+    assert.deepEqual(
+      row().querySelector(`[data-field=text-${language}]`).value.split('\n'),
+      originalGreeting.text[language],
+    );
+    assert.deepEqual(
+      row().querySelector(`[data-field=phrases-${language}]`).value.split('\n'),
+      originalGreeting.phrases[language],
+    );
   }
-  assert.ok(api.match(originalGreeting.phrases.en[0]),'English commands work with Czech communication');
+  assert.ok(
+    api.match(originalGreeting.phrases.en[0]),
+    'English commands work with Czech communication',
+  );
   assert.ok(el('wakePhrase').value.includes(originalGreeting.phrases.en[0]));
-  const fields=[...row().querySelectorAll('textarea')].map(node=>node.dataset.field);
-  assert.deepEqual(fields,['phrases-cs','phrases-en','text-cs','text-en']);
-  row().querySelector('[data-field=text-en]').value='English greeting';
-  row().querySelector('[data-field=phrases-en]').value='hello there';
+  const fields = [...row().querySelectorAll('textarea')].map((node) => node.dataset.field);
+  assert.deepEqual(fields, ['phrases-cs', 'phrases-en', 'text-cs', 'text-en']);
+  row().querySelector('[data-field=text-en]').value = 'English greeting';
+  row().querySelector('[data-field=phrases-en]').value = 'hello there';
 
-  row().querySelector('[data-field=text-cs]').value='Custom greeting';row().querySelector('[data-animation=system-bow]').checked=true;
-  row().querySelector('[data-field=text-cs]').dispatchEvent(new w.Event('change',{bubbles:true}));await settle();
-  assert.equal(stored.find(item=>item.event==='wake').text.cs[0],'Custom greeting');
-  assert.deepEqual(stored.find(item=>item.event==='wake').text.en,['English greeting']);
-  assert.deepEqual(stored.find(item=>item.event==='wake').phrases.en,['hello there']);
+  row().querySelector('[data-field=text-cs]').value = 'Custom greeting';
+  row().querySelector('[data-animation=system-bow]').checked = true;
+  row()
+    .querySelector('[data-field=text-cs]')
+    .dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  assert.equal(stored.find((item) => item.event === 'wake').text.cs[0], 'Custom greeting');
+  assert.deepEqual(stored.find((item) => item.event === 'wake').text.en, ['English greeting']);
+  assert.deepEqual(stored.find((item) => item.event === 'wake').phrases.en, ['hello there']);
   assert.ok(api.match('hello there'));
-  api.run('wake');assert.equal(callbacks.text,'Custom greeting');callbacks.onPlay();callbacks.onEnd();assert.equal(motions.length,1);
-  el('communicationLanguage').value='en';
-  api.run('wake',{preview:true});assert.equal(callbacks.text,'English greeting');callbacks.onEnd();
-  row().querySelector('[data-field=text-en]').value='';
-  row().querySelector('[data-field=text-en]').dispatchEvent(new w.Event('change',{bubbles:true}));await settle();
-  const speechCount=spoken.length;api.run('wake',{preview:true});assert.equal(spoken.length,speechCount,'An empty English response never falls back to Czech');
-  el('communicationLanguage').value='cs';
-  row().querySelector('[data-field=text-cs]').value='Unsaved greeting';
-  failSave=true;row().querySelector('[data-field=text-cs]').dispatchEvent(new w.Event('change',{bubbles:true}));await settle();failSave=false;
-  assert.equal(row().querySelector('[data-field=text-cs]').value,'Unsaved greeting','A failed save retains the draft');
-  assert.equal(stored.find(item=>item.event==='wake').text.cs[0],'Custom greeting');
-  el('newReaction').click();const custom=d.querySelector('[data-event-id]:last-child');
-  assert.equal(row().querySelector('[data-field=text-cs]').value,'Unsaved greeting','Adding an event preserves another open draft');
-  custom.querySelector('[data-field=name]').value='Custom dance';custom.querySelector('[data-field=phrases-cs]').value='custom dance';custom.querySelector('[data-field=text-cs]').value='With pleasure';custom.querySelector('[data-animation=system-bow]').checked=true;
-  custom.querySelector('[data-field=text-cs]').dispatchEvent(new w.Event('change',{bubbles:true}));await settle();assert.equal(api.match('custom dance').name,'Custom dance');
-  assert.equal(row().querySelector('[data-field=text-cs]').value,'Unsaved greeting','Saving another event preserves the existing draft');
-  assert.equal(row().querySelector('[data-remove-reaction]'),null);
-  const remove=custom.querySelector('.vrma-item-heading [data-remove-reaction]');
-  remove.click();assert.equal(d.querySelector('dialog.delete-confirmation p').textContent,'Custom dance');
-  d.querySelector('dialog.delete-confirmation .secondary').click();await settle();
-  assert.ok(api.match('custom dance'),'Declining preserves the reaction');
-  const count=spoken.length;api.match('custom dance',{peek:true});assert.equal(spoken.length,count,'Command probes never execute reactions');
-  Object.defineProperty(d,'hidden',{value:false,configurable:true});w.requestAnimationFrame=()=>1;w.cancelAnimationFrame=()=>{};
-  const input={running:false,start:async()=>{throw Object.assign(Error('Denied'),{name:'NotAllowedError'});},stop(){this.running=false;},sample:()=>null};
-  const dispose=mountMusicPanel(d,w,input);el('musicAnalysis').click();const initial=callbacks;assert.ok(Object.values(api.definition('music-start').text).flat().includes(initial.text));
-  await settle();assert.equal(callbacks,initial,'Permission rejection does not interrupt the original line');initial.onPlay();initial.onEnd();await settle();
-  assert.ok(Object.values(api.definition('rejection').text).flat().includes(callbacks.text));callbacks.onEnd();
-  input.start=async()=>{throw Error('Broken device');};el('musicAnalysis').click();const failing=callbacks;await settle();failing.onEnd();await settle();assert.ok(Object.values(api.definition('error').text).flat().includes(callbacks.text));callbacks.onEnd();
-  input.start=async()=>{input.running=true;return true;};el('musicAnalysis').click();callbacks.onEnd();await settle();assert.equal(input.running,true);
-  const beforeStop=spoken.length;w.dispatchEvent(new w.Event('hlas:stop-all'));assert.equal(spoken.length,beforeStop);assert.equal(input.running,false);
-  const requests=[],request=api.request;let movementState;
-  w.addEventListener('hlas:music-state',event=>{movementState=event.detail.dance;});
-  api.request=(event,options)=>{requests.push({event,analysis:el('musicAnalysis').checked,dance:el('musicDance').checked,movementState});return request(event,options);};
+  api.run('wake');
+  assert.equal(callbacks.text, 'Custom greeting');
+  callbacks.onPlay();
+  callbacks.onEnd();
+  assert.equal(motions.length, 1);
+  el('communicationLanguage').value = 'en';
+  api.run('wake', { preview: true });
+  assert.equal(callbacks.text, 'English greeting');
+  callbacks.onEnd();
+  row().querySelector('[data-field=text-en]').value = '';
+  row()
+    .querySelector('[data-field=text-en]')
+    .dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  const speechCount = spoken.length;
+  api.run('wake', { preview: true });
+  assert.equal(spoken.length, speechCount, 'An empty English response never falls back to Czech');
+  el('communicationLanguage').value = 'cs';
+  row().querySelector('[data-field=text-cs]').value = 'Unsaved greeting';
+  failSave = true;
+  row()
+    .querySelector('[data-field=text-cs]')
+    .dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  failSave = false;
+  assert.equal(
+    row().querySelector('[data-field=text-cs]').value,
+    'Unsaved greeting',
+    'A failed save retains the draft',
+  );
+  assert.equal(stored.find((item) => item.event === 'wake').text.cs[0], 'Custom greeting');
+  el('newReaction').click();
+  const custom = d.querySelector('[data-event-id]:last-child');
+  assert.equal(
+    row().querySelector('[data-field=text-cs]').value,
+    'Unsaved greeting',
+    'Adding an event preserves another open draft',
+  );
+  custom.querySelector('[data-field=name]').value = 'Custom dance';
+  custom.querySelector('[data-field=phrases-cs]').value = 'custom dance';
+  custom.querySelector('[data-field=text-cs]').value = 'With pleasure';
+  custom.querySelector('[data-animation=system-bow]').checked = true;
+  custom
+    .querySelector('[data-field=text-cs]')
+    .dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  assert.equal(api.match('custom dance').name, 'Custom dance');
+  assert.equal(
+    row().querySelector('[data-field=text-cs]').value,
+    'Unsaved greeting',
+    'Saving another event preserves the existing draft',
+  );
+  assert.equal(row().querySelector('[data-remove-reaction]'), null);
+  const remove = custom.querySelector('.vrma-item-heading [data-remove-reaction]');
+  remove.click();
+  assert.equal(d.querySelector('dialog.delete-confirmation p').textContent, 'Custom dance');
+  d.querySelector('dialog.delete-confirmation .secondary').click();
+  await settle();
+  assert.ok(api.match('custom dance'), 'Declining preserves the reaction');
+  const count = spoken.length;
+  api.match('custom dance', { peek: true });
+  assert.equal(spoken.length, count, 'Command probes never execute reactions');
+  Object.defineProperty(d, 'hidden', { value: false, configurable: true });
+  w.requestAnimationFrame = () => 1;
+  w.cancelAnimationFrame = () => {};
+  const input = {
+    running: false,
+    start: async () => {
+      throw Object.assign(Error('Denied'), { name: 'NotAllowedError' });
+    },
+    stop() {
+      this.running = false;
+    },
+    sample: () => null,
+  };
+  const dispose = mountMusicPanel(d, w, input);
   el('musicAnalysis').click();
-  assert.equal(requests.at(-1).event,'music-start');assert.equal(requests.at(-1).analysis,true,'Analysis is checked before requesting its reaction');
-  callbacks.onEnd();await settle();assert.equal(el('musicAnalysis').checked,true);
+  const initial = callbacks;
+  assert.ok(Object.values(api.definition('music-start').text).flat().includes(initial.text));
+  await settle();
+  assert.equal(callbacks, initial, 'Permission rejection does not interrupt the original line');
+  initial.onPlay();
+  initial.onEnd();
+  await settle();
+  assert.ok(Object.values(api.definition('rejection').text).flat().includes(callbacks.text));
+  callbacks.onEnd();
+  input.start = async () => {
+    throw Error('Broken device');
+  };
   el('musicAnalysis').click();
-  assert.equal(requests.at(-1).event,'music-stop');assert.equal(requests.at(-1).analysis,false,'Analysis is unchecked before requesting its reaction');
-  callbacks.onEnd();await settle();assert.equal(input.running,false);
-  const beforeRestore=spoken.length;
-  const dance=el('musicDance'),danceDefinition=api.definition('dance-start');
-  dance.checked=true;dance.dispatchEvent(new w.Event('change',{bubbles:true}));
-  assert.equal(spoken.length,beforeRestore,'Restoring the movement preference does not request a reaction or capture');
-  assert.equal(input.running,false);
-  dance.checked=false;danceDefinition.timing='before';
-  const beforeDance=spoken.length;dance.click();
-  assert.equal(dance.checked,true,'The checkbox is checked immediately');
-  assert.deepEqual(requests.at(-1),{event:'dance-start',analysis:false,dance:true,movementState:true},'The checked movement state is published before requesting its reaction');
-  assert.equal(spoken.length,beforeDance+1,'The movement checkbox requests one dance-start reaction');
+  const failing = callbacks;
+  await settle();
+  failing.onEnd();
+  await settle();
+  assert.ok(Object.values(api.definition('error').text).flat().includes(callbacks.text));
+  callbacks.onEnd();
+  input.start = async () => {
+    input.running = true;
+    return true;
+  };
+  el('musicAnalysis').click();
+  callbacks.onEnd();
+  await settle();
+  assert.equal(input.running, true);
+  const beforeStop = spoken.length;
+  w.dispatchEvent(new w.Event('hlas:stop-all'));
+  assert.equal(spoken.length, beforeStop);
+  assert.equal(input.running, false);
+  const requests = [],
+    request = api.request;
+  let movementState;
+  w.addEventListener('hlas:music-state', (event) => {
+    movementState = event.detail.dance;
+  });
+  api.request = (event, options) => {
+    requests.push({
+      event,
+      analysis: el('musicAnalysis').checked,
+      dance: el('musicDance').checked,
+      movementState,
+    });
+    return request(event, options);
+  };
+  el('musicAnalysis').click();
+  assert.equal(requests.at(-1).event, 'music-start');
+  assert.equal(
+    requests.at(-1).analysis,
+    true,
+    'Analysis is checked before requesting its reaction',
+  );
+  callbacks.onEnd();
+  await settle();
+  assert.equal(el('musicAnalysis').checked, true);
+  el('musicAnalysis').click();
+  assert.equal(requests.at(-1).event, 'music-stop');
+  assert.equal(
+    requests.at(-1).analysis,
+    false,
+    'Analysis is unchecked before requesting its reaction',
+  );
+  callbacks.onEnd();
+  await settle();
+  assert.equal(input.running, false);
+  const beforeRestore = spoken.length;
+  const dance = el('musicDance'),
+    danceDefinition = api.definition('dance-start');
+  dance.checked = true;
+  dance.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.equal(
+    spoken.length,
+    beforeRestore,
+    'Restoring the movement preference does not request a reaction or capture',
+  );
+  assert.equal(input.running, false);
+  dance.checked = false;
+  danceDefinition.timing = 'before';
+  const beforeDance = spoken.length;
+  dance.click();
+  assert.equal(dance.checked, true, 'The checkbox is checked immediately');
+  assert.deepEqual(
+    requests.at(-1),
+    { event: 'dance-start', analysis: false, dance: true, movementState: true },
+    'The checked movement state is published before requesting its reaction',
+  );
+  assert.equal(
+    spoken.length,
+    beforeDance + 1,
+    'The movement checkbox requests one dance-start reaction',
+  );
   assert.ok(Object.values(danceDefinition.text).flat().includes(callbacks.text));
-  await settle();assert.equal(input.running,true,'Enabling movement starts capture when needed');
-  assert.equal(dance.checked,true,'A before-timed reaction never clears the checkbox');
-  callbacks.onPlay();callbacks.onEnd();await settle();assert.equal(dance.checked,true);
-  const beforeDanceStop=spoken.length;dance.click();
-  assert.equal(dance.checked,false,'The checkbox is unchecked immediately');
-  assert.deepEqual(requests.at(-1),{event:'dance-stop',analysis:true,dance:false,movementState:false},'The unchecked movement state is published before requesting its reaction');
-  assert.equal(spoken.length,beforeDanceStop+1,'The movement checkbox requests one dance-stop reaction');
+  await settle();
+  assert.equal(input.running, true, 'Enabling movement starts capture when needed');
+  assert.equal(dance.checked, true, 'A before-timed reaction never clears the checkbox');
+  callbacks.onPlay();
+  callbacks.onEnd();
+  await settle();
+  assert.equal(dance.checked, true);
+  const beforeDanceStop = spoken.length;
+  dance.click();
+  assert.equal(dance.checked, false, 'The checkbox is unchecked immediately');
+  assert.deepEqual(
+    requests.at(-1),
+    { event: 'dance-stop', analysis: true, dance: false, movementState: false },
+    'The unchecked movement state is published before requesting its reaction',
+  );
+  assert.equal(
+    spoken.length,
+    beforeDanceStop + 1,
+    'The movement checkbox requests one dance-stop reaction',
+  );
   assert.ok(Object.values(api.definition('dance-stop').text).flat().includes(callbacks.text));
-  callbacks.onEnd();await settle();assert.equal(dance.checked,false);assert.equal(input.running,true,'Stopping movement preserves capture');
-  dance.click();await settle();assert.equal(dance.checked,true,'Movement can restart immediately with capture already running');
-  const interruptedStart=callbacks;dance.click();await settle();assert.equal(dance.checked,false,'Movement can be disabled before its start reaction ends');
-  interruptedStart.onEnd();await settle();assert.equal(dance.checked,false,'An interrupted reaction cannot restore an outdated checkbox state');
-  callbacks.onEnd();await settle();
-  const beforeDanceCleanup=spoken.length;dispose();dance.click();assert.equal(spoken.length,beforeDanceCleanup,'Disposing the panel removes its checkbox handler');
-  remove.click();d.querySelector('dialog.delete-confirmation button:not(.secondary)').click();await settle();
-  assert.equal(api.match('custom dance'),null,'Confirming deletes the reaction');
+  callbacks.onEnd();
+  await settle();
+  assert.equal(dance.checked, false);
+  assert.equal(input.running, true, 'Stopping movement preserves capture');
+  dance.click();
+  await settle();
+  assert.equal(
+    dance.checked,
+    true,
+    'Movement can restart immediately with capture already running',
+  );
+  const interruptedStart = callbacks;
+  dance.click();
+  await settle();
+  assert.equal(dance.checked, false, 'Movement can be disabled before its start reaction ends');
+  interruptedStart.onEnd();
+  await settle();
+  assert.equal(
+    dance.checked,
+    false,
+    'An interrupted reaction cannot restore an outdated checkbox state',
+  );
+  callbacks.onEnd();
+  await settle();
+  const beforeDanceCleanup = spoken.length;
+  dispose();
+  dance.click();
+  assert.equal(
+    spoken.length,
+    beforeDanceCleanup,
+    'Disposing the panel removes its checkbox handler',
+  );
+  remove.click();
+  d.querySelector('dialog.delete-confirmation button:not(.secondary)').click();
+  await settle();
+  assert.equal(api.match('custom dance'), null, 'Confirming deletes the reaction');
   dom.window.close();
 }
 {
-  const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://localhost:8765'}),w=dom.window,d=w.document;
-  let stored=structuredClone(defaults.eventReactions),release,calls=0;
-  w.HlasSettings={get:()=>structuredClone(stored),notify(){},async saveEventReactions(items){calls++;if(calls===1)await new Promise(resolve=>{release=resolve;});stored=structuredClone(items);return structuredClone(items);}};
-  mountReactions(d,w);
-  const wake=d.querySelector('[data-event-id=wake] [data-field=text-cs]');
-  wake.focus();wake.value='First draft';wake.dispatchEvent(new w.Event('change',{bubbles:true}));await settle();
-  wake.value='Latest draft';wake.dispatchEvent(new w.Event('change',{bubbles:true}));
-  const area=d.querySelector('[data-event-id=stop] [data-field=clickParts] input[value=head]');
-  area.click();release();await settle();
-  assert.equal(stored.find(item=>item.event==='wake').text.cs[0],'Latest draft','Edits made during a request are queued');
-  assert.ok(stored.find(item=>item.event==='stop').clickParts.includes('head'),'Another event retains its change');
-  assert.equal(d.activeElement,wake,'Autosave preserves the focused editor');
-  area.click();await settle();assert.ok(!stored.find(item=>item.event==='stop').clickParts.includes('head'));
-  wake.value='Debounced draft';wake.dispatchEvent(new w.Event('input',{bubbles:true}));
-  const before=calls;await new Promise(resolve=>w.setTimeout(resolve,450));await settle();
-  assert.equal(calls,before+1);assert.equal(stored.find(item=>item.event==='wake').text.cs[0],'Debounced draft');
+  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+      url: 'http://localhost:8765',
+    }),
+    w = dom.window,
+    d = w.document;
+  let stored = structuredClone(defaults.eventReactions),
+    release,
+    calls = 0;
+  w.HlasSettings = {
+    get: () => structuredClone(stored),
+    notify() {},
+    async saveEventReactions(items) {
+      calls++;
+      if (calls === 1)
+        await new Promise((resolve) => {
+          release = resolve;
+        });
+      stored = structuredClone(items);
+      return structuredClone(items);
+    },
+  };
+  mountReactions(d, w);
+  const wake = d.querySelector('[data-event-id=wake] [data-field=text-cs]');
+  wake.focus();
+  wake.value = 'First draft';
+  wake.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  wake.value = 'Latest draft';
+  wake.dispatchEvent(new w.Event('change', { bubbles: true }));
+  const area = d.querySelector('[data-event-id=stop] [data-field=clickParts] input[value=head]');
+  area.click();
+  release();
+  await settle();
+  assert.equal(
+    stored.find((item) => item.event === 'wake').text.cs[0],
+    'Latest draft',
+    'Edits made during a request are queued',
+  );
+  assert.ok(
+    stored.find((item) => item.event === 'stop').clickParts.includes('head'),
+    'Another event retains its change',
+  );
+  assert.equal(d.activeElement, wake, 'Autosave preserves the focused editor');
+  area.click();
+  await settle();
+  assert.ok(!stored.find((item) => item.event === 'stop').clickParts.includes('head'));
+  wake.value = 'Debounced draft';
+  wake.dispatchEvent(new w.Event('input', { bubbles: true }));
+  const before = calls;
+  await new Promise((resolve) => w.setTimeout(resolve, 450));
+  await settle();
+  assert.equal(calls, before + 1);
+  assert.equal(stored.find((item) => item.event === 'wake').text.cs[0], 'Debounced draft');
   dom.window.close();
 }
-console.log('OK: unified event list, custom commands, animation ownership, operation errors/rejections after speech and cancellation.');
+console.log(
+  'OK: unified event list, custom commands, animation ownership, operation errors/rejections after speech and cancellation.',
+);
 
 {
-  const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://localhost:8765'}),w=dom.window,d=w.document;
-  const interruptions=[],stops=[];
-  w.HlasSettings={get:key=>structuredClone(defaults[key]),notify(){}};
-  w.HlasAvatarReactions={items:()=>[],playList:()=>true,stop:options=>stops.push(options)};
-  w.addEventListener('hlas:interrupt',event=>interruptions.push(event.detail));
-  const api=mountReactions(d,w);
-  assert.equal(api.match('stop',{peek:true}).event,'actions-stop');
+  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+      url: 'http://localhost:8765',
+    }),
+    w = dom.window,
+    d = w.document;
+  const interruptions = [],
+    stops = [];
+  w.HlasSettings = { get: (key) => structuredClone(defaults[key]), notify() {} };
+  w.HlasAvatarReactions = {
+    items: () => [],
+    playList: () => true,
+    stop: (options) => stops.push(options),
+  };
+  w.addEventListener('hlas:interrupt', (event) => interruptions.push(event.detail));
+  const api = mountReactions(d, w);
+  assert.equal(api.match('stop', { peek: true }).event, 'actions-stop');
   await api.request('actions-stop').done;
-  assert.equal(interruptions.length,1,'Stop always interrupts independently of the automatic interruption preference');
-  assert.equal(interruptions[0].preserveMusic,true);
-  assert.ok(stops.some(options=>options.preserveMusic),'The animation stop preserves music playback');
+  assert.equal(
+    interruptions.length,
+    1,
+    'Stop always interrupts independently of the automatic interruption preference',
+  );
+  assert.equal(interruptions[0].preserveMusic, true);
+  assert.ok(
+    stops.some((options) => options.preserveMusic),
+    'The animation stop preserves music playback',
+  );
   dom.window.close();
 }

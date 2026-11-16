@@ -1,254 +1,615 @@
-const assert=require('node:assert/strict'),fs=require('node:fs');
-const {JSDOM}=require('jsdom');
-const distributionDefaults=JSON.parse(fs.readFileSync('config.defaults.json','utf8'));
-const html=fs.readFileSync('web/index.html','utf8'),settings=fs.readFileSync('web/settings.js','utf8'),view=fs.readFileSync('web/conversation.js','utf8');
-let config={version:1,revision:0,migrated:false,values:{}},rejectSave=false;
-const patches=[];
-async function page(conversation=false,legacy=null){
-  const dom=new JSDOM(conversation?html.replace('<body>','<body class="conversation-page">'):html,{url:'http://127.0.0.1:8765'+(conversation?'/conversation':'/'),runScripts:'outside-only'});
-  const w=dom.window;
-  const schedule=w.setTimeout.bind(w);
-  w.setTimeout=(callback,delay,...args)=>{if(delay===5000)w.expireToast=callback;return schedule(callback,delay,...args);};
-  if(legacy)w.localStorage.setItem('hlas.settings.v1',typeof legacy==='string'?legacy:JSON.stringify(legacy));
-  w.fetch=async(path,options={})=>{
-    if(options.method){
-      const {values}=JSON.parse(options.body);patches.push({path,values});
-      if(rejectSave)return{ok:false,json:async()=>({error:'disk full'})};
-      if(!path.endsWith('/migrate')||!config.migrated)config={...config,revision:config.revision+1,migrated:true,values:{...config.values,...values}};
-    }
-    return {ok:true,json:async()=>({...config,defaults:distributionDefaults.settings,deviceDefaults:distributionDefaults.device,csrf:'test'})};
+const assert = require('node:assert/strict'),
+  fs = require('node:fs');
+const { JSDOM } = require('jsdom');
+const distributionDefaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
+const html = fs.readFileSync('web/index.html', 'utf8'),
+  settings = fs.readFileSync('web/settings.js', 'utf8'),
+  view = fs.readFileSync('web/conversation.js', 'utf8');
+let config = { version: 1, revision: 0, values: {} },
+  rejectSave = false;
+const patches = [];
+async function page(conversation = false, legacy = null) {
+  const dom = new JSDOM(
+    conversation ? html.replace('<body>', '<body class="conversation-page">') : html,
+    {
+      url: 'http://127.0.0.1:8765' + (conversation ? '/conversation' : '/'),
+      runScripts: 'outside-only',
+    },
+  );
+  const w = dom.window;
+  const schedule = w.setTimeout.bind(w);
+  w.setTimeout = (callback, delay, ...args) => {
+    if (delay === 5000) w.expireToast = callback;
+    return schedule(callback, delay, ...args);
   };
-  w.eval(fs.readFileSync('web/theme.js','utf8'));w.eval(settings);await w.HlasSettings.ready;
-  const sourceIds=[...w.document.querySelectorAll('[id]')].map(node=>node.id);
+  if (legacy) {
+    w.localStorage.setItem(
+      'hlas.settings.v1',
+      typeof legacy === 'string' ? legacy : JSON.stringify(legacy),
+    );
+    if (typeof legacy === 'object')
+      w.localStorage.setItem(
+        'hlas.device.v1',
+        JSON.stringify({
+          values: {
+            microphone: legacy.values.microphone,
+            browserLocation: legacy.values.browserLocation,
+          },
+        }),
+      );
+  }
+  w.fetch = async (path, options = {}) => {
+    if (options.method) {
+      const { values } = JSON.parse(options.body);
+      patches.push({ path, values });
+      if (rejectSave) return { ok: false, json: async () => ({ error: 'disk full' }) };
+      config = {
+        ...config,
+        revision: config.revision + 1,
+        values: { ...config.values, ...values },
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        ...config,
+        defaults: distributionDefaults.settings,
+        deviceDefaults: distributionDefaults.device,
+        csrf: 'test',
+      }),
+    };
+  };
+  w.eval(fs.readFileSync('web/theme.js', 'utf8'));
+  w.eval(settings);
+  await w.HlasSettings.ready;
+  const sourceIds = [...w.document.querySelectorAll('[id]')].map((node) => node.id);
   w.eval(view);
-  for(const id of sourceIds)assert.equal(w.document.querySelectorAll(`[id="${id}"]`).length,1,id+' survives in the single interface');
+  for (const id of sourceIds)
+    assert.equal(
+      w.document.querySelectorAll(`[id="${id}"]`).length,
+      1,
+      id + ' survives in the single interface',
+    );
   return dom;
 }
-(async()=>{
-  const legacy={version:1,values:{model:'large-v3',speechVoice:'jirka',chatModel:'preferred-model',microphone:'headset-id',listenThreshold:-38,wakePhrase:'Ahoj Anno',autoSendSTT:true,autoSpeak:true,avatarView:'body',avatarIdle:false,webSearch:false,browserLocation:true,continuousListen:true,question:'Do not restore'}};
-  const lab=await page(false,legacy),w=lab.window,el=id=>w.document.getElementById(id);
-  assert.equal(el('assistantAddress').value,'Anno');assert.equal(el('wakePhrase').value,'Ahoj');assert.equal(el('stopPhrase').value.toLowerCase(),'konec');
-  assert.equal(el('model').value,'large-v3');assert.equal(el('listenThresholdValue').textContent,'-38 dBFS');
-  assert.equal(el('autoSpeak').checked,true);assert.equal(el('continuousListen').checked,false);assert.equal(el('question').value,'');
-  assert.equal(el('autoStartListening').checked,false);
-  assert.equal(el('autoStartConversation').checked,false);
-  assert.ok(el('autoStartConversation').closest('.microphone-panel'),'The conversation preference belongs to Microphone');
-  el('autoStartConversation').checked=true;el('autoStartConversation').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();assert.equal(config.values.autoStartConversation,true);
-  el('autoStartConversation').checked=false;el('autoStartConversation').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();assert.equal(config.values.autoStartConversation,false,'An explicit false preference is retained');
+(async () => {
+  const legacy = {
+    version: 1,
+    values: {
+      model: 'large-v3',
+      speechVoice: 'jirka',
+      chatModel: 'preferred-model',
+      microphone: 'headset-id',
+      listenThreshold: -38,
+      assistantAddress: 'Anno',
+      autoSendSTT: true,
+      autoSpeak: true,
+      avatarView: 'body',
+      avatarIdle: false,
+      webSearch: false,
+      browserLocation: true,
+      continuousListen: true,
+      question: 'Do not restore',
+    },
+  };
+  config.values = Object.fromEntries(
+    Object.entries(legacy.values).filter(
+      ([key]) => !['microphone', 'browserLocation', 'continuousListen', 'question'].includes(key),
+    ),
+  );
+  const lab = await page(false, legacy),
+    w = lab.window,
+    el = (id) => w.document.getElementById(id);
+  assert.equal(el('assistantAddress').value, 'Anno');
+  assert.equal(el('wakePhrase').value, 'Ahoj');
+  assert.equal(el('stopPhrase').value.toLowerCase(), 'konec');
+  assert.equal(el('model').value, 'large-v3');
+  assert.equal(el('listenThresholdValue').textContent, '-38 dBFS');
+  assert.equal(el('autoSpeak').checked, true);
+  assert.equal(el('continuousListen').checked, false);
+  assert.equal(el('question').value, '');
+  assert.equal(el('autoStartListening').checked, false);
+  assert.equal(el('autoStartConversation').checked, false);
+  assert.ok(
+    el('autoStartConversation').closest('.microphone-panel'),
+    'The conversation preference belongs to Microphone',
+  );
+  el('autoStartConversation').checked = true;
+  el('autoStartConversation').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.autoStartConversation, true);
+  el('autoStartConversation').checked = false;
+  el('autoStartConversation').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(
+    config.values.autoStartConversation,
+    false,
+    'An explicit false preference is retained',
+  );
 
-  el('autoStartListening').checked=true;el('autoStartListening').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();assert.equal(config.values.autoStartListening,true);
-  assert.equal(config.values.microphone,undefined);assert.equal(config.values.browserLocation,undefined);
-  for(const [id,value] of [['speechVoice','jirka'],['chatModel','preferred-model'],['microphone','headset-id']]){
-    el(id).replaceChildren(new w.Option('Fallback','fallback'),new w.Option('Preferred',value));
-    w.HlasSettings.restoreSelect(id);assert.equal(el(id).value,value);
+  el('autoStartListening').checked = true;
+  el('autoStartListening').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.autoStartListening, true);
+  assert.equal(config.values.microphone, undefined);
+  assert.equal(config.values.browserLocation, undefined);
+  for (const [id, value] of [
+    ['speechVoice', 'jirka'],
+    ['chatModel', 'preferred-model'],
+    ['microphone', 'headset-id'],
+  ]) {
+    el(id).replaceChildren(new w.Option('Fallback', 'fallback'), new w.Option('Preferred', value));
+    w.HlasSettings.restoreSelect(id);
+    assert.equal(el(id).value, value);
   }
-  assert.deepEqual([...el('listenTimeout').options].map(option=>option.value),['0','10','20','30','45','60','90','120','300','600','900','1800']);
-  el('listenTimeout').value='0';el('listenTimeout').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-  assert.equal(config.values.listenTimeout,'0','Never is saved as an explicit zero timeout');
-  const unlimited=await page(true);
-  assert.equal(unlimited.window.document.getElementById('listenTimeout').value,'0','Never survives a page reload');
+  assert.deepEqual(
+    [...el('listenTimeout').options].map((option) => option.value),
+    ['0', '10', '20', '30', '45', '60', '90', '120', '300', '600', '900', '1800'],
+  );
+  el('listenTimeout').value = '0';
+  el('listenTimeout').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.listenTimeout, '0', 'Never is saved as an explicit zero timeout');
+  const unlimited = await page(true);
+  assert.equal(
+    unlimited.window.document.getElementById('listenTimeout').value,
+    '0',
+    'Never survives a page reload',
+  );
   unlimited.window.close();
-  el('listenTimeout').value='300';el('listenTimeout').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();assert.equal(config.values.listenTimeout,'300');
-  assert.equal(el('speechVolume').value,'100');assert.equal(el('remarkVolume').value,'50');
-  assert.equal(Number(el('remarkIntervalMin').value),distributionDefaults.settings.remarkIntervalMin*60);
-  for(const id of ['remarkIntervalMin','remarkIntervalMax','remarkRepeatMinutes']){
-    el(id).value='30';el(id).dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-    assert.equal(config.values[id],.5,'Persist seconds as compatible fractional minutes');
+  el('listenTimeout').value = '300';
+  el('listenTimeout').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.listenTimeout, '300');
+  assert.equal(el('speechVolume').value, '100');
+  assert.equal(el('remarkVolume').value, '50');
+  assert.equal(
+    Number(el('remarkIntervalMin').value),
+    distributionDefaults.settings.remarkIntervalMin * 60,
+  );
+  for (const id of ['remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes']) {
+    el(id).value = '30';
+    el(id).dispatchEvent(new w.Event('change'));
+    await w.HlasSettings.flush();
+    assert.equal(config.values[id], 0.5, 'Persist seconds as compatible fractional minutes');
   }
 
-  for(const [id,value] of [['speechVolume',0],['remarkVolume',27]]){
-    el(id).value=String(value);el(id).dispatchEvent(new w.Event('input'));await w.HlasSettings.flush();
-    assert.equal(config.values[id],value,'Persist numeric volume including explicit mute');
+  for (const [id, value] of [
+    ['speechVolume', 0],
+    ['remarkVolume', 27],
+  ]) {
+    el(id).value = String(value);
+    el(id).dispatchEvent(new w.Event('input'));
+    await w.HlasSettings.flush();
+    assert.equal(config.values[id], value, 'Persist numeric volume including explicit mute');
   }
-  el('avatarView').value='auto';el('avatarView').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-  assert.equal(config.values.avatarView,'auto','Automatic framing is saved');
-  assert.deepEqual([...el('avatarView').options].map(option=>option.value),['portrait','body','free','auto']);
-  el('avatarView').value='free';el('avatarView').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-  assert.equal(config.values.avatarView,'free','Free framing persists');
-  assert.equal(el('avatarAutoMinDuration').value,'4');
-  for(const value of [8.5,0]){
-    el('avatarAutoMinDuration').value=String(value);el('avatarAutoMinDuration').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-    assert.equal(config.values.avatarAutoMinDuration,value,'Persist fractional framing thresholds and explicit zero');
+  el('avatarView').value = 'auto';
+  el('avatarView').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarView, 'auto', 'Automatic framing is saved');
+  assert.deepEqual(
+    [...el('avatarView').options].map((option) => option.value),
+    ['portrait', 'body', 'free', 'auto'],
+  );
+  el('avatarView').value = 'free';
+  el('avatarView').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarView, 'free', 'Free framing persists');
+  assert.equal(el('avatarAutoMinDuration').value, '4');
+  for (const value of [8.5, 0]) {
+    el('avatarAutoMinDuration').value = String(value);
+    el('avatarAutoMinDuration').dispatchEvent(new w.Event('change'));
+    await w.HlasSettings.flush();
+    assert.equal(
+      config.values.avatarAutoMinDuration,
+      value,
+      'Persist fractional framing thresholds and explicit zero',
+    );
   }
-  el('speechSpeed').value='1.15';el('speechSpeed').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-  assert.equal(config.values.speechSpeed,'1.15');assert.equal(config.values.speechVoice,'jirka');
-  assert.deepEqual(Object.keys(patches.at(-1).values),['speechSpeed'],'Save only changed fields');
-  assert.equal(el('settingsToast').hidden,false);assert.ok(el('settingsToast').textContent.includes('Settings saved'));
-  assert.equal(el('settingsStatus').textContent,'');
-  w.expireToast();assert.equal(el('settingsToast').hidden,true);
-  el('avatarLookAt').checked=true;el('avatarLookAt').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();assert.equal(config.values.avatarLookAt,true);
-  el('avatarRandomIdle').checked=true;el('avatarRandomIdle').dispatchEvent(new w.Event('change'));
-  el('avatarIdleMin').value='15';el('avatarIdleMin').dispatchEvent(new w.Event('change'));
-  el('avatarIdleMax').value='45';el('avatarIdleMax').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();assert.equal(config.values.avatarRandomIdle,true);assert.equal(config.values.avatarIdleMin,15);assert.equal(config.values.avatarIdleMax,45);
-  assert.equal(el('avatarAutoGestures').checked,false);
-  assert.equal(el('remarkGestures').checked,true);
-  assert.equal(el('remarksEnabled'),null);
-  assert.equal(el('remarksAutomatic').checked,false);
-  el('remarksAutomatic').checked=true;el('remarksAutomatic').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();assert.equal(config.values.remarksAutomatic,true,'Save automatic remark playback');
-  el('remarkGestures').checked=false;el('remarkGestures').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();assert.equal(config.values.remarkGestures,false,'Save the separate remark gesture preference');
-  el('avatarAutoGestures').checked=true;el('avatarAutoGestures').dispatchEvent(new w.Event('change'));
-  el('avatarGestureIntensity').value='0.5';el('avatarGestureIntensity').dispatchEvent(new w.Event('change'));
+  el('speechSpeed').value = '1.15';
+  el('speechSpeed').dispatchEvent(new w.Event('change'));
   await w.HlasSettings.flush();
-  assert.equal(config.values.avatarAutoGestures,true);assert.equal(config.values.avatarGestureIntensity,'0.5');
-  assert.equal(el('interruptOnQuestion').checked,false,'Interrupting must be opt-in');
-  el('listenWhileSpeaking').checked=true;el('listenWhileSpeaking').dispatchEvent(new w.Event('change'));
-  el('interruptOnQuestion').checked=true;el('interruptOnQuestion').dispatchEvent(new w.Event('change'));
+  assert.equal(config.values.speechSpeed, '1.15');
+  assert.equal(config.values.speechVoice, 'jirka');
+  assert.deepEqual(Object.keys(patches.at(-1).values), ['speechSpeed'], 'Save only changed fields');
+  assert.equal(el('settingsToast').hidden, false);
+  assert.ok(el('settingsToast').textContent.includes('Settings saved'));
+  assert.equal(el('settingsStatus').textContent, '');
+  w.expireToast();
+  assert.equal(el('settingsToast').hidden, true);
+  el('avatarLookAt').checked = true;
+  el('avatarLookAt').dispatchEvent(new w.Event('change'));
   await w.HlasSettings.flush();
-  assert.equal(config.values.listenWhileSpeaking,true);assert.equal(config.values.interruptOnQuestion,true);
-  el('responseFormat').value='plain';el('responseFormat').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-  el('sttStrictness').value='very-strict';el('sttStrictness').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-  el('themeMode').value='light';el('themeMode').dispatchEvent(new w.Event('change'));
-  el('themeColor').value='blue';el('themeColor').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
-  assert.equal(w.document.documentElement.dataset.theme,'light');assert.equal(w.document.documentElement.dataset.color,'blue');
-  const companion=await page(true,{version:1,values:{speechSpeed:'0.85'}}),cw=companion.window,ce=id=>cw.document.getElementById(id);
-  assert.equal(ce('listenTimeout').value,'300');
-  assert.equal(ce('speechSpeed').value,'1.15','A different browser must load the server settings instead of stale local preferences');
-  assert.equal(ce('browserLocation').checked,false,'Location opt-in stays specific to each browser');
-  assert.equal(ce('interruptOnQuestion').checked,true,'The separate interrupt option must load across views');
-  assert.equal(ce('responseFormat').value,'plain','Rendering choice must persist across views');
-  assert.equal(ce('sttStrictness').value,'very-strict','Recognition strictness must persist across views');
-  assert.equal(ce('themeMode').value,'light');assert.equal(cw.document.documentElement.dataset.color,'blue');
-  assert.equal(patches.filter(p=>p.path.endsWith('/migrate')).length,1,'Migrate once');
-  const ids=[...cw.document.querySelectorAll('[id]')].map(n=>n.id);
-  for(const id of ids)assert.equal(cw.document.querySelectorAll(`[id="${id}"]`).length,1);
-  assert.equal(ce('avatarCanvas').closest('[hidden]'),null);assert.equal(ce('question').closest('[hidden]'),null);
-  assert.ok(ce('speechVoice').closest('#conversationSettings'));assert.ok(ce('webSearch').closest('#conversationSettings'));
-  assert.ok(ce('autoSendSTT').closest('#conversationSettings'));assert.ok(ce('autoSpeak').closest('#conversationSettings'));
-  for(const document of [w.document,cw.document]){
-    for(const [selector,title] of [['.recognition-settings','Speech to text (STT)'],['.connection-panel','AI model and chat'],['.speech-panel','Response voice (TTS)'],['.appearance-panel','Appearance'],['.language-panel','Languages'],['.microphone-panel','Microphone'],['.music-panel','Music analysis']]){
-      const panel=document.querySelector(selector);
-      assert.equal(panel.tagName,'DETAILS');assert.equal(panel.open,false);
+  assert.equal(config.values.avatarLookAt, true);
+  el('avatarRandomIdle').checked = true;
+  el('avatarRandomIdle').dispatchEvent(new w.Event('change'));
+  el('avatarIdleMin').value = '15';
+  el('avatarIdleMin').dispatchEvent(new w.Event('change'));
+  el('avatarIdleMax').value = '45';
+  el('avatarIdleMax').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarRandomIdle, true);
+  assert.equal(config.values.avatarIdleMin, 15);
+  assert.equal(config.values.avatarIdleMax, 45);
+  assert.equal(el('remarkGestures').checked, true);
+  assert.equal(el('remarksEnabled'), null);
+  assert.equal(el('remarksAutomatic').checked, false);
+  el('remarksAutomatic').checked = true;
+  el('remarksAutomatic').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.remarksAutomatic, true, 'Save automatic remark playback');
+  el('remarkGestures').checked = false;
+  el('remarkGestures').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.remarkGestures, false, 'Save the separate remark gesture preference');
+  await w.HlasSettings.flush();
+  assert.equal(el('interruptOnQuestion').checked, false, 'Interrupting must be opt-in');
+  el('listenWhileSpeaking').checked = true;
+  el('listenWhileSpeaking').dispatchEvent(new w.Event('change'));
+  el('interruptOnQuestion').checked = true;
+  el('interruptOnQuestion').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.listenWhileSpeaking, true);
+  assert.equal(config.values.interruptOnQuestion, true);
+  el('responseFormat').value = 'plain';
+  el('responseFormat').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  el('sttStrictness').value = 'very-strict';
+  el('sttStrictness').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  el('themeMode').value = 'light';
+  el('themeMode').dispatchEvent(new w.Event('change'));
+  el('themeColor').value = 'blue';
+  el('themeColor').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(w.document.documentElement.dataset.theme, 'light');
+  assert.equal(w.document.documentElement.dataset.color, 'blue');
+  const companion = await page(true, { version: 1, values: { speechSpeed: '0.85' } }),
+    cw = companion.window,
+    ce = (id) => cw.document.getElementById(id);
+  assert.equal(ce('listenTimeout').value, '300');
+  assert.equal(
+    ce('speechSpeed').value,
+    '1.15',
+    'A different browser must load the server settings instead of stale local preferences',
+  );
+  assert.equal(
+    ce('browserLocation').checked,
+    false,
+    'Location opt-in stays specific to each browser',
+  );
+  assert.equal(
+    ce('interruptOnQuestion').checked,
+    true,
+    'The separate interrupt option must load across views',
+  );
+  assert.equal(ce('responseFormat').value, 'plain', 'Rendering choice must persist across views');
+  assert.equal(
+    ce('sttStrictness').value,
+    'very-strict',
+    'Recognition strictness must persist across views',
+  );
+  assert.equal(ce('themeMode').value, 'light');
+  assert.equal(cw.document.documentElement.dataset.color, 'blue');
+  assert.equal(
+    patches.filter((p) => p.path.endsWith('/migrate')).length,
+    0,
+    'Never import obsolete browser settings',
+  );
+  const ids = [...cw.document.querySelectorAll('[id]')].map((n) => n.id);
+  for (const id of ids) assert.equal(cw.document.querySelectorAll(`[id="${id}"]`).length, 1);
+  assert.equal(ce('avatarCanvas').closest('[hidden]'), null);
+  assert.equal(ce('question').closest('[hidden]'), null);
+  assert.ok(ce('speechVoice').closest('#conversationSettings'));
+  assert.ok(ce('webSearch').closest('#conversationSettings'));
+  assert.ok(ce('autoSendSTT').closest('#conversationSettings'));
+  assert.ok(ce('autoSpeak').closest('#conversationSettings'));
+  for (const document of [w.document, cw.document]) {
+    for (const [selector, title] of [
+      ['.recognition-settings', 'Speech to text (STT)'],
+      ['.connection-panel', 'AI model and chat'],
+      ['.speech-panel', 'Response voice (TTS)'],
+      ['.appearance-panel', 'Appearance'],
+      ['.language-panel', 'Languages'],
+      ['.microphone-panel', 'Microphone'],
+      ['.music-panel', 'Music analysis'],
+    ]) {
+      const panel = document.querySelector(selector);
+      assert.equal(panel.tagName, 'DETAILS');
+      assert.equal(panel.open, false);
       assert.ok(panel.querySelector(':scope > summary').textContent.startsWith(title));
     }
-    for(const id of ['autoSendSTT','webSearch'])assert.ok(document.getElementById(id).closest('.connection-panel'));
+    for (const id of ['autoSendSTT', 'webSearch'])
+      assert.ok(document.getElementById(id).closest('.connection-panel'));
     assert.ok(document.getElementById('autoSpeak').closest('.speech-panel'));
-    const speechTest=document.getElementById('speechTest');
-    assert.equal(speechTest.tagName,'DETAILS');assert.equal(speechTest.open,false);
-    for(const id of ['speechTestText','voiceSample','readAnswer','stopSpeech'])assert.ok(document.getElementById(id).closest('#speechTest'));
-    assert.equal(document.querySelector('#conversationSwitches'),null);
+    const speechTest = document.getElementById('speechTest');
+    assert.equal(speechTest.tagName, 'DETAILS');
+    assert.equal(speechTest.open, false);
+    for (const id of ['speechTestText', 'voiceSample', 'readAnswer', 'stopSpeech'])
+      assert.ok(document.getElementById(id).closest('#speechTest'));
+    assert.equal(document.querySelector('#conversationSwitches'), null);
   }
-  const settleToggle=()=>new Promise(resolve=>setTimeout(resolve,10));
-  for(const document of [w.document,cw.document]){
-    assert.equal(document.querySelector('main > [hidden]'),null,'No hidden laboratory remains');
-    assert.equal(document.querySelector('a[href="/"]'),null,'No laboratory navigation remains');
-    for(const [id,parent] of [['record','.microphone-panel'],['playback','#recordingTest'],['download','#recordingTest'],['reference','#recognitionComparison'],['results','#recognitionComparison'],['export','#recognitionComparison'],['transcribe','#recognitionComparison'],['musicTempo','#musicDiagnostics'],['avatarState','#avatarStage']]){
-      assert.ok(document.getElementById(id).closest(parent),id+' belongs to its diagnostic section');
-      assert.equal(document.getElementById(id).parentElement.closest('[hidden]'),null,id+' is available');
+  const settleToggle = () => new Promise((resolve) => setTimeout(resolve, 10));
+  for (const document of [w.document, cw.document]) {
+    assert.equal(document.querySelector('main > [hidden]'), null, 'No hidden laboratory remains');
+    assert.equal(document.querySelector('.brand').getAttribute('href'), '/');
+    assert.equal(
+      document.querySelector('a[href="/"]:not(.brand)'),
+      null,
+      'No laboratory navigation remains',
+    );
+    for (const [id, parent] of [
+      ['record', '.microphone-panel'],
+      ['playback', '#recordingTest'],
+      ['download', '#recordingTest'],
+      ['reference', '#recognitionComparison'],
+      ['results', '#recognitionComparison'],
+      ['export', '#recognitionComparison'],
+      ['transcribe', '#recognitionComparison'],
+      ['musicTempo', '#musicDiagnostics'],
+      ['avatarState', '#avatarStage'],
+    ]) {
+      assert.ok(
+        document.getElementById(id).closest(parent),
+        id + ' belongs to its diagnostic section',
+      );
+      assert.equal(
+        document.getElementById(id).parentElement.closest('[hidden]'),
+        null,
+        id + ' is available',
+      );
     }
   }
-  for(const selector of ['.conversation','.avatar-panel'])assert.equal(cw.document.querySelector(selector).tagName,'SECTION','Conversation content stays expanded');
-  const sections=[...cw.document.querySelectorAll('#sharedSettings > details')];
-  assert.ok(sections.length>=10);
-  for(const section of sections){
-    assert.equal(section.getAttribute('name'),'conversation-settings-sections');section.open=true;await settleToggle();
-    assert.equal(sections.filter(panel=>panel.open).length,1);assert.equal(section.open,true);
+  for (const selector of ['.conversation', '.avatar-panel'])
+    assert.equal(
+      cw.document.querySelector(selector).tagName,
+      'SECTION',
+      'Conversation content stays expanded',
+    );
+  const sections = [...cw.document.querySelectorAll('#sharedSettings > details')];
+  assert.ok(sections.length >= 10);
+  for (const section of sections) {
+    assert.equal(section.getAttribute('name'), 'conversation-settings-sections');
+    section.open = true;
+    await settleToggle();
+    assert.equal(sections.filter((panel) => panel.open).length, 1);
+    assert.equal(section.open, true);
   }
-  const connection=cw.document.querySelector('.remarks-panel');connection.open=true;await settleToggle();
-  const nested=connection.querySelector('details');nested.open=true;await settleToggle();
-  assert.equal(connection.open,true,'Nested settings do not close their main section');
-  connection.open=false;await settleToggle();assert.equal(sections.filter(panel=>panel.open).length,0,'The open main section can be closed');
-  assert.equal(ce('companionWake').closest('.companion-status').nextElementSibling.className,'chat-library');
-  assert.equal(ce('chatStatus').hidden,true);
+  const connection = cw.document.querySelector('.remarks-panel');
+  connection.open = true;
+  await settleToggle();
+  const nested = connection.querySelector('details');
+  nested.open = true;
+  await settleToggle();
+  assert.equal(connection.open, true, 'Nested settings do not close their main section');
+  connection.open = false;
+  await settleToggle();
+  assert.equal(
+    sections.filter((panel) => panel.open).length,
+    0,
+    'The open main section can be closed',
+  );
+  assert.equal(
+    ce('companionWake').closest('.companion-status').nextElementSibling.className,
+    'chat-library',
+  );
+  assert.equal(ce('chatStatus').hidden, true);
   assert.ok(ce('profileAbout').closest('#conversationSettings'));
-  assert.ok(ce('browserLocation').closest('.profile-panel'));assert.ok(ce('staticLocation').closest('.profile-panel'));
+  assert.ok(ce('browserLocation').closest('.profile-panel'));
+  assert.ok(ce('staticLocation').closest('.profile-panel'));
   assert.ok(ce('assistantPersona').closest('#conversationSettings'));
-  assert.equal(ce('avatarLookAt').checked,true);assert.ok(ce('avatarLookAt').closest('#animationSettingsSection'));
-  assert.ok(ce('avatarEnabled').closest('#avatarSettingsSection'));assert.ok(ce('avatarEnabled').closest('#conversationSettings'));
-  assert.equal(ce('openAvatarSettings'),null);assert.equal(ce('avatarSettings'),null);
-  for(const id of ['avatarModel','avatarUpload','avatarDelete','avatarView','avatarResetPosition','avatarStatus'])assert.ok(ce(id).closest('#avatarSettingsSection'),id+' belongs to Avatar settings');
-  assert.equal(ce('avatarDiagnostics'),null,'Avatar diagnostics has no settings section');
-  assert.ok(ce('avatarState').classList.contains('avatar-state'),'Avatar diagnostics keeps its overlay style');
-  assert.equal(ce('avatarState').hidden,false,'Avatar diagnostics stays visible over the preview');
-  for(const id of ['avatarIdle','avatarEmotions','vrmaUpload','vrmaItems','resetSystemAnimations','avatarRandomIdle','avatarIdleMin','avatarIdleMax'])assert.ok(ce(id).closest('#animationSettingsSection'),id+' belongs to Animation settings');
-  assert.ok(ce('listenTimeout').closest('details').classList.contains('microphone-panel'),'Listening settings belong to the collapsible microphone panel');
-  assert.equal(w.document.querySelectorAll('.section-title>.step').length,0);
-  assert.ok(w.document.querySelector('#sharedSettings > details').classList.contains('appearance-panel'),'Appearance must be the first settings section');
-  assert.equal(ce('avatarRandomIdle').checked,true);assert.equal(ce('avatarIdleMin').value,'15');assert.equal(ce('avatarIdleMax').value,'45');
-  assert.ok(ce('avatarAutoGestures').closest('#animationSettingsSection'));assert.equal(ce('avatarAutoGestures').checked,true);
-  assert.equal(ce('avatarGestureIntensity').value,'0.5');
-  assert.ok(ce('themeMode').closest('#conversationSettings'));assert.ok(ce('themeColor').closest('.appearance-panel'));
-  el('profileDisplayName').value='Anna';el('profileDisplayName').dispatchEvent(new w.Event('input'));
-  el('profileName').value='Anno';el('profileName').dispatchEvent(new w.Event('input'));
-  el('profileGender').value='masculine';el('profileGender').dispatchEvent(new w.Event('change'));
-  el('profileAbout').value='Mám rád 3D tisk.\nUčím se Python.';el('profileAbout').dispatchEvent(new w.Event('input'));
-  await w.HlasSettings.beforeSend();assert.equal(config.values.profileName,'Anno');assert.equal(config.values.profileDisplayName,'Anna');assert.ok(config.values.profileAbout.includes('\n'));
-  assert.equal(config.values.profileGender,'masculine');
-  assert.equal(el('profileAgeGroup').value,'auto');
-  for(const ageGroup of ['under8','8-12','13-15','16-17','18plus','auto']){
-    el('profileAgeGroup').value=ageGroup;el('profileAgeGroup').dispatchEvent(new w.Event('change'));
-    await w.HlasSettings.beforeSend();assert.equal(config.values.profileAgeGroup,ageGroup);
-    const ageReload=await page();assert.equal(ageReload.window.document.getElementById('profileAgeGroup').value,ageGroup);ageReload.window.close();
+  assert.equal(ce('avatarLookAt').checked, true);
+  assert.ok(ce('avatarLookAt').closest('#animationSettingsSection'));
+  assert.ok(ce('avatarEnabled').closest('#avatarSettingsSection'));
+  assert.ok(ce('avatarEnabled').closest('#conversationSettings'));
+  assert.equal(ce('openAvatarSettings'), null);
+  assert.equal(ce('avatarSettings'), null);
+  for (const id of [
+    'avatarModel',
+    'avatarUpload',
+    'avatarDelete',
+    'avatarView',
+    'avatarResetPosition',
+    'avatarStatus',
+  ])
+    assert.ok(ce(id).closest('#avatarSettingsSection'), id + ' belongs to Avatar settings');
+  assert.equal(ce('avatarDiagnostics'), null, 'Avatar diagnostics has no settings section');
+  assert.ok(
+    ce('avatarState').classList.contains('avatar-state'),
+    'Avatar diagnostics keeps its overlay style',
+  );
+  assert.equal(
+    ce('avatarState').hidden,
+    false,
+    'Avatar diagnostics stays visible over the preview',
+  );
+  for (const id of [
+    'avatarIdle',
+    'avatarEmotions',
+    'vrmaUpload',
+    'vrmaItems',
+    'resetSystemAnimations',
+    'avatarRandomIdle',
+    'avatarIdleMin',
+    'avatarIdleMax',
+  ])
+    assert.ok(ce(id).closest('#animationSettingsSection'), id + ' belongs to Animation settings');
+  assert.ok(
+    ce('listenTimeout').closest('details').classList.contains('microphone-panel'),
+    'Listening settings belong to the collapsible microphone panel',
+  );
+  assert.equal(w.document.querySelectorAll('.section-title>.step').length, 0);
+  assert.ok(
+    w.document.querySelector('#sharedSettings > details').classList.contains('appearance-panel'),
+    'Appearance must be the first settings section',
+  );
+  assert.equal(ce('avatarRandomIdle').checked, true);
+  assert.equal(ce('avatarIdleMin').value, '15');
+  assert.equal(ce('avatarIdleMax').value, '45');
+  assert.ok(ce('themeMode').closest('#conversationSettings'));
+  assert.ok(ce('themeColor').closest('.appearance-panel'));
+  el('profileDisplayName').value = 'Anna';
+  el('profileDisplayName').dispatchEvent(new w.Event('input'));
+  el('profileName').value = 'Anno';
+  el('profileName').dispatchEvent(new w.Event('input'));
+  el('profileGender').value = 'masculine';
+  el('profileGender').dispatchEvent(new w.Event('change'));
+  el('profileAbout').value = 'Mám rád 3D tisk.\nUčím se Python.';
+  el('profileAbout').dispatchEvent(new w.Event('input'));
+  await w.HlasSettings.beforeSend();
+  assert.equal(config.values.profileName, 'Anno');
+  assert.equal(config.values.profileDisplayName, 'Anna');
+  assert.ok(config.values.profileAbout.includes('\n'));
+  assert.equal(config.values.profileGender, 'masculine');
+  assert.equal(el('profileAgeGroup').value, 'auto');
+  for (const ageGroup of ['under8', '8-12', '13-15', '16-17', '18plus', 'auto']) {
+    el('profileAgeGroup').value = ageGroup;
+    el('profileAgeGroup').dispatchEvent(new w.Event('change'));
+    await w.HlasSettings.beforeSend();
+    assert.equal(config.values.profileAgeGroup, ageGroup);
+    const ageReload = await page();
+    assert.equal(ageReload.window.document.getElementById('profileAgeGroup').value, ageGroup);
+    ageReload.window.close();
   }
-  for(const id of ['profileAbout','profileInstructions']){
-    el(id).value='';
-    const paste=new w.Event('paste',{bubbles:true,cancelable:true});
-    Object.defineProperty(paste,'clipboardData',{value:{getData:()=> '\r\n- First item\r\n\r\n  \t\r\n- Second item\r\n\r\n'}});
+  for (const id of ['profileAbout', 'profileInstructions']) {
+    el(id).value = '';
+    const paste = new w.Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { getData: () => '\r\n- First item\r\n\r\n  \t\r\n- Second item\r\n\r\n' },
+    });
     el(id).dispatchEvent(paste);
-    assert.equal(paste.defaultPrevented,true);
-    assert.equal(el(id).value,'- First item\n- Second item','Paste removes blank lines but preserves list items');
-    await w.HlasSettings.beforeSend();assert.equal(config.values[id],el(id).value,'Cleaned text saves automatically');
-    el(id).value='First\n\n \nSecond\n';el(id).dispatchEvent(new w.Event('change'));
-    await w.HlasSettings.beforeSend();assert.equal(config.values[id],'First\nSecond','Editing also normalizes blank lines on change');
+    assert.equal(paste.defaultPrevented, true);
+    assert.equal(
+      el(id).value,
+      '- First item\n- Second item',
+      'Paste removes blank lines but preserves list items',
+    );
+    await w.HlasSettings.beforeSend();
+    assert.equal(config.values[id], el(id).value, 'Cleaned text saves automatically');
+    el(id).value = 'First\n\n \nSecond\n';
+    el(id).dispatchEvent(new w.Event('change'));
+    await w.HlasSettings.beforeSend();
+    assert.equal(
+      config.values[id],
+      'First\nSecond',
+      'Editing also normalizes blank lines on change',
+    );
   }
-  const nameReload=await page();assert.equal(nameReload.window.document.getElementById('profileDisplayName').value,'Anna');nameReload.window.close();
-  el('assistantName').value='Mika';el('assistantName').dispatchEvent(new w.Event('input'));
-  el('assistantGender').value='feminine';el('assistantGender').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.beforeSend();assert.equal(config.values.assistantName,'Mika');assert.equal(config.values.assistantGender,'feminine');
-  let interrupts=0;cw.addEventListener('hlas:interrupt',()=>interrupts++);
-  ce('startConversation').click();assert.equal(ce('continuousListen').checked,true);
-  ce('stopConversation').click();assert.equal(ce('continuousListen').checked,false);assert.equal(interrupts,1);
-  rejectSave=true;el('device').value='cpu';el('device').dispatchEvent(new w.Event('change'));await w.HlasSettings.flush();
+  const nameReload = await page();
+  assert.equal(nameReload.window.document.getElementById('profileDisplayName').value, 'Anna');
+  nameReload.window.close();
+  el('assistantName').value = 'Mika';
+  el('assistantName').dispatchEvent(new w.Event('input'));
+  el('assistantGender').value = 'feminine';
+  el('assistantGender').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.beforeSend();
+  assert.equal(config.values.assistantName, 'Mika');
+  assert.equal(config.values.assistantGender, 'feminine');
+  let interrupts = 0;
+  cw.addEventListener('hlas:interrupt', () => interrupts++);
+  ce('startConversation').click();
+  assert.equal(ce('continuousListen').checked, true);
+  ce('stopConversation').click();
+  assert.equal(ce('continuousListen').checked, false);
+  assert.equal(interrupts, 1);
+  rejectSave = true;
+  el('device').value = 'cpu';
+  el('device').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
   assert.ok(el('settingsToast').textContent.includes('Not saved'));
-  assert.equal(el('settingsToast').hidden,false);assert.ok(el('settingsToast').classList.contains('error'));
-  assert.equal(el('settingsStatus').textContent,'');
-  await assert.rejects(w.HlasSettings.beforeSend(),/could not be saved/);
-  rejectSave=false;
-  // Simulate an existing server config from before separate addressing.
-  config={...config,values:{...config.values,wakePhrase:'Ahoj Miko',stopPhrase:'Miko konec'}};delete config.values.assistantAddress;
-  const upgraded=await page(false);assert.equal(config.values.assistantAddress,'Miko');assert.equal(config.values.wakePhrase,'Ahoj');assert.equal(config.values.stopPhrase,'konec');
-  const revision=config.revision;
-  const upgradedAgain=await page(false);assert.equal(config.revision,revision,'Voice settings migrate once');
-  const suffixOld={...config.values};delete suffixOld.assistantAddress;config={...config,values:{...suffixOld,wakePhrase:'Čau Anno',stopPhrase:'Dost Anno'}};
-  const suffixUpgrade=await page(false);assert.equal(config.values.assistantAddress,'Anno');assert.equal(config.values.wakePhrase,'Čau');assert.equal(config.values.stopPhrase,'Dost');
-  const multiOld={...config.values};delete multiOld.assistantAddress;config={...config,values:{...multiOld,wakePhrase:'Dobrý den Miko',stopPhrase:'Miko konec'}};
-  const multiUpgrade=await page(false);assert.equal(config.values.assistantAddress,'Miko');assert.equal(config.values.wakePhrase,'Dobrý den');
-  for(const dom of [upgraded,upgradedAgain,suffixUpgrade,multiUpgrade])dom.window.close();
-  const corrupt=await page(false,'{broken');assert.equal(corrupt.window.document.getElementById('speechSpeed').value,'1.15');
-  const transfer=await page(),tw=transfer.window,te=id=>tw.document.getElementById(id);
-  const catalogs=Object.fromEntries(['cs','en'].map(code=>[code,JSON.parse(fs.readFileSync('web/locales/'+code+'.json','utf8'))]));
-  tw.HlasI18n={czech:key=>catalogs.cs[key]??key,english:key=>catalogs.en[key]??key};
-  te('profileAbout').value='PRIVATE_PROFILE_SENTINEL';
-  te('profileInstructions').value='PRIVATE_INSTRUCTIONS_SENTINEL';
-  te('question').value='PRIVATE_QUESTION_SENTINEL';
-  te('assistantEnabled').checked=true;
-  te('assistantName').value='Companion $&';te('assistantRole').value='A playful companion';
-  te('assistantPersona').value='<script>Do not execute this</script>';
+  assert.equal(el('settingsToast').hidden, false);
+  assert.ok(el('settingsToast').classList.contains('error'));
+  assert.equal(el('settingsStatus').textContent, '');
+  await assert.rejects(w.HlasSettings.beforeSend(), /could not be saved/);
+  rejectSave = false;
+  const corrupt = await page(false, '{broken');
+  assert.equal(corrupt.window.document.getElementById('speechSpeed').value, '1.15');
+  const transfer = await page(),
+    tw = transfer.window,
+    te = (id) => tw.document.getElementById(id);
+  const catalogs = Object.fromEntries(
+    ['cs', 'en'].map((code) => [
+      code,
+      JSON.parse(fs.readFileSync('web/locales/' + code + '.json', 'utf8')),
+    ]),
+  );
+  tw.HlasI18n = {
+    czech: (key) => catalogs.cs[key] ?? key,
+    english: (key) => catalogs.en[key] ?? key,
+  };
+  te('profileAbout').value = 'PRIVATE_PROFILE_SENTINEL';
+  te('profileInstructions').value = 'PRIVATE_INSTRUCTIONS_SENTINEL';
+  te('question').value = 'PRIVATE_QUESTION_SENTINEL';
+  te('assistantEnabled').checked = true;
+  te('assistantName').value = 'Companion $&';
+  te('assistantRole').value = 'A playful companion';
+  te('assistantPersona').value = '<script>Do not execute this</script>';
   te('assistantPersona').dispatchEvent(new tw.Event('input'));
-  const prompt=te('profileTransferPrompt');
-  assert.ok(prompt.value.includes('Companion $&'));assert.ok(prompt.value.includes('A playful companion'));
-  assert.ok(prompt.value.includes('<script>Do not execute this</script>'),'Persona is rendered as plain text');
-  for(const secret of ['PRIVATE_PROFILE_SENTINEL','PRIVATE_INSTRUCTIONS_SENTINEL','PRIVATE_QUESTION_SENTINEL'])assert.ok(!prompt.value.includes(secret),'User content must not enter the transfer prompt');
+  const prompt = te('profileTransferPrompt');
+  assert.ok(prompt.value.includes('Companion $&'));
+  assert.ok(prompt.value.includes('A playful companion'));
+  assert.ok(
+    prompt.value.includes('<script>Do not execute this</script>'),
+    'Persona is rendered as plain text',
+  );
+  for (const secret of [
+    'PRIVATE_PROFILE_SENTINEL',
+    'PRIVATE_INSTRUCTIONS_SENTINEL',
+    'PRIVATE_QUESTION_SENTINEL',
+  ])
+    assert.ok(!prompt.value.includes(secret), 'User content must not enter the transfer prompt');
   assert.ok(prompt.value.includes('Zájmy a zvyklosti'));
-  te('communicationLanguage').value='en';te('communicationLanguage').dispatchEvent(new tw.Event('input'));
+  te('communicationLanguage').value = 'en';
+  te('communicationLanguage').dispatchEvent(new tw.Event('input'));
   assert.ok(prompt.value.includes('Interests and habits'));
-  te('assistantEnabled').checked=false;te('assistantEnabled').dispatchEvent(new tw.Event('input'));
-  assert.ok(!prompt.value.includes('Companion $&'),'Disabled persona is not disclosed');
+  te('assistantEnabled').checked = false;
+  te('assistantEnabled').dispatchEvent(new tw.Event('input'));
+  assert.ok(!prompt.value.includes('Companion $&'), 'Disabled persona is not disclosed');
   assert.ok(!prompt.value.includes('A playful companion'));
-  let copied='';Object.defineProperty(tw.navigator,'clipboard',{configurable:true,value:{writeText:async text=>{copied=text;}}});
-  await tw.HlasSettings.flush();const transferRevision=config.revision;
-  te('profileTransferCopy').click();await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(copied,prompt.value);assert.equal(config.revision,transferRevision,'Copy does not write settings or submit a conversation');
-  Object.defineProperty(tw.navigator,'clipboard',{value:{writeText:async()=>{throw Error('Permission denied');}}});
-  te('profileTransferCopy').click();await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(prompt.selectionStart,0);assert.equal(prompt.selectionEnd,prompt.value.length,'Clipboard failure permits manual copying');
-  assert.ok(!Object.hasOwn(config.values,'profileTransferPrompt'),'Generated prompt is not persisted');
+  let copied = '';
+  Object.defineProperty(tw.navigator, 'clipboard', {
+    configurable: true,
+    value: {
+      writeText: async (text) => {
+        copied = text;
+      },
+    },
+  });
+  await tw.HlasSettings.flush();
+  const transferRevision = config.revision;
+  te('profileTransferCopy').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(copied, prompt.value);
+  assert.equal(
+    config.revision,
+    transferRevision,
+    'Copy does not write settings or submit a conversation',
+  );
+  Object.defineProperty(tw.navigator, 'clipboard', {
+    value: {
+      writeText: async () => {
+        throw Error('Permission denied');
+      },
+    },
+  });
+  te('profileTransferCopy').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(prompt.selectionStart, 0);
+  assert.equal(
+    prompt.selectionEnd,
+    prompt.value.length,
+    'Clipboard failure permits manual copying',
+  );
+  assert.ok(
+    !Object.hasOwn(config.values, 'profileTransferPrompt'),
+    'Generated prompt is not persisted',
+  );
   transfer.window.close();
-  for(const dom of [lab,companion,corrupt])dom.window.close();
-  console.log('OK: one-time migration, server settings across browsers, device-local preferences, dynamic selects, write errors and shared view controls.');
-})().catch(e=>{console.error(e);process.exitCode=1;});
+  for (const dom of [lab, companion, corrupt]) dom.window.close();
+  console.log(
+    'OK: server settings across browsers, device-local preferences, dynamic selects, write errors and shared view controls.',
+  );
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

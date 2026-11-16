@@ -38,6 +38,7 @@ Long-term direction recorded with the user on November 12, 2026; a possible even
 - Distinguish one application or installer from literally one EXE file. Evaluate installed and portable distributions, backend and voice process startup/shutdown, a system tray icon, returning from companion mode to the full window, and optional startup at sign-in. For the companion, validate transparency with 3D rendering, dragging, multiple monitors and DPI, an always-on-top option and click-through outside the character.
 - The main obstacle is the size of STT/TTS libraries, models and GPU dependencies, including the isolated XTTS environment. Measure download and installation sizes and runtime requirements; design a small core with optional downloadable voice/model packs, reuse of compatible components, removal of unused packs and updates that do not download every model again.
 - Define supported Windows versions and hardware profiles; validate operation without an NVIDIA GPU, a CPU option and possible alternative GPU backends rather than assuming universal compatibility. Measure RAM/VRAM, disk space, latency and quality, detect available resources and offer suitable models or clear feature limitations. Evaluate other operating systems separately; Windows packaging does not itself provide that support.
+- Before distribution, prepare and validate a default set of avatars, vocal reactions, events including their assignments, backgrounds and frames. Do not implement this set now: vocal reactions must currently consist exclusively of user-uploaded recordings and their conversions, without system laughter, breathing, sighs or automatically created groups. Catalogs in `web/assets/backgrounds/`, `web/assets/animations/` and `web/assets/sounds/` are connected to their libraries and asset routes. They remain empty; preparing and licensing the distribution content is still required. Keep the future distribution set in separate data catalogs, apart from personal content; installation and updates must not overwrite user changes or restore explicitly removed items. Resolve each asset's licensing, redistribution, modification and attribution requirements before inclusion, following the inventory below.
 - Before public distribution, inventory licenses for application code, bundled libraries and runtime components, STT/TTS weights, voice references and preset characters, animations, sounds, textures and other assets. Record each item's origin, author, specific license, redistribution and modification permissions, any commercial restrictions and required attribution; resolve missing or unclear permissions through replacement or exclusion from the distribution package. Private use or availability for download does not establish permission to bundle an asset.
 - Prepare a clean installation for another user: separate application files from writable settings, models and history, preserve custom content and explicit empty values during updates, and exclude personal data and credentials. Validate installation, updating, uninstallation and first launch on a clean machine; also review distribution terms for the authentication method and external services before release.
 
@@ -127,11 +128,6 @@ Automatic long-term memory suggestions remain deferred; first design consent and
 - Consider expanding movement accompaniment with swaying or dance elements.
 - Consider separate short character audio assets for genuinely musical humming; do not introduce permanent storage of generated responses or audio history.
 - Require an appropriate data source for any factual remarks, such as weather statements.
-
-## 💡 Event reaction refinement
-
-- Tune default lines, timing and the scope of automatic events through use.
-- After validating older configuration conversion, consider removing unused historical keys from metadata and language profiles. Retain them for compatibility for now; runtime has one trigger path only.
 
 ## ❌ 3D avatar environment
 

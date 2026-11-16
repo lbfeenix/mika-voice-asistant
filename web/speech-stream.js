@@ -1,148 +1,264 @@
 // PCM streaming over a bounded NDJSON response. Web Audio schedules adjacent
 // buffers continuously; the existing media element retains pause and volume.
-(function(root){
+(function (root) {
   'use strict';
-  const LIMIT=64*1024*1024;
-  let context=null;
-  function audioContext(){
-    const Constructor=root.AudioContext||root.webkitAudioContext;
-    if(!Constructor)throw new Error('This browser does not support streamed audio playback.');
-    return context||(context=new Constructor());
+  const LIMIT = 64 * 1024 * 1024;
+  let context = null;
+  function audioContext() {
+    const Constructor = root.AudioContext || root.webkitAudioContext;
+    if (!Constructor) throw new Error('This browser does not support streamed audio playback.');
+    return context || (context = new Constructor());
   }
-  function unlock(){
-    if(context||root.HlasSettings?.get?.('speechVoice')){
-      try{audioContext().resume().catch(()=>{});}catch{}
+  function unlock() {
+    if (context || root.HlasSettings?.get?.('speechVoice')) {
+      try {
+        audioContext()
+          .resume()
+          .catch(() => {});
+      } catch {}
     }
   }
-  root.addEventListener?.('pointerdown',unlock);
-  root.addEventListener?.('keydown',unlock);
-  function pcm(bytes){
-    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-    const tag=p=>String.fromCharCode(...bytes.subarray(p,p+4));
-    if(bytes.length<44||tag(0)!=='RIFF'||tag(8)!=='WAVE')throw new Error('XTTS returned invalid audio.');
-    let rate=0,data=null;
-    for(let p=12;p+8<=bytes.length;){
-      const length=view.getUint32(p+4,true),end=p+8+length;
-      if(end>bytes.length)throw new Error('XTTS returned invalid audio.');
-      if(tag(p)==='fmt '&&length>=16){
-        if(view.getUint16(p+8,true)!==1||view.getUint16(p+10,true)!==1||view.getUint16(p+22,true)!==16)throw new Error('XTTS returned invalid audio.');
-        rate=view.getUint32(p+12,true);
+  root.addEventListener?.('pointerdown', unlock);
+  root.addEventListener?.('keydown', unlock);
+  function pcm(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const tag = (p) => String.fromCharCode(...bytes.subarray(p, p + 4));
+    if (bytes.length < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE')
+      throw new Error('XTTS returned invalid audio.');
+    let rate = 0,
+      data = null;
+    for (let p = 12; p + 8 <= bytes.length;) {
+      const length = view.getUint32(p + 4, true),
+        end = p + 8 + length;
+      if (end > bytes.length) throw new Error('XTTS returned invalid audio.');
+      if (tag(p) === 'fmt ' && length >= 16) {
+        if (
+          view.getUint16(p + 8, true) !== 1 ||
+          view.getUint16(p + 10, true) !== 1 ||
+          view.getUint16(p + 22, true) !== 16
+        )
+          throw new Error('XTTS returned invalid audio.');
+        rate = view.getUint32(p + 12, true);
       }
-      if(tag(p)==='data')data=bytes.subarray(p+8,end);
-      p=end+(length%2);
+      if (tag(p) === 'data') data = bytes.subarray(p + 8, end);
+      p = end + (length % 2);
     }
-    if(!rate||!data?.length||data.length%2)throw new Error('XTTS returned invalid audio.');
-    return {rate,data};
+    if (!rate || !data?.length || data.length % 2) throw new Error('XTTS returned invalid audio.');
+    return { rate, data };
   }
-  class Output{
-    constructor(){this.context=audioContext();this.destination=this.context.createMediaStreamDestination();}
-    attach(player){
-      this.player=player;
-      if(player.srcObject!==this.destination.stream){player.removeAttribute('src');player.srcObject=this.destination.stream;}
+  class Output {
+    constructor() {
+      this.context = audioContext();
+      this.destination = this.context.createMediaStreamDestination();
     }
-    stop(){
-      if(this.player?.srcObject===this.destination.stream){this.player.pause();this.player.srcObject=null;}
-      for(const track of this.destination.stream.getTracks())track.stop();
+    attach(player) {
+      this.player = player;
+      if (player.srcObject !== this.destination.stream) {
+        player.removeAttribute('src');
+        player.srcObject = this.destination.stream;
+      }
+    }
+    stop() {
+      if (this.player?.srcObject === this.destination.stream) {
+        this.player.pause();
+        this.player.srcObject = null;
+      }
+      for (const track of this.destination.stream.getTracks()) track.stop();
       this.destination.disconnect?.();
     }
   }
-  class Playback{
-    constructor(cues=[]){this.cues=cues;this.records=[];this.sources=new Set();this.total=0;this.samples=0;this.done=false;this.closed=false;this.started=false;}
-    append(packet){
-      if(this.closed)throw new Error('Speech was stopped.');
-      const raw=atob(packet.wav);this.appendBytes(Uint8Array.from(raw,char=>char.charCodeAt(0)));
+  class Playback {
+    constructor(cues = []) {
+      this.cues = cues;
+      this.records = [];
+      this.sources = new Set();
+      this.total = 0;
+      this.samples = 0;
+      this.done = false;
+      this.closed = false;
+      this.started = false;
     }
-    appendBytes(bytes){
-      if(this.closed)throw new Error('Speech was stopped.');
-      const part=pcm(bytes);
-      this.total+=part.data.length;
-      if(this.total>LIMIT)throw new Error('XTTS audio exceeded the streaming size limit.');
-      if(this.rate&&this.rate!==part.rate)throw new Error('XTTS returned invalid audio.');
-      this.rate=part.rate;
-      const record={...part,bytes,offset:this.samples/part.rate};
-      this.samples+=part.data.length/2;this.records.push(record);
-      if(this.started)this.schedule(record);
+    append(packet) {
+      if (this.closed) throw new Error('Speech was stopped.');
+      const raw = atob(packet.wav);
+      this.appendBytes(Uint8Array.from(raw, (char) => char.charCodeAt(0)));
     }
-    start(player,onEnd,onBlocked,output=null){
-      if(this.closed||this.started)return;
-      this.started=true;this.player=player;this.onEnd=onEnd;this.onBlocked=onBlocked;
-      this.ownsOutput=!output;this.output=output||new Output();this.output.attach(player);
-      this.context=this.output.context;this.destination=this.output.destination;
-      this.next=this.context.currentTime+.08;
-      for(const record of this.records)this.schedule(record);
+    appendBytes(bytes) {
+      if (this.closed) throw new Error('Speech was stopped.');
+      const part = pcm(bytes);
+      this.total += part.data.length;
+      if (this.total > LIMIT) throw new Error('XTTS audio exceeded the streaming size limit.');
+      if (this.rate && this.rate !== part.rate) throw new Error('XTTS returned invalid audio.');
+      this.rate = part.rate;
+      const record = { ...part, bytes, offset: this.samples / part.rate };
+      this.samples += part.data.length / 2;
+      this.records.push(record);
+      if (this.started) this.schedule(record);
+    }
+    start(player, onEnd, onBlocked, output = null) {
+      if (this.closed || this.started) return;
+      this.started = true;
+      this.player = player;
+      this.onEnd = onEnd;
+      this.onBlocked = onBlocked;
+      this.ownsOutput = !output;
+      this.output = output || new Output();
+      this.output.attach(player);
+      this.context = this.output.context;
+      this.destination = this.output.destination;
+      this.next = this.context.currentTime + 0.08;
+      for (const record of this.records) this.schedule(record);
       this.resume();
-      player.play().then(()=>{
-        if(!this.closed&&this.context.state==='suspended'){player.pause();onBlocked();}
-      }).catch(()=>{if(!this.closed)onBlocked();});
-      this.unlockTimer=setTimeout(()=>{
-        if(!this.closed&&this.context.state==='suspended'){player.pause();onBlocked();}
-      },250);
+      player
+        .play()
+        .then(() => {
+          if (!this.closed && this.context.state === 'suspended') {
+            player.pause();
+            onBlocked();
+          }
+        })
+        .catch(() => {
+          if (!this.closed) onBlocked();
+        });
+      this.unlockTimer = setTimeout(() => {
+        if (!this.closed && this.context.state === 'suspended') {
+          player.pause();
+          onBlocked();
+        }
+      }, 250);
       this.checkEnd();
     }
-    schedule(record){
-      const buffer=this.context.createBuffer(1,record.data.length/2,record.rate),channel=buffer.getChannelData(0);
-      const view=new DataView(record.data.buffer,record.data.byteOffset,record.data.byteLength);
-      for(let i=0;i<channel.length;i++)channel[i]=view.getInt16(i*2,true)/32768;
-      const source=this.context.createBufferSource();source.buffer=buffer;source.connect(this.destination);
-      record.start=Math.max(this.next,this.context.currentTime+.04);record.end=record.start+buffer.duration;
-      this.next=record.end;this.sources.add(source);
-      source.onended=()=>{this.sources.delete(source);source.disconnect();this.checkEnd();};
+    schedule(record) {
+      const buffer = this.context.createBuffer(1, record.data.length / 2, record.rate),
+        channel = buffer.getChannelData(0);
+      const view = new DataView(record.data.buffer, record.data.byteOffset, record.data.byteLength);
+      for (let i = 0; i < channel.length; i++) channel[i] = view.getInt16(i * 2, true) / 32768;
+      const source = this.context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.destination);
+      record.start = Math.max(this.next, this.context.currentTime + 0.04);
+      record.end = record.start + buffer.duration;
+      this.next = record.end;
+      this.sources.add(source);
+      source.onended = () => {
+        this.sources.delete(source);
+        source.disconnect();
+        this.checkEnd();
+      };
       source.start(record.start);
     }
-    pause(){if(this.started&&!this.closed)this.context.suspend().catch(()=>{});}
-    resume(){if(this.started&&!this.closed)this.context.resume().catch(()=>this.onBlocked?.());}
-    complete(){this.done=true;this.checkEnd();}
-    checkEnd(){
-      if(this.started&&this.done&&!this.closed&&!this.sources.size){
-        this.stop();this.onEnd?.();
+    pause() {
+      if (this.started && !this.closed) this.context.suspend().catch(() => {});
+    }
+    resume() {
+      if (this.started && !this.closed) this.context.resume().catch(() => this.onBlocked?.());
+    }
+    complete() {
+      this.done = true;
+      this.checkEnd();
+    }
+    checkEnd() {
+      if (this.started && this.done && !this.closed && !this.sources.size) {
+        this.stop();
+        this.onEnd?.();
       }
     }
-    stop(){
-      if(this.closed)return;this.closed=true;
+    stop() {
+      if (this.closed) return;
+      this.closed = true;
       clearTimeout(this.unlockTimer);
-      for(const source of this.sources){source.onended=null;try{source.stop();}catch{}source.disconnect();}
-      this.sources.clear();
-      if(this.ownsOutput)this.output.stop();
-    }
-    frame(){
-      if(!this.started||this.closed)return null;
-      const time=this.context.currentTime,record=this.records.find(item=>item.start<=time&&time<item.end);
-      if(record&&!record.envelope&&root.AvatarLipSync)record.envelope=root.AvatarLipSync.envelope(record.bytes.buffer);
-      return {clip:record?.envelope,time:record?time-record.start:0,playing:!this.player.paused&&!!record,
-        cues:this.cues,elapsed:record?record.offset+time-record.start:0,duration:this.samples/this.rate};
-    }
-    blob(){
-      const header=new ArrayBuffer(44),view=new DataView(header),tag=(offset,text)=>{for(let i=0;i<text.length;i++)view.setUint8(offset+i,text.charCodeAt(i));};
-      tag(0,'RIFF');view.setUint32(4,36+this.total,true);tag(8,'WAVE');tag(12,'fmt ');view.setUint32(16,16,true);
-      view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,this.rate,true);view.setUint32(28,this.rate*2,true);
-      view.setUint16(32,2,true);view.setUint16(34,16,true);tag(36,'data');view.setUint32(40,this.total,true);
-      return new Blob([header,...this.records.map(record=>record.data)],{type:'audio/wav'});
-    }
-  }
-  async function consume(response,onPacket,signal){
-    if(!response.body?.getReader)throw new Error('This browser does not support streamed audio playback.');
-    const reader=response.body.getReader(),decoder=new TextDecoder();let pending='',done=false;
-    const abort=()=>{reader.cancel().catch(()=>{});};
-    signal?.addEventListener('abort',abort,{once:true});
-    if(signal?.aborted)abort();
-    try{
-      while(!done){
-        const result=await reader.read();
-        if(signal?.aborted)throw Object.assign(new Error('Speech was stopped.'),{name:'AbortError'});
-        pending+=decoder.decode(result.value||new Uint8Array(),{stream:!result.done});
-        if(pending.length>LIMIT)throw new Error('XTTS audio exceeded the streaming size limit.');
-        let end;
-        while((end=pending.indexOf('\n'))>=0){
-          const line=pending.slice(0,end);pending=pending.slice(end+1);if(!line.trim())continue;
-          const packet=JSON.parse(line);
-          if(packet.ok!==true)throw new Error(packet.error||'XTTS could not generate speech.');
-          if(!['audio','done'].includes(packet.event)||done)throw new Error('XTTS returned invalid audio.');
-          await onPacket(packet);if(packet.event==='done')done=true;
-        }
-        if(result.done&&!done)throw new Error('The XTTS audio stream ended unexpectedly.');
+      for (const source of this.sources) {
+        source.onended = null;
+        try {
+          source.stop();
+        } catch {}
+        source.disconnect();
       }
-    }finally{signal?.removeEventListener('abort',abort);try{await reader.cancel();}catch{}reader.releaseLock();}
+      this.sources.clear();
+      if (this.ownsOutput) this.output.stop();
+    }
+    frame() {
+      if (!this.started || this.closed) return null;
+      const time = this.context.currentTime,
+        record = this.records.find((item) => item.start <= time && time < item.end);
+      if (record && !record.envelope && root.AvatarLipSync)
+        record.envelope = root.AvatarLipSync.envelope(record.bytes.buffer);
+      return {
+        clip: record?.envelope,
+        time: record ? time - record.start : 0,
+        playing: !this.player.paused && !!record,
+        cues: this.cues,
+        elapsed: record ? record.offset + time - record.start : 0,
+        duration: this.samples / this.rate,
+      };
+    }
+    blob() {
+      const header = new ArrayBuffer(44),
+        view = new DataView(header),
+        tag = (offset, text) => {
+          for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+        };
+      tag(0, 'RIFF');
+      view.setUint32(4, 36 + this.total, true);
+      tag(8, 'WAVE');
+      tag(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, this.rate, true);
+      view.setUint32(28, this.rate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      tag(36, 'data');
+      view.setUint32(40, this.total, true);
+      return new Blob([header, ...this.records.map((record) => record.data)], {
+        type: 'audio/wav',
+      });
+    }
   }
-  root.HlasAudioStream={Output,Playback,consume,pcm};
-  if(typeof module!=='undefined')module.exports=root.HlasAudioStream;
-})(typeof window==='undefined'?globalThis:window);
+  async function consume(response, onPacket, signal) {
+    if (!response.body?.getReader)
+      throw new Error('This browser does not support streamed audio playback.');
+    const reader = response.body.getReader(),
+      decoder = new TextDecoder();
+    let pending = '',
+      done = false;
+    const abort = () => {
+      reader.cancel().catch(() => {});
+    };
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) abort();
+    try {
+      while (!done) {
+        const result = await reader.read();
+        if (signal?.aborted)
+          throw Object.assign(new Error('Speech was stopped.'), { name: 'AbortError' });
+        pending += decoder.decode(result.value || new Uint8Array(), { stream: !result.done });
+        if (pending.length > LIMIT)
+          throw new Error('XTTS audio exceeded the streaming size limit.');
+        let end;
+        while ((end = pending.indexOf('\n')) >= 0) {
+          const line = pending.slice(0, end);
+          pending = pending.slice(end + 1);
+          if (!line.trim()) continue;
+          const packet = JSON.parse(line);
+          if (packet.ok !== true)
+            throw new Error(packet.error || 'XTTS could not generate speech.');
+          if (!['audio', 'done'].includes(packet.event) || done)
+            throw new Error('XTTS returned invalid audio.');
+          await onPacket(packet);
+          if (packet.event === 'done') done = true;
+        }
+        if (result.done && !done) throw new Error('The XTTS audio stream ended unexpectedly.');
+      }
+    } finally {
+      signal?.removeEventListener('abort', abort);
+      try {
+        await reader.cancel();
+      } catch {}
+      reader.releaseLock();
+    }
+  }
+  root.HlasAudioStream = { Output, Playback, consume, pcm };
+  if (typeof module !== 'undefined') module.exports = root.HlasAudioStream;
+})(typeof window === 'undefined' ? globalThis : window);

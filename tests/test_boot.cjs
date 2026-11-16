@@ -1,16 +1,93 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const scripts=[];let release;
-const window={HlasSettings:{ready:new Promise(r=>release=r)}};
-const document={createElement:()=>({}),body:{append(node){scripts.push(node);setImmediate(()=>node.onload());}},getElementById:()=>({textContent:''})};
-const settle=async()=>{for(let i=0;i<40;i++)await new Promise(r=>setImmediate(r));};
-(async()=>{
-  vm.runInNewContext(fs.readFileSync('web/boot.js','utf8'),{window,document});
-  await settle();assert.deepEqual(scripts.map(s=>s.src),['/i18n.js','/settings.js'],'No microphone/chat controller may start before restored settings');
-  release();await settle();
-  assert.ok(scripts.findIndex(s=>s.src==='/settings.js')<scripts.findIndex(s=>s.src==='/listen.js'));
-  assert.ok(scripts.findIndex(s=>s.src==='/microphone-indicator.js')<scripts.findIndex(s=>s.src==='/listen.js'));
-  assert.ok(scripts.findIndex(s=>s.src==='/expressions.js')<scripts.findIndex(s=>s.src==='/speech.js'));
-  assert.equal(scripts.at(-1).src,'/vendor/avatar.bundle.js');assert.equal(scripts.at(-1).type,'module');
-  assert.equal(scripts.find(s=>s.src==='/music-ui.mjs').type,'module');
+const assert = require('node:assert/strict'),
+  fs = require('node:fs'),
+  vm = require('node:vm');
+const scripts = [];
+let release;
+let releaseAvatar;
+const window = {
+  HlasSettings: { ready: new Promise((r) => (release = r)) },
+  HlasAvatarReady: new Promise((r) => (releaseAvatar = r)),
+  dispatchEvent() {},
+};
+const elements = Object.fromEntries(
+  ['appStartup', 'appStartupMessage', 'appStartupReload'].map((id) => [
+    id,
+    { hidden: false, addEventListener() {} },
+  ]),
+);
+const main = {
+  inert: true,
+  removeAttribute() {
+    this.inert = false;
+  },
+};
+const document = {
+  documentElement: { dataset: { appState: 'loading' } },
+  querySelector: () => main,
+  createElement: () => ({}),
+  body: {
+    append(node) {
+      scripts.push(node);
+      setImmediate(() => node.onload());
+    },
+  },
+  getElementById: (id) => elements[id],
+};
+const settle = async () => {
+  for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r));
+};
+(async () => {
+  vm.runInNewContext(fs.readFileSync('web/boot.js', 'utf8'), {
+    window,
+    document,
+    CustomEvent: class {},
+  });
+  await settle();
+  assert.deepEqual(
+    scripts.map((s) => s.src),
+    ['/i18n.js', '/settings.js'],
+    'No microphone/chat controller may start before restored settings',
+  );
+  release();
+  await settle();
+  assert.ok(
+    scripts.findIndex((s) => s.src === '/settings.js') <
+      scripts.findIndex((s) => s.src === '/listen.js'),
+  );
+  assert.ok(
+    scripts.findIndex((s) => s.src === '/microphone-indicator.js') <
+      scripts.findIndex((s) => s.src === '/listen.js'),
+  );
+  assert.ok(
+    scripts.findIndex((s) => s.src === '/expressions.js') <
+      scripts.findIndex((s) => s.src === '/speech.js'),
+  );
+  assert.equal(scripts.at(-1).src, '/vendor/avatar.bundle.js');
+  assert.equal(scripts.at(-1).type, 'module');
+  assert.equal(scripts.find((s) => s.src === '/music-ui.mjs').type, 'module');
+  assert.equal(document.documentElement.dataset.appState, 'loading');
+  assert.equal(main.inert, true);
+  assert.equal(elements.appStartup.hidden, false);
+  releaseAvatar();
+  await settle();
+  assert.equal(document.documentElement.dataset.appState, 'ready');
+  assert.equal(main.inert, false);
+  assert.equal(elements.appStartup.hidden, true);
+
+  elements.appStartup.hidden = false;
+  elements.appStartupReload.hidden = true;
+  main.inert = true;
+  document.documentElement.dataset.appState = 'loading';
+  document.body.append = (node) => setImmediate(() => node.onerror());
+  vm.runInNewContext(fs.readFileSync('web/boot.js', 'utf8'), { window, document });
+  await settle();
+  assert.equal(document.documentElement.dataset.appState, 'error');
+  assert.match(elements.appStartupMessage.textContent, /Unable to load/);
+  assert.equal(elements.appStartupReload.hidden, false);
+  assert.equal(elements.appStartup.hidden, false);
+  assert.equal(main.inert, true);
   console.log('OK: settings restoration completes before voice/chat controllers and avatar start.');
-})().catch(e=>{console.error(e);process.exitCode=1;});
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

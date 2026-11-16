@@ -1,10 +1,5 @@
 {
-  "groups": [
-    {"id": "laughter", "labels": {"en": "Laughter", "cs": "Smích"}},
-    {"id": "sigh", "labels": {"en": "Short sigh", "cs": "Krátký povzdech"}}
-  ],
-  "excludedLegacyKinds": ["breath"],
-  "legacyTemplateGender": "feminine",
+  "groups": [],
   "referenceTextsFile": "data/vocal-reaction-samples.json",
   "seed": 41,
   "outputProcessing": {"preserveVocoderPeaks": true, "matchTemplateRms": true}

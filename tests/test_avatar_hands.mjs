@@ -1,48 +1,103 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {sampleRig} from './vrma_fixture.mjs';
-import {applyArmPose} from '../web/avatar-pose.mjs';
+import { sampleRig } from './vrma_fixture.mjs';
+import { applyArmPose } from '../web/avatar-pose.mjs';
 
-const {humanoid,scene}=sampleRig();
-const bones=Object.fromEntries(Object.entries(humanoid.normalizedHumanBones).map(([name,{node}])=>[name,node]));
-const fingers=['Index','Middle','Ring','Little'];
-const localPosition=(side,part)=>bones[side+'Hand'].worldToLocal(bones[side+part].getWorldPosition(new THREE.Vector3()));
-const straight={};
-for(const side of ['left','right'])for(const finger of [...fingers,'Thumb']){
-  straight[side+finger]=localPosition(side,finger+'Distal');
+const { humanoid, scene } = sampleRig();
+const bones = Object.fromEntries(
+  Object.entries(humanoid.normalizedHumanBones).map(([name, { node }]) => [name, node]),
+);
+const fingers = ['Index', 'Middle', 'Ring', 'Little'];
+const localPosition = (side, part) =>
+  bones[side + 'Hand'].worldToLocal(bones[side + part].getWorldPosition(new THREE.Vector3()));
+const straight = {};
+for (const side of ['left', 'right'])
+  for (const finger of [...fingers, 'Thumb']) {
+    straight[side + finger] = localPosition(side, finger + 'Distal');
+  }
+applyArmPose(bones);
+humanoid.update();
+scene.updateMatrixWorld(true);
+for (const side of ['left', 'right'])
+  for (const finger of fingers) {
+    const base = localPosition(side, finger + 'Proximal'),
+      middle = localPosition(side, finger + 'Intermediate'),
+      tip = localPosition(side, finger + 'Distal');
+    assert.ok(
+      tip.y < straight[side + finger].y - 0.004,
+      'Each finger visibly curls toward the palm',
+    );
+    const bend = middle.clone().sub(base).angleTo(tip.clone().sub(middle));
+    assert.ok(
+      bend > 0.15 && bend < 0.5,
+      'The finger has a gentle joint bend rather than a straight or clenched pose',
+    );
+    const actual = humanoid
+      .getRawBoneNode(side + finger + 'Distal')
+      .getWorldPosition(new THREE.Vector3());
+    const normalized = bones[side + finger + 'Distal'].getWorldPosition(new THREE.Vector3());
+    assert.ok(
+      actual.distanceTo(normalized) < 1e-6,
+      'Relaxed fingers reach the actual rendered model',
+    );
+  }
+for (const finger of fingers)
+  for (const joint of ['Proximal', 'Intermediate', 'Distal']) {
+    assert.ok(
+      Math.abs(
+        bones['left' + finger + joint].rotation.z + bones['right' + finger + joint].rotation.z,
+      ) < 1e-12,
+      'Both hands curl symmetrically',
+    );
+  }
+for (const side of ['left', 'right']) {
+  const thumb = localPosition(side, 'ThumbDistal');
+  assert.ok(thumb.y < straight[side + 'Thumb'].y - 0.012, 'The thumb softly curls toward the palm');
+  assert.ok(
+    thumb.z < straight[side + 'Thumb'].z - 0.012,
+    'The thumb closes inward instead of remaining splayed away from the fingers',
+  );
+  const actual = humanoid
+    .getRawBoneNode(side + 'ThumbDistal')
+    .getWorldPosition(new THREE.Vector3());
+  assert.ok(
+    actual.distanceTo(bones[side + 'ThumbDistal'].getWorldPosition(new THREE.Vector3())) < 1e-6,
+    'The inward thumb pose reaches the rendered model',
+  );
 }
-applyArmPose(bones);humanoid.update();scene.updateMatrixWorld(true);
-for(const side of ['left','right'])for(const finger of fingers){
-  const base=localPosition(side,finger+'Proximal'),middle=localPosition(side,finger+'Intermediate'),tip=localPosition(side,finger+'Distal');
-  assert.ok(tip.y<straight[side+finger].y-.004,'Each finger visibly curls toward the palm');
-  const bend=middle.clone().sub(base).angleTo(tip.clone().sub(middle));
-  assert.ok(bend>.15&&bend<.5,'The finger has a gentle joint bend rather than a straight or clenched pose');
-  const actual=humanoid.getRawBoneNode(side+finger+'Distal').getWorldPosition(new THREE.Vector3());
-  const normalized=bones[side+finger+'Distal'].getWorldPosition(new THREE.Vector3());
-  assert.ok(actual.distanceTo(normalized)<1e-6,'Relaxed fingers reach the actual rendered model');
+const restingThumb = bones.leftThumbProximal.quaternion.clone();
+const resting = bones.leftIndexProximal.quaternion.clone();
+for (const side of ['left', 'right']) {
+  applyArmPose(bones, 1, side);
+  const wave = Math.abs(bones[side + 'IndexProximal'].rotation.z);
+  assert.ok(
+    wave > 0 && wave < 0.1,
+    'A greeting opens the hand without locking the fingers straight',
+  );
+  assert.ok(
+    Math.abs(bones[(side === 'left' ? 'right' : 'left') + 'IndexProximal'].rotation.z) > 0.15,
+    'The other hand remains relaxed',
+  );
+  assert.ok(
+    Math.abs(bones[side + 'ThumbProximal'].rotation.z) < 0.12,
+    'A greeting also opens the thumb',
+  );
 }
-for(const finger of fingers)for(const joint of ['Proximal','Intermediate','Distal']){
-  assert.ok(Math.abs(bones['left'+finger+joint].rotation.z+bones['right'+finger+joint].rotation.z)<1e-12,'Both hands curl symmetrically');
-}
-for(const side of ['left','right']){
-  const thumb=localPosition(side,'ThumbDistal');
-  assert.ok(thumb.y<straight[side+'Thumb'].y-.012,'The thumb softly curls toward the palm');
-  assert.ok(thumb.z<straight[side+'Thumb'].z-.012,'The thumb closes inward instead of remaining splayed away from the fingers');
-  const actual=humanoid.getRawBoneNode(side+'ThumbDistal').getWorldPosition(new THREE.Vector3());
-  assert.ok(actual.distanceTo(bones[side+'ThumbDistal'].getWorldPosition(new THREE.Vector3()))<1e-6,'The inward thumb pose reaches the rendered model');
-}
-const restingThumb=bones.leftThumbProximal.quaternion.clone();
-const resting=bones.leftIndexProximal.quaternion.clone();
-for(const side of ['left','right']){
-  applyArmPose(bones,1,side);
-  const wave=Math.abs(bones[side+'IndexProximal'].rotation.z);
-  assert.ok(wave>0&&wave<.1,'A greeting opens the hand without locking the fingers straight');
-  assert.ok(Math.abs(bones[(side==='left'?'right':'left')+'IndexProximal'].rotation.z)>.15,'The other hand remains relaxed');
-  assert.ok(Math.abs(bones[side+'ThumbProximal'].rotation.z)<.12,'A greeting also opens the thumb');
-}
-applyArmPose(bones,2.6,'both');
-assert.ok(bones.leftIndexProximal.quaternion.angleTo(resting)<1e-8,'The fingers return to the relaxed rest after greeting');
-assert.ok(bones.leftThumbProximal.quaternion.equals(restingThumb),'The thumb returns to the inward relaxed pose after greeting');
-applyArmPose(bones);assert.ok(bones.leftIndexProximal.quaternion.angleTo(resting)<1e-8,'Applying the default pose repeatedly cannot accumulate curl');
-applyArmPose({leftHand:new THREE.Object3D()},1,'both');
-console.log('OK: relaxed mirrored fingers, real-model curl, soft greeting hands, neutral return and optional finger bones.');
+applyArmPose(bones, 2.6, 'both');
+assert.ok(
+  bones.leftIndexProximal.quaternion.angleTo(resting) < 1e-8,
+  'The fingers return to the relaxed rest after greeting',
+);
+assert.ok(
+  bones.leftThumbProximal.quaternion.equals(restingThumb),
+  'The thumb returns to the inward relaxed pose after greeting',
+);
+applyArmPose(bones);
+assert.ok(
+  bones.leftIndexProximal.quaternion.angleTo(resting) < 1e-8,
+  'Applying the default pose repeatedly cannot accumulate curl',
+);
+applyArmPose({ leftHand: new THREE.Object3D() }, 1, 'both');
+console.log(
+  'OK: relaxed mirrored fingers, real-model curl, soft greeting hands, neutral return and optional finger bones.',
+);

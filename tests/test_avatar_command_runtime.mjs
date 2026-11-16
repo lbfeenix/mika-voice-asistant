@@ -1,190 +1,368 @@
-import {AnimationClicks} from '../web/avatar-clicks.mjs';
-import {AvatarPicker,bindAvatarDoubleClick} from '../web/avatar-picking.mjs';
-import {AvatarGaze} from '../web/avatar-gaze.mjs';
-import {AvatarPoseFrame} from '../web/avatar-pose.mjs';
-import {AvatarRenderLoop} from '../web/avatar-render-loop.mjs';
+import { AnimationClicks } from '../web/avatar-clicks.mjs';
+import { AvatarPicker, bindAvatarDoubleClick } from '../web/avatar-picking.mjs';
+import { AvatarGaze } from '../web/avatar-gaze.mjs';
+import { AvatarPoseFrame } from '../web/avatar-pose.mjs';
+import { AvatarRenderLoop } from '../web/avatar-render-loop.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {JSDOM} from 'jsdom';
-import {AvatarGestures,gestureDuration} from '../web/avatar-gestures.mjs';
-import {AnimationCommands} from '../web/avatar-commands.mjs';
-import {systemGestureIntensity} from '../web/avatar-system.mjs';
-import {AnimationAutomation} from '../web/avatar-automation.mjs';
-import {VRMAPlayback} from '../web/avatar-vrma.mjs';
-import {VRMAUI} from '../web/avatar-vrma-ui.mjs';
-import {AvatarTest} from '../web/avatar-test.mjs';
-import {MusicDance,applyMusicPose,bindMusicDance} from '../web/avatar-music.mjs';
-import {MusicLegs} from '../web/avatar-music-legs.mjs';
-import {MusicAnimations} from '../web/music-animations.mjs';
-import {mountMusicPanel} from '../web/music-ui.mjs';
-import {mountReactions} from '../web/reactions.mjs';
-const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://127.0.0.1:8765',runScripts:'outside-only',pretendToBeVisual:true});
-const w=dom.window;
-Object.assign(w,{AvatarPoseFrame,AvatarRenderLoop});
-Object.assign(w,{MusicAnimations,MusicLegs,MusicDance,applyMusicPose,bindMusicDance,AnimationClicks,AvatarPicker,bindAvatarDoubleClick,AvatarGaze,AvatarGestures,gestureDuration,AnimationCommands,systemGestureIntensity,AnimationAutomation,VRMAPlayback,VRMAUI,AvatarTest,HlasSettings:{has:()=>false,csrf:'test'},matchMedia:()=>({matches:false}),loadVRMA:async()=>({duration:3})});
-w.fetch=async path=>({ok:true,json:async()=>path==='/api/settings'?{values:{assistantAddress:'Miko',systemAnimationRules:{nod:{clickEnabled:true,clickParts:['head'],heightOffsetCm:12.5},shake:{clickEnabled:true,clickParts:['outside']}}}}:{items:[]}});
-let source=fs.readFileSync('web/avatar.js','utf8').replace(/\r\n/g,'\n').replace(/^import .*;\r?\n/gm,'');
-source=source.replace('vrmaUI.start();\ninit();',`window.testReady=vrmaUI.start().then(()=>{vrm={};vrmaUI.setReady(true);});window.testThinking=()=>thinking;window.testDance=()=>dance;window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());window.testAutomation=automation;`);
-const framing=source.slice(source.indexOf('  const commandActivity='),source.indexOf('  vrm.update(dt);')).replace('cameraState?.updateAutomatic(now/1000,{','return ({');
-source+='\nwindow.testCameraActivity=()=>{const animationDuration=6,now=0,playing=false;'+framing+'};';
-source+='\nwindow.testMusicClipGuard=()=>{importedOrigin="music";const clear=importedMotion.clear;let clears=0;importedMotion.clear=()=>{clears++;};return()=>{importedMotion.clear=clear;return clears;};};';
+import { JSDOM } from 'jsdom';
+import { AvatarGestures, gestureDuration } from '../web/avatar-gestures.mjs';
+import { AnimationCommands } from '../web/avatar-commands.mjs';
+import { systemGestureIntensity } from '../web/avatar-system.mjs';
+import { AnimationAutomation } from '../web/avatar-automation.mjs';
+import { VRMAPlayback } from '../web/avatar-vrma.mjs';
+import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
+import { AvatarTest } from '../web/avatar-test.mjs';
+import { MusicDance, applyMusicPose, bindMusicDance } from '../web/avatar-music.mjs';
+import { MusicLegs } from '../web/avatar-music-legs.mjs';
+import { MusicAnimations } from '../web/music-animations.mjs';
+import { mountMusicPanel } from '../web/music-ui.mjs';
+import { mountReactions } from '../web/reactions.mjs';
+const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  url: 'http://127.0.0.1:8765',
+  runScripts: 'outside-only',
+  pretendToBeVisual: true,
+});
+const w = dom.window;
+Object.assign(w, { AvatarPoseFrame, AvatarRenderLoop });
+Object.assign(w, {
+  MusicAnimations,
+  MusicLegs,
+  MusicDance,
+  applyMusicPose,
+  bindMusicDance,
+  AnimationClicks,
+  AvatarPicker,
+  bindAvatarDoubleClick,
+  AvatarGaze,
+  AvatarGestures,
+  gestureDuration,
+  AnimationCommands,
+  systemGestureIntensity,
+  AnimationAutomation,
+  VRMAPlayback,
+  VRMAUI,
+  AvatarTest,
+  HlasSettings: { has: () => false, csrf: 'test' },
+  matchMedia: () => ({ matches: false }),
+  loadVRMA: async () => ({ duration: 3 }),
+});
+w.fetch = async (path) => ({
+  ok: true,
+  json: async () =>
+    path === '/api/settings'
+      ? {
+          values: {
+            assistantAddress: 'Miko',
+            systemAnimationRules: { nod: { heightOffsetCm: 12.5 } },
+          },
+        }
+      : { items: [] },
+});
+let source = fs
+  .readFileSync('web/avatar.js', 'utf8')
+  .replace(/\r\n/g, '\n')
+  .replace(/^import\b[\s\S]*?;\r?\n/gm, '');
+source = source.replace(
+  'vrmaUI.start();\nwindow.HlasAvatarReady = init();',
+  `window.testReady=vrmaUI.start().then(()=>{vrm={};vrmaUI.setReady(true);});window.testThinking=()=>thinking;window.testDance=()=>dance;window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());window.testAutomation=automation;`,
+);
+const framing = source
+  .slice(source.search(/^\s*const commandActivity\s*=/m), source.search(/^\s*vrm\.update\(dt\);/m))
+  .replace(/cameraState\?\.updateAutomatic\(now\s*\/\s*1000,\s*\{/, 'return ({');
+source +=
+  '\nwindow.testCameraActivity=()=>{const animationDuration=6,now=0,playing=false;' +
+  framing +
+  '};';
+source +=
+  '\nwindow.testMusicClipGuard=()=>{importedOrigin="music";const clear=importedMotion.clear;let clears=0;importedMotion.clear=()=>{clears++;};return()=>{importedMotion.clear=clear;return clears;};};';
 
-w.eval(source);await w.testReady;
-w.dispatchEvent(new w.CustomEvent('hlas:chat-state',{detail:{busy:true}}));
-assert.equal(w.testThinking(),true);
-w.dispatchEvent(new w.CustomEvent('hlas:chat-state',{detail:{busy:true,localCommand:true}}));
-assert.equal(w.testThinking(),false,'A recognized local command releases the conversational camera and thinking animation');
-w.dispatchEvent(new w.CustomEvent('hlas:chat-state',{detail:{busy:false}}));
+w.eval(source);
+await w.testReady;
+w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
+assert.equal(w.testThinking(), true);
+w.dispatchEvent(
+  new w.CustomEvent('hlas:chat-state', { detail: { busy: true, localCommand: true } }),
+);
+assert.equal(
+  w.testThinking(),
+  false,
+  'A recognized local command releases the conversational camera and thinking animation',
+);
+w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: false } }));
 
-w.dispatchEvent(new w.CustomEvent('hlas:music-state',{detail:{running:true,dance:true,intensity:.5}}));
-w.dispatchEvent(new w.CustomEvent('hlas:music-features',{detail:{features:{energy:.5,silent:false,bands:{bass:.6,mid:.3,treble:.1}}}}));
-assert.equal(w.testDance().enabled,true,'The actual avatar controller receives the laboratory music state');
-w.HlasListener={conversationActive:true};
-assert.equal(w.testCameraActivity().conversation,false,'Dancing overrides the follow-up listening window');
-w.dispatchEvent(new w.CustomEvent('hlas:speech-state',{detail:{busy:true,reaction:true}}));
-assert.equal(w.testCameraActivity().answerActive,false,'Command acknowledgment does not force portrait framing');
-w.dispatchEvent(new w.CustomEvent('hlas:speech-state',{detail:{busy:true,reaction:false}}));
-assert.equal(w.testCameraActivity().answerActive,true,'A normal spoken answer keeps conversational framing');
-w.dispatchEvent(new w.CustomEvent('hlas:speech-state',{detail:{busy:false}}));
-w.HlasListener={conversationActive:false};
+w.dispatchEvent(
+  new w.CustomEvent('hlas:music-state', { detail: { running: true, dance: true, intensity: 0.5 } }),
+);
+w.dispatchEvent(
+  new w.CustomEvent('hlas:music-features', {
+    detail: {
+      features: { energy: 0.5, silent: false, bands: { bass: 0.6, mid: 0.3, treble: 0.1 } },
+    },
+  }),
+);
+assert.equal(
+  w.testDance().enabled,
+  true,
+  'The actual avatar controller receives the laboratory music state',
+);
+w.HlasListener = { conversationActive: true };
+assert.equal(
+  w.testCameraActivity().conversation,
+  false,
+  'Dancing overrides the follow-up listening window',
+);
+w.dispatchEvent(new w.CustomEvent('hlas:speech-state', { detail: { busy: true, reaction: true } }));
+assert.equal(
+  w.testCameraActivity().answerActive,
+  false,
+  'Command acknowledgment does not force portrait framing',
+);
+w.dispatchEvent(
+  new w.CustomEvent('hlas:speech-state', { detail: { busy: true, reaction: false } }),
+);
+assert.equal(
+  w.testCameraActivity().answerActive,
+  true,
+  'A normal spoken answer keeps conversational framing',
+);
+w.dispatchEvent(new w.CustomEvent('hlas:speech-state', { detail: { busy: false } }));
+w.HlasListener = { conversationActive: false };
 
-assert.equal(w.testDance().features.energy,.5);
-assert.equal(w.testDance().intensity,.5);
-w.dispatchEvent(new w.CustomEvent('hlas:music-state',{detail:{running:false,dance:true}}));
-assert.equal(w.testDance().enabled,false,'Stopping analysis disables the actual avatar music layer');
-w.eval(fs.readFileSync('web/voice-routing.js','utf8')+'\nwindow.testRouter=new VoiceRouting();');
-const vocabulary=new w.CustomEvent('hlas:animation-vocabulary',{detail:{phrases:[]}});w.dispatchEvent(vocabulary);assert.ok(vocabulary.detail.phrases.includes('ukloň se'));
-const routed=w.testRouter.route('Miko, ukloně se.');assert.equal(routed.kind,'addressed-command');
-const event=new w.CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:routed.text,allowSimilar:true}});
-w.dispatchEvent(event);
-assert.equal(event.defaultPrevented,true);
-assert.equal(w.testSample()?.kind,'bow');
-w.testTick();assert.equal(w.testSample()?.kind,'bow','Master-off tick must preserve explicitly requested animation');
-w.dispatchEvent(new w.CustomEvent('hlas:avatar-double-click',{detail:{part:'face',label:'obličej'}}));assert.equal(w.testSample()?.kind,'nod','Click assignments work with automation disabled');assert.equal(w.testSample()?.heightOffsetCm,12.5,'The actual controller forwards per-animation height correction');
-w.dispatchEvent(new w.CustomEvent('hlas:avatar-double-click',{detail:{part:'outside',label:'mimo'}}));assert.equal(w.testSample()?.kind,'shake');
-w.dispatchEvent(new w.CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:'ukloň se'}}));assert.equal(w.testSample()?.kind,'bow');
-
-w.document.getElementById('avatarRandomIdle').checked=true;w.testAutomation.origin='idle';
-let pointerCancellations=0;
-w.HlasReactions={activeEvent:'idle',cancel:()=>pointerCancellations++};
-for(const target of [w.document.body,w.document.getElementById('question'),w.document.getElementById('avatarCanvas')]){
-  w.testAutomation.nextAt=999;
-  target.dispatchEvent(new w.Event('pointerdown',{bubbles:true}));
-  assert.equal(w.testSample()?.kind,'bow','Pointer activity must preserve an already playing idle animation');
-  assert.equal(w.testAutomation.nextAt,999,'Pointer activity must leave the next idle animation timer unchanged');
-  assert.equal(w.testAutomation.origin,'idle','Pointer activity preserves ownership of the running animation');
-}
-assert.equal(pointerCancellations,0,'Pointer activity must preserve a running unified idle reaction');
-delete w.HlasReactions;
-w.dispatchEvent(new w.CustomEvent('hlas:listener-activity',{detail:{busy:true}}));w.testTick();
-assert.equal(w.testSample()?.kind,'bow','Actual microphone activity handler must preserve ongoing idle gesture');
-w.dispatchEvent(new w.CustomEvent('hlas:listener-activity',{detail:{busy:false}}));w.testAutomation.activity();assert.equal(w.testSample(),null,'Confirmed interaction still clears idle gesture');
-
-w.document.getElementById('avatarEnabled').checked=false;
-const blocked=new w.CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:'ukloň se'}});w.dispatchEvent(blocked);
-assert.equal(blocked.defaultPrevented,true);assert.match(blocked.detail.status,/disabled/);
-w.document.getElementById('avatarEnabled').checked=true;
-const requests=[];let chatPhase='idle';
-w.fetch=async(path)=>{
+assert.equal(w.testDance().features.energy, 0.5);
+assert.equal(w.testDance().intensity, 0.5);
+w.dispatchEvent(new w.CustomEvent('hlas:music-state', { detail: { running: false, dance: true } }));
+assert.equal(
+  w.testDance().enabled,
+  false,
+  'Stopping analysis disables the actual avatar music layer',
+);
+w.eval(fs.readFileSync('web/voice-routing.js', 'utf8') + '\nwindow.testRouter=new VoiceRouting();');
+const requests = [];
+let chatPhase = 'idle';
+w.fetch = async (path) => {
   requests.push(path);
-  if(path==='/api/app')return{ok:true,json:async()=>({csrf:'test',auth:{connected:false,plan_enabled:false,accounts:[]}})};
-  if(path==='/api/chat/interrupt'){chatPhase='cancelled';return{ok:true,json:async()=>({phase:'cancelled'})};}
-  if(path==='/api/chat/status')return{ok:true,json:async()=>({phase:chatPhase,history:[],saved_messages:[],turn:0})};
-  throw Error('Unexpected network request: '+path);
+  if (path === '/api/app')
+    return {
+      ok: true,
+      json: async () => ({
+        csrf: 'test',
+        auth: { connected: false, plan_enabled: false, accounts: [] },
+      }),
+    };
+  if (path === '/api/chat/interrupt') {
+    chatPhase = 'cancelled';
+    return { ok: true, json: async () => ({ phase: 'cancelled' }) };
+  }
+  if (path === '/api/chat/status')
+    return {
+      ok: true,
+      json: async () => ({ phase: chatPhase, history: [], saved_messages: [], turn: 0 }),
+    };
+  throw Error('Unexpected network request: ' + path);
 };
-w.VoiceRouting=w.testRouter.constructor;
-const musicInput={running:false,starts:0,async start(){this.starts++;this.running=true;return true;},stop(){this.running=false;},sample(){return null;}};
-const disposeMusic=mountMusicPanel(w.document,w,musicInput);
-const combinedVocabulary=new w.CustomEvent('hlas:animation-vocabulary',{detail:{phrases:['existing command']}});w.dispatchEvent(combinedVocabulary);
-for(const phrase of ['existing command','poslouchej hudbu','tanči podle hudby','ukloň se'])assert.ok(combinedVocabulary.detail.phrases.includes(phrase),'Music and animation recognition hints must coexist');
-w.eval(fs.readFileSync('web/listen.js','utf8'));
-w.eval(fs.readFileSync('web/chat.js','utf8'));
-for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
-const question=w.document.getElementById('question'),send=w.document.getElementById('sendQuestion');
-for(const command of ['Miko ukloň se','Ahoj Miko','Konec Miko','Miko ahoj','Miko konec']){
-  question.value=command;question.oninput();assert.equal(send.disabled,false,'Local commands work without ChatGPT');
-  await send.onclick();assert.equal(question.value,'');
-}
-const musicText=async text=>{question.value=text;question.oninput();assert.equal(send.disabled,false);await send.onclick();await new Promise(resolve=>setImmediate(resolve));};
-question.value='Miko poslouchej hudbu';question.oninput();
-assert.equal(musicInput.starts,0,'Checking local command availability must not start capture');
-await musicText('Miko poslouchej hudbu');assert.equal(musicInput.running,true);assert.equal(w.document.getElementById('musicDance').checked,false);
-await musicText('Miko tanči podle hudby');assert.equal(musicInput.starts,1,'Starting dance reuses running capture');assert.equal(w.document.getElementById('musicDance').checked,true);
-await musicText('Miko přestaň tančit');assert.equal(musicInput.running,true);assert.equal(w.document.getElementById('musicDance').checked,false);
-await musicText('Miko neposlouchej hudbu');assert.equal(musicInput.running,false);
-await musicText('Miko tanči podle hudby');assert.equal(musicInput.running,true);assert.equal(musicInput.starts,2);assert.equal(w.document.getElementById('musicDance').checked,true);
-await musicText('Miko neposlouchej hudbu');
-w.document.getElementById('wakePhrase').value='Ahoj\nHello there';
-w.document.getElementById('stopPhrase').value='Konec\nGoodbye now';
-for(const command of ['Hello there Miko','Miko Goodbye now','Miko Hello there','Goodbye now Miko'])await musicText(command);
-for(const [id,value] of Object.entries({musicStartPhrase:'poslouchej hudbu\nlisten now',musicStopPhrase:'neposlouchej hudbu\nstop music',musicDanceStartPhrase:'tanči podle hudby\ndance now',musicDanceStopPhrase:'přestaň tančit\nstop dancing'}))w.document.getElementById(id).value=value;
-await musicText('Hello there Miko listen now');assert.equal(musicInput.running,true);
-await musicText('Miko dance now');assert.equal(w.document.getElementById('musicDance').checked,true);
-await musicText('Miko stop dancing');assert.equal(musicInput.running,true);assert.equal(w.document.getElementById('musicDance').checked,false);
-await musicText('Miko stop music');assert.equal(musicInput.running,false);
-chatPhase='answering';w.dispatchEvent(new w.Event('focus'));
-for(let i=0;i<10;i++)await new Promise(resolve=>setImmediate(resolve));
-question.value='Miko ukloň se';question.oninput();assert.equal(question.disabled,false);assert.equal(send.disabled,false,'Local command remains available during an LLM answer');await send.onclick();
-assert.equal(requests.includes('/api/chat/send'),false,'Text commands never reach LLM');
-question.value='Miko jaké je počasí?';question.oninput();assert.equal(send.disabled,true,'Ordinary text still requires ChatGPT');
-question.value='Proč říkáš Miko ukloň se?';question.oninput();assert.equal(send.disabled,true,'Embedded mention is not a command');
+w.VoiceRouting = w.testRouter.constructor;
+const musicInput = {
+  running: false,
+  starts: 0,
+  async start() {
+    this.starts++;
+    this.running = true;
+    return true;
+  },
+  stop() {
+    this.running = false;
+  },
+  sample() {
+    return null;
+  },
+};
+const disposeMusic = mountMusicPanel(w.document, w, musicInput);
+w.eval(fs.readFileSync('web/listen.js', 'utf8'));
+w.eval(fs.readFileSync('web/chat.js', 'utf8'));
+for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+const question = w.document.getElementById('question'),
+  send = w.document.getElementById('sendQuestion');
+const musicText = async (text) => {
+  question.value = text;
+  question.oninput();
+  assert.equal(send.disabled, false);
+  await send.onclick();
+  await new Promise((resolve) => setImmediate(resolve));
+};
 // The production event controller owns commands, speech and animation selection.
-const eventDefaults=JSON.parse(fs.readFileSync('config.defaults.json','utf8')).settings;
-let eventAudio,eventActions=0;
-w.HlasSettings={...w.HlasSettings,get:key=>structuredClone(eventDefaults[key]),notify:()=>{}};
-w.HlasSpeech={previewRemark(options){eventAudio=options;return true;},stopRemark(){eventAudio?.onEnd({cancelled:true});}};
-const events=mountReactions(w.document,w);
-disposeMusic();const disposeUnifiedMusic=mountMusicPanel(w.document,w,musicInput);
-const greeting=events.definition('wake');greeting.animations=['system-bow'];greeting.cooldown=0;
-const previousPlay=w.testAutomation.play;w.testAutomation.play=(...args)=>{eventActions++;return previousPlay(...args);};
-w.dispatchEvent(new w.CustomEvent('hlas:avatar-cue',{detail:{kind:'wake'}}));eventAudio.onPlay();eventAudio.onPlay();
-await new Promise(resolve=>setImmediate(resolve));
-assert.equal(w.testSample()?.kind,'bow');assert.equal(eventActions,0,'A system event cannot also trigger a legacy animation assignment');eventAudio.onEnd();
-const custom=events.library.find(item=>item.event==='custom'&&item.animations.includes('system-bow'));
-custom.phrases.cs=['custom bow'];custom.text.cs=['Authored acceptance'];custom.timing='before';
-w.dispatchEvent(new w.CustomEvent('hlas:animation-command',{cancelable:true,detail:{text:'custom bow'}}));
-assert.equal(eventAudio.text,'Authored acceptance');eventAudio.onPlay();eventAudio.onEnd();await new Promise(resolve=>setImmediate(resolve));assert.equal(w.testSample()?.kind,'bow');
-const musicStart=events.definition('music-start');musicStart.animations=['system-nod'];musicStart.cooldown=0;
-await musicText('Miko poslouchej hudbu');eventAudio.onPlay();eventAudio.onEnd();await new Promise(resolve=>setImmediate(resolve));
-assert.equal(musicInput.running,true);assert.equal(w.testSample()?.kind,'nod');assert.equal(eventActions,0);
-w.dispatchEvent(new w.Event('hlas:stop-all'));assert.equal(musicInput.running,false);
-musicStart.clickParts=['face'];
-w.dispatchEvent(new w.CustomEvent('hlas:avatar-double-click',{detail:{part:'face'}}));
-eventAudio.onPlay();eventAudio.onEnd();await new Promise(resolve=>setImmediate(resolve));
-assert.equal(musicInput.running,true,'A system event performs the same registered operation when activated by a double-click');
-w.dispatchEvent(new w.Event('hlas:stop-all'));assert.equal(musicInput.running,false);
+const eventDefaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
+let eventAudio,
+  eventActions = 0;
+w.HlasSettings = {
+  ...w.HlasSettings,
+  get: (key) => structuredClone(eventDefaults[key]),
+  notify: () => {},
+};
+w.HlasSpeech = {
+  previewRemark(options) {
+    eventAudio = options;
+    return true;
+  },
+  stopRemark() {
+    eventAudio?.onEnd({ cancelled: true });
+  },
+};
+const events = mountReactions(w.document, w);
+disposeMusic();
+const disposeUnifiedMusic = mountMusicPanel(w.document, w, musicInput);
+const greeting = events.definition('wake');
+greeting.animations = ['system-bow'];
+greeting.cooldown = 0;
+const previousPlay = w.testAutomation.play;
+w.testAutomation.play = (...args) => {
+  eventActions++;
+  return previousPlay(...args);
+};
+w.dispatchEvent(new w.CustomEvent('hlas:avatar-cue', { detail: { kind: 'wake' } }));
+eventAudio.onPlay();
+eventAudio.onPlay();
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(w.testSample()?.kind, 'bow');
+assert.equal(eventActions, 0, 'A system event cannot also trigger a legacy animation assignment');
+eventAudio.onEnd();
+w.document.getElementById('avatarRandomIdle').checked = true;
+w.testAutomation.origin = 'idle';
+let pointerCancellations = 0;
+w.HlasReactions = { activeEvent: 'idle', cancel: () => pointerCancellations++ };
+for (const target of [
+  w.document.body,
+  w.document.getElementById('question'),
+  w.document.getElementById('avatarCanvas'),
+]) {
+  w.testAutomation.nextAt = 999;
+  target.dispatchEvent(new w.Event('pointerdown', { bubbles: true }));
+  assert.equal(
+    w.testSample()?.kind,
+    'bow',
+    'Pointer activity must preserve an already playing idle animation',
+  );
+  assert.equal(
+    w.testAutomation.nextAt,
+    999,
+    'Pointer activity must leave the next idle animation timer unchanged',
+  );
+  assert.equal(
+    w.testAutomation.origin,
+    'idle',
+    'Pointer activity preserves ownership of the running animation',
+  );
+}
+assert.equal(
+  pointerCancellations,
+  0,
+  'Pointer activity must preserve a running unified idle reaction',
+);
+w.HlasReactions = events;
+w.dispatchEvent(new w.CustomEvent('hlas:listener-activity', { detail: { busy: true } }));
+w.testTick();
+assert.equal(
+  w.testSample()?.kind,
+  'bow',
+  'Actual microphone activity handler must preserve ongoing idle gesture',
+);
+w.dispatchEvent(new w.CustomEvent('hlas:listener-activity', { detail: { busy: false } }));
+w.testAutomation.activity();
+assert.equal(w.testSample(), null, 'Confirmed interaction still clears idle gesture');
+
+const custom = events.library.find(
+  (item) => item.event === 'custom' && item.animations.includes('system-bow'),
+);
+custom.phrases.cs = ['custom bow'];
+custom.text.cs = ['Authored acceptance'];
+custom.timing = 'before';
+w.dispatchEvent(
+  new w.CustomEvent('hlas:animation-command', { cancelable: true, detail: { text: 'custom bow' } }),
+);
+assert.equal(eventAudio.text, 'Authored acceptance');
+eventAudio.onPlay();
+eventAudio.onEnd();
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(w.testSample()?.kind, 'bow');
+const musicStart = events.definition('music-start');
+musicStart.animations = ['system-nod'];
+musicStart.cooldown = 0;
+await musicText('Miko poslouchej hudbu');
+eventAudio.onPlay();
+eventAudio.onEnd();
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(musicInput.running, true);
+assert.equal(w.testSample()?.kind, 'nod');
+assert.equal(eventActions, 0);
+w.dispatchEvent(new w.Event('hlas:stop-all'));
+assert.equal(musicInput.running, false);
+musicStart.clickParts = ['face'];
+w.dispatchEvent(new w.CustomEvent('hlas:avatar-double-click', { detail: { part: 'face' } }));
+eventAudio.onPlay();
+eventAudio.onEnd();
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(
+  musicInput.running,
+  true,
+  'A system event performs the same registered operation when activated by a double-click',
+);
+w.dispatchEvent(new w.Event('hlas:stop-all'));
+assert.equal(musicInput.running, false);
 // The stop action interrupts local animation and LLM work while keeping music enabled.
-const danceTicket=events.request('dance-start');
-eventAudio.onPlay();eventAudio.onEnd();await danceTicket.done;
-await new Promise(resolve=>setImmediate(resolve));
-assert.equal(musicInput.running,true);
-assert.equal(w.document.getElementById('musicDance').checked,true);
-const musicClipGuard=w.testMusicClipGuard();
-const stopEvent=new w.CustomEvent('hlas:text-command',{cancelable:true,detail:{text:'Miko, stop'}});
-w.dispatchEvent(stopEvent);await new Promise(resolve=>setImmediate(resolve));
-assert.equal(stopEvent.defaultPrevented,true);
-assert.equal(musicClipGuard(),0,'Stop preserves an already playing music animation through reaction cancellation');
-assert.equal(w.testSample(),null,'Stop clears the active non-music gesture');
-assert.equal(musicInput.running,true,'Stop preserves music capture');
-assert.equal(w.document.getElementById('musicDance').checked,true,'Stop preserves music dancing');
-assert.ok(requests.includes('/api/chat/interrupt'),'Stop requests backend cancellation');
-assert.equal(requests.includes('/api/chat/send'),false,'The stop command never reaches the LLM');
+const danceTicket = events.request('dance-start');
+eventAudio.onPlay();
+eventAudio.onEnd();
+await danceTicket.done;
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(musicInput.running, true);
+assert.equal(w.document.getElementById('musicDance').checked, true);
+const musicClipGuard = w.testMusicClipGuard();
+const stopEvent = new w.CustomEvent('hlas:text-command', {
+  cancelable: true,
+  detail: { text: 'Miko, stop' },
+});
+w.dispatchEvent(stopEvent);
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(stopEvent.defaultPrevented, true);
+assert.equal(
+  musicClipGuard(),
+  0,
+  'Stop preserves an already playing music animation through reaction cancellation',
+);
+assert.equal(w.testSample(), null, 'Stop clears the active non-music gesture');
+assert.equal(musicInput.running, true, 'Stop preserves music capture');
+assert.equal(w.document.getElementById('musicDance').checked, true, 'Stop preserves music dancing');
+assert.ok(requests.includes('/api/chat/interrupt'), 'Stop requests backend cancellation');
+assert.equal(requests.includes('/api/chat/send'), false, 'The stop command never reaches the LLM');
 w.dispatchEvent(new w.Event('hlas:stop-all'));
 // Disabling presentation must not reject events or their registered operations.
-w.document.getElementById('avatarEnabled').checked=false;
+w.document.getElementById('avatarEnabled').checked = false;
 w.document.getElementById('avatarEnabled').onchange();
-assert.equal(w.HlasAvatarRemarks.busy,false);
-assert.equal(w.HlasAvatarRemarks.initiativeBusy,false);
-assert.equal(w.HlasAvatarRemarks.prepare(),true);
-assert.equal(await w.HlasAvatarReactions.playList(['missing-animation']),true,'Disabled presentation skips animation lookup');
-const hiddenTicket=events.request('music-start');
-const hiddenAudio=eventAudio;hiddenAudio.onPlay();hiddenAudio.onEnd();
-assert.equal(await hiddenTicket.done,true);
-await new Promise(resolve=>setImmediate(resolve));
-assert.equal(eventAudio,hiddenAudio,'Hidden avatar does not produce a failure reaction');
-assert.equal(musicInput.running,true,'Event operations still run with the avatar hidden');
+assert.equal(w.HlasAvatarRemarks.busy, false);
+assert.equal(w.HlasAvatarRemarks.initiativeBusy, false);
+assert.equal(w.HlasAvatarRemarks.prepare(), true);
+assert.equal(
+  await w.HlasAvatarReactions.playList(['missing-animation']),
+  true,
+  'Disabled presentation skips animation lookup',
+);
+const hiddenTicket = events.request('music-start');
+const hiddenAudio = eventAudio;
+hiddenAudio.onPlay();
+hiddenAudio.onEnd();
+assert.equal(await hiddenTicket.done, true);
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(eventAudio, hiddenAudio, 'Hidden avatar does not produce a failure reaction');
+assert.equal(musicInput.running, true, 'Event operations still run with the avatar hidden');
 w.dispatchEvent(new w.Event('hlas:stop-all'));
-console.log('OK: actual unified events own custom commands, system actions and animation selection without legacy triggers.');
-console.log('OK: actual text chat, local start/stop/animation commands without ChatGPT and no LLM requests.');
-console.log('OK: actual avatar controller receives addressed command and plays with automatic animations disabled.');disposeUnifiedMusic();dom.window.close();
-
+console.log(
+  'OK: actual unified events own custom commands, system actions and animation selection without legacy triggers.',
+);
+console.log(
+  'OK: actual text chat, local start/stop/animation commands without ChatGPT and no LLM requests.',
+);
+console.log(
+  'OK: actual avatar controller receives addressed command and plays with automatic animations disabled.',
+);
+disposeUnifiedMusic();
+dom.window.close();

@@ -1,34 +1,88 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {JSDOM} from 'jsdom';
-import {mountMusicPanel} from '../web/music-ui.mjs';
-
-const dom=new JSDOM(fs.readFileSync('web/index.html','utf8'),{url:'http://localhost:8765',runScripts:'outside-only'});
-const w=dom.window,d=w.document,el=id=>d.getElementById(id),events=[],motions=[];
-Object.defineProperty(d,'hidden',{value:false,configurable:true});
-let nextFrame,resolveStart;
-w.requestAnimationFrame=callback=>{nextFrame=callback;return 1;};w.cancelAnimationFrame=()=>{};
-w.HlasReactions={revision:0,cancel(){this.revision++;},run(event,options){this.revision++;events.push(event);options.action('inherit',options.valid||(()=>true));}};
-w.HlasAvatarReactions={playEvent:(...args)=>motions.push(args),play:()=>{},stop:()=>{}};
-const input={running:false,start:()=>new Promise(resolve=>{resolveStart=ready=>{input.running=ready;resolve(ready);};}),stop(){this.running=false;},sample:()=>null};
-const dispose=mountMusicPanel(d,w,input);
-const settle=async()=>{for(let i=0;i<3;i++)await new Promise(resolve=>setImmediate(resolve));};
-const command=id=>{const event=new w.CustomEvent('hlas:music-command',{cancelable:true,detail:{text:el(id).value}});w.dispatchEvent(event);assert.ok(event.defaultPrevented);};
-el('musicAnalysis').click();assert.deepEqual(events,[],'Source selection emits no event');resolveStart(true);await settle();
-assert.deepEqual(events,['music-start']);assert.equal(motions.length,1);assert.equal(motions[0][0],'music-start');
-command('musicStartPhrase');assert.equal(events.length,1,'Already running capture is not a new start');
-el('musicAnalysis').click();assert.deepEqual(events,['music-start','music-stop']);assert.equal(motions.length,2);
-command('musicStopPhrase');assert.equal(events.length,2,'Repeated stop emits nothing');
-command('musicStartPhrase');resolveStart(false);await settle();assert.equal(events.length,2,'Cancelled source picker emits nothing');
-input.start=async()=>{throw Error('Capture failed');};command('musicStartPhrase');await settle();assert.equal(events.length,2,'Failed capture emits no success or stop event');
-input.start=async()=>{input.running=true;return true;};
-command('musicStartPhrase');await settle();command('musicStopPhrase');assert.deepEqual(events.slice(-2),['music-start','music-stop']);
-const toggle=el('musicAnalysis');toggle.checked=true;toggle.dispatchEvent(new w.Event('change'));await settle();
-toggle.checked=false;toggle.dispatchEvent(new w.Event('change'));assert.deepEqual(events.slice(-2),['music-start','music-stop']);
-command('musicStartPhrase');await settle();input.running=false;nextFrame(0);assert.equal(events.at(-1),'music-stop','Normal source ending emits one stop');
-const beforeDance=events.length;command('musicDanceStartPhrase');await settle();
-assert.deepEqual(events.slice(beforeDance),['dance-start'],'Implicit capture for a dance command produces a single dance reaction');
-const beforeStopAll=events.length;w.dispatchEvent(new w.Event('hlas:stop-all'));command('musicStopPhrase');
-assert.equal(events.length,beforeStopAll,'Stop all remains silent');assert.equal(input.running,false);
-dispose();dom.window.close();
-console.log('OK: music lifecycle events from commands/toggle/source end, failure/cancellation guards and single dance reaction.');
+import { JSDOM } from 'jsdom';
+import { mountMusicPanel } from '../web/music-ui.mjs';
+import { mountReactions } from '../web/reactions.mjs';
+const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  url: 'http://localhost:8765',
+  runScripts: 'outside-only',
+});
+const w = dom.window,
+  d = w.document,
+  el = (id) => d.getElementById(id);
+Object.defineProperty(d, 'hidden', { value: false, configurable: true });
+w.requestAnimationFrame = () => 1;
+w.cancelAnimationFrame = () => {};
+const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
+const library = structuredClone(defaults.eventReactions);
+for (const item of library) {
+  item.text = { cs: [], en: [] };
+  item.animations = [];
+}
+const errors = [];
+w.HlasSettings = {
+  get: (key) => (key === 'eventReactions' ? library : defaults[key]),
+  notify: (error) => errors.push(error),
+};
+const events = mountReactions(d, w),
+  requests = [],
+  request = events.request;
+events.request = (...args) => {
+  requests.push(args[0]);
+  return request(...args);
+};
+const input = {
+  running: false,
+  starts: 0,
+  async start() {
+    this.starts++;
+    this.running = true;
+    return true;
+  },
+  stop() {
+    this.running = false;
+  },
+  sample: () => null,
+};
+const dispose = mountMusicPanel(d, w, input),
+  settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+const command = async (text) => {
+  const event = new w.CustomEvent('hlas:music-command', { cancelable: true, detail: { text } });
+  w.dispatchEvent(event);
+  assert.equal(event.defaultPrevented, true);
+  await settle();
+};
+el('musicAnalysis').click();
+await settle();
+assert.equal(input.running, true);
+assert.deepEqual(requests, ['music-start']);
+await command('poslouchej hudbu');
+assert.equal(input.starts, 1, 'A repeated event reuses capture');
+await command('tanči podle hudby');
+assert.equal(el('musicDance').checked, true);
+assert.equal(input.starts, 1);
+await command('přestaň tančit');
+assert.equal(input.running, true);
+assert.equal(el('musicDance').checked, false);
+await command('neposlouchej hudbu');
+assert.equal(input.running, false);
+const before = requests.length;
+await command('tanči podle hudby');
+assert.deepEqual(requests.slice(before), ['dance-start'], 'Implicit capture has one event owner');
+assert.equal(input.starts, 2);
+assert.equal(el('musicDance').checked, true);
+w.dispatchEvent(new w.Event('hlas:stop-all'));
+assert.equal(input.running, false);
+input.start = async () => {
+  throw Object.assign(Error('Capture denied'), { name: 'NotAllowedError' });
+};
+await command('poslouchej hudbu');
+assert.equal(input.running, false);
+assert.match(el('musicStatus').textContent, /denied/);
+dispose();
+dom.window.close();
+console.log(
+  'OK: real event controller owns music commands, shared capture, dance operations, stop-all and capture errors.',
+);

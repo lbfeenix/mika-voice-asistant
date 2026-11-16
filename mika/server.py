@@ -1,4 +1,5 @@
 """Local Czech ASR bench. Audio is processed in memory, never saved to disk."""
+
 import argparse
 import gc
 import hashlib
@@ -25,7 +26,14 @@ from mika.vocal_library import VocalLibrary, MAX_UPLOAD_BYTES as MAX_VOCAL_UPLOA
 from mika.location_context import validate_location
 from mika.config_defaults import load_defaults
 from mika.storage import Store, StorageError, recent_context
-from mika.conversation_memory import remember_command, forget_command, memory_command, memory_context, update_summary, resources as memory_resources
+from mika.conversation_memory import (
+    remember_command,
+    forget_command,
+    memory_command,
+    memory_context,
+    update_summary,
+    resources as memory_resources,
+)
 from mika.local_tools import LocalAction, LocalTools, resources as local_resources
 from mika.profile_context import profile_from_settings
 from mika.assistant_context import assistant_from_settings
@@ -35,7 +43,8 @@ from mika.generated_files import generated_files
 from mika.stt_quality import transcription_quality, QUALITY_LEVELS
 from mika.stt_hints import decode_stt_hints
 from mika.display_images import DisplayImages, MAX_IMAGE_BYTES
-from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES
+from mika.bundled_assets import asset_catalog, asset_path, KINDS
+from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES, bundled_avatars
 from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnectionCache
 from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
@@ -43,7 +52,7 @@ from mika.reminders import ReminderScheduler
 from mika.topics import TopicOrganizer
 
 ROOT = Path(__file__).resolve().parents[1]
-HOME_SETTINGS = ConnectionSettings(ROOT / '.local')
+HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
 HOME_CONNECTION = AssistConnectionCache()
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
@@ -99,9 +108,11 @@ def chat_updates():
     try:
         connection = auth().public_status()
     except ChatGPTError as exc:
-        connection = {'connected': False, 'accounts': [], 'message': str(exc)}
+        connection = {"connected": False, "accounts": [], "message": str(exc)}
     with CHAT_STATE_LOCK:
-        payload = json.dumps({'csrf': APP_TOKEN, 'auth': connection, 'chat': CHAT}, ensure_ascii=False)
+        payload = json.dumps(
+            {"csrf": APP_TOKEN, "auth": connection, "chat": CHAT}, ensure_ascii=False
+        )
     return payload, hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -111,11 +122,11 @@ def wait_chat_updates(revision, timeout=25):
     while True:
         payload, current = chat_updates()
         if current != revision:
-            return {**json.loads(payload), 'revision': current}
+            return {**json.loads(payload), "revision": current}
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            return {'revision': current}
-        time.sleep(min(.15, remaining))
+            return {"revision": current}
+        time.sleep(min(0.15, remaining))
 
 
 def wait_reminder_events(scheduler, timeout=25):
@@ -127,8 +138,8 @@ def wait_reminder_events(scheduler, timeout=25):
         items = scheduler.list()
         remaining = deadline - time.monotonic()
         if events or items != initial or remaining <= 0:
-            return {'events': events, 'items': items, 'csrf': APP_TOKEN}
-        time.sleep(min(.15, remaining))
+            return {"events": events, "items": items, "csrf": APP_TOKEN}
+        time.sleep(min(0.15, remaining))
 
 
 def vocal_preparation():
@@ -143,33 +154,52 @@ def data_store():
     global DATA
     with DATA_LOCK:
         if DATA is None:
-            DATA = Store(ROOT / '.local')
+            DATA = Store(ROOT / ".local")
     return DATA
 
 
 def reminder_scheduler():
     global REMINDERS
     if REMINDERS is None:
-        REMINDERS = ReminderScheduler(ROOT / '.local')
+        REMINDERS = ReminderScheduler(ROOT / ".local")
     return REMINDERS
 
 
 def load_conversation(identifier):
     store = data_store()
-    limit = max(200, store.effective_settings()['contextMaxMessages']) + 2
+    limit = max(200, store.effective_settings()["contextMaxMessages"]) + 2
     messages = store.messages(identifier, limit)
     history = store.history(identifier, limit)
     store.select(identifier)
     with CHAT_STATE_LOCK:
-        CHAT.update(phase='idle', text='', question='', history=history, saved_messages=messages,
-                    db_turn=None, pending_attachments=[], question_created_at=None, answer_created_at=None,
-                    conversation_id=identifier, message='', summary_warning='', response_kind=None, reaction=None, pending_local_action=None, local_error_kind='error', sources=[], web_state='',
-                    turn=CHAT['turn'] + 1, first_token_seconds=None, total_seconds=None)
+        CHAT.update(
+            phase="idle",
+            text="",
+            question="",
+            history=history,
+            saved_messages=messages,
+            db_turn=None,
+            pending_attachments=[],
+            question_created_at=None,
+            answer_created_at=None,
+            conversation_id=identifier,
+            message="",
+            summary_warning="",
+            response_kind=None,
+            reaction=None,
+            pending_local_action=None,
+            local_error_kind="error",
+            sources=[],
+            web_state="",
+            turn=CHAT["turn"] + 1,
+            first_token_seconds=None,
+            total_seconds=None,
+        )
 
 
 def ensure_chat():
     with CHAT_INIT_LOCK:
-        if not CHAT.get('conversation_id'):
+        if not CHAT.get("conversation_id"):
             load_conversation(data_store().active())
 
 
@@ -187,37 +217,52 @@ def reset_chat():
 
 def prepare_home_connection(force=False):
     values = data_store().effective_settings()
-    HOME_CONNECTION.prepare({**HOME_SETTINGS.snapshot(), 'timeoutSeconds': values['homeTimeoutSeconds']}, force=force)
+    HOME_CONNECTION.prepare(
+        {**HOME_SETTINGS.snapshot(), "timeoutSeconds": values["homeTimeoutSeconds"]}, force=force
+    )
 
 
 def wait_browser_action(action, identifier, timeout):
     token = secrets.token_urlsafe(24)
-    state = {'done': threading.Event(), 'claimed': False, 'result': None}
+    state = {"done": threading.Event(), "claimed": False, "result": None}
     with CHAT_STATE_LOCK:
-        public = {'token': token, 'event_id': action.event_id, 'event': action.event,
-                  'conversation_id': identifier, 'turn': CHAT['turn']}
+        public = {
+            "token": token,
+            "event_id": action.event_id,
+            "event": action.event,
+            "conversation_id": identifier,
+            "turn": CHAT["turn"],
+        }
         LOCAL_ACTIONS[token] = state
-        CHAT['pending_local_action'] = public
+        CHAT["pending_local_action"] = public
     try:
         deadline = time.monotonic() + timeout
-        while not state['done'].wait(.1):
+        while not state["done"].wait(0.1):
             if CHAT_CANCEL.is_set():
-                raise RequestCancelled('The local action was interrupted. An action already submitted may still finish.')
+                raise RequestCancelled(
+                    "The local action was interrupted. An action already submitted may still finish."
+                )
             if time.monotonic() >= deadline:
-                raise ValueError('The local action was not confirmed by the requesting page. It will not be retried automatically.')
+                raise ValueError(
+                    "The local action was not confirmed by the requesting page. It will not be retried automatically."
+                )
         if CHAT_CANCEL.is_set():
-            raise RequestCancelled('The local action was interrupted.')
-        if not state['result']['ok']:
-            error = ValueError(state['result'].get('error') or 'The local action could not be completed.')
-            error.kind = state['result'].get('kind', 'error')
+            raise RequestCancelled("The local action was interrupted.")
+        if not state["result"]["ok"]:
+            error = ValueError(
+                state["result"].get("error") or "The local action could not be completed."
+            )
+            error.kind = state["result"].get("kind", "error")
             raise error
     finally:
         with CHAT_STATE_LOCK:
             LOCAL_ACTIONS.pop(token, None)
-            CHAT['pending_local_action'] = None
+            CHAT["pending_local_action"] = None
 
 
-def answer(question, model, web_search=False, location=None, client_clock=None, local_event_ids=None):
+def answer(
+    question, model, web_search=False, location=None, client_clock=None, local_event_ids=None
+):
     started = time.perf_counter()
     first_token = None
     checkpoint_at = 0
@@ -229,12 +274,12 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
     try:
         with CHAT_STATE_LOCK:
             history = [dict(item) for item in CHAT["history"]]
-            identifier = CHAT.get('conversation_id')
-            db_turn = CHAT.get('db_turn')
-            attached = CHAT.get('pending_attachments', [])
+            identifier = CHAT.get("conversation_id")
+            db_turn = CHAT.get("db_turn")
+            attached = CHAT.get("pending_attachments", [])
         user_message = {"role": "user", "content": question}
         if attached:
-            user_message['attachments'] = attached
+            user_message["attachments"] = attached
         history.append(user_message)
 
         def delta(text):
@@ -246,8 +291,8 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
                     raise RequestCancelled("The response was interrupted.")
                 CHAT["text"] += text
                 CHAT["first_token_seconds"] = round(first_token, 2)
-                partial = CHAT['text']
-            if db_turn and time.monotonic() - checkpoint_at >= .8:
+                partial = CHAT["text"]
+            if db_turn and time.monotonic() - checkpoint_at >= 0.8:
                 data_store().checkpoint(db_turn, partial, sources)
                 checkpoint_at = time.monotonic()
 
@@ -255,138 +300,221 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
             if CHAT_CANCEL.is_set():
                 raise RequestCancelled("The response was interrupted.")
             with CHAT_STATE_LOCK:
-                if event.get('state'):
-                    CHAT['web_state'] = event['state']
-                for annotation in event.get('annotations', []):
-                    citation = annotation.get('url_citation', annotation)
-                    url = citation.get('url')
+                if event.get("state"):
+                    CHAT["web_state"] = event["state"]
+                for annotation in event.get("annotations", []):
+                    citation = annotation.get("url_citation", annotation)
+                    url = citation.get("url")
                     if not isinstance(url, str) or len(url) > 4096:
                         continue
                     try:
                         parsed = urlparse(url)
                     except ValueError:
                         continue
-                    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+                    if parsed.scheme not in ("http", "https") or not parsed.hostname:
                         continue
                     if parsed.username or parsed.password:
                         continue
-                    if any(source['url'] == url for source in sources) or len(sources) >= 30:
+                    if any(source["url"] == url for source in sources) or len(sources) >= 30:
                         continue
-                    title = citation.get('title')
-                    sources.append({'url': url, 'title': title[:300] if isinstance(title, str) else parsed.hostname})
-                CHAT['sources'] = list(sources)
+                    title = citation.get("title")
+                    sources.append(
+                        {
+                            "url": url,
+                            "title": title[:300] if isinstance(title, str) else parsed.hostname,
+                        }
+                    )
+                CHAT["sources"] = list(sources)
 
         # Display-only source metadata must not become extra API input fields.
         values = data_store().effective_settings()
         memory_text = remember_command(question, values) if not attached else None
-        forget_id = forget_command(question, values, data_store().memories()) if not attached and memory_command(question, values, 'memory-forget') else None
+        forget_id = (
+            forget_command(question, values, data_store().memories())
+            if not attached and memory_command(question, values, "memory-forget")
+            else None
+        )
         action = None
         if memory_text or forget_id:
-            kind = 'memory-save' if memory_text else 'memory-forget'
-            definition = next(item for item in values['eventReactions'] if item['event'] == kind and item['enabled'])
-            action = LocalAction(definition['id'], kind, memory_text=memory_text, memory_id=forget_id)
-        context = recent_context(history[:-1], values['contextMaxMessages'], values['contextMaxChars']) + [history[-1]]
-        prompt_history = model_input(context, data_store().attachment, limits=values) if not action else []
-        options = {'web_search': True, 'on_web': web_update} if web_search else {}
+            kind = "memory-save" if memory_text else "memory-forget"
+            definition = next(
+                item
+                for item in values["eventReactions"]
+                if item["event"] == kind and item["enabled"]
+            )
+            action = LocalAction(
+                definition["id"], kind, memory_text=memory_text, memory_id=forget_id
+            )
+        context = recent_context(
+            history[:-1], values["contextMaxMessages"], values["contextMaxChars"]
+        ) + [history[-1]]
+        prompt_history = (
+            model_input(context, data_store().attachment, limits=values) if not action else []
+        )
+        options = {"web_search": True, "on_web": web_update} if web_search else {}
         reference = {}
         if not action:
-            if values['localCommandsLLM']:
-                tools = LocalTools(values, data_store().candidate_memories(question), local_event_ids, reminder_scheduler().list())
+            if values["localCommandsLLM"]:
+                tools = LocalTools(
+                    values,
+                    data_store().candidate_memories(question),
+                    local_event_ids,
+                    reminder_scheduler().list(),
+                )
                 if tools.tools:
-                    options['local_tools'] = tools
-            topics = data_store().topic_context(question, explicit_only=not values['topicsEnabled'])
+                    options["local_tools"] = tools
+            topics = data_store().topic_context(question, explicit_only=not values["topicsEnabled"])
             if topics:
-                reference['topics'] = topics
-            if values['summaryEnabled'] and not values['topicsEnabled']:
+                reference["topics"] = topics
+            if values["summaryEnabled"] and not values["topicsEnabled"]:
                 try:
-                    summary = update_summary(data_store(), identifier, model, auth(), values, CHAT_CANCEL)
+                    summary = update_summary(
+                        data_store(), identifier, model, auth(), values, CHAT_CANCEL
+                    )
                     if summary:
-                        reference['summary'] = summary
+                        reference["summary"] = summary
                     with CHAT_STATE_LOCK:
-                        CHAT['summary_warning'] = ''
+                        CHAT["summary_warning"] = ""
                 except RequestCancelled:
                     raise
                 except Exception:
                     with CHAT_STATE_LOCK:
-                        CHAT['summary_warning'] = 'Summary update failed. The response uses recent messages and available saved context.'
+                        CHAT["summary_warning"] = (
+                            "Summary update failed. The response uses recent messages and available saved context."
+                        )
                     summary = data_store().summary(identifier)
                     # Never reuse a summary overlapping the current recent window.
-                    older_ids = [m['id'] for m in data_store().messages(identifier) if m['status'] == 'complete']
+                    older_ids = [
+                        m["id"]
+                        for m in data_store().messages(identifier)
+                        if m["status"] == "complete"
+                    ]
                     older_count = len(history) - 1 - (len(context) - 1)
-                    if values['contextMaxMessages'] and values['contextMaxChars'] and summary and summary['message_ids'] == older_ids[:len(summary['message_ids'])] and len(summary['message_ids']) <= older_count:
-                        reference['summary'] = summary
-            if values['memoryEnabled']:
+                    if (
+                        values["contextMaxMessages"]
+                        and values["contextMaxChars"]
+                        and summary
+                        and summary["message_ids"] == older_ids[: len(summary["message_ids"])]
+                        and len(summary["message_ids"]) <= older_count
+                    ):
+                        reference["summary"] = summary
+            if values["memoryEnabled"]:
                 memories = memory_context(data_store().candidate_memories(question), question)
                 if memories:
-                    reference['memories'] = memories
+                    reference["memories"] = memories
             if reference:
-                options['reference_context'] = reference
+                options["reference_context"] = reference
         if location is not None:
-            options['location'] = location
-        if values['chatTimeoutSeconds'] != 120:
-            options['network_timeout'] = values['chatTimeoutSeconds']
-        home = {**HOME_SETTINGS.snapshot(), 'timeoutSeconds': values['homeTimeoutSeconds']}
+            options["location"] = location
+        if values["chatTimeoutSeconds"] != 120:
+            options["network_timeout"] = values["chatTimeoutSeconds"]
+        home = {**HOME_SETTINGS.snapshot(), "timeoutSeconds": values["homeTimeoutSeconds"]}
         home_entry = HOME_CONNECTION.acquire(home, CHAT_CANCEL) if not action else None
-        if home['enabled'] and not action:
+        if home["enabled"] and not action:
             if home_entry:
-                home_client = home_entry['client']
-                options.update(home_client=home_client, home_tools=home_entry['tools'])
+                home_client = home_entry["client"]
+                options.update(home_client=home_client, home_tools=home_entry["tools"])
+
                 def home_update(message):
                     with CHAT_STATE_LOCK:
-                        CHAT['message'] = message
-                options['on_home'] = home_update
+                        CHAT["message"] = message
+
+                options["on_home"] = home_update
             else:
-                options['home_unavailable'] = True
+                options["home_unavailable"] = True
         profile = profile_from_settings(values)
         if profile:
-            options['profile'] = profile
+            options["profile"] = profile
         persona = assistant_from_settings(values)
         if persona:
-            options['persona'] = persona
+            options["persona"] = persona
         if client_clock:
-            options['client_clock'] = client_clock
+            options["client_clock"] = client_clock
         if not action:
-            text, _usage = auth().answer(model, prompt_history, delta, cancel_event=CHAT_CANCEL, **options)
+            text, _usage = auth().answer(
+                model, prompt_history, delta, cancel_event=CHAT_CANCEL, **options
+            )
             if isinstance(text, LocalAction):
                 action = text
         reaction = None
         if action:
             current = data_store().effective_settings()
-            definition = next((item for item in current['eventReactions'] if item['id'] == action.event_id and item['event'] == action.event
-                               and item['enabled'] and (action.event.startswith('reminder-') or any(item['phrases'].values()))), None)
-            if action.event == 'reminder-list' and definition is None:
-                definition = next((item for item in current['eventReactions'] if item['event'] == 'reminder-created' and item['enabled']), None)
-            if not definition and not action.event.startswith('reminder-'):
-                raise ValueError('The requested local event is no longer available.')
+            definition = next(
+                (
+                    item
+                    for item in current["eventReactions"]
+                    if item["id"] == action.event_id
+                    and item["event"] == action.event
+                    and item["enabled"]
+                    and (action.event.startswith("reminder-") or any(item["phrases"].values()))
+                ),
+                None,
+            )
+            if action.event == "reminder-list" and definition is None:
+                definition = next(
+                    (
+                        item
+                        for item in current["eventReactions"]
+                        if item["event"] == "reminder-created" and item["enabled"]
+                    ),
+                    None,
+                )
+            if not definition and not action.event.startswith("reminder-"):
+                raise ValueError("The requested local event is no longer available.")
             with CHAT_STATE_LOCK:
                 if CHAT_CANCEL.is_set():
-                    raise RequestCancelled('The response was interrupted.')
-                CHAT['response_kind'] = None if action.event == 'reminder-list' else action.event if action.event.startswith('memory-') else 'local-event'
-            if action.event == 'reminder-created':
-                reminder_scheduler().create(action.reminder_text, action.reminder_due_at, notify=False)
-            elif action.event == 'reminder-cancelled':
+                    raise RequestCancelled("The response was interrupted.")
+                CHAT["response_kind"] = (
+                    None
+                    if action.event == "reminder-list"
+                    else action.event
+                    if action.event.startswith("memory-")
+                    else "local-event"
+                )
+            if action.event == "reminder-created":
+                reminder_scheduler().create(
+                    action.reminder_text, action.reminder_due_at, notify=False
+                )
+            elif action.event == "reminder-cancelled":
                 reminder_scheduler().delete(action.reminder_id, notify=False)
-            elif action.event == 'reminder-list':
-                pending = [item for item in reminder_scheduler().list() if item['status'] == 'pending']
-                text = ('No reminders are scheduled.' if not pending else 'Scheduled reminders:\n' + '\n'.join(
-                    f"{item['text']} — {item['dueAt']}" for item in pending))
-            elif action.event not in ('memory-save', 'memory-forget'):
-                wait_browser_action(action, identifier, values['chatTimeoutSeconds'])
-            variants = definition['text'][values['communicationLanguage']] if definition else []
-            reaction_text = secrets.choice(variants) if variants else ''
-            fallback = (memory_resources()['saved'][values['communicationLanguage']].format(content=action.memory_text)
-                        if action.event == 'memory-save' else local_resources()['forgotten' if action.event == 'memory-forget' else 'acknowledgment'][values['communicationLanguage']])
-            if action.event != 'reminder-list':
+            elif action.event == "reminder-list":
+                pending = [
+                    item for item in reminder_scheduler().list() if item["status"] == "pending"
+                ]
+                text = (
+                    "No reminders are scheduled."
+                    if not pending
+                    else "Scheduled reminders:\n"
+                    + "\n".join(f"{item['text']} — {item['dueAt']}" for item in pending)
+                )
+            elif action.event not in ("memory-save", "memory-forget"):
+                wait_browser_action(action, identifier, values["chatTimeoutSeconds"])
+            variants = definition["text"][values["communicationLanguage"]] if definition else []
+            reaction_text = secrets.choice(variants) if variants else ""
+            fallback = (
+                memory_resources()["saved"][values["communicationLanguage"]].format(
+                    content=action.memory_text
+                )
+                if action.event == "memory-save"
+                else local_resources()[
+                    "forgotten" if action.event == "memory-forget" else "acknowledgment"
+                ][values["communicationLanguage"]]
+            )
+            if action.event != "reminder-list":
                 text = reaction_text or fallback
             memory_text, forget_id = action.memory_text, action.memory_id
-            if action.event != 'reminder-list':
-                reaction = {'event': action.event, 'id': action.event_id, 'text': reaction_text}
+            if action.event != "reminder-list":
+                reaction = {"event": action.event, "id": action.event_id, "text": reaction_text}
         home_failed = False
         outputs = [] if action else generated_files(text)
         assistant = {"role": "assistant", "content": text}
         if sources:
-            assistant['sources'] = list(sources)
-        transient_command = bool(action and action.event not in ('memory-save', 'memory-forget', 'reminder-list') and not attached)
+            assistant["sources"] = list(sources)
+        transient_command = bool(
+            action
+            and action.event not in ("memory-save", "memory-forget", "reminder-list")
+            and not attached
+        )
         if transient_command:
             history.pop()
         else:
@@ -397,38 +525,70 @@ def answer(question, model, web_search=False, location=None, client_clock=None, 
             saved_after = None
             if db_turn and transient_command:
                 data_store().discard_command_turn(db_turn)
-                saved_after = data_store().messages(identifier, max(200, values['contextMaxMessages']) + 2)
+                saved_after = data_store().messages(
+                    identifier, max(200, values["contextMaxMessages"]) + 2
+                )
             elif db_turn:
-                saved_after = data_store().messages(identifier, max(200, values['contextMaxMessages']) + 2)
+                saved_after = data_store().messages(
+                    identifier, max(200, values["contextMaxMessages"]) + 2
+                )
                 for saved_message in saved_after:
-                    if saved_message['turn_id'] == db_turn:
-                        saved_message['status'] = 'complete'
-                        if saved_message['role'] == 'assistant':
+                    if saved_message["turn_id"] == db_turn:
+                        saved_message["status"] = "complete"
+                        if saved_message["role"] == "assistant":
                             saved_message.update(content=text, sources=list(sources))
-                mutation = {**({'memory_text': memory_text} if memory_text else {}), **({'forget_memory_id': forget_id} if forget_id else {})}
-                generated = data_store().finish_turn(db_turn, text, sources, outputs=outputs, **mutation)
+                mutation = {
+                    **({"memory_text": memory_text} if memory_text else {}),
+                    **({"forget_memory_id": forget_id} if forget_id else {}),
+                }
+                generated = data_store().finish_turn(
+                    db_turn, text, sources, outputs=outputs, **mutation
+                )
                 if generated:
-                    assistant['attachments'] = generated
+                    assistant["attachments"] = generated
                     for saved_message in saved_after:
-                        if saved_message['turn_id']==db_turn and saved_message['role']=='assistant':
-                            saved_message['attachments'] = generated
-            CHAT.update(phase="done", history=history[-max(200, values['contextMaxMessages']):], text="", question="", message="Response complete.",
-                        reaction=reaction,
-                        total_seconds=round(time.perf_counter() - started, 2))
+                        if (
+                            saved_message["turn_id"] == db_turn
+                            and saved_message["role"] == "assistant"
+                        ):
+                            saved_message["attachments"] = generated
+            CHAT.update(
+                phase="done",
+                history=history[-max(200, values["contextMaxMessages"]) :],
+                text="",
+                question="",
+                message="Response complete.",
+                reaction=reaction,
+                total_seconds=round(time.perf_counter() - started, 2),
+            )
             if saved_after is not None:
-                CHAT['saved_messages'] = saved_after
+                CHAT["saved_messages"] = saved_after
     except Exception as exc:
-        message = str(exc) if isinstance(exc, (ChatGPTError, StorageError, ValueError)) else "Could not complete the response. Check your connection and try again."
+        message = (
+            str(exc)
+            if isinstance(exc, (ChatGPTError, StorageError, ValueError))
+            else "Could not complete the response. Check your connection and try again."
+        )
         if db_turn:
             try:
-                data_store().finish_turn(db_turn, CHAT.get('text', ''), sources, 'interrupted' if CHAT_CANCEL.is_set() else 'error')
+                data_store().finish_turn(
+                    db_turn,
+                    CHAT.get("text", ""),
+                    sources,
+                    "interrupted" if CHAT_CANCEL.is_set() else "error",
+                )
             except StorageError as storage_error:
                 message = str(storage_error)
         with CHAT_STATE_LOCK:
             if CHAT_CANCEL.is_set():
-                CHAT.update(phase="cancelled", message="The previous response was interrupted; it was saved as incomplete and is not sent as context.")
+                CHAT.update(
+                    phase="cancelled",
+                    message="The previous response was interrupted; it was saved as incomplete and is not sent as context.",
+                )
             else:
-                CHAT.update(phase="error", message=message, local_error_kind=getattr(exc, 'kind', 'error'))
+                CHAT.update(
+                    phase="error", message=message, local_error_kind=getattr(exc, "kind", "error")
+                )
     finally:
         if home_entry is not None:
             HOME_CONNECTION.release(home_entry, failed=home_failed)
@@ -445,7 +605,11 @@ def update(**values):
 def validate_wav(data):
     try:
         with wave.open(io.BytesIO(data), "rb") as audio:
-            if audio.getnchannels() != 1 or audio.getsampwidth() != 2 or audio.getframerate() != 16000:
+            if (
+                audio.getnchannels() != 1
+                or audio.getsampwidth() != 2
+                or audio.getframerate() != 16000
+            ):
                 raise ValueError("The recording must be mono WAV, 16 kHz, 16-bit PCM.")
             duration = audio.getnframes() / 16000
             pcm = audio.readframes(audio.getnframes())
@@ -463,6 +627,7 @@ def load_recognition_model(model_name, device, cached_only=False):
     global MODEL, MODEL_KEY
     from faster_whisper import WhisperModel
     from faster_whisper.utils import download_model
+
     key = (model_name, device)
     if MODEL_KEY == key:
         return
@@ -477,9 +642,13 @@ def load_recognition_model(model_name, device, cached_only=False):
     MODEL = None
     MODEL_KEY = None
     gc.collect()
-    MODEL = WhisperModel(model_path, device=device,
-                         compute_type="int8_float16" if device == "cuda" else "int8",
-                         cpu_threads=4, num_workers=1)
+    MODEL = WhisperModel(
+        model_path,
+        device=device,
+        compute_type="int8_float16" if device == "cuda" else "int8",
+        cpu_threads=4,
+        num_workers=1,
+    )
     MODEL_KEY = key
 
 
@@ -494,37 +663,68 @@ def prepare_recognition(model_name, device):
         MODEL_LOCK.release()
 
 
-def transcribe(data, model_name, device, vad, automatic=False, quality='strict', hints=None, language='cs', tuning=None):
+def transcribe(
+    data,
+    model_name,
+    device,
+    vad,
+    automatic=False,
+    quality="strict",
+    hints=None,
+    language="cs",
+    tuning=None,
+):
     started = time.perf_counter()
     MODEL_LOCK.acquire()
     try:
-        tuning = tuning if tuning is not None else load_defaults()['speechRecognition']
+        tuning = tuning if tuning is not None else load_defaults()["speechRecognition"]
         if MODEL_KEY != (model_name, device):
-            update(phase="loading", message="Loading model. First use downloads it from Hugging Face; progress is shown in the server window.")
+            update(
+                phase="loading",
+                message="Loading model. First use downloads it from Hugging Face; progress is shown in the server window.",
+            )
         load_recognition_model(model_name, device)
         load_seconds = time.perf_counter() - started
         update(phase="transcribing", message="Transcribing recording…")
         started = time.perf_counter()
-        segments, info = MODEL.transcribe(io.BytesIO(data), language=None if language=="auto" else language, task="transcribe",
-                                         beam_size=tuning['beamSize'], temperature=tuning['temperature'],
-                                         **({'hotwords': hints} if automatic and hints else {}),
-                                         condition_on_previous_text=tuning['conditionOnPreviousText'],
-                                         vad_filter=vad,
-                                         vad_parameters={"threshold": tuning['vadThreshold'],
-                                                         "min_speech_duration_ms": tuning['vadMinSpeechMs'],
-                                                         "min_silence_duration_ms": tuning['vadSilenceMs'],
-                                                         "speech_pad_ms": tuning['vadSpeechPadMs']})
-        parts, quality_warning = transcription_quality(segments, quality, tuning['qualityLevels'])
+        segments, info = MODEL.transcribe(
+            io.BytesIO(data),
+            language=None if language == "auto" else language,
+            task="transcribe",
+            beam_size=tuning["beamSize"],
+            temperature=tuning["temperature"],
+            **({"hotwords": hints} if automatic and hints else {}),
+            condition_on_previous_text=tuning["conditionOnPreviousText"],
+            vad_filter=vad,
+            vad_parameters={
+                "threshold": tuning["vadThreshold"],
+                "min_speech_duration_ms": tuning["vadMinSpeechMs"],
+                "min_silence_duration_ms": tuning["vadSilenceMs"],
+                "speech_pad_ms": tuning["vadSpeechPadMs"],
+            },
+        )
+        parts, quality_warning = transcription_quality(segments, quality, tuning["qualityLevels"])
         raw_text = " ".join(p["text"] for p in parts)
         rejected = automatic and quality_warning is not None
         elapsed = time.perf_counter() - started
         duration = validate_wav(data)
-        result = {"model": model_name, "device": device, "vad": vad,
-                  "text": "" if rejected else raw_text, "segments": parts,
-                  "raw_text": raw_text, "rejected": rejected, "quality_warning": quality_warning, "quality_level": quality,
-                  "audio_seconds": round(duration, 2), "load_seconds": round(load_seconds, 2),
-                  "transcribe_seconds": round(elapsed, 2), "rtf": round(elapsed / duration, 3),
-                  "language": getattr(info,"language",None) or language, "compute_type": "int8_float16" if device == "cuda" else "int8"}
+        result = {
+            "model": model_name,
+            "device": device,
+            "vad": vad,
+            "text": "" if rejected else raw_text,
+            "segments": parts,
+            "raw_text": raw_text,
+            "rejected": rejected,
+            "quality_warning": quality_warning,
+            "quality_level": quality,
+            "audio_seconds": round(duration, 2),
+            "load_seconds": round(load_seconds, 2),
+            "transcribe_seconds": round(elapsed, 2),
+            "rtf": round(elapsed / duration, 3),
+            "language": getattr(info, "language", None) or language,
+            "compute_type": "int8_float16" if device == "cuda" else "int8",
+        }
         update(phase="done", message="Transcription complete.", result=result)
     except Exception as exc:
         # Do not auto-fallback: a CPU result must not be mistaken for a GPU benchmark.
@@ -539,42 +739,43 @@ def transcribe(data, model_name, device, vad, automatic=False, quality='strict',
 
 class LocalHTTPServer(ThreadingHTTPServer):
     """Keep a single listener; Windows address reuse can hide an older instance."""
+
     allow_reuse_address = False
 
     def server_bind(self):
-        if os.name == 'nt':
+        if os.name == "nt":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
 
 class Handler(BaseHTTPRequestHandler):
     def music_stream(self):
-        session = self.headers.get('X-Music-Session', '')
-        after = self.headers.get('X-Music-After', '0')
+        session = self.headers.get("X-Music-Session", "")
+        after = self.headers.get("X-Music-After", "0")
         # Validate ownership before committing streaming response headers.
         packet = MUSIC_CAPTURE.snapshot(session, after)
         self.send_response(200)
-        self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
-        self.send_header('Connection', 'close')
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Connection", "close")
         self.end_headers()
         self.close_connection = True
         self.connection.settimeout(2)
         try:
             while True:
-                self.wfile.write((json.dumps(packet, separators=(',', ':')) + '\n').encode())
+                self.wfile.write((json.dumps(packet, separators=(",", ":")) + "\n").encode())
                 self.wfile.flush()
-                if packet.get('error'):
+                if packet.get("error"):
                     break
-                if packet['frames']:
-                    after = packet['frames'][-1]['sequence']
-                time.sleep(.04)
+                if packet["frames"]:
+                    after = packet["frames"][-1]["sequence"]
+                time.sleep(0.04)
                 try:
                     packet = MUSIC_CAPTURE.snapshot(session, after)
                 except (MusicCaptureError, ValueError) as exc:
-                    packet = {'error': str(exc)}
+                    packet = {"error": str(exc)}
         except (OSError, TimeoutError):
             pass  # A closed or stalled reader releases capture immediately.
         finally:
@@ -610,7 +811,11 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def reply(self, code, payload, kind="application/json; charset=utf-8", extra_headers=None):
-        body = json.dumps(payload, ensure_ascii=False).encode() if isinstance(payload, dict) else payload
+        body = (
+            json.dumps(payload, ensure_ascii=False).encode()
+            if isinstance(payload, dict)
+            else payload
+        )
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
@@ -620,7 +825,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        )
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -631,194 +839,274 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
-        if route in ('/api/chat/topics', '/api/chat/messages', '/api/chat/topics/status'):
+        if route in ("/api/chat/topics", "/api/chat/messages", "/api/chat/topics/status"):
             try:
                 query = parse_qs(urlparse(self.path).query)
-                if route.endswith('/status'):
+                if route.endswith("/status"):
                     result = topic_organizer().status()
-                elif route.endswith('/topics'):
-                    result = {'topics': data_store().list_topics(query.get('q', [''])[0], int(query.get('offset', ['0'])[0])),
-                              'status': topic_organizer().status()}
+                elif route.endswith("/topics"):
+                    result = {
+                        "topics": data_store().list_topics(
+                            query.get("q", [""])[0], int(query.get("offset", ["0"])[0])
+                        ),
+                        "status": topic_organizer().status(),
+                    }
                 else:
-                    result = data_store().browse_messages(before=int(query['before'][0]) if 'before' in query else None,
-                        topic=query.get('topic', [None])[0], conversation=query.get('conversation', [None])[0], query=query.get('q', [''])[0])
+                    result = data_store().browse_messages(
+                        before=int(query["before"][0]) if "before" in query else None,
+                        topic=query.get("topic", [None])[0],
+                        conversation=query.get("conversation", [None])[0],
+                        query=query.get("q", [""])[0],
+                    )
                 self.reply(200, result)
             except (ValueError, StorageError) as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             return
-        if route == '/api/reminders':
+        if route == "/api/reminders":
             try:
-                self.reply(200, {'items': reminder_scheduler().list(), 'csrf': APP_TOKEN})
+                self.reply(200, {"items": reminder_scheduler().list(), "csrf": APP_TOKEN})
             except (OSError, ValueError):
-                self.reply(500, {'error': 'Could not load reminders.'})
+                self.reply(500, {"error": "Could not load reminders."})
             return
-        if route == '/api/reminders/events':
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route == "/api/reminders/events":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             scheduler = reminder_scheduler()
-            waiting = parse_qs(urlparse(self.path).query).get('wait') == ['1']
+            waiting = parse_qs(urlparse(self.path).query).get("wait") == ["1"]
             self.reply(200, wait_reminder_events(scheduler, 25 if waiting else 0))
             return
-        if route == '/api/chat/memory':
+        if route == "/api/chat/memory":
             try:
                 query = parse_qs(urlparse(self.path).query)
-                identifier = query.get('id', [data_store().active()])[0]
+                identifier = query.get("id", [data_store().active()])[0]
                 summary = data_store().summary(identifier)
-                sources = summary['message_ids'][:100] if summary else []
+                sources = summary["message_ids"][:100] if summary else []
                 with data_store().lock, data_store().connection() as db:
-                    messages = [dict(r) for r in db.execute('SELECT id,role,content,created_at FROM messages WHERE deleted_at IS NULL AND id IN (' + ','.join('?' for _ in sources) + ') ORDER BY id', sources)] if sources else []
-                self.reply(200, {'conversation_id': identifier, 'summary': summary,
-                                 **data_store().browse_memories(query.get('q', [''])[0], int(query.get('memory_offset', ['0'])[0])),
-                                 'sources': messages, 'sources_truncated': bool(summary and len(summary['message_ids']) > 100)})
+                    messages = (
+                        [
+                            dict(r)
+                            for r in db.execute(
+                                "SELECT id,role,content,created_at FROM messages WHERE deleted_at IS NULL AND id IN ("
+                                + ",".join("?" for _ in sources)
+                                + ") ORDER BY id",
+                                sources,
+                            )
+                        ]
+                        if sources
+                        else []
+                    )
+                self.reply(
+                    200,
+                    {
+                        "conversation_id": identifier,
+                        "summary": summary,
+                        **data_store().browse_memories(
+                            query.get("q", [""])[0], int(query.get("memory_offset", ["0"])[0])
+                        ),
+                        "sources": messages,
+                        "sources_truncated": bool(summary and len(summary["message_ids"]) > 100),
+                    },
+                )
             except (ValueError, StorageError) as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             return
-        if route in ('/api/music/sources', '/api/music/frame', '/api/music/stream'):
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route in ("/api/music/sources", "/api/music/frame", "/api/music/stream"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
-                if route.endswith('/stream'):
+                if route.endswith("/stream"):
                     self.music_stream()
                     return
-                result = MUSIC_CAPTURE.sources() if route.endswith('/sources') else MUSIC_CAPTURE.snapshot(self.headers.get('X-Music-Session', ''), self.headers.get('X-Music-After'))
+                result = (
+                    MUSIC_CAPTURE.sources()
+                    if route.endswith("/sources")
+                    else MUSIC_CAPTURE.snapshot(
+                        self.headers.get("X-Music-Session", ""), self.headers.get("X-Music-After")
+                    )
+                )
                 self.reply(200, result)
             except (MusicCaptureError, ValueError) as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             except Exception:
-                self.reply(500, {'error': 'Native music capture failed. Stop and start the analysis again.'})
+                self.reply(
+                    500,
+                    {"error": "Native music capture failed. Stop and start the analysis again."},
+                )
             return
-        if route == '/api/home-assistant':
+        if route == "/api/home-assistant":
             try:
-                self.reply(200, {**HOME_SETTINGS.public_status(), 'csrf': APP_TOKEN})
+                self.reply(200, {**HOME_SETTINGS.public_status(), "csrf": APP_TOKEN})
             except ChatGPTError as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             return
-        if route in ('/api/animations', '/api/animations/file'):
+        if route in ("/api/animations", "/api/animations/file"):
             try:
                 library = AnimationLibrary(data_store())
-                if route == '/api/animations':
+                if route == "/api/animations":
                     self.reply(200, library.catalog())
                 else:
-                    identifier = parse_qs(urlparse(self.path).query).get('id', [''])[0]
-                    self.reply(200, library.read(identifier), 'model/gltf-binary')
+                    identifier = parse_qs(urlparse(self.path).query).get("id", [""])[0]
+                    self.reply(200, library.read(identifier), "model/gltf-binary")
             except ValueError as exc:
-                self.reply(404, {'error': str(exc)})
+                self.reply(404, {"error": str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Could not load animation library.'})
+                self.reply(500, {"error": "Could not load animation library."})
             return
-        if route in ('/api/display/images', '/api/display/image'):
+        if route in ("/api/display/images", "/api/display/image"):
             try:
                 library = DisplayImages(data_store())
-                if route.endswith('/images'):
+                if route.endswith("/images"):
                     self.reply(200, library.catalog())
                 else:
-                    identifier = parse_qs(urlparse(self.path).query).get('id', [''])[0]
+                    identifier = parse_qs(urlparse(self.path).query).get("id", [""])[0]
                     data, mime = library.read(identifier)
                     self.reply(200, data, mime)
             except ValueError as exc:
-                self.reply(404, {'error': str(exc)})
+                self.reply(404, {"error": str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Could not load background images.'})
+                self.reply(500, {"error": "Could not load background images."})
             return
-        if route in ('/api/avatars', '/api/avatars/model'):
-
+        if route in ("/api/avatars", "/api/avatars/model"):
             try:
                 library = AvatarLibrary(data_store())
-                if route == '/api/avatars':
-                    self.reply(200, {**library.catalog(), 'csrf': APP_TOKEN})
+                if route == "/api/avatars":
+                    self.reply(200, {**library.catalog(), "csrf": APP_TOKEN})
                 else:
-                    identifier = parse_qs(urlparse(self.path).query).get('id', [''])[0]
-                    self.reply(200, library.read(identifier), 'model/gltf-binary')
+                    identifier = parse_qs(urlparse(self.path).query).get("id", [""])[0]
+                    self.reply(200, library.read(identifier), "model/gltf-binary")
             except ValueError as exc:
-                self.reply(404, {'error': str(exc)})
+                self.reply(404, {"error": str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Could not load avatar library.'})
+                self.reply(500, {"error": "Could not load avatar library."})
             return
-        if route in ('/api/vocal-library', '/api/vocal-library/audio'):
+        if route in ("/api/vocal-library", "/api/vocal-library/audio"):
             try:
                 library = VocalLibrary(ROOT)
                 query = parse_qs(urlparse(self.path).query)
-                voice = query.get('voice', [''])[0]
-                if route.endswith('/audio'):
-                    data, duration = library.read(voice, query.get('id', [''])[0],
-                                                  original=query.get('mode', [''])[0] == 'original',
-                                                  require_converted=query.get('mode', [''])[0] == 'converted')
-                    self.reply(200, data, 'audio/wav', {'X-Audio-Seconds': str(duration)})
+                voice = query.get("voice", [""])[0]
+                if route.endswith("/audio"):
+                    data, duration = library.read(
+                        voice,
+                        query.get("id", [""])[0],
+                        original=query.get("mode", [""])[0] == "original",
+                        require_converted=query.get("mode", [""])[0] == "converted",
+                    )
+                    self.reply(200, data, "audio/wav", {"X-Audio-Seconds": str(duration)})
                 else:
                     initialized = library.active()
                     catalog = library.catalog(voice)
                     if not initialized:
                         vocal_preparation().library_changed()
-                    self.reply(200, {**catalog, 'csrf': APP_TOKEN})
+                    self.reply(200, {**catalog, "csrf": APP_TOKEN})
             except ValueError as error:
-                self.reply(400, {'error': str(error)})
+                self.reply(400, {"error": str(error)})
             except OSError:
-                self.reply(500, {'error': 'Could not load the vocal reaction library.'})
+                self.reply(500, {"error": "Could not load the vocal reaction library."})
             return
-        if route == '/api/settings':
+        if route == "/api/settings":
             try:
-                self.reply(200, {**data_store().public_settings(), 'csrf': APP_TOKEN, 'warning': data_store().warning})
+                self.reply(
+                    200,
+                    {
+                        **data_store().public_settings(),
+                        "csrf": APP_TOKEN,
+                        "warning": data_store().warning,
+                    },
+                )
             except (StorageError, OSError) as exc:
-                self.reply(500, {'error': str(exc) if isinstance(exc, StorageError) else 'Storage unavailable.'})
+                self.reply(
+                    500,
+                    {
+                        "error": str(exc)
+                        if isinstance(exc, StorageError)
+                        else "Storage unavailable."
+                    },
+                )
             return
         if route == "/api/app":
             try:
                 connection = auth().public_status()
                 self.reply(200, {"csrf": APP_TOKEN, "auth": connection})
             except ChatGPTError as exc:
-                self.reply(200, {"csrf": APP_TOKEN, "auth": {"connected": False, "accounts": [], "message": str(exc)}})
+                self.reply(
+                    200,
+                    {
+                        "csrf": APP_TOKEN,
+                        "auth": {"connected": False, "accounts": [], "message": str(exc)},
+                    },
+                )
         elif route == "/api/speech/library":
             self.reply(200, SPEECH.library.catalog())
-        elif route == '/api/speech/cache':
+        elif route == "/api/speech/cache":
             self.reply(200, SPEECH.cache.catalog())
         elif route == "/api/speech/voices":
-            self.reply(200, {"voices": SPEECH.cache.catalog()['voices']})
-        elif route == '/api/vocal-reactions/preparation':
-            self.reply(200, {'operation': vocal_preparation().status()})
-        elif route in ('/api/vocal-reactions', '/api/vocal-reactions/audio'):
+            self.reply(200, {"voices": SPEECH.cache.catalog()["voices"]})
+        elif route == "/api/vocal-reactions/preparation":
+            self.reply(200, {"operation": vocal_preparation().status()})
+        elif route in ("/api/vocal-reactions", "/api/vocal-reactions/audio"):
             try:
                 query = parse_qs(urlparse(self.path).query)
-                voice = query.get('voice', [''])[0]
+                voice = query.get("voice", [""])[0]
                 library = VocalReactions(ROOT)
-                if route.endswith('/audio'):
-                    data, duration = library.read(voice, query.get('id', [''])[0])
-                    self.reply(200, data, 'audio/wav', {'X-Audio-Seconds': str(duration)})
+                if route.endswith("/audio"):
+                    data, duration = library.read(voice, query.get("id", [""])[0])
+                    self.reply(200, data, "audio/wav", {"X-Audio-Seconds": str(duration)})
                 else:
                     self.reply(200, library.catalog(voice))
             except ValueError as error:
-                self.reply(404, {'error': str(error)})
+                self.reply(404, {"error": str(error)})
             except OSError:
-                self.reply(500, {'error': 'Could not read the saved vocal reactions.'})
-        elif route == '/api/chat/updates':
-            revision = parse_qs(urlparse(self.path).query).get('revision', [''])[0]
+                self.reply(500, {"error": "Could not read the saved vocal reactions."})
+        elif route == "/api/chat/updates":
+            revision = parse_qs(urlparse(self.path).query).get("revision", [""])[0]
             self.reply(200, wait_chat_updates(revision))
         elif route == "/api/chat/status":
             ensure_chat()
             with CHAT_STATE_LOCK:
                 snapshot = dict(CHAT)
             self.reply(200, snapshot)
-        elif route == '/api/chat/conversations':
+        elif route == "/api/chat/conversations":
             ensure_chat()
-            self.reply(200, {'conversations': data_store().list_conversations(), 'active': CHAT['conversation_id'], 'warning': data_store().warning})
-        elif route == '/api/chat/attachment':
+            self.reply(
+                200,
+                {
+                    "conversations": data_store().list_conversations(),
+                    "active": CHAT["conversation_id"],
+                    "warning": data_store().warning,
+                },
+            )
+        elif route == "/api/chat/attachment":
             try:
                 query = parse_qs(urlparse(self.path).query)
-                item = data_store().attachment(query.get('id', [''])[0])
-                self.reply(200, item['data'], 'application/octet-stream',
-                           {'Content-Disposition': "attachment; filename=attachment; filename*=UTF-8''"+quote(item['name'])})
+                item = data_store().attachment(query.get("id", [""])[0])
+                self.reply(
+                    200,
+                    item["data"],
+                    "application/octet-stream",
+                    {
+                        "Content-Disposition": "attachment; filename=attachment; filename*=UTF-8''"
+                        + quote(item["name"])
+                    },
+                )
             except (ValueError, StorageError) as exc:
-                self.reply(404, {'error':str(exc)})
-        elif route == '/api/chat/export':
+                self.reply(404, {"error": str(exc)})
+        elif route == "/api/chat/export":
             try:
                 query = parse_qs(urlparse(self.path).query)
-                format = query.get('format', ['json'])[0]
-                name, content = data_store().export(query.get('id', [''])[0], format)
-                self.reply(200, content, 'application/json; charset=utf-8' if format == 'json' else 'text/markdown; charset=utf-8',
-                           {'Content-Disposition': 'attachment; filename="' + name + '"'})
+                format = query.get("format", ["json"])[0]
+                name, content = data_store().export(query.get("id", [""])[0], format)
+                self.reply(
+                    200,
+                    content,
+                    "application/json; charset=utf-8"
+                    if format == "json"
+                    else "text/markdown; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="' + name + '"'},
+                )
             except (ValueError, StorageError):
-                self.reply(400, {'error': 'Could not export conversation.'})
+                self.reply(400, {"error": "Could not export conversation."})
         elif route == "/api/chat/models":
             try:
                 self.reply(200, {"models": auth().models()})
@@ -838,11 +1126,15 @@ class Handler(BaseHTTPRequestHandler):
                 reset_chat()
             except Exception as exc:
                 if AUTH is not None:
-                    AUTH.message = str(exc) if isinstance(exc, ChatGPTError) else "Could not complete sign-in. Try again."
-            self.redirect("/conversation?auth=returned")
-        elif route == "/":
+                    AUTH.message = (
+                        str(exc)
+                        if isinstance(exc, ChatGPTError)
+                        else "Could not complete sign-in. Try again."
+                    )
+            self.redirect("/?auth=returned")
+        elif route == "/conversation":
             query = urlparse(self.path).query
-            self.redirect("/conversation" + ("?" + query if query else ""))
+            self.redirect("/" + ("?" + query if query else ""))
         elif route == "/api/status":
             with STATE_LOCK:
                 state = dict(STATE)
@@ -852,22 +1144,132 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, (ROOT / route[1:]).read_bytes(), "text/markdown; charset=utf-8")
             except OSError:
                 self.reply(404, {"error": "Help could not be loaded."})
-        elif route in ("/confirm-deletion.mjs", "/avatar-clicks.mjs", "/reactions.mjs", "/reaction-runner.mjs", "/music-ui.mjs", "/music-input.mjs", "/music-analysis.mjs", "/music-native.mjs", "/music-sources.mjs", "/music-tempo.mjs", "/music-periodicity.mjs", "/music-timing.mjs", "/avatar-commands.mjs"):
-            self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
-        elif route.startswith('/assets/frames/'):
-            root = (ROOT / 'web/assets/frames').resolve()
-            path = (ROOT / 'web' / route.lstrip('/')).resolve()
-            if (not path.is_relative_to(root) or not path.is_file()
-                    or not (path.suffix.lower() == '.png' or path == root / 'catalog.json')):
-                self.reply(404, {'error': 'Not found'})
+        elif route in (
+            "/confirm-deletion.mjs",
+            "/avatar-clicks.mjs",
+            "/reactions.mjs",
+            "/reaction-runner.mjs",
+            "/music-ui.mjs",
+            "/music-input.mjs",
+            "/music-analysis.mjs",
+            "/music-native.mjs",
+            "/music-sources.mjs",
+            "/music-tempo.mjs",
+            "/music-periodicity.mjs",
+            "/music-timing.mjs",
+            "/avatar-commands.mjs",
+        ):
+            self.reply(
+                200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8"
+            )
+        elif any(route.startswith("/assets/" + kind + "/") for kind in KINDS):
+            kind = route.split("/")[2]
+            try:
+                items = asset_catalog(kind)
+                if route == "/assets/" + kind + "/catalog.json":
+                    self.reply(
+                        200,
+                        {
+                            kind: [
+                                {
+                                    key: value
+                                    for key, value in item.items()
+                                    if key not in ("builtin", "url")
+                                }
+                                for item in items
+                            ]
+                        },
+                    )
+                else:
+                    item = next((item for item in items if item["url"] == route), None)
+                    if item is None:
+                        self.reply(404, {"error": "Not found"})
+                    else:
+                        path = asset_path(kind, item["file"])
+                        self.reply(200, path.read_bytes(), KINDS[kind][path.suffix.lower()])
+            except (OSError, ValueError):
+                self.reply(404, {"error": "Bundled asset is unavailable."})
+        elif route.startswith("/assets/frames/"):
+            root = (ROOT / "web/assets/frames").resolve()
+            path = (ROOT / "web" / route.lstrip("/")).resolve()
+            if (
+                not path.is_relative_to(root)
+                or not path.is_file()
+                or not (path.suffix.lower() == ".png" or path == root / "catalog.json")
+            ):
+                self.reply(404, {"error": "Not found"})
             else:
-                kind = 'image/png' if path.suffix.lower() == '.png' else 'application/json; charset=utf-8'
+                kind = (
+                    "image/png"
+                    if path.suffix.lower() == ".png"
+                    else "application/json; charset=utf-8"
+                )
                 self.reply(200, path.read_bytes(), kind)
-        elif route == "/assets/avatar.vrm":
-            self.reply(200, (ROOT / "web/assets/avatar.vrm").read_bytes(), "model/gltf-binary")
-        elif route in ("/conversation", "/app.js", "/chat.js", "/speech.js", "/vocal-reactions.js", "/vocal-library.js", "/speech-stream.js", "/remarks.js", "/remarks-scheduler.js", "/voice-library.js", "/speech-chunks.js", "/listen.js", "/microphone-indicator.js", "/voice-routing.js", "/style.css", "/theme.css", "/theme.js", "/recorder.js", "/lip-sync.js", "/vendor/avatar.bundle.js", "/vendor/markdown.bundle.js", "/settings.js", "/display.js", "/i18n.js", "/locales/en.json", "/locales/cs.json", "/conversation.js", "/home-assistant.js", "/help.js", "/expressions.js", "/emoji-editor.js", "/location.js", "/boot.js", "/library.js", "/topics.js", "/memory.js", "/reminders.js", "/time.js", "/attachments.js"):
-            name = "index.html" if route == "/conversation" else route[1:]
-            kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
+        elif route.startswith("/assets/avatars/"):
+            if route == "/assets/avatars/catalog.json":
+                self.reply(
+                    200,
+                    (ROOT / "web/assets/avatars/catalog.json").read_bytes(),
+                    "application/json; charset=utf-8",
+                )
+            else:
+                item = next((item for item in bundled_avatars() if item["url"] == route), None)
+                if item is None:
+                    self.reply(404, {"error": "Not found"})
+                else:
+                    self.reply(
+                        200,
+                        (ROOT / "web/assets/avatars" / item["file"]).read_bytes(),
+                        "model/gltf-binary",
+                    )
+        elif route in (
+            "/",
+            "/app.js",
+            "/chat.js",
+            "/speech.js",
+            "/vocal-reactions.js",
+            "/vocal-library.js",
+            "/speech-stream.js",
+            "/remarks.js",
+            "/remarks-scheduler.js",
+            "/voice-library.js",
+            "/speech-chunks.js",
+            "/listen.js",
+            "/microphone-indicator.js",
+            "/voice-routing.js",
+            "/style.css",
+            "/theme.css",
+            "/theme.js",
+            "/recorder.js",
+            "/lip-sync.js",
+            "/vendor/avatar.bundle.js",
+            "/vendor/markdown.bundle.js",
+            "/settings.js",
+            "/display.js",
+            "/i18n.js",
+            "/locales/en.json",
+            "/locales/cs.json",
+            "/conversation.js",
+            "/home-assistant.js",
+            "/help.js",
+            "/expressions.js",
+            "/emoji-editor.js",
+            "/location.js",
+            "/boot.js",
+            "/library.js",
+            "/topics.js",
+            "/memory.js",
+            "/reminders.js",
+            "/time.js",
+            "/attachments.js",
+        ):
+            name = "index.html" if route == "/" else route[1:]
+            kind = {
+                "html": "text/html",
+                "js": "text/javascript",
+                "css": "text/css",
+                "json": "application/json",
+            }[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()
             self.reply(200, content, kind + "; charset=utf-8")
         else:
@@ -878,271 +1280,324 @@ class Handler(BaseHTTPRequestHandler):
             return
         # Only this local web app may submit recordings.
         origin = self.headers.get("Origin")
-        if origin and origin not in (f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"):
+        if origin and origin not in (
+            f"http://127.0.0.1:{self.server.server_port}",
+            f"http://localhost:{self.server.server_port}",
+        ):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
-        if route.startswith('/api/vocal-library/'):
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route.startswith("/api/vocal-library/"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 library = VocalLibrary(ROOT)
-                if route == '/api/vocal-library/upload':
-                    size = int(self.headers.get('Content-Length', '0'))
+                if route == "/api/vocal-library/upload":
+                    size = int(self.headers.get("Content-Length", "0"))
                     if not 44 <= size <= MAX_VOCAL_UPLOAD_BYTES:
-                        raise ValueError('Upload a WAV recording up to 12 MiB.')
+                        raise ValueError("Upload a WAV recording up to 12 MiB.")
                     self.connection.settimeout(30)
                     query = parse_qs(urlparse(self.path).query)
-                    identifier = library.upload(query.get('group', [''])[0], query.get('name', [''])[0],
-                                                query.get('gender', [''])[0], self.rfile.read(size))
+                    identifier = library.upload(
+                        query.get("group", [""])[0],
+                        query.get("name", [""])[0],
+                        query.get("gender", [""])[0],
+                        self.rfile.read(size),
+                    )
                 else:
                     body = self.json_body(4096)
-                    if route == '/api/vocal-library/create':
-                        identifier = library.create(body.get('name'))
-                    elif route == '/api/vocal-library/rename':
-                        library.rename(body.get('id'), body.get('name'))
-                        identifier = body.get('id')
-                    elif route == '/api/vocal-library/delete':
-                        library.delete(body.get('id'), body.get('file'))
-                        identifier = body.get('id')
+                    if route == "/api/vocal-library/create":
+                        identifier = library.create(body.get("name"))
+                    elif route == "/api/vocal-library/rename":
+                        library.rename(body.get("id"), body.get("name"))
+                        identifier = body.get("id")
+                    elif route == "/api/vocal-library/delete":
+                        library.delete(body.get("id"), body.get("file"))
+                        identifier = body.get("id")
                     else:
-                        raise ValueError('Unknown vocal library action.')
+                        raise ValueError("Unknown vocal library action.")
                 vocal_preparation().library_changed()
-                self.reply(200, {'id': identifier})
+                self.reply(200, {"id": identifier})
             except ValueError as error:
-                self.reply(400, {'error': str(error)})
+                self.reply(400, {"error": str(error)})
             except OSError:
-                self.reply(500, {'error': 'Could not save the vocal reaction library.'})
+                self.reply(500, {"error": "Could not save the vocal reaction library."})
             return
-        if route in ('/api/vocal-reactions/ensure', '/api/vocal-reactions/cancel'):
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route in ("/api/vocal-reactions/ensure", "/api/vocal-reactions/cancel"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 body = self.json_body(4096)
                 manager = vocal_preparation()
-                if route.endswith('/cancel'):
-                    operation = manager.cancel(body.get('voice', ''), body.get('revision'))
+                if route.endswith("/cancel"):
+                    operation = manager.cancel(body.get("voice", ""), body.get("revision"))
                 else:
-                    if type(body.get('retry', False)) is not bool:
-                        raise ValueError('Invalid vocal reaction preparation request.')
-                    operation = manager.ensure(body.get('voice', ''), body.get('speed', 1.0), body.get('retry', False),
-                                               body.get('client', ''), body.get('selection', 0))
-                self.reply(200, {'operation': operation})
+                    if type(body.get("retry", False)) is not bool:
+                        raise ValueError("Invalid vocal reaction preparation request.")
+                    operation = manager.ensure(
+                        body.get("voice", ""),
+                        body.get("speed", 1.0),
+                        body.get("retry", False),
+                        body.get("client", ""),
+                        body.get("selection", 0),
+                    )
+                self.reply(200, {"operation": operation})
             except ValueError as error:
-                self.reply(400, {'error': str(error)})
+                self.reply(400, {"error": str(error)})
             except Exception:
-                self.reply(500, {'error': 'Could not start vocal reaction preparation.'})
+                self.reply(500, {"error": "Could not start vocal reaction preparation."})
             return
-        if route == '/api/reminders':
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route == "/api/reminders":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 body = self.json_body(4096)
                 scheduler = reminder_scheduler()
-                if body.get('action') == 'delete' and set(body) == {'action', 'id'}:
-                    self.reply(200, {'item': scheduler.delete(body['id'])})
-                elif body.get('action') == 'acknowledge' and set(body) == {'action', 'id'}:
-                    self.reply(200, {'item': scheduler.acknowledge(body['id'])})
-                elif body.get('action') == 'create' and set(body) == {'action', 'text', 'dueAt'}:
-                    self.reply(200, {'item': scheduler.create(body['text'], body['dueAt'])})
+                if body.get("action") == "delete" and set(body) == {"action", "id"}:
+                    self.reply(200, {"item": scheduler.delete(body["id"])})
+                elif body.get("action") == "acknowledge" and set(body) == {"action", "id"}:
+                    self.reply(200, {"item": scheduler.acknowledge(body["id"])})
+                elif body.get("action") == "create" and set(body) == {"action", "text", "dueAt"}:
+                    self.reply(200, {"item": scheduler.create(body["text"], body["dueAt"])})
                 else:
-                    raise ValueError('Invalid reminder request.')
+                    raise ValueError("Invalid reminder request.")
             except ValueError as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             except OSError:
-                self.reply(500, {'error': 'Could not save reminders.'})
+                self.reply(500, {"error": "Could not save reminders."})
             return
-        if route in ('/api/music/start', '/api/music/stop'):
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route in ("/api/music/start", "/api/music/stop"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 body = self.json_body(2048)
-                result = MUSIC_CAPTURE.stop(body.get('session')) if route.endswith('/stop') else MUSIC_CAPTURE.start(body.get('session'), body.get('source'), body.get('deviceId', ''))
+                result = (
+                    MUSIC_CAPTURE.stop(body.get("session"))
+                    if route.endswith("/stop")
+                    else MUSIC_CAPTURE.start(
+                        body.get("session"), body.get("source"), body.get("deviceId", "")
+                    )
+                )
                 self.reply(200, result)
             except MusicCaptureBusy as exc:
-                self.reply(409, {'error': str(exc)})
+                self.reply(409, {"error": str(exc)})
             except (MusicCaptureError, ValueError) as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             return
-        if route == '/api/recognition/prepare':
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route == "/api/recognition/prepare":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 body = self.json_body()
-                model, device = body.get('model'), body.get('device')
-                if not isinstance(model, str) or model not in MODELS or device not in ('cpu', 'cuda'):
-                    raise ValueError('Unknown recognition model or device.')
+                model, device = body.get("model"), body.get("device")
+                if (
+                    not isinstance(model, str)
+                    or model not in MODELS
+                    or device not in ("cpu", "cuda")
+                ):
+                    raise ValueError("Unknown recognition model or device.")
             except ValueError as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
                 return
             if not MODEL_LOCK.acquire(blocking=False):
-                self.reply(200, {'accepted': False})
+                self.reply(200, {"accepted": False})
                 return
             threading.Thread(target=prepare_recognition, args=(model, device), daemon=True).start()
-            self.reply(202, {'accepted': True})
+            self.reply(202, {"accepted": True})
             return
-        if route.startswith('/api/home-assistant'):
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route.startswith("/api/home-assistant"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 body = self.json_body()
-                if route == '/api/home-assistant':
+                if route == "/api/home-assistant":
                     status = HOME_SETTINGS.save(body)
                     prepare_home_connection(force=True)
                     self.reply(200, status)
-                elif route == '/api/home-assistant/test':
-                    client = AssistClient({**HOME_SETTINGS.snapshot(), 'timeoutSeconds': data_store().effective_settings()['homeTimeoutSeconds']})
+                elif route == "/api/home-assistant/test":
+                    client = AssistClient(
+                        {
+                            **HOME_SETTINGS.snapshot(),
+                            "timeoutSeconds": data_store().effective_settings()[
+                                "homeTimeoutSeconds"
+                            ],
+                        }
+                    )
                     try:
                         tools = client.discover()
                     finally:
                         client.close()
                     prepare_home_connection(force=True)
-                    self.reply(200, {'tool_count': len(tools[0]['tools']), 'message': 'Home Assistant connection verified. No action was executed.'})
-                elif route == '/api/home-assistant/delete':
+                    self.reply(
+                        200,
+                        {
+                            "tool_count": len(tools[0]["tools"]),
+                            "message": "Home Assistant connection verified. No action was executed.",
+                        },
+                    )
+                elif route == "/api/home-assistant/delete":
                     status = HOME_SETTINGS.delete()
                     prepare_home_connection(force=True)
                     self.reply(200, status)
                 else:
-                    self.reply(404, {'error': 'Not found'})
+                    self.reply(404, {"error": "Not found"})
             except (ChatGPTError, ValueError) as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             except Exception:
-                self.reply(500, {'error': 'Could not update the Home Assistant connection.'})
+                self.reply(500, {"error": "Could not update the Home Assistant connection."})
             return
-        if route.startswith('/api/animations/'):
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route.startswith("/api/animations/"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 library = AnimationLibrary(data_store())
-                if route == '/api/animations/upload':
-                    size = int(self.headers.get('Content-Length', '0'))
+                if route == "/api/animations/upload":
+                    size = int(self.headers.get("Content-Length", "0"))
                     if not 20 <= size <= MAX_ANIMATION_BYTES:
-                        raise ValueError('VRMA must not exceed 10 MiB.')
+                        raise ValueError("VRMA must not exceed 10 MiB.")
                     self.connection.settimeout(30)
-                    name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
-                    self.reply(200, {'id': library.upload(name, self.rfile.read(size))})
-                elif route == '/api/animations/update':
+                    name = parse_qs(urlparse(self.path).query).get("name", [""])[0]
+                    self.reply(200, {"id": library.upload(name, self.rfile.read(size))})
+                elif route == "/api/animations/update":
                     library.update(self.json_body())
                     self.reply(200, library.catalog())
-                elif route == '/api/animations/delete':
-                    identifier = self.json_body().get('id')
+                elif route == "/api/animations/delete":
+                    identifier = self.json_body().get("id")
                     if not isinstance(identifier, str):
-                        raise ValueError('Invalid animation ID.')
+                        raise ValueError("Invalid animation ID.")
                     library.delete(identifier)
                     self.reply(200, library.catalog())
                 else:
-                    self.reply(404, {'error': 'Not found'})
+                    self.reply(404, {"error": "Not found"})
             except ValueError as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Could not write animation library.'})
+                self.reply(500, {"error": "Could not write animation library."})
             return
-        if route.startswith('/api/display/'):
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route.startswith("/api/display/"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 library = DisplayImages(data_store())
-                if route == '/api/display/upload':
-                    size = int(self.headers.get('Content-Length', '0'))
+                if route == "/api/display/upload":
+                    size = int(self.headers.get("Content-Length", "0"))
                     if not 1 <= size <= MAX_IMAGE_BYTES:
-                        raise ValueError('Images must not exceed 20 MiB.')
+                        raise ValueError("Images must not exceed 20 MiB.")
                     self.connection.settimeout(60)
-                    name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
-                    self.reply(200, {'id': library.upload(name, self.rfile.read(size))})
-                elif route == '/api/display/delete':
-                    library.delete(self.json_body().get('id'))
+                    name = parse_qs(urlparse(self.path).query).get("name", [""])[0]
+                    self.reply(200, {"id": library.upload(name, self.rfile.read(size))})
+                elif route == "/api/display/delete":
+                    library.delete(self.json_body().get("id"))
                     self.reply(200, library.catalog())
                 else:
-                    self.reply(404, {'error': 'Not found'})
+                    self.reply(404, {"error": "Not found"})
             except ValueError as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Could not save background images.'})
+                self.reply(500, {"error": "Could not save background images."})
             return
-        if route.startswith('/api/avatars/'):
-
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route.startswith("/api/avatars/"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 library = AvatarLibrary(data_store())
-                if route == '/api/avatars/upload':
-                    size = int(self.headers.get('Content-Length', '0'))
+                if route == "/api/avatars/upload":
+                    size = int(self.headers.get("Content-Length", "0"))
                     if not 20 <= size <= MAX_AVATAR_BYTES:
-                        raise ValueError('VRM must not exceed 100 MiB.')
+                        raise ValueError("VRM must not exceed 100 MiB.")
                     self.connection.settimeout(60)
-                    name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
+                    name = parse_qs(urlparse(self.path).query).get("name", [""])[0]
                     identifier = library.upload(name, self.rfile.read(size))
-                    self.reply(200, {'id': identifier})
-                elif route in ('/api/avatars/select', '/api/avatars/delete', '/api/avatars/view'):
-                    body = self.json_body(); identifier = body.get('id')
-                    if not route.endswith('/view') and not isinstance(identifier, str):
-                        raise ValueError('Invalid avatar ID.')
-                    if route.endswith('/view'):
-                        if 'camera' not in body:
-                            raise ValueError('Avatar view is missing.')
-                        library.save_camera(body['camera'])
-                    elif route.endswith('/select'):
+                    self.reply(200, {"id": identifier})
+                elif route in ("/api/avatars/select", "/api/avatars/delete", "/api/avatars/view"):
+                    body = self.json_body()
+                    identifier = body.get("id")
+                    if not route.endswith("/view") and not isinstance(identifier, str):
+                        raise ValueError("Invalid avatar ID.")
+                    if route.endswith("/view"):
+                        if "camera" not in body:
+                            raise ValueError("Avatar view is missing.")
+                        library.save_camera(body["camera"])
+                    elif route.endswith("/select"):
                         library.select(identifier)
                     else:
                         library.delete(identifier)
                     self.reply(200, library.catalog())
                 else:
-                    self.reply(404, {'error': 'Not found'})
+                    self.reply(404, {"error": "Not found"})
             except ValueError as exc:
-                self.reply(400, {'error': str(exc)})
+                self.reply(400, {"error": str(exc)})
             except (OSError, StorageError):
-                self.reply(500, {'error': 'Could not write avatar library. Check free space and the .local folder.'})
+                self.reply(
+                    500,
+                    {
+                        "error": "Could not write avatar library. Check free space and the .local folder."
+                    },
+                )
             return
-        if route in ('/api/speech/ensure', '/api/speech/clean'):
-            if not secrets.compare_digest(self.headers.get('X-Local-Token', ''), APP_TOKEN):
-                self.reply(403, {'error': 'Reload the page and try again.'})
+        if route in ("/api/speech/ensure", "/api/speech/clean"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 body = self.json_body()
-                if route.endswith('/ensure'):
-                    self.reply(202, SPEECH.cache.ensure(body.get('id')))
+                if route.endswith("/ensure"):
+                    self.reply(202, SPEECH.cache.ensure(body.get("id")))
                 else:
                     values = data_store().effective_settings()
-                    protected = {values.get('speechVoice', '')}
-                    protected.update(profile.get('speechVoice', '') for profile in values.get('languageProfiles', {}).values())
-                    if body.get('id'):
-                        SPEECH._item(body['id'])
-                        protected.add(body['id'])
+                    protected = {values.get("speechVoice", "")}
+                    protected.update(
+                        profile.get("speechVoice", "")
+                        for profile in values.get("languageProfiles", {}).values()
+                    )
+                    if body.get("id"):
+                        SPEECH._item(body["id"])
+                        protected.add(body["id"])
                     self.reply(200, SPEECH.cache.clean(protected))
             except (VoiceLibraryBusy, SpeechBusy) as error:
-                self.reply(409, {'error': str(error)})
+                self.reply(409, {"error": str(error)})
             except ValueError as error:
-                self.reply(400, {'error': str(error)})
+                self.reply(400, {"error": str(error)})
             except Exception:
-                self.reply(500, {'error': 'Could not update the voice cache. Check your connection and free disk space.'})
+                self.reply(
+                    500,
+                    {
+                        "error": "Could not update the voice cache. Check your connection and free disk space."
+                    },
+                )
             return
-        if route in ('/api/speech/download','/api/speech/delete','/api/speech/refresh'):
-            if not secrets.compare_digest(self.headers.get('X-Local-Token',''),APP_TOKEN):
-                self.reply(403,{'error':'Reload the page and try again.'})
+        if route in ("/api/speech/download", "/api/speech/delete", "/api/speech/refresh"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
-                body=self.json_body()
-                if route=='/api/speech/download':
-                    self.reply(202,SPEECH.library.start_download(body.get('id')))
-                elif route=='/api/speech/delete':
-                    self.reply(200,SPEECH.delete_voice(body.get('id')))
+                body = self.json_body()
+                if route == "/api/speech/download":
+                    self.reply(202, SPEECH.library.start_download(body.get("id")))
+                elif route == "/api/speech/delete":
+                    self.reply(200, SPEECH.delete_voice(body.get("id")))
                 else:
-                    self.reply(200,SPEECH.library.refresh())
-            except (VoiceLibraryBusy,SpeechBusy) as error:
-                self.reply(409,{'error':str(error)})
+                    self.reply(200, SPEECH.library.refresh())
+            except (VoiceLibraryBusy, SpeechBusy) as error:
+                self.reply(409, {"error": str(error)})
             except ValueError as error:
-                self.reply(400,{'error':str(error)})
+                self.reply(400, {"error": str(error)})
             except Exception:
-                self.reply(500,{'error':'Could not update the voice library. Check your connection and free disk space.'})
+                self.reply(
+                    500,
+                    {
+                        "error": "Could not update the voice library. Check your connection and free disk space."
+                    },
+                )
             return
         if route in ("/api/speech/synthesize", "/api/speech/prepare", "/api/speech/stream"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
@@ -1154,11 +1609,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, SPEECH.prepare(body.get("voice")))
                     return
                 values = data_store().effective_settings()
-                if route == '/api/speech/stream':
-                    if not values['xttsAudioStreaming']:
-                        raise ValueError('XTTS audio streaming is disabled in settings.')
-                    packets = SPEECH.stream(body.get('text'), body.get('voice'), body.get('speed', float(values['speechSpeed'])),
-                                            lead_in_ms=values['speechLeadInMs'])
+                if route == "/api/speech/stream":
+                    if not values["xttsAudioStreaming"]:
+                        raise ValueError("XTTS audio streaming is disabled in settings.")
+                    packets = SPEECH.stream(
+                        body.get("text"),
+                        body.get("voice"),
+                        body.get("speed", float(values["speechSpeed"])),
+                        lead_in_ms=values["speechLeadInMs"],
+                    )
                     try:
                         first = next(packets)
                     except BaseException:
@@ -1166,93 +1625,157 @@ class Handler(BaseHTTPRequestHandler):
                         raise
                     try:
                         self.send_response(200)
-                        self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
-                        self.send_header('Cache-Control', 'no-store')
-                        self.send_header('X-Content-Type-Options', 'nosniff')
-                        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
-                        self.send_header('Connection', 'close')
+                        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                        self.send_header("Cache-Control", "no-store")
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                        self.send_header("Connection", "close")
                         self.end_headers()
                         self.close_connection = True
-                        self.wfile.write((json.dumps(first) + '\n').encode())
+                        self.wfile.write((json.dumps(first) + "\n").encode())
                         self.wfile.flush()
                         for packet in packets:
-                            self.wfile.write((json.dumps(packet) + '\n').encode())
+                            self.wfile.write((json.dumps(packet) + "\n").encode())
                             self.wfile.flush()
                     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                         pass
                     except Exception as error:
                         try:
-                            self.wfile.write((json.dumps({'ok': False, 'error': str(error) or 'XTTS could not generate speech.'}) + '\n').encode())
+                            self.wfile.write(
+                                (
+                                    json.dumps(
+                                        {
+                                            "ok": False,
+                                            "error": str(error)
+                                            or "XTTS could not generate speech.",
+                                        }
+                                    )
+                                    + "\n"
+                                ).encode()
+                            )
                             self.wfile.flush()
                         except OSError:
                             pass
                     finally:
                         packets.close()
                     return
-                data, metrics = SPEECH.synthesize(body.get("text"), body.get("voice"), body.get("speed", float(values['speechSpeed'])),
-                                                  lead_in_ms=values['speechLeadInMs'])
-                self.reply(200, data, "audio/wav", {"X-Synthesis-Seconds": metrics["synthesis_seconds"],
-                           "X-Voice-Load-Seconds": metrics["load_seconds"], "X-Audio-Seconds": metrics["audio_seconds"]})
+                data, metrics = SPEECH.synthesize(
+                    body.get("text"),
+                    body.get("voice"),
+                    body.get("speed", float(values["speechSpeed"])),
+                    lead_in_ms=values["speechLeadInMs"],
+                )
+                self.reply(
+                    200,
+                    data,
+                    "audio/wav",
+                    {
+                        "X-Synthesis-Seconds": metrics["synthesis_seconds"],
+                        "X-Voice-Load-Seconds": metrics["load_seconds"],
+                        "X-Audio-Seconds": metrics["audio_seconds"],
+                    },
+                )
             except SpeechBusy as exc:
                 self.reply(409, {"error": str(exc), "code": "speech_busy"})
             except ValueError as exc:
                 self.reply(400, {"error": str(exc)})
             except Exception:
-                self.reply(500, {"error": "Could not generate speech. Check installation using setup.cmd."})
+                self.reply(
+                    500, {"error": "Could not generate speech. Check installation using setup.cmd."}
+                )
             return
-        if route.startswith("/api/auth/") or route.startswith("/api/chat/") or route.startswith('/api/settings'):
+        if (
+            route.startswith("/api/auth/")
+            or route.startswith("/api/chat/")
+            or route.startswith("/api/settings")
+        ):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 values = data_store().effective_settings()
                 # Base64 expands binary attachments by roughly one third.
-                request_limit = max(15_000_000, values['attachmentMaxTotalMiB'] * 1048576 * 4 // 3 + 1000000)
-                data = self.json_body(request_limit if route == '/api/chat/send' else 16 * 1024 * 1024 if route in ('/api/settings', '/api/settings/migrate') else 160_000)
-                if route in ('/api/settings', '/api/settings/migrate'):
-                    result = data_store().patch_settings(data.get('values'), migrate=route.endswith('/migrate'))
+                request_limit = max(
+                    15_000_000, values["attachmentMaxTotalMiB"] * 1048576 * 4 // 3 + 1000000
+                )
+                data = self.json_body(
+                    request_limit
+                    if route == "/api/chat/send"
+                    else 16 * 1024 * 1024
+                    if route == "/api/settings"
+                    else 160_000
+                )
+                if route == "/api/settings":
+                    result = data_store().patch_settings(data.get("values"))
                     if TOPICS is not None:
                         topic_organizer().settings_changed()
                     self.reply(200, result)
                     return
-                if route in ('/api/chat/topics/change', '/api/chat/topics/assign', '/api/chat/topics/undo', '/api/chat/topics/recompute',
-                             '/api/chat/topics/stop', '/api/chat/messages/preview-delete', '/api/chat/messages/delete',
-                             '/api/chat/messages/preview-purge', '/api/chat/messages/purge'):
+                if route in (
+                    "/api/chat/topics/change",
+                    "/api/chat/topics/assign",
+                    "/api/chat/topics/undo",
+                    "/api/chat/topics/recompute",
+                    "/api/chat/topics/stop",
+                    "/api/chat/messages/preview-delete",
+                    "/api/chat/messages/delete",
+                    "/api/chat/messages/preview-purge",
+                    "/api/chat/messages/purge",
+                ):
                     if not CHAT_LOCK.acquire(blocking=False):
-                        self.reply(409, {'error': 'Wait for the response to finish first.'})
+                        self.reply(409, {"error": "Wait for the response to finish first."})
                         return
                     try:
                         store = data_store()
-                        if route.endswith('/preview-delete'):
-                            result = store.deletion_preview(data.get('ids'))
-                        elif route.endswith('/preview-purge'):
+                        if route.endswith("/preview-delete"):
+                            result = store.deletion_preview(data.get("ids"))
+                        elif route.endswith("/preview-purge"):
                             result = store.purge_preview()
-                        elif route == '/api/chat/messages/purge':
-                            if data.get('confirmed') is not True:
-                                raise ValueError('Confirm permanent removal of deleted messages and attachments first.')
-                            result = store.purge_deleted_messages(data.get('token'))
-                            if CHAT.get('conversation_id'):
+                        elif route == "/api/chat/messages/purge":
+                            if data.get("confirmed") is not True:
+                                raise ValueError(
+                                    "Confirm permanent removal of deleted messages and attachments first."
+                                )
+                            result = store.purge_deleted_messages(data.get("token"))
+                            if CHAT.get("conversation_id"):
                                 load_conversation(store.active())
-                        elif route == '/api/chat/messages/delete':
-                            result = store.delete_messages(data.get('ids'), data.get('token'), data.get('delete_memories', False))
-                            if CHAT.get('conversation_id'):
-                                load_conversation(CHAT['conversation_id'])
-                        elif route.endswith('/assign'):
-                            result = {'undo': store.assign_topics(data.get('ids'), data.get('topics', []), data.get('action'))}
-                        elif route.endswith('/undo'):
-                            store.undo_assignment(data.get('undo'))
-                            result = {'ok': True}
-                        elif route.endswith('/change'):
-                            if data.get('action') == 'clear-resume':
+                        elif route == "/api/chat/messages/delete":
+                            result = store.delete_messages(
+                                data.get("ids"),
+                                data.get("token"),
+                                data.get("delete_memories", False),
+                            )
+                            if CHAT.get("conversation_id"):
+                                load_conversation(CHAT["conversation_id"])
+                        elif route.endswith("/assign"):
+                            result = {
+                                "undo": store.assign_topics(
+                                    data.get("ids"), data.get("topics", []), data.get("action")
+                                )
+                            }
+                        elif route.endswith("/undo"):
+                            store.undo_assignment(data.get("undo"))
+                            result = {"ok": True}
+                        elif route.endswith("/change"):
+                            if data.get("action") == "clear-resume":
                                 with store.lock, store.connection() as db:
                                     db.execute("DELETE FROM metadata WHERE key='topics_resume'")
-                                result = {'ok': True}
+                                result = {"ok": True}
                             else:
-                                result = {'id': store.change_topic(data.get('action'), topic=data.get('topic'), title=data.get('title'), target=data.get('target'))}
-                        elif route.endswith('/recompute'):
-                            if data.get('confirmed') is not True:
-                                raise ValueError('Confirm recomputation and its possible ChatGPT usage first.')
-                            topic_organizer().recompute(data.get('mode'))
+                                result = {
+                                    "id": store.change_topic(
+                                        data.get("action"),
+                                        topic=data.get("topic"),
+                                        title=data.get("title"),
+                                        target=data.get("target"),
+                                    )
+                                }
+                        elif route.endswith("/recompute"):
+                            if data.get("confirmed") is not True:
+                                raise ValueError(
+                                    "Confirm recomputation and its possible ChatGPT usage first."
+                                )
+                            topic_organizer().recompute(data.get("mode"))
                             result = topic_organizer().status()
                         else:
                             topic_organizer().cancel_job()
@@ -1261,59 +1784,102 @@ class Handler(BaseHTTPRequestHandler):
                     finally:
                         CHAT_LOCK.release()
                     return
-                if route == '/api/settings/backup':
-                    self.reply(200, {'file': data_store().backup()})
+                if route == "/api/settings/backup":
+                    self.reply(200, {"file": data_store().backup()})
                     return
-                if route in ('/api/chat/local-action/claim', '/api/chat/local-action/complete'):
-                    token = data.get('token')
+                if route in ("/api/chat/local-action/claim", "/api/chat/local-action/complete"):
+                    token = data.get("token")
                     if not isinstance(token, str):
-                        raise ValueError('Invalid local action token.')
+                        raise ValueError("Invalid local action token.")
                     with CHAT_STATE_LOCK:
-                        pending = CHAT.get('pending_local_action')
+                        pending = CHAT.get("pending_local_action")
                         state = LOCAL_ACTIONS.get(token)
-                        if (not pending or not state or CHAT_CANCEL.is_set() or CHAT['phase'] != 'answering'
-                                or token != pending['token'] or data.get('turn') != pending['turn']
-                                or data.get('conversation_id') != pending['conversation_id']):
-                            raise ValueError('The local action expired or was interrupted.')
-                        if route.endswith('/claim'):
-                            if state['claimed']:
-                                self.reply(409, {'error': 'The local action was already claimed.'})
+                        if (
+                            not pending
+                            or not state
+                            or CHAT_CANCEL.is_set()
+                            or CHAT["phase"] != "answering"
+                            or token != pending["token"]
+                            or data.get("turn") != pending["turn"]
+                            or data.get("conversation_id") != pending["conversation_id"]
+                        ):
+                            raise ValueError("The local action expired or was interrupted.")
+                        if route.endswith("/claim"):
+                            if state["claimed"]:
+                                self.reply(409, {"error": "The local action was already claimed."})
                                 return
-                            if not any(item['id'] == pending['event_id'] and item['event'] == pending['event'] and item['enabled']
-                                       and any(item['phrases'].values()) for item in values['eventReactions']):
-                                state['result'] = {'ok': False, 'kind': 'rejection', 'error': 'The requested local event is no longer available.'}
-                                state['done'].set()
-                                raise ValueError('The requested local event is no longer available.')
-                            state['claimed'] = True
+                            if not any(
+                                item["id"] == pending["event_id"]
+                                and item["event"] == pending["event"]
+                                and item["enabled"]
+                                and any(item["phrases"].values())
+                                for item in values["eventReactions"]
+                            ):
+                                state["result"] = {
+                                    "ok": False,
+                                    "kind": "rejection",
+                                    "error": "The requested local event is no longer available.",
+                                }
+                                state["done"].set()
+                                raise ValueError(
+                                    "The requested local event is no longer available."
+                                )
+                            state["claimed"] = True
                             self.reply(200, pending)
                         else:
-                            if not state['claimed'] or state['done'].is_set() or type(data.get('ok')) is not bool:
-                                raise ValueError('Invalid local action result.')
-                            if data.get('kind', 'error') not in ('error', 'rejection') or not isinstance(data.get('error', ''), str) or len(data.get('error', '')) > 1000:
-                                raise ValueError('Invalid local action failure.')
-                            state['result'] = {'ok': data['ok'], 'error': data.get('error', ''), 'kind': data.get('kind', 'error')}
-                            state['done'].set()
-                            self.reply(200, {'ok': True})
+                            if (
+                                not state["claimed"]
+                                or state["done"].is_set()
+                                or type(data.get("ok")) is not bool
+                            ):
+                                raise ValueError("Invalid local action result.")
+                            if (
+                                data.get("kind", "error") not in ("error", "rejection")
+                                or not isinstance(data.get("error", ""), str)
+                                or len(data.get("error", "")) > 1000
+                            ):
+                                raise ValueError("Invalid local action failure.")
+                            state["result"] = {
+                                "ok": data["ok"],
+                                "error": data.get("error", ""),
+                                "kind": data.get("kind", "error"),
+                            }
+                            state["done"].set()
+                            self.reply(200, {"ok": True})
                     return
-                if route in ('/api/chat/memory/save', '/api/chat/memory/delete', '/api/chat/summary/rebuild'):
+                if route in (
+                    "/api/chat/memory/save",
+                    "/api/chat/memory/delete",
+                    "/api/chat/summary/rebuild",
+                ):
                     if not CHAT_LOCK.acquire(blocking=False):
-                        self.reply(409, {'error': 'Wait for the response to finish first.'})
+                        self.reply(409, {"error": "Wait for the response to finish first."})
                         return
                     try:
-                        if route.endswith('/save'):
-                            identifier = data_store().save_memory(data.get('id'), data.get('content'))
-                            self.reply(200, {'id': identifier})
-                        elif route.endswith('/delete'):
-                            data_store().delete_memory(data.get('id'))
-                            self.reply(200, {'ok': True})
+                        if route.endswith("/save"):
+                            identifier = data_store().save_memory(
+                                data.get("id"), data.get("content")
+                            )
+                            self.reply(200, {"id": identifier})
+                        elif route.endswith("/delete"):
+                            data_store().delete_memory(data.get("id"))
+                            self.reply(200, {"ok": True})
                         else:
-                            model = data.get('model')
-                            if model not in [m['id'] for m in auth().catalog]:
-                                raise ValueError('Load and select a model first.')
-                            if not values['summaryEnabled']:
-                                raise ValueError('Enable conversation summaries first.')
-                            result = update_summary(data_store(), data.get('id'), model, auth(), values, threading.Event(), rebuild=True)
-                            self.reply(200, {'summary': result})
+                            model = data.get("model")
+                            if model not in [m["id"] for m in auth().catalog]:
+                                raise ValueError("Load and select a model first.")
+                            if not values["summaryEnabled"]:
+                                raise ValueError("Enable conversation summaries first.")
+                            result = update_summary(
+                                data_store(),
+                                data.get("id"),
+                                model,
+                                auth(),
+                                values,
+                                threading.Event(),
+                                rebuild=True,
+                            )
+                            self.reply(200, {"summary": result})
                     finally:
                         CHAT_LOCK.release()
                     return
@@ -1321,7 +1887,9 @@ class Handler(BaseHTTPRequestHandler):
                     with CHAT_STATE_LOCK:
                         if CHAT["phase"] in ("answering", "cancelling"):
                             CHAT_CANCEL.set()
-                            CHAT.update(phase="cancelling", message="Interrupting previous response…")
+                            CHAT.update(
+                                phase="cancelling", message="Interrupting previous response…"
+                            )
                         phase = CHAT["phase"]
                     self.reply(200, {"phase": phase})
                     return
@@ -1329,26 +1897,43 @@ class Handler(BaseHTTPRequestHandler):
                     ensure_chat()
                     question = data.get("question", "")
                     model = data.get("model", "")
-                    web_search = data.get('web_search', False)
-                    location = validate_location(data.get('location'))
-                    client_clock = validate_clock(data.get('client_clock'))
-                    attachments = decode_attachments(data.get('attachments'), limits=values)
+                    web_search = data.get("web_search", False)
+                    location = validate_location(data.get("location"))
+                    client_clock = validate_clock(data.get("client_clock"))
+                    attachments = decode_attachments(data.get("attachments"), limits=values)
                     if isinstance(question, str) and not question.strip() and attachments:
-                        question = 'Describe or summarize the attached files.'
+                        question = "Describe or summarize the attached files."
                     if not isinstance(web_search, bool):
-                        raise ValueError('Web search must be on or off.')
+                        raise ValueError("Web search must be on or off.")
                     if not isinstance(question, str) or not 0 < len(question.strip()) <= 12000:
                         raise ValueError("The question must contain 1 to 12,000 characters.")
                     memory_text = remember_command(question, values) if not attachments else None
-                    forget_id = forget_command(question, values, data_store().memories()) if not attachments and memory_command(question, values, 'memory-forget') else None
-                    local_event_ids = data.get('local_event_ids', [])
-                    if (not isinstance(local_event_ids, list) or len(local_event_ids) > 200
-                            or any(not isinstance(item, str) or not 0 < len(item) <= 80 for item in local_event_ids)
-                            or len(set(local_event_ids)) != len(local_event_ids)):
-                        raise ValueError('Invalid local event capabilities.')
+                    forget_id = (
+                        forget_command(question, values, data_store().memories())
+                        if not attachments and memory_command(question, values, "memory-forget")
+                        else None
+                    )
+                    local_event_ids = data.get("local_event_ids", [])
+                    if (
+                        not isinstance(local_event_ids, list)
+                        or len(local_event_ids) > 200
+                        or any(
+                            not isinstance(item, str) or not 0 < len(item) <= 80
+                            for item in local_event_ids
+                        )
+                        or len(set(local_event_ids)) != len(local_event_ids)
+                    ):
+                        raise ValueError("Invalid local event capabilities.")
                     if memory_text and len(memory_text) > 1000:
-                        raise ValueError('A memory must contain 1 to 1,000 characters.')
-                    if not memory_text and not forget_id and (not isinstance(model, str) or model not in [item["id"] for item in auth().catalog]):
+                        raise ValueError("A memory must contain 1 to 1,000 characters.")
+                    if (
+                        not memory_text
+                        and not forget_id
+                        and (
+                            not isinstance(model, str)
+                            or model not in [item["id"] for item in auth().catalog]
+                        )
+                    ):
                         raise ValueError("Load and select a model first.")
                     if not memory_text and not forget_id and auth().public_status().get("pending"):
                         raise ValueError("Complete or cancel sign-in first.")
@@ -1356,30 +1941,73 @@ class Handler(BaseHTTPRequestHandler):
                         self.reply(409, {"error": "A response is already in progress."})
                         return
                     try:
-                        identifier = CHAT['conversation_id']
-                        if data.get('conversation_id') and data['conversation_id'] != identifier:
-                            raise ValueError('The conversation changed in another tab. Reload before sending.')
-                        saved = data_store().messages(identifier, max(200, values['contextMaxMessages']) + 2)
-                        db_turn = data_store().begin_turn(identifier, question.strip(), 'local-memory' if memory_text or forget_id else model, attachments)
-                        turn_messages = [m for m in data_store().messages(identifier, 2) if m['turn_id']==db_turn]
-                        pending = next(m.get('attachments', []) for m in turn_messages if m['role']=='user')
-                        stamps = {m['role']:m['created_at'] for m in turn_messages}
+                        identifier = CHAT["conversation_id"]
+                        if data.get("conversation_id") and data["conversation_id"] != identifier:
+                            raise ValueError(
+                                "The conversation changed in another tab. Reload before sending."
+                            )
+                        saved = data_store().messages(
+                            identifier, max(200, values["contextMaxMessages"]) + 2
+                        )
+                        db_turn = data_store().begin_turn(
+                            identifier,
+                            question.strip(),
+                            "local-memory" if memory_text or forget_id else model,
+                            attachments,
+                        )
+                        turn_messages = [
+                            m
+                            for m in data_store().messages(identifier, 2)
+                            if m["turn_id"] == db_turn
+                        ]
+                        pending = next(
+                            m.get("attachments", []) for m in turn_messages if m["role"] == "user"
+                        )
+                        stamps = {m["role"]: m["created_at"] for m in turn_messages}
                     except Exception:
                         CHAT_LOCK.release()
                         raise
                     with CHAT_STATE_LOCK:
                         CHAT_CANCEL.clear()
-                        CHAT.update(phase="answering", question=question.strip(), text="", model=model,
-                                    saved_messages=saved, db_turn=db_turn, pending_attachments=pending,
-                                    question_created_at=stamps['user'], answer_created_at=stamps['assistant'],
-                                    sources=[], web_state='',
-                                    summary_warning='',
-                                    response_kind='memory-save' if memory_text else 'memory-forget' if forget_id else None,
-                                    reaction=None, pending_local_action=None, local_error_kind='error',
-                                    message="Waiting for a response…", first_token_seconds=None,
-                                    total_seconds=None, turn=CHAT["turn"] + 1)
+                        CHAT.update(
+                            phase="answering",
+                            question=question.strip(),
+                            text="",
+                            model=model,
+                            saved_messages=saved,
+                            db_turn=db_turn,
+                            pending_attachments=pending,
+                            question_created_at=stamps["user"],
+                            answer_created_at=stamps["assistant"],
+                            sources=[],
+                            web_state="",
+                            summary_warning="",
+                            response_kind="memory-save"
+                            if memory_text
+                            else "memory-forget"
+                            if forget_id
+                            else None,
+                            reaction=None,
+                            pending_local_action=None,
+                            local_error_kind="error",
+                            message="Waiting for a response…",
+                            first_token_seconds=None,
+                            total_seconds=None,
+                            turn=CHAT["turn"] + 1,
+                        )
                         turn = CHAT["turn"]
-                    threading.Thread(target=answer, args=(question.strip(), model, web_search, location, client_clock, local_event_ids), daemon=True).start()
+                    threading.Thread(
+                        target=answer,
+                        args=(
+                            question.strip(),
+                            model,
+                            web_search,
+                            location,
+                            client_clock,
+                            local_event_ids,
+                        ),
+                        daemon=True,
+                    ).start()
                     self.reply(202, {"accepted": True, "turn": turn})
                     return
                 if not CHAT_LOCK.acquire(blocking=False):
@@ -1387,7 +2015,10 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 try:
                     if route == "/api/auth/start":
-                        location = auth().begin(f"http://127.0.0.1:{self.server.server_port}/auth/callback", data.get("account") or None)
+                        location = auth().begin(
+                            f"http://127.0.0.1:{self.server.server_port}/auth/callback",
+                            data.get("account") or None,
+                        )
                         self.reply(200, {"launch_path": location})
                     elif route == "/api/auth/logout":
                         message = auth().logout()
@@ -1405,18 +2036,18 @@ class Handler(BaseHTTPRequestHandler):
                     elif route == "/api/chat/reset":
                         reset_chat()
                         self.reply(200, {"ok": True})
-                    elif route == '/api/chat/open':
-                        load_conversation(data.get('id', ''))
-                        self.reply(200, {'ok': True})
-                    elif route == '/api/chat/rename':
-                        data_store().rename(data.get('id', ''), data.get('title'))
-                        self.reply(200, {'ok': True})
-                    elif route == '/api/chat/delete':
-                        identifier = data.get('id', '')
+                    elif route == "/api/chat/open":
+                        load_conversation(data.get("id", ""))
+                        self.reply(200, {"ok": True})
+                    elif route == "/api/chat/rename":
+                        data_store().rename(data.get("id", ""), data.get("title"))
+                        self.reply(200, {"ok": True})
+                    elif route == "/api/chat/delete":
+                        identifier = data.get("id", "")
                         data_store().delete(identifier)
-                        if CHAT.get('conversation_id') == identifier:
+                        if CHAT.get("conversation_id") == identifier:
                             load_conversation(data_store().active())
-                        self.reply(200, {'ok': True})
+                        self.reply(200, {"ok": True})
                     else:
                         self.reply(404, {"error": "Not found"})
                 finally:
@@ -1436,12 +2067,20 @@ class Handler(BaseHTTPRequestHandler):
             device = query.get("device", [defaults["device"]])[0]
             vad = query.get("vad", [str(defaults["vad"]).lower()])[0] == "true"
             automatic = query.get("automatic", ["false"])[0] == "true"
-            language=query.get('language',[defaults['communicationLanguage'] if defaults['recognitionLanguage'] == 'communication' else defaults['recognitionLanguage']])[0]
-            if language not in ('cs','en','auto'): raise ValueError('Invalid transcription language.')
-            quality = query.get('quality', [defaults['sttStrictness']])[0]
-            hints = decode_stt_hints(self.headers.get('X-STT-Hints')) if automatic else None
+            language = query.get(
+                "language",
+                [
+                    defaults["communicationLanguage"]
+                    if defaults["recognitionLanguage"] == "communication"
+                    else defaults["recognitionLanguage"]
+                ],
+            )[0]
+            if language not in ("cs", "en", "auto"):
+                raise ValueError("Invalid transcription language.")
+            quality = query.get("quality", [defaults["sttStrictness"]])[0]
+            hints = decode_stt_hints(self.headers.get("X-STT-Hints")) if automatic else None
             if quality not in QUALITY_LEVELS:
-                raise ValueError('Invalid transcription strictness.')
+                raise ValueError("Invalid transcription strictness.")
             if model not in MODELS or device not in ("cpu", "cuda"):
                 raise ValueError("Invalid model or device.")
             size = int(self.headers.get("Content-Length", "0"))
@@ -1456,10 +2095,23 @@ class Handler(BaseHTTPRequestHandler):
         if not JOB_LOCK.acquire(blocking=False):
             self.reply(409, {"error": "A transcription is already in progress."})
             return
-        job_id=secrets.token_urlsafe(16)
+        job_id = secrets.token_urlsafe(16)
         update(phase="loading", message="Preparing transcription…", result=None, job_id=job_id)
-        threading.Thread(target=transcribe, args=(data, model, device, vad, automatic, quality, hints, language,
-                                                data_store().recognition_settings()), daemon=True).start()
+        threading.Thread(
+            target=transcribe,
+            args=(
+                data,
+                model,
+                device,
+                vad,
+                automatic,
+                quality,
+                hints,
+                language,
+                data_store().recognition_settings(),
+            ),
+            daemon=True,
+        ).start()
         self.reply(202, {"accepted": True, "job_id": job_id})
 
 
@@ -1471,7 +2123,10 @@ if __name__ == "__main__":
     try:
         server = LocalHTTPServer(("127.0.0.1", args.port), Handler)
     except OSError as error:
-        parser.exit(1, f'Could not listen on port {args.port}: {error}. Stop the existing server before restarting.\n')
+        parser.exit(
+            1,
+            f"Could not listen on port {args.port}: {error}. Stop the existing server before restarting.\n",
+        )
     server.daemon_threads = True
     try:
         reminder_scheduler()
@@ -1480,9 +2135,14 @@ if __name__ == "__main__":
         try:
             prepare_home_connection()
         except ChatGPTError:
-            print('Home Assistant preparation failed. Check its saved connection settings.', flush=True)
-        url = f"http://127.0.0.1:{args.port}/conversation"
-        print(f"\nLocal voice test: {url}\nStop: Ctrl+C. Audio stays on this computer.\n", flush=True)
+            print(
+                "Home Assistant preparation failed. Check its saved connection settings.",
+                flush=True,
+            )
+        url = f"http://127.0.0.1:{args.port}/"
+        print(
+            f"\nLocal voice test: {url}\nStop: Ctrl+C. Audio stays on this computer.\n", flush=True
+        )
         if args.open:
             webbrowser.open(url)
         server.serve_forever()

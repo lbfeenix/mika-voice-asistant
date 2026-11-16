@@ -37,6 +37,29 @@ Application Python modules live in `mika/`; run the server from the project root
 
 Saved test output and diagnostic logs belong in `logs/` in the project root. This directory is ignored by Git; non-log test artifacts remain in `test-output/`. The application currently writes runtime messages to the console.
 
+## Code formatting
+
+Install the pinned development tools from the project root:
+
+```powershell
+npm ci
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+`npm run format` formats project-owned JavaScript, HTML, CSS and Python, including scripts and tests.
+`npm run format:check` checks formatting without changing files. The web and Python commands are also
+available separately as `format:web`, `format:web:check`, `format:python` and `format:python:check`.
+The Python commands use the project's Windows virtual environment.
+
+Prettier uses `.prettierrc.json`; Ruff uses `ruff.toml` and runs only as a formatter. Both target
+100-character lines, with two-space web indentation and four-space Python indentation. No linter is
+configured. Generated bundles in `web/vendor/`, external assets, editable content data and local user
+data are excluded. Formatter versions are pinned in `package-lock.json` and `requirements-dev.txt`.
+
+For ordinary edits, format only the changed files with `npx prettier --write <files>` or
+`.\.venv\Scripts\python.exe -m ruff format <files>`. Editors can use these same formatters on save;
+`.editorconfig` supplies basic indentation and line endings. Follow `AGENTS.md` when adding code.
+
 ## Recording tests and diagnostics
 
 - **Settings → Microphone → Test recording:** manual recording up to 60 seconds, microphone level and clipping indication, sample/reference sentence, playback and WAV download. Stop continuous listening before recording.
@@ -205,7 +228,7 @@ a local SSE MCP simulator: exactly one simulated light command and a final answe
 Only one server instance can listen on a port. Stop the old server with Ctrl+C before starting an updated version; otherwise the browser can receive new page files alongside settings cached by the old process. Startup rejects an occupied port before loading storage.
 
 1. For the first installation, run `setup.cmd` (Python 3.13, internet access and several GB of free space required).
-2. Run `start.cmd`. It opens http://127.0.0.1:8765/conversation.
+2. Run `start.cmd`. It opens http://127.0.0.1:8765/.
 3. Allow microphone access in Edge / Chrome. Select your headset and click **Connect microphone**.
 
 Libraries are in `.venv`, models in `models`. Setup does not modify global Python or the NVIDIA driver.
@@ -215,9 +238,9 @@ Stop the server with Ctrl+C in its window. No separate installation of Ollama, P
 
 ## Avatar conversation and shared settings
 
-Lighting can be switched immediately in **Settings → Avatar → Lighting style**. **Flat** preserves the previous lights exactly; **More dimensional** uses weaker overall illumination, a side key light and a subtle back light. The selection is saved on the server. Editable `settings.avatarLightingProfiles` in `config.defaults.json` defines the profiles (IDs, localized labels and lights); `.local/config.json` can override them through `values.avatarLightingProfiles` and select one through `values.avatarLightingStyle`. Profile lists replace defaults, including an explicit empty list; an unavailable selected profile produces no lights. Restart the server and reload after editing configuration. More dimensional uses overall light intensity 1, key intensity 2.2 and back light intensity 0.65. The **Cast shadows** select offers **None / From the left / From the right**. Left and right specify the light source side relative to the screen (shadows fall the other way), including when orbiting the view. They enable shadows between body parts and onto a transparent floor under the feet. The `avatarShadows` selection (`none` / `left` / `right`) is saved on the server and defaults to `none`. Legacy booleans migrate automatically: `false` to `none`, `true` to `right`. The first directional light casts shadows using a 2048 × 2048 map and a shadow volume fitted to the model. Blended materials without alpha cutouts do not cast shadows, avoiding opaque silhouettes. Enabling shadows also strengthens shade-color contrast on surface MToon materials. The global **Shadow strength** slider (0–100%, default 55%) jointly controls body shade contrast, cast-shadow intensity and floor-shadow opacity; at 0%, these shadows are suppressed and authored shade colors are preserved. The global **Lighting brightness** slider (25–200%, default 100%) scales all lights in the selected profile while preserving their ratios. Both sliders update immediately and save on the server, without per-avatar settings. Brightness 100% and shadow strength 55% preserve the previous appearance. Brightness is stored as `avatarLightingBrightness` (0.25–2), strength as `avatarShadowContrast` (0–1). `settings.avatarShadowContrast` defaults to 0.55 (range 0–1; 0 preserves authored colors); override it through `values.avatarShadowContrast` in `.local/config.json`. This affects ordinary toon shading as well as cast shadows. Disabling shadows restores the original colors; outlines and other materials remain unchanged. Shadows may increase graphics load; assess their appearance visually on each model.
+Lighting can be switched immediately in **Settings → Avatar → Lighting style**. **Flat** preserves the previous lights exactly; **More dimensional** uses weaker overall illumination, a side key light and a subtle back light. The selection is saved on the server. Editable `settings.avatarLightingProfiles` in `config.defaults.json` defines the profiles (IDs, localized labels and lights); `.local/config.json` can override them through `values.avatarLightingProfiles` and select one through `values.avatarLightingStyle`. Profile lists replace defaults, including an explicit empty list; an unavailable selected profile produces no lights. Restart the server and reload after editing configuration. More dimensional uses overall light intensity 1, key intensity 2.2 and back light intensity 0.65. The **Cast shadows** select offers **None / From the left / From the right**. Left and right specify the light source side relative to the screen (shadows fall the other way), including when orbiting the view. They enable shadows between body parts and onto a transparent floor under the feet. The `avatarShadows` selection (`none` / `left` / `right`) is saved on the server and defaults to `none`. The first directional light casts shadows using a 2048 × 2048 map and a shadow volume fitted to the model. Blended materials without alpha cutouts do not cast shadows, avoiding opaque silhouettes. Enabling shadows also strengthens shade-color contrast on surface MToon materials. The global **Shadow strength** slider (0–100%, default 55%) jointly controls body shade contrast, cast-shadow intensity and floor-shadow opacity; at 0%, these shadows are suppressed and authored shade colors are preserved. The global **Lighting brightness** slider (25–200%, default 100%) scales all lights in the selected profile while preserving their ratios. Both sliders update immediately and save on the server, without per-avatar settings. Brightness 100% and shadow strength 55% preserve the previous appearance. Brightness is stored as `avatarLightingBrightness` (0.25–2), strength as `avatarShadowContrast` (0–1). `settings.avatarShadowContrast` defaults to 0.55 (range 0–1; 0 preserves authored colors); override it through `values.avatarShadowContrast` in `.local/config.json`. This affects ordinary toon shading as well as cast shadows. Disabling shadows restores the original colors; outlines and other materials remain unchanged. Shadows may increase graphics load; assess their appearance visually on each model.
 
-- The single conversation screen is at http://127.0.0.1:8765/conversation. The root URL `/` redirects there, preserving query parameters.
+- The single conversation screen is at http://127.0.0.1:8765/. Old `/conversation` links redirect to `/`, preserving query parameters. A loading screen with a small animation hides the initial HTML until settings, controllers and the avatar finish initializing. Startup failures show an error and a reload button.
 - The separate Laboratory page has been removed. All recording tests, transcription comparisons and diagnostics are available in Settings.
 - Open **Settings** on the conversation screen and check the ChatGPT connection and microphone.
   Enable automatic sending of addressed questions and reading responses aloud as needed.
@@ -239,7 +262,7 @@ Both screens save shared settings on the server in `.local/config.json`.
 
 Distribution defaults are in [`config.defaults.json`](config.defaults.json), included in the repository root. Edit this file to change defaults without editing Python, JavaScript or rebuilding the avatar bundle; restart the server and reload the page afterwards. `settings` contains all shared preferences, language profiles and built-in animation rules; `device` contains browser-specific preferences; `animationRules` contains uploaded animation defaults; `server.port` controls the default port (`--port` takes precedence); `homeAssistant` contains initial connection options. Never put access tokens in this distributed file: use the protected Home Assistant connection form.
 
-Saved values in `.local/config.json` (and browser storage for device preferences) take precedence. Only missing keys inherit defaults; `false`, `0`, empty strings and empty arrays remain explicit user values. Nested objects inherit missing fields, while arrays replace the default array. Defaults are not copied into user configuration during first-run migration, so later changes also apply to existing installations wherever a preference has not been saved. To restore inheritance, remove the corresponding key from the saved configuration with the server stopped. Existing saved preferences remain unchanged. The defaults file must remain complete and valid; a missing or invalid file reports an error instead of silently using hardcoded values. Recording, music capture and sign-in are session actions and are never automatically started by restoring preferences. Listening starts automatically only when its startup preference is enabled.
+Saved values in `.local/config.json` (and browser storage for device preferences) take precedence. Only missing keys inherit defaults; `false`, `0`, empty strings and empty arrays remain explicit user values. Nested objects inherit missing fields, while arrays replace the default array. Defaults are not copied into user configuration during first-run initialization, so later changes also apply to existing installations wherever a preference has not been saved. To restore inheritance, remove the corresponding key from the saved configuration with the server stopped. Existing saved preferences remain unchanged. The defaults file must remain complete and valid; a missing or invalid file reports an error instead of silently using hardcoded values. Recording, music capture and sign-in are session actions and are never automatically started by restoring preferences. Listening starts automatically only when its startup preference is enabled.
 
 Under **Settings → Microphone**, enable **Start listening automatically on startup** to try starting continuous listening whenever the page opens. This preference is off by default. If browser permissions or audio restrictions prevent startup, use the listening button at the top.
 
@@ -389,12 +412,7 @@ JSON/Markdown exports include metadata and names, not binary content; full resto
 
 Selected files are sent to OpenAI with the question. Image/PDF support also depends on the selected model;
 provider errors appear in the conversation. No additional paid conversion or OCR service is used.
-Existing database versions 1 or 2 are migrated to version 3 at startup without deleting messages.
-Original attachments are written to disk and verified by checksum; IDs and links are preserved.
-After successful migration, VACUUM shrinks the database.
-A separate pre-migration database/configuration copy is saved in `.local/backups/migrations/`;
-these copies are not removed by daily backup rotation. Do not run older application code against the newer database;
-restore a matching backup before rolling back.
+The database uses the current version 3 schema. Older database schemas are not converted automatically.
 
 Verification: `python -m unittest tests.test_time_attachments tests.test_backend`; `node tests/test_attachments.cjs`.
 API formats: [image inputs](https://developers.openai.com/api/docs/guides/images-vision),
@@ -508,20 +526,16 @@ Data always lives in `.local` in the project root, regardless of the working dir
 
 ```text
 .local/
-  config.json               shared settings, version and migration status
+  config.json               shared settings and version
   conversations.sqlite3     conversations, messages, statuses, models and cited sources
   connections.dpapi         sign-in data encrypted for the current Windows user
   files/YYYY/MM/            input attachments and generated files
   backups/YYYY-MM-DD.zip    last 7 daily database/configuration/manifest snapshots
   backups/objects/          shared file copies indexed by SHA-256
-  backups/migrations/       separate copies made before schema changes
   exports/                  manual JSON and Markdown exports
 ```
 
-On first opening after the update, settings from the original `hlas.settings.v1` are migrated to the server.
-Migration happens once; a different browser cannot later overwrite server settings with stale local values.
-The original local record is retained. To migrate your preferences, first open the browser previously used with
-the app after restarting. Settings load before application controllers start.
+Shared settings load from the server before application controllers start. The original `hlas.settings.v1` storage is unused; the browser retains only its device preferences.
 Configuration writes are atomic; corrupt JSON is not overwritten automatically.
 Restart the server after manually editing configuration. Tokens do not belong in configuration or exports.
 
@@ -610,7 +624,7 @@ Deleting a memory does not remove the fact from original messages, summaries, ex
 Changes apply to the next request; context already sent cannot be recalled.
 Personal facts are not inferred automatically and ordinary ChatGPT history is not imported.
 Options and the **Save a memory** system event belong in `.local/config.json` with defaults in `config.defaults.json`. **Event reactions** lets you edit Czech/English prefixes, responses, animations, selection, timing and repeat interval. The default reaction is a short acknowledgment and a nod. Speech and animation start only after a successful write; ordinary answer reading is skipped to prevent duplicate speech. Empty responses retain a chat acknowledgment without event speech; empty animations disable motion. Disabling the event or clearing its phrases disables the respective command. Preview plays the reaction without saving; double-click is unavailable for this event because it provides no text to save.
-Legacy `memoryCommandsByLanguage` prefixes are adopted when migrating events to `eventSchemaVersion: 3`; version 4 additionally introduces the forgetting event. Existing definitions and explicitly empty event libraries are preserved; after saving, event phrases are the sole command source.
+Commands for saving and forgetting memories are configured exclusively through the corresponding event phrases in `eventReactions`. Empty phrases disable the command; authored text and language variants are preserved.
 Summary instructions and localized acknowledgments live separately in `data/conversation_memory.json`.
 
 Validation: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
@@ -683,7 +697,7 @@ The **Settings → Avatar** section contains the avatar library:
 2. Choose a model under **Selected avatar**. It loads into the preview and a successful selection is saved on the server.
 3. Try **Wave**, **Nod** or **Test gestures and expressions**. The roughly seven-second test runs a smiling right-hand
    wave, a neutral left-hand wave and a nod. Play a voice sample to test lip movement.
-4. **Delete selected avatar** removes a custom model and selects the fallback. The fallback cannot be deleted.
+4. **Delete selected avatar** removes a custom model and selects the fallback. Bundled models cannot be deleted.
 
 During import and loading, the library automatically recovers missing bindings for named mouth, blink and eye shapes. If a model has no eye bones but has all four gaze directions, it enables expression eye tracking and corrects its ranges. Missing shapes can be transferred from another model in the local library only when geometry, vertex order, topology, UVs and skin weights match exactly; this lets the original Zankou use shapes from experimental expressions. Keep the repaired variant in the library as the source. Original files and backups are preserved; derived files are stored in `.local/avatar-cache/` and regenerated after changes to the library or `data/avatar-expression-aliases.json`. Model information indicates automatic repairs. Completely missing shapes on unknown geometry are not invented, and remaining limitations stay visible in the warning.
 
@@ -735,10 +749,7 @@ It keeps the selected mode: Portrait restores a portrait, Full body and Free res
 Resetting Automatic during a dance therefore does not jump to a portrait. **Return to rest** continues to control animations only.
 
 `avatarCamera` in `.local/config.json` stores one shared camera `direction` and a separate `free` view (distance and target), never temporary framing.
-Old per-avatar `avatarCameras` migrate once from the selected avatar; the old map is removed. An explicitly
-saved shared reset takes precedence over old records. Legacy positions and targets load as Free framing,
-with their angle shared across all avatars and modes; the next edit saves the new format. Deleting an avatar
-preserves the shared camera. Restart the server and reload the page after this update.
+Deleting an avatar preserves the shared camera. Only the current `direction` and `free` format is stored.
 Window resizing preserves Free and temporarily edited views, while adapting default preset framing to the new dimensions.
 
 Supported files are self-contained binary VRM 0.x and 1.0, up to 100 MiB each and 50 custom models.
@@ -795,7 +806,9 @@ Edit mappings in **Settings → Animations → Response emoji mappings**: add sp
 
 Model `VRM1_Constraint_Twist_Sample` v1.0.1: © 2022 pixiv Inc.,
 [source](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
-[VRM 1.0 license](https://vrm.dev/licenses/1.0/). License metadata is embedded in `web/assets/avatar.vrm`.
+[VRM 1.0 license](https://vrm.dev/licenses/1.0/). License metadata is embedded in `web/assets/avatars/avatar.vrm`.
+Bundled avatars are stored in `web/assets/avatars/` and listed in `catalog.json`. Add self-contained VRM files and catalog entries to extend the selection without changing application code. The `builtin` entry remains the fallback; additional entries use stable `builtin-…` IDs. User uploads remain in the user library. Catalog license metadata is not confirmation that redistribution permissions have been reviewed.
+Future default backgrounds, VRMA animations and vocal reaction recordings have reserved directories `web/assets/backgrounds/`, `web/assets/animations/` and `web/assets/sounds/`, each with an empty `catalog.json` and documentation. The catalogs are connected to runtime libraries and asset routes. Catalog-listed entries appear alongside uploads as read-only assets. Preparing and licensing the actual default content remains in `FUTURE_WORK.md`.
 Library licenses are in `web/vendor/avatar.bundle.js.LEGAL.txt`.
 After changing avatar sources, run `npm ci` once and `npm run build:avatar`; the app uses the prepared local bundle.
 
@@ -1206,7 +1219,7 @@ Changing voice, speed, gender or library contents prepares only missing conversi
 
 Install the generator with `setup_cosyvoice.cmd`. Preparation uses one logical CPU, below-normal priority, the available GPU and a monitored 3 GB RAM reserve; references share Mika's normal TTS process. Generation may take several minutes. Originals remain playable without the generator. Current processing preserves raw peaks before matching template RMS; this does not guarantee crack removal or perceptual quality. Playback uses the shared speech queue, voice reaction volume and selected audio output. Stopping speech or the event, or starting recording, interrupts it.
 
-The catalog, originals and derived files live in `.local/vocal-reaction-library/`, configured by `vocalReactions.libraryDirectory`; an empty value disables this library. The older disable setting through an empty `vocalReactions.directory` is also respected. Distribution names, migration selection, reference text location and processing settings live in `data/vocal-reaction-library.defaults.json` through `libraryDefaultsFile`. Shared options in `config.defaults.json` can be overridden in `.local/config.json`, including `automatic`, `selectionDelayMs` and `timeoutSeconds`. An explicitly empty catalog stays empty. First opening imports available original templates from the previous recipe and preserves group IDs; breathing is not reimported as an active source. Previous packs under `.local/vocal-reactions/` are retained. Downloaded experiments and manually repaired clips are not imported automatically; upload them after listening review.
+The catalog, originals and derived files live in `.local/vocal-reaction-library/`, configured by `vocalReactions.libraryDirectory`; an empty value disables the library. Default groups, reference texts and processing settings live in `data/vocal-reaction-library.defaults.json` through `libraryDefaultsFile`. Shared options from `config.defaults.json` can be overridden in `.local/config.json`, including `automatic`, `selectionDelayMs` and `timeoutSeconds`. Sound sources are uploaded recordings and any explicitly listed entries in `web/assets/sounds/catalog.json`, including their voice conversions. The bundled catalog is currently empty. The library starts empty, without system sounds or predefined reaction groups. There is no fallback to bundled templates, experimental clips or legacy packs; a missing library index also starts empty. Upload your recordings through the library after listening review. An explicitly empty catalog stays empty.
 
 Library verification on November 15, 2026: 54 targeted vocal-reaction Python tests and all 89 JavaScript test files passed. A real Narelle conversion produced one 1.38-second clip (66,284 bytes); the next request reused the cache without regeneration. The result is in `test-output/vocal-library-smoke/result.json`, with logs in `logs/vocal-library-*.log`. The complete Python run was not green: ChatGPT and Home Assistant connection tests encountered 12 Windows DPAPI errors; this is not a claim that the full suite passed. Automated checks alone do not establish listening quality.
 
@@ -1854,7 +1867,7 @@ A command first dispatches its reaction while the system operation may start con
 
 **Try reaction** plays current speech and motion without executing a system operation or changing real event repeat intervals. Changes save automatically; text edits save after a short typing pause. Animation choices and double-click areas appear side by side. Custom entries can be added and deleted; system entries can be disabled or rebound, but their names are not editable. Animation definitions no longer own phrases or triggers. One activation dispatches one event.
 
-The `eventReactions` list uses distribution values in `config.defaults.json` and user overrides in `.local/config.json`. An empty list `[]` explicitly disables assignments instead of restoring defaults. An empty library from an older version without the `eventSchemaVersion: 2` marker is converted to silent events to preserve original animation commands. Current saves use `eventSchemaVersion: 4`; versions 3 and 4 add the memory-saving and forgetting events respectively, while preserving an explicitly empty library. Legacy phrases, assignments, double-clicks and idle/dance pools are converted on loading without overwriting original files. Saving events or first editing animation properties commits that list as the new source of settings. Historical keys may remain in metadata for compatibility, but runtime does not use them as another trigger path. Authored text, empty values and language variants are preserved.
+The `eventReactions` list uses distribution values in `config.defaults.json` and user overrides in `.local/config.json`. An empty list `[]` explicitly disables assignments instead of restoring defaults. Phrases, animation pools, double-clicks and repeat intervals are configured exclusively on events. Animation metadata contains only movement properties and descriptions; language profiles contain the address and voice. Older configuration conversion and historical trigger keys are no longer supported. Authored text, empty values and language variants are preserved.
 
 ### Animation voice commands
 

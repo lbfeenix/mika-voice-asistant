@@ -1,0 +1,24 @@
+# Only project-owned source files and formatter/package configuration are formatted.
+**/*
+!web/
+!web/**/
+!web/**/*.js
+!web/**/*.mjs
+!web/**/*.html
+!web/**/*.css
+!scripts/
+!scripts/**/
+!scripts/**/*.js
+!scripts/**/*.mjs
+!scripts/**/*.cjs
+!tests/
+!tests/**/
+!tests/**/*.js
+!tests/**/*.mjs
+!tests/**/*.cjs
+!package.json
+!.prettierrc.json
+
+# Generated bundles, third-party libraries and downloaded assets stay untouched.
+web/vendor/
+web/assets/

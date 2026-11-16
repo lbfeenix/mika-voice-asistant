@@ -2,11 +2,21 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const elements = new Map();
-const document = {getElementById(id) {
-  if (!elements.has(id)) elements.set(id, {value:'', disabled:false, className:'', textContent:''});
-  return elements.get(id);
-}};
-const context = vm.createContext({document, navigator:{}, window:{addEventListener(){}}, Blob, URL, console});
+const document = {
+  getElementById(id) {
+    if (!elements.has(id))
+      elements.set(id, { value: '', disabled: false, className: '', textContent: '' });
+    return elements.get(id);
+  },
+};
+const context = vm.createContext({
+  document,
+  navigator: {},
+  window: { addEventListener() {} },
+  Blob,
+  URL,
+  console,
+});
 vm.runInContext(fs.readFileSync('web/app.js', 'utf8'), context);
 assert.equal(vm.runInContext("wer('Žluťoučký kůň.', 'žluťoučký KŮŇ!')", context), 0);
 assert.equal(vm.runInContext("wer('ahoj Petře', 'ahoj Pavle')", context), 50);
@@ -21,4 +31,7 @@ assert.equal(vm.runInContext("wer('', 'ahoj')", context), null);
   assert.equal(view.getInt16(46, true), 0);
   assert.equal(view.getInt16(48, true), 32767);
   console.log('OK: Czech WER normalization and PCM WAV encoding.');
-})().catch(e => { console.error(e); process.exitCode = 1; });
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

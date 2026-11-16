@@ -1,10 +1,13 @@
 """Local configuration, transactional chat history and bounded daily backups."""
-from mika.config_defaults import load_defaults, merge_defaults, validate_recognition, validate_remark_library, validate_remark_schedule
-from mika.animation_interactions import ANIMATION_EVENTS, valid_click_rules
+
+from mika.config_defaults import (
+    load_defaults,
+    merge_defaults,
+    validate_recognition,
+    validate_remark_library,
+    validate_remark_schedule,
+)
 from mika.reaction_config import validate_reactions
-from mika.event_migration import migrate_events
-from mika.reaction_config import validate_reactions
-from mika.event_migration import migrate_events
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
@@ -24,193 +27,259 @@ class StorageError(RuntimeError):
     pass
 
 
-CHECKS = {'chatVisible', 'autoStartConversation', 'autoStartListening', 'vad', 'autoTranscribe', 'autoSendSTT', 'listenWhileSpeaking', 'interruptOnQuestion', 'followupMode',
-          'autoSpeak', 'streamSpeech', 'splitSpeechClauses', 'xttsAudioStreaming', 'remarksAutomatic', 'remarkQuietHours', 'remarkGestures', 'avatarEnabled', 'avatarLimitFps', 'avatarIdle', 'avatarLookAt', 'avatarEmotions', 'avatarAutoGestures', 'avatarRandomIdle', 'musicDance', 'webSearch', 'profileEnabled', 'assistantEnabled', 'summaryEnabled', 'memoryEnabled', 'localCommandsLLM', 'topicsEnabled'}
-CHOICES = {'avatarDisplayMode': {'transparent', 'application', 'image'}, 'avatarShadows': {'none', 'left', 'right'}, 'uiLanguage': {'cs','en'}, 'communicationLanguage': {'cs','en'}, 'recognitionLanguage': {'communication','cs','en','auto'}, 'avatarGestureIntensity': {'0.5', '1', '1.5'}, 'model': {'turbo', 'large-v3'}, 'device': {'cuda', 'cpu'},
-           'musicDanceIntensity': {'0.5', '1', '1.5', '2'}, 'musicDanceRhythm': {'half', 'every'},
-           'themeMode': {'dark', 'light'}, 'themeColor': {'green', 'blue', 'violet', 'rose', 'amber'},
-           'sttStrictness': {'relaxed', 'normal', 'strict', 'very-strict'},
-           'responseFormat': {'plain', 'markdown', 'markdown-extended'},
-           'listenTimeout': {'0', '10', '20', '30', '45', '60', '90', '120', '180', '300', '600', '900', '1800'}, 'listenSilence': {'500', '1000', '1500', '2000', '2500', '3000'},
-           'speechSpeed': {'0.5', '0.7', '0.85', '1', '1.15', '1.3', '1.5'}, 'avatarView': {'portrait', 'body', 'free', 'auto'},
-           'profileAddress': {'auto', 'informal', 'formal'}, 'profileResponseLength': {'auto', 'brief', 'detailed'},
-           'profileGender': {'auto', 'masculine', 'feminine', 'neutral'},
-           'profileAgeGroup': {'auto', 'under8', '8-12', '13-15', '16-17', '18plus'},
-           'assistantGender': {'auto', 'feminine', 'masculine', 'neutral'}}
-TEXTS = {'avatarPictureFrame': 64, 'avatarBackgroundImage': 32, 'avatarLightingStyle': 80, 'assistantAddress': 80, 'wakePhrase': 80, 'stopPhrase': 80, 'staticLocation': 300, 'chatModel': 256, 'speechVoice': 256,
-         'musicStartPhrase': 80, 'musicStopPhrase': 80, 'musicDanceStartPhrase': 80, 'musicDanceStopPhrase': 80,
-         'profileDisplayName': 80, 'profileName': 80, 'profileAbout': 2000, 'profileInstructions': 3000,
-         'assistantName': 80, 'assistantRole': 300, 'assistantPersona': 2000}
-PHRASE_FIELDS = {'wakePhrase', 'stopPhrase', 'musicStartPhrase', 'musicStopPhrase', 'musicDanceStartPhrase', 'musicDanceStopPhrase'}
-TEXTS.update(dict.fromkeys(PHRASE_FIELDS, 809))
-
-
-def valid_phrases(value, required=False):
-    if not isinstance(value, str):
-        return False
-    normalized = value.replace('\r\n', '\n')
-    phrases = [line.strip() for line in normalized.split('\n') if line.strip()]
-    return (len(normalized) <= 809 and len(phrases) <= 10 and (bool(phrases) or not required)
-            and all(len(phrase) <= 80 for phrase in phrases)
-            and not any(ord(c) < 32 and c != '\n' for c in normalized))
+CHECKS = {
+    "chatVisible",
+    "autoStartConversation",
+    "autoStartListening",
+    "vad",
+    "autoTranscribe",
+    "autoSendSTT",
+    "listenWhileSpeaking",
+    "interruptOnQuestion",
+    "autoSpeak",
+    "streamSpeech",
+    "splitSpeechClauses",
+    "xttsAudioStreaming",
+    "remarksAutomatic",
+    "remarkQuietHours",
+    "remarkGestures",
+    "avatarEnabled",
+    "avatarLimitFps",
+    "avatarIdle",
+    "avatarLookAt",
+    "avatarEmotions",
+    "avatarRandomIdle",
+    "musicDance",
+    "webSearch",
+    "profileEnabled",
+    "assistantEnabled",
+    "summaryEnabled",
+    "memoryEnabled",
+    "localCommandsLLM",
+    "topicsEnabled",
+}
+CHOICES = {
+    "avatarDisplayMode": {"transparent", "application", "image"},
+    "avatarShadows": {"none", "left", "right"},
+    "uiLanguage": {"cs", "en"},
+    "communicationLanguage": {"cs", "en"},
+    "recognitionLanguage": {"communication", "cs", "en", "auto"},
+    "model": {"turbo", "large-v3"},
+    "device": {"cuda", "cpu"},
+    "musicDanceIntensity": {"0.5", "1", "1.5", "2"},
+    "musicDanceRhythm": {"half", "every"},
+    "themeMode": {"dark", "light"},
+    "themeColor": {"green", "blue", "violet", "rose", "amber"},
+    "sttStrictness": {"relaxed", "normal", "strict", "very-strict"},
+    "responseFormat": {"plain", "markdown", "markdown-extended"},
+    "listenTimeout": {
+        "0",
+        "10",
+        "20",
+        "30",
+        "45",
+        "60",
+        "90",
+        "120",
+        "180",
+        "300",
+        "600",
+        "900",
+        "1800",
+    },
+    "listenSilence": {"500", "1000", "1500", "2000", "2500", "3000"},
+    "speechSpeed": {"0.5", "0.7", "0.85", "1", "1.15", "1.3", "1.5"},
+    "avatarView": {"portrait", "body", "free", "auto"},
+    "profileAddress": {"auto", "informal", "formal"},
+    "profileResponseLength": {"auto", "brief", "detailed"},
+    "profileGender": {"auto", "masculine", "feminine", "neutral"},
+    "profileAgeGroup": {"auto", "under8", "8-12", "13-15", "16-17", "18plus"},
+    "assistantGender": {"auto", "feminine", "masculine", "neutral"},
+}
+TEXTS = {
+    "avatarPictureFrame": 64,
+    "avatarBackgroundImage": 64,
+    "avatarLightingStyle": 80,
+    "assistantAddress": 80,
+    "staticLocation": 300,
+    "chatModel": 256,
+    "speechVoice": 256,
+    "profileDisplayName": 80,
+    "profileName": 80,
+    "profileAbout": 2000,
+    "profileInstructions": 3000,
+    "assistantName": 80,
+    "assistantRole": 300,
+    "assistantPersona": 2000,
+}
 
 
 def valid_height_offset(value):
-    return value is None or (type(value) in (int, float) and math.isfinite(value) and -100 <= value <= 100)
-
-
-def valid_animation_commands(commands):
-    return (isinstance(commands, list) and len(commands) <= 10
-            and all(isinstance(text, str) and 1 <= len(text.strip()) <= 80
-                    and not any(ord(c) < 32 for c in text)
-                    and any(c.isalnum() for c in text) for text in commands))
-
-
-def valid_commands_by_language(value):
-    return isinstance(value, dict) and set(value) <= {'cs','en'} and all(valid_animation_commands(commands) for commands in value.values())
+    return value is None or (
+        type(value) in (int, float) and math.isfinite(value) and -100 <= value <= 100
+    )
 
 
 def valid_camera_pose(pose):
-    """Accept global rotation plus optional Free framing, and legacy views."""
+    """Accept shared rotation and optional Free framing."""
+
     def vector(value):
-        return (isinstance(value, list) and len(value) == 3
-                and all(type(x) in (int, float) and abs(x) <= 10000 and math.isfinite(x) for x in value))
+        return (
+            isinstance(value, list)
+            and len(value) == 3
+            and all(type(x) in (int, float) and abs(x) <= 10000 and math.isfinite(x) for x in value)
+        )
 
     if not isinstance(pose, dict):
         return False
-    if set(pose) == {'direction', 'free'}:
-        if not vector(pose['direction']) or not math.isclose(math.hypot(*pose['direction']), 1, abs_tol=1e-6):
+    if set(pose) == {"direction", "free"}:
+        if not vector(pose["direction"]) or not math.isclose(
+            math.hypot(*pose["direction"]), 1, abs_tol=1e-6
+        ):
             return False
-        free = pose['free']
-        return free is None or (isinstance(free, dict) and set(free) == {'distance', 'target'}
-                                and vector(free['target']) and type(free['distance']) in (int, float)
-                                and 0.00001 < free['distance'] <= 10000)
-    return (set(pose) == {'view', 'position', 'target'} and pose['view'] in ('portrait', 'body')
-            and vector(pose['position']) and vector(pose['target'])
-            and 0.00001 < math.dist(pose['position'], pose['target']) <= 10000)
+        free = pose["free"]
+        return free is None or (
+            isinstance(free, dict)
+            and set(free) == {"distance", "target"}
+            and vector(free["target"])
+            and type(free["distance"]) in (int, float)
+            and 0.00001 < free["distance"] <= 10000
+        )
+    return False
 
 
-def validated_settings(values, *, discard_removed=False):
+def validated_settings(values):
     if not isinstance(values, dict):
-        raise ValueError('Settings must be an object.')
-    if 'avatarBackground' in values or 'avatarBorder' in values:
-        values = dict(values)
-        background = values.pop('avatarBackground', None)
-        border = values.pop('avatarBorder', None)
-        if (background is not None and (not isinstance(background, str) or background not in {'transparent', 'gradient', 'image'})
-                or border is not None and (not isinstance(border, str) or border not in {'none', 'application', 'picture'})):
-            raise ValueError('Invalid legacy display settings.')
-        # The background determines the closest unified mode; an explicit new mode wins.
-        mode = {'transparent': 'transparent', 'gradient': 'application', 'image': 'image'}.get(background)
-        if mode is None:
-            mode = {'none': 'transparent', 'application': 'application', 'picture': 'image'}.get(border, 'application')
-        values.setdefault('avatarDisplayMode', mode)
-    if 'avatarCameras' in values:
-        values = dict(values)
-        cameras = values.pop('avatarCameras')
-        if (not isinstance(cameras, dict) or len(cameras) > 51
-                or any(not isinstance(identifier, str)
-                       or not re.fullmatch(r'builtin|[0-9a-f]{32}', identifier)
-                       or not valid_camera_pose(pose) for identifier, pose in cameras.items())):
-            raise ValueError('Invalid setting value: avatarCameras')
-        # Migrate the selected avatar once; an explicit shared reset takes precedence.
-        if 'avatarCamera' not in values:
-            selected = values.get('avatarModel', 'builtin')
-            if not isinstance(selected, str):
-                raise ValueError('Invalid setting value: avatarModel')
-            values['avatarCamera'] = cameras.get(selected)
+        raise ValueError("Settings must be an object.")
     result = {}
     for key, value in values.items():
-        if discard_removed and key in {'remarksEnabled', 'doNotDisturb', 'remarksSnoozedUntil', 'remarkCommands'}:
-            continue  # Retire saved remark master/pause settings without rejecting older configurations.
-        if key == 'avatarShadows' and type(value) is bool:
-            value = 'right' if value else 'none'
-        if key == 'avatarGestureIntensity' and value == '1.3':
-            value = '1.5'
-        if key == 'listenSilence' and isinstance(value, str):
-            value = {'1400': '1500', '2800': '3000'}.get(value, value)
         valid = False
-        if key == 'eventSchemaVersion':
-            valid = type(value) is int and value in (2, 3, 4, 5, 6, 7, 8, 9)
-        elif key == 'avatarPictureFrame':
-            valid = isinstance(value, str) and (value == '' or re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,63}', value) is not None)
-        elif key == 'avatarBackgroundImage':
-            valid = isinstance(value, str) and (value == '' or re.fullmatch(r'[0-9a-f]{32}', value) is not None)
-        elif key == 'eventReactions':
+        if key == "avatarPictureFrame":
+            valid = isinstance(value, str) and (
+                value == "" or re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", value) is not None
+            )
+        elif key == "avatarBackgroundImage":
+            valid = isinstance(value, str) and (
+                value == ""
+                or re.fullmatch(r"[0-9a-f]{32}|builtin-[a-z0-9][a-z0-9_-]{0,55}", value) is not None
+            )
+        elif key == "eventReactions":
             validate_reactions(value)
             valid = True
-        elif key == 'avatarShadowQuality':
-            valid = (isinstance(value, dict) and set(value) <= {'mapSize', 'filterRadius', 'boundsPadding'}
-                     and all(type(item) in (int, float) and math.isfinite(item) for item in value.values())
-                     and ('mapSize' not in value or type(value['mapSize']) is int and value['mapSize'] in (512, 1024, 2048, 4096, 8192))
-                     and ('filterRadius' not in value or 0 <= value['filterRadius'] <= 4)
-                     and ('boundsPadding' not in value or 0.01 <= value['boundsPadding'] <= 1))
-        elif key == 'avatarLightingProfiles':
+        elif key == "avatarShadowQuality":
+            valid = (
+                isinstance(value, dict)
+                and set(value) <= {"mapSize", "filterRadius", "boundsPadding"}
+                and all(
+                    type(item) in (int, float) and math.isfinite(item) for item in value.values()
+                )
+                and (
+                    "mapSize" not in value
+                    or type(value["mapSize"]) is int
+                    and value["mapSize"] in (512, 1024, 2048, 4096, 8192)
+                )
+                and ("filterRadius" not in value or 0 <= value["filterRadius"] <= 4)
+                and ("boundsPadding" not in value or 0.01 <= value["boundsPadding"] <= 1)
+            )
+        elif key == "avatarLightingProfiles":
             from mika.avatar_lighting import validate_lighting_profiles
+
             validate_lighting_profiles(value)
             valid = True
-        elif key == 'emojiMappings':
+        elif key == "emojiMappings":
             from mika.emoji_config import validate_emoji_mappings
+
             validate_emoji_mappings(value)
             valid = True
-        elif key == 'remarkLibrary':
+        elif key == "remarkLibrary":
             validate_remark_library(value)
             valid = True
-        elif key in {'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd'}:
+        elif key in {
+            "remarkIntervalMin",
+            "remarkIntervalMax",
+            "remarkRepeatMinutes",
+            "remarkQuietStart",
+            "remarkQuietEnd",
+        }:
             validate_remark_schedule({key: value}, partial=True)
             valid = True
-        elif key in {'avatarColorContrast', 'avatarColorSaturation'}:
+        elif key in {"avatarColorContrast", "avatarColorSaturation"}:
             valid = type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 2
-        elif key == 'avatarLightingBrightness':
+        elif key == "avatarLightingBrightness":
             valid = type(value) in (int, float) and math.isfinite(value) and 0.25 <= value <= 2
-        elif key == 'avatarShadowContrast':
+        elif key == "avatarShadowContrast":
             valid = type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1
-        elif key in {'speechVolume', 'remarkVolume', 'reactionVolume'}:
+        elif key in {"speechVolume", "remarkVolume", "reactionVolume"}:
             valid = type(value) is int and 0 <= value <= 100
-        elif key == 'speechRecognition':
+        elif key == "speechRecognition":
             validate_recognition(value, partial=True)
             valid = True
-        elif key == 'systemAnimationRules':
-            kinds = {'waveBoth','explainLeft','wake','question-end','nod','shake','think','explain','shrug','explainBoth','bow','welcome','amused','curious'}
+        elif key == "systemAnimationRules":
+            kinds = {
+                "waveBoth",
+                "explainLeft",
+                "wake",
+                "question-end",
+                "nod",
+                "shake",
+                "think",
+                "explain",
+                "shrug",
+                "explainBoth",
+                "bow",
+                "welcome",
+                "amused",
+                "curious",
+            }
             valid = isinstance(value, dict) and set(value) <= kinds
             if valid:
                 for rule in value.values():
-                    valid = isinstance(rule, dict) and {'name','description','idleEnabled','events','cooldown'} <= set(rule) <= {'name','description','idleEnabled','events','cooldown','intensity','commands','clickEnabled','clickParts','commandsByLanguage','repeatCount','heightOffsetCm'}
+                    valid = (
+                        isinstance(rule, dict)
+                        and {"name", "description"} <= set(rule)
+                        and set(rule)
+                        <= {"name", "description", "intensity", "repeatCount", "heightOffsetCm"}
+                        and isinstance(rule["name"], str)
+                        and 0 < len(rule["name"].strip()) <= 160
+                        and not any(ord(c) < 32 for c in rule["name"])
+                        and isinstance(rule["description"], str)
+                        and len(rule["description"]) <= 1000
+                        and valid_height_offset(rule.get("heightOffsetCm"))
+                        and type(rule.get("repeatCount", 1)) is int
+                        and 1 <= rule.get("repeatCount", 1) <= 20
+                        and type(rule.get("intensity", 1)) in (int, float)
+                        and rule.get("intensity", 1) in (0.5, 1, 1.5, 2)
+                    )
                     if not valid:
                         break
-                    valid = (isinstance(rule['name'], str) and 0 < len(rule['name'].strip()) <= 160
-                             and not any(ord(c) < 32 for c in rule['name'])
-                             and isinstance(rule['description'], str) and len(rule['description']) <= 1000
-                             and isinstance(rule['idleEnabled'], bool)
-                             and isinstance(rule['events'], list) and len(rule['events']) <= len(ANIMATION_EVENTS)
-                             and all(isinstance(e, str) and e in ANIMATION_EVENTS for e in rule['events'])
-                             and valid_height_offset(rule.get('heightOffsetCm'))
-                             and type(rule.get('repeatCount', 1)) is int and 1 <= rule.get('repeatCount', 1) <= 20
-                             and type(rule['cooldown']) is int and 0 <= rule['cooldown'] <= 3600
-                             and valid_commands_by_language(rule.get('commandsByLanguage', {})) and valid_animation_commands(rule.get('commands', [])) and valid_click_rules(rule)
-                             and type(rule.get('intensity', 1)) in (int, float) and rule.get('intensity', 1) in (0.5, 1, 1.5, 2))
-                    if not valid:
-                        break
-        elif key == 'memoryCommandsByLanguage':
-            valid = valid_commands_by_language(value)
-        elif key == 'languageProfiles':
-            valid = isinstance(value, dict) and set(value) <= {'cs','en'}
+        elif key == "languageProfiles":
+            valid = isinstance(value, dict) and set(value) <= {"cs", "en"}
             if valid:
                 for profile in value.values():
-                    valid = isinstance(profile, dict) and set(profile) <= {'assistantAddress','wakePhrase','stopPhrase','speechVoice'}
-                    if not valid: break
+                    valid = isinstance(profile, dict) and set(profile) <= {
+                        "assistantAddress",
+                        "speechVoice",
+                    }
+                    if not valid:
+                        break
                     for field, text in profile.items():
-                        if field in PHRASE_FIELDS:
-                            valid = valid_phrases(text, required=True)
-                        else:
-                            valid = isinstance(text,str) and len(text) <= (256 if field == 'speechVoice' else 80) and not any(ord(c)<32 for c in text)
-                            if field != 'speechVoice': valid = valid and bool(text.strip())
-                        if not valid: break
-                    if not valid: break
-        elif key == 'avatarCamera':
+                        valid = (
+                            isinstance(text, str)
+                            and len(text) <= (256 if field == "speechVoice" else 80)
+                            and not any(ord(c) < 32 for c in text)
+                        )
+                        if field != "speechVoice":
+                            valid = valid and bool(text.strip())
+                        if not valid:
+                            break
+                    if not valid:
+                        break
+        elif key == "avatarCamera":
             valid = value is None or valid_camera_pose(value)
-        elif key == 'avatarModel':
-            valid = isinstance(value, str) and bool(re.fullmatch(r'builtin|[0-9a-f]{32}', value))
+        elif key == "avatarModel":
+            valid = isinstance(value, str) and bool(
+                re.fullmatch(r"builtin(?:-[a-z0-9][a-z0-9_-]{0,63})?|[0-9a-f]{32}", value)
+            )
         elif key in RUNTIME_OPTIONS:
             validate_runtime({key: value}, partial=True)
             valid = True
@@ -218,113 +287,200 @@ def validated_settings(values, *, discard_removed=False):
             valid = isinstance(value, bool)
         elif key in CHOICES:
             valid = isinstance(value, str) and value in CHOICES[key]
-        elif key in PHRASE_FIELDS:
-            valid = valid_phrases(value, required=key in ('wakePhrase', 'stopPhrase'))
         elif key in TEXTS:
-            valid = isinstance(value, str) and len(value) <= TEXTS[key] and not any(ord(c) < 32 and not (key in ('profileAbout', 'profileInstructions', 'assistantPersona') and c in '\n\r\t') for c in value)
-            if key in ('assistantAddress', 'wakePhrase', 'stopPhrase'):
+            valid = (
+                isinstance(value, str)
+                and len(value) <= TEXTS[key]
+                and not any(
+                    ord(c) < 32
+                    and not (
+                        key in ("profileAbout", "profileInstructions", "assistantPersona")
+                        and c in "\n\r\t"
+                    )
+                    for c in value
+                )
+            )
+            if key == "assistantAddress":
                 valid = valid and bool(value.strip())
-        elif key in ('musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease'):
-            lower, upper = {'musicTempoHold': (0, 60), 'musicTempoFade': (.1, 30), 'musicDanceAttack': (.1, 5), 'musicDanceRelease': (.1, 5)}[key]
+        elif key in ("musicTempoHold", "musicTempoFade", "musicDanceAttack", "musicDanceRelease"):
+            lower, upper = {
+                "musicTempoHold": (0, 60),
+                "musicTempoFade": (0.1, 30),
+                "musicDanceAttack": (0.1, 5),
+                "musicDanceRelease": (0.1, 5),
+            }[key]
             valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
-        elif key == 'musicBpmTolerance':
+        elif key == "musicBpmTolerance":
             valid = type(value) is int and 0 <= value <= 50
-        elif key == 'avatarAutoMinDuration':
+        elif key == "avatarAutoMinDuration":
             valid = type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 3600
-        elif key in ('avatarIdleMin', 'avatarIdleMax'):
+        elif key in ("avatarIdleMin", "avatarIdleMax"):
             valid = type(value) is int and 5 <= value <= 3600
-        elif key == 'listenThreshold':
+        elif key == "listenThreshold":
             valid = type(value) in (int, float) and -60 <= value <= -20
         else:
-            raise ValueError('Unknown or non-shared setting: ' + key)
+            raise ValueError("Unknown or non-shared setting: " + key)
         if not valid:
-            raise ValueError('Invalid setting value: ' + key)
+            raise ValueError("Invalid setting value: " + key)
         result[key] = value
     return result
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat(timespec='milliseconds')
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
 class Store(TopicStorage):
     def __init__(self, directory, defaults_path=None):
         try:
             self.defaults = load_defaults(defaults_path)
-            expected = CHECKS | set(CHOICES) | set(TEXTS) | {'systemAnimationRules', 'languageProfiles', 'avatarCamera', 'avatarModel', 'remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes', 'remarkQuietStart', 'remarkQuietEnd', 'musicTempoHold', 'musicTempoFade', 'musicDanceAttack', 'musicDanceRelease', 'musicBpmTolerance', 'avatarIdleMin', 'avatarIdleMax', 'listenThreshold'}
-            expected |= {'avatarColorContrast', 'avatarColorSaturation', 'avatarShadowQuality', 'memoryCommandsByLanguage', 'avatarLightingProfiles', 'avatarShadowContrast', 'avatarLightingBrightness'} | set(RUNTIME_OPTIONS) | {'emojiMappings', 'eventSchemaVersion', 'eventReactions', 'remarkLibrary', 'speechVolume', 'remarkVolume', 'reactionVolume', 'avatarAutoMinDuration'}
-            if set(self.defaults['settings']) != expected:
-                raise ValueError('Distribution defaults must define every shared setting exactly once.')
-            validated_settings(self.defaults['settings'])
-            rules = self.defaults['animationRules']
-            required = {'description', 'idleEnabled', 'events', 'cooldown', 'repeatCount', 'heightOffsetCm', 'commands', 'clickEnabled', 'clickParts', 'commandsByLanguage', 'danceEnabled', 'danceBpm'}
+            expected = (
+                CHECKS
+                | set(CHOICES)
+                | set(TEXTS)
+                | {
+                    "systemAnimationRules",
+                    "languageProfiles",
+                    "avatarCamera",
+                    "avatarModel",
+                    "remarkIntervalMin",
+                    "remarkIntervalMax",
+                    "remarkRepeatMinutes",
+                    "remarkQuietStart",
+                    "remarkQuietEnd",
+                    "musicTempoHold",
+                    "musicTempoFade",
+                    "musicDanceAttack",
+                    "musicDanceRelease",
+                    "musicBpmTolerance",
+                    "avatarIdleMin",
+                    "avatarIdleMax",
+                    "listenThreshold",
+                }
+            )
+            expected |= (
+                {
+                    "avatarColorContrast",
+                    "avatarColorSaturation",
+                    "avatarShadowQuality",
+                    "avatarLightingProfiles",
+                    "avatarShadowContrast",
+                    "avatarLightingBrightness",
+                }
+                | set(RUNTIME_OPTIONS)
+                | {
+                    "emojiMappings",
+                    "eventReactions",
+                    "remarkLibrary",
+                    "speechVolume",
+                    "remarkVolume",
+                    "reactionVolume",
+                    "avatarAutoMinDuration",
+                }
+            )
+            if set(self.defaults["settings"]) != expected:
+                raise ValueError(
+                    "Distribution defaults must define every shared setting exactly once."
+                )
+            validated_settings(self.defaults["settings"])
+            rules = self.defaults["animationRules"]
+            required = {"description", "repeatCount", "heightOffsetCm", "danceBpm"}
             if set(rules) != required:
-                raise ValueError('Distribution defaults must define every uploaded animation rule.')
-            validated_settings({'systemAnimationRules': {'bow': {
-                'name': 'Default animation', **{key: value for key, value in rules.items() if key not in ('danceEnabled', 'danceBpm')}}}})
-            bpm = rules['danceBpm']
-            if (type(rules['danceEnabled']) is not bool
-                    or bpm is not None and (type(bpm) not in (int, float) or not math.isfinite(bpm) or not 30 <= bpm <= 300)
-                    or rules['danceEnabled'] and bpm is None):
-                raise ValueError('Invalid default dance animation rules.')
-            profiles = self.defaults['settings']['languageProfiles']
-            if set(profiles) != {'cs', 'en'} or any(set(profile) != {'assistantAddress', 'wakePhrase', 'stopPhrase', 'speechVoice'} for profile in profiles.values()):
-                raise ValueError('Distribution defaults must define both complete language profiles.')
-            if set(self.defaults['settings']['systemAnimationRules']) != {'waveBoth','explainLeft','wake','question-end','nod','shake','think','explain','shrug','explainBoth','bow','welcome','amused','curious'}:
-                raise ValueError('Distribution defaults must define every built-in animation.')
-            required_system = (required - {'danceEnabled', 'danceBpm', 'commands'}) | {'name', 'intensity'}
-            for rule in self.defaults['settings']['systemAnimationRules'].values():
-                if not required_system <= set(rule) or set(rule['commandsByLanguage']) != {'cs', 'en'}:
-                    raise ValueError('Distribution defaults must define complete built-in animation rules and both command languages.')
+                raise ValueError(
+                    "Distribution defaults must define every uploaded animation property."
+                )
+            validated_settings(
+                {
+                    "systemAnimationRules": {
+                        "bow": {
+                            "name": "Default animation",
+                            **{key: value for key, value in rules.items() if key != "danceBpm"},
+                        }
+                    }
+                }
+            )
+            bpm = rules["danceBpm"]
+            if bpm is not None and (
+                type(bpm) not in (int, float) or not math.isfinite(bpm) or not 30 <= bpm <= 300
+            ):
+                raise ValueError("Invalid default animation BPM.")
+            profiles = self.defaults["settings"]["languageProfiles"]
+            if set(profiles) != {"cs", "en"} or any(
+                set(profile) != {"assistantAddress", "speechVoice"} for profile in profiles.values()
+            ):
+                raise ValueError(
+                    "Distribution defaults must define both complete language profiles."
+                )
+            if set(self.defaults["settings"]["systemAnimationRules"]) != {
+                "waveBoth",
+                "explainLeft",
+                "wake",
+                "question-end",
+                "nod",
+                "shake",
+                "think",
+                "explain",
+                "shrug",
+                "explainBoth",
+                "bow",
+                "welcome",
+                "amused",
+                "curious",
+            }:
+                raise ValueError("Distribution defaults must define every built-in animation.")
+            required_system = (required - {"danceBpm"}) | {"name", "intensity"}
+            for rule in self.defaults["settings"]["systemAnimationRules"].values():
+                if set(rule) != required_system:
+                    raise ValueError(
+                        "Distribution defaults must define complete built-in animation properties."
+                    )
         except ValueError as error:
             raise StorageError(str(error)) from error
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
-        self.config_path = self.directory / 'config.json'
-        self.db_path = self.directory / 'conversations.sqlite3'
+        self.config_path = self.directory / "config.json"
+        self.db_path = self.directory / "conversations.sqlite3"
         self.lock = threading.RLock()
-        self.warning = ''
+        self.warning = ""
         self.files = DiskFiles(self.directory)
         if self.config_path.exists():
             try:
-                self.config = json.loads(self.config_path.read_text(encoding='utf-8'))
-                if self.config.get('version') != 1 or not isinstance(self.config.get('migrated'), bool):
+                self.config = json.loads(self.config_path.read_text(encoding="utf-8"))
+                if self.config.get("version") != 1:
                     raise ValueError()
-                normalized = validated_settings(self.config['values'], discard_removed=True)
-                validate_runtime(merge_defaults(self.defaults['settings'], normalized))
-                validate_remark_schedule(merge_defaults(self.defaults['settings'], normalized))
-                validate_recognition(merge_defaults(self.defaults['speechRecognition'], normalized.get('speechRecognition', {})))
-                if normalized != self.config['values']:
-                    self.config['values'] = normalized
-                    self._write_config(self.config)
+                normalized = validated_settings(self.config["values"])
+                validate_runtime(merge_defaults(self.defaults["settings"], normalized))
+                validate_remark_schedule(merge_defaults(self.defaults["settings"], normalized))
+                validate_recognition(
+                    merge_defaults(
+                        self.defaults["speechRecognition"], normalized.get("speechRecognition", {})
+                    )
+                )
             except (ValueError, KeyError, TypeError):
-                raise StorageError('The .local/config.json file is corrupt or has an unsupported version. It was not overwritten.') from None
+                raise StorageError(
+                    "The .local/config.json file is corrupt or has an unsupported version. It was not overwritten."
+                ) from None
         else:
-            self.config = {'version': 1, 'revision': 0, 'migrated': False, 'values': {}}
+            self.config = {"version": 1, "revision": 0, "values": {}}
             self._write_config(self.config)
         with self.connection() as db:
-            db.execute('PRAGMA journal_mode=WAL')
-            version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3):
-                raise StorageError('Unsupported conversation database version.')
-            if version in (1, 2):
-                # Preserve the previous schema independently of rolling daily backups.
-                folder = self.directory / 'backups' / 'migrations'
-                folder.mkdir(parents=True, exist_ok=True)
-                prefix = 'before-v3-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')
-                target = sqlite3.connect(folder / (prefix + '.sqlite3'))
-                try:
-                    db.backup(target)
-                finally:
-                    target.close()
-                (folder / (prefix + '.config.json')).write_text(json.dumps(self.config, ensure_ascii=False, indent=2), encoding='utf-8')
-            db.executescript('''
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if (
+                version not in (0, 3)
+                or version == 0
+                and db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversations'"
+                ).fetchone()
+            ):
+                raise StorageError("Unsupported conversation database version.")
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript("""
                 CREATE TABLE IF NOT EXISTS conversations (
-                    id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                    id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
                 CREATE TABLE IF NOT EXISTS messages (
                     id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
                     turn_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
-                    model TEXT NOT NULL, sources TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL);
+                    model TEXT NOT NULL, sources TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, deleted_at TEXT);
                 CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, id);
                 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS conversation_summaries (
@@ -333,54 +489,34 @@ class Store(TopicStorage):
                 CREATE TABLE IF NOT EXISTS memories (
                     id TEXT PRIMARY KEY, content TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
                     conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL,
-                    message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL);
-            ''')
-            columns = {row[1] for row in db.execute('PRAGMA table_info(attachments)')}
-            schema = '''(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                    message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL, deleted_at TEXT);
+            """)
+            schema = """(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
                          turn_id TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, kind TEXT NOT NULL,
-                         path TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, direction TEXT NOT NULL, created_at TEXT NOT NULL)'''
-            if 'data' in columns:
-                written = []
-                try:
-                    db.execute('BEGIN IMMEDIATE')
-                    db.execute('CREATE TABLE attachments_new ' + schema)
-                    for row in db.execute('SELECT * FROM attachments ORDER BY rowid'):
-                        item = self.files.save(row['name'], bytes(row['data']))
-                        written.append(item['path'])
-                        db.execute('INSERT INTO attachments_new VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                                   (row['id'], row['conversation_id'], row['turn_id'], row['name'], row['mime'], row['kind'],
-                                    item['path'], item['size'], item['sha256'], 'input', now()))
-                    db.execute('DROP TABLE attachments')
-                    db.execute('ALTER TABLE attachments_new RENAME TO attachments')
-                    db.execute('CREATE INDEX attachments_turn ON attachments(turn_id)')
-                    db.execute('PRAGMA user_version=3')
-                    db.commit()
-                except Exception:
-                    db.rollback()
-                    for relative in written:
-                        self.files.remove(relative)
-                    raise
-            else:
-                db.execute('CREATE TABLE IF NOT EXISTS attachments ' + schema)
-                db.execute('CREATE INDEX IF NOT EXISTS attachments_turn ON attachments(turn_id)')
-                db.execute('PRAGMA user_version=3')
-            db.execute("UPDATE messages SET status='interrupted' WHERE status IN ('pending','streaming')")
-            db.execute('''CREATE TABLE IF NOT EXISTS display_images (
+                         path TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, direction TEXT NOT NULL, created_at TEXT NOT NULL)"""
+            db.execute("CREATE TABLE IF NOT EXISTS attachments " + schema)
+            db.execute("CREATE INDEX IF NOT EXISTS attachments_turn ON attachments(turn_id)")
+            db.execute("PRAGMA user_version=3")
+            db.execute(
+                "UPDATE messages SET status='interrupted' WHERE status IN ('pending','streaming')"
+            )
+            db.execute("""CREATE TABLE IF NOT EXISTS display_images (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
-                sha256 TEXT NOT NULL, mime TEXT NOT NULL, created_at TEXT NOT NULL)''')
-            db.execute('''CREATE TABLE IF NOT EXISTS avatar_models (
+                sha256 TEXT NOT NULL, mime TEXT NOT NULL, created_at TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS avatar_models (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
-                sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)''')
-            db.execute('''CREATE TABLE IF NOT EXISTS avatar_animations (
+                sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS avatar_animations (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
-                sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)''')
+                sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)""")
             initialize_topics(db)
-        if 'data' in columns:
-            # Release the pages previously occupied by BLOBs, after migration commits.
-            with self.connection() as db:
-                db.execute('VACUUM')
         with self.connection() as db:
-            referenced = {row[0] for row in db.execute('SELECT path FROM attachments UNION ALL SELECT path FROM avatar_models UNION ALL SELECT path FROM avatar_animations UNION ALL SELECT path FROM display_images')}
+            referenced = {
+                row[0]
+                for row in db.execute(
+                    "SELECT path FROM attachments UNION ALL SELECT path FROM avatar_models UNION ALL SELECT path FROM avatar_animations UNION ALL SELECT path FROM display_images"
+                )
+            }
         self.files.collect(referenced)
         self.backup_safe()
 
@@ -388,71 +524,75 @@ class Store(TopicStorage):
     def connection(self):
         db = sqlite3.connect(self.db_path, timeout=10)
         db.row_factory = sqlite3.Row
-        db.execute('PRAGMA foreign_keys=ON')
+        db.execute("PRAGMA foreign_keys=ON")
         try:
             with db:
                 yield db
         except sqlite3.Error:
-            raise StorageError('Database read or write failed. Check free space and access to the .local folder.') from None
+            raise StorageError(
+                "Database read or write failed. Check free space and access to the .local folder."
+            ) from None
         finally:
             db.close()
 
     def _write_config(self, config):
-        temporary = self.config_path.with_suffix('.json.tmp')
+        temporary = self.config_path.with_suffix(".json.tmp")
         try:
-            with temporary.open('w', encoding='utf-8', newline='\n') as output:
+            with temporary.open("w", encoding="utf-8", newline="\n") as output:
                 json.dump(config, output, ensure_ascii=False, indent=2)
-                output.write('\n')
+                output.write("\n")
                 output.flush()
                 os.fsync(output.fileno())
             os.replace(temporary, self.config_path)
         except OSError:
-            raise StorageError('Could not save settings to .local/config.json.') from None
+            raise StorageError("Could not save settings to .local/config.json.") from None
 
     def settings(self):
         with self.lock:
             return json.loads(json.dumps(self.config))
 
     def resolved_events(self):
-        values = self.settings()['values']
-        saved = values.get('eventReactions')
-        if saved == [] and values.get('eventSchemaVersion') in (2, 3, 4, 5, 6, 7, 8, 9) or saved and all('animations' in item for item in saved):
-            return migrate_events(self.defaults['settings'], values)
-        with self.lock, self.connection() as db:
-            uploaded = [{'id': row['id'], 'name': row['name'],
-                         'rules': {**self.defaults['animationRules'], **json.loads(row['meta']).get('rules', {})}}
-                        for row in db.execute('SELECT id,name,meta FROM avatar_animations ORDER BY created_at,id')]
-        return migrate_events(self.defaults['settings'], values, uploaded)
+        values = self.settings()["values"]
+        return json.loads(
+            json.dumps(values.get("eventReactions", self.defaults["settings"]["eventReactions"]))
+        )
 
     def effective_settings(self):
-        values = merge_defaults(self.defaults['settings'], self.settings()['values'])
-        values['eventReactions'] = self.resolved_events()
+        values = merge_defaults(self.defaults["settings"], self.settings()["values"])
+        values["eventReactions"] = self.resolved_events()
         return values
 
     def recognition_settings(self):
-        return merge_defaults(self.defaults['speechRecognition'], self.settings()['values'].get('speechRecognition', {}))
+        return merge_defaults(
+            self.defaults["speechRecognition"],
+            self.settings()["values"].get("speechRecognition", {}),
+        )
 
     def public_settings(self):
-        return {**self.settings(), 'eventDefinitions': self.resolved_events(), 'defaults': self.defaults['settings'],
-                'deviceDefaults': self.defaults['device'],
-                'speechRecognition': self.recognition_settings(),
-                'runtimeOptions': public_runtime_options()}
+        return {
+            **self.settings(),
+            "eventDefinitions": self.resolved_events(),
+            "defaults": self.defaults["settings"],
+            "deviceDefaults": self.defaults["device"],
+            "speechRecognition": self.recognition_settings(),
+            "runtimeOptions": public_runtime_options(),
+        }
 
-    def patch_settings(self, values, migrate=False):
+    def patch_settings(self, values):
         values = validated_settings(values)
-        if 'eventReactions' in values and all('animations' in item for item in values['eventReactions']):
-            values['eventSchemaVersion'] = 9
         with self.lock:
-            if migrate and self.config['migrated']:
-                return self.settings()
             updated = self.settings()
-            if 'speechRecognition' in values:
-                values['speechRecognition'] = merge_defaults(updated['values'].get('speechRecognition', {}), values['speechRecognition'])
-                validate_recognition(merge_defaults(self.defaults['speechRecognition'], values['speechRecognition']))
-            updated['values'].update(values)
-            validate_runtime(merge_defaults(self.defaults['settings'], updated['values']))
-            validate_remark_schedule(merge_defaults(self.defaults['settings'], updated['values']))
-            updated.update(migrated=True, revision=updated['revision'] + 1, updated_at=now())
+            if "speechRecognition" in values:
+                values["speechRecognition"] = merge_defaults(
+                    updated["values"].get("speechRecognition", {}), values["speechRecognition"]
+                )
+                validate_recognition(
+                    merge_defaults(self.defaults["speechRecognition"], values["speechRecognition"])
+                )
+            updated["values"].update(values)
+            validate_runtime(merge_defaults(self.defaults["settings"], updated["values"]))
+            validate_remark_schedule(merge_defaults(self.defaults["settings"], updated["values"]))
+            updated.update(revision=updated["revision"] + 1, updated_at=now())
             self._write_config(updated)
             self.config = updated
             self.backup_safe()
@@ -462,89 +602,154 @@ class Store(TopicStorage):
         with self.lock, self.connection() as db:
             identifier = uuid.uuid4().hex
             stamp = now()
-            db.execute('INSERT INTO conversations(id,title,created_at,updated_at) VALUES (?,?,?,?)', (identifier, 'New conversation', stamp, stamp))
+            db.execute(
+                "INSERT INTO conversations(id,title,created_at,updated_at) VALUES (?,?,?,?)",
+                (identifier, "New conversation", stamp, stamp),
+            )
             db.execute("INSERT OR REPLACE INTO metadata VALUES ('active',?)", (identifier,))
             return identifier
 
     def active(self):
         with self.lock, self.connection() as db:
             row = db.execute("SELECT value FROM metadata WHERE key='active'").fetchone()
-            if row and db.execute('SELECT id FROM conversations WHERE id=? AND deleted_at IS NULL', (row[0],)).fetchone():
+            if (
+                row
+                and db.execute(
+                    "SELECT id FROM conversations WHERE id=? AND deleted_at IS NULL", (row[0],)
+                ).fetchone()
+            ):
                 return row[0]
         return self.new_conversation()
 
     def messages(self, identifier, limit=None):
         with self.lock, self.connection() as db:
-            if not db.execute('SELECT id FROM conversations WHERE id=? AND deleted_at IS NULL', (identifier,)).fetchone():
-                raise ValueError('Conversation not found.')
+            if not db.execute(
+                "SELECT id FROM conversations WHERE id=? AND deleted_at IS NULL", (identifier,)
+            ).fetchone():
+                raise ValueError("Conversation not found.")
             if limit is None:
-                rows = db.execute('SELECT * FROM messages WHERE conversation_id=? AND deleted_at IS NULL ORDER BY id', (identifier,)).fetchall()
+                rows = db.execute(
+                    "SELECT * FROM messages WHERE conversation_id=? AND deleted_at IS NULL ORDER BY id",
+                    (identifier,),
+                ).fetchall()
             else:
-                rows = list(reversed(db.execute('SELECT * FROM messages WHERE conversation_id=? AND deleted_at IS NULL ORDER BY id DESC LIMIT ?', (identifier, limit)).fetchall()))
+                rows = list(
+                    reversed(
+                        db.execute(
+                            "SELECT * FROM messages WHERE conversation_id=? AND deleted_at IS NULL ORDER BY id DESC LIMIT ?",
+                            (identifier, limit),
+                        ).fetchall()
+                    )
+                )
             return self._decorate_messages(db, rows)
 
     def attachment(self, identifier):
         with self.lock, self.connection() as db:
-            row = db.execute('''SELECT a.* FROM attachments a WHERE a.id=? AND EXISTS (SELECT 1 FROM messages m
+            row = db.execute(
+                """SELECT a.* FROM attachments a WHERE a.id=? AND EXISTS (SELECT 1 FROM messages m
                 WHERE m.turn_id=a.turn_id AND m.deleted_at IS NULL
-                AND a.direction=CASE m.role WHEN 'user' THEN 'input' ELSE 'output' END)''', (identifier,)).fetchone()
+                AND a.direction=CASE m.role WHEN 'user' THEN 'input' ELSE 'output' END)""",
+                (identifier,),
+            ).fetchone()
             if row is None:
-                raise ValueError('Attachment not found.')
+                raise ValueError("Attachment not found.")
             item = dict(row)
             try:
-                item['data'] = self.files.read(item)
+                item["data"] = self.files.read(item)
             except (OSError, ValueError):
-                raise StorageError('The attachment file is missing or its checksum does not match.') from None
-            item['text_content'] = None
-            if item['kind']=='text' and item['direction']=='input':
+                raise StorageError(
+                    "The attachment file is missing or its checksum does not match."
+                ) from None
+            item["text_content"] = None
+            if item["kind"] == "text" and item["direction"] == "input":
                 from mika.attachments import decode_attachments
                 import base64
-                item['text_content'] = decode_attachments([{'name':item['name'],'data':base64.b64encode(item['data']).decode()}])[0]['text_content']
+
+                item["text_content"] = decode_attachments(
+                    [{"name": item["name"], "data": base64.b64encode(item["data"]).decode()}]
+                )[0]["text_content"]
             return item
 
     def history(self, identifier, limit=None):
         messages = self.messages(identifier, limit)
-        complete = {m['turn_id'] for m in messages if m['role'] == 'user' and m['status'] == 'complete'} & {
-            m['turn_id'] for m in messages if m['role'] == 'assistant' and m['status'] == 'complete'}
-        return [{**{'role': m['role'], 'content': m['content']}, **({'sources': m['sources']} if m['sources'] else {}),
-                 **({'attachments':m['attachments']} if m.get('attachments') else {})}
-                for m in messages if m['status'] == 'complete' and m['turn_id'] in complete]
+        complete = {
+            m["turn_id"] for m in messages if m["role"] == "user" and m["status"] == "complete"
+        } & {
+            m["turn_id"] for m in messages if m["role"] == "assistant" and m["status"] == "complete"
+        }
+        return [
+            {
+                **{"role": m["role"], "content": m["content"]},
+                **({"sources": m["sources"]} if m["sources"] else {}),
+                **({"attachments": m["attachments"]} if m.get("attachments") else {}),
+            }
+            for m in messages
+            if m["status"] == "complete" and m["turn_id"] in complete
+        ]
 
     def summary(self, identifier):
         with self.lock, self.connection() as db:
-            if not db.execute('SELECT 1 FROM conversations WHERE id=? AND deleted_at IS NULL', (identifier,)).fetchone():
-                raise ValueError('Conversation not found.')
-            row = db.execute('SELECT * FROM conversation_summaries WHERE conversation_id=?', (identifier,)).fetchone()
-            return {**dict(row), 'message_ids': json.loads(row['message_ids'])} if row else None
+            if not db.execute(
+                "SELECT 1 FROM conversations WHERE id=? AND deleted_at IS NULL", (identifier,)
+            ).fetchone():
+                raise ValueError("Conversation not found.")
+            row = db.execute(
+                "SELECT * FROM conversation_summaries WHERE conversation_id=?", (identifier,)
+            ).fetchone()
+            return {**dict(row), "message_ids": json.loads(row["message_ids"])} if row else None
 
     def save_summary(self, identifier, content, message_ids, model):
         with self.lock, self.connection() as db:
-            actual = [r[0] for r in db.execute("SELECT id FROM messages WHERE conversation_id=? AND status='complete' AND deleted_at IS NULL ORDER BY id", (identifier,))]
-            if not message_ids or actual[:len(message_ids)] != message_ids or len(message_ids) % 2:
-                raise ValueError('Summary sources must be a completed conversation prefix.')
-            db.execute('INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?)',
-                       (identifier, content, json.dumps(message_ids), model, now()))
+            actual = [
+                r[0]
+                for r in db.execute(
+                    "SELECT id FROM messages WHERE conversation_id=? AND status='complete' AND deleted_at IS NULL ORDER BY id",
+                    (identifier,),
+                )
+            ]
+            if not message_ids or actual[: len(message_ids)] != message_ids or len(message_ids) % 2:
+                raise ValueError("Summary sources must be a completed conversation prefix.")
+            db.execute(
+                "INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?)",
+                (identifier, content, json.dumps(message_ids), model, now()),
+            )
         self.backup_safe()
 
     def memories(self):
         with self.lock, self.connection() as db:
-            deleted = {r[0] for r in db.execute('SELECT memory_id FROM deleted_memory_sources')}
-            return [{**dict(row), **({'source_deleted': True} if row['id'] in deleted else {})}
-                    for row in db.execute('SELECT * FROM memories WHERE deleted_at IS NULL ORDER BY updated_at DESC,id')]
+            deleted = {r[0] for r in db.execute("SELECT memory_id FROM deleted_memory_sources")}
+            return [
+                {**dict(row), **({"source_deleted": True} if row["id"] in deleted else {})}
+                for row in db.execute(
+                    "SELECT * FROM memories WHERE deleted_at IS NULL ORDER BY updated_at DESC,id"
+                )
+            ]
 
     def _save_memory(self, db, identifier, content, conversation_id=None, message_id=None):
-        if not isinstance(content, str) or not 0 < len(content.strip()) <= 1000 or any(ord(c) < 32 and c not in '\n\r\t' for c in content):
-            raise ValueError('A memory must contain 1 to 1,000 characters.')
+        if (
+            not isinstance(content, str)
+            or not 0 < len(content.strip()) <= 1000
+            or any(ord(c) < 32 and c not in "\n\r\t" for c in content)
+        ):
+            raise ValueError("A memory must contain 1 to 1,000 characters.")
         stamp = now()
         if identifier is not None:
-            if not db.execute('UPDATE memories SET content=?,updated_at=? WHERE id=? AND deleted_at IS NULL', (content.strip(), stamp, identifier)).rowcount:
-                raise ValueError('Memory not found.')
+            if not db.execute(
+                "UPDATE memories SET content=?,updated_at=? WHERE id=? AND deleted_at IS NULL",
+                (content.strip(), stamp, identifier),
+            ).rowcount:
+                raise ValueError("Memory not found.")
             return identifier
-        existing = db.execute('SELECT id FROM memories WHERE content=? AND deleted_at IS NULL', (content.strip(),)).fetchone()
+        existing = db.execute(
+            "SELECT id FROM memories WHERE content=? AND deleted_at IS NULL", (content.strip(),)
+        ).fetchone()
         if existing:
             return existing[0]
         identifier = uuid.uuid4().hex
-        db.execute('INSERT INTO memories(id,content,created_at,updated_at,conversation_id,message_id) VALUES (?,?,?,?,?,?)', (identifier, content.strip(), stamp, stamp, conversation_id, message_id))
+        db.execute(
+            "INSERT INTO memories(id,content,created_at,updated_at,conversation_id,message_id) VALUES (?,?,?,?,?,?)",
+            (identifier, content.strip(), stamp, stamp, conversation_id, message_id),
+        )
         return identifier
 
     def save_memory(self, identifier, content):
@@ -555,8 +760,8 @@ class Store(TopicStorage):
 
     def delete_memory(self, identifier):
         with self.lock, self.connection() as db:
-            if not db.execute('DELETE FROM memories WHERE id=?', (identifier,)).rowcount:
-                raise ValueError('Memory not found.')
+            if not db.execute("DELETE FROM memories WHERE id=?", (identifier,)).rowcount:
+                raise ValueError("Memory not found.")
         self.backup_safe()
 
     def select(self, identifier):
@@ -566,133 +771,236 @@ class Store(TopicStorage):
 
     def list_conversations(self):
         with self.lock, self.connection() as db:
-            return [dict(row) for row in db.execute('''SELECT c.*, COUNT(m.id) AS message_count FROM conversations c
-                       LEFT JOIN messages m ON m.conversation_id=c.id AND m.deleted_at IS NULL WHERE c.deleted_at IS NULL GROUP BY c.id ORDER BY c.updated_at DESC, c.id''')]
+            return [
+                dict(row)
+                for row in db.execute("""SELECT c.*, COUNT(m.id) AS message_count FROM conversations c
+                       LEFT JOIN messages m ON m.conversation_id=c.id AND m.deleted_at IS NULL WHERE c.deleted_at IS NULL GROUP BY c.id ORDER BY c.updated_at DESC, c.id""")
+            ]
 
     def rename(self, identifier, title):
         if not isinstance(title, str) or not 0 < len(title.strip()) <= 120:
-            raise ValueError('The name must contain 1 to 120 characters.')
+            raise ValueError("The name must contain 1 to 120 characters.")
         with self.lock, self.connection() as db:
-            if not db.execute('UPDATE conversations SET title=?,updated_at=? WHERE id=? AND deleted_at IS NULL', (title.strip(), now(), identifier)).rowcount:
-                raise ValueError('Conversation not found.')
+            if not db.execute(
+                "UPDATE conversations SET title=?,updated_at=? WHERE id=? AND deleted_at IS NULL",
+                (title.strip(), now(), identifier),
+            ).rowcount:
+                raise ValueError("Conversation not found.")
 
     def delete(self, identifier):
         with self.lock, self.connection() as db:
-            if not db.execute('UPDATE conversations SET deleted_at=? WHERE id=? AND deleted_at IS NULL', (now(), identifier)).rowcount:
-                raise ValueError('Conversation not found.')
-            self._mark_messages_deleted(db, 'm.conversation_id=?', [identifier])
+            if not db.execute(
+                "UPDATE conversations SET deleted_at=? WHERE id=? AND deleted_at IS NULL",
+                (now(), identifier),
+            ).rowcount:
+                raise ValueError("Conversation not found.")
+            self._mark_messages_deleted(db, "m.conversation_id=?", [identifier])
             db.execute("DELETE FROM metadata WHERE key='active' AND value=?", (identifier,))
 
     def begin_turn(self, identifier, question, model, attachments=None):
         with self.lock, self.connection() as db:
             turn = uuid.uuid4().hex
             stamp = now()
-            count = db.execute('SELECT COUNT(*) FROM messages WHERE conversation_id=? AND deleted_at IS NULL', (identifier,)).fetchone()[0]
-            db.execute('UPDATE conversations SET updated_at=? WHERE id=?', (stamp, identifier))
+            count = db.execute(
+                "SELECT COUNT(*) FROM messages WHERE conversation_id=? AND deleted_at IS NULL",
+                (identifier,),
+            ).fetchone()[0]
+            db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (stamp, identifier))
             if not count:
-                db.execute('UPDATE conversations SET title=? WHERE id=?', (re.sub(r'\s+', ' ', question)[:70], identifier))
-            for role, content, status in [('user', question, 'pending'), ('assistant', '', 'streaming')]:
-                sequence = max(int(db.execute("SELECT value FROM metadata WHERE key='message_sequence'").fetchone()[0]),
-                               db.execute('SELECT COALESCE(MAX(id),0) FROM messages').fetchone()[0]) + 1
+                db.execute(
+                    "UPDATE conversations SET title=? WHERE id=?",
+                    (re.sub(r"\s+", " ", question)[:70], identifier),
+                )
+            for role, content, status in [
+                ("user", question, "pending"),
+                ("assistant", "", "streaming"),
+            ]:
+                sequence = (
+                    max(
+                        int(
+                            db.execute(
+                                "SELECT value FROM metadata WHERE key='message_sequence'"
+                            ).fetchone()[0]
+                        ),
+                        db.execute("SELECT COALESCE(MAX(id),0) FROM messages").fetchone()[0],
+                    )
+                    + 1
+                )
                 db.execute("UPDATE metadata SET value=? WHERE key='message_sequence'", (sequence,))
-                db.execute('INSERT INTO messages (id,conversation_id,turn_id,role,content,status,model,created_at) VALUES (?,?,?,?,?,?,?,?)',
-                           (sequence, identifier, turn, role, content, status, model, stamp))
+                db.execute(
+                    "INSERT INTO messages (id,conversation_id,turn_id,role,content,status,model,created_at) VALUES (?,?,?,?,?,?,?,?)",
+                    (sequence, identifier, turn, role, content, status, model, stamp),
+                )
             for item in attachments or []:
-                self._insert_file(db, identifier, turn, item, 'input')
+                self._insert_file(db, identifier, turn, item, "input")
             return turn
 
     def _insert_file(self, db, identifier, turn, item, direction):
-        metadata = self.files.save(item['name'], item['data'])
+        metadata = self.files.save(item["name"], item["data"])
         file_id = uuid.uuid4().hex
         try:
-            db.execute('INSERT INTO attachments VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                       (file_id, identifier, turn, item['name'], item['mime'], item['kind'], metadata['path'],
-                        metadata['size'], metadata['sha256'], direction, now()))
+            db.execute(
+                "INSERT INTO attachments VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    file_id,
+                    identifier,
+                    turn,
+                    item["name"],
+                    item["mime"],
+                    item["kind"],
+                    metadata["path"],
+                    metadata["size"],
+                    metadata["sha256"],
+                    direction,
+                    now(),
+                ),
+            )
         except Exception:
-            self.files.remove(metadata['path'])
+            self.files.remove(metadata["path"])
             raise
         return file_id
 
     def discard_command_turn(self, turn):
         """Discard a successful local command that has no attachments."""
         with self.lock, self.connection() as db:
-            row = db.execute('SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1', (turn,)).fetchone()
-            if db.execute('SELECT 1 FROM attachments WHERE turn_id=? LIMIT 1', (turn,)).fetchone():
-                raise StorageError('A command with attachments cannot be discarded.')
-            db.execute('DELETE FROM messages WHERE turn_id=?', (turn,))
-            if row and not db.execute('SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1', (row[0],)).fetchone():
-                db.execute("UPDATE conversations SET title='New conversation' WHERE id=?", (row[0],))
+            row = db.execute(
+                "SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1", (turn,)
+            ).fetchone()
+            if db.execute("SELECT 1 FROM attachments WHERE turn_id=? LIMIT 1", (turn,)).fetchone():
+                raise StorageError("A command with attachments cannot be discarded.")
+            db.execute("DELETE FROM messages WHERE turn_id=?", (turn,))
+            if (
+                row
+                and not db.execute(
+                    "SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1", (row[0],)
+                ).fetchone()
+            ):
+                db.execute(
+                    "UPDATE conversations SET title='New conversation' WHERE id=?", (row[0],)
+                )
         self.backup_safe()
 
     def checkpoint(self, turn, text, sources):
         with self.lock, self.connection() as db:
-            db.execute("UPDATE messages SET content=?,sources=? WHERE turn_id=? AND role='assistant'",
-                       (text, json.dumps(sources, ensure_ascii=False), turn))
+            db.execute(
+                "UPDATE messages SET content=?,sources=? WHERE turn_id=? AND role='assistant'",
+                (text, json.dumps(sources, ensure_ascii=False), turn),
+            )
 
-    def finish_turn(self, turn, text, sources, status='complete', outputs=None, memory_text=None, forget_memory_id=None):
+    def finish_turn(
+        self,
+        turn,
+        text,
+        sources,
+        status="complete",
+        outputs=None,
+        memory_text=None,
+        forget_memory_id=None,
+    ):
         generated = []
         with self.lock, self.connection() as db:
-            if forget_memory_id is not None and status == 'complete':
-                if not db.execute('DELETE FROM memories WHERE id=?', (forget_memory_id,)).rowcount:
-                    raise ValueError('Memory not found.')
-            if memory_text is not None and status == 'complete':
-                row = db.execute("SELECT conversation_id,id FROM messages WHERE turn_id=? AND role='user'", (turn,)).fetchone()
+            if forget_memory_id is not None and status == "complete":
+                if not db.execute("DELETE FROM memories WHERE id=?", (forget_memory_id,)).rowcount:
+                    raise ValueError("Memory not found.")
+            if memory_text is not None and status == "complete":
+                row = db.execute(
+                    "SELECT conversation_id,id FROM messages WHERE turn_id=? AND role='user'",
+                    (turn,),
+                ).fetchone()
                 if row is None:
-                    raise ValueError('Memory source message was not found.')
+                    raise ValueError("Memory source message was not found.")
                 self._save_memory(db, None, memory_text, row[0], row[1])
             if outputs:
-                row = db.execute('SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1', (turn,)).fetchone()
+                row = db.execute(
+                    "SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1", (turn,)
+                ).fetchone()
                 if row is None:
-                    raise ValueError('Conversation for the output file was not found.')
+                    raise ValueError("Conversation for the output file was not found.")
                 for item in outputs:
-                    file_id = self._insert_file(db, row[0], turn, item, 'output')
-                    generated.append(dict(db.execute('SELECT id,turn_id,name,mime,kind,size,direction,created_at FROM attachments WHERE id=?',(file_id,)).fetchone()))
-            db.execute('UPDATE messages SET status=? WHERE turn_id=?', (status, turn))
-            if status == 'complete':
-                db.execute('''INSERT OR IGNORE INTO topic_pending SELECT id FROM messages WHERE turn_id=? AND deleted_at IS NULL
-                              AND id>CAST((SELECT value FROM metadata WHERE key='topics_baseline') AS INTEGER)''', (turn,))
-            db.execute("UPDATE messages SET content=?,sources=? WHERE turn_id=? AND role='assistant'",
-                       (text, json.dumps(sources, ensure_ascii=False), turn))
-            db.execute('UPDATE conversations SET updated_at=? WHERE id=(SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1)', (now(), turn))
+                    file_id = self._insert_file(db, row[0], turn, item, "output")
+                    generated.append(
+                        dict(
+                            db.execute(
+                                "SELECT id,turn_id,name,mime,kind,size,direction,created_at FROM attachments WHERE id=?",
+                                (file_id,),
+                            ).fetchone()
+                        )
+                    )
+            db.execute("UPDATE messages SET status=? WHERE turn_id=?", (status, turn))
+            if status == "complete":
+                db.execute(
+                    """INSERT OR IGNORE INTO topic_pending SELECT id FROM messages WHERE turn_id=? AND deleted_at IS NULL
+                              AND id>CAST((SELECT value FROM metadata WHERE key='topics_baseline') AS INTEGER)""",
+                    (turn,),
+                )
+            db.execute(
+                "UPDATE messages SET content=?,sources=? WHERE turn_id=? AND role='assistant'",
+                (text, json.dumps(sources, ensure_ascii=False), turn),
+            )
+            db.execute(
+                "UPDATE conversations SET updated_at=? WHERE id=(SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1)",
+                (now(), turn),
+            )
         self.backup_safe()
         return generated
 
     def backup_safe(self):
         try:
             self.backup()
-            self.warning = ''
+            self.warning = ""
         except (OSError, sqlite3.Error, StorageError, ValueError):
-            self.warning = 'Automatic backup failed; check the .local/backups folder.'
+            self.warning = "Automatic backup failed; check the .local/backups folder."
 
     def backup(self):
         with self.lock:
             with self.connection() as source:
-                return backup_files(self.directory, source, self.config, self.files,
-                                    retain_dates=self.effective_settings()['backupRetentionCount'])
+                return backup_files(
+                    self.directory,
+                    source,
+                    self.config,
+                    self.files,
+                    retain_dates=self.effective_settings()["backupRetentionCount"],
+                )
 
     def export(self, identifier, format):
-        if format not in ('json', 'md'):
-            raise ValueError('Select JSON or Markdown.')
-        item = next((c for c in self.list_conversations() if c['id'] == identifier), None)
+        if format not in ("json", "md"):
+            raise ValueError("Select JSON or Markdown.")
+        item = next((c for c in self.list_conversations() if c["id"] == identifier), None)
         if item is None:
-            raise ValueError('Conversation not found.')
+            raise ValueError("Conversation not found.")
         messages = self.messages(identifier)
-        if format == 'json':
-            text = json.dumps({'version': 1, 'conversation': item, 'messages': messages}, ensure_ascii=False, indent=2)
+        if format == "json":
+            text = json.dumps(
+                {"version": 1, "conversation": item, "messages": messages},
+                ensure_ascii=False,
+                indent=2,
+            )
         else:
-            lines = ['# ' + item['title'], '', 'Created: ' + item['created_at'], '']
+            lines = ["# " + item["title"], "", "Created: " + item["created_at"], ""]
             for message in messages:
-                lines += ['## ' + ('You' if message['role'] == 'user' else 'Assistant') + ' Â· ' + message['created_at'],
-                          '', 'Status: ' + message['status'], '', message['content'], '']
-                lines += [f"- [{s['title']}]({s['url']})" for s in message['sources']]
-                lines += [f"- Attachment: {a['name']} ({a['size']} B)" for a in message.get('attachments', [])]
-                lines.append('')
-            text = '\n'.join(lines)
-        folder = self.directory / 'exports'
+                lines += [
+                    "## "
+                    + ("You" if message["role"] == "user" else "Assistant")
+                    + " Â· "
+                    + message["created_at"],
+                    "",
+                    "Status: " + message["status"],
+                    "",
+                    message["content"],
+                    "",
+                ]
+                lines += [f"- [{s['title']}]({s['url']})" for s in message["sources"]]
+                lines += [
+                    f"- Attachment: {a['name']} ({a['size']} B)"
+                    for a in message.get("attachments", [])
+                ]
+                lines.append("")
+            text = "\n".join(lines)
+        folder = self.directory / "exports"
         folder.mkdir(exist_ok=True)
-        name = identifier + '-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '.' + format
-        (folder / name).write_text(text, encoding='utf-8')
-        return name, text.encode('utf-8')
+        name = identifier + "-" + datetime.now().strftime("%Y%m%d-%H%M%S") + "." + format
+        (folder / name).write_text(text, encoding="utf-8")
+        return name, text.encode("utf-8")
 
 
 def recent_context(history, max_messages=48, max_chars=100000):
@@ -700,8 +1008,8 @@ def recent_context(history, max_messages=48, max_chars=100000):
     result = []
     size = 0
     for offset in range(len(history) - 2, -1, -2):
-        pair = history[offset:offset + 2]
-        length = sum(len(item['content']) for item in pair)
+        pair = history[offset : offset + 2]
+        length = sum(len(item["content"]) for item in pair)
         if len(result) + 2 > max_messages or size + length > max_chars:
             break
         result[0:0] = pair

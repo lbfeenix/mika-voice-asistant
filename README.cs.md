@@ -37,6 +37,29 @@ Python moduly aplikace jsou v `mika/`; server spustíte z kořene projektu pří
 
 Uložené výstupy testů a diagnostické logy patří do `logs/` v kořeni projektu. Git tento adresář ignoruje; ostatní testovací výstupy zůstávají v `test-output/`. Aplikace zatím vypisuje provozní zprávy do konzole.
 
+## Formátování kódu
+
+Připnuté vývojové nástroje nainstaluj z kořene projektu:
+
+```powershell
+npm ci
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+`npm run format` formátuje vlastní JavaScript, HTML, CSS a Python projektu včetně skriptů a testů.
+`npm run format:check` zkontroluje formátování bez změn souborů. Příkazy pro web a Python jsou dostupné
+samostatně jako `format:web`, `format:web:check`, `format:python` a `format:python:check`.
+Příkazy pro Python používají virtuální prostředí projektu ve Windows.
+
+Prettier používá `.prettierrc.json`; Ruff používá `ruff.toml` a spouští se pouze jako formátovač. Oba cílí
+na řádky o 100 znacích, s odsazením dvěma mezerami pro web a čtyřmi pro Python. Linter není nastavený.
+Generované balíčky ve `web/vendor/`, externí prostředky, upravitelná obsahová data a místní uživatelská
+data jsou vynechaná. Verze formátovačů jsou připnuté v `package-lock.json` a `requirements-dev.txt`.
+
+Při běžných úpravách formátuj jen změněné soubory pomocí `npx prettier --write <files>` nebo
+`.\.venv\Scripts\python.exe -m ruff format <files>`. Editory mohou stejné formátovače spouštět při
+ukládání; `.editorconfig` poskytuje základní odsazení a konce řádků. Při přidávání kódu dodržuj `AGENTS.md`.
+
 ## Testy nahrávání a diagnostika
 
 - **Nastavení → Mikrofon → Test nahrávání:** ruční záznam do 60 sekund, úroveň mikrofonu a indikace přebuzení, vzorová/referenční věta, přehrání a stažení WAV. Před nahráváním vypni trvalé naslouchání.
@@ -209,7 +232,7 @@ a místním SSE MCP simulátorem: prošel právě jeden povel simulovanému svě
 Na jednom portu může běžet pouze jedna instance serveru. Před spuštěním nové verze ukonči starý server pomocí Ctrl+C; jinak může prohlížeč načíst nové soubory stránky, ale staré nastavení z paměti běžícího procesu. Obsazený port se při startu odmítne ještě před načtením úložiště.
 
 1. Při první instalaci spusť `setup.cmd` (Python 3.13, internet, několik GB volného místa).
-2. Spusť `start.cmd`. Otevře se http://127.0.0.1:8765/conversation.
+2. Spusť `start.cmd`. Otevře se http://127.0.0.1:8765/.
 3. Povol mikrofon v Edge / Chrome. Vyber headset a klikni **Připojit mikrofon**.
 
 Knihovny jsou v `.venv`, modely v `models`. Instalátor nemění globální Python ani ovladač NVIDIA.
@@ -219,9 +242,9 @@ Server ukonči Ctrl+C v jeho okně. Není nutné instalovat Ollama, Piper, FFmpe
 
 ## Rozhovor s velkým avatarem a společná nastavení
 
-Osvětlení lze přepínat v **Nastavení → Avatar → Styl osvětlení**. Profil **Ploché** přesně zachovává dosavadní světla, **Prostorovější** používá slabší celkové osvětlení, boční hlavní světlo a jemné světlo zezadu. Volba se ukládá na serveru. Profily jsou v `settings.avatarLightingProfiles` v `config.defaults.json` (identifikátory, přeložené názvy a světla); uživatelská konfigurace `.local/config.json` je přepisuje přes `values.avatarLightingProfiles` a profil vybírá přes `values.avatarLightingStyle`. Seznam nahrazuje výchozí hodnoty i při explicitním prázdném seznamu; nedostupný profil nevytvoří světla. Po úpravě konfigurace restartujte server a obnovte stránku. Profil Prostorovější má celkové světlo 1, hlavní světlo 2,2 a zadní světlo 0,65. Select **Vržené stíny** nabízí **Žádné / Zleva / Zprava**. Zleva a Zprava určují stranu zdroje světla vzhledem k obrazovce (stín dopadá opačně), a to i při otáčení pohledu. Zapínají stíny mezi částmi těla a na průhlednou podložku pod chodidly. Volba `avatarShadows` (`none` / `left` / `right`) se ukládá na serveru, výchozí hodnota je `none`. Starší boolean hodnoty se automaticky převedou: `false` na `none`, `true` na `right`. Stín počítá první směrové světlo profilu; mapa má rozlišení 2048 × 2048 a prostor stínů se přizpůsobí modelu. Průhledné materiály bez alfa výřezu nevrhají stíny, aby nevznikaly neprůhledné siluety. Při zapnutí stínů se u povrchových MToon materiálů zesílí kontrast stínových barev. Globální posuvník **Síla stínů** (0–100 %, výchozí 55 %) společně ovládá kontrast na těle, sílu vrženého stínu a krytí stínu pod nohama; při 0 % jsou tyto stíny potlačené a původní stínové barvy zachované. Globální posuvník **Jas osvětlení** (25–200 %, výchozí 100 %) násobí intenzity všech světel vybraného profilu a zachovává jejich poměr. Oba posuvníky reagují okamžitě a ukládají se na serveru, bez nastavení podle avatara. Hodnoty 100 % jasu a 55 % síly stínů zachovávají dosavadní vzhled. Jas se ukládá jako `avatarLightingBrightness` (0,25–2), síla jako `avatarShadowContrast` (0–1). Parametr `settings.avatarShadowContrast` má výchozí hodnotu 0,55 (rozsah 0–1; 0 zachovává původní barvy); uživatelské přepsání je `values.avatarShadowContrast` v `.local/config.json`. Úprava ovlivňuje i běžné toonové stínování, nejen vržené stíny. Vypnutí stínů obnoví původní barvy, obrysy a ostatní materiály se neupravují. Stíny mohou zvýšit grafickou zátěž; vzhled vyžaduje vizuální posouzení na jednotlivých modelech.
+Osvětlení lze přepínat v **Nastavení → Avatar → Styl osvětlení**. Profil **Ploché** přesně zachovává dosavadní světla, **Prostorovější** používá slabší celkové osvětlení, boční hlavní světlo a jemné světlo zezadu. Volba se ukládá na serveru. Profily jsou v `settings.avatarLightingProfiles` v `config.defaults.json` (identifikátory, přeložené názvy a světla); uživatelská konfigurace `.local/config.json` je přepisuje přes `values.avatarLightingProfiles` a profil vybírá přes `values.avatarLightingStyle`. Seznam nahrazuje výchozí hodnoty i při explicitním prázdném seznamu; nedostupný profil nevytvoří světla. Po úpravě konfigurace restartujte server a obnovte stránku. Profil Prostorovější má celkové světlo 1, hlavní světlo 2,2 a zadní světlo 0,65. Select **Vržené stíny** nabízí **Žádné / Zleva / Zprava**. Zleva a Zprava určují stranu zdroje světla vzhledem k obrazovce (stín dopadá opačně), a to i při otáčení pohledu. Zapínají stíny mezi částmi těla a na průhlednou podložku pod chodidly. Volba `avatarShadows` (`none` / `left` / `right`) se ukládá na serveru, výchozí hodnota je `none`. Stín počítá první směrové světlo profilu; mapa má rozlišení 2048 × 2048 a prostor stínů se přizpůsobí modelu. Průhledné materiály bez alfa výřezu nevrhají stíny, aby nevznikaly neprůhledné siluety. Při zapnutí stínů se u povrchových MToon materiálů zesílí kontrast stínových barev. Globální posuvník **Síla stínů** (0–100 %, výchozí 55 %) společně ovládá kontrast na těle, sílu vrženého stínu a krytí stínu pod nohama; při 0 % jsou tyto stíny potlačené a původní stínové barvy zachované. Globální posuvník **Jas osvětlení** (25–200 %, výchozí 100 %) násobí intenzity všech světel vybraného profilu a zachovává jejich poměr. Oba posuvníky reagují okamžitě a ukládají se na serveru, bez nastavení podle avatara. Hodnoty 100 % jasu a 55 % síly stínů zachovávají dosavadní vzhled. Jas se ukládá jako `avatarLightingBrightness` (0,25–2), síla jako `avatarShadowContrast` (0–1). Parametr `settings.avatarShadowContrast` má výchozí hodnotu 0,55 (rozsah 0–1; 0 zachovává původní barvy); uživatelské přepsání je `values.avatarShadowContrast` v `.local/config.json`. Úprava ovlivňuje i běžné toonové stínování, nejen vržené stíny. Vypnutí stínů obnoví původní barvy, obrysy a ostatní materiály se neupravují. Stíny mohou zvýšit grafickou zátěž; vzhled vyžaduje vizuální posouzení na jednotlivých modelech.
 
-- Jediná obrazovka rozhovoru je na http://127.0.0.1:8765/conversation. Kořenová adresa `/` na ni přesměruje se zachováním parametrů dotazu.
+- Jediná obrazovka rozhovoru je na http://127.0.0.1:8765/. Staré odkazy `/conversation` přesměrují na `/` se zachováním parametrů dotazu. Načítací obrazovka s drobnou animací zakryje úvodní HTML, dokud se nedokončí inicializace nastavení, ovládání a avatara. Při chybě startu zobrazí zprávu a tlačítko pro opětovné načtení.
 - Samostatná stránka Laboratoř byla odstraněna. Všechny testy nahrávání, porovnání přepisů a diagnostika jsou dostupné v Nastavení.
 - Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat oslovené otázky** a **Přehrávat hlas odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
 - V **Nastavení → Avatar** najdeš modely, zobrazení, záběr, reset pozice. **Nastavení → Animace** obsahuje pohyby, sledování kamery, výrazy, zastavení tance a knihovnu animací s jejich spouštěči. Samostatné tlačítko a dialog Avatar byly odstraněny.
@@ -239,7 +262,7 @@ Obě obrazovky ukládají společné nastavení na server do `.local/config.json
 
 Distribuční výchozí hodnoty jsou v [`config.defaults.json`](config.defaults.json), který je součástí repozitáře v jeho kořeni. Jeho úpravou lze změnit defaulty bez zásahu do Pythonu, JavaScriptu nebo nového sestavení balíčku avatara; poté restartujte server a znovu načtěte stránku. `settings` obsahuje všechny společné předvolby, jazykové profily a pravidla vestavěných animací; `device` předvolby konkrétního prohlížeče; `animationRules` defaulty nahraných animací; `server.port` výchozí port (parametr `--port` má přednost); `homeAssistant` počáteční volby připojení. Do distribuovaného souboru nikdy nevkládejte přístupové tokeny: použijte formulář chráněného připojení Home Assistant.
 
-Uložené hodnoty v `.local/config.json` (u předvoleb zařízení v úložišti prohlížeče) mají přednost. Default se použije jen pro chybějící klíč; `false`, `0`, prázdný text i prázdné pole zůstávají explicitní uživatelskou hodnotou. Vnořené objekty přebírají chybějící položky, pole nahrazují celé výchozí pole. Při prvotní migraci se defaulty nekopírují do uživatelské konfigurace, takže jejich pozdější změna platí i pro existující instalace všude, kde předvolba nebyla uložená. Pro obnovení dědění odstraňte příslušný klíč z uložené konfigurace při vypnutém serveru. Dosavadní uložené předvolby zůstávají zachované. Soubor defaultů musí zůstat úplný a platný; při chybějícím nebo neplatném souboru se ohlásí chyba místo tichého použití hodnot z kódu. Nahrávání, zachytávání hudby a přihlášení jsou akce relace a obnovení předvoleb je nikdy automaticky nespouští. Naslouchání se automaticky spouští pouze při zapnuté předvolbě spuštění.
+Uložené hodnoty v `.local/config.json` (u předvoleb zařízení v úložišti prohlížeče) mají přednost. Default se použije jen pro chybějící klíč; `false`, `0`, prázdný text i prázdné pole zůstávají explicitní uživatelskou hodnotou. Vnořené objekty přebírají chybějící položky, pole nahrazují celé výchozí pole. Při prvním spuštění se defaulty nekopírují do uživatelské konfigurace, takže jejich pozdější změna platí i pro existující instalace všude, kde předvolba nebyla uložená. Pro obnovení dědění odstraňte příslušný klíč z uložené konfigurace při vypnutém serveru. Dosavadní uložené předvolby zůstávají zachované. Soubor defaultů musí zůstat úplný a platný; při chybějícím nebo neplatném souboru se ohlásí chyba místo tichého použití hodnot z kódu. Nahrávání, zachytávání hudby a přihlášení jsou akce relace a obnovení předvoleb je nikdy automaticky nespouští. Naslouchání se automaticky spouští pouze při zapnuté předvolbě spuštění.
 
 V **Nastavení → Mikrofon** zapněte **Automaticky zapnout naslouchání při spuštění**, aby se aplikace při otevření stránky pokusila zapnout trvalé naslouchání. Volba je ve výchozím stavu vypnutá. Pokud spuštění zabrání oprávnění nebo zvuková omezení prohlížeče, použijte horní tlačítko naslouchání.
 
@@ -388,12 +411,7 @@ Export JSON/Markdown uvádí metadata a názvy příloh, ne jejich binární obs
 
 Vybrané soubory se při odeslání předají OpenAI. Podpora obrazu/PDF závisí i na zvoleném modelu;
 chyba poskytovatele se zobrazí v rozhovoru. Není používán další placený převodní ani OCR servis.
-Existující databáze verze 1 nebo 2 se při startu automaticky převede na verzi 3 bez smazání dosavadních zpráv.
-Původní přílohy se zapíšou na disk a ověří kontrolním součtem; jejich ID a odkazy zůstanou zachované.
-Po úspěšném převodu se databáze zmenší příkazem VACUUM.
-Před změnou se uloží samostatná kopie původní databáze a konfigurace do `.local/backups/migrations/`;
-tyto kopie se nemažou při rotaci denních záloh.
-Nevracej starší aplikační kód nad databází nové verze; před případným návratem použij odpovídající zálohu.
+Databáze používá aktuální schéma verze 3. Starší databázová schémata se automaticky nepřevádějí.
 
 Ověření: `python -m unittest tests.test_time_attachments tests.test_backend`; `node tests/test_attachments.cjs`.
 Formáty API: [obrazové vstupy](https://developers.openai.com/api/docs/guides/images-vision),
@@ -507,20 +525,16 @@ Data jsou vždy ve složce `.local` v kořeni projektu, nezávisle na pracovním
 
 ```text
 .local/
-  config.json               společné nastavení, verze a stav migrace
+  config.json               společné nastavení a verze
   conversations.sqlite3     rozhovory, zprávy, stavy, modely a citované zdroje
   connections.dpapi         přihlášení šifrované pro aktuálního uživatele Windows
   files/RRRR/MM/            vstupní přílohy a vytvořené soubory
   backups/RRRR-MM-DD.zip    posledních 7 denních snímků databáze, konfigurace a manifestu
   backups/objects/          sdílené kopie souborů podle SHA-256
-  backups/migrations/       samostatné kopie před změnou schématu
   exports/                  ruční exporty JSON a Markdown
 ```
 
-Při prvním otevření po aktualizaci se nastavení z původního `hlas.settings.v1` převezme na server.
-Migrace je jednorázová; pozdější připojení jiného prohlížeče nepřepíše server starými lokálními hodnotami.
-Původní lokální záznam zůstává zachován. Pro převzetí svých voleb otevři po restartu nejdříve prohlížeč,
-ve kterém jsi aplikaci používal. Nastavení se načte před spuštěním ovladačů aplikace.
+Společné nastavení se načítá ze serveru před spuštěním ovladačů aplikace. Původní úložiště `hlas.settings.v1` se nepoužívá; prohlížeč uchovává pouze vlastní volby zařízení.
 Konfigurace se zapisuje atomicky; při poškozeném JSONu se soubor automaticky nepřepíše.
 Po ruční úpravě konfigurace restartuj server. Tokeny nepatří do konfigurace ani exportů.
 
@@ -606,7 +620,7 @@ Smazání vzpomínky neodstraní údaj z původních zpráv, souhrnů, exportů 
 Změna se projeví při dalším požadavku; již odeslaný kontext nelze vzít zpět.
 Automatické odvozování osobních údajů ani přebírání historie běžného ChatGPT se neprovádí.
 Volby a definice systémové události **Uložit vzpomínku** patří do `.local/config.json` s výchozími hodnotami v `config.defaults.json`. V **Reakcích na události** lze změnit české/anglické prefixy, odpovědi, animace, výběr, časování a odstup opakování. Výchozí reakce je krátké potvrzení a přikývnutí. Odpověď a animace se spustí až po úspěšném zápisu; běžné předčítání potvrzení se přitom vynechá, aby se hlas nezdvojil. Prázdné odpovědi ponechají potvrzení v chatu bez hlasové repliky; prázdné animace vypnou pohyb. Vypnutí události nebo vymazání jejích frází vypne odpovídající povel. Náhled přehraje reakci bez ukládání a dvojklik pro tuto událost není dostupný, protože chybí text k uložení.
-Starší prefixy `memoryCommandsByLanguage` se převezmou při převodu událostí na `eventSchemaVersion: 3`; verze 4 navíc doplní událost zapomenutí. Původní definice a explicitně prázdný seznam událostí zůstanou zachované; po uložení jsou jediným zdrojem povelu fráze události.
+Povely pro uložení a zapomenutí vzpomínky se nastavují výhradně ve frázích příslušných událostí v `eventReactions`. Prázdné fráze vypnou povel; vlastní texty a jazykové varianty zůstávají zachované.
 Zadání pro souhrny a lokalizovaná potvrzení jsou samostatně v `data/conversation_memory.json`.
 
 Ověření: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
@@ -677,7 +691,7 @@ V sekci **Nastavení → Avatar** je knihovna postav:
 2. V seznamu **Vybraná postava** zvol model. Načte se do náhledu a úspěšný výběr se uloží na server.
 3. Použij **Zamávat**, **Přikývnout** nebo **Test pohybů a mimiky**. Test trvá asi sedm sekund:
    pravá ruka s úsměvem, levá ruka bez úsměvu a přikývnutí. Pro ústa spusť hlasovou ukázku v nastavení hlasu odpovědi.
-4. **Smazat vybranou postavu** odstraní vlastní model a vrátí výběr k záložní postavě. Záložní model smazat nelze.
+4. **Smazat vybranou postavu** odstraní vlastní model a vrátí výběr k záložní postavě. Přibalené modely smazat nelze.
 
 Pohled ve všech režimech ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
 **Nastavení → Avatar → Udržovat maximálně 30 FPS** snižuje zatížení procesoru omezením přepočtů avatara na 30 snímků za sekundu. Ve výchozím stavu je zapnuté. Po vypnutí se využije obnovovací frekvence monitoru. Změna platí ihned a ukládá se jako `avatarLimitFps` do `.local/config.json`; skrytý avatar zůstává v obou režimech pozastavený.
@@ -731,10 +745,7 @@ Režim nemění: Portrét obnoví portrét, Celá postava i Volné obnoví celou
 V automatice tedy reset uprostřed tance neodskočí na portrét. **Návrat do klidu** dál ovládá pouze animace.
 
 Do `avatarCamera` v `.local/config.json` se ukládá jeden společný směr kamery `direction` a samostatný volný pohled `free` (vzdálenost a cíl), nikoli dočasné záběry.
-Starší `avatarCameras` pro jednotlivé postavy se jednorázově převedou z vybraného avatara a původní mapa se
-odstraní. Výslovně uložený reset společné kamery má přednost před starými záznamy. Starší pozice a cíle se
-načtou jako pohled režimu Volné, jejich natočení se použije pro všechny avatary a režimy; při další úpravě
-se uloží v novém formátu. Smazání avatara společnou kameru zachová. Po této aktualizaci restartuj server a obnov stránku.
+Smazání avatara společnou kameru zachová. Ukládá se pouze aktuální formát `direction` a `free`.
 Změna velikosti okna zachovává volný i dočasně upravený pohled, výchozí rámování ostatních záběrů přizpůsobí novým rozměrům.
 
 Podporované jsou samostatné binární VRM 0.x a 1.0, nejvýše 100 MiB na soubor a 50 vlastních modelů.
@@ -793,7 +804,9 @@ Přiřazení lze upravit v **Nastavení → Animace → Přiřazení smajlíků 
 
 Model `VRM1_Constraint_Twist_Sample` v1.0.1: © 2022 pixiv Inc.,
 [zdroj](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
-[licence VRM 1.0](https://vrm.dev/licenses/1.0/). Licenční metadata jsou součástí souboru `web/assets/avatar.vrm`.
+[licence VRM 1.0](https://vrm.dev/licenses/1.0/). Licenční metadata jsou součástí souboru `web/assets/avatars/avatar.vrm`.
+Přibalené postavy jsou ve `web/assets/avatars/` a jejich seznam určuje `catalog.json`. Další samostatné VRM soubory a položky katalogu rozšíří nabídku bez změny aplikačního kódu. Položka `builtin` zůstává záložní; další položky mají stabilní ID `builtin-…`. Uživatelské uploady zůstávají v uživatelské knihovně. Licenční metadata katalogu nejsou potvrzením prověřeného oprávnění k redistribuci.
+Budoucí výchozí pozadí, animace VRMA a nahrávky zvukových reakcí mají vyhrazené adresáře `web/assets/backgrounds/`, `web/assets/animations/` a `web/assets/sounds/`, každý s prázdným `catalog.json` a dokumentací. Katalogy jsou napojené na knihovny a HTTP cesty k prostředkům. Položky z katalogů se nabízejí vedle uploadů jako prostředky jen ke čtení. Příprava konkrétního výchozího obsahu a vyřešení licencí zůstává ve `FUTURE_WORK.cs.md`.
 Licence knihoven jsou součástí `web/vendor/avatar.bundle.js.LEGAL.txt`.
 Při změně zdrojů avatara spusť `npm ci` (poprvé) a `npm run build:avatar`; aplikace používá hotový lokální balíček.
 
@@ -1203,7 +1216,7 @@ Při změně hlasu, rychlosti, pohlaví nebo knihovny se doplní pouze chybějí
 
 Generátor vyžaduje instalaci přes `setup_cosyvoice.cmd`. Příprava používá jedno logické jádro, nízkou prioritu, dostupnou GPU a hlídání rezervy 3 GB RAM; reference sdílí běžný TTS proces Miky. Generování může trvat několik minut. Bez generátoru zůstávají originály přehratelné. Aktuální úprava zachovává špičky před následným srovnáním RMS s předlohou; nezaručuje odstranění praskání ani poslechovou kvalitu. Přehrávání používá společnou hlasovou frontu, hlasitost hlasových reakcí a vybraný zvukový výstup. Zastaví je zastavení hlasu, celé reakce i zahájení nahrávání.
 
-Katalog, originály a odvozené soubory jsou v `.local/vocal-reaction-library/`; umístění řídí `vocalReactions.libraryDirectory`, prázdná hodnota tuto knihovnu vypne. Respektuje se i dřívější vypnutí pomocí prázdného `vocalReactions.directory`. Distribuční pojmenování, migrační výběr, text reference a parametry jsou v `data/vocal-reaction-library.defaults.json` přes `libraryDefaultsFile`. Sdílené volby v `config.defaults.json` lze přepsat v `.local/config.json`, včetně `automatic`, `selectionDelayMs` a `timeoutSeconds`. Výslovně prázdný katalog zůstává prázdný. Při prvním otevření se převezmou dostupné původní předlohy z dřívějšího receptu a zachovají se jejich ID skupin; dech se znovu neimportuje jako aktivní předloha. Předchozí sady v `.local/vocal-reactions/` zůstávají zachované. Experimentální stažené a ručně opravované klipy se automaticky nepřebírají; lze je nahrát po vlastním poslechu.
+Katalog, originály a odvozené soubory jsou v `.local/vocal-reaction-library/`, umístění nastavuje `vocalReactions.libraryDirectory`; prázdná hodnota knihovnu vypne. Výchozí skupiny, referenční texty a zpracování určuje `data/vocal-reaction-library.defaults.json` přes `libraryDefaultsFile`. Sdílené volby z `config.defaults.json` lze přepsat v `.local/config.json`, včetně `automatic`, `selectionDelayMs` a `timeoutSeconds`. Zdrojem zvuků jsou nahrané soubory a případné explicitní položky ve `web/assets/sounds/catalog.json`, včetně jejich hlasových převodů. Přibalený katalog je nyní prázdný. Knihovna začíná prázdná, bez systémových zvuků a předdefinovaných skupin reakcí. Neexistuje záloha z přibalených šablon, experimentálních klipů ani starých balíčků; i při chybějícím indexu knihovna začne prázdná. Vlastní nahrávky vlož po poslechové kontrole přes knihovnu. Explicitně prázdný katalog zůstává prázdný.
 
 Ověření správy knihovny z 15. listopadu 2026: prošlo 54 cílených Python testů hlasových reakcí a všech 89 JavaScriptových testovacích souborů. Skutečný převod Narelle vytvořil jeden klip o délce 1,38 s (66 284 bajtů); další požadavek použil mezipaměť bez dalšího generování. Výsledek je v `test-output/vocal-library-smoke/result.json`, logy v `logs/vocal-library-*.log`. Celkový Pythonový běh nebyl zelený: testy připojení ChatGPT a Home Assistantu narazily na 12 chyb Windows DPAPI; nejde o potvrzení úspěchu celé sady. Samotné automatické kontroly nepotvrzují poslechovou kvalitu.
 
@@ -1869,7 +1882,7 @@ Povel nejprve spustí svoji reakci a zároveň může začít systémová operac
 
 **Vyzkoušet reakci** přehraje aktuální hlas a pohyb bez systémové operace a bez změny odstupu skutečných událostí. Změny se ukládají automaticky; textové úpravy po krátké pauze v psaní. Výběr animací a oblasti dvojkliku jsou vedle sebe. Vlastní položky lze přidávat a mazat; systémové lze vypnout nebo změnit jejich vazbu, jejich název se neupravuje. Definice animací už nemají vlastní fráze ani spouštěče. Jedna aktivace vyvolá jednu událost.
 
-Seznam `eventReactions` používá distribuční hodnoty z `config.defaults.json` a uživatelské hodnoty z `.local/config.json`. Prázdný seznam `[]` explicitně vypne přiřazení a nevrací výchozí hodnoty. Prázdná knihovna ze staré verze bez značky `eventSchemaVersion: 2` se převede na tiché události, aby zůstaly zachované původní animační povely. Aktuální uložení používá `eventSchemaVersion: 4`; verze 3 a 4 přidávají události uložení a zapomenutí vzpomínky a zachovávají explicitně prázdnou knihovnu. Starší fráze, přiřazení, dvojkliky a idle/taneční výběry se při načtení převedou bez přepisu původních souborů. Uložení událostí nebo první úprava vlastností animace tento seznam uloží jako nový zdroj nastavení. Historické klíče mohou v metadatech zůstat pro kompatibilitu, ale runtime je nepoužívá jako druhou cestu spouštění. Zachovávají se vlastní texty, prázdné hodnoty a jazykové varianty.
+Seznam `eventReactions` používá distribuční hodnoty z `config.defaults.json` a uživatelské hodnoty z `.local/config.json`. Prázdný seznam `[]` explicitně vypne přiřazení a nevrací výchozí hodnoty. Fráze, animační výběry, dvojkliky a intervaly opakování se nastavují výhradně u událostí. Metadata animací obsahují pouze vlastnosti pohybu a popis; jazykové profily obsahují oslovení a hlas. Převod starých konfigurací ani historické spouštěcí klíče se nepodporují. Zachovávají se vlastní texty, prázdné hodnoty a jazykové varianty.
 
 ### Hlasové povely animací
 

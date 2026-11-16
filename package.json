@@ -5,7 +5,13 @@
   "scripts": {
     "test:js": "node tests/run-js.cjs",
     "build:avatar": "esbuild web/avatar.js --bundle --format=esm --minify --legal-comments=linked --outfile=web/vendor/avatar.bundle.js",
-    "build:markdown": "node scripts/build_markdown.cjs"
+    "build:markdown": "node scripts/build_markdown.cjs",
+    "format": "npm run format:web && npm run format:python",
+    "format:check": "npm run format:web:check && npm run format:python:check",
+    "format:web": "prettier --write \"web/**/*.{js,mjs,html,css}\" \"scripts/**/*.{js,mjs,cjs}\" \"tests/**/*.{js,mjs,cjs}\" package.json .prettierrc.json",
+    "format:web:check": "prettier --check \"web/**/*.{js,mjs,html,css}\" \"scripts/**/*.{js,mjs,cjs}\" \"tests/**/*.{js,mjs,cjs}\" package.json .prettierrc.json",
+    "format:python": ".venv\\Scripts\\python.exe -m ruff format mika scripts tests",
+    "format:python:check": ".venv\\Scripts\\python.exe -m ruff format --check mika scripts tests"
   },
   "dependencies": {
     "@pixiv/three-vrm": "3.5.5",
@@ -15,6 +21,7 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "jsdom": "29.1.1"
+    "jsdom": "29.1.1",
+    "prettier": "3.10.1"
   }
 }

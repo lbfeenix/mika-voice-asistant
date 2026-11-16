@@ -1,208 +1,363 @@
 (() => {
   'use strict';
-  document.title='Mika - conversation';
-  const el=id=>document.getElementById(id),main=document.querySelector('main');
+  document.title = 'Mika - conversation';
+  const el = (id) => document.getElementById(id),
+    main = document.querySelector('main');
   // Chat and avatar stay expanded on the conversation page.
-  for(const selector of ['.conversation','.avatar-panel']){
-    const panel=document.querySelector(selector),section=document.createElement('section');
-    for(const attribute of panel.attributes)if(attribute.name!=='open')section.setAttribute(attribute.name,attribute.value);
-    section.classList.remove('settings-panel');panel.querySelector(':scope > summary').remove();
-    section.append(...panel.childNodes);panel.replaceWith(section);
+  for (const selector of ['.conversation', '.avatar-panel']) {
+    const panel = document.querySelector(selector),
+      section = document.createElement('section');
+    for (const attribute of panel.attributes)
+      if (attribute.name !== 'open') section.setAttribute(attribute.name, attribute.value);
+    section.classList.remove('settings-panel');
+    panel.querySelector(':scope > summary').remove();
+    section.append(...panel.childNodes);
+    panel.replaceWith(section);
   }
-  const shell=document.createElement('div');shell.className='companion-shell';
-  shell.innerHTML=`
-    <header class="companion-header"><a class="brand" href="/conversation"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation">Turn listening on</button><button id="stopConversation" class="secondary">Stop all</button><button id="openSettings" class="secondary">Settings</button></nav></header>
+  const shell = document.createElement('div');
+  shell.className = 'companion-shell';
+  shell.innerHTML = `
+    <header class="companion-header"><a class="brand" href="/"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation">Turn listening on</button><button id="stopConversation" class="secondary">Stop all</button><button id="openSettings" class="secondary">Settings</button></nav></header>
     <p id="conversationMusicStatus" class="hint music-toolbar-status" role="status" aria-live="polite" data-i18n-ignore hidden></p>
     <div class="companion-grid"><div id="companionVisual" class="companion-visual"></div><div id="companionChat" class="companion-chat"></div></div>
     <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>`;
   main.append(shell);
   window.HlasSettings?.updateBrand();
-  const drawer=el('sharedSettings');
+  const drawer = el('sharedSettings');
   drawer.append(el('settingsStatus'));
-  drawer.append(document.querySelector('.appearance-panel'),document.querySelector('.language-panel'));
-  const mic=document.querySelector('.microphone-panel');
-  mic.append(document.querySelector('.listen-panel'),el('microphoneProcessingFields'),el('recordingTest'));
+  drawer.append(
+    document.querySelector('.appearance-panel'),
+    document.querySelector('.language-panel'),
+  );
+  const mic = document.querySelector('.microphone-panel');
+  mic.append(
+    document.querySelector('.listen-panel'),
+    el('microphoneProcessingFields'),
+    el('recordingTest'),
+  );
   drawer.append(mic);
-  const recognition=document.querySelector('.recognition-settings');
-  const comparison=el('recognitionComparison');
+  const recognition = document.querySelector('.recognition-settings');
+  const comparison = el('recognitionComparison');
   comparison.append(document.querySelector('.results'));
   recognition.append(comparison);
-  const music=el('musicPanel');music.classList.add('settings-section');drawer.append(music);
-  drawer.append(document.querySelector('.recognition-settings'),document.querySelector('.connection-panel'));
+  const music = el('musicPanel');
+  music.classList.add('settings-section');
+  drawer.append(music);
+  drawer.append(
+    document.querySelector('.recognition-settings'),
+    document.querySelector('.connection-panel'),
+  );
   document.querySelector('.connection-panel').append(document.querySelector('.manage-usage'));
-  drawer.append(document.querySelector('.memory-panel'),document.querySelector('.home-assistant-panel'),document.querySelector('.profile-panel'),document.querySelector('.assistant-panel'));
-  const speech=document.querySelector('.speech-panel');drawer.append(speech);
-  drawer.append(document.querySelector('.reactions-panel'),document.querySelector('.reminders-panel'),document.querySelector('.remarks-panel'));
-  const avatarControls=document.querySelector('.avatar-controls');
-  const avatarSection=document.createElement('details'),animationSection=document.createElement('details');
-  avatarSection.id='avatarSettingsSection';avatarSection.className='settings-panel';
-  animationSection.id='animationSettingsSection';animationSection.className='settings-panel';
-  avatarSection.innerHTML='<summary>Avatar</summary>';
-  animationSection.innerHTML='<summary>Animations</summary><div class="avatar-controls"></div>';
-  const animationControls=animationSection.querySelector('.avatar-controls');
-  animationControls.append(document.querySelector('.avatar-motion-controls'),document.getElementById('emojiMappingEditor'),document.querySelector('.music-avatar-controls'),document.querySelector('.avatar-animations'));
+  drawer.append(
+    document.querySelector('.memory-panel'),
+    document.querySelector('.home-assistant-panel'),
+    document.querySelector('.profile-panel'),
+    document.querySelector('.assistant-panel'),
+  );
+  const speech = document.querySelector('.speech-panel');
+  drawer.append(speech);
+  drawer.append(
+    document.querySelector('.reactions-panel'),
+    document.querySelector('.reminders-panel'),
+    document.querySelector('.remarks-panel'),
+  );
+  const avatarControls = document.querySelector('.avatar-controls');
+  const avatarSection = document.createElement('details'),
+    animationSection = document.createElement('details');
+  avatarSection.id = 'avatarSettingsSection';
+  avatarSection.className = 'settings-panel';
+  animationSection.id = 'animationSettingsSection';
+  animationSection.className = 'settings-panel';
+  avatarSection.innerHTML = '<summary>Avatar</summary>';
+  animationSection.innerHTML = '<summary>Animations</summary><div class="avatar-controls"></div>';
+  const animationControls = animationSection.querySelector('.avatar-controls');
+  animationControls.append(
+    document.querySelector('.avatar-motion-controls'),
+    document.getElementById('emojiMappingEditor'),
+    document.querySelector('.music-avatar-controls'),
+    document.querySelector('.avatar-animations'),
+  );
   el('avatarView').after(animationControls.querySelector('#avatarResetPosition'));
-  const display=document.querySelector('.display-panel');
-  display.classList.remove('card','settings-panel');
-  avatarSection.append(avatarControls,display);
-  drawer.append(avatarSection,animationSection);
-  const settingsSections=[...drawer.querySelectorAll(':scope > details')];
-  for(const section of settingsSections){
-    section.setAttribute('name','conversation-settings-sections');
-    section.addEventListener('toggle',()=>{
-      if(section.open)for(const other of settingsSections)if(other!==section)other.open=false;
+  const display = document.querySelector('.display-panel');
+  display.classList.remove('card', 'settings-panel');
+  avatarSection.append(avatarControls, display);
+  drawer.append(avatarSection, animationSection);
+  const settingsSections = [...drawer.querySelectorAll(':scope > details')];
+  for (const section of settingsSections) {
+    section.setAttribute('name', 'conversation-settings-sections');
+    section.addEventListener('toggle', () => {
+      if (section.open)
+        for (const other of settingsSections) if (other !== section) other.open = false;
     });
   }
   el('companionVisual').append(document.querySelector('.avatar-panel'));
-  const chatToggle=document.createElement('button');chatToggle.id='toggleChat';chatToggle.type='button';chatToggle.className='avatar-chat-toggle';
-  chatToggle.innerHTML='<svg class="chat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/><g fill="currentColor" stroke="none"><circle cx="8.5" cy="11.5" r="1"/><circle cx="12.5" cy="11.5" r="1"/><circle cx="16.5" cy="11.5" r="1"/></g></svg>';
-  chatToggle.setAttribute('aria-label','Hide chat');chatToggle.title='Hide chat';
-  chatToggle.setAttribute('aria-controls','companionChat');chatToggle.setAttribute('aria-expanded','true');chatToggle.setAttribute('aria-pressed','true');
+  const chatToggle = document.createElement('button');
+  chatToggle.id = 'toggleChat';
+  chatToggle.type = 'button';
+  chatToggle.className = 'avatar-chat-toggle';
+  chatToggle.innerHTML =
+    '<svg class="chat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/><g fill="currentColor" stroke="none"><circle cx="8.5" cy="11.5" r="1"/><circle cx="12.5" cy="11.5" r="1"/><circle cx="16.5" cy="11.5" r="1"/></g></svg>';
+  chatToggle.setAttribute('aria-label', 'Hide chat');
+  chatToggle.title = 'Hide chat';
+  chatToggle.setAttribute('aria-controls', 'companionChat');
+  chatToggle.setAttribute('aria-expanded', 'true');
+  chatToggle.setAttribute('aria-pressed', 'true');
   el('avatarStage').append(chatToggle);
-  let scrollBeforeHide=0;
-  function setChatVisible(visible){
-    const hidden=!visible;el('companionChat').hidden=hidden;
-    el('companionVisual').closest('.companion-grid').classList.toggle('chat-hidden',hidden);
-    if(hidden)scrollBeforeHide=window.scrollY;
-    document.body.classList.toggle('avatar-focus',hidden);
-    const label=hidden?'Show chat':'Hide chat';chatToggle.setAttribute('aria-label',label);chatToggle.title=label;
-    chatToggle.classList.toggle('secondary',hidden);chatToggle.setAttribute('aria-expanded',String(!hidden));chatToggle.setAttribute('aria-pressed',String(!hidden));
-    if(hidden&&window.scrollY)window.scrollTo(0,0);
-    else if(!hidden&&scrollBeforeHide)window.scrollTo(0,scrollBeforeHide);
+  let scrollBeforeHide = 0;
+  function setChatVisible(visible) {
+    const hidden = !visible;
+    el('companionChat').hidden = hidden;
+    el('companionVisual').closest('.companion-grid').classList.toggle('chat-hidden', hidden);
+    if (hidden) scrollBeforeHide = window.scrollY;
+    document.body.classList.toggle('avatar-focus', hidden);
+    const label = hidden ? 'Show chat' : 'Hide chat';
+    chatToggle.setAttribute('aria-label', label);
+    chatToggle.title = label;
+    chatToggle.classList.toggle('secondary', hidden);
+    chatToggle.setAttribute('aria-expanded', String(!hidden));
+    chatToggle.setAttribute('aria-pressed', String(!hidden));
+    if (hidden && window.scrollY) window.scrollTo(0, 0);
+    else if (!hidden && scrollBeforeHide) window.scrollTo(0, scrollBeforeHide);
   }
-  setChatVisible(window.HlasSettings?.get?.('chatVisible')!==false);
-  chatToggle.onclick=()=>{
-    const visible=el('companionChat').hidden;
+  setChatVisible(window.HlasSettings?.get?.('chatVisible') !== false);
+  chatToggle.onclick = () => {
+    const visible = el('companionChat').hidden;
     setChatVisible(visible);
     window.HlasSettings?.setChatVisible?.(visible);
   };
   el('companionChat').append(document.querySelector('.conversation'));
-  const chat=document.querySelector('.conversation');
-  chat.querySelector('.section-title').hidden=true;
-  const player=el('speechPlayer');
-  const state=document.createElement('div');state.className='companion-status';state.setAttribute('role','status');state.setAttribute('aria-live','polite');
-  state.innerHTML='<strong id="companionPhase"></strong><span id="companionDetail"></span><span id="companionWake" class="hint"></span>';
-  chat.insertBefore(state,chat.querySelector('.chat-library'));el('chatStatus').hidden=true;
-  const audioHome=document.createElement('div');speech.append(audioHome);
-  const audioPanel=document.createElement('div');audioPanel.className='answer-audio';audioPanel.hidden=true;
-  audioPanel.append(player,el('downloadSpeech'));audioHome.append(audioPanel);
-  let audioKey=null;
-  function attachAudio(){
-    const messages=[...el('chatMessages').querySelectorAll('.chat-message.assistant')];
-    for(const article of messages){
-      if(!article.querySelector('.answer-replay')){
-        const button=document.createElement('button');button.type='button';button.className='text-button answer-replay';button.textContent='Play response';
-        button.onclick=()=>window.dispatchEvent(new CustomEvent('hlas:read-answer',{detail:{messageKey:article.dataset.messageKey,text:article._answerText}}));
+  const chat = document.querySelector('.conversation');
+  chat.querySelector('.section-title').hidden = true;
+  const player = el('speechPlayer');
+  const state = document.createElement('div');
+  state.className = 'companion-status';
+  state.setAttribute('role', 'status');
+  state.setAttribute('aria-live', 'polite');
+  state.innerHTML =
+    '<strong id="companionPhase"></strong><span id="companionDetail"></span><span id="companionWake" class="hint"></span>';
+  chat.insertBefore(state, chat.querySelector('.chat-library'));
+  el('chatStatus').hidden = true;
+  const audioHome = document.createElement('div');
+  speech.append(audioHome);
+  const audioPanel = document.createElement('div');
+  audioPanel.className = 'answer-audio';
+  audioPanel.hidden = true;
+  audioPanel.append(player, el('downloadSpeech'));
+  audioHome.append(audioPanel);
+  let audioKey = null;
+  function attachAudio() {
+    const messages = [...el('chatMessages').querySelectorAll('.chat-message.assistant')];
+    for (const article of messages) {
+      if (!article.querySelector('.answer-replay')) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'text-button answer-replay';
+        button.textContent = 'Play response';
+        button.onclick = () =>
+          window.dispatchEvent(
+            new CustomEvent('hlas:read-answer', {
+              detail: { messageKey: article.dataset.messageKey, text: article._answerText },
+            }),
+          );
         article.append(button);
       }
     }
-    const target=messages.find(article=>article.dataset.messageKey===audioKey);
-    if(target&&audioPanel.parentElement!==target)target.append(audioPanel);
-    else if(!target&&audioPanel.parentElement!==audioHome)audioHome.append(audioPanel);
+    const target = messages.find((article) => article.dataset.messageKey === audioKey);
+    if (target && audioPanel.parentElement !== target) target.append(audioPanel);
+    else if (!target && audioPanel.parentElement !== audioHome) audioHome.append(audioPanel);
   }
-  window.HlasConversationAudio={
-    renderMessages(holder,nodes){
-      const old=audioPanel.closest('.chat-message');
-      const replacement=old&&nodes.find(node=>node.dataset?.messageKey===old.dataset.messageKey&&node.classList.contains('assistant'));
-      if(!replacement){audioHome.append(audioPanel);holder.replaceChildren(...nodes);return;}
+  window.HlasConversationAudio = {
+    renderMessages(holder, nodes) {
+      const old = audioPanel.closest('.chat-message');
+      const replacement =
+        old &&
+        nodes.find(
+          (node) =>
+            node.dataset?.messageKey === old.dataset.messageKey &&
+            node.classList.contains('assistant'),
+        );
+      if (!replacement) {
+        audioHome.append(audioPanel);
+        holder.replaceChildren(...nodes);
+        return;
+      }
       // Keep the actual audio element and its ancestor connected during polling
       // and Markdown changes; detaching a playing <audio> can pause playback.
-      for(const child of [...old.children])if(child!==audioPanel)child.remove();
-      for(const child of [...replacement.children])old.insertBefore(child,audioPanel);
-      old.className=replacement.className;old._answerText=replacement._answerText;
-      let before=true;
-      for(const child of [...holder.children])if(child!==old)child.remove();
-      for(const node of nodes){if(node===replacement){before=false;continue;}if(before)holder.insertBefore(node,old);else holder.append(node);}
-    }
+      for (const child of [...old.children]) if (child !== audioPanel) child.remove();
+      for (const child of [...replacement.children]) old.insertBefore(child, audioPanel);
+      old.className = replacement.className;
+      old._answerText = replacement._answerText;
+      let before = true;
+      for (const child of [...holder.children]) if (child !== old) child.remove();
+      for (const node of nodes) {
+        if (node === replacement) {
+          before = false;
+          continue;
+        }
+        if (before) holder.insertBefore(node, old);
+        else holder.append(node);
+      }
+    },
   };
-  window.addEventListener('hlas:chat-view',attachAudio);
-  window.addEventListener('hlas:speech-target',event=>{audioKey=event.detail.messageKey;audioPanel.hidden=event.detail.active===false;attachAudio();});
-  el('autoSendSTT').closest('label').lastChild.textContent=' Automatically send addressed questions';
-  el('autoSpeak').closest('label').lastChild.textContent=' Read responses aloud';
-  const welcome=el('planWelcome');
-  main.replaceChildren(shell,welcome);
-  function setupSettingsDialog(dialog,openId,closeId){
-  const heading=dialog.querySelector('.settings-heading');
-  heading.title='Drag the header to move this window';
-  let drag=null,moved=false;
-  function placeSettings(left,top){
-    const rect=dialog.getBoundingClientRect();
-    const width=document.documentElement.clientWidth||window.innerWidth;
-    const height=document.documentElement.clientHeight||window.innerHeight;
-    dialog.style.left=Math.max(0,Math.min(left,width-rect.width))+'px';
-    dialog.style.top=Math.max(0,Math.min(top,height-rect.height))+'px';
-    dialog.style.margin='0';dialog.style.right='auto';dialog.style.bottom='auto';
-    moved=true;
-  }
-  function endSettingsDrag(event){
-    if(!drag||(event&&event.pointerId!==drag.id))return;
-    const id=drag.id;drag=null;heading.classList.remove('dragging');
-    if(heading.hasPointerCapture?.(id))heading.releasePointerCapture(id);
-  }
-  heading.addEventListener('pointerdown',event=>{
-    if(event.button!==0||event.target.closest('button,a,input,select,textarea')||drag)return;
-    const rect=dialog.getBoundingClientRect();
-    drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
-    heading.setPointerCapture?.(event.pointerId);heading.classList.add('dragging');
-    event.preventDefault();
+  window.addEventListener('hlas:chat-view', attachAudio);
+  window.addEventListener('hlas:speech-target', (event) => {
+    audioKey = event.detail.messageKey;
+    audioPanel.hidden = event.detail.active === false;
+    attachAudio();
   });
-  window.addEventListener('pointermove',event=>{
-    if(!drag||event.pointerId!==drag.id)return;
-    placeSettings(drag.left+event.clientX-drag.x,drag.top+event.clientY-drag.y);
-    event.preventDefault();
-  });
-  window.addEventListener('pointerup',endSettingsDrag);
-  window.addEventListener('pointercancel',endSettingsDrag);
-  heading.addEventListener('lostpointercapture',endSettingsDrag);
-  dialog.addEventListener('close',()=>endSettingsDrag());
-  function keepSettingsVisible(){
-    if(dialog.open&&moved){const rect=dialog.getBoundingClientRect();placeSettings(rect.left,rect.top);}
+  el('autoSendSTT').closest('label').lastChild.textContent =
+    ' Automatically send addressed questions';
+  el('autoSpeak').closest('label').lastChild.textContent = ' Read responses aloud';
+  const welcome = el('planWelcome');
+  main.replaceChildren(shell, welcome);
+  function setupSettingsDialog(dialog, openId, closeId) {
+    const heading = dialog.querySelector('.settings-heading');
+    heading.title = 'Drag the header to move this window';
+    let drag = null,
+      moved = false;
+    function placeSettings(left, top) {
+      const rect = dialog.getBoundingClientRect();
+      const width = document.documentElement.clientWidth || window.innerWidth;
+      const height = document.documentElement.clientHeight || window.innerHeight;
+      dialog.style.left = Math.max(0, Math.min(left, width - rect.width)) + 'px';
+      dialog.style.top = Math.max(0, Math.min(top, height - rect.height)) + 'px';
+      dialog.style.margin = '0';
+      dialog.style.right = 'auto';
+      dialog.style.bottom = 'auto';
+      moved = true;
+    }
+    function endSettingsDrag(event) {
+      if (!drag || (event && event.pointerId !== drag.id)) return;
+      const id = drag.id;
+      drag = null;
+      heading.classList.remove('dragging');
+      if (heading.hasPointerCapture?.(id)) heading.releasePointerCapture(id);
+    }
+    heading.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || event.target.closest('button,a,input,select,textarea') || drag)
+        return;
+      const rect = dialog.getBoundingClientRect();
+      drag = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        left: rect.left,
+        top: rect.top,
+      };
+      heading.setPointerCapture?.(event.pointerId);
+      heading.classList.add('dragging');
+      event.preventDefault();
+    });
+    window.addEventListener('pointermove', (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      placeSettings(drag.left + event.clientX - drag.x, drag.top + event.clientY - drag.y);
+      event.preventDefault();
+    });
+    window.addEventListener('pointerup', endSettingsDrag);
+    window.addEventListener('pointercancel', endSettingsDrag);
+    heading.addEventListener('lostpointercapture', endSettingsDrag);
+    dialog.addEventListener('close', () => endSettingsDrag());
+    function keepSettingsVisible() {
+      if (dialog.open && moved) {
+        const rect = dialog.getBoundingClientRect();
+        placeSettings(rect.left, rect.top);
+      }
+    }
+    window.addEventListener('resize', () => {
+      endSettingsDrag();
+      keepSettingsVisible();
+    });
+    el(openId).onclick = () => {
+      for (const other of document.querySelectorAll('.conversation-settings[open]'))
+        if (other !== dialog) other.close();
+      dialog.setAttribute('open', '');
+      keepSettingsVisible();
+    };
+    el(closeId).onclick = () => dialog.close();
   }
-  window.addEventListener('resize',()=>{endSettingsDrag();keepSettingsVisible();});
-  el(openId).onclick=()=>{for(const other of document.querySelectorAll('.conversation-settings[open]'))if(other!==dialog)other.close();dialog.setAttribute('open','');keepSettingsVisible();};
-  el(closeId).onclick=()=>dialog.close();
+  setupSettingsDialog(el('conversationSettings'), 'openSettings', 'closeSettings');
+  function toggleListening(value) {
+    const control = el('continuousListen');
+    if (control.disabled && value) return;
+    if (control.checked === value) return;
+    control.checked = value;
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+    refresh();
   }
-  setupSettingsDialog(el('conversationSettings'),'openSettings','closeSettings');
-  function toggleListening(value){
-    const control=el('continuousListen');
-    if(control.disabled&&value)return;
-    if(control.checked===value)return;
-    control.checked=value;control.dispatchEvent(new Event('change',{bubbles:true}));refresh();
-  }
-  el('startConversation').onclick=()=>toggleListening(!el('continuousListen').checked);
-  el('stopConversation').onclick=()=>{
+  el('startConversation').onclick = () => toggleListening(!el('continuousListen').checked);
+  el('stopConversation').onclick = () => {
     toggleListening(false);
     window.dispatchEvent(new CustomEvent('hlas:stop-all'));
     window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
     window.dispatchEvent(new CustomEvent('hlas:interrupt'));
   };
-  el('question').addEventListener('keydown',event=>{
-    if(event.ctrlKey&&event.key==='Enter'&&!el('sendQuestion').disabled){event.preventDefault();el('sendQuestion').click();}
+  el('question').addEventListener('keydown', (event) => {
+    if (event.ctrlKey && event.key === 'Enter' && !el('sendQuestion').disabled) {
+      event.preventDefault();
+      el('sendQuestion').click();
+    }
   });
-  let chatBusy=false,speechBusy=false;
-  function refresh(){
-    const listening=el('continuousListen').checked,playing=!player.paused&&!player.ended;
-    const listenerText=window.HlasI18n?.sourceText(el('listenStatus'))||el('listenStatus').textContent;
-    const recognizing=listening&&listenerText.includes('Recognizing');
-    const capturing=listening&&listenerText.includes('Speech detected');
-    el('startConversation').textContent=listening?'Turn listening off':'Turn listening on';
-    el('startConversation').classList.toggle('secondary',!listening);
-    el('startConversation').setAttribute('aria-pressed',String(listening));
-    el('startConversation').disabled=el('continuousListen').disabled;
-    el('companionPhase').textContent=playing?'Speaking':chatBusy&&(window.HlasI18n?.sourceText(el('chatStatus'))||el('chatStatus').textContent).includes('Searching the web')?'Searching the web':speechBusy?'Preparing speech':chatBusy?'Thinking':recognizing?'Transcribing':capturing?'Listening':listening?'Waiting for address':'Ready';
-    const source=id=>window.HlasI18n?.sourceText(el(id))||el(id).textContent;
-    const details=[listenerText,source('chatStatus')];
-    if(speechBusy||playing||el('speechStatus').classList.contains('error'))details.push(source('speechStatus'));
-    el('companionDetail').textContent=[...new Set(details.filter(Boolean))].join(' · ');
-    const addressedPhrases=id=>el(id).value.split(/\r?\n/).map(phrase=>phrase.trim()).filter(Boolean).map(phrase=>`“${phrase} ${el('assistantAddress').value.trim()}”`).join(' / ');
-    el('companionWake').textContent=`Start: ${addressedPhrases('wakePhrase')} · stop: ${addressedPhrases('stopPhrase')}`;
+  let chatBusy = false,
+    speechBusy = false;
+  function refresh() {
+    const listening = el('continuousListen').checked,
+      playing = !player.paused && !player.ended;
+    const listenerText =
+      window.HlasI18n?.sourceText(el('listenStatus')) || el('listenStatus').textContent;
+    const recognizing = listening && listenerText.includes('Recognizing');
+    const capturing = listening && listenerText.includes('Speech detected');
+    el('startConversation').textContent = listening ? 'Turn listening off' : 'Turn listening on';
+    el('startConversation').classList.toggle('secondary', !listening);
+    el('startConversation').setAttribute('aria-pressed', String(listening));
+    el('startConversation').disabled = el('continuousListen').disabled;
+    el('companionPhase').textContent = playing
+      ? 'Speaking'
+      : chatBusy &&
+          (window.HlasI18n?.sourceText(el('chatStatus')) || el('chatStatus').textContent).includes(
+            'Searching the web',
+          )
+        ? 'Searching the web'
+        : speechBusy
+          ? 'Preparing speech'
+          : chatBusy
+            ? 'Thinking'
+            : recognizing
+              ? 'Transcribing'
+              : capturing
+                ? 'Listening'
+                : listening
+                  ? 'Waiting for address'
+                  : 'Ready';
+    const source = (id) => window.HlasI18n?.sourceText(el(id)) || el(id).textContent;
+    const details = [listenerText, source('chatStatus')];
+    if (speechBusy || playing || el('speechStatus').classList.contains('error'))
+      details.push(source('speechStatus'));
+    el('companionDetail').textContent = [...new Set(details.filter(Boolean))].join(' · ');
+    const addressedPhrases = (id) =>
+      el(id)
+        .value.split(/\r?\n/)
+        .map((phrase) => phrase.trim())
+        .filter(Boolean)
+        .map((phrase) => `“${phrase} ${el('assistantAddress').value.trim()}”`)
+        .join(' / ');
+    el('companionWake').textContent =
+      `Start: ${addressedPhrases('wakePhrase')} · stop: ${addressedPhrases('stopPhrase')}`;
   }
-  window.addEventListener('hlas:chat-state',event=>{chatBusy=event.detail.busy;refresh();});
-  window.addEventListener('hlas:speech-state',event=>{speechBusy=event.detail.busy;refresh();});
-  window.addEventListener('hlas:listener-start',refresh);window.addEventListener('hlas:listener-stop',refresh);
-  const observer=new MutationObserver(refresh);
-  for(const id of ['listenStatus','speechStatus','chatStatus'])observer.observe(el(id),{childList:true,characterData:true,subtree:true});
-  observer.observe(el('continuousListen'),{attributes:true,attributeFilter:['disabled']});
-  for(const id of ['assistantAddress','wakePhrase','stopPhrase'])el(id).addEventListener('input',refresh);
+  window.addEventListener('hlas:chat-state', (event) => {
+    chatBusy = event.detail.busy;
+    refresh();
+  });
+  window.addEventListener('hlas:speech-state', (event) => {
+    speechBusy = event.detail.busy;
+    refresh();
+  });
+  window.addEventListener('hlas:listener-start', refresh);
+  window.addEventListener('hlas:listener-stop', refresh);
+  const observer = new MutationObserver(refresh);
+  for (const id of ['listenStatus', 'speechStatus', 'chatStatus'])
+    observer.observe(el(id), { childList: true, characterData: true, subtree: true });
+  observer.observe(el('continuousListen'), { attributes: true, attributeFilter: ['disabled'] });
+  for (const id of ['assistantAddress', 'wakePhrase', 'stopPhrase'])
+    el(id).addEventListener('input', refresh);
   refresh();
 })();

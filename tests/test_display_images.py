@@ -13,7 +13,9 @@ from mika.display_images import DisplayImages
 from mika.file_storage import restore_backup
 from mika.storage import Store
 
-PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=')
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII="
+)
 
 
 class DisplayImageTests(unittest.TestCase):
@@ -21,58 +23,83 @@ class DisplayImageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = Store(directory)
             library = DisplayImages(store)
-            identifier = library.upload('Landscape.png', PNG)
-            store.patch_settings({'avatarDisplayMode': 'image', 'avatarBackgroundImage': identifier})
+            identifier = library.upload("Landscape.png", PNG)
+            store.patch_settings(
+                {"avatarDisplayMode": "image", "avatarBackgroundImage": identifier}
+            )
             restarted = Store(directory)
-            self.assertEqual(DisplayImages(restarted).read(identifier), (PNG, 'image/png'))
-            self.assertEqual(restarted.effective_settings()['avatarBackgroundImage'], identifier)
+            self.assertEqual(DisplayImages(restarted).read(identifier), (PNG, "image/png"))
+            self.assertEqual(restarted.effective_settings()["avatarBackgroundImage"], identifier)
             backup = store.backup()
             with tempfile.TemporaryDirectory() as destination:
-                restore_backup(Path(directory) / 'backups', backup, destination)
+                restore_backup(Path(directory) / "backups", backup, destination)
                 restored = Store(destination)
-                self.assertEqual(DisplayImages(restored).read(identifier), (PNG, 'image/png'))
-                self.assertEqual(restored.effective_settings()['avatarDisplayMode'], 'image')
+                self.assertEqual(DisplayImages(restored).read(identifier), (PNG, "image/png"))
+                self.assertEqual(restored.effective_settings()["avatarDisplayMode"], "image")
             library.delete(identifier)
-            self.assertEqual(library.catalog()['items'], [])
+            self.assertEqual(library.catalog()["items"], [])
             values = Store(directory).effective_settings()
-            self.assertEqual(values['avatarBackgroundImage'], '')
-            self.assertEqual(values['avatarDisplayMode'], 'image')
+            self.assertEqual(values["avatarBackgroundImage"], "")
+            self.assertEqual(values["avatarDisplayMode"], "image")
 
     def test_http_library_and_validation(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(server, 'DATA', Store(directory)):
-            http = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(server, "DATA", Store(directory)),
+        ):
+            http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
             threading.Thread(target=http.serve_forever, daemon=True).start()
-            base = f'http://127.0.0.1:{http.server_port}'
+            base = f"http://127.0.0.1:{http.server_port}"
+
             def post(route, data, token=True):
-                return urlopen(Request(base + route, data=data, headers={'X-Local-Token': server.APP_TOKEN} if token else {}))
+                return urlopen(
+                    Request(
+                        base + route,
+                        data=data,
+                        headers={"X-Local-Token": server.APP_TOKEN} if token else {},
+                    )
+                )
+
             try:
-                with urlopen(base + '/assets/frames/catalog.json') as response:
-                    self.assertEqual(json.load(response)['frames'][0]['id'], '01')
-                with urlopen(base + '/assets/frames/01/corner.png') as response:
-                    self.assertEqual(response.headers['Content-Type'], 'image/png')
-                    self.assertTrue(response.read().startswith(b'\x89PNG'))
-                for path in ('/assets/frames/../avatar.vrm', '/assets/frames/README.md', '/assets/frames/01/missing.png'):
+                with urlopen(base + "/assets/frames/catalog.json") as response:
+                    self.assertEqual(json.load(response)["frames"][0]["id"], "01")
+                with urlopen(base + "/assets/frames/01/corner.png") as response:
+                    self.assertEqual(response.headers["Content-Type"], "image/png")
+                    self.assertTrue(response.read().startswith(b"\x89PNG"))
+                for path in (
+                    "/assets/frames/../avatars/avatar.vrm",
+                    "/assets/frames/README.md",
+                    "/assets/frames/01/missing.png",
+                ):
                     with self.assertRaises(HTTPError) as error:
                         urlopen(base + path)
                     self.assertEqual(error.exception.code, 404)
                 with self.assertRaises(HTTPError) as error:
-                    post('/api/display/upload?name=test.png', PNG, False)
+                    post("/api/display/upload?name=test.png", PNG, False)
                 self.assertEqual(error.exception.code, 403)
-                for name, data in [('test.svg', PNG), ('test.png', b'invalid'), ('../test.png', PNG)]:
+                for name, data in [
+                    ("test.svg", PNG),
+                    ("test.png", b"invalid"),
+                    ("../test.png", PNG),
+                ]:
                     with self.assertRaises(HTTPError) as error:
-                        post('/api/display/upload?name=' + name, data)
+                        post("/api/display/upload?name=" + name, data)
                     self.assertEqual(error.exception.code, 400)
-                with post('/api/display/upload?name=test.png', PNG) as response:
-                    identifier = json.load(response)['id']
-                with urlopen(base + '/api/display/images') as response:
-                    self.assertEqual(json.load(response)['items'], [{'id': identifier, 'name': 'test.png'}])
-                with urlopen(base + '/api/display/image?id=' + identifier) as response:
-                    self.assertEqual(response.headers['Content-Type'], 'image/png')
+                with post("/api/display/upload?name=test.png", PNG) as response:
+                    identifier = json.load(response)["id"]
+                with urlopen(base + "/api/display/images") as response:
+                    self.assertEqual(
+                        json.load(response)["items"], [{"id": identifier, "name": "test.png"}]
+                    )
+                with urlopen(base + "/api/display/image?id=" + identifier) as response:
+                    self.assertEqual(response.headers["Content-Type"], "image/png")
                     self.assertEqual(response.read(), PNG)
-                with post('/api/display/delete', json.dumps({'id': identifier}).encode()) as response:
-                    self.assertEqual(json.load(response), {'items': []})
+                with post(
+                    "/api/display/delete", json.dumps({"id": identifier}).encode()
+                ) as response:
+                    self.assertEqual(json.load(response), {"items": []})
                 with self.assertRaises(HTTPError) as error:
-                    urlopen(base + '/api/display/image?id=' + identifier)
+                    urlopen(base + "/api/display/image?id=" + identifier)
                 self.assertEqual(error.exception.code, 404)
             finally:
                 http.shutdown()

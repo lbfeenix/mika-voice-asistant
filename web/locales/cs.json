@@ -1,4 +1,9 @@
 {
+  "Bundled assets cannot be modified.": "Přibalené prostředky nelze upravovat.",
+  "Bundled avatars cannot be deleted.": "Přibalené postavy nelze smazat.",
+  "Loading application…": "Načítání aplikace…",
+  "Reload application": "Znovu načíst aplikaci",
+  "JavaScript is required to start the application.": "Ke spuštění aplikace je potřeba JavaScript.",
   "Approximate age group (optional)": "Přibližná věková skupina (nepovinné)",
   "Not specified": "Neuvedeno",
   "Under 8 years": "Méně než 8 let",

@@ -1,4 +1,5 @@
 """Validation and HTTP boundary checks; no microphone or model download."""
+
 import io
 import base64
 import json
@@ -18,26 +19,26 @@ from mika import server
 
 def silence(seconds=1):
     output = io.BytesIO()
-    with wave.open(output, 'wb') as audio:
+    with wave.open(output, "wb") as audio:
         audio.setnchannels(1)
         audio.setsampwidth(2)
         audio.setframerate(16000)
-        audio.writeframes(b'\0\0' * int(seconds * 16000))
+        audio.writeframes(b"\0\0" * int(seconds * 16000))
     return output.getvalue()
 
 
 class AudioValidation(unittest.TestCase):
     def test_production_listener_prevents_a_second_server_on_the_same_port(self):
-        first = server.LocalHTTPServer(('127.0.0.1', 0), server.Handler)
+        first = server.LocalHTTPServer(("127.0.0.1", 0), server.Handler)
         self.addCleanup(first.server_close)
         with self.assertRaises(OSError):
-            server.LocalHTTPServer(('127.0.0.1', first.server_port), server.Handler)
+            server.LocalHTTPServer(("127.0.0.1", first.server_port), server.Handler)
 
     def test_valid_pcm_and_duration(self):
         self.assertEqual(server.validate_wav(silence(2)), 2)
 
     def test_invalid_and_truncated_audio(self):
-        for data in (b'not audio', silence()[:-200], silence(.1), silence(66)):
+        for data in (b"not audio", silence()[:-200], silence(0.1), silence(66)):
             with self.subTest(size=len(data)), self.assertRaises(ValueError):
                 server.validate_wav(data)
 
@@ -46,13 +47,13 @@ class HttpBoundary(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory()
-        cls.storage_patch = patch.object(server, 'DATA', server.Store(cls.directory.name))
+        cls.storage_patch = patch.object(server, "DATA", server.Store(cls.directory.name))
         cls.storage_patch.start()
         cls.original_chat = dict(server.CHAT)
-        server.CHAT.pop('conversation_id', None)
-        cls.http = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+        server.CHAT.pop("conversation_id", None)
+        cls.http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=cls.http.serve_forever, daemon=True).start()
-        cls.url = f'http://127.0.0.1:{cls.http.server_port}'
+        cls.url = f"http://127.0.0.1:{cls.http.server_port}"
 
     @classmethod
     def tearDownClass(cls):
@@ -64,44 +65,75 @@ class HttpBoundary(unittest.TestCase):
         cls.directory.cleanup()
 
     def test_page_and_status(self):
-        with urlopen(self.url + '/') as response:
+        with urlopen(self.url + "/") as response:
             self.assertEqual(response.status, 200)
-            self.assertEqual(response.geturl(), self.url + '/conversation')
-            self.assertIn(b'Continue with ChatGPT', response.read())
-        with urlopen(self.url + '/?auth=returned') as response:
-            self.assertEqual(response.geturl(), self.url + '/conversation?auth=returned')
-        with urlopen(self.url + '/api/status') as response:
-            self.assertEqual(json.load(response)['phase'], 'idle')
+            self.assertEqual(response.geturl(), self.url + "/")
+            self.assertIn(b"Continue with ChatGPT", response.read())
+        with urlopen(self.url + "/?auth=returned") as response:
+            self.assertEqual(response.geturl(), self.url + "/?auth=returned")
+        with urlopen(self.url + "/conversation?auth=returned") as response:
+            self.assertEqual(response.geturl(), self.url + "/?auth=returned")
+        with urlopen(self.url + "/api/status") as response:
+            self.assertEqual(json.load(response)["phase"], "idle")
 
     def test_reject_foreign_origin_and_invalid_audio(self):
-        cases = [({'Origin': 'https://example.com'}, 403), ({}, 400)]
+        cases = [({"Origin": "https://example.com"}, 403), ({}, 400)]
         for headers, code in cases:
-            req = Request(self.url + '/api/transcribe', data=b'not audio', headers=headers)
+            req = Request(self.url + "/api/transcribe", data=b"not audio", headers=headers)
             with self.assertRaises(HTTPError) as error:
                 urlopen(req)
             self.assertEqual(error.exception.code, code)
 
     def test_conversation_and_shared_assets(self):
-        with urlopen(self.url + '/conversation') as response:
+        with urlopen(self.url + "/conversation") as response:
             self.assertEqual(response.status, 200)
             self.assertIn(b'<body class="conversation-page">', response.read())
-        for route, kind in [('/music-timing.mjs', 'text/javascript'),('/music-periodicity.mjs', 'text/javascript'),('/music-tempo.mjs', 'text/javascript'),('/music-ui.mjs', 'text/javascript'),('/music-input.mjs', 'text/javascript'),('/music-analysis.mjs', 'text/javascript'),('/i18n.js', 'text/javascript'),('/locales/en.json','application/json'),('/locales/cs.json','application/json'),('/settings.js', 'text/javascript'), ('/time.js', 'text/javascript'), ('/attachments.js', 'text/javascript'), ('/boot.js', 'text/javascript'), ('/library.js', 'text/javascript'), ('/conversation.js', 'text/javascript'),
-                            ('/remarks.js', 'text/javascript'), ('/microphone-indicator.js', 'text/javascript'), ('/theme.js', 'text/javascript'), ('/theme.css', 'text/css'), ('/vendor/avatar.bundle.js', 'text/javascript'), ('/vendor/markdown.bundle.js', 'text/javascript'), ('/assets/avatar.vrm', 'model/gltf-binary')]:
+        for route, kind in [
+            ("/music-timing.mjs", "text/javascript"),
+            ("/music-periodicity.mjs", "text/javascript"),
+            ("/music-tempo.mjs", "text/javascript"),
+            ("/music-ui.mjs", "text/javascript"),
+            ("/music-input.mjs", "text/javascript"),
+            ("/music-analysis.mjs", "text/javascript"),
+            ("/i18n.js", "text/javascript"),
+            ("/locales/en.json", "application/json"),
+            ("/locales/cs.json", "application/json"),
+            ("/settings.js", "text/javascript"),
+            ("/time.js", "text/javascript"),
+            ("/attachments.js", "text/javascript"),
+            ("/boot.js", "text/javascript"),
+            ("/library.js", "text/javascript"),
+            ("/conversation.js", "text/javascript"),
+            ("/remarks.js", "text/javascript"),
+            ("/microphone-indicator.js", "text/javascript"),
+            ("/theme.js", "text/javascript"),
+            ("/theme.css", "text/css"),
+            ("/vendor/avatar.bundle.js", "text/javascript"),
+            ("/vendor/markdown.bundle.js", "text/javascript"),
+            ("/assets/avatars/avatar.vrm", "model/gltf-binary"),
+            ("/assets/avatars/catalog.json", "application/json"),
+        ]:
             with self.subTest(route=route), urlopen(self.url + route) as response:
                 self.assertEqual(response.headers.get_content_type(), kind)
                 self.assertGreater(len(response.read()), 100)
-        for route in ('/.local/connections.dpapi', '/web/avatar.js', '/assets/../server.py'):
+        for route in (
+            "/.local/connections.dpapi",
+            "/web/avatar.js",
+            "/assets/../server.py",
+            "/assets/avatars/missing.vrm",
+            "/assets/avatars/../avatar.vrm",
+        ):
             with self.subTest(route=route), self.assertRaises(HTTPError) as error:
                 urlopen(self.url + route)
             self.assertEqual(error.exception.code, 404)
 
     def test_boot_module_dependencies_are_served(self):
-        with urlopen(self.url + '/boot.js') as response:
-            boot = response.read().decode('utf-8')
+        with urlopen(self.url + "/boot.js") as response:
+            boot = response.read().decode("utf-8")
         pending = re.findall(r"script\('([^']+)'\s*[,)]", boot)
-        controllers = re.search(r"for\(const name of \[([^\]]+)\]\)", boot)
-        self.assertIsNotNone(controllers, 'Check every controller loaded by boot.js')
-        pending.extend('/' + name + '.js' for name in re.findall(r"'([^']+)'", controllers[1]))
+        controllers = re.search(r"for\s*\(const name of \[([^\]]+)\]\s*\)", boot)
+        self.assertIsNotNone(controllers, "Check every controller loaded by boot.js")
+        pending.extend("/" + name + ".js" for name in re.findall(r"'([^']+)'", controllers[1]))
         visited = set()
         while pending:
             route = pending.pop()
@@ -109,209 +141,257 @@ class HttpBoundary(unittest.TestCase):
                 continue
             visited.add(route)
             with self.subTest(route=route), urlopen(self.url + route) as response:
-                self.assertEqual(response.headers.get_content_type(), 'text/javascript')
-                source = response.read().decode('utf-8')
-            for dependency in re.findall(r'^import\s+.*?\bfrom\s+[\'\"]([^\'\"]+)[\'\"]', source, re.MULTILINE):
-                self.assertTrue(dependency.startswith('.'), 'Browser modules must use local dependencies')
+                self.assertEqual(response.headers.get_content_type(), "text/javascript")
+                source = response.read().decode("utf-8")
+            for dependency in re.findall(
+                r"^import\s+[^;]*?\bfrom\s+[\'\"]([^\'\"]+)[\'\"]", source, re.MULTILINE
+            ):
+                self.assertTrue(
+                    dependency.startswith("."), "Browser modules must use local dependencies"
+                )
                 pending.append(urlparse(urljoin(self.url + route, dependency)).path)
 
     def test_reject_concurrent_job_without_loading_model(self):
         server.JOB_LOCK.acquire()
         try:
             with self.assertRaises(HTTPError) as error:
-                urlopen(Request(self.url + '/api/transcribe', data=silence()))
+                urlopen(Request(self.url + "/api/transcribe", data=silence()))
             self.assertEqual(error.exception.code, 409)
         finally:
             server.JOB_LOCK.release()
 
     def test_reject_invalid_voice_vocabulary(self):
         with self.assertRaises(HTTPError) as error:
-            urlopen(Request(self.url+'/api/transcribe?automatic=true',data=silence(),headers={'X-STT-Hints':'%7B%7D'}))
-        self.assertEqual(error.exception.code,400)
+            urlopen(
+                Request(
+                    self.url + "/api/transcribe?automatic=true",
+                    data=silence(),
+                    headers={"X-STT-Hints": "%7B%7D"},
+                )
+            )
+        self.assertEqual(error.exception.code, 400)
 
     def test_reject_unknown_recognition_language(self):
         with self.assertRaises(HTTPError) as error:
-            urlopen(Request(self.url+'/api/transcribe?language=invalid',data=silence()))
-        self.assertEqual(error.exception.code,400)
+            urlopen(Request(self.url + "/api/transcribe?language=invalid", data=silence()))
+        self.assertEqual(error.exception.code, 400)
 
     def test_reject_unknown_recognition_strictness(self):
         with self.assertRaises(HTTPError) as error:
-            urlopen(Request(self.url+'/api/transcribe?automatic=true&quality=invalid',data=silence()))
-        self.assertEqual(error.exception.code,400)
+            urlopen(
+                Request(self.url + "/api/transcribe?automatic=true&quality=invalid", data=silence())
+            )
+        self.assertEqual(error.exception.code, 400)
 
 
 class ChatHttpFlow(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        storage_patch = patch.object(server, 'DATA', server.Store(directory.name))
+        storage_patch = patch.object(server, "DATA", server.Store(directory.name))
         storage_patch.start()
         self.addCleanup(storage_patch.stop)
-        home_patch = patch.object(server, 'HOME_SETTINGS', server.ConnectionSettings(directory.name))
+        home_patch = patch.object(
+            server, "HOME_SETTINGS", server.ConnectionSettings(directory.name)
+        )
         home_patch.start()
         self.addCleanup(home_patch.stop)
         self.fake = Mock()
-        self.fake.catalog = [{'id':'test-model', 'name':'Test'}]
-        self.fake.public_status.return_value = {'connected':True, 'plan_enabled':True, 'pending':False}
-        self.auth_patch = patch.object(server, 'AUTH', self.fake)
+        self.fake.catalog = [{"id": "test-model", "name": "Test"}]
+        self.fake.public_status.return_value = {
+            "connected": True,
+            "plan_enabled": True,
+            "pending": False,
+        }
+        self.auth_patch = patch.object(server, "AUTH", self.fake)
         self.auth_patch.start()
         self.addCleanup(self.auth_patch.stop)
         server.reset_chat()
-        self.http = server.ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+        self.http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
-        self.url = f'http://127.0.0.1:{self.http.server_port}'
+        self.url = f"http://127.0.0.1:{self.http.server_port}"
         self.addCleanup(self.http.server_close)
         self.addCleanup(self.http.shutdown)
 
     def post(self, path, data, token=True):
-        headers = {'Content-Type':'application/json'}
+        headers = {"Content-Type": "application/json"}
         if token:
-            headers['X-Local-Token'] = server.APP_TOKEN
-        with urlopen(Request(self.url+path, data=json.dumps(data).encode(), headers=headers)) as response:
+            headers["X-Local-Token"] = server.APP_TOKEN
+        with urlopen(
+            Request(self.url + path, data=json.dumps(data).encode(), headers=headers)
+        ) as response:
             return response.status, json.load(response)
 
     def wait(self):
         for _ in range(100):
-            with urlopen(self.url+'/api/chat/status') as response:
+            with urlopen(self.url + "/api/chat/status") as response:
                 state = json.load(response)
-            if state['phase'] != 'answering':
+            if state["phase"] != "answering":
                 return state
-            time.sleep(.01)
-        self.fail('Chat worker did not finish')
+            time.sleep(0.01)
+        self.fail("Chat worker did not finish")
 
     def test_csrf_and_dns_rebinding_rejected(self):
         with self.assertRaises(HTTPError) as error:
-            self.post('/api/chat/send', {'question':'Ahoj','model':'test-model'}, token=False)
+            self.post("/api/chat/send", {"question": "Ahoj", "model": "test-model"}, token=False)
         self.assertEqual(error.exception.code, 403)
         with self.assertRaises(HTTPError) as error:
-            urlopen(Request(self.url+'/api/app', headers={'Host':'attacker.example'}))
+            urlopen(Request(self.url + "/api/app", headers={"Host": "attacker.example"}))
         self.assertEqual(error.exception.code, 403)
 
     def test_configured_context_and_network_timeout_reach_answer(self):
-        server.DATA.patch_settings({'contextMaxMessages': 0, 'chatTimeoutSeconds': 45})
+        server.DATA.patch_settings({"contextMaxMessages": 0, "chatTimeoutSeconds": 45})
         received = []
+
         def reply(model, history, on_delta, **options):
             received.append((history, options))
-            on_delta('Answer')
-            return 'Answer', None
+            on_delta("Answer")
+            return "Answer", None
+
         self.fake.answer.side_effect = reply
-        for question in ('First', 'Second'):
-            self.post('/api/chat/send', {'question': question, 'model': 'test-model'})
-            self.assertEqual(self.wait()['phase'], 'done')
+        for question in ("First", "Second"):
+            self.post("/api/chat/send", {"question": question, "model": "test-model"})
+            self.assertEqual(self.wait()["phase"], "done")
         self.assertEqual([len(history) for history, options in received], [1, 1])
-        self.assertEqual(received[-1][1]['network_timeout'], 45)
+        self.assertEqual(received[-1][1]["network_timeout"], 45)
         self.assertEqual(len(server.DATA.history(server.DATA.active())), 4)
 
     def test_home_discovery_cannot_delay_a_general_answer(self):
         entered, finish = threading.Event(), threading.Event()
         client = Mock()
+
         def discover():
             entered.set()
             finish.wait(5)
-            return [{'type': 'namespace', 'name': 'home_assistant', 'tools': []}]
+            return [{"type": "namespace", "name": "home_assistant", "tools": []}]
+
         client.discover.side_effect = discover
-        settings = {'enabled': True, 'url': 'http://fixture', 'token': 'synthetic'}
+        settings = {"enabled": True, "url": "http://fixture", "token": "synthetic"}
+
         def reply(model, history, on_delta, **options):
-            self.assertTrue(options['home_unavailable'])
-            self.assertNotIn('home_client', options)
-            on_delta('General answer')
-            return 'General answer', None
+            self.assertTrue(options["home_unavailable"])
+            self.assertNotIn("home_client", options)
+            on_delta("General answer")
+            return "General answer", None
+
         self.fake.answer.side_effect = reply
         cache = server.AssistConnectionCache()
-        with patch.object(server, 'HOME_CONNECTION', cache), patch.object(server.HOME_SETTINGS, 'snapshot', return_value=settings), patch('mika.home_assistant.AssistClient', return_value=client):
+        with (
+            patch.object(server, "HOME_CONNECTION", cache),
+            patch.object(server.HOME_SETTINGS, "snapshot", return_value=settings),
+            patch("mika.home_assistant.AssistClient", return_value=client),
+        ):
             try:
-                self.post('/api/chat/send', {'question': 'Hello', 'model': 'test-model'})
+                self.post("/api/chat/send", {"question": "Hello", "model": "test-model"})
                 self.assertTrue(entered.wait(1))
-                self.assertEqual(self.wait()['phase'], 'done')
+                self.assertEqual(self.wait()["phase"], "done")
                 self.assertFalse(finish.is_set())
                 client.execute.assert_not_called()
             finally:
                 finish.set()
                 deadline = time.monotonic() + 2
                 while cache.pending and time.monotonic() < deadline:
-                    time.sleep(.001)
+                    time.sleep(0.001)
 
     def test_remember_command_is_local_and_persists_with_source(self):
-        self.post('/api/chat/send', {'question': 'Miko, zapamatuj si, mám rád astronomii', 'model': ''})
+        self.post(
+            "/api/chat/send", {"question": "Miko, zapamatuj si, mám rád astronomii", "model": ""}
+        )
         state = self.wait()
-        self.assertEqual(state['phase'], 'done', state['message'])
+        self.assertEqual(state["phase"], "done", state["message"])
         self.fake.answer.assert_not_called()
         memory = server.DATA.memories()[0]
-        self.assertEqual(memory['content'], 'mám rád astronomii')
-        self.assertEqual(memory['conversation_id'], state['conversation_id'])
-        self.assertEqual(memory['message_id'], state['saved_messages'][0]['id'])
-        self.assertEqual(state['response_kind'], 'memory-save')
-        self.assertEqual(state['reaction']['event'], 'memory-save')
-        self.assertEqual(state['reaction']['text'], state['saved_messages'][-1]['content'])
+        self.assertEqual(memory["content"], "mám rád astronomii")
+        self.assertEqual(memory["conversation_id"], state["conversation_id"])
+        self.assertEqual(memory["message_id"], state["saved_messages"][0]["id"])
+        self.assertEqual(state["response_kind"], "memory-save")
+        self.assertEqual(state["reaction"]["event"], "memory-save")
+        self.assertEqual(state["reaction"]["text"], state["saved_messages"][-1]["content"])
 
     def test_memories_reach_new_chats_and_can_be_disabled(self):
-        self.post('/api/chat/memory/save', {'content': 'I study astronomy'})
-        self.fake.answer.return_value = ('Answer', None)
-        self.post('/api/chat/reset', {})
-        self.post('/api/chat/send', {'question': 'Astronomy', 'model': 'test-model'})
-        self.assertEqual(self.wait()['phase'], 'done')
-        reference = self.fake.answer.call_args.kwargs['reference_context']
-        self.assertEqual(reference['memories'][0]['content'], 'I study astronomy')
-        self.post('/api/settings', {'values': {'memoryEnabled': False}})
-        self.post('/api/chat/send', {'question': 'Astronomy again', 'model': 'test-model'})
-        self.assertEqual(self.wait()['phase'], 'done')
-        self.assertNotIn('reference_context', self.fake.answer.call_args.kwargs)
+        self.post("/api/chat/memory/save", {"content": "I study astronomy"})
+        self.fake.answer.return_value = ("Answer", None)
+        self.post("/api/chat/reset", {})
+        self.post("/api/chat/send", {"question": "Astronomy", "model": "test-model"})
+        self.assertEqual(self.wait()["phase"], "done")
+        reference = self.fake.answer.call_args.kwargs["reference_context"]
+        self.assertEqual(reference["memories"][0]["content"], "I study astronomy")
+        self.post("/api/settings", {"values": {"memoryEnabled": False}})
+        self.post("/api/chat/send", {"question": "Astronomy again", "model": "test-model"})
+        self.assertEqual(self.wait()["phase"], "done")
+        self.assertNotIn("reference_context", self.fake.answer.call_args.kwargs)
         self.assertEqual(len(server.DATA.memories()), 1)
 
     def test_memory_event_owns_phrases_reply_and_failed_save_has_no_success_reaction(self):
-        events = server.DATA.effective_settings()['eventReactions']
-        memory = next(item for item in events if item['event'] == 'memory-save')
-        memory['phrases'] = {'cs': ['keep this fact'], 'en': []}
-        memory['text'] = {'cs': ['Custom acknowledgment'], 'en': []}
-        self.post('/api/settings', {'values': {'eventReactions': events}})
-        self.post('/api/chat/send', {'question': 'keep this fact: Custom fact', 'model': ''})
+        events = server.DATA.effective_settings()["eventReactions"]
+        memory = next(item for item in events if item["event"] == "memory-save")
+        memory["phrases"] = {"cs": ["keep this fact"], "en": []}
+        memory["text"] = {"cs": ["Custom acknowledgment"], "en": []}
+        self.post("/api/settings", {"values": {"eventReactions": events}})
+        self.post("/api/chat/send", {"question": "keep this fact: Custom fact", "model": ""})
         state = self.wait()
-        self.assertEqual(state['phase'], 'done')
-        self.assertEqual(state['reaction']['text'], 'Custom acknowledgment')
-        self.assertEqual(server.DATA.memories()[0]['content'], 'Custom fact')
+        self.assertEqual(state["phase"], "done")
+        self.assertEqual(state["reaction"]["text"], "Custom acknowledgment")
+        self.assertEqual(server.DATA.memories()[0]["content"], "Custom fact")
         self.fake.answer.assert_not_called()
-        with patch.object(server.DATA, '_save_memory', side_effect=ValueError('Disk full')):
-            self.post('/api/chat/send', {'question': 'keep this fact: Unsaved fact', 'model': ''})
+        with patch.object(server.DATA, "_save_memory", side_effect=ValueError("Disk full")):
+            self.post("/api/chat/send", {"question": "keep this fact: Unsaved fact", "model": ""})
             state = self.wait()
-        self.assertEqual(state['phase'], 'error')
-        self.assertIsNone(state['reaction'])
+        self.assertEqual(state["phase"], "error")
+        self.assertIsNone(state["reaction"])
         self.assertEqual(len(server.DATA.memories()), 1)
-        memory['text'] = {'cs': [], 'en': []}
-        self.post('/api/settings', {'values': {'eventReactions': events}})
-        self.post('/api/chat/send', {'question': 'keep this fact: Silent fact', 'model': ''})
+        memory["text"] = {"cs": [], "en": []}
+        self.post("/api/settings", {"values": {"eventReactions": events}})
+        self.post("/api/chat/send", {"question": "keep this fact: Silent fact", "model": ""})
         state = self.wait()
-        self.assertEqual(state['phase'], 'done')
-        self.assertEqual(state['reaction']['text'], '')
-        self.assertTrue(state['saved_messages'][-1]['content'])
+        self.assertEqual(state["phase"], "done")
+        self.assertEqual(state["reaction"]["text"], "")
+        self.assertTrue(state["saved_messages"][-1]["content"])
 
     def test_model_memory_save_and_semantic_forget_share_the_normal_request(self):
-        ids = [item['id'] for item in server.DATA.effective_settings()['eventReactions']]
+        ids = [item["id"] for item in server.DATA.effective_settings()["eventReactions"]]
+
         def reply(model, history, delta, **options):
-            tools = options['local_tools']
-            if 'forget' in history[-1]['content']:
-                name, args = 'forget_memory', {'memory_id': server.DATA.memories()[0]['id']}
+            tools = options["local_tools"]
+            if "forget" in history[-1]["content"]:
+                name, args = "forget_memory", {"memory_id": server.DATA.memories()[0]["id"]}
             else:
-                name, args = 'save_memory', {'text': 'I prefer plain explanations.'}
-            return tools.validate_call({'name': name, 'arguments': json.dumps(args)}), None
+                name, args = "save_memory", {"text": "I prefer plain explanations."}
+            return tools.validate_call({"name": name, "arguments": json.dumps(args)}), None
+
         self.fake.answer.side_effect = reply
-        self.post('/api/chat/send', {'question': 'Please keep my preference for plain explanations', 'model': 'test-model', 'local_event_ids': ids})
+        self.post(
+            "/api/chat/send",
+            {
+                "question": "Please keep my preference for plain explanations",
+                "model": "test-model",
+                "local_event_ids": ids,
+            },
+        )
         state = self.wait()
-        self.assertEqual(state['phase'], 'done', state['message'])
-        self.assertEqual(server.DATA.memories()[0]['content'], 'I prefer plain explanations.')
+        self.assertEqual(state["phase"], "done", state["message"])
+        self.assertEqual(server.DATA.memories()[0]["content"], "I prefer plain explanations.")
         self.assertEqual(self.fake.answer.call_count, 1)
-        self.post('/api/chat/send', {'question': 'Please forget my explanation preference', 'model': 'test-model', 'local_event_ids': ids})
+        self.post(
+            "/api/chat/send",
+            {
+                "question": "Please forget my explanation preference",
+                "model": "test-model",
+                "local_event_ids": ids,
+            },
+        )
         state = self.wait()
-        self.assertEqual(state['phase'], 'done', state['message'])
-        self.assertEqual(state['reaction']['event'], 'memory-forget')
+        self.assertEqual(state["phase"], "done", state["message"])
+        self.assertEqual(state["reaction"]["event"], "memory-forget")
         self.assertEqual(server.DATA.memories(), [])
         self.assertEqual(self.fake.answer.call_count, 2)
 
     def test_exact_forget_does_not_call_model(self):
-        server.DATA.save_memory(None, 'I like astronomy')
-        self.post('/api/chat/send', {'question': 'Mika, forget that I like astronomy', 'model': ''})
+        server.DATA.save_memory(None, "I like astronomy")
+        self.post("/api/chat/send", {"question": "Mika, forget that I like astronomy", "model": ""})
         state = self.wait()
-        self.assertEqual(state['phase'], 'done', state['message'])
-        self.assertEqual(state['response_kind'], 'memory-forget')
+        self.assertEqual(state["phase"], "done", state["message"])
+        self.assertEqual(state["response_kind"], "memory-forget")
         self.assertEqual(server.DATA.memories(), [])
         self.fake.answer.assert_not_called()
 
@@ -321,343 +401,503 @@ class ChatHttpFlow(unittest.TestCase):
             for _ in range(100):
                 if not server.CHAT_LOCK.locked():
                     break
-                time.sleep(.01)
+                time.sleep(0.01)
+
         self.addCleanup(cleanup)
         for _ in range(100):
-            with urlopen(self.url + '/api/chat/status') as response:
+            with urlopen(self.url + "/api/chat/status") as response:
                 state = json.load(response)
-            if state.get('pending_local_action'):
-                return state['pending_local_action']
-            time.sleep(.01)
-        self.fail('The model did not offer a local action: ' + state.get('message', ''))
+            if state.get("pending_local_action"):
+                return state["pending_local_action"]
+            time.sleep(0.01)
+        self.fail("The model did not offer a local action: " + state.get("message", ""))
 
     def start_model_event(self):
         def reply(model, history, delta, **options):
-            return options['local_tools'].validate_call({'name': 'run_local_event', 'arguments': json.dumps({'event_id': 'dance-stop'})}), None
+            return options["local_tools"].validate_call(
+                {"name": "run_local_event", "arguments": json.dumps({"event_id": "dance-stop"})}
+            ), None
+
         self.fake.answer.side_effect = reply
-        self.post('/api/chat/send', {'question': 'Please stop moving around', 'model': 'test-model', 'local_event_ids': ['dance-stop']})
+        self.post(
+            "/api/chat/send",
+            {
+                "question": "Please stop moving around",
+                "model": "test-model",
+                "local_event_ids": ["dance-stop"],
+            },
+        )
         return self.pending_local_action()
 
     def test_model_event_requires_single_claim_and_success_acknowledgment(self):
         pending = self.start_model_event()
         self.assertEqual(server.DATA.history(server.DATA.active()), [])
         with self.assertRaises(HTTPError):
-            self.post('/api/chat/local-action/claim', {**pending, 'turn': pending['turn'] + 1})
-        _, claimed = self.post('/api/chat/local-action/claim', pending)
-        self.assertEqual(claimed['event_id'], 'dance-stop')
+            self.post("/api/chat/local-action/claim", {**pending, "turn": pending["turn"] + 1})
+        _, claimed = self.post("/api/chat/local-action/claim", pending)
+        self.assertEqual(claimed["event_id"], "dance-stop")
         with self.assertRaises(HTTPError) as error:
-            self.post('/api/chat/local-action/claim', pending)
+            self.post("/api/chat/local-action/claim", pending)
         self.assertEqual(error.exception.code, 409)
-        self.post('/api/chat/local-action/complete', {**pending, 'ok': True})
+        self.post("/api/chat/local-action/complete", {**pending, "ok": True})
         state = self.wait()
-        self.assertEqual(state['phase'], 'done', state['message'])
-        self.assertEqual(state['reaction']['id'], 'dance-stop')
-        self.assertEqual(state['history'], [])
+        self.assertEqual(state["phase"], "done", state["message"])
+        self.assertEqual(state["reaction"]["id"], "dance-stop")
+        self.assertEqual(state["history"], [])
         self.assertEqual(server.DATA.messages(server.DATA.active()), [])
         self.assertEqual(server.DATA.history(server.DATA.active()), [])
         self.assertEqual(self.fake.answer.call_count, 1)
         with self.assertRaises(HTTPError):
-            self.post('/api/chat/local-action/complete', {**pending, 'ok': True})
+            self.post("/api/chat/local-action/complete", {**pending, "ok": True})
 
     def test_model_event_failure_never_commits_success(self):
         pending = self.start_model_event()
-        self.post('/api/chat/local-action/claim', pending)
-        self.post('/api/chat/local-action/complete', {**pending, 'ok': False, 'kind': 'rejection', 'error': 'Permission denied'})
+        self.post("/api/chat/local-action/claim", pending)
+        self.post(
+            "/api/chat/local-action/complete",
+            {**pending, "ok": False, "kind": "rejection", "error": "Permission denied"},
+        )
         state = self.wait()
-        self.assertEqual(state['phase'], 'error')
-        self.assertEqual(state['local_error_kind'], 'rejection')
-        self.assertIsNone(state['reaction'])
+        self.assertEqual(state["phase"], "error")
+        self.assertEqual(state["local_error_kind"], "rejection")
+        self.assertIsNone(state["reaction"])
         self.assertEqual(server.DATA.history(server.DATA.active()), [])
 
     def test_event_disabled_before_claim_is_rejected_without_execution(self):
         pending = self.start_model_event()
-        events = server.DATA.effective_settings()['eventReactions']
-        next(item for item in events if item['id'] == pending['event_id'])['enabled'] = False
-        self.post('/api/settings', {'values': {'eventReactions': events}})
+        events = server.DATA.effective_settings()["eventReactions"]
+        next(item for item in events if item["id"] == pending["event_id"])["enabled"] = False
+        self.post("/api/settings", {"values": {"eventReactions": events}})
         with self.assertRaises(HTTPError):
-            self.post('/api/chat/local-action/claim', pending)
+            self.post("/api/chat/local-action/claim", pending)
         state = self.wait()
-        self.assertEqual(state['phase'], 'error')
-        self.assertEqual(state['local_error_kind'], 'rejection')
-        self.assertIsNone(state['reaction'])
+        self.assertEqual(state["phase"], "error")
+        self.assertEqual(state["local_error_kind"], "rejection")
+        self.assertIsNone(state["reaction"])
 
     def test_cancelled_model_event_cannot_be_claimed_later(self):
         pending = self.start_model_event()
-        self.post('/api/chat/interrupt', {})
+        self.post("/api/chat/interrupt", {})
         for _ in range(100):
-            if server.CHAT['phase'] == 'cancelled':
+            if server.CHAT["phase"] == "cancelled":
                 break
-            time.sleep(.01)
-        self.assertEqual(server.CHAT['phase'], 'cancelled')
+            time.sleep(0.01)
+        self.assertEqual(server.CHAT["phase"], "cancelled")
         with self.assertRaises(HTTPError):
-            self.post('/api/chat/local-action/claim', pending)
+            self.post("/api/chat/local-action/claim", pending)
         self.assertEqual(server.DATA.history(server.DATA.active()), [])
 
     def test_local_model_commands_can_be_disabled_without_disabling_normal_answers(self):
-        server.DATA.patch_settings({'localCommandsLLM': False})
-        self.fake.answer.return_value = ('Normal answer', None)
-        self.post('/api/chat/send', {'question': 'A normal question', 'model': 'test-model', 'local_event_ids': ['dance-stop']})
-        self.assertEqual(self.wait()['phase'], 'done')
-        self.assertNotIn('local_tools', self.fake.answer.call_args.kwargs)
+        server.DATA.patch_settings({"localCommandsLLM": False})
+        self.fake.answer.return_value = ("Normal answer", None)
+        self.post(
+            "/api/chat/send",
+            {
+                "question": "A normal question",
+                "model": "test-model",
+                "local_event_ids": ["dance-stop"],
+            },
+        )
+        self.assertEqual(self.wait()["phase"], "done")
+        self.assertNotIn("local_tools", self.fake.answer.call_args.kwargs)
 
     def test_memory_crud_rejects_csrf_and_exposes_summary_sources(self):
         with self.assertRaises(HTTPError) as error:
-            self.post('/api/chat/memory/save', {'content': 'Unauthorized'}, token=False)
+            self.post("/api/chat/memory/save", {"content": "Unauthorized"}, token=False)
         self.assertEqual(error.exception.code, 403)
-        _, created = self.post('/api/chat/memory/save', {'content': 'Original'})
-        self.post('/api/chat/memory/save', {'id': created['id'], 'content': 'Corrected'})
-        with urlopen(self.url + '/api/chat/memory?id=' + server.DATA.active()) as response:
+        _, created = self.post("/api/chat/memory/save", {"content": "Original"})
+        self.post("/api/chat/memory/save", {"id": created["id"], "content": "Corrected"})
+        with urlopen(self.url + "/api/chat/memory?id=" + server.DATA.active()) as response:
             data = json.load(response)
-        self.assertEqual(data['memories'][0]['content'], 'Corrected')
-        self.assertIsNone(data['summary'])
-        self.post('/api/chat/memory/delete', created)
+        self.assertEqual(data["memories"][0]["content"], "Corrected")
+        self.assertIsNone(data["summary"])
+        self.post("/api/chat/memory/delete", created)
         self.assertEqual(server.DATA.memories(), [])
 
     def test_summary_is_separate_from_question_and_failure_does_not_fail_answer(self):
-        server.DATA.patch_settings({'contextMaxMessages': 2, 'topicsEnabled': False})
+        server.DATA.patch_settings({"contextMaxMessages": 2, "topicsEnabled": False})
         for index in range(5):
-            turn = server.DATA.begin_turn(server.DATA.active(), 'Question ' + str(index), 'test-model')
-            server.DATA.finish_turn(turn, 'Answer ' + str(index), [])
+            turn = server.DATA.begin_turn(
+                server.DATA.active(), "Question " + str(index), "test-model"
+            )
+            server.DATA.finish_turn(turn, "Answer " + str(index), [])
         server.load_conversation(server.DATA.active())
+
         def answer(model, history, delta, **options):
-            if 'task_instructions' in options:
-                return 'A summary [1]', None
+            if "task_instructions" in options:
+                return "A summary [1]", None
             self.assertEqual(len(history), 3)
-            self.assertIn('summary', options['reference_context'])
-            return 'Current answer', None
+            self.assertIn("summary", options["reference_context"])
+            return "Current answer", None
+
         self.fake.answer.side_effect = answer
-        self.post('/api/chat/send', {'question': 'Continue', 'model': 'test-model'})
-        self.assertEqual(self.wait()['phase'], 'done')
+        self.post("/api/chat/send", {"question": "Continue", "model": "test-model"})
+        self.assertEqual(self.wait()["phase"], "done")
         original = server.DATA.summary(server.DATA.active())
-        self.assertEqual(len(original['message_ids']), 8)
-        with urlopen(self.url + '/api/chat/memory?id=' + server.DATA.active()) as response:
-            self.assertEqual(len(json.load(response)['sources']), 8)
+        self.assertEqual(len(original["message_ids"]), 8)
+        with urlopen(self.url + "/api/chat/memory?id=" + server.DATA.active()) as response:
+            self.assertEqual(len(json.load(response)["sources"]), 8)
+
         def failed_summary(model, history, delta, **options):
-            if 'task_instructions' in options:
-                raise RuntimeError('Offline summary')
-            return 'Still answered', None
+            if "task_instructions" in options:
+                raise RuntimeError("Offline summary")
+            return "Still answered", None
+
         self.fake.answer.side_effect = failed_summary
         for index in range(4):
-            self.post('/api/chat/send', {'question': 'Continue ' + str(index), 'model': 'test-model'})
-            self.assertEqual(self.wait()['phase'], 'done')
-        self.assertTrue(server.CHAT['summary_warning'])
+            self.post(
+                "/api/chat/send", {"question": "Continue " + str(index), "model": "test-model"}
+            )
+            self.assertEqual(self.wait()["phase"], "done")
+        self.assertTrue(server.CHAT["summary_warning"])
         self.assertEqual(server.DATA.summary(server.DATA.active()), original)
 
     def test_rebuild_summary_preserves_recent_history_and_uses_selected_model(self):
-        server.DATA.patch_settings({'contextMaxMessages': 2})
+        server.DATA.patch_settings({"contextMaxMessages": 2})
         for index in range(3):
-            turn = server.DATA.begin_turn(server.DATA.active(), 'Question ' + str(index), 'test-model')
-            server.DATA.finish_turn(turn, 'Answer ' + str(index), [])
+            turn = server.DATA.begin_turn(
+                server.DATA.active(), "Question " + str(index), "test-model"
+            )
+            server.DATA.finish_turn(turn, "Answer " + str(index), [])
         original = server.DATA.history(server.DATA.active())
-        self.fake.answer.return_value = ('Rebuilt summary [1]', None)
-        _, result = self.post('/api/chat/summary/rebuild', {'id': server.DATA.active(), 'model': 'test-model'})
-        self.assertEqual(len(result['summary']['message_ids']), 4)
+        self.fake.answer.return_value = ("Rebuilt summary [1]", None)
+        _, result = self.post(
+            "/api/chat/summary/rebuild", {"id": server.DATA.active(), "model": "test-model"}
+        )
+        self.assertEqual(len(result["summary"]["message_ids"]), 4)
         self.assertEqual(server.DATA.history(server.DATA.active()), original)
-        self.assertIn('task_instructions', self.fake.answer.call_args.kwargs)
+        self.assertIn("task_instructions", self.fake.answer.call_args.kwargs)
 
     def test_complete_reply_and_followup_history(self):
         seen_history = []
+
         def answer(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
-            self.assertEqual(local_tools.names, {'create_reminder', 'list_reminders'})
+            self.assertEqual(local_tools.names, {"create_reminder", "list_reminders"})
             seen_history.append([dict(item) for item in history])
-            on_delta('Dobrý ')
-            on_delta('den.')
-            return 'Dobrý den.', None
+            on_delta("Dobrý ")
+            on_delta("den.")
+            return "Dobrý den.", None
+
         self.fake.answer.side_effect = answer
-        code, _ = self.post('/api/chat/send', {'question':'Ahoj','model':'test-model'})
+        code, _ = self.post("/api/chat/send", {"question": "Ahoj", "model": "test-model"})
         self.assertEqual(code, 202)
         state = self.wait()
-        self.assertEqual(state['phase'],'done')
-        self.assertEqual(state['question_created_at'],state['saved_messages'][0]['created_at'])
-        self.assertEqual(state['answer_created_at'],state['saved_messages'][1]['created_at'])
-        self.assertTrue(state['answer_created_at'].endswith('+00:00'))
-        self.assertEqual(state['history'],[{'role':'user','content':'Ahoj'},{'role':'assistant','content':'Dobrý den.'}])
-        self.post('/api/chat/send', {'question':'Jak se máš?','model':'test-model'})
-        self.assertEqual(self.wait()['phase'],'done')
+        self.assertEqual(state["phase"], "done")
+        self.assertEqual(state["question_created_at"], state["saved_messages"][0]["created_at"])
+        self.assertEqual(state["answer_created_at"], state["saved_messages"][1]["created_at"])
+        self.assertTrue(state["answer_created_at"].endswith("+00:00"))
+        self.assertEqual(
+            state["history"],
+            [{"role": "user", "content": "Ahoj"}, {"role": "assistant", "content": "Dobrý den."}],
+        )
+        self.post("/api/chat/send", {"question": "Jak se máš?", "model": "test-model"})
+        self.assertEqual(self.wait()["phase"], "done")
         sent_history = seen_history[1]
-        self.assertEqual(len(sent_history),3)
-        self.assertEqual(sent_history[2]['content'],'Jak se máš?')
+        self.assertEqual(len(sent_history), 3)
+        self.assertEqual(sent_history[2]["content"], "Jak se máš?")
 
     def test_failed_reply_is_not_committed(self):
         from mika.chatgpt import ConnectionError
+
         def fail(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
-            on_delta('Nedokončený text')
-            raise ConnectionError('Interrupted connection')
+            on_delta("Nedokončený text")
+            raise ConnectionError("Interrupted connection")
+
         self.fake.answer.side_effect = fail
-        self.post('/api/chat/send', {'question':'Ahoj','model':'test-model'})
+        self.post("/api/chat/send", {"question": "Ahoj", "model": "test-model"})
         state = self.wait()
-        self.assertEqual(state['phase'],'error')
-        self.assertEqual(state['history'],[])
-        self.assertEqual(state['text'],'Nedokončený text')
-        self.post('/api/chat/reset',{})
-        self.assertEqual(self.wait()['phase'],'idle')
+        self.assertEqual(state["phase"], "error")
+        self.assertEqual(state["history"], [])
+        self.assertEqual(state["text"], "Nedokončený text")
+        self.post("/api/chat/reset", {})
+        self.assertEqual(self.wait()["phase"], "idle")
 
     def test_web_sources_preserved_but_not_sent_as_api_history_fields(self):
-        calls=[]
-        def answer(model, history, on_delta, cancel_event=None, web_search=False, on_web=None, location=None, profile=None, local_tools=None):
+        calls = []
+
+        def answer(
+            model,
+            history,
+            on_delta,
+            cancel_event=None,
+            web_search=False,
+            on_web=None,
+            location=None,
+            profile=None,
+            local_tools=None,
+        ):
             calls.append(history)
             self.assertTrue(web_search)
-            self.assertEqual(location,{'mode':'static','text':'Brno'})
-            on_web({'state':'searching'})
-            on_web({'annotations':[
-                {'type':'url_citation','url':'https://example.com/weather','title':'Počasí'},
-                {'type':'url_citation','url':'https://example.com/weather','title':'Duplicate'},
-                {'url':'javascript:alert(1)'}, {'url':'https://[malformed'},
-                {'url':'https://user:password@example.com'}]})
-            on_delta('Ověřená odpověď.')
-            return 'Ověřená odpověď.',None
-        self.fake.answer.side_effect=answer
-        for question in ('Počasí?','A zítra?'):
-            self.post('/api/chat/send',{'question':question,'model':'test-model','web_search':True,'location':{'mode':'static','text':'Brno'}})
-            state=self.wait()
-            self.assertEqual(state['phase'],'done')
-            self.assertEqual(state['sources'],[{'url':'https://example.com/weather','title':'Počasí'}])
-            self.assertEqual(state['history'][-1]['sources'],state['sources'])
-        self.assertEqual(set(calls[-1][1]),{'role','content'})
+            self.assertEqual(location, {"mode": "static", "text": "Brno"})
+            on_web({"state": "searching"})
+            on_web(
+                {
+                    "annotations": [
+                        {
+                            "type": "url_citation",
+                            "url": "https://example.com/weather",
+                            "title": "Počasí",
+                        },
+                        {
+                            "type": "url_citation",
+                            "url": "https://example.com/weather",
+                            "title": "Duplicate",
+                        },
+                        {"url": "javascript:alert(1)"},
+                        {"url": "https://[malformed"},
+                        {"url": "https://user:password@example.com"},
+                    ]
+                }
+            )
+            on_delta("Ověřená odpověď.")
+            return "Ověřená odpověď.", None
+
+        self.fake.answer.side_effect = answer
+        for question in ("Počasí?", "A zítra?"):
+            self.post(
+                "/api/chat/send",
+                {
+                    "question": question,
+                    "model": "test-model",
+                    "web_search": True,
+                    "location": {"mode": "static", "text": "Brno"},
+                },
+            )
+            state = self.wait()
+            self.assertEqual(state["phase"], "done")
+            self.assertEqual(
+                state["sources"], [{"url": "https://example.com/weather", "title": "Počasí"}]
+            )
+            self.assertEqual(state["history"][-1]["sources"], state["sources"])
+        self.assertEqual(set(calls[-1][1]), {"role", "content"})
 
     def test_saved_chat_management_and_resume(self):
-        self.fake.answer.return_value = ('Uložená odpověď.', None)
-        self.post('/api/chat/send', {'question':'Uložená otázka','model':'test-model'})
+        self.fake.answer.return_value = ("Uložená odpověď.", None)
+        self.post("/api/chat/send", {"question": "Uložená otázka", "model": "test-model"})
         first = self.wait()
-        identifier = first['conversation_id']
-        self.post('/api/chat/reset', {})
-        self.assertNotEqual(server.CHAT['conversation_id'], identifier)
-        self.post('/api/chat/rename', {'id':identifier,'title':'Moje historie'})
-        with urlopen(self.url+'/api/chat/conversations') as response:
-            entries=json.load(response)['conversations']
-        self.assertEqual(next(c for c in entries if c['id']==identifier)['title'], 'Moje historie')
-        self.post('/api/chat/open', {'id':identifier})
-        self.assertEqual(server.CHAT['history'],first['history'])
+        identifier = first["conversation_id"]
+        self.post("/api/chat/reset", {})
+        self.assertNotEqual(server.CHAT["conversation_id"], identifier)
+        self.post("/api/chat/rename", {"id": identifier, "title": "Moje historie"})
+        with urlopen(self.url + "/api/chat/conversations") as response:
+            entries = json.load(response)["conversations"]
+        self.assertEqual(
+            next(c for c in entries if c["id"] == identifier)["title"], "Moje historie"
+        )
+        self.post("/api/chat/open", {"id": identifier})
+        self.assertEqual(server.CHAT["history"], first["history"])
         # Simulate restarting the storage and restoring the last active chat.
         server.DATA = server.Store(server.DATA.directory)
-        server.CHAT.pop('conversation_id')
-        with urlopen(self.url+'/api/chat/status') as response:
-            resumed=json.load(response)
-        self.assertEqual(resumed['conversation_id'],identifier)
-        self.assertEqual(resumed['history'],first['history'])
-        for format in ('json','md'):
-            with urlopen(self.url+f'/api/chat/export?id={identifier}&format={format}') as response:
-                self.assertIn('Uložená odpověď.',response.read().decode())
-        self.post('/api/chat/delete', {'id':identifier})
-        self.assertNotEqual(server.CHAT['conversation_id'],identifier)
+        server.CHAT.pop("conversation_id")
+        with urlopen(self.url + "/api/chat/status") as response:
+            resumed = json.load(response)
+        self.assertEqual(resumed["conversation_id"], identifier)
+        self.assertEqual(resumed["history"], first["history"])
+        for format in ("json", "md"):
+            with urlopen(
+                self.url + f"/api/chat/export?id={identifier}&format={format}"
+            ) as response:
+                self.assertIn("Uložená odpověď.", response.read().decode())
+        self.post("/api/chat/delete", {"id": identifier})
+        self.assertNotEqual(server.CHAT["conversation_id"], identifier)
         with self.assertRaises(HTTPError):
-            self.post('/api/chat/open',{'id':identifier})
+            self.post("/api/chat/open", {"id": identifier})
 
-    def test_shared_settings_migration_and_csrf(self):
-        self.post('/api/settings/migrate', {'values':{'speechSpeed':'1.15','staticLocation':'Brno'}})
-        self.post('/api/settings/migrate', {'values':{'speechSpeed':'0.85'}})
-        self.post('/api/settings', {'values':{'device':'cpu'}})
-        with urlopen(self.url+'/api/settings') as response:
-            settings=json.load(response)
-        self.assertEqual(settings['defaults'], server.DATA.defaults['settings'])
-        self.assertEqual(settings['deviceDefaults'], server.DATA.defaults['device'])
-        self.assertEqual(settings['values'],{'speechSpeed':'1.15','staticLocation':'Brno','device':'cpu'})
+    def test_removed_settings_import_route_is_unavailable(self):
         with self.assertRaises(HTTPError) as error:
-            self.post('/api/settings', {'values':{'device':'cuda'}}, token=False)
-        self.assertEqual(error.exception.code,403)
+            self.post("/api/settings/migrate", {"values": {"speechSpeed": "0.5"}})
+        self.assertEqual(error.exception.code, 404)
+        self.assertEqual(server.DATA.settings()["values"], {})
+
+    def test_shared_settings_and_csrf(self):
+        self.post("/api/settings", {"values": {"speechSpeed": "1.15", "staticLocation": "Brno"}})
+        self.post("/api/settings", {"values": {"device": "cpu"}})
+        with urlopen(self.url + "/api/settings") as response:
+            settings = json.load(response)
+        self.assertEqual(settings["defaults"], server.DATA.defaults["settings"])
+        self.assertEqual(settings["deviceDefaults"], server.DATA.defaults["device"])
+        self.assertEqual(
+            settings["values"], {"speechSpeed": "1.15", "staticLocation": "Brno", "device": "cpu"}
+        )
+        with self.assertRaises(HTTPError) as error:
+            self.post("/api/settings", {"values": {"device": "cuda"}}, token=False)
+        self.assertEqual(error.exception.code, 403)
         with self.assertRaises(HTTPError):
-            self.post('/api/settings',{'values':{'microphone':'not-shared'}})
+            self.post("/api/settings", {"values": {"microphone": "not-shared"}})
 
     def test_remark_library_settings_roundtrip(self):
-        remark = json.loads(json.dumps(server.DATA.defaults['settings']['remarkLibrary'][0]))
-        remark['id'] = 'custom-remark'
-        remark['text'] = {'cs': 'Moje vlastní hláška.', 'en': 'My custom remark.'}
-        self.post('/api/settings', {'values': {'remarkLibrary': [remark]}})
-        with urlopen(self.url + '/api/settings') as response:
+        remark = json.loads(json.dumps(server.DATA.defaults["settings"]["remarkLibrary"][0]))
+        remark["id"] = "custom-remark"
+        remark["text"] = {"cs": "Moje vlastní hláška.", "en": "My custom remark."}
+        self.post("/api/settings", {"values": {"remarkLibrary": [remark]}})
+        with urlopen(self.url + "/api/settings") as response:
             settings = json.load(response)
-        self.assertEqual(settings['values']['remarkLibrary'], [remark])
+        self.assertEqual(settings["values"]["remarkLibrary"], [remark])
         with self.assertRaises(HTTPError) as error:
-            self.post('/api/settings', {'values': {'remarkLibrary': [remark, remark]}})
+            self.post("/api/settings", {"values": {"remarkLibrary": [remark, remark]}})
         self.assertEqual(error.exception.code, 400)
-        self.assertEqual(server.DATA.effective_settings()['remarkLibrary'], [remark])
-        self.post('/api/settings', {'values': {'remarkLibrary': []}})
-        self.assertEqual(server.DATA.effective_settings()['remarkLibrary'], [])
+        self.assertEqual(server.DATA.effective_settings()["remarkLibrary"], [remark])
+        self.post("/api/settings", {"values": {"remarkLibrary": []}})
+        self.assertEqual(server.DATA.effective_settings()["remarkLibrary"], [])
 
     def test_attachment_and_browser_clock_roundtrip(self):
-        received=[]
-        def answer(model,history,on_delta,cancel_event=None,client_clock=None, profile=None,local_tools=None):
-            received.append((history,client_clock));return 'Přečteno.',None
-        self.fake.answer.side_effect=answer
-        self.post('/api/chat/send',{'question':'','model':'test-model','attachments':[
-            {'name':'poznámka.txt','data':base64.b64encode('Poznámka s češtinou'.encode()).decode()}],
-            'client_clock':{'utc':'2026-11-05T23:30:00Z','offset_minutes':840,'timezone':'Pacific/Kiritimati'}})
-        state=self.wait();self.assertEqual(state['phase'],'done')
-        self.assertIn('Poznámka s češtinou',received[0][0][-1]['content'][1]['text'])
-        self.assertTrue(received[0][1]['local'].startswith('2026-11-06T13:30'))
-        attached=state['saved_messages'][0]['attachments'][0]
-        with urlopen(self.url+'/api/chat/attachment?id='+attached['id']) as response:
-            self.assertEqual(response.read(),'Poznámka s češtinou'.encode())
-            self.assertIn('filename*=',response.headers['Content-Disposition'])
-        self.post('/api/chat/send',{'question':'Co bylo v příloze?','model':'test-model'})
-        self.assertEqual(self.wait()['phase'],'done')
-        self.assertIsInstance(received[-1][0][0]['content'],list,'A followup must still include the original attachment')
-        self.post('/api/chat/delete',{'id':state['conversation_id']})
-        with self.assertRaises(HTTPError):urlopen(self.url+'/api/chat/attachment?id='+attached['id'])
+        received = []
+
+        def answer(
+            model,
+            history,
+            on_delta,
+            cancel_event=None,
+            client_clock=None,
+            profile=None,
+            local_tools=None,
+        ):
+            received.append((history, client_clock))
+            return "Přečteno.", None
+
+        self.fake.answer.side_effect = answer
+        self.post(
+            "/api/chat/send",
+            {
+                "question": "",
+                "model": "test-model",
+                "attachments": [
+                    {
+                        "name": "poznámka.txt",
+                        "data": base64.b64encode("Poznámka s češtinou".encode()).decode(),
+                    }
+                ],
+                "client_clock": {
+                    "utc": "2026-11-05T23:30:00Z",
+                    "offset_minutes": 840,
+                    "timezone": "Pacific/Kiritimati",
+                },
+            },
+        )
+        state = self.wait()
+        self.assertEqual(state["phase"], "done")
+        self.assertIn("Poznámka s češtinou", received[0][0][-1]["content"][1]["text"])
+        self.assertTrue(received[0][1]["local"].startswith("2026-11-06T13:30"))
+        attached = state["saved_messages"][0]["attachments"][0]
+        with urlopen(self.url + "/api/chat/attachment?id=" + attached["id"]) as response:
+            self.assertEqual(response.read(), "Poznámka s češtinou".encode())
+            self.assertIn("filename*=", response.headers["Content-Disposition"])
+        self.post("/api/chat/send", {"question": "Co bylo v příloze?", "model": "test-model"})
+        self.assertEqual(self.wait()["phase"], "done")
+        self.assertIsInstance(
+            received[-1][0][0]["content"],
+            list,
+            "A followup must still include the original attachment",
+        )
+        self.post("/api/chat/delete", {"id": state["conversation_id"]})
+        with self.assertRaises(HTTPError):
+            urlopen(self.url + "/api/chat/attachment?id=" + attached["id"])
 
     def test_generated_artifact_is_downloadable_and_resumes(self):
-        text='Připravuji výsledek.\n````file:vysledek.csv\nměsto,teplota\nBrno,9\n````\n'
-        self.fake.answer.return_value=(text,None)
-        self.post('/api/chat/send',{'question':'Vytvoř CSV','model':'test-model'})
-        state=self.wait();self.assertEqual(state['phase'],'done')
-        output=state['saved_messages'][-1]['attachments'][0]
-        self.assertEqual(output['direction'],'output')
-        with urlopen(self.url+'/api/chat/attachment?id='+output['id']) as response:
-            self.assertEqual(response.read(),'město,teplota\nBrno,9\n'.encode())
-        self.post('/api/chat/open',{'id':state['conversation_id']})
-        self.assertEqual(server.CHAT['saved_messages'][-1]['attachments'][0]['id'],output['id'])
+        text = "Připravuji výsledek.\n````file:vysledek.csv\nměsto,teplota\nBrno,9\n````\n"
+        self.fake.answer.return_value = (text, None)
+        self.post("/api/chat/send", {"question": "Vytvoř CSV", "model": "test-model"})
+        state = self.wait()
+        self.assertEqual(state["phase"], "done")
+        output = state["saved_messages"][-1]["attachments"][0]
+        self.assertEqual(output["direction"], "output")
+        with urlopen(self.url + "/api/chat/attachment?id=" + output["id"]) as response:
+            self.assertEqual(response.read(), "město,teplota\nBrno,9\n".encode())
+        self.post("/api/chat/open", {"id": state["conversation_id"]})
+        self.assertEqual(server.CHAT["saved_messages"][-1]["attachments"][0]["id"], output["id"])
 
     def test_profile_applies_to_new_chats_and_can_be_disabled(self):
-        seen=[]
-        def answer(model,history,on_delta,cancel_event=None,profile=None,persona=None,local_tools=None):
-            seen.append((profile,persona))
-            return 'Testovací odpověď.',None
-        self.fake.answer.side_effect=answer
-        self.post('/api/settings',{'values':{'profileEnabled':True,'profileName':'Anno','profileAddress':'informal','assistantEnabled':True,'assistantName':'Mika'}})
+        seen = []
+
+        def answer(
+            model,
+            history,
+            on_delta,
+            cancel_event=None,
+            profile=None,
+            persona=None,
+            local_tools=None,
+        ):
+            seen.append((profile, persona))
+            return "Testovací odpověď.", None
+
+        self.fake.answer.side_effect = answer
+        self.post(
+            "/api/settings",
+            {
+                "values": {
+                    "profileEnabled": True,
+                    "profileName": "Anno",
+                    "profileAddress": "informal",
+                    "assistantEnabled": True,
+                    "assistantName": "Mika",
+                }
+            },
+        )
         for _ in range(2):
-            self.post('/api/chat/reset',{})
-            self.post('/api/chat/send',{'question':'Jak mě oslovíš?','model':'test-model'})
-            self.assertEqual(self.wait()['phase'],'done')
-        self.assertEqual(seen,[({'address':'Anno','form_of_address':'informal','language':'Czech'},{'name':'Mika'})]*2)
-        self.post('/api/settings',{'values':{'profileEnabled':False}})
-        self.post('/api/chat/send',{'question':'Bez profilu','model':'test-model'})
-        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],({'language':'Czech'},{'name':'Mika'}))
-        self.post('/api/settings',{'values':{'assistantEnabled':False}})
-        self.post('/api/chat/send',{'question':'Bez postavy','model':'test-model'})
-        self.assertEqual(self.wait()['phase'],'done');self.assertEqual(seen[-1],({'language':'Czech'},None))
+            self.post("/api/chat/reset", {})
+            self.post("/api/chat/send", {"question": "Jak mě oslovíš?", "model": "test-model"})
+            self.assertEqual(self.wait()["phase"], "done")
+        self.assertEqual(
+            seen,
+            [
+                (
+                    {"address": "Anno", "form_of_address": "informal", "language": "Czech"},
+                    {"name": "Mika"},
+                )
+            ]
+            * 2,
+        )
+        self.post("/api/settings", {"values": {"profileEnabled": False}})
+        self.post("/api/chat/send", {"question": "Bez profilu", "model": "test-model"})
+        self.assertEqual(self.wait()["phase"], "done")
+        self.assertEqual(seen[-1], ({"language": "Czech"}, {"name": "Mika"}))
+        self.post("/api/settings", {"values": {"assistantEnabled": False}})
+        self.post("/api/chat/send", {"question": "Bez postavy", "model": "test-model"})
+        self.assertEqual(self.wait()["phase"], "done")
+        self.assertEqual(seen[-1], ({"language": "Czech"}, None))
 
     def test_interrupt_discards_partial_and_accepts_next_question(self):
         started = threading.Event()
-        def interrupted(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
-            on_delta('Část původní odpovědi')
+
+        def interrupted(
+            model, history, on_delta, cancel_event=None, profile=None, local_tools=None
+        ):
+            on_delta("Část původní odpovědi")
             started.set()
             self.assertTrue(cancel_event.wait(2))
             # Even a late successful return must never commit a cancelled turn.
-            return 'Pozdní původní odpověď', None
-        self.fake.answer.side_effect=interrupted
-        self.post('/api/chat/send',{'question':'Původní otázka','model':'test-model'})
+            return "Pozdní původní odpověď", None
+
+        self.fake.answer.side_effect = interrupted
+        self.post("/api/chat/send", {"question": "Původní otázka", "model": "test-model"})
         self.assertTrue(started.wait(1))
-        self.post('/api/chat/interrupt',{})
+        self.post("/api/chat/interrupt", {})
         for _ in range(100):
-            with urlopen(self.url+'/api/chat/status') as response:
-                state=json.load(response)
-            if state['phase']=='cancelled':break
-            time.sleep(.01)
-        self.assertEqual(state['phase'],'cancelled')
-        self.assertEqual(state['history'],[])
+            with urlopen(self.url + "/api/chat/status") as response:
+                state = json.load(response)
+            if state["phase"] == "cancelled":
+                break
+            time.sleep(0.01)
+        self.assertEqual(state["phase"], "cancelled")
+        self.assertEqual(state["history"], [])
         for _ in range(100):
-            if not server.CHAT_LOCK.locked():break
-            time.sleep(.01)
+            if not server.CHAT_LOCK.locked():
+                break
+            time.sleep(0.01)
+
         def reply(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
             self.assertFalse(cancel_event.is_set())
-            on_delta('Nová odpověď')
-            return 'Nová odpověď',None
-        self.fake.answer.side_effect=reply
-        self.post('/api/chat/send',{'question':'Nová otázka','model':'test-model'})
-        state=self.wait()
-        self.assertEqual(state['phase'],'done')
-        self.assertEqual(state['history'][0]['content'],'Nová otázka')
-        self.assertEqual(len(state['history']),2)
+            on_delta("Nová odpověď")
+            return "Nová odpověď", None
+
+        self.fake.answer.side_effect = reply
+        self.post("/api/chat/send", {"question": "Nová otázka", "model": "test-model"})
+        state = self.wait()
+        self.assertEqual(state["phase"], "done")
+        self.assertEqual(state["history"][0]["content"], "Nová otázka")
+        self.assertEqual(len(state["history"]), 2)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

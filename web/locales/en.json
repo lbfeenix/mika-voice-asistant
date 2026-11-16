@@ -1,4 +1,9 @@
 {
+  "Bundled assets cannot be modified.": "Bundled assets cannot be modified.",
+  "Bundled avatars cannot be deleted.": "Bundled avatars cannot be deleted.",
+  "Loading application…": "Loading application…",
+  "Reload application": "Reload application",
+  "JavaScript is required to start the application.": "JavaScript is required to start the application.",
   "Approximate age group (optional)": "Approximate age group (optional)",
   "Not specified": "Not specified",
   "Under 8 years": "Under 8 years",
