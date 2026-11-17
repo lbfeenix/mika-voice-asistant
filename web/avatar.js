@@ -27,11 +27,13 @@ import { AvatarRenderLoop } from './avatar-render-loop.mjs';
 import { releaseAvatarRenderBuffers } from './avatar-render-resources.mjs';
 import { AvatarLighting } from './avatar-lighting.mjs';
 import { AvatarShadows } from './avatar-shadows.mjs';
+import { AvatarGround } from './avatar-ground.mjs';
+import { AvatarGroundUI } from './avatar-ground-ui.mjs';
 
 const el = (id) => document.getElementById(id),
   player = el('speechPlayer'),
   stage = el('avatarStage');
-let lighting, shadows, applyLighting;
+let lighting, shadows, ground, groundUI, applyLighting;
 let vrm,
   renderer,
   controls,
@@ -55,7 +57,10 @@ const gestures = new AvatarGestures(),
 
 const demo = new AvatarTest(),
   gaze = new AvatarGaze();
-let manualUntil = 0;
+let manualUntil = 0,
+  manualPlayback = null,
+  resourceSnapshot = null,
+  resourcePaused = false;
 let importedOrigin = null,
   musicAnimations;
 const importedMotion = new VRMAPlayback(() => {
@@ -114,21 +119,43 @@ const renderLoop = new AvatarRenderLoop({
   cancelFrame: (id) => window.cancelAnimationFrame(id),
 });
 document.addEventListener('visibilitychange', () => renderLoop.wake());
-window.addEventListener('hlas:resource-state', () => {
-  if (
-    renderer &&
-    window.HlasResources?.active &&
-    !resourceContextLost &&
-    renderer.extensions.has('WEBGL_lose_context')
-  ) {
+// Capture the snapshot before voice and music listeners clear transient motion.
+window.addEventListener(
+  'hlas:resource-state',
+  () => {
+    const paused = !!window.HlasResources?.active;
+    if (paused && !resourcePaused) {
+      const now = gestureTime();
+      resourceSnapshot = {
+        idleRemaining: automation?.nextAt == null ? null : Math.max(0, automation.nextAt - now),
+        itemId:
+          manualUntil > now && (importedMotion.playing || gestures.sample(now))
+            ? manualPlayback
+            : null,
+      };
+      vrmaUI?.cancelPendingPlayback();
+      demo.clear();
+      gestures.clear();
+      importedMotion.clear();
+      manualUntil = 0;
+    }
+    resourcePaused = paused;
+    if (
+      renderer &&
+      window.HlasResources?.active &&
+      !resourceContextLost &&
+      renderer.extensions.has('WEBGL_lose_context')
+    ) {
+      renderLoop.wake();
+      resourceContextLost = true;
+      renderer.forceContextLoss();
+    } else if (renderer && !window.HlasResources?.active && resourceContextLost) {
+      renderer.forceContextRestore();
+    }
     renderLoop.wake();
-    resourceContextLost = true;
-    renderer.forceContextLoss();
-  } else if (renderer && !window.HlasResources?.active && resourceContextLost) {
-    renderer.forceContextRestore();
-  }
-  renderLoop.wake();
-});
+  },
+  { capture: true },
+);
 el('avatarLimitFps').addEventListener('change', () => renderLoop.wake());
 
 // Decode only the assistant clip. Playback time remains the source of truth,
@@ -180,6 +207,7 @@ window.addEventListener('hlas:listener-start', () => {
   listening = true;
 });
 window.addEventListener('hlas:interrupt', (event) => {
+  resourceSnapshot = null;
   if (event.detail?.source === 'listener') automation?.activity();
   else {
     automation?.cancel();
@@ -247,17 +275,20 @@ for (const type of ['keydown', 'input'])
   document.addEventListener(
     type,
     () => {
+      if (resourceSnapshot) resourceSnapshot.idleRemaining = null;
       automation?.activity();
       if (window.HlasReactions?.activeEvent === 'idle') window.HlasReactions.cancel();
     },
     true,
   );
 window.addEventListener('hlas:animation-rules', () => {
+  resourceSnapshot = null;
   musicAnimations?.cancel();
   automation?.cancel();
   if (automation) automation.seen = { thinking: false, speaking: false };
 });
 el('avatarRandomIdle').addEventListener('change', () => {
+  if (resourceSnapshot) resourceSnapshot.idleRemaining = null;
   if (
     !el('avatarRandomIdle').checked &&
     ['idle', 'thinking', 'speaking'].includes(window.HlasReactions?.activeEvent)
@@ -270,7 +301,16 @@ el('avatarRandomIdle').addEventListener('change', () => {
   }
 });
 for (const id of ['avatarIdleMin', 'avatarIdleMax'])
-  el(id).addEventListener('change', () => automation?.activity());
+  el(id).addEventListener('change', () => {
+    if (resourceSnapshot) resourceSnapshot.idleRemaining = null;
+    automation?.activity();
+  });
+window.addEventListener('hlas:stop-all', () => {
+  resourceSnapshot = null;
+});
+window.addEventListener('hlas:before-animation-play', () => {
+  resourceSnapshot = null;
+});
 
 function frameCamera(
   view = el('avatarView').value === 'body' ? 'body' : 'portrait',
@@ -345,6 +385,14 @@ function animate(now, dt) {
     return;
   }
   resize();
+  if (resourceSnapshot && !resourcePaused) {
+    const snapshot = resourceSnapshot;
+    resourceSnapshot = null;
+    if (snapshot.idleRemaining !== null && automation)
+      automation.nextAt = now / 1000 + snapshot.idleRemaining;
+    const item = snapshot.itemId && vrmaUI?.findItem(snapshot.itemId);
+    if (item && !vrmaUI.busy) void vrmaUI.play(item, { valid: () => active() && !resourcePaused });
+  }
   time += dt;
   controls.update();
   musicAnimations?.tick(now / 1000);
@@ -557,6 +605,7 @@ function animate(now, dt) {
     el('avatarState').textContent = translatedState;
 }
 async function loadModel(url, item) {
+  resourceSnapshot = null;
   status('Loading avatar model…');
   let candidateScene = null;
   try {
@@ -594,6 +643,7 @@ async function loadModel(url, item) {
     scene.add(vrm.scene);
     candidateScene = null;
     shadows.setModel(vrm.scene);
+    ground.setHeight(height);
     applyLighting();
     for (const name of Object.keys(bones)) delete bones[name];
     Object.assign(bones, nextBones);
@@ -662,6 +712,15 @@ async function init() {
     camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
     lighting = new AvatarLighting(scene);
     shadows = new AvatarShadows(scene, renderer, window.HlasSettings.get('avatarShadowQuality'));
+    ground = new AvatarGround(scene, window.HlasSettings.get('avatarGroundAppearance'));
+    const updateGround = () => {
+      ground.setMode(el('avatarGround').value);
+      const visible = ground.pedestal.visible || ground.floor.visible || ground.custom?.visible;
+      shadows.floor.visible = !!(!visible && shadows.enabled && shadows.key && shadows.bounds);
+      renderLoop.wake();
+    };
+    groundUI = new AvatarGroundUI({ document, fetch, ground, update: updateGround });
+    ground.setColor(el('avatarGroundColor').value);
     applyLighting = () => {
       lighting.apply(
         window.HlasSettings.get('avatarLightingProfiles'),
@@ -671,7 +730,7 @@ async function init() {
       const side = el('avatarShadows').value;
       shadows.apply(lighting, side !== 'none', Number(el('avatarShadowContrast').value), side);
       shadows.updateDirection(camera);
-      renderLoop.wake();
+      updateGround();
     };
     applyLighting();
     el('avatarLightingStyle').addEventListener('change', applyLighting);
@@ -722,6 +781,7 @@ async function init() {
     ).observe(stage);
     renderLoop.start();
     await new AvatarLibraryUI({ document, fetch, loadModel }).start();
+    await groundUI.start();
   } catch (error) {
     failed = true;
     el('avatarState').textContent = 'Avatar is unavailable';
@@ -756,6 +816,7 @@ for (const button of document.querySelectorAll('[data-avatar-action]'))
 el('avatarView').onchange = () => cameraState?.changeView();
 el('avatarResetPosition').onclick = () => cameraState?.reset();
 const manual = (kind, label) => {
+  resourceSnapshot = null;
   window.HlasReactions?.cancel();
   if (!el('avatarEnabled').checked) {
     status('Enable the avatar display before testing.');
@@ -786,6 +847,7 @@ for (const [id, kind, label] of [
 ])
   el(id).onclick = () => manual(kind, label);
 el('avatarTest').onclick = () => {
+  resourceSnapshot = null;
   window.HlasReactions?.cancel();
   if (!el('avatarEnabled').checked) {
     status('Enable the avatar display before testing.');
@@ -798,6 +860,7 @@ el('avatarTest').onclick = () => {
   status('Testing: right hand with smile → left hand → nod.');
 };
 el('avatarEnabled').onchange = () => {
+  resourceSnapshot = null;
   if (!el('avatarEnabled').checked) {
     demo.clear();
     window.HlasAvatarReactions.stop();
@@ -832,6 +895,8 @@ window.addEventListener('beforeunload', () => {
   controls?.dispose();
   if (vrm) VRMUtils.deepDispose(vrm.scene);
   shadows?.dispose();
+  groundUI?.dispose();
+  ground?.dispose();
   renderer?.dispose();
 });
 vrmaUI = new VRMAUI({
@@ -843,6 +908,8 @@ vrmaUI = new VRMAUI({
   playSystem: (item, options = {}) => {
     if (!vrm || !el('avatarEnabled').checked) throw Error('Nejprve zapni avatara.');
     if (options.origin !== 'emoji') emojiMotion = false;
+    manualPlayback =
+      !options.automatic && !options.reaction && (item.rules.repeatCount ?? 1) > 1 ? item.id : null;
     if (!options.automatic) {
       automation?.cancel();
       automation?.notePlayed(item, gestureTime());
@@ -863,6 +930,10 @@ vrmaUI = new VRMAUI({
   playAnimation: (animation, options = {}) => {
     if (!vrm || !el('avatarEnabled').checked) throw Error('Nejprve zapni avatara.');
     if (options.origin !== 'emoji') emojiMotion = false;
+    manualPlayback =
+      !options.automatic && !options.reaction && (options.item?.rules?.repeatCount ?? 1) > 1
+        ? options.item.id
+        : null;
     demo.clear();
     gestures.clear();
     if (!options.automatic) {
@@ -892,6 +963,8 @@ vrmaUI = new VRMAUI({
     manualUntil = options.automatic ? 0 : now + animation.duration * repeats + 0.5;
   },
   stopAnimation: (smooth = false) => {
+    resourceSnapshot = null;
+    manualPlayback = null;
     automation?.cancel();
     manualUntil = 0;
     if (smooth) importedMotion.stop(gestureTime());
@@ -1054,6 +1127,8 @@ window.HlasAvatarReactions = {
   playEvent: (event, animations, valid) =>
     playEventAnimations(animations, valid, { origin: event }),
   stop({ preserveMusic = !!window.HlasReactions?.preservingMusic } = {}) {
+    // Listener shutdown also cancels reactions while entering resource saving.
+    if (!resourcePaused) resourceSnapshot = null;
     vrmaUI?.cancelPendingPlayback();
     automation?.cancel();
     manualUntil = 0;

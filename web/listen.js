@@ -301,6 +301,17 @@
       const routed = router.route(result.text, Date.now());
       const directReminder = routed.kind === 'question' && reminderPrefix(routed.text);
       if (routed.kind === 'question' && !data.limit) {
+        const camera = new CustomEvent('hlas:camera-command', {
+          cancelable: true,
+          detail: { text: routed.text },
+        });
+        window.dispatchEvent(camera);
+        if (camera.defaultPrevented) {
+          if (router.deadline > Date.now()) router.deadline = Date.now() + router.timeoutMs;
+          lastCommandStatus = camera.detail.status;
+          status(lastCommandStatus);
+          return;
+        }
         const music = new CustomEvent('hlas:music-command', {
           cancelable: true,
           detail: { text: routed.text },
@@ -612,6 +623,20 @@
     }
     const commandText = wake !== null ? wake : VoiceRouting.afterPrefix(text, routing.address);
     if (!commandText) return;
+    const camera = new CustomEvent('hlas:camera-command', {
+      cancelable: true,
+      detail: { text: commandText, probe: !!event.detail.probe },
+    });
+    window.dispatchEvent(camera);
+    if (camera.defaultPrevented) {
+      event.preventDefault();
+      event.detail.status = camera.detail.status;
+      if (!event.detail.probe) {
+        lastCommandStatus = camera.detail.status;
+        status(lastCommandStatus);
+      }
+      return;
+    }
     const music = new CustomEvent('hlas:music-command', {
       cancelable: true,
       detail: { text: commandText, probe: !!event.detail.probe },

@@ -27,6 +27,8 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     nativeReady = true,
     nativeText = '',
     disposed = false;
+  let resourcePaused = false,
+    resourceResume = null;
   const output = el('musicOutput'),
     refresh = el('musicRefreshOutputs');
   const dance = el('musicDance'),
@@ -334,6 +336,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
   // A source picker may temporarily hide this page. Keep its result/error visible
   // instead of cancelling the pending request before we can inspect its tracks.
   async function operateMusic(event, ticket, { fromCheckbox = false } = {}) {
+    if (event === 'music-stop') resourceResume = null;
     if (window.HlasResources?.active && !['music-stop', 'dance-stop'].includes(event)) return false;
     if (event === 'music-stop') {
       finish();
@@ -371,10 +374,14 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
   const operationCleanup = ['music-start', 'music-stop', 'dance-start', 'dance-stop'].map((event) =>
     window.HlasReactions?.registerOperation?.(event, (ticket) => operateMusic(event, ticket)),
   );
-  const startClick = () => (window.HlasReactions ? requestMusic('music-start') : begin());
+  const startClick = () => {
+    resourceResume = null;
+    return window.HlasReactions ? requestMusic('music-start') : begin();
+  };
   const stopClick = () =>
       window.HlasReactions ? requestMusic('music-stop') : finish('Music analysis is off.', true),
     hide = () => {
+      if (!document.hidden) void resumeMusic();
       if (document.hidden && !starting && input.running)
         finish('Music analysis stopped because the page is hidden.');
     };
@@ -410,7 +417,10 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     );
     if (!event.detail.probe) requestMusic(definition.event);
   };
-  const leave = () => finish(),
+  const leave = () => {
+      resourceResume = null;
+      finish();
+    },
     language = () => {
       readings();
       status(statusKey, isError, errorText);
@@ -422,11 +432,46 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
   window.addEventListener('hlas:music-command', command);
   window.addEventListener('hlas:animation-vocabulary', vocabulary);
   window.addEventListener('hlas:stop-all', leave);
+  async function resumeMusic() {
+    if (disposed || resourcePaused || document.hidden || !resourceResume) return;
+    if (
+      resourceResume.source !== source.value ||
+      resourceResume.output !== output.value ||
+      resourceResume.microphone !== el('microphone')?.value
+    ) {
+      resourceResume = null;
+      return;
+    }
+    if (resourceResume.source === 'shared') {
+      status('Click Start music analysis to share audio again.');
+      return;
+    }
+    resourceResume = null;
+    await begin({ react: false });
+  }
   const resourceChanged = () => {
-    if (window.HlasResources?.active) leave();
+    const paused = !!window.HlasResources?.active;
+    if (paused === resourcePaused) return;
+    resourcePaused = paused;
+    if (paused) {
+      resourceResume =
+        input.running || starting
+          ? { source: source.value, output: output.value, microphone: el('microphone')?.value }
+          : null;
+      finish();
+    } else void resumeMusic();
+  };
+  const sourceChanged = () => {
+    resourceResume = null;
+    sourceHint();
+  };
+  const cancelResume = () => {
+    resourceResume = null;
   };
   window.addEventListener('hlas:resource-state', resourceChanged);
-  source.addEventListener('change', sourceHint);
+  source.addEventListener('change', sourceChanged);
+  output.addEventListener('change', cancelResume);
+  el('microphone')?.addEventListener('change', cancelResume);
   sourceHint();
   refresh.addEventListener('click', refreshOutputs);
   dance.addEventListener('change', publishState);
@@ -448,7 +493,10 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     window.removeEventListener('hlas:animation-vocabulary', vocabulary);
     window.removeEventListener('hlas:stop-all', leave);
     window.removeEventListener('hlas:resource-state', resourceChanged);
-    source.removeEventListener('change', sourceHint);
+    resourceResume = null;
+    source.removeEventListener('change', sourceChanged);
+    output.removeEventListener('change', cancelResume);
+    el('microphone')?.removeEventListener('change', cancelResume);
     disposed = true;
     outputVersion++;
     refresh.removeEventListener('click', refreshOutputs);

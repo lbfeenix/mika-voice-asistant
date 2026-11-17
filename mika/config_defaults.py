@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from mika.runtime_options import validate_runtime
 from mika.reaction_config import validate_reactions
+from mika.camera_config import validate_camera_commands
 
 DEFAULTS_PATH = Path(__file__).resolve().parents[1] / "config.defaults.json"
 
@@ -214,6 +215,7 @@ def load_defaults(path=None):
         validate_emoji_mappings(document["settings"]["emojiMappings"])
         validate_remark_library(document["settings"]["remarkLibrary"])
         validate_reactions(document["settings"]["eventReactions"])
+        validate_camera_commands(document["settings"]["cameraCommands"])
         validate_remark_schedule(document["settings"])
         port = document["server"]["port"]
         if type(port) is not int or not 1 <= port <= 65535:

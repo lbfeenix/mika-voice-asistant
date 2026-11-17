@@ -40,6 +40,18 @@ node tests/test_avatar_pose.mjs
 Testy používají syntetické odpovědi a dočasné úložiště; nepřihlašují uživatele a neposílají požadavky do OpenAI.
 Testy přihlášení ověřují Windows DPAPI pod aktuálním uživatelem a mohou vyžadovat oprávnění prostředí k jeho použití.
 
+`test_optional_stt.py`, `test_components.py`, `test_components_http.py` a `test_components.cjs`
+ověřují oddělené rozpoznávání, provoz bez volitelných hlasových enginů, stav instalace komponent,
+opakování, ochranu před souběžnými operacemi, autorizaci HTTP a zachování modelů a uživatelských zvuků.
+Instalační operace jsou simulované; úplné čisté instalace zůstávají samostatným úkolem ověření.
+
+`test_camera_presence.py`, `test_camera_presence.mjs` a `test_camera_photo.mjs` ověřují nastavení
+kamery, potvrzené změny přítomnosti, nedostupný obraz, sdílené streamy, náhled fotografie,
+přílohy a místní povely. Tyto testy nepřistupují ke skutečné kameře.
+`test_avatar_ground.mjs`, `test_avatar_ground_ui.mjs` a `test_ground_library.py` ověřují vestavěné
+a nahrané podstavce, umístění, nastavení, validaci GLB, mazání a obnovení ze zálohy.
+`test_library_order.mjs` ověřuje řazení přeložených knihoven a seskupení vestavěných a vlastních položek.
+
 `test_bridge_probe.py` a `test_bridge_probe.cjs` pokrývají archivovaný, volitelný most do ChatGPT:
 zjišťování nástrojů MCP, párování odpovědí, přímou promluvu, zrušení, vypršení, kontrolu původu a tokenu,
 oddělení běžného režimu a simulované předávání panelem. Nepotřebují živý tunel ani účet ChatGPT.

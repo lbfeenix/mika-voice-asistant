@@ -207,9 +207,14 @@
     const fingerprint = JSON.stringify([connection.accounts, connection.active]);
     if (fingerprint !== authFingerprint) {
       picker.replaceChildren(new Option('Connect another account / workspace', ''));
-      (connection.accounts || []).forEach((account) =>
-        picker.add(new Option(account.label, account.id)),
-      );
+      [...(connection.accounts || [])]
+        .sort((a, b) =>
+          a.label.localeCompare(b.label, document.documentElement?.lang || 'en', {
+            numeric: true,
+            sensitivity: 'base',
+          }),
+        )
+        .forEach((account) => picker.add(new Option(account.label, account.id)));
       picker.value = connection.active || selected || '';
       authFingerprint = fingerprint;
     }
@@ -224,8 +229,17 @@
     try {
       const data = await api('/api/chat/models');
       el('chatModel').replaceChildren();
-      data.models.forEach((model) => el('chatModel').add(new Option(model.name, model.id)));
-      if (data.models.some((model) => model.id === selected)) el('chatModel').value = selected;
+      [...data.models]
+        .sort((a, b) =>
+          a.name.localeCompare(b.name, document.documentElement?.lang || 'en', {
+            numeric: true,
+            sensitivity: 'base',
+          }),
+        )
+        .forEach((model) => el('chatModel').add(new Option(model.name, model.id)));
+      el('chatModel').value = data.models.some((model) => model.id === selected)
+        ? selected
+        : data.models[0]?.id || '';
       window.HlasSettings?.restoreSelect('chatModel');
       loadedFor = connection.active + ':' + connection.revision;
       message('Ready. Type or speak a question.');

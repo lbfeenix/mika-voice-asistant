@@ -11,6 +11,21 @@ from mika.storage import Store, StorageError, recent_context, validated_settings
 
 
 class Persistence(unittest.TestCase):
+    def test_avatar_ground_persistence(self):
+        for mode in ("none", "pedestal", "floor", "custom"):
+            self.store.patch_settings({"avatarGround": mode})
+            self.assertEqual(Store(self.root).settings()["values"]["avatarGround"], mode)
+        for value in (True, None, "room", 1):
+            with self.assertRaises(ValueError):
+                validated_settings({"avatarGround": value})
+        self.store.patch_settings({"avatarGroundAppearance": {"color": "#aabbcc"}})
+        self.assertEqual(
+            Store(self.root).settings()["values"]["avatarGroundAppearance"], {"color": "#aabbcc"}
+        )
+        for value in ({"color": "red"}, {"floorRadius": 0}, {"pedestalHeight": True}):
+            with self.assertRaises(ValueError):
+                validated_settings({"avatarGroundAppearance": value})
+
     def test_chat_visibility_persistence(self):
         for value in (False, True):
             self.store.patch_settings({"chatVisible": value})

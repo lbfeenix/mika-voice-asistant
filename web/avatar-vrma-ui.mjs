@@ -1,3 +1,4 @@
+import { sortLibraryItems } from './library-order.mjs';
 import { confirmDeletion } from './confirm-deletion.mjs';
 import { systemAnimations } from './avatar-system.mjs';
 import { animationDurationLabel } from './avatar-gestures.mjs';
@@ -106,17 +107,10 @@ export class VRMAUI {
     const nodes = [],
       present = new Set();
     let group = null;
-    const byName = new Intl.Collator(this.document.defaultView.HlasI18n?.locale || 'cs', {
-      sensitivity: 'base',
-      numeric: true,
-    });
-    const sorted = (items) =>
-      [...items].sort((a, b) => byName.compare(a.name, b.name) || a.id.localeCompare(b.id));
-    for (const item of [
-      ...sorted(this.systemItems),
-      ...sorted(this.items.filter((item) => item.builtin)),
-      ...sorted(this.items.filter((item) => !item.builtin)),
-    ]) {
+    for (const item of sortLibraryItems(
+      [...this.systemItems, ...this.items],
+      this.document.defaultView.HlasI18n?.locale || this.document.documentElement.lang || 'en',
+    )) {
       const title = item.system || item.builtin ? 'Built-in animations' : 'Uploaded animations';
       if (group !== title) {
         const heading = this.document.createElement('h4'),

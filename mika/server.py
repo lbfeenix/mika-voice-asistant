@@ -1,6 +1,7 @@
 """Local Czech ASR bench. Audio is processed in memory, never saved to disk."""
 
 import argparse
+from contextlib import contextmanager
 import gc
 import hashlib
 import io
@@ -44,6 +45,7 @@ from mika.generated_files import generated_files
 from mika.stt_quality import transcription_quality, QUALITY_LEVELS
 from mika.stt_hints import decode_stt_hints
 from mika.display_images import DisplayImages, MAX_IMAGE_BYTES
+from mika.ground_library import GroundLibrary, MAX_GROUND_BYTES
 from mika.bundled_assets import asset_catalog, asset_path, KINDS
 from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES, bundled_avatars
 from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
@@ -55,6 +57,7 @@ from mika.resource_policy import ResourcePolicy
 from mika.windows_resources import WindowsResources
 from mika.windows_notifications import WindowsNotifications, ReminderDelivery
 from mika.recognition_backend import RecognitionBackend
+from mika.components import Components, ComponentBusy
 from mika.config_defaults import merge_defaults
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,6 +101,56 @@ TOPICS_LOCK = threading.Lock()
 RESOURCES = None
 NATIVE_REMINDERS = None
 RECOGNITION = RecognitionBackend(ROOT)
+COMPONENTS = None
+COMPONENTS_LOCK = threading.Lock()
+
+
+@contextmanager
+def component_lease():
+    """Prevent model loading, synthesis and conversion while changing a runtime."""
+    global MODEL, MODEL_KEY
+    locks = (JOB_LOCK, MODEL_LOCK, SPEECH.cache.lock, SPEECH.lock, SPEECH.library.operation_lock)
+    acquired = []
+    preparation = vocal_preparation()
+    paused = None
+    try:
+        for lock in locks:
+            if not lock.acquire(blocking=False):
+                raise ComponentBusy(
+                    "Wait for voice processing or model downloads to finish and retry."
+                )
+            acquired.append(lock)
+        with preparation.condition:
+            if preparation.active or preparation.pending:
+                raise ComponentBusy("Wait for vocal sound preparation to finish and retry.")
+            paused = preparation.paused
+            preparation.paused = True
+        RECOGNITION.close()
+        MODEL = None
+        MODEL_KEY = None
+        SPEECH.xtts.shutdown()
+        yield
+    finally:
+        if paused is not None:
+            with preparation.condition:
+                preparation.paused = paused or resources_active()
+                preparation.condition.notify_all()
+        for lock in reversed(acquired):
+            lock.release()
+
+
+def component_manager():
+    global COMPONENTS
+    with COMPONENTS_LOCK:
+        if COMPONENTS is None:
+            COMPONENTS = Components(
+                ROOT,
+                lease=component_lease,
+                configure_enabled=lambda identifier, enabled: data_store().set_component_enabled(
+                    identifier, enabled
+                ),
+            )
+        return COMPONENTS
 
 
 def resources_active():
@@ -733,30 +786,18 @@ def load_recognition_model(model_name, device, cached_only=False, *, isolated=Tr
             MODEL = RECOGNITION
             MODEL_KEY = (model_name, device)
         return
-    from faster_whisper import WhisperModel
-    from faster_whisper.utils import download_model
+    from mika.recognition_model import model_path as resolve_model, create_model
 
     key = (model_name, device)
     if MODEL_KEY == key:
         return
-    try:
-        model_path = download_model(model_name, local_files_only=True)
-    except Exception:
-        model_path = None
-    if model_path is None or not (Path(model_path) / "model.bin").is_file():
-        if cached_only:
-            return
-        model_path = download_model(model_name)
+    model_path = resolve_model(model_name, cached_only)
+    if model_path is None:
+        return
     MODEL = None
     MODEL_KEY = None
     gc.collect()
-    MODEL = WhisperModel(
-        model_path,
-        device=device,
-        compute_type="int8_float16" if device == "cuda" else "int8",
-        cpu_threads=4,
-        num_workers=1,
-    )
+    MODEL = create_model(model_path, device)
     MODEL_KEY = key
 
 
@@ -936,7 +977,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         )
         self.end_headers()
         try:
@@ -1097,6 +1138,19 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, StorageError):
                 self.reply(500, {"error": "Could not load animation library."})
             return
+        if route in ("/api/ground", "/api/ground/model"):
+            try:
+                library = GroundLibrary(data_store())
+                if route == "/api/ground":
+                    self.reply(200, library.catalog())
+                else:
+                    identifier = parse_qs(urlparse(self.path).query).get("id", [""])[0]
+                    self.reply(200, library.read(identifier), "model/gltf-binary")
+            except ValueError as exc:
+                self.reply(404, {"error": str(exc)})
+            except (OSError, StorageError):
+                self.reply(500, {"error": "Could not load custom pedestals."})
+            return
         if route in ("/api/display/images", "/api/display/image"):
             try:
                 library = DisplayImages(data_store())
@@ -1147,6 +1201,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(400, {"error": str(error)})
             except OSError:
                 self.reply(500, {"error": "Could not load the vocal reaction library."})
+            return
+        if route == "/api/components":
+            try:
+                refresh = parse_qs(urlparse(self.path).query).get("refresh", [""])[0] == "1"
+                self.reply(200, component_manager().catalog(refresh=refresh))
+            except (OSError, ValueError, KeyError) as error:
+                self.reply(500, {"error": "Could not inspect optional components: " + str(error)})
             return
         if route == "/api/settings":
             try:
@@ -1288,7 +1349,31 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self.reply(404, {"error": "Help could not be loaded."})
         elif route in (
+            "/vendor/camera/camera.worker.js",
+            "/vendor/camera/wasm/vision_wasm_internal.js",
+            "/vendor/camera/wasm/vision_wasm_internal.wasm",
+            "/vendor/camera/wasm/vision_wasm_module_internal.js",
+            "/vendor/camera/wasm/vision_wasm_module_internal.wasm",
+            "/vendor/camera/person.tflite",
+        ):
+            kind = {
+                ".js": "text/javascript; charset=utf-8",
+                ".wasm": "application/wasm",
+                ".tflite": "application/octet-stream",
+            }[Path(route).suffix]
+            try:
+                self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), kind)
+            except OSError:
+                self.reply(
+                    404, {"error": "Camera detection is unavailable. Run npm run setup:camera."}
+                )
+        elif route in (
             "/confirm-deletion.mjs",
+            "/library-order.mjs",
+            "/camera-presence.mjs",
+            "/camera-stream.mjs",
+            "/camera-photo.mjs",
+            "/camera-state.mjs",
             "/avatar-clicks.mjs",
             "/reactions.mjs",
             "/reaction-runner.mjs",
@@ -1389,6 +1474,8 @@ class Handler(BaseHTTPRequestHandler):
             "/vendor/markdown.bundle.js",
             "/settings.js",
             "/resources.js",
+            "/components.js",
+            "/components.css",
             "/display.js",
             "/i18n.js",
             "/locales/en.json",
@@ -1432,6 +1519,22 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == "/api/components":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                body = self.json_body(4096)
+                if set(body) != {"component", "action"}:
+                    raise ValueError("Invalid component request.")
+                self.reply(202, component_manager().start(body["component"], body["action"]))
+            except ComponentBusy as error:
+                self.reply(409, {"error": str(error)})
+            except (ValueError, TypeError) as error:
+                self.reply(400, {"error": str(error)})
+            except OSError:
+                self.reply(500, {"error": "Could not start the component operation."})
+            return
         if route == "/api/resources/notification-test":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -1679,6 +1782,29 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(400, {"error": str(exc)})
             except (OSError, StorageError):
                 self.reply(500, {"error": "Could not write animation library."})
+            return
+        if route.startswith("/api/ground/"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                library = GroundLibrary(data_store())
+                if route == "/api/ground/upload":
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if not 1 <= size <= MAX_GROUND_BYTES:
+                        raise ValueError("Select a self-contained GLB model up to 50 MiB.")
+                    self.connection.settimeout(60)
+                    name = parse_qs(urlparse(self.path).query).get("name", [""])[0]
+                    self.reply(200, {"id": library.upload(name, self.rfile.read(size))})
+                elif route == "/api/ground/delete":
+                    library.delete(self.json_body().get("id"))
+                    self.reply(200, library.catalog())
+                else:
+                    self.reply(404, {"error": "Not found"})
+            except ValueError as exc:
+                self.reply(400, {"error": str(exc)})
+            except (OSError, StorageError):
+                self.reply(500, {"error": "Could not save custom pedestals."})
             return
         if route.startswith("/api/display/"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
@@ -2362,6 +2488,8 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        if COMPONENTS is not None:
+            COMPONENTS.close()
         if NATIVE_REMINDERS is not None:
             NATIVE_REMINDERS.close()
         if RESOURCES is not None:

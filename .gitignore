@@ -6,6 +6,7 @@ logs/
 test-output/
 .local/
 node_modules/
+web/vendor/camera/
 downloaded/
 
 # Local credentials, configuration, backups and downloaded tools.

@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import tempfile
 import threading
+import sys
+from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
@@ -15,6 +17,18 @@ from tests.test_stt_quality import segment
 
 
 class RecognitionPreparation(unittest.TestCase):
+    def setUp(self):
+        whisper = ModuleType("faster_whisper")
+        whisper.WhisperModel = Mock()
+        whisper.utils = ModuleType("faster_whisper.utils")
+        whisper.utils.download_model = Mock()
+        modules = patch.dict(
+            sys.modules,
+            {"faster_whisper": whisper, "faster_whisper.utils": whisper.utils},
+        )
+        modules.start()
+        self.addCleanup(modules.stop)
+
     def test_cached_model_is_reused_without_downloading(self):
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, "model.bin").touch()

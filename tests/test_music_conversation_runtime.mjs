@@ -10,6 +10,7 @@ import { MusicLegs } from '../web/avatar-music-legs.mjs';
 import { MusicAnimations } from '../web/music-animations.mjs';
 import { applyArmPose, applyGesturePose, AvatarPoseFrame } from '../web/avatar-pose.mjs';
 import { AvatarRenderLoop } from '../web/avatar-render-loop.mjs';
+import { releaseAvatarRenderBuffers } from '../web/avatar-render-resources.mjs';
 import { AvatarGestures, gestureDuration } from '../web/avatar-gestures.mjs';
 import { AvatarTest } from '../web/avatar-test.mjs';
 import { AvatarGaze } from '../web/avatar-gaze.mjs';
@@ -49,7 +50,11 @@ w.requestAnimationFrame = (callback) => {
 w.cancelAnimationFrame = (id) => callbacks.delete(id);
 const rig = sampleRig();
 rig.update = () => rig.humanoid.update();
-Object.assign(w, { AvatarPoseFrame, AvatarRenderLoop });
+Object.assign(w, { AvatarPoseFrame, AvatarRenderLoop, releaseAvatarRenderBuffers });
+const runtimeErrors = [];
+w.addEventListener('error', (event) => {
+  runtimeErrors.push(event.error);
+});
 Object.assign(w, {
   THREE,
   testRig: rig,
@@ -103,13 +108,13 @@ source = source.replace(
   'vrmaUI.start();\nwindow.HlasAvatarReady = init();',
   `window.testReady=vrmaUI.start().then(()=>{
   vrm=window.testRig;scene=vrm.scene;camera=new THREE.PerspectiveCamera();camera.position.set(0,1.5,3);
-  renderer={render(){}};controls={update(){}};
+  renderer={render(){},setSize(){},renderLists:{dispose(){}},shadowMap:{},extensions:{has(){return false;}}};controls={update(){}};
   cameraState={requestReframe(){window.testReframeRequests=(window.testReframeRequests||0)+1;},updateAutomatic(now,activity){window.testFraming=activity;}};
   Object.assign(bones,Object.fromEntries(Object.entries(vrm.humanoid.normalizedHumanBones).map(([name,{node}])=>[name,node])));
   for(const [name,bone] of Object.entries(bones))restPositions[name]=bone.position.clone();
   poseFrame.bind(bones);
   musicLegs.bind(bones,1);vrmaUI.setReady(true);
-  window.testAnimations=vrmaUI;window.testImported=importedMotion;
+  window.testAnimations=vrmaUI;window.testImported=importedMotion;window.testAutomation=automation;
   const sample=dance.sample.bind(dance);dance.sample=(...args)=>{window.testMusic=sample(...args);return window.testMusic;};
   renderLoop.start();
 });`,
@@ -510,7 +515,56 @@ await w.testAnimations.play({
 });
 frames(2);
 assert.ok(w.testFraming.animationDuration >= 4, 'Long manual animations request full-body framing');
+const manualItem = {
+  id: 'long-test',
+  name: 'Long test',
+  url: '/test-dance.vrma',
+  rules: { repeatCount: 2 },
+};
+w.testAnimations.items.push(manualItem);
+w.HlasResources = { active: true };
+event('hlas:resource-state');
+assert.equal(w.testImported.playing, false, 'Saving releases active animation playback');
+event('hlas:listener-stop');
+clock += 60000;
+w.HlasResources.active = false;
+event('hlas:resource-state');
+frames(2);
+await new Promise(setImmediate);
+assert.equal(w.testImported.playing, true, 'Manual repeated animation restarts after saving');
+w.HlasResources.active = true;
+event('hlas:resource-state');
+event('hlas:stop-all');
+w.HlasResources.active = false;
+event('hlas:resource-state');
+frames(2);
+await new Promise(setImmediate);
+assert.equal(w.testImported.playing, false, 'Stop all cancels the saved manual animation');
 w.testAnimations.stopAnimation();
+el('avatarRandomIdle').checked = true;
+w.testAutomation.nextAt = clock / 1000 + 15;
+w.HlasResources.active = true;
+event('hlas:resource-state');
+event('hlas:listener-stop');
+clock += 60000;
+w.HlasResources.active = false;
+event('hlas:resource-state');
+frames(2);
+assert.ok(
+  w.testAutomation.nextAt > clock / 1000 + 14,
+  'Random animation countdown excludes time spent saving',
+);
+el('avatarRandomIdle').checked = false;
+const onceItem = { ...manualItem, id: 'once-test', rules: { repeatCount: 1 } };
+w.testAnimations.items.push(onceItem);
+await w.testAnimations.play(onceItem);
+w.HlasResources.active = true;
+event('hlas:resource-state');
+w.HlasResources.active = false;
+event('hlas:resource-state');
+frames(2);
+await new Promise(setImmediate);
+assert.equal(w.testImported.playing, false, 'One-shot animations do not resume');
 await w.testAnimations.play(
   { id: 'speech-test', name: 'Speech test', url: '/test-dance.vrma', rules: { repeatCount: 2 } },
   { automatic: true, origin: 'speaking' },
@@ -522,6 +576,7 @@ assert.equal(
   'Conversation animations keep the portrait even for longer clips',
 );
 dispose();
+assert.deepEqual(runtimeErrors, [], 'Resource transitions do not raise browser event errors');
 dom.window.close();
 console.log(
   'OK: conversation header → music features → real avatar render, background microphone tolerance and interaction priorities.',

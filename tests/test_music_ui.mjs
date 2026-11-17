@@ -612,6 +612,96 @@ function fixture(conversation = false) {
   dom.window.close();
 }
 
+{
+  const { dom, w, d, el, input, dispose } = fixture();
+  w.HlasResources = { active: false };
+  const resource = (active) => {
+    w.HlasResources.active = active;
+    w.dispatchEvent(new w.Event('hlas:resource-state'));
+  };
+  resource(true);
+  resource(false);
+  await settle();
+  assert.equal(input.calls.length, 0, 'Inactive music stays inactive after saving');
+  el('musicDance').checked = true;
+  el('musicAnalysis').click();
+  await settle();
+  resource(true);
+  assert.equal(input.running, false, 'Saving releases music capture');
+  resource(true);
+  resource(false);
+  await settle();
+  assert.equal(input.running, true, 'Music capture resumes without another command');
+  assert.equal(el('musicDance').checked, true, 'Dancing stays enabled');
+  assert.equal(input.calls.length, 2, 'Duplicate pause events preserve the snapshot');
+
+  resource(true);
+  el('musicDance').checked = false;
+  el('musicDance').dispatchEvent(new w.Event('change'));
+  Object.defineProperty(d, 'hidden', { value: true, configurable: true });
+  resource(false);
+  await settle();
+  assert.equal(input.running, false, 'A hidden page defers capture restoration');
+  Object.defineProperty(d, 'hidden', { value: false, configurable: true });
+  d.dispatchEvent(new w.Event('visibilitychange'));
+  await settle();
+  assert.equal(input.running, true);
+  assert.equal(el('musicDance').checked, false, 'A newer dance preference wins');
+
+  resource(true);
+  w.dispatchEvent(new w.Event('hlas:stop-all'));
+  resource(false);
+  await settle();
+  assert.equal(input.running, false, 'Stop all cancels automatic music restoration');
+  el('musicAnalysis').click();
+  await settle();
+  resource(true);
+  el('microphone').dispatchEvent(new w.Event('change'));
+  resource(false);
+  await settle();
+  assert.equal(input.running, false, 'Changing the device cancels the old request');
+
+  el('musicSource').value = 'shared';
+  el('musicSource').dispatchEvent(new w.Event('change'));
+  el('musicAnalysis').click();
+  await settle();
+  resource(true);
+  const calls = input.calls.length;
+  resource(false);
+  await settle();
+  assert.equal(input.calls.length, calls, 'Shared audio waits for a user gesture');
+  assert.match(el('musicStatus').textContent, /Click Start music analysis/);
+  el('musicAnalysis').click();
+  await settle();
+  assert.equal(input.running, true, 'A click can request shared audio again');
+  resource(true);
+  dispose();
+  resource(false);
+  await settle();
+  assert.equal(input.running, false, 'Disposal drops the temporary snapshot');
+  dom.window.close();
+}
+
+{
+  const { dom, w, el, input, dispose } = fixture();
+  w.HlasResources = { active: false };
+  el('musicAnalysis').click();
+  await settle();
+  w.HlasResources.active = true;
+  w.dispatchEvent(new w.Event('hlas:resource-state'));
+  input.start = async () => {
+    throw Object.assign(Error('Device unavailable'), { name: 'NotFoundError' });
+  };
+  w.HlasResources.active = false;
+  w.dispatchEvent(new w.Event('hlas:resource-state'));
+  await settle();
+  assert.equal(input.running, false, 'Unavailable audio stays stopped after restoration fails');
+  assert.equal(el('musicAnalysis').disabled, false, 'A failed restoration allows manual retry');
+  assert.match(el('musicStatus').textContent, /No audio input device/);
+  dispose();
+  dom.window.close();
+}
+
 console.log(
   'OK: shared music preferences, analysis checkbox, local commands, errors, cancellation, translations and cleanup.',
 );

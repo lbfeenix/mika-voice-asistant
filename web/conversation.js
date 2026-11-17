@@ -31,6 +31,8 @@
     document.querySelector('.language-panel'),
   );
   drawer.append(document.querySelector('.resource-panel'));
+  drawer.append(document.querySelector('.component-panel'));
+  drawer.append(document.querySelector('.camera-panel'));
   const mic = document.querySelector('.microphone-panel');
   mic.append(
     document.querySelector('.listen-panel'),
@@ -210,7 +212,9 @@
   el('autoSendSTT').closest('label').lastChild.textContent = ' Automatically send voice questions';
   el('autoSpeak').closest('label').lastChild.textContent = ' Read responses aloud';
   const welcome = el('planWelcome');
+  const photoCamera = el('cameraPhotoDialog');
   main.replaceChildren(shell, welcome);
+  if (photoCamera) main.append(photoCamera);
   function setupSettingsDialog(dialog, openId, closeId) {
     const heading = dialog.querySelector('.settings-heading');
     heading.title = 'Drag the header to move this window';

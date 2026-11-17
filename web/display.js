@@ -100,7 +100,12 @@
       new Set(catalog.frames.map((frame) => frame.id)).size !== catalog.frames.length
     )
       throw new Error('Invalid picture frame catalog.');
-    frames = catalog.frames;
+    frames = [...catalog.frames].sort((a, b) =>
+      a.name.localeCompare(b.name, document.documentElement.lang || 'en', {
+        numeric: true,
+        sensitivity: 'base',
+      }),
+    );
     const empty = document.createElement('option');
     empty.value = '';
     empty.textContent = 'No frame';
@@ -152,7 +157,14 @@
   }
   async function refresh() {
     const catalog = await request('/api/display/images');
-    items = catalog.items;
+    items = [...catalog.items].sort(
+      (a, b) =>
+        Number(!!b.builtin) - Number(!!a.builtin) ||
+        a.name.localeCompare(b.name, document.documentElement.lang || 'en', {
+          numeric: true,
+          sensitivity: 'base',
+        }),
+    );
     const node = el('avatarBackgroundImage');
     const empty = document.createElement('option');
     empty.value = '';

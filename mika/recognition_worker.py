@@ -4,11 +4,27 @@ import base64
 import contextlib
 import io
 import json
+import gc
+import os
+from pathlib import Path
 import sys
+
+from mika.recognition_model import model_path, create_model
 
 
 def main():
-    from mika import server
+    root = Path(__file__).resolve().parents[1]
+    os.environ.setdefault("HF_HOME", str(root / "models/huggingface"))
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+    handles = []
+    if os.name == "nt":
+        for package in ("cublas", "cudnn", "cuda_nvrtc"):
+            directory = Path(sys.prefix) / "Lib/site-packages/nvidia" / package / "bin"
+            if directory.is_dir():
+                handles.append(os.add_dll_directory(str(directory)))
+                os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
+    model = None
+    key = None
 
     protocol = sys.stdout
     with contextlib.redirect_stdout(sys.stderr):
@@ -18,14 +34,20 @@ def main():
                     raise ValueError("The recognition request is too large.")
                 request = json.loads(line)
                 if request["action"] == "prepare":
-                    server.load_recognition_model(
-                        request["model"], request["device"], request["cached_only"], isolated=False
-                    )
-                    result = {"loaded": server.MODEL_KEY == (request["model"], request["device"])}
+                    requested = (request["model"], request["device"])
+                    if key != requested:
+                        path = model_path(request["model"], request["cached_only"])
+                        if path is not None:
+                            model = None
+                            key = None
+                            gc.collect()
+                            model = create_model(path, request["device"])
+                            key = requested
+                    result = {"loaded": key == requested}
                 elif request["action"] == "transcribe":
-                    if server.MODEL is None:
+                    if model is None:
                         raise ValueError("The recognition model is not loaded.")
-                    segments, info = server.MODEL.transcribe(
+                    segments, info = model.transcribe(
                         io.BytesIO(base64.b64decode(request["audio"])), **request["options"]
                     )
                     fields = (

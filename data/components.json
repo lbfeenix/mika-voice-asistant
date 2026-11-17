@@ -1,0 +1,28 @@
+{
+  "components": [
+    {
+      "id": "stt",
+      "name": "Speech recognition (Whisper)",
+      "description": "Optional local voice input. Installs the GPU runtime and the default Whisper model; CPU inference is also available.",
+      "downloadEstimateBytes": 3221225472,
+      "installedEstimateBytes": 5368709120,
+      "requiredFreeBytes": 8589934592
+    },
+    {
+      "id": "xtts",
+      "name": "XTTS voices",
+      "description": "Optional local speech synthesis and voice cloning. All XTTS speakers share one model.",
+      "downloadEstimateBytes": 5368709120,
+      "installedEstimateBytes": 9663676416,
+      "requiredFreeBytes": 15032385536
+    },
+    {
+      "id": "cosyvoice",
+      "name": "CosyVoice sound conversion",
+      "description": "Optional conversion of uploaded vocal sounds. Includes the shared CosyVoice model; ordinary text-to-speech integration is still experimental.",
+      "downloadEstimateBytes": 6442450944,
+      "installedEstimateBytes": 10737418240,
+      "requiredFreeBytes": 17179869184
+    }
+  ]
+}

@@ -68,7 +68,7 @@ const change = async (id, value) => {
 };
 el('speechVoice').replaceChildren(
   new w.Option('Kasandra', 'cs_CZ-kasandra-medium'),
-  new w.Option('Lessac', 'en_US-lessac-medium'),
+  new w.Option('Amy', 'en_US-amy-medium'),
 );
 w.HlasSettings.restoreSelect('speechVoice');
 assert.equal(w.HlasI18n.t('Languages'), 'Jazyky');
@@ -159,7 +159,7 @@ assert.equal(
   en['Type a question or insert the latest voice transcript.'],
 );
 await change('communicationLanguage', 'en');
-assert.equal(el('speechVoice').value, 'en_US-lessac-medium');
+assert.equal(el('speechVoice').value, 'en_US-amy-medium');
 assert.equal(config.values.languageProfiles.cs.assistantAddress, 'Anno');
 await change('assistantAddress', 'Amy');
 await change('communicationLanguage', 'cs');

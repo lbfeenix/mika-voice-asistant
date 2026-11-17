@@ -299,7 +299,10 @@ class CacheManagement(unittest.TestCase):
         self.xtts()
         store = Store(self.root / "store")
         store.patch_settings(
-            {"speechVoice": JIRKA, "languageProfiles": {"cs": {"speechVoice": ANA}}}
+            {
+                "speechVoice": JIRKA,
+                "languageProfiles": {"cs": {"speechVoice": ANA}, "en": {"speechVoice": LESSAC}},
+            }
         )
         before = store.config_path.read_bytes()
         with patch.object(server, "SPEECH", self.speech), patch.object(server, "DATA", store):

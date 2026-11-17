@@ -2,6 +2,7 @@
 
 import base64
 import json
+import importlib.util
 from pathlib import Path
 import queue
 import subprocess
@@ -10,6 +11,8 @@ import threading
 from types import SimpleNamespace
 
 from mika.xtts_backend import XttsBackend
+from mika.config_defaults import load_defaults, merge_defaults
+from mika.component_config import component_enabled
 
 
 class RecognitionBackend:
@@ -19,13 +22,44 @@ class RecognitionBackend:
         self.process = None
         self.suspended = False
 
+    def options(self):
+        values = load_defaults(self.root / "config.defaults.json")["recognitionRuntime"]
+        user = self.root / ".local/config.json"
+        if user.is_file():
+            overrides = json.loads(user.read_text(encoding="utf-8")).get("recognitionRuntime", {})
+            if not isinstance(overrides, dict) or not overrides.keys() <= values.keys():
+                raise ValueError("Invalid recognition runtime configuration overrides.")
+            values = merge_defaults(values, overrides)
+        if not isinstance(values["pythonPath"], str):
+            raise ValueError("Invalid recognition Python path.")
+        if type(values["allowLegacyEnvironment"]) is not bool:
+            raise ValueError("Invalid recognition legacy environment setting.")
+        return values
+
+    def python_path(self):
+        if not component_enabled(self.root, "stt"):
+            raise RuntimeError(
+                "Speech recognition is disabled. Install the component in Settings to enable it."
+            )
+        options = self.options()
+        if options["pythonPath"]:
+            python = self.root / options["pythonPath"]
+            incomplete = python.parent.parent / ".stt-install-incomplete"
+            if python.is_file() and not incomplete.exists():
+                return str(python.resolve())
+            if options["allowLegacyEnvironment"] and importlib.util.find_spec("faster_whisper"):
+                return sys.executable
+        raise RuntimeError(
+            "Speech recognition is not installed or is disabled. Run setup_stt.cmd and restart Mika."
+        )
+
     def _request(self, request):
         with self.lock:
             if self.suspended:
                 raise RuntimeError("Speech recognition is paused to save resources.")
             if self.process is None or self.process.poll() is not None:
                 self.process = subprocess.Popen(
-                    [sys.executable, "-u", "-m", "mika.recognition_worker"],
+                    [self.python_path(), "-u", "-m", "mika.recognition_worker"],
                     cwd=self.root,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,

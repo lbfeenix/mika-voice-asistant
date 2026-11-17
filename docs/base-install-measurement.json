@@ -1,0 +1,126 @@
+{
+  "createdAt": "2026-11-17T19:06:37.001306+00:00",
+  "pythonVersion": "3.13.7 (tags/v3.13.7:bcee1c3, Aug 14 2025, 14:15:11) [MSC v.1944 64 bit (AMD64)]",
+  "payload": {
+    "fileBytes": 328282694,
+    "uniqueBytes": 328282694,
+    "allocatedBytes": 335369960,
+    "files": 4359,
+    "linksSkipped": 0
+  },
+  "environment": {
+    "fileBytes": 186353383,
+    "uniqueBytes": 186353383,
+    "allocatedBytes": 192954096,
+    "files": 4096,
+    "linksSkipped": 0
+  },
+  "voices": {
+    "fileBytes": 126742543,
+    "uniqueBytes": 126742543,
+    "allocatedBytes": 126750720,
+    "files": 4,
+    "linksSkipped": 0
+  },
+  "hostPython": {
+    "fileBytes": 152145492,
+    "uniqueBytes": 152145492,
+    "allocatedBytes": 161066408,
+    "files": 5268,
+    "linksSkipped": 0
+  },
+  "payloadPlusHostPythonFileBytes": 480428186,
+  "smokeVerified": true,
+  "installedPackages": [
+    {
+      "name": "PyJWT",
+      "version": "2.10.1"
+    },
+    {
+      "name": "piper-tts",
+      "version": "1.8.0"
+    },
+    {
+      "name": "jsonschema",
+      "version": "4.25.1"
+    },
+    {
+      "name": "PyAudioWPatch",
+      "version": "0.2.12.9"
+    },
+    {
+      "name": "onnxruntime",
+      "version": "1.32.0"
+    },
+    {
+      "name": "pathvalidate",
+      "version": "3.3.1"
+    },
+    {
+      "name": "attrs",
+      "version": "26.1.0"
+    },
+    {
+      "name": "cryptography",
+      "version": "50.0.2"
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.1"
+    },
+    {
+      "name": "jsonschema-specifications",
+      "version": "2025.9.1"
+    },
+    {
+      "name": "numpy",
+      "version": "2.5.5"
+    },
+    {
+      "name": "protobuf",
+      "version": "7.36.2"
+    },
+    {
+      "name": "referencing",
+      "version": "0.37.0"
+    },
+    {
+      "name": "rpds-py",
+      "version": "2026.9.1"
+    },
+    {
+      "name": "flatbuffers",
+      "version": "25.12.19"
+    },
+    {
+      "name": "packaging",
+      "version": "26.3"
+    },
+    {
+      "name": "pycparser",
+      "version": "3.12"
+    }
+  ],
+  "reproduction": "python -m scripts.measure_base_install --directory test-output/clean-base-new",
+  "limitations": [
+    "The virtual environment depends on host Python; no standalone Python runtime or desktop wrapper has been built.",
+    "Disk allocation is measured per tree; cross-tree hard links are not deduplicated.",
+    "No optional STT, XTTS, CosyVoice, camera downloads, user settings, user audio or history were copied."
+  ],
+  "excludedExperimentalDataFiles": [
+    "vocal-reaction-breath-followup.json",
+    "vocal-reaction-downloaded-experiment.json",
+    "vocal-reaction-evaluations.json",
+    "vocal-reaction-expanded-experiment.json",
+    "vocal-reaction-jirka-local-repair.json",
+    "vocal-reaction-jirka-quarter-repair.json",
+    "vocal-reaction-jirka-texture-repair.json",
+    "vocal-reaction-laughter-seeds.json",
+    "vocal-reaction-level-followup.json",
+    "vocal-reaction-local-repair.json",
+    "vocal-reaction-male-female-experiment.json",
+    "vocal-reaction-pair-followup.json",
+    "vocal-reaction-tempo-variants.json"
+  ],
+  "verifiedAt": "2026-11-17T19:28:27.946800+00:00"
+}

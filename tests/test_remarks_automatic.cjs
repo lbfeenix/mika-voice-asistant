@@ -196,6 +196,24 @@ const finish = () => w.HlasSpeech.stopRemark();
   start();
   finish();
   await w.HlasSettings.flush();
+  change('remarkIntervalMin', 1);
+  change('remarkIntervalMax', 1);
+  w.HlasRemarks.tick();
+  advance(500);
+  const beforeSaving = plays.length;
+  w.HlasResources = { active: true };
+  fire('hlas:resource-state');
+  advance(60000);
+  assert.equal(plays.length, beforeSaving, 'Saving prevents automatic remarks');
+  fire('hlas:resource-state');
+  w.HlasResources.active = false;
+  fire('hlas:resource-state');
+  advance(499);
+  assert.equal(plays.length, beforeSaving, 'Returning preserves the remaining remark delay');
+  advance(1);
+  assert.equal(plays.length, beforeSaving + 1, 'The paused remark countdown resumes');
+  finish();
+  await w.HlasSettings.flush();
   dom.window.close();
   console.log(
     'OK: automatic remarks, background/interaction continuity and music gates, late-play validation, quiet hours, stop-all restart and no catch-up.',

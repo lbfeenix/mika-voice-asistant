@@ -52,6 +52,7 @@
     <script src="/theme.js"></script>
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/theme.css" />
+    <link rel="stylesheet" href="/components.css" />
   </head>
   <body class="conversation-page">
     <div id="appStartup" class="app-startup">
@@ -109,6 +110,83 @@
         <p id="resourceStatus" class="hint" role="status"></p>
       </details>
       <p id="settingsStatus" class="hint" role="alert" hidden></p>
+      <details id="componentPanel" class="card settings-panel component-panel">
+        <summary>Optional voice components</summary>
+        <p class="hint">Piper and saved vocal sounds work without these components.</p>
+        <p class="hint">
+          Installation temporarily blocks voice processing. Uninstallation removes only the managed
+          environment; downloaded models, settings and saved sounds are retained.
+        </p>
+        <p class="hint">
+          Download and installation estimates are approximate. Required space includes temporary
+          files; actual downloads depend on cached packages and models.
+        </p>
+        <p class="hint">
+          Disk allocation counts each file once per folder. Removing an environment can free less
+          space when another cache shares its files through hard links.
+        </p>
+        <button id="refreshComponents" type="button" class="secondary">
+          Refresh component sizes
+        </button>
+        <p id="componentFreeSpace" class="hint"></p>
+        <p id="componentSharedCache" class="hint"></p>
+        <div id="componentItems" class="component-items"></div>
+        <p id="componentStatus" role="status" aria-live="polite"></p>
+        <progress
+          id="componentProgress"
+          hidden
+          aria-label="Component installation progress"
+        ></progress>
+        <details id="componentLogDetails" hidden>
+          <summary>Installation log</summary>
+          <pre id="componentLog" class="component-log"></pre>
+        </details>
+      </details>
+      <details class="card settings-panel camera-panel">
+        <summary>Camera presence</summary>
+        <label class="checkbox"
+          ><input id="cameraEnabled" type="checkbox" /> Detect people locally</label
+        >
+        <p class="hint">
+          The camera image stays on this computer and is not recorded. Detection does not identify
+          people. Camera access stops while the page is hidden or saving resources.
+        </p>
+        <label for="cameraDevice">Camera</label>
+        <select id="cameraDevice">
+          <option value="">Default camera</option>
+        </select>
+        <div class="camera-thresholds">
+          <div>
+            <label for="cameraArrivalSeconds">Presence confirmation (seconds)</label>
+            <input id="cameraArrivalSeconds" type="number" min="0.5" max="3600" step="0.5" />
+          </div>
+          <div>
+            <label for="cameraDepartureSeconds">Absence confirmation (seconds)</label>
+            <input id="cameraDepartureSeconds" type="number" min="0.5" max="3600" step="0.5" />
+          </div>
+          <div>
+            <label for="cameraConfidence">Detection confidence threshold</label>
+            <input id="cameraConfidence" type="number" min="0.1" max="1" step="0.05" />
+          </div>
+        </div>
+        <video
+          id="cameraPreview"
+          autoplay
+          muted
+          playsinline
+          width="320"
+          aria-label="Local camera preview"
+        ></video>
+        <p id="cameraStatus" class="hint" role="status" aria-live="polite">
+          Camera detection is off.
+        </p>
+        <button id="cameraRetry" type="button" class="secondary">Retry camera</button>
+        <p class="hint">
+          Assign reactions in Events using Person in front of camera and No person in front of
+          camera. Unavailable video never triggers absence. Reactions are skipped during a
+          conversation.
+        </p>
+      </details>
       <p class="hint companion-wake">
         Recognize speech on your computer. Send a question to ChatGPT and continue the conversation.
       </p>
@@ -754,10 +832,10 @@ přestaň tančit</textarea>
                 Previous memories</button
               ><button id="nextMemories" type="button" class="secondary">More memories</button>
             </div>
-            <div id="memoryItems"></div>
             <label for="newMemory">New memory (up to 1,000 characters)</label>
             <textarea id="newMemory" rows="2" maxlength="1000"></textarea>
             <button id="addMemory" type="button" class="secondary">Save new memory</button>
+            <div id="memoryItems"></div>
             <p id="memoryStatus" class="hint" role="status" aria-live="polite"></p>
           </fieldset>
         </details>
@@ -1131,6 +1209,7 @@ Konec</textarea>
             multiple
             accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"
           />
+          <button id="openPhotoCamera" type="button" class="secondary">Photo camera</button>
           <p id="attachmentStatus" class="hint" role="status"></p>
           <div id="attachmentList"></div>
           <p id="attachmentLimits" class="hint"></p>
@@ -1312,6 +1391,27 @@ Konec</textarea>
           </div>
         </details>
       </details>
+      <dialog
+        id="cameraPhotoDialog"
+        class="camera-photo-dialog"
+        aria-labelledby="cameraPhotoHeading"
+      >
+        <h2 id="cameraPhotoHeading">Photo camera</h2>
+        <video
+          id="cameraPhotoVideo"
+          autoplay
+          muted
+          playsinline
+          aria-label="Live photo preview"
+        ></video>
+        <p id="cameraPhotoStatus" class="hint" role="status" aria-live="polite"></p>
+        <div class="speech-actions">
+          <button id="takeCameraPhoto" type="button" disabled>Take photo</button>
+          <button id="cancelCameraPhoto" type="button" class="secondary">Cancel photo</button>
+        </div>
+        <p class="hint">You can also use voice commands while listening is on.</p>
+        <p id="cameraPhotoCommands" class="hint" data-i18n-ignore></p>
+      </dialog>
       <dialog id="planWelcome">
         <h2>Uses your ChatGPT plan</h2>
         <p>
@@ -1410,23 +1510,6 @@ Konec</textarea>
           end times mean all day. Missed remarks are skipped.
         </p>
         <p id="remarkAutomaticStatus" class="hint" role="status" aria-live="polite"></p>
-        <label for="remarkMood">Remark mood</label
-        ><select id="remarkMood">
-          <option value="">All moods</option>
-          <option value="Cheerful">Cheerful</option>
-          <option value="Playful">Playful</option>
-          <option value="Thoughtful">Thoughtful</option>
-          <option value="Vocal expressions">Vocal expressions</option>
-        </select>
-        <label for="remarkChoice">Remark</label
-        ><select id="remarkChoice" data-i18n-ignore></select>
-        <p id="remarkText" data-i18n-ignore></p>
-        <button id="removeRemark" type="button" class="secondary" disabled>
-          Remove selected remark
-        </button>
-        <button id="editRemark" type="button" class="secondary" disabled>
-          Edit selected remark
-        </button>
         <details id="remarkEditor" class="recognition-tuning-group">
           <summary>Add or edit remark</summary>
           <label for="newRemarkCs">Czech text</label
@@ -1475,6 +1558,23 @@ Konec</textarea>
             default library stays unchanged.
           </p>
         </details>
+        <label for="remarkMood">Remark mood</label
+        ><select id="remarkMood">
+          <option value="">All moods</option>
+          <option value="Cheerful">Cheerful</option>
+          <option value="Playful">Playful</option>
+          <option value="Thoughtful">Thoughtful</option>
+          <option value="Vocal expressions">Vocal expressions</option>
+        </select>
+        <label for="remarkChoice">Remark</label
+        ><select id="remarkChoice" data-i18n-ignore></select>
+        <p id="remarkText" data-i18n-ignore></p>
+        <button id="removeRemark" type="button" class="secondary" disabled>
+          Remove selected remark
+        </button>
+        <button id="editRemark" type="button" class="secondary" disabled>
+          Edit selected remark
+        </button>
         <label class="checkbox"
           ><input id="remarkGestures" type="checkbox" checked /> Accompany remarks with
           gestures</label
@@ -1646,6 +1746,52 @@ Konec</textarea>
                   </p>
                 </div>
               </div>
+              <div class="avatar-ground-row">
+                <div>
+                  <label for="avatarGround">Ground</label>
+                  <select id="avatarGround">
+                    <option value="none">No ground</option>
+                    <option value="pedestal">Pedestal</option>
+                    <option value="floor">Floor</option>
+                    <option value="custom">Custom pedestal</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="avatarGroundColor">Ground color</label>
+                  <input id="avatarGroundColor" type="color" />
+                </div>
+              </div>
+              <div id="avatarGroundCustom" hidden>
+                <label for="avatarGroundModel">Custom pedestal model</label>
+                <select id="avatarGroundModel">
+                  <option value="">No pedestal selected</option>
+                </select>
+                <label for="avatarGroundUpload">Upload pedestals</label>
+                <input id="avatarGroundUpload" type="file" accept=".glb" multiple />
+                <button id="avatarGroundDelete" class="secondary" type="button" disabled>
+                  Delete pedestal
+                </button>
+                <div class="avatar-ground-adjustments">
+                  <div>
+                    <label for="avatarGroundScale">Pedestal size</label>
+                    <input id="avatarGroundScale" type="number" min="0.05" max="10" step="0.05" />
+                  </div>
+                  <div>
+                    <label for="avatarGroundRotation">Pedestal rotation (degrees)</label>
+                    <input id="avatarGroundRotation" type="number" min="-180" max="180" step="1" />
+                  </div>
+                  <div>
+                    <label for="avatarGroundOffset">Pedestal height offset</label>
+                    <input id="avatarGroundOffset" type="number" min="-2" max="2" step="0.01" />
+                  </div>
+                </div>
+                <p class="hint">
+                  Upload GLB files with embedded textures, up to 50 MiB each. The surface at X=0,
+                  Z=0 is aligned beneath the feet. Size and height offset are relative to avatar
+                  height. Model materials keep their original colors.
+                </p>
+                <p id="avatarGroundStatus" class="hint" role="status"></p>
+              </div>
               <label for="avatarShadows">Cast shadows</label
               ><select id="avatarShadows">
                 <option value="none">No shadows</option>
@@ -1702,8 +1848,8 @@ Konec</textarea>
                   Assign space-separated emoji or emoticons to a face and an optional animation.
                   Busy animations take priority. Changes are saved automatically.
                 </p>
-                <div id="emojiMappingRows"></div>
                 <button type="button" id="emojiMappingAdd">Add mapping</button>
+                <div id="emojiMappingRows"></div>
                 <p id="emojiMappingStatus" role="status"></p>
               </details>
               <p id="avatarStatus" class="hint" role="status">Loading local model…</p>

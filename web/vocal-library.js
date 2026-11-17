@@ -1,3 +1,4 @@
+import { sortLibraryItems } from './library-order.mjs';
 import { confirmDeletion } from './confirm-deletion.mjs';
 
 (() => {
@@ -10,7 +11,9 @@ import { confirmDeletion } from './confirm-deletion.mjs';
   let catalog = { groups: [] },
     revision = 0,
     controller = null,
-    busy = false;
+    busy = false,
+    newGroupId = null,
+    openNewGroup = false;
   let saving = Promise.resolve();
   const drafts = new Map(),
     timers = new Map();
@@ -122,7 +125,8 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       [...host.querySelectorAll('.vocal-library-rules[open]')].map((node) => node.dataset.groupId),
     );
     host.replaceChildren();
-    for (const group of catalog.groups) {
+    const groups = sortLibraryItems(catalog.groups, el('uiLanguage')?.value || 'en', label);
+    for (const group of groups) {
       const section = document.createElement('div');
       section.className = 'vrma-item vocal-library-group';
       section.dataset.group = group.id;
@@ -130,7 +134,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       detail.className = 'vrma-rules vocal-library-rules';
       detail.name = 'vocal-reaction-settings';
       detail.dataset.groupId = group.id;
-      detail.open = opened.has(group.id);
+      detail.open = opened.has(group.id) || (openNewGroup && group.id === newGroupId);
       const summary = document.createElement('summary');
       summary.textContent = label(group) + ' (' + group.files.length + ')';
       summary.dataset.i18nIgnore = '';
@@ -190,7 +194,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       list.className = 'vocal-library-files diagnostic-panel';
       list.setAttribute('role', 'list');
       list.setAttribute('aria-label', t('WAV recordings'));
-      for (const file of group.files) {
+      for (const file of sortLibraryItems(group.files, el('uiLanguage')?.value || 'en')) {
         const row = document.createElement('div');
         row.className = 'vrma-item vocal-library-file';
         row.dataset.file = file.id;
@@ -303,6 +307,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       empty.textContent = t('Add a vocal reaction to start uploading sounds.');
       host.append(empty);
     }
+    openNewGroup = false;
     controls();
     if (focusedGroup) {
       const row = [...host.children].find((row) => row.dataset.group === focusedGroup);
@@ -337,7 +342,9 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     'click',
     () =>
       void mutate(async () => {
-        await request('create', { name: el('vocalLibraryName').value });
+        const result = await request('create', { name: el('vocalLibraryName').value });
+        newGroupId = result.id;
+        openNewGroup = true;
         el('vocalLibraryName').value = '';
       }),
   );

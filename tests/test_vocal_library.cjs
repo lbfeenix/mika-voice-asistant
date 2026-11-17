@@ -77,7 +77,10 @@ w.fetch = async (url, options = {}) => {
       else groups = groups.filter((g) => g.id !== body.id);
     }
   }
-  return { ok: true, json: async () => ({ id: 'ok' }) };
+  return {
+    ok: true,
+    json: async () => ({ id: path.pathname.endsWith('/create') ? 'new-group' : 'ok' }),
+  };
 };
 const settle = async () => {
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -95,10 +98,11 @@ w.HTMLDialogElement.prototype.close = function (value) {
   this.dispatchEvent(new w.Event('close'));
 };
 (async () => {
+  w.sortLibraryItems = (await import('../web/library-order.mjs')).sortLibraryItems;
   w.eval(
     fs.readFileSync('web/confirm-deletion.mjs', 'utf8').replace('export function', 'function'),
   );
-  w.eval(fs.readFileSync('web/vocal-library.js', 'utf8').replace(/^import .*;\r?\n/, ''));
+  w.eval(fs.readFileSync('web/vocal-library.js', 'utf8').replace(/^import .*;\r?\n/gm, ''));
   await settle();
   assert.equal(el('vocalReactionItems'), null, 'No duplicate playback button list');
   assert.equal(w.HlasVocalLibrary.groups()[0].id, 'laughter');
@@ -192,6 +196,8 @@ w.HTMLDialogElement.prototype.close = function (value) {
   el('vocalLibraryAdd').click();
   await settle();
   assert.equal(w.HlasVocalLibrary.groups().length, 2);
+  assert.equal(el('vocalLibraryGroups').lastElementChild.dataset.group, 'new-group');
+  assert.equal(el('vocalLibraryGroups').lastElementChild.querySelector('details').open, true);
   el('vocalLibraryPrepare').click();
   assert.equal(prepare, 1);
   group = el('vocalLibraryGroups').querySelector('[data-group="laughter"]');

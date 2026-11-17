@@ -278,7 +278,10 @@ const settle = async () => {
   );
   assert.equal(stored.find((item) => item.event === 'wake').text.cs[0], 'Custom greeting');
   el('newReaction').click();
-  const custom = d.querySelector('[data-event-id]:last-child');
+  const custom = [...el('reactionItems').children].find(
+    (node) => node.querySelector('details').open && node !== row(),
+  );
+  assert.equal(custom.querySelector('details').open, true);
   assert.equal(
     row().querySelector('[data-field=text-cs]').value,
     'Unsaved greeting',
@@ -293,6 +296,13 @@ const settle = async () => {
     .dispatchEvent(new w.Event('change', { bubbles: true }));
   await settle();
   assert.equal(api.match('custom dance').name, 'Custom dance');
+  const rows = [...el('reactionItems').children];
+  assert.ok(
+    rows
+      .filter((node) => stored.find((item) => item.id === node.dataset.eventId)?.event !== 'custom')
+      .every((node) => rows.indexOf(node) < rows.indexOf(custom)),
+    'Custom events follow system events',
+  );
   assert.equal(
     row().querySelector('[data-field=text-cs]').value,
     'Unsaved greeting',
@@ -529,6 +539,46 @@ const settle = async () => {
   await settle();
   assert.equal(calls, before + 1);
   assert.equal(stored.find((item) => item.event === 'wake').text.cs[0], 'Debounced draft');
+  dom.window.close();
+}
+for (const initial of [
+  defaults.eventReactions.filter((item) => !item.event.startsWith('photo-')),
+  [],
+]) {
+  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+    url: 'http://localhost:8765',
+  });
+  const w = dom.window,
+    d = w.document;
+  let stored = structuredClone(initial),
+    saves = 0;
+  w.HlasSettings = {
+    get: (key) => (key === 'eventReactions' ? structuredClone(stored) : defaults[key]),
+    notify() {},
+    async saveEventReactions(items) {
+      saves++;
+      stored = structuredClone(items);
+      return structuredClone(items);
+    },
+  };
+  const api = mountReactions(d, w);
+  for (const event of ['photo-open', 'photo-capture', 'photo-cancel']) {
+    const row = d.querySelector(`[data-event-id="${event}"]`);
+    assert.ok(row, 'New camera events are editable in an existing library');
+    assert.equal(row.querySelector('input[type=checkbox]').checked, false);
+    assert.equal(api.definition(event), undefined, 'Missing events stay inactive until edited');
+  }
+  assert.equal(saves, 0, 'Displaying missing events never writes user settings');
+  const text = d.querySelector('[data-event-id=photo-open] [data-field=text-en]');
+  text.value = 'Camera ready';
+  text.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  assert.equal(stored.length, initial.length + 1, 'Only the edited event is added');
+  assert.deepEqual(
+    stored.filter((item) => item.event !== 'photo-open'),
+    initial,
+  );
+  assert.deepEqual(api.definition('photo-open').text.en, ['Camera ready']);
   dom.window.close();
 }
 console.log(

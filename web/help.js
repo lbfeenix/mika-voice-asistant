@@ -112,6 +112,12 @@
       }
       rows.append(tr);
     }
+    for (const command of window.HlasPhotoCamera?.catalog() || [])
+      row(
+        command.phrases.map((phrase) => `${address}, ${phrase}`),
+        command.label,
+        '',
+      );
     if (window.HlasReactions) {
       for (const item of window.HlasReactions.library.filter(
         (item) =>

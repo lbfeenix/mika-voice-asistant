@@ -40,6 +40,18 @@ node tests/test_avatar_pose.mjs
 Tests use synthetic responses and temporary storage; they do not sign the user in or send requests to OpenAI.
 Sign-in tests exercise Windows DPAPI under the current user and may require environment permission to use it.
 
+`test_optional_stt.py`, `test_components.py`, `test_components_http.py` and `test_components.cjs`
+cover isolated recognition, operation without optional voice engines, component installation state,
+retry, concurrent-operation protection, HTTP authorization and preservation of models and user sounds.
+Installer operations are simulated; complete fresh installations remain a separate validation task.
+
+`test_camera_presence.py`, `test_camera_presence.mjs` and `test_camera_photo.mjs` cover camera
+settings, confirmed presence transitions, unavailable video, shared streams, photo previews,
+attachments and local commands. These tests do not access a physical camera.
+`test_avatar_ground.mjs`, `test_avatar_ground_ui.mjs` and `test_ground_library.py` cover built-in
+and uploaded pedestals, placement, settings, GLB validation, deletion and backup restoration.
+`test_library_order.mjs` checks translated library sorting and built-in/custom grouping.
+
 `test_bridge_probe.py` and `test_bridge_probe.cjs` cover the archived, opt-in ChatGPT bridge:
 MCP discovery, correlated replies, direct speech, cancellation, expiry, origin/token checks,
 normal-mode isolation and simulated panel forwarding. No live tunnel or ChatGPT account is required.

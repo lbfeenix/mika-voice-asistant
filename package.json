@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
+    "setup:camera": "node scripts/setup_camera.mjs",
     "test:js": "node tests/run-js.cjs",
     "build:avatar": "esbuild web/avatar.js --bundle --format=esm --minify --legal-comments=linked --outfile=web/vendor/avatar.bundle.js",
     "build:markdown": "node scripts/build_markdown.cjs",
@@ -14,6 +15,7 @@
     "format:python:check": ".venv\\Scripts\\python.exe -m ruff format --check mika scripts tests"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3",
     "@pixiv/three-vrm": "3.5.5",
     "@pixiv/three-vrm-animation": "3.5.5",
     "markdown-it": "15.0.3",

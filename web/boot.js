@@ -24,6 +24,7 @@
     await script('/vendor/markdown.bundle.js');
     for (const name of [
       'conversation',
+      'components',
       'display',
       'microphone-indicator',
       'home-assistant',
@@ -51,6 +52,8 @@
     await script('/emoji-editor.js', true);
     await script('/vocal-library.js', true);
     await script('/reactions.mjs', true);
+    await script('/camera-presence.mjs', true);
+    await script('/camera-photo.mjs', true);
     await script('/notifications.js');
     await script('/reminders.js', true);
     await script('/topics.js');

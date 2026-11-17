@@ -1,3 +1,4 @@
+import { sortLibraryItems } from './library-order.mjs';
 // The same controls move into the conversation settings drawer.
 export class AvatarLibraryUI {
   constructor({ document, fetch, loadModel }) {
@@ -28,15 +29,12 @@ export class AvatarLibraryUI {
   render() {
     const select = this.el('avatarModel');
     select.replaceChildren();
-    const collator = new Intl.Collator(this.document.documentElement.lang || 'en', {
-      sensitivity: 'base',
-      numeric: true,
-    });
-    const items = [...this.items].sort((a, b) => {
-      const nameA = a.builtin ? this.document.defaultView.HlasI18n?.t(a.name) || a.name : a.name;
-      const nameB = b.builtin ? this.document.defaultView.HlasI18n?.t(b.name) || b.name : b.name;
-      return collator.compare(nameA, nameB) || a.id.localeCompare(b.id);
-    });
+    const items = sortLibraryItems(
+      this.items,
+      this.document.documentElement.lang || 'en',
+      (item) =>
+        item.builtin ? this.document.defaultView.HlasI18n?.t(item.name) || item.name : item.name,
+    );
     for (const item of items) {
       const option = this.document.createElement('option');
       option.value = item.id;

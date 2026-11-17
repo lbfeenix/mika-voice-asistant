@@ -15,10 +15,21 @@ Změny chatu a přihlášení sdílejí HTTP long polling: server čeká na změ
 Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno s tímto README v jazyce rozhraní a nabídkou kapitol. Zavřete ho tlačítkem **Zavřít** nebo klávesou Escape. Obsah se načítá přímo z `README.md` nebo `README.cs.md`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
 
 
+## Zásadní požadavek: nezávislé volitelné komponenty
+
+Trvalý požadavek aplikace, potvrzený 18. listopadu 2026: LLM (rozhovor), STT (přepis řeči), TTS (syntéza řeči) a vizuální avatar musí být navzájem nezávislé volitelné komponenty. Chybějící instalace, model, připojení nebo vypnutí jedné komponenty nesmí blokovat spuštění aplikace ani ostatní dostupné funkce. Tento požadavek musí zůstat zachovaný při dalším vývoji.
+
+- Základ animované postavičky musí fungovat i bez LLM, STT a TTS současně: místní psané povely, ruční ovládání, animace a nakonfigurované události nepotřebují konverzační ani hlasové modely.
+- Bez LLM se používají nastavené místní fráze a reakce; volné formulace a obecné otázky vyžadující model nejsou dostupné. Hlasové povely potřebují pouze dostupné STT, nikoli LLM.
+- Bez STT zůstávají dostupné psané povely a ovládací prvky. Bez TTS se neprovádí syntéza hlasových odpovědí; provedení povelu ani animace nesmí na hlas čekat.
+- Bez načteného nebo zobrazeného avatara musí zůstat použitelné ostatní zapnuté komponenty. Požadovaným příkladem je hlasový asistent s LLM + STT + TTS bez vizuální postavy; přehrání animace nesmí být podmínkou dokončení rozhovoru nebo povelu.
+
+**Ověřený stav:** kontrola kódu a automatické diagnostické testy ověřily místní psané povely při odpojeném ChatGPT, zpracování psaných povelů bez inicializace mikrofonu a Whisperu, dokončení animace bez dostupného hlasového přehrávání a import serveru při zablokovaných modulech STT/TTS. Čistá instalace bez všech těchto komponent ani úplný provoz LLM + STT + TTS bez avatara zatím nebyly tímto ověřením pokryty; druhá varianta je zde závazným požadavkem, nikoli tvrzením o dokončeném ověření. Psané povely zadávej do pole otázky podle přehledu **Povely**, včetně nastaveného oslovení, například `Ahoj Miko`.
+
 ## Aktuální stav implementace
 
-Zkontrolováno podle pracovního stromu 10. listopadu 2026, včetně dosud necommitnutých změn.
-Organizace témat, správa zpráv a hlasové reakce aktualizovány 15. listopadu 2026; zbývající rozšíření a ověření jsou výslovně vyznačené níže.
+Zkontrolováno podle pracovního stromu 18. listopadu 2026, včetně změn připravených k commitu.
+Přítomnost a fotografie z kamery, vlastní podstavce, správa volitelných hlasových komponent a obnovení po úspoře prostředků jsou implementované; zbývající rozšíření a ověření jsou výslovně vyznačené níže.
 
 - Historie rozhovorů, zálohy, automatické souhrny se zdroji a výslovně spravované vzpomínky jsou implementované.
 - Témata, dávkové třídění a souhrny na pozadí s limity pomocných dotazů, stránkovaná historie a ruční hromadná správa jsou implementované.
@@ -116,7 +127,7 @@ V editoru animace upravuješ povely právě zvoleného jazyka komunikace; vlastn
 popisy, chaty a zadané texty se automaticky nepřekládají. Jazyk odpovědí řídí volba
 komunikace, případný výslovný požadavek v otázce má přednost.
 
-`setup.cmd` stahuje také hlas `en_US-lessac-medium` z oficiálního repozitáře
+Další hlasy včetně `en_US-lessac-medium` lze stáhnout přes knihovnu hlasů z oficiálního repozitáře
 [Piper voices](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium).
 Podmínky zdrojových hlasových dat uvádí
 [model card hlasu Lessac](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/lessac/medium/MODEL_CARD).
@@ -246,9 +257,42 @@ a místním SSE MCP simulátorem: prošel právě jeden povel simulovanému svě
 
 Na jednom portu může běžet pouze jedna instance serveru. Před spuštěním nové verze ukonči starý server pomocí Ctrl+C; jinak může prohlížeč načíst nové soubory stránky, ale staré nastavení z paměti běžícího procesu. Obsazený port se při startu odmítne ještě před načtením úložiště.
 
-1. Při první instalaci spusť `setup.cmd` (Python 3.13, internet, několik GB volného místa).
+1. Při první instalaci spusť `setup.cmd` (Python 3.13 a internet). Základ instaluje Piper s českým ženským hlasem Kasandra a anglickým ženským hlasem Amy (oba medium); neinstaluje STT, XTTS ani CosyVoice.
 2. Spusť `start.cmd`. Otevře se http://127.0.0.1:8765/.
-3. Povol mikrofon v Edge / Chrome. Vyber headset a klikni **Připojit mikrofon**.
+3. Pro hlasový vstup nainstaluj STT v **Nastavení → Volitelné hlasové komponenty**. Při první instalaci lze alternativně spustit `setup_stt.cmd` a restartovat Miku. Povol mikrofon v Edge / Chrome, vyber headset a klikni **Připojit mikrofon**. Psaný rozhovor a řeč Piperu fungují bez STT.
+
+Knihovny STT se instalují samostatně do `.local/stt-venv` ze `scripts/stt-requirements.txt`.
+První přepis stáhne zvolený model Whisper do stávající cache `models/huggingface`;
+offline použití vyžaduje toto úvodní stažení. Po neúspěšné instalaci lze `setup_stt.cmd` spustit znovu.
+Komponenty lze nyní instalovat, opravovat a odinstalovat také v **Nastavení → Volitelné hlasové komponenty**; podrobnosti jsou níže.
+Sekce `recognitionRuntime` v `.local/config.json` přepisuje `config.defaults.json`: `pythonPath` vybírá
+interpret STT a `allowLegacyEnvironment` má výchozí hodnotu `true`, aby zachoval starší instalace s
+Whisperem v `.venv`. Hodnota `false` vyžaduje samostatné prostředí; explicitně prázdné `pythonPath`
+vypíná STT bez náhradního prostředí. Stávající prostředí, modely, nastavení i uložené zvuky zůstávají
+zachované. Aktualizace `requirements.txt` neodinstaluje staré balíčky STT ani neuvolní jejich místo.
+
+### Správa volitelných hlasových komponent
+
+V **Nastavení → Volitelné hlasové komponenty** jsou samostatné karty pro Whisper STT, XTTS a převod zvuků CosyVoice. Zobrazují přítomnost prostředí a modelů, orientační velikost stažení a instalace, požadované volné místo a skutečnou velikost souborů i obsazené místo prostředí a zachovaných modelů. Odhady jsou rezervy pro plánování, nikoli přesně změřené kompletní instalace všech volitelných enginů; katalog je v `data/components.json`. Pevné odkazy se při měření obsazeného místa počítají jednou v každé složce. Sdílení s další mezipamětí může snížit prostor skutečně uvolněný odinstalací. Velikosti se měří na pozadí při prvním otevření, po operaci a po ručním obnovení. CosyVoice navíc uvádí souhrn prostředí, pomocných souborů a cache se zohledněním jejich společných pevných odkazů; tento souhrn už obsahuje prostředí, nesčítá se s ním znovu. Sdílená pip cache nových instalací je v `.local/component-cache/pip` a zůstává zachovaná.
+
+**Nainstalovat komponentu** nebo **Opravit nebo opakovat instalaci** spustí jednu operaci na pozadí. Rozhraní průběžně zobrazuje kroky a výstup instalátoru, u ověřovaného stahování modelu XTTS také počet stažených bajtů. Pokud instalátor přesné bajty nehlásí, indikátor zůstává neurčitý. Úplný protokol je v `logs/component-*.log`; stav poslední operace v `.local/component-operation.json` umožní po restartu upozornit na přerušení a nabídnout opakování. Instalace STT z aplikace zahrnuje výchozí model Whisper; samostatný `setup_stt.cmd` dál instaluje pouze prostředí. Před instalací se kontroluje volné místo. Souběžné hlasové zpracování, příprava zvuků nebo stahování modelů zabrání změně prostředí; psaný rozhovor zůstává dostupný.
+
+**Odinstalovat prostředí** odstraňuje pouze výchozí spravované `.local/stt-venv`, `.local/xtts-venv` nebo `.local/cosyvoice/venv`. Zachová modely, zdroje a cache CosyVoice, nahrané originály i hotové zvukové varianty a vlastní výběr hlasu. Komponentu současně vypne přes `componentManagement.disabled` v `.local/config.json`; úspěšná instalace ji opět zapne. Tím se zabrání okamžitému automatickému stažení odstraněného XTTS nebo návratu k původnímu STT v `.venv`. Výchozí prázdný seznam je v `config.defaults.json`; explicitní prázdná hodnota se nepřepisuje. Hlavní `.venv`, vlastní cesty, sdílená prostředí a adresářové odkazy se tímto ovládáním nemažou. CosyVoice zde slouží k převodu zvuků; běžné TTS tím není zpřístupněno.
+
+**Stav ověření:** správa komponent je implementovaná a automatické testy pokrývají HTTP ochrany, průběh a chyby, opakování, souběh operací, zachování zvuků a nastavení i zákaz automatické reinstalace odinstalovaného XTTS. Samostatně je ověřený čistý základ a syntéza oběma hlasy, viz měření níže. Úplné nové instalace všech volitelných enginů, ruční vizuální kontrola a provoz po instalaci na čistém počítači dosud ověřené nejsou. Zbývající práci eviduje [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
+
+### Velikost čistého základu
+
+Dne 17. listopadu 2026 byla vytvořena oddělená čistá instalace na Windows s Pythonem 3.13.7, bez STT/XTTS/CosyVoice, stažených kamerových komponent, experimentálních dat a osobních nastavení či historie. Import serveru a skutečná syntéza oběma hlasy prošly bez volitelných enginů.
+
+| Část | Velikost souborů | Obsazené místo |
+|---|---:|---:|
+| Prostředí Pythonu `.venv` | 177,72 MiB | 184,02 MiB |
+| Kasandra medium a Amy medium | 120,87 MiB | 120,88 MiB |
+| Celý měřený základ včetně aplikace | **313,07 MiB** | **319,83 MiB** |
+| Hostitelská instalace Pythonu, započtená samostatně | 145,10 MiB | 153,60 MiB |
+
+Součet souborů základu a použitého hostitelského Pythonu je **458,17 MiB**. Virtuální prostředí závisí na tomto Pythonu: nejde o hotový samostatný instalátor ani měření desktopového obalu nebo instalaci na čistém počítači. Alokace je měřena přes Windows `FileStandardInfo`, se zohledněním pevných odkazů uvnitř jednotlivých složek; součty různých složek neodečítají případné sdílení mezi nimi. Přesné hodnoty a verze skutečně nainstalovaných závislostí eviduje [záznam měření](docs/base-install-measurement.json). Měření lze zopakovat příkazem `.\.venv\Scripts\python.exe -m scripts.measure_base_install --directory test-output/clean-base-new`; cílová složka musí být nová, stažení vyžaduje internet. Výstupy jsou v `test-output/`, protokoly v `logs/`.
 
 Knihovny jsou v `.venv`, modely v `models`. Instalátor nemění globální Python ani ovladač NVIDIA.
 V tomto pracovním prostředí už jsou knihovny i model turbo připravené; můžeš rovnou spustit `start.cmd`.
@@ -702,6 +746,8 @@ Do **Hry, které mají vždy dostat přednost** lze zadat názvy `.exe`, každý
 
 Úspora zastaví naslouchání, hlasové přehrávání, hudební analýzu a přípravu zvukových projevů, přeruší pracovní procesy Whisperu a XTTS a uvolní hlasové modely. Avatar ztratí svůj WebGL kontext řízeně, pokud to prohlížeč podporuje, aby uvolnil také GPU textury a geometrii. CPU kopie postavy zůstává pro návrat; nejde o vypnutí celého Firefoxu ani záruku nulové spotřeby VRAM ovladače. Backend, uložená data a plánované připomínky pokračují. Po návratu se obnoví obraz a dříve zapnuté naslouchání; STT se znovu načte a TTS se načítá až při použití. Výslovné **Zastavit vše** během úspory zruší automatický návrat naslouchání.
 
+Dočasný stav před úsporou zůstává pouze v paměti stránky; nezapisuje se do konfigurace ani úložiště prohlížeče a nepřežije obnovení stránky. Po návratu se obnoví dříve běžící analýza hudby z mikrofonu nebo nativního zdroje a tanec podle aktuální volby. Skrytá stránka s obnovou hudby počká na zobrazení; sdílený zvuk vyžaduje kliknutí na **Spustit analýzu hudby** a nové potvrzení sdílení. Ručně spuštěná opakovaná animace začne znovu s plynulým náběhem. Kamera zůstává v paměti a odpočty náhodných animací a průpovídek se pozastaví. Rozmluvená odpověď, nahrávání ani jednorázové gesto se neobnovují. Změny nastavení a výslovné zastavení mají přednost před dočasným stavem; **Zastavit vše** zruší také návrat hudby a ruční animace.
+
 **Doručovat připomínky přes oznámení Windows** (`nativeReminders`, výchozí vypnuto; mimo úsporu se zachovává hlasové doručení) doručuje stávající místní připomínky přímo z backendu i bez otevřené stránky. V úsporném režimu je tento způsob vynucený. Oznámení jsou tichá, mají obsah připomínky a po kliknutí otevřou místní aplikaci. Při prvním oznámení vznikne zástupce **Mika Local Assistant** v nabídce Start. Přijetí oznámení Windows označí připomínku za dokončenou v uloženém seznamu; neznamená to potvrzení přečtení uživatelem. Při chybě zůstává čekající a pokus se opakuje za 60 sekund. Nedostupnost se zobrazí v nastavení. Tlačítko **Otestovat oznámení Windows** ověří příjem systémem; viditelnost banneru závisí na oprávněních a režimu Nerušit. Povol Miku v prioritních oznámeních Windows, pokud mají bannery procházet během hry. Server musí běžet a počítač nesmí být uspaný; funkce nepřidává propojení s externím kalendářem.
 
 Prahy, intervaly a seznam ignorovaných procesů jsou v sekci `resourceMonitor` v `config.defaults.json`; vlastní dílčí přepsání lze uložit do stejnojmenné sekce `.local/config.json`. Změny těchto pokročilých hodnot vyžadují restart serveru. Běžná volba režimu, seznam her a oznámení se mění za běhu. Po aktualizaci kódu restartuj server a obnov stránku.
@@ -709,6 +755,12 @@ Prahy, intervaly a seznam ignorovaných procesů jsou v sekci `resourceMonitor` 
 ## Avatar
 
 VRM/VRMA zůstává základem Miky; samotný tanec není důvodem ke změně formátu. Kostra VRM se už řídí také procedurálně s IK, takže VRMA klipy nejsou jediným zdrojem pohybu. Analýza hudby je oddělená od řízení avatara. Další ověřování přechodů, kontaktu chodidel a různých proporcí zůstává v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md#tanec-avatara-podle-živé-hudby).
+
+**Podlaha** v nastavení vzhledu nabízí **Žádná / Podstavec / Podlaha / Vlastní podstavec**. Vpravo vedle výběru je **Barva podlahy**, společná pro vestavěný podstavec a podlahu. Barva reaguje okamžitě a ukládá se jako `avatarGroundColor`; u vlastního modelu je ovladač neaktivní, aby zůstaly zachované jeho původní materiály a textury.
+
+U volby **Vlastní podstavec** lze nahrát více GLB souborů s vloženými texturami (nejvýše 50 MiB na soubor a 50 modelů v knihovně), vybrat je nebo s potvrzením smazat. Externí soubory a URL v modelech nejsou podporované. Model se automaticky zmenší či zvětší podle výšky avatara; jeho největší vodorovný rozměr při velikosti 1 odpovídá průměru vestavěného podstavce. Nášlapná výška se určuje svislým paprskem shora v bodě X=0, Z=0, nikoli podle nejvyššího bodu celého modelu. Zvýšené okraje tak zarovnání neovlivní. Pokud ve středu povrch chybí, model se nezobrazí a zobrazí se chyba. **Velikost podstavce**, **Natočení podstavce (stupně)** a **Výškový posun podstavce** umožňují doladění; výškový posun je násobek výšky avatara. Volba modelu a doladění jsou společné pro vlastní podstavce a ukládají se jako `avatarGroundModel`, `avatarGroundScale`, `avatarGroundRotation` a `avatarGroundOffset`. Nahrané modely zůstávají místní a jsou součástí záloh i obnovy.
+
+Vestavěný nízký kruhový podstavec a širší podlaha s měkkým okrajem se přizpůsobují výšce avatara a zůstávají pod chodidly bez posunu postavy. Všechny varianty používají současné osvětlení a při zapnutých vržených stínech přijímají stín postavy; samy nezajišťují kolize ani neopravují klouzání nohou v animacích. Volba se ukládá jako `avatarGround` (`none` / `pedestal` / `floor` / `custom`), výchozí je `none`. Základní vzhled lze přepsat přes `values.avatarGroundAppearance` v `.local/config.json`; výchozí hodnoty jsou v `config.defaults.json`. Objekt obsahuje `color` (barva `#RRGGBB`, použitá při chybějícím explicitním `avatarGroundColor`), `pedestalRadius`, `pedestalHeight` a `floorRadius` (rozměry jako násobky výšky avatara). Prázdné přepsání zachovává výchozí vzhled.
 
 Osvětlení a stíny byly dokončené a uživatelem přijaté 10. listopadu 2026. Další rozšiřování osvětlení, samostatné ovládání podlahového stínu ani nastavení podle avatara se nyní neplánují; prostředí je samostatný odložený námět ve FUTURE_WORK.
 
@@ -1120,7 +1172,7 @@ Obě hodnoty se ukládají na serveru, fungují i během přehrávání a mají 
 
 Pod rozhovorem je **Hlas odpovědi**. TTS běží lokálně: Piper na CPU, volitelné XTTS-v2 na NVIDIA GPU.
 Ani jeden neodesílá text do cloudového TTS ani nespotřebovává API kredity; Piper nespotřebovává VRAM.
-Standardní instalace stahuje české hlasy **Kasandra** a **Jirka** do `models/piper`.
+Standardní instalace stahuje ženské hlasy **Kasandra** (čeština, medium) a **Amy** (angličtina, medium) do `models/piper`. Jsou výchozími hlasy příslušných jazyků; uložený vlastní výběr zůstává zachovaný.
 
 1. Restartuj server po aktualizaci a obnov stránku Ctrl+F5.
 2. Vyber hlas a klikni **Poslechnout ukázku**. Porovnej oba hlasy a případně uprav rychlost (0,5×, 0,7×, 0,85×, 1×, 1,15×, 1,3× nebo 1,5×).
@@ -1943,6 +1995,65 @@ Při importu se chybějící `specVersion` doplní na `1.0` až po kontrole stru
 Přiřazení patří výhradně do **Reakcí na události**. Systémové události zahrnují nečinnost, čekání na odpověď, mluvení, dokončení hlasové otázky a taneční animace při hudbě. Volba **Povolit plánované animace událostí** řídí automatické plánování; výslovné povely a náhledy jsou nezávislé. Rozsah intervalu nečinnosti dál určuje prodlevy mezi náhodnými animacemi a tanečními klipy. Odstup konkrétní události nastavuj u ní.
 
 Plánovač respektuje aktivní rozhovor, ruční přehrávání, nahrávání, dostupnost avatara a načítání animací. Během hlasové reakce se nespouštějí vedlejší náhodná gesta. Nahrané taneční klipy potřebují BPM ve svých vlastnostech a přiřazení k události **Taneční animace při hudbě**. Tolerance BPM a rytmický pohyb zůstávají v nastavení hudby. Změna vlastností animace nemění její přiřazení k událostem.
+
+### Přítomnost před kamerou
+
+Jednorázově spusť `npm ci` a `npm run setup:camera`. Druhý příkaz připraví připnutý
+MediaPipe runtime a model EfficientDet-Lite0 z oficiálního úložiště Google, ověří SHA-256
+a uloží je do ignorovaného `web/vendor/camera/`. Za běhu se nic nestahuje z internetu.
+Detekce používá běžný obrazový vstup kamery, nikoli interní sledování nebo PTZ rozhraní PIXY.
+
+V panelu **Přítomnost před kamerou** zapni **Místní detekci člověka**, povol přístup
+prohlížeči a případně vyber kameru. Náhled i vyhodnocení běží místně bez ukládání
+nebo odesílání snímků. Vyhodnocení probíhá přibližně jednou za sekundu. Výchozí potvrzení
+přítomnosti trvá 3 sekundy, nepřítomnosti 10 sekund; obě prodlevy i práh jistoty lze změnit.
+Detekce nerozpoznává totožnost
+a člověk mimo záběr nemusí být pryč od počítače.
+
+Systémové funkce **Člověk před kamerou** (`person-present`) a **Nikdo před kamerou**
+(`person-absent`) mají běžné reakce s vlastními animacemi, replikami a odstupem opakování.
+Výchozí přiřazení jsou tichá a bez animací. Pokud máš vlastní uložený seznam událostí,
+zůstává zachovaný: přidej položku v **Reakcích na události** a vyber příslušnou systémovou funkci.
+První potvrzený člověk spustí přítomnost; úvodní prázdný záběr nespustí odchod.
+Krátké výpadky nevytvářejí přechody. Nedostupná, zastavená nebo zamrzlá kamera znamená
+neznámý stav, nikoli odchod. Po obnovení se stejný potvrzený stav neopakuje.
+
+Při skrytí stránky, úspoře prostředků nebo vypnutí detekce se kamera i pracovní vlákno
+uvolní. Při návratu na stránku se zapnutá detekce obnoví. Reakce při probíhajícím
+rozhovoru nebo jiné činnosti se přeskočí, aby jej nepřerušily; detekce a stav pokračují.
+Při zamítnutí oprávnění či odpojení kamery použij po nápravě **Zkusit kameru znovu**.
+Souběžný přístup jiné aplikace závisí na ovladači kamery. Praktickou spolehlivost
+s konkrétním umístěním PIXY, osvětlením a sedícím člověkem je potřeba ověřit na místě.
+
+### Fotografie z kamery do rozhovoru
+
+U příloh zprávy stiskni **Fotoaparát**. Otevře se živý náhled z kamery vybrané v nastavení
+přítomnosti; při prázdném výběru se použije výchozí kamera. Připrav záběr a stiskni **Vyfotit**.
+Pořídí se jeden JPEG, přidá se ke zprávě s malým náhledem a okno fotoaparátu se zavře.
+Otázka zůstane rozepsaná. Snímek můžeš odebrat, vyfotit znovu a odeslat až společně s otázkou.
+Platí běžné limity příloh; při jejich překročení zůstane náhled fotoaparátu otevřený s chybou.
+Samotné otevření nebo vyfocení nic neodesílá ani neukládá do rozhovoru.
+
+V **Událostech** lze pro **Otevřít fotoaparát**, **Vyfotit** a **Zrušit focení** nastavit
+text, zvukovou reakci a animace. Tlačítka a původní povely přehrají reakci po úspěšné akci;
+automatické zavření náhledu reakci zrušení nespouští. Chybějící systémové události se ve
+starším nastavení zobrazí vypnuté a uloží se až po úpravě; stávající reakce zůstanou zachované.
+
+Při zapnutém naslouchání lze použít místní povely **„Miko, zapni fotoaparát“**,
+**„Miko, vyfoť to“** a **„Miko, zruš focení“**. V aktivním rozhovoru lze podle běžných
+pravidel naslouchání vynechat oslovení. Povely fungují i jako oslovené textové příkazy,
+bez požadavku na jazykový model. Použije se nastavené oslovení a komunikační jazyk;
+konkrétní fráze najdeš v přehledu **Povely** i pod náhledem. Přesné české a anglické
+fráze jsou v `settings.cameraCommands` v `config.defaults.json`, vlastní úplné nastavení
+patří do `values.cameraCommands` v `.local/config.json`. Akce `open`, `capture`, `cancel`
+mají seznamy `cs` a `en`; explicitně prázdný seznam vypne příslušné hlasové fráze.
+
+**Zrušit focení**, klávesa Escape nebo hlasový povel zavře náhled bez snímku.
+Focení se zruší i při skrytí stránky, úspoře prostředků, změně rozhovoru nebo zahájení
+odesílání otázky. Kamera se sdílí s detekcí přítomnosti: po vyfocení či zrušení zůstává
+aktivní, pokud ji detekce používá, jinak se uvolní. Focení funguje i při vypnuté detekci.
+Hlasové ovládání závisí na zapnutém naslouchání a kvalitě přepisu; tlačítka jsou dostupná
+nezávisle na mikrofonu. Ovládání gesty se nepoužívá.
 
 ### Reakce na události
 

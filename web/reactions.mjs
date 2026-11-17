@@ -1,9 +1,15 @@
+import { sortLibraryItems } from './library-order.mjs';
 import { confirmDeletion } from './confirm-deletion.mjs';
 import { ReactionRunner } from './reaction-runner.mjs';
 import { AnimationCommands } from './avatar-commands.mjs';
 import { AnimationClicks } from './avatar-clicks.mjs';
 
 export const SYSTEM_EVENTS = {
+  'photo-open': 'Open photo camera',
+  'photo-capture': 'Take photo',
+  'photo-cancel': 'Cancel photo',
+  'person-present': 'Person in front of camera',
+  'person-absent': 'No person in front of camera',
   'actions-stop': 'Stop actions',
   wake: 'Conversation greeting',
   stop: 'Conversation farewell',
@@ -326,32 +332,37 @@ export function mountReactions(document, window) {
       editor.vocal.add(
         new window.Option(t('Unavailable saved sound') + ' · ' + selected, selected),
       );
-    for (const [kind, label] of kinds) editor.vocal.add(new window.Option(label, kind));
+    const groups = window.HlasVocalLibrary?.groups?.() || [];
+    const sounds = [...kinds].map(([id, name]) => ({
+      id,
+      name,
+      builtin: groups.find((group) => group.id === id)?.builtin,
+    }));
+    for (const sound of sortLibraryItems(sounds, language))
+      editor.vocal.add(new window.Option(sound.name, sound.id));
     editor.vocal.value = selected;
   }
   for (const name of ['hlas:vocal-reactions', 'hlas:vocal-library', 'hlas:ui-language'])
     window.addEventListener(name, () => {
       for (const editor of editors.values()) refreshVocal(editor);
     });
+  function selectedAnimations(editor) {
+    const checked = [...editor.motion.querySelectorAll('input:checked')].map((node) => node.value);
+    return [
+      ...editor.animationOrder.filter((id) => checked.includes(id)),
+      ...checked.filter((id) => !editor.animationOrder.includes(id)),
+    ];
+  }
   function refreshAnimations(editor) {
-    const chosen = new Set(
-      [...editor.motion.querySelectorAll('input:checked')].map((node) => node.value),
-    );
-    const ids = editor.initial ? editor.item.animations : [...chosen];
-    editor.initial = false;
+    const ids = editor.animationOrder;
     const catalog = animations(),
       missing = ids.filter((id) => !catalog.some((item) => item.id === id));
     editor.motion.replaceChildren();
-    for (const item of [
-      ...ids.map(
-        (id) =>
-          catalog.find((item) => item.id === id) || {
-            id,
-            name: t('Unavailable animation') + ' · ' + id,
-          },
-      ),
-      ...catalog.filter((item) => !ids.includes(item.id)),
-    ]) {
+    const choices = [
+      ...catalog,
+      ...missing.map((id) => ({ id, name: t('Unavailable animation') + ' · ' + id })),
+    ];
+    for (const item of sortLibraryItems(choices, el('uiLanguage')?.value || 'en')) {
       const row = document.createElement('label'),
         input = document.createElement('input');
       row.className = 'checkbox';
@@ -361,10 +372,16 @@ export function mountReactions(document, window) {
       input.dataset.animation = item.id;
       const name = document.createElement('span');
       name.dataset.i18nIgnore = '';
-      name.textContent = item.name;
+      name.textContent = (input.checked ? `${ids.indexOf(item.id) + 1}. ` : '') + item.name;
       row.append(input, name);
       editor.motion.append(row);
-      input.onchange = () => refreshAnimations(editor);
+      input.onchange = () => {
+        editor.animationOrder = input.checked
+          ? [...ids, item.id]
+          : ids.filter((id) => id !== item.id);
+        refreshAnimations(editor);
+        editor.schedule?.(true);
+      };
       if (input.checked)
         for (const [symbol, direction, title] of [
           ['↑', -1, 'Move animation up'],
@@ -379,13 +396,9 @@ export function mountReactions(document, window) {
           const index = ids.indexOf(item.id);
           button.disabled = direction < 0 ? index === 0 : index === ids.length - 1;
           button.onclick = () => {
-            const rows = [...editor.motion.querySelectorAll('label')].filter(
-                (row) => row.querySelector('input').checked,
-              ),
-              other = rows[index + direction];
-            if (!other) return;
-            if (direction < 0) editor.motion.insertBefore(row, other);
-            else editor.motion.insertBefore(other, row);
+            const other = index + direction;
+            if (other < 0 || other >= ids.length) return;
+            [ids[index], ids[other]] = [ids[other], ids[index]];
             refreshAnimations(editor);
             editor.schedule?.(true);
           };
@@ -452,7 +465,19 @@ export function mountReactions(document, window) {
       previous = new Map(editors),
       nodes = [];
     editors.clear();
-    for (const item of [...library, ...(newEntry ? [newEntry] : [])]) {
+    const missing = Object.keys(SYSTEM_EVENTS)
+      .filter((event) => !library.some((item) => item.event === event))
+      .map((event) => {
+        let id = event;
+        while (library.some((item) => item.id === id)) id = 'system-' + id;
+        return { ...emptyEvent(id), event, enabled: false };
+      });
+    for (const item of sortLibraryItems(
+      [...(newEntry ? [newEntry] : []), ...library, ...missing],
+      el('uiLanguage')?.value || 'en',
+      label,
+      (item) => item.event !== 'custom',
+    )) {
       if (existing.has(item.id) && item.id !== replaceId) {
         const row = existing.get(item.id),
           editor = previous.get(item.id);
@@ -515,7 +540,12 @@ export function mountReactions(document, window) {
       enabled.parentElement.prepend(enabled);
       const system = select(
         'System function',
-        [['custom', 'Custom event'], ...Object.entries(SYSTEM_EVENTS)],
+        [
+          ...Object.entries(SYSTEM_EVENTS).sort((a, b) =>
+            t(a[1]).localeCompare(t(b[1]), el('uiLanguage')?.value || 'en'),
+          ),
+          ['custom', 'Custom event'],
+        ],
         item.event,
       );
       system.dataset.field = 'event';
@@ -542,7 +572,7 @@ export function mountReactions(document, window) {
       const legend = document.createElement('p');
       legend.className = 'hint';
       legend.textContent = t(
-        'Choose animations for this event. Ordered playback follows their order in the list.',
+        'Choose animations for this event. Ordered playback follows the selection numbers; use the arrows to change it.',
       );
       detail.insertBefore(legend, motion);
       const selection = select(
@@ -676,7 +706,7 @@ export function mountReactions(document, window) {
       };
       system.addEventListener('change', updateMemoryFields);
       updateMemoryFields();
-      const editor = { item, motion, vocal, initial: true };
+      const editor = { item, motion, vocal, animationOrder: [...item.animations] };
       editors.set(item.id, editor);
       refreshAnimations(editor);
       refreshVocal(editor, item.vocalReaction || '');
@@ -690,7 +720,7 @@ export function mountReactions(document, window) {
           event: system.value,
           name: system.value === 'custom' ? name.value.trim() : '',
           enabled: enabled.checked,
-          animations: [...motion.querySelectorAll('input:checked')].map((node) => node.value),
+          animations: selectedAnimations(editor),
           selection: selection.value,
           phrases: { cs: variants(phrases.cs, 20, 80), en: variants(phrases.en, 20, 80) },
           text: { cs: variants(texts.cs, 40, 1000), en: variants(texts.en, 40, 1000) },
@@ -720,9 +750,10 @@ export function mountReactions(document, window) {
           return save(() => {
             if (editors.get(item.id) !== editor) return null;
             const draft = read();
+            editor.animationOrder = [...draft.animations];
             return library.some((other) => other.id === item.id)
               ? library.map((other) => (other.id === item.id ? draft : other))
-              : [...library, draft];
+              : [draft, ...library];
           });
         };
         if (immediate) void persist();
@@ -782,11 +813,24 @@ export function mountReactions(document, window) {
     for (const editor of editors.values()) {
       const detail = editor.motion.closest('details');
       detail.querySelector('summary span').textContent = label(editor.item);
-      const system = detail.querySelector('[data-field=event]').value;
+      const choices = detail.querySelector('[data-field=event]');
+      const system = choices.value;
+      for (const option of choices.options)
+        option.textContent = t(SYSTEM_EVENTS[option.value] || 'Custom event');
+      choices.replaceChildren(
+        ...sortLibraryItems(
+          [...choices.options],
+          el('uiLanguage')?.value || 'en',
+          (option) => option.textContent,
+          (option) => option.value !== 'custom',
+        ),
+      );
+      choices.value = system;
       if (system !== 'custom')
         detail.querySelector('[data-field=name]').value = t(SYSTEM_EVENTS[system]);
       refreshAnimations(editor);
     }
+    render();
   });
   window.addEventListener('pagehide', () => {
     for (const editor of editors.values()) if (editor.timer != null) editor.schedule(true);

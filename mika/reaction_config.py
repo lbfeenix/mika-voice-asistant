@@ -4,6 +4,11 @@ import re
 import unicodedata
 
 EVENTS = {
+    "photo-open",
+    "photo-capture",
+    "photo-cancel",
+    "person-present",
+    "person-absent",
     "actions-stop",
     "wake",
     "stop",

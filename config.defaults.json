@@ -1,4 +1,11 @@
 {
+  "componentManagement": {
+    "disabled": []
+  },
+  "recognitionRuntime": {
+    "pythonPath": ".local/stt-venv/Scripts/python.exe",
+    "allowLegacyEnvironment": true
+  },
   "vocalReactions": {
     "automatic": true,
     "selectionDelayMs": 1000,
@@ -57,6 +64,25 @@
     "ignoredProcesses": ["dwm.exe", "explorer.exe", "firefox.exe", "chrome.exe", "msedge.exe"]
   },
   "settings": {
+    "cameraEnabled": false,
+    "cameraCommands": {
+      "open": {
+        "cs": ["zapni fotoaparát", "otevři fotoaparát"],
+        "en": ["open photo camera", "open camera"]
+      },
+      "capture": {
+        "cs": ["vyfoť to", "pořiď fotku"],
+        "en": ["take a photo", "take photo"]
+      },
+      "cancel": {
+        "cs": ["zruš focení", "zavři fotoaparát"],
+        "en": ["cancel photo", "close photo camera"]
+      }
+    },
+    "cameraDevice": "",
+    "cameraArrivalSeconds": 3,
+    "cameraDepartureSeconds": 10,
+    "cameraConfidence": 0.5,
     "resourceMode": "off",
     "resourceGames": "",
     "nativeReminders": false,
@@ -97,6 +123,18 @@
     "chatModel": "",
     "avatarView": "portrait",
     "avatarLightingStyle": "dimensional",
+    "avatarGround": "none",
+    "avatarGroundColor": "#8b9099",
+    "avatarGroundModel": "",
+    "avatarGroundScale": 1,
+    "avatarGroundRotation": 0,
+    "avatarGroundOffset": 0,
+    "avatarGroundAppearance": {
+      "color": "#8b9099",
+      "pedestalRadius": 0.6,
+      "pedestalHeight": 0.035,
+      "floorRadius": 1.7
+    },
     "avatarShadows": "none",
     "avatarShadowContrast": 0.55,
     "avatarLightingBrightness": 1,
@@ -296,11 +334,11 @@
     "languageProfiles": {
       "cs": {
         "assistantAddress": "Miko",
-        "speechVoice": "cs_CZ-jirka-medium"
+        "speechVoice": "cs_CZ-kasandra-medium"
       },
       "en": {
         "assistantAddress": "Mika",
-        "speechVoice": "en_US-lessac-medium"
+        "speechVoice": "en_US-amy-medium"
       }
     },
     "contextMaxMessages": 48,
@@ -324,6 +362,66 @@
     "contextAttachmentMiB": 20,
     "contextAttachmentTextChars": 100000,
     "eventReactions": [
+      {
+        "id": "photo-open",
+        "event": "photo-open",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "photo-capture",
+        "event": "photo-capture",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "photo-cancel",
+        "event": "photo-cancel",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
       {
         "id": "wake",
         "event": "wake",
@@ -1210,6 +1308,34 @@
         },
         "timing": "together",
         "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "person-present",
+        "event": "person-present",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": { "cs": [], "en": [] },
+        "text": { "cs": [], "en": [] },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 60,
+        "clickParts": []
+      },
+      {
+        "id": "person-absent",
+        "event": "person-absent",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": { "cs": [], "en": [] },
+        "text": { "cs": [], "en": [] },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 60,
         "clickParts": []
       }
     ],

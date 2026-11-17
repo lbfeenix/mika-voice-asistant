@@ -12,6 +12,7 @@ import re
 import subprocess
 import threading
 from mika.xtts_resources import manifest
+from mika.component_config import component_enabled
 
 MODEL_FILES = ("config.json", "vocab.json", "model.pth", "speakers_xtts.pth", "LICENSE.txt")
 MAX_REPLY_BYTES = 64 * 1024 * 1024
@@ -74,6 +75,7 @@ class XttsBackend:
             raise ValueError("Invalid XTTS enabled setting.")
         if type(values["warmupOnPrepare"]) is not bool:
             raise ValueError("Invalid XTTS warm-up setting.")
+        values["enabled"] = values["enabled"] and component_enabled(self.root, "xtts")
         return values
 
     def available(self, options=None):

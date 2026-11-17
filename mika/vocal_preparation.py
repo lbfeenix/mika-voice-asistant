@@ -12,6 +12,7 @@ import traceback
 import uuid
 
 from mika.speech import SpeechBusy
+from mika.component_config import component_enabled
 from mika.vocal_reactions import ID, MAX_AUDIO_BYTES, VocalReactions, audio_details
 from mika.vocal_library import VocalLibrary
 from scripts.lab_resources import available_memory_mb, run_bounded
@@ -108,7 +109,11 @@ class VocalPreparation:
                 automatic = options.get("automatic", True)
                 if type(automatic) is not bool:
                     raise ValueError("Invalid automatic vocal preparation setting.")
-                disabled = (not automatic and not retry) or self.managed.directory is None
+                disabled = (
+                    (not automatic and not retry)
+                    or self.managed.directory is None
+                    or not component_enabled(self.root, "cosyvoice")
+                )
             except (OSError, ValueError) as error:
                 self._select(voice, "error")
                 self.operation["message"] = str(error)

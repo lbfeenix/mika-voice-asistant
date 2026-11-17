@@ -581,21 +581,28 @@
           : choices.find((voice) => voice.installed)?.id || '';
     el('speechVoice').replaceChildren();
     if (!desired && choices.length) el('speechVoice').add(new Option(t('Choose a voice…'), ''));
-    choices.forEach((voice) => {
-      const size =
-        voice.size_bytes >= 1e9
-          ? (voice.size_bytes / 1e9).toFixed(2) + ' GB'
-          : (voice.size_bytes / 1e6).toFixed(1) + ' MB';
-      const availability =
-        t(voice.installed ? 'Ready to speak' : 'Download model') +
-        (!voice.installed && voice.size_bytes ? ' · ' + size : '');
-      el('speechVoice').add(
-        new Option(
-          (voice.engine === 'piper' ? 'Piper · ' : '') + voice.name + ' · ' + availability,
-          voice.id,
-        ),
-      );
-    });
+    [...choices]
+      .sort((a, b) =>
+        a.name.localeCompare(b.name, document.documentElement?.lang || 'en', {
+          numeric: true,
+          sensitivity: 'base',
+        }),
+      )
+      .forEach((voice) => {
+        const size =
+          voice.size_bytes >= 1e9
+            ? (voice.size_bytes / 1e9).toFixed(2) + ' GB'
+            : (voice.size_bytes / 1e6).toFixed(1) + ' MB';
+        const availability =
+          t(voice.installed ? 'Ready to speak' : 'Download model') +
+          (!voice.installed && voice.size_bytes ? ' · ' + size : '');
+        el('speechVoice').add(
+          new Option(
+            (voice.engine === 'piper' ? 'Piper · ' : '') + voice.name + ' · ' + availability,
+            voice.id,
+          ),
+        );
+      });
     el('speechVoice').value = desired;
   }
   window.addEventListener('hlas:ui-language', renderVoiceOptions);

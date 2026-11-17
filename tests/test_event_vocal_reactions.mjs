@@ -151,7 +151,7 @@ function fixture(changes = {}) {
   w.HlasVocalReactions = { clips: () => clips };
   w.HlasSpeech = { busy: false };
   const api = mountReactions(d, w),
-    select = () => d.querySelector('[data-field="vocalReaction"]');
+    select = () => d.querySelector('[data-event-id="amused"] [data-field="vocalReaction"]');
   assert.equal(select().value, 'laughter');
   assert.ok([...select().options].some((option) => option.textContent === 'Laughter'));
   clips = [];

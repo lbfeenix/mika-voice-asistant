@@ -11,7 +11,9 @@
     automaticPlaying = false,
     editingId = null,
     musicBusy = false,
-    lastTick = null;
+    lastTick = null,
+    resourceRemaining = null,
+    resourcePaused = false;
   const scheduler = new window.RemarkScheduler(),
     recentKey = 'hlas.remarks.recent.v1';
   function readRecent() {
@@ -79,6 +81,7 @@
     );
   }
   function resetTiming() {
+    resourceRemaining = null;
     scheduler.reset();
     if (automaticPlaying) stop();
   }
@@ -99,6 +102,10 @@
     !window.HlasListener?.occupied &&
     !quiet(now);
   function tick(now = Date.now()) {
+    if (window.HlasResources?.active) {
+      refresh();
+      return;
+    }
     if (lastTick !== null && now < lastTick) scheduler.reset();
     lastTick = now;
     const available = automaticEnvironment(now);
@@ -173,6 +180,7 @@
     show();
   }
   function stop() {
+    resourceRemaining = null;
     scheduler.reset();
     if (previewing) window.HlasSpeech?.stopRemark();
   }
@@ -365,6 +373,20 @@
   for (const name of ['hlas:interrupt', 'hlas:conversation-changing', 'hlas:listener-start'])
     window.addEventListener(name, stop);
   window.addEventListener('hlas:stop-all', stop);
+  window.addEventListener('hlas:resource-state', () => {
+    const paused = !!window.HlasResources?.active;
+    if (paused === resourcePaused) return;
+    resourcePaused = paused;
+    if (paused) {
+      resourceRemaining =
+        scheduler.nextAt === null ? null : Math.max(0, scheduler.nextAt - Date.now());
+    } else {
+      if (resourceRemaining !== null) scheduler.nextAt = Date.now() + resourceRemaining;
+      resourceRemaining = null;
+      lastTick = null;
+    }
+    refresh();
+  });
   window.addEventListener('hlas:music-state', (event) => {
     musicBusy = !!event.detail.running;
     if (musicBusy) stop();

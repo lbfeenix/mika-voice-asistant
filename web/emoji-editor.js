@@ -1,3 +1,4 @@
+import { sortLibraryItems } from './library-order.mjs';
 import { confirmDeletion } from './confirm-deletion.mjs';
 (() => {
   'use strict';
@@ -73,7 +74,10 @@ import { confirmDeletion } from './confirm-deletion.mjs';
         rule.emotion,
         (value) => (rule.emotion = value),
       );
-      const items = window.HlasAvatarReactions?.items() || [];
+      const items = sortLibraryItems(
+        window.HlasAvatarReactions?.items() || [],
+        document.documentElement.lang || 'en',
+      );
       const animations = [['', 'None'], ...items.map((item) => [item.id, item.name])];
       if (rule.animation && !items.some((item) => item.id === rule.animation))
         animations.push([rule.animation, rule.animation]);
@@ -122,8 +126,9 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     }
   }
   el('emojiMappingAdd').onclick = () => {
-    draft.push({ tokens: [], emotion: null, animation: null, enabled: true });
+    draft.unshift({ tokens: [], emotion: null, animation: null, enabled: true });
     render();
+    rows.querySelector('input:not([type=checkbox])')?.focus();
   };
   window.addEventListener('pagehide', () => {
     if (timer) save();

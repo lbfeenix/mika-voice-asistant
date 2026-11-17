@@ -4,7 +4,7 @@ if not exist ".venv\Scripts\python.exe" python -m venv .venv
 if errorlevel 1 goto fail
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 if errorlevel 1 goto fail
-".venv\Scripts\python.exe" -m piper.download_voices --download-dir models/piper cs_CZ-jirka-medium cs_CZ-kasandra-medium en_US-lessac-medium
+".venv\Scripts\python.exe" -m piper.download_voices --download-dir models/piper cs_CZ-kasandra-medium en_US-amy-medium
 if errorlevel 1 goto fail
 echo Installation complete. Run start.cmd.
 pause

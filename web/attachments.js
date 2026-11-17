@@ -6,6 +6,11 @@
   let files = [],
     busy = false,
     lastConversation;
+  const previews = new Map();
+  function release(file) {
+    if (previews.has(file)) URL.revokeObjectURL(previews.get(file));
+    previews.delete(file);
+  }
   function updateLimits() {
     const hint = el('attachmentLimits');
     if (hint)
@@ -20,22 +25,31 @@
         label = document.createElement('span'),
         remove = document.createElement('button');
       label.textContent = `${file.name} · ${Math.ceil(file.size / 1024)} kB`;
-      remove.textContent = 'Odebrat';
+      remove.textContent = 'Remove';
       remove.className = 'text-button';
       remove.disabled = busy;
       remove.onclick = () => {
+        release(file);
         files.splice(index, 1);
         render();
       };
+      if (/^image\//.test(file.type) && URL.createObjectURL) {
+        if (!previews.has(file)) previews.set(file, URL.createObjectURL(file));
+        const preview = document.createElement('img');
+        preview.src = previews.get(file);
+        preview.alt = file.name;
+        preview.className = 'attachment-preview';
+        row.append(preview);
+      }
       row.append(label, remove);
       el('attachmentList').append(row);
     });
     el('attachFiles').disabled = busy;
     window.dispatchEvent(new CustomEvent('hlas:attachments-change'));
   }
-  el('attachFiles').onchange = () => {
-    const next = [...files, ...el('attachFiles').files];
-    el('attachFiles').value = '';
+  function addFiles(selected) {
+    if (busy) throw new Error('Wait for the current request before adding attachments.');
+    const next = [...files, ...selected];
     if (
       next.length > preference('attachmentMaxFiles', 4) ||
       next.some(
@@ -46,13 +60,22 @@
       ) ||
       next.reduce((n, f) => n + f.size, 0) > preference('attachmentMaxTotalMiB', 10) * 1048576
     ) {
-      el('attachmentStatus').textContent =
-        'Choose supported files within the configured attachment count and size limits.';
-      return;
+      throw new Error(
+        'Choose supported files within the configured attachment count and size limits.',
+      );
     }
     files = next;
     el('attachmentStatus').textContent = 'Attachments will be saved and sent with the question.';
     render();
+  }
+  el('attachFiles').onchange = () => {
+    const selected = [...el('attachFiles').files];
+    el('attachFiles').value = '';
+    try {
+      addFiles(selected);
+    } catch (error) {
+      el('attachmentStatus').textContent = error.message;
+    }
   };
   function encoded(file) {
     return new Promise((resolve, reject) => {
@@ -63,9 +86,11 @@
     });
   }
   window.HlasAttachments = {
+    add: (file) => addFiles([file]),
     hasFiles: () => files.length > 0,
     prepare: () => Promise.all(files.map(encoded)),
     clear() {
+      files.forEach(release);
       files = [];
       el('attachmentStatus').textContent = '';
       render();
@@ -77,6 +102,12 @@
       }
     },
   };
+  window.addEventListener('pagehide', () => {
+    files.forEach(release);
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) render();
+  });
   window.addEventListener('hlas:chat-view', (event) => {
     if (event.detail.id && lastConversation && event.detail.id !== lastConversation)
       window.HlasAttachments.clear();

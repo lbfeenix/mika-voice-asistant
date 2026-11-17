@@ -639,7 +639,7 @@ class TopicStorage:
                 remaining = {
                     r[0]
                     for r in db.execute(
-                        "SELECT path FROM attachments UNION SELECT path FROM display_images UNION SELECT path FROM avatar_models UNION SELECT path FROM avatar_animations"
+                        "SELECT path FROM attachments UNION SELECT path FROM display_images UNION SELECT path FROM avatar_models UNION SELECT path FROM avatar_animations UNION SELECT path FROM ground_models"
                     )
                 }
             warning = ""

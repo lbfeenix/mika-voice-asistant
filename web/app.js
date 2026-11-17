@@ -80,9 +80,18 @@ async function listDevices() {
     (d) => d.kind === 'audioinput',
   );
   $('microphone').replaceChildren(new Option('System default microphone', ''));
-  devices.forEach((d, i) =>
-    $('microphone').add(new Option(d.label || `Microphone ${i + 1}`, d.deviceId)),
-  );
+  devices
+    .map((device, index) => ({
+      deviceId: device.deviceId,
+      label: device.label || `Microphone ${index + 1}`,
+    }))
+    .sort((a, b) =>
+      a.label.localeCompare(b.label, document.documentElement?.lang || 'en', {
+        numeric: true,
+        sensitivity: 'base',
+      }),
+    )
+    .forEach((device) => $('microphone').add(new Option(device.label, device.deviceId)));
   if (devices.some((d) => d.deviceId === selected)) $('microphone').value = selected;
   window.HlasSettings?.restoreSelect('microphone');
   microphoneDevices = devices;

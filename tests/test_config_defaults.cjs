@@ -97,6 +97,19 @@ async function page(device = null) {
   await w.HlasSettings.flush();
   assert.equal(config.values.avatarShadowContrast, 0);
   assert.equal(config.values.avatarLightingBrightness, 1.25);
+  assert.equal(el('avatarGround').value, 'none');
+  el('avatarGround').value = 'pedestal';
+  el('avatarGround').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarGround, 'pedestal');
+  assert.equal(el('avatarGroundColor').value, '#8b9099');
+  el('avatarGroundColor').value = '#123456';
+  el('avatarGroundColor').dispatchEvent(new w.Event('input'));
+  el('avatarGroundScale').value = '1.5';
+  el('avatarGroundScale').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.avatarGroundColor, '#123456');
+  assert.equal(config.values.avatarGroundScale, 1.5);
   assert.equal(el('avatarShadows').value, 'none');
   el('avatarShadows').value = 'left';
   el('avatarShadows').dispatchEvent(new w.Event('change'));
@@ -113,6 +126,9 @@ async function page(device = null) {
   await w.HlasSettings.flush();
   assert.equal(config.values.avatarLimitFps, false);
   const reopened = await page();
+  assert.equal(reopened.window.document.getElementById('avatarGround').value, 'pedestal');
+  assert.equal(reopened.window.document.getElementById('avatarGroundColor').value, '#123456');
+  assert.equal(reopened.window.document.getElementById('avatarGroundScale').value, '1.5');
   assert.equal(reopened.window.document.getElementById('avatarLimitFps').checked, false);
   assert.equal(reopened.window.document.getElementById('avatarShadows').value, 'left');
   assert.equal(reopened.window.document.getElementById('avatarLightingStyle').value, 'original');
@@ -215,9 +231,16 @@ async function page(device = null) {
     'Saved reactions are independent snapshots',
   );
   dom.window.close();
-  config = { values: { avatarShadowContrast: 0 } };
+  const cameraCommands = structuredClone(distribution.settings.cameraCommands);
+  cameraCommands.open.cs = [];
+  config = { values: { avatarShadowContrast: 0, cameraCommands } };
   const contrastPage = await page();
   assert.equal(contrastPage.window.HlasSettings.get('avatarShadowContrast'), 0);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(contrastPage.window.HlasSettings.get('cameraCommands'))),
+    cameraCommands,
+    'User camera phrases, including empty lists, override the distribution phrases',
+  );
   contrastPage.window.close();
   console.log(
     'OK: editable distribution defaults, sparse settings, device precedence and explicit empty/false/zero overrides.',

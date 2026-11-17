@@ -15,10 +15,21 @@ Chat and sign-in updates share an HTTP long poll: the server waits up to 25 seco
 The **Help** button is available in the conversation top bar. It opens a scrollable window with this README in the interface language and a section menu. Close it with **Close** or Escape. The content comes directly from `README.md` or `README.cs.md`, so documentation updates also update the in-app help.
 
 
+## Core requirement: independent optional components
+
+Permanent application requirement confirmed on November 18, 2026: LLM (conversation), STT (speech recognition), TTS (speech synthesis) and the visual avatar must be mutually independent optional components. A missing installation, model or connection, or a disabled component, must not prevent application startup or block other available features. Future development must preserve this requirement.
+
+- The animated character core must work without LLM, STT and TTS simultaneously: local typed commands, manual controls, animations and configured events do not require conversation or voice models.
+- Without an LLM, configured local phrases and reactions remain available; flexible requests and general questions requiring a model are unavailable. Voice commands require available STT, but no LLM.
+- Without STT, typed commands and controls remain available. Without TTS, spoken responses are not synthesized; command execution and animations must not wait for speech.
+- Without a loaded or displayed avatar, other enabled components must remain usable. A required example is a voice assistant using LLM + STT + TTS without a visual character; animation playback must not be a prerequisite for completing a conversation or command.
+
+**Verified status:** code inspection and automated diagnostic tests verified local typed commands with ChatGPT disconnected, typed command handling without microphone or Whisper initialization, animation completion without available speech playback, and server import with STT/TTS modules blocked. This verification did not cover a clean installation without all these components or complete LLM + STT + TTS operation without an avatar; the latter is a binding requirement here, not a claim of completed validation. Enter typed commands in the question field using the **Commands** reference, including the configured address, for example `Ahoj Miko` with the Czech defaults.
+
 ## Current implementation
 
-Reviewed against the working tree on November 10, 2026, including changes not yet committed.
-Topic organization, message management and vocal reactions updated on November 15, 2026; remaining extensions and validation are explicitly marked below.
+Reviewed against the working tree on November 18, 2026, including changes prepared for commit.
+Camera presence and photos, custom pedestals, optional voice component management and resource-saving restoration are implemented; remaining extensions and validation are explicitly marked below.
 
 - Conversation history, backups, automatic source-linked summaries and explicitly managed memories are implemented.
 - Topics, background batch classification and summaries with auxiliary request limits, paginated history and manual bulk management are implemented.
@@ -115,7 +126,7 @@ such as `Mika bow` or `Mika wave`. The animation editor edits commands for the s
 Custom names, descriptions, chats and entered text are not translated automatically. The conversation language
 sets the default response language; an explicit request in the question takes priority.
 
-`setup.cmd` also downloads `en_US-lessac-medium` from the official
+Additional voices, including `en_US-lessac-medium`, can be downloaded through the voice library from the official
 [Piper voices repository](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium).
 Terms for the source voice data are linked from the
 [Lessac model card](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/lessac/medium/MODEL_CARD).
@@ -242,9 +253,42 @@ a local SSE MCP simulator: exactly one simulated light command and a final answe
 
 Only one server instance can listen on a port. Stop the old server with Ctrl+C before starting an updated version; otherwise the browser can receive new page files alongside settings cached by the old process. Startup rejects an occupied port before loading storage.
 
-1. For the first installation, run `setup.cmd` (Python 3.13, internet access and several GB of free space required).
+1. For the first installation, run `setup.cmd` (Python 3.13 and internet access required). The base installs Piper with the Czech female Kasandra voice and the English female Amy voice (both medium); it does not install STT, XTTS or CosyVoice.
 2. Run `start.cmd`. It opens http://127.0.0.1:8765/.
-3. Allow microphone access in Edge / Chrome. Select your headset and click **Connect microphone**.
+3. For voice input, install STT in **Settings → Optional voice components**. On first installation, you can alternatively run `setup_stt.cmd` and restart Mika. Allow microphone access in Edge / Chrome, select your headset and click **Connect microphone**. Typed conversations and Piper speech work without STT.
+
+STT libraries are installed separately in `.local/stt-venv` from `scripts/stt-requirements.txt`.
+The first transcription downloads the selected Whisper model into the existing `models/huggingface` cache;
+offline use requires this initial download. `setup_stt.cmd` can be rerun after a failed installation.
+Components can now also be installed, repaired and uninstalled in **Settings → Optional voice components**; see below.
+`recognitionRuntime` in `.local/config.json` overrides `config.defaults.json`: `pythonPath` selects the
+STT interpreter and `allowLegacyEnvironment` defaults to `true` to preserve existing installations using
+Whisper in `.venv`. Set it to `false` to require the separate runtime; an explicitly empty `pythonPath`
+disables STT without falling back. Existing environments, models, settings and saved vocal sounds are
+preserved. Updating `requirements.txt` does not uninstall old STT packages or reclaim their disk space.
+
+### Optional voice component management
+
+**Settings → Optional voice components** has separate cards for Whisper STT, XTTS and CosyVoice sound conversion. They show runtime/model presence, approximate download and installed sizes, required free space, and measured file sizes and disk allocation for environments and retained models. Estimates are planning reserves, not independently measured complete installations of every optional engine; the catalog is in `data/components.json`. Disk allocation counts hard links once within each folder. Sharing with another cache can reduce the space actually reclaimed by uninstallation. Sizes are measured in the background on first opening, after an operation and after manual refresh. CosyVoice additionally reports combined environment/helper/cache storage accounting for their shared hard links; this includes the environment and must not be added to it again. New installations share a retained pip cache in `.local/component-cache/pip`.
+
+**Install component** or **Repair or retry installation** starts one background operation. The interface streams installer stages and output; verified XTTS model downloads also report downloaded bytes. When an installer does not report exact bytes, the indicator remains indeterminate. Full logs are in `logs/component-*.log`; the latest operation state in `.local/component-operation.json` lets a restarted server report an interruption and offer retry. In-app STT installation includes the default Whisper model; standalone `setup_stt.cmd` still installs only its environment. Free space is checked before installation. Concurrent voice processing, sound preparation or model downloads prevent environment changes; typed conversation remains available.
+
+**Uninstall environment** removes only the default managed `.local/stt-venv`, `.local/xtts-venv` or `.local/cosyvoice/venv`. It retains models, CosyVoice source/cache, uploaded originals, completed sound variants and custom voice selections. It also disables the component through `componentManagement.disabled` in `.local/config.json`; successful installation enables it again. This prevents immediate automatic XTTS reinstallation or falling back to legacy STT in `.venv`. The default empty list lives in `config.defaults.json`; an explicit empty value is preserved. The main `.venv`, custom paths, shared environments and directory links are not removed through these controls. CosyVoice provides sound conversion here; this does not enable ordinary TTS integration.
+
+**Validation status:** component management is implemented, and automated tests cover HTTP protection, progress and errors, retry, concurrent operations, retention of sounds and settings, and preventing automatic reinstallation of uninstalled XTTS. The clean base and synthesis with both voices are independently verified; see the measurements below. Complete fresh installations of all optional engines, manual visual inspection and operation after installation on a clean computer are not yet validated. Remaining work is tracked in [FUTURE_WORK.md](FUTURE_WORK.md).
+
+### Clean base installation size
+
+On November 17, 2026, a separate clean installation was built on Windows with Python 3.13.7, without STT/XTTS/CosyVoice, downloaded camera components, experimental data, personal settings or history. Server import and actual synthesis with both voices passed without optional engines.
+
+| Part | File size | Disk allocation |
+|---|---:|---:|
+| Python virtual environment `.venv` | 177.72 MiB | 184.02 MiB |
+| Kasandra medium and Amy medium | 120.87 MiB | 120.88 MiB |
+| Entire measured base including the application | **313.07 MiB** | **319.83 MiB** |
+| Host Python installation, counted separately | 145.10 MiB | 153.60 MiB |
+
+The base plus the host Python used totals **458.17 MiB** of files. The virtual environment depends on that Python: this is not a finished standalone installer, a desktop-wrapper measurement or installation on a clean computer. Allocation is measured through Windows `FileStandardInfo`, accounting for hard links within each folder; sums across folders do not deduct possible sharing between them. Exact values and the versions actually installed are recorded in the [measurement evidence](docs/base-install-measurement.json). Reproduce with `.\.venv\Scripts\python.exe -m scripts.measure_base_install --directory test-output/clean-base-new`; the target must be a new directory and downloads require internet access. Artifacts go to `test-output/`, logs to `logs/`.
 
 Libraries are in `.venv`, models in `models`. Setup does not modify global Python or the NVIDIA driver.
 In the current workspace, libraries and the turbo model are already prepared; `start.cmd` can be used directly.
@@ -706,6 +750,8 @@ Enter executable names under **Games that should always take priority**, one per
 
 Saving stops listening, speech playback, music analysis and vocal preparation, interrupts Whisper and XTTS worker processes and releases voice models. The avatar deliberately loses its WebGL context when supported by the browser, releasing GPU textures and geometry too. Its CPU copy remains ready for restoration; this does not shut down Firefox or guarantee zero driver VRAM usage. The backend, saved data and scheduled reminders continue. Returning restores graphics and previously enabled listening; STT reloads and TTS loads on demand. An explicit **Stop all** during saving cancels automatic listening resumption.
 
+The temporary pre-saving state stays only in page memory; it is never written to configuration or browser storage and does not survive a page reload. Returning resumes previously running microphone or native music analysis and dancing according to the current selection. A hidden page defers music restoration until visible; shared audio requires clicking **Start music analysis** and confirming sharing again. A manually started repeated animation restarts with its normal fade-in. The camera stays in memory, and random animation and remark countdowns pause. Interrupted speech, recordings and one-shot gestures do not resume. Setting changes and explicit stops take precedence over the temporary state; **Stop all** also cancels music and manual animation restoration.
+
 **Deliver reminders through Windows notifications** (`nativeReminders`, disabled by default to retain voice delivery outside resource saving) delivers existing local reminders directly from the backend without an open page. This route is mandatory while saving resources. Notifications are silent, contain the reminder text and open the local app when clicked. The first notification creates a **Mika Local Assistant** Start menu shortcut. Windows accepting a notification marks the reminder completed in persistent storage; this is not confirmation that the user read it. A failed delivery stays pending and retries after 60 seconds. Errors appear in settings. **Test Windows notification** checks acceptance by Windows; banner visibility depends on notification permissions and Do Not Disturb. Allow Mika in Windows priority notifications if banners should appear during games. The server must remain running and the computer awake; this feature does not add an external calendar integration.
 
 Thresholds, intervals and ignored processes live in the `resourceMonitor` section of `config.defaults.json`; partial personal overrides can be saved in the same section of `.local/config.json`. Advanced changes require a server restart. The normal mode selector, game list and notification preference apply at runtime. Restart the server and reload the page after updating the code.
@@ -713,6 +759,12 @@ Thresholds, intervals and ignored processes live in the `resourceMonitor` sectio
 ## Avatar
 
 VRM/VRMA remains Mika's foundation; dancing alone is not a reason to change formats. The VRM skeleton is already driven procedurally with IK, so VRMA clips are not the only motion source. Music analysis is separate from avatar control. Further verification of transitions, foot-floor contact and different proportions remains in [FUTURE_WORK.md](FUTURE_WORK.md#avatar-dancing-to-live-music).
+
+The **Ground** appearance select offers **None / Pedestal / Floor / Custom pedestal**. **Ground color**, on the right of the select, is shared by the built-in pedestal and floor. Color changes apply immediately and are saved as `avatarGroundColor`; the control is disabled for custom models to preserve their original materials and textures.
+
+Under **Custom pedestal**, upload multiple GLB files with embedded textures (up to 50 MiB each and 50 models in the library), select them or delete them with confirmation. External files and URLs in models are unsupported. Models automatically scale with avatar height; at size 1, their largest horizontal dimension matches the built-in pedestal diameter. Standing height is determined by a downward ray at X=0, Z=0, rather than the highest point of the entire model, so raised edges do not affect alignment. A model without a surface at its center is not displayed and produces an error. **Pedestal size**, **Pedestal rotation (degrees)** and **Pedestal height offset** allow adjustments; height offset is a multiple of avatar height. Model selection and adjustments are shared across custom pedestals and saved as `avatarGroundModel`, `avatarGroundScale`, `avatarGroundRotation` and `avatarGroundOffset`. Uploaded models stay local and are included in backups and restoration.
+
+The built-in low circular pedestal and wider floor with a soft edge scale with avatar height and stay under the soles without moving the character. All variants use the current lighting and receive character shadows when cast shadows are enabled; they do not provide collisions or fix sliding feet in animations. The selection is saved as `avatarGround` (`none` / `pedestal` / `floor` / `custom`), defaulting to `none`. Override the base appearance through `values.avatarGroundAppearance` in `.local/config.json`; distribution values live in `config.defaults.json`. The object contains `color` (`#RRGGBB`, used when no explicit `avatarGroundColor` is saved), `pedestalRadius`, `pedestalHeight` and `floorRadius` (dimensions as multiples of avatar height). An empty override preserves the default appearance.
 
 Lighting and shadows were completed and accepted by the user on November 10, 2026. Further lighting expansion, separate floor-shadow controls and per-avatar settings are not currently planned; environments are a separate deferred idea in FUTURE_WORK.
 
@@ -1121,7 +1173,7 @@ Both values are saved on the server, work during playback and range from 0–100
 
 **Response voice** runs TTS locally: Piper on the CPU, optional XTTS-v2 on the NVIDIA GPU.
 Neither uploads text to cloud TTS or consumes API credits; Piper does not consume VRAM.
-The standard installation downloads Czech **Kasandra** and **Jirka** voices into `models/piper`.
+The standard installation downloads female **Kasandra** (Czech, medium) and **Amy** (English, medium) voices into `models/piper`. They are the defaults for their respective languages; saved custom selections are preserved.
 
 1. Restart the server after updating and reload with Ctrl+F5.
 2. Select a voice and click **Play sample**. Compare the voices and adjust speed if desired (0.5×, 0.7×, 0.85×, 1×, 1.15×, 1.3× or 1.5×).
@@ -1930,6 +1982,68 @@ VRMA exports still contain only the authored gesture without idle motion.
 Assignments belong exclusively to **Event reactions**. System events include idle activity, waiting for a response, speaking, completion of a voice question and dance animations during music. **Enable scheduled event animations** controls automatic scheduling; explicit commands and previews remain independent. The idle interval range still controls gaps between random animations and dance clips. Configure the individual event repeat interval in its definition.
 
 The scheduler respects active conversations, manual playback, recording, avatar availability and animation loading. Incidental random gestures do not run during spoken reactions. Uploaded dance clips need BPM in their properties and assignment to **Dance animation pool**. BPM tolerance and rhythmic movement remain in Music settings. Editing animation properties does not change event assignments.
+
+### Camera presence
+
+Run `npm ci` and `npm run setup:camera` once. The second command prepares the pinned
+MediaPipe runtime and EfficientDet-Lite0 model from Google's official storage, verifies
+SHA-256 and saves them in ignored `web/vendor/camera/`. Runtime operation makes no internet downloads.
+Detection uses the camera's ordinary video input, rather than PIXY's internal tracking or PTZ API.
+
+In **Camera presence**, enable **Detect people locally**, allow browser camera access
+and optionally select a camera. Preview and inference stay local without saving or
+uploading frames. Inference runs approximately once per second. Default confirmation delays
+are 3 seconds for presence and 10 seconds for absence; both delays and the confidence
+threshold are configurable. Detection does
+not establish identity, and being out of frame does not prove absence from the computer.
+
+The **Person in front of camera** (`person-present`) and **No person in front of camera**
+(`person-absent`) system functions use ordinary reactions with authored animations,
+responses and repeat intervals. Default assignments are silent and contain no animations.
+An existing authored event list is preserved: add an entry in **Event reactions** and
+select the corresponding system function. The first confirmed person triggers presence;
+an initially empty image does not trigger departure. Brief detection gaps do not create
+transitions. An unavailable, stopped or frozen camera means unknown presence, not departure.
+Recovery does not repeat the same confirmed state.
+
+Hiding the page, saving resources or disabling detection releases the camera and worker.
+Enabled detection resumes when returning to the page. Reactions during a conversation
+or other activity are skipped to avoid interruption; detection and state continue.
+After fixing denied permission or a disconnected camera, use **Retry camera**.
+Concurrent access by another application depends on the camera driver. Practical accuracy
+with the actual PIXY placement, lighting and a seated person needs on-site verification.
+
+### Camera photos in the conversation
+
+Press **Photo camera** beside message attachments. A live preview opens using the camera
+selected in presence settings, or the default camera when the selection is empty. Frame
+the image and press **Take photo**. One JPEG is attached to the draft with a thumbnail,
+and the camera dialog closes. The question stays in the draft. Remove or retake the image
+as needed, then send it with your question. Normal attachment limits apply; exceeding them
+keeps the camera preview open with an error. Opening or taking a photo alone does not
+send anything or save it to the conversation.
+
+In **Events**, configure text, a vocal reaction and animations for **Open photo camera**,
+**Take photo** and **Cancel photo**. Buttons and original commands play the reaction after
+the action succeeds; automatic preview closure does not trigger the cancellation reaction.
+Missing system events appear disabled in older settings and are saved only when edited;
+existing reactions are preserved.
+
+With listening enabled, use the local commands **“Mika, open photo camera”**,
+**“Mika, take a photo”** and **“Mika, cancel photo”**. During an active conversation, the
+address may be omitted under the normal listening rules. Addressed text commands also
+work without a language model request. The configured address and communication language
+apply; exact phrases appear in **Commands** and below the preview. Czech and English
+phrases live in `settings.cameraCommands` in `config.defaults.json`; a complete user override
+belongs in `values.cameraCommands` in `.local/config.json`. Actions `open`, `capture`, `cancel`
+have `cs` and `en` lists; an explicitly empty list disables the corresponding voice phrases.
+
+**Cancel photo**, Escape or the voice command closes the preview without an image.
+Hiding the page, saving resources, changing conversations or starting question submission
+also cancels photo capture. The camera stream is shared with presence detection: after
+capture or cancellation it remains active when detection uses it, otherwise it is released.
+Photography also works with detection disabled. Voice control requires listening and a
+reliable transcript; buttons work independently of the microphone. Gesture controls are not used.
 
 ### Event reactions
 

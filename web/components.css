@@ -1,0 +1,44 @@
+.component-items {
+  display: grid;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+
+.component-item {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+
+.component-item h3 {
+  margin-top: 0;
+}
+
+.component-item dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem 1rem;
+}
+
+.component-item dd {
+  margin: 0;
+  text-align: right;
+}
+
+.component-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.component-log {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16rem;
+  overflow: auto;
+  font-size: 0.8rem;
+}
+
+#componentProgress {
+  width: 100%;
+}

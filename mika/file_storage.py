@@ -88,6 +88,10 @@ def file_manifest(connection):
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='display_images'"
     ).fetchone():
         query += " UNION ALL SELECT id,path,size,sha256 FROM display_images"
+    if connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ground_models'"
+    ).fetchone():
+        query += " UNION ALL SELECT id,path,size,sha256 FROM ground_models"
     return [dict(zip(("id", "path", "size", "sha256"), row)) for row in connection.execute(query)]
 
 

@@ -22,6 +22,7 @@
     }
   });
   const checks = [
+    'cameraEnabled',
     'nativeReminders',
     'chatVisible',
     'autoStartListening',
@@ -54,6 +55,7 @@
     'assistantEnabled',
   ];
   const selects = [
+    'cameraDevice',
     'resourceMode',
     'avatarPictureFrame',
     'avatarDisplayMode',
@@ -70,6 +72,8 @@
     'speechSpeed',
     'chatModel',
     'avatarShadows',
+    'avatarGround',
+    'avatarGroundModel',
     'avatarLightingStyle',
     'avatarView',
     'profileAddress',
@@ -87,6 +91,7 @@
     'musicDanceRhythm',
   ];
   const texts = [
+    'avatarGroundColor',
     'resourceGames',
     'remarkQuietStart',
     'remarkQuietEnd',
@@ -101,6 +106,12 @@
     'assistantPersona',
   ];
   const numberLimits = {
+    avatarGroundScale: [0.05, 10, false],
+    avatarGroundRotation: [-180, 180, false],
+    avatarGroundOffset: [-2, 2, false],
+    cameraArrivalSeconds: [0.5, 3600, false],
+    cameraDepartureSeconds: [0.5, 3600, false],
+    cameraConfidence: [0.1, 1, false],
     avatarColorContrast: [0, 2, false],
     avatarColorSaturation: [0, 2, false],
     avatarShadowContrast: [0, 1, false],
@@ -191,6 +202,7 @@
     'listenSilence',
     'speechSpeed',
     'avatarShadows',
+    'avatarGround',
     'avatarView',
     'profileAddress',
     'profileResponseLength',
@@ -228,6 +240,7 @@
             (!fixedSelects.has(id) || Array.from(el(id).options).some((o) => o.value === value)) &&
             (!['remarkQuietStart', 'remarkQuietEnd'].includes(id) ||
               /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) &&
+            (id !== 'avatarGroundColor' || /^#[0-9a-fA-F]{6}$/.test(value)) &&
             (id !== 'assistantAddress' || !!value.trim());
   for (const id of deviceIds) {
     const value = device[id];
@@ -1060,6 +1073,15 @@
     values.emojiMappings = Object.hasOwn(config.values || {}, 'emojiMappings')
       ? config.values.emojiMappings
       : defaults.emojiMappings;
+    values.cameraCommands = Object.hasOwn(config.values || {}, 'cameraCommands')
+      ? config.values.cameraCommands
+      : defaults.cameraCommands;
+    values.avatarGroundAppearance = {
+      ...defaults.avatarGroundAppearance,
+      ...config.values?.avatarGroundAppearance,
+    };
+    values.avatarGroundColor =
+      config.values?.avatarGroundColor ?? values.avatarGroundAppearance.color;
     values.avatarShadowQuality = {
       ...defaults.avatarShadowQuality,
       ...config.values?.avatarShadowQuality,
@@ -1070,14 +1092,22 @@
     const populateLighting = () => {
       const selected = values.avatarLightingStyle;
       lightingSelect.replaceChildren(
-        ...values.avatarLightingProfiles.map((profile) => {
-          const option = document.createElement('option');
-          option.value = profile.id;
-          option.setAttribute('data-i18n-ignore', '');
-          option.textContent =
-            profile.label[el('uiLanguage').value] ?? profile.label.en ?? profile.id;
-          return option;
-        }),
+        ...[...values.avatarLightingProfiles]
+          .sort((a, b) =>
+            (a.label[el('uiLanguage').value] ?? a.label.en ?? a.id).localeCompare(
+              b.label[el('uiLanguage').value] ?? b.label.en ?? b.id,
+              el('uiLanguage').value,
+              { numeric: true, sensitivity: 'base' },
+            ),
+          )
+          .map((profile) => {
+            const option = document.createElement('option');
+            option.value = profile.id;
+            option.setAttribute('data-i18n-ignore', '');
+            option.textContent =
+              profile.label[el('uiLanguage').value] ?? profile.label.en ?? profile.id;
+            return option;
+          }),
       );
       lightingSelect.value = selected;
     };

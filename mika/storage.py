@@ -8,6 +8,7 @@ from mika.config_defaults import (
     validate_remark_schedule,
 )
 from mika.reaction_config import validate_reactions
+from mika.camera_config import validate_camera_commands
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
@@ -28,6 +29,7 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {
+    "cameraEnabled",
     "nativeReminders",
     "chatVisible",
     "autoStartListening",
@@ -62,6 +64,7 @@ CHOICES = {
     "resourceMode": {"off", "automatic", "paused"},
     "avatarDisplayMode": {"transparent", "application", "image"},
     "avatarShadows": {"none", "left", "right"},
+    "avatarGround": {"none", "pedestal", "floor", "custom"},
     "uiLanguage": {"cs", "en"},
     "communicationLanguage": {"cs", "en"},
     "recognitionLanguage": {"communication", "cs", "en", "auto"},
@@ -98,9 +101,12 @@ CHOICES = {
     "assistantGender": {"auto", "feminine", "masculine", "neutral"},
 }
 TEXTS = {
+    "cameraDevice": 256,
     "resourceGames": 4000,
     "avatarPictureFrame": 64,
     "avatarBackgroundImage": 64,
+    "avatarGroundModel": 32,
+    "avatarGroundColor": 7,
     "avatarLightingStyle": 80,
     "assistantAddress": 80,
     "staticLocation": 300,
@@ -165,9 +171,40 @@ def validated_settings(values):
                 value == ""
                 or re.fullmatch(r"[0-9a-f]{32}|builtin-[a-z0-9][a-z0-9_-]{0,55}", value) is not None
             )
+        elif key == "avatarGroundModel":
+            valid = isinstance(value, str) and (
+                value == "" or re.fullmatch(r"[0-9a-f]{32}", value) is not None
+            )
+        elif key == "avatarGroundColor":
+            valid = isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value) is not None
+        elif key in {"avatarGroundScale", "avatarGroundRotation", "avatarGroundOffset"}:
+            lower, upper = {
+                "avatarGroundScale": (0.05, 10),
+                "avatarGroundRotation": (-180, 180),
+                "avatarGroundOffset": (-2, 2),
+            }[key]
+            valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
+        elif key == "cameraCommands":
+            validate_camera_commands(value)
+            valid = True
         elif key == "eventReactions":
             validate_reactions(value)
             valid = True
+        elif key == "avatarGroundAppearance":
+            valid = (
+                isinstance(value, dict)
+                and set(value) <= {"color", "pedestalRadius", "pedestalHeight", "floorRadius"}
+                and (
+                    "color" not in value
+                    or isinstance(value["color"], str)
+                    and re.fullmatch(r"#[0-9a-fA-F]{6}", value["color"]) is not None
+                )
+                and all(
+                    type(item) in (int, float) and math.isfinite(item) and 0 < item <= 10
+                    for name, item in value.items()
+                    if name != "color"
+                )
+            )
         elif key == "avatarShadowQuality":
             valid = (
                 isinstance(value, dict)
@@ -318,6 +355,9 @@ def validated_settings(values):
                 "musicDanceRelease": (0.1, 5),
             }[key]
             valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
+        elif key in ("cameraArrivalSeconds", "cameraDepartureSeconds", "cameraConfidence"):
+            lower, upper = (0.1, 1) if key == "cameraConfidence" else (0.5, 3600)
+            valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
         elif key == "musicBpmTolerance":
             valid = type(value) is int and 0 <= value <= 50
         elif key == "avatarAutoMinDuration":
@@ -347,6 +387,9 @@ class Store(TopicStorage):
                 | set(CHOICES)
                 | set(TEXTS)
                 | {
+                    "cameraArrivalSeconds",
+                    "cameraDepartureSeconds",
+                    "cameraConfidence",
                     "systemAnimationRules",
                     "languageProfiles",
                     "avatarCamera",
@@ -371,6 +414,10 @@ class Store(TopicStorage):
                     "avatarColorContrast",
                     "avatarColorSaturation",
                     "avatarShadowQuality",
+                    "avatarGroundAppearance",
+                    "avatarGroundScale",
+                    "avatarGroundRotation",
+                    "avatarGroundOffset",
                     "avatarLightingProfiles",
                     "avatarShadowContrast",
                     "avatarLightingBrightness",
@@ -379,6 +426,7 @@ class Store(TopicStorage):
                 | {
                     "emojiMappings",
                     "eventReactions",
+                    "cameraCommands",
                     "remarkLibrary",
                     "speechVolume",
                     "remarkVolume",
@@ -515,6 +563,9 @@ class Store(TopicStorage):
             db.execute(
                 "UPDATE messages SET status='interrupted' WHERE status IN ('pending','streaming')"
             )
+            db.execute("""CREATE TABLE IF NOT EXISTS ground_models (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
+                sha256 TEXT NOT NULL, created_at TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS display_images (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
                 sha256 TEXT NOT NULL, mime TEXT NOT NULL, created_at TEXT NOT NULL)""")
@@ -529,7 +580,7 @@ class Store(TopicStorage):
             referenced = {
                 row[0]
                 for row in db.execute(
-                    "SELECT path FROM attachments UNION ALL SELECT path FROM avatar_models UNION ALL SELECT path FROM avatar_animations UNION ALL SELECT path FROM display_images"
+                    "SELECT path FROM attachments UNION ALL SELECT path FROM avatar_models UNION ALL SELECT path FROM avatar_animations UNION ALL SELECT path FROM display_images UNION ALL SELECT path FROM ground_models"
                 )
             }
         self.files.collect(referenced)
@@ -561,6 +612,15 @@ class Store(TopicStorage):
             os.replace(temporary, self.config_path)
         except OSError:
             raise StorageError("Could not save settings to .local/config.json.") from None
+
+    def set_component_enabled(self, identifier, enabled):
+        from mika.component_config import component_preferences
+
+        with self.lock:
+            config = component_preferences(self.defaults, self.config, identifier, enabled)
+            config.update(revision=self.config["revision"] + 1, updated_at=now())
+            self._write_config(config)
+            self.config = config
 
     def settings(self):
         with self.lock:
