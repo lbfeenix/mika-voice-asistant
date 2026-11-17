@@ -4,23 +4,26 @@ const router = new VoiceRouting({ timeoutMs: 1000 });
 assert.equal(router.route('Jak se máš?', 0).kind, 'ignore');
 assert.equal(router.route('Řekl jsem ahoj Miko a odešel.', 1).kind, 'ignore');
 assert.deepEqual(router.route('Miko, jaké bude počasí?', 2), {
-  kind: 'addressed-command',
+  kind: 'question',
   text: 'jaké bude počasí?',
 });
 assert.equal(router.deadline, 0, 'Addressed phrase alone cannot open a conversation');
 assert.equal(router.route('Ahoj Miko.', 10).kind, 'wake');
-assert.equal(router.route('Jaké je počasí?', 11).kind, 'ignore');
+assert.deepEqual(router.route('Jaké je počasí?', 11), {
+  kind: 'question',
+  text: 'Jaké je počasí?',
+});
 assert.deepEqual(router.route('Míko, jaké je počasí?', 12), {
   kind: 'question',
   text: 'jaké je počasí?',
 });
 const deadline = router.deadline;
-assert.equal(router.route('Petře, řekni Miko, ať zamává.', 900).kind, 'ignore');
-assert.equal(router.deadline, deadline, 'Room speech must not extend the conversation');
+assert.equal(router.route('Petře, řekni Miko, ať zamává.', 900).kind, 'question');
+assert.ok(router.deadline > deadline, 'Every accepted utterance renews the open conversation');
 assert.deepEqual(router.route('Miko a co zítra?', 1000), { kind: 'question', text: 'a co zítra?' });
 assert.equal(router.route('Konec Miko', 1001).kind, 'stop');
 assert.deepEqual(router.route('Miko ukloň se', 1002), {
-  kind: 'addressed-command',
+  kind: 'question',
   text: 'ukloň se',
 });
 assert.equal(router.route('ukloň se', 1003).kind, 'ignore');
@@ -28,14 +31,14 @@ assert.equal(router.route('Ahoj Miko první otázka', 2000).kind, 'question');
 assert.equal(router.route('Miko druhá otázka', 2001).kind, 'question');
 assert.equal(
   router.route('Miko pozdější otázka', 3001).kind,
-  'addressed-command',
-  'Timeout returns to animation commands only',
+  'question',
+  'Timeout still permits addressed questions',
 );
 const unlimited = new VoiceRouting({ timeoutMs: 0 });
 assert.equal(
   unlimited.route('Miko question', 0).kind,
-  'addressed-command',
-  'Never still requires an initial start',
+  'question',
+  'An addressed question does not require a start phrase',
 );
 assert.equal(unlimited.route('Ahoj Miko', 1).kind, 'wake');
 assert.equal(unlimited.expire(10 ** 12), false, 'Never disables inactivity expiration');
@@ -48,7 +51,8 @@ assert.equal(
   'Explicit stop still closes an unlimited session',
 );
 assert.equal(unlimited.deadline, 0);
-assert.equal(unlimited.route('Miko question', 3 * 10 ** 12 + 2).kind, 'addressed-command');
+assert.equal(unlimited.route('Unaddressed question', 3 * 10 ** 12 + 2).kind, 'ignore');
+assert.equal(unlimited.route('Miko question', 3 * 10 ** 12 + 2).kind, 'question');
 const paused = new VoiceRouting({ timeoutMs: 1000, followup: true });
 paused.route('Ahoj Miko', 0);
 paused.pause(500);
@@ -56,8 +60,8 @@ assert.equal(paused.expire(10000), false);
 paused.resume(10000);
 assert.equal(
   paused.route('Neoslovená otázka', 10100).kind,
-  'ignore',
-  'Old followup preference cannot bypass addressing',
+  'question',
+  'Open conversations accept questions without an address',
 );
 assert.equal(paused.route('Miko další otázka', 10100).kind, 'question');
 const changed = new VoiceRouting({ wake: 'Čau', stop: 'Dost', address: 'Anno' });
@@ -135,6 +139,21 @@ assert.throws(() => new VoiceRouting({ wake: 'x'.repeat(81) }));
 assert.throws(
   () => new VoiceRouting({ wake: Array.from({ length: 11 }, (_, i) => `Hello ${i}`).join('\n') }),
 );
+
+const idle = new VoiceRouting({ timeoutMs: 1000 });
+assert.equal(idle.route('Miko, single question', 10).kind, 'question');
+assert.equal(idle.deadline, 0, 'Single questions leave standby active');
+assert.equal(idle.route('Follow-up without a greeting', 11).kind, 'ignore');
+idle.route('Ahoj Miko', 20);
+assert.equal(idle.route('   ', 21).kind, 'ignore');
+assert.equal(idle.route('Miko', 22).kind, 'ignore');
+assert.equal(idle.deadline, 1020);
+assert.equal(idle.route('Follow-up', 1000).kind, 'question');
+assert.equal(idle.deadline, 2000, 'Each follow-up resets the full timeout');
+assert.equal(idle.route('Too late', 2000).kind, 'ignore');
+assert.equal(idle.route('Miko, still listening', 2001).kind, 'question');
+assert.equal(idle.deadline, 0);
+assert.equal(new VoiceRouting().route('MikoExtra question', 1).kind, 'ignore');
 console.log(
-  'OK: explicit start, every question addressed, room speech ignored, outside-session commands, stop, timeout and paused deadlines.',
+  'OK: single addressed questions, open follow-ups, standby filtering, stop, timeout and paused deadlines.',
 );

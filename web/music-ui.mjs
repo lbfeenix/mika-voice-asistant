@@ -6,6 +6,8 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
   const el = (id) => document.getElementById(id),
     source = el('musicSource');
   const t = (text) => window.HlasI18n?.t(text) || text;
+  const renderOutput = (id, render) =>
+    window.HlasSettings?.renderOutput ? window.HlasSettings.renderOutput(id, render) : render();
   let version = 0,
     frameId = null,
     frames = 0,
@@ -57,17 +59,20 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     const active = starting || input.running;
     toggle.checked = active;
     toggle.disabled = !active && !nativeReady;
-    toggle.setAttribute('aria-busy', String(starting));
-    toggle.title = t(
+    if (toggle.getAttribute('aria-busy') !== String(starting))
+      toggle.setAttribute('aria-busy', String(starting));
+    const title = t(
       active
         ? 'Stop music analysis'
         : native() && !nativeReady
           ? nativeText
           : 'Start music analysis',
     );
+    if (toggle.title !== title) toggle.title = title;
     if (toolbarStatus) {
       toolbarStatus.hidden = !isError && !starting;
-      toolbarStatus.textContent = t(statusKey) + (errorText ? ' ' + t(errorText) : '');
+      const text = t(statusKey) + (errorText ? ' ' + t(errorText) : '');
+      if (toolbarStatus.textContent !== text) toolbarStatus.textContent = text;
       toolbarStatus.classList.toggle('error', isError);
     }
   }
@@ -156,12 +161,17 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     statusKey = key;
     isError = error;
     errorText = detail;
-    const text = t(key) + (detail ? ' ' + t(detail) : '');
-    if (el('musicStatus').textContent !== text) el('musicStatus').textContent = text;
-    el('musicStatus').className = error ? 'hint error' : 'hint';
+    renderOutput('musicStatus', () => {
+      const text = t(key) + (detail ? ' ' + t(detail) : '');
+      if (el('musicStatus').textContent !== text) el('musicStatus').textContent = text;
+      el('musicStatus').className = error ? 'hint error' : 'hint';
+    });
     syncToggle();
   }
   function readings() {
+    renderOutput('musicLevel', paintReadings);
+  }
+  function paintReadings() {
     const format = (value, digits = 0) =>
       value.toLocaleString(window.HlasI18n?.locale || 'en-US', { maximumFractionDigits: digits });
     el('musicLevel').textContent = features

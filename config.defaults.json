@@ -64,7 +64,6 @@
     "autoTranscribe": false,
     "autoSendSTT": false,
     "autoStartListening": false,
-    "autoStartConversation": false,
     "chatVisible": true,
     "listenWhileSpeaking": false,
     "interruptOnQuestion": false,

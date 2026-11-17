@@ -2022,6 +2022,7 @@ label[hidden] {
   cursor: help;
 }
 .microphone-dot {
+  position: relative;
   display: block;
   width: 22px;
   height: 22px;
@@ -2029,6 +2030,18 @@ label[hidden] {
   border-radius: 50%;
   background: #000;
   box-shadow: 0 0 0 2px #fff9;
+}
+.microphone-dot::after {
+  content: '';
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid #fff9;
+  transform: translate(-50%, -50%);
 }
 .microphone-countdown {
   font-size: 12px;
@@ -2040,6 +2053,9 @@ label[hidden] {
 }
 .microphone-indicator[data-state='listening'] .microphone-dot {
   background: #15803d;
+}
+.microphone-indicator[data-state='off'] .microphone-dot {
+  background: #697586;
 }
 .microphone-indicator[data-state='standby'] .microphone-dot {
   background: #697586;
@@ -2059,10 +2075,24 @@ label[hidden] {
   background: #b91c1c;
 }
 .microphone-indicator[data-state='transcribing'] .microphone-dot {
-  animation: microphone-pulse 1.8s ease-in-out infinite;
+  background: #15803d;
 }
-.microphone-indicator[data-state='warning'] .microphone-dot {
-  animation: microphone-warning 1.2s steps(1, end) infinite;
+.microphone-indicator:is(
+    [data-state='standby'],
+    [data-state='transcribing'],
+    [data-state='warning']
+  )
+  .microphone-dot::after {
+  display: block;
+}
+.microphone-indicator[data-state='standby'] .microphone-dot::after {
+  background: #15803d;
+}
+.microphone-indicator[data-state='transcribing'] .microphone-dot::after {
+  background: #2563eb;
+}
+.microphone-indicator[data-state='warning'] .microphone-dot::after {
+  background: #c2410c;
 }
 .microphone-tooltip {
   display: none;
@@ -2280,26 +2310,6 @@ label[hidden] {
   color: var(--accent);
   margin: 0;
 }
-@keyframes microphone-pulse {
-  50% {
-    box-shadow: 0 0 0 5px #2563eb66;
-  }
-}
-@keyframes microphone-warning {
-  50% {
-    background: #c2410c;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .microphone-indicator .microphone-dot {
-    animation: none !important;
-  }
-  .microphone-indicator[data-state='warning'] .microphone-dot {
-    background: #c2410c;
-    box-shadow: 0 0 0 3px #2563eb;
-  }
-}
-
 .music-command-row {
   display: grid;
   grid-template-columns: 1.2fr 1fr 1fr;

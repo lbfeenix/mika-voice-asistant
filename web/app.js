@@ -1,6 +1,13 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 let stream, context, source, analyser, recorder, sink, animation, timer;
+let updateMeter = null;
+const outputVisible = () => window.HlasSettings?.outputVisible?.('levelText') ?? true;
+const renderOutput = (id, render) =>
+  window.HlasSettings?.renderOutput ? window.HlasSettings.renderOutput(id, render) : render();
+window.addEventListener('hlas:settings-visibility', () => {
+  if (outputVisible() && updateMeter && !animation) updateMeter();
+});
 let recording = false,
   busy = false,
   preparing = false,
@@ -14,6 +21,17 @@ let audioStats = {},
   recordedDevice = '',
   recordingId = 0;
 let listenerActive = false;
+let microphoneDevices = null;
+function reportMicrophoneAvailability(available) {
+  if (available === undefined) {
+    if (microphoneDevices === null) return;
+    const selected = $('microphone');
+    available =
+      selected.selectedIndex >= 0 &&
+      microphoneDevices.some((device) => !selected.value || device.deviceId === selected.value);
+  }
+  window.dispatchEvent(new CustomEvent('hlas:microphone-availability', { detail: { available } }));
+}
 let currentTranscriptId = null;
 const status = (text, kind = '') => {
   for (const id of ['status', 'recordingStatus']) {
@@ -67,14 +85,21 @@ async function listDevices() {
   );
   if (devices.some((d) => d.deviceId === selected)) $('microphone').value = selected;
   window.HlasSettings?.restoreSelect('microphone');
+  microphoneDevices = devices;
+  reportMicrophoneAvailability();
 }
 async function release() {
   cancelAnimationFrame(animation);
+  animation = null;
+  updateMeter = null;
   stream?.getTracks().forEach((t) => t.stop());
   if (context && context.state !== 'closed') await context.close();
   stream = context = source = analyser = recorder = sink = null;
   connected = false;
-  $('level').style.width = '0%';
+  renderOutput('levelText', () => {
+    $('level').style.width = '0%';
+    $('levelText').textContent = 'Microphone released';
+  });
 }
 async function connect() {
   if (window.HlasResources?.active) return;
@@ -118,17 +143,21 @@ async function connect() {
     await listDevices();
     const samples = new Float32Array(analyser.fftSize);
     function meter() {
+      animation = null;
       if (!analyser) return;
+      if (!recording && !outputVisible()) return;
       analyser.getFloatTimeDomainData(samples);
       const peak = samples.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
       const rms = Math.sqrt(samples.reduce((s, v) => s + v * v, 0) / samples.length);
       const db = 20 * Math.log10(Math.max(rms, 1e-6));
       const level = Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
-      $('level').style.width = level + '%';
-      $('level').style.background = peak >= 0.99 ? '#eb9d8a' : 'var(--accent)';
-      $('level').parentElement.setAttribute('aria-valuenow', String(Math.round(level)));
-      $('levelText').textContent =
-        peak >= 0.99 ? 'Too loud — lower microphone volume' : `Level ${Math.round(db)} dBFS`;
+      renderOutput('levelText', () => {
+        $('level').style.width = level + '%';
+        $('level').style.background = peak >= 0.99 ? '#eb9d8a' : 'var(--accent)';
+        $('level').parentElement.setAttribute('aria-valuenow', String(Math.round(level)));
+        $('levelText').textContent =
+          peak >= 0.99 ? 'Too loud — lower microphone volume' : `Level ${Math.round(db)} dBFS`;
+      });
       if (recording) {
         audioStats.peak = Math.max(audioStats.peak, peak);
         audioStats.dbSum += db;
@@ -137,9 +166,12 @@ async function connect() {
       }
       animation = requestAnimationFrame(meter);
     }
+    updateMeter = meter;
     meter();
     status('Microphone connected. Speak a few words and check the level.');
   } catch (e) {
+    if (['NotFoundError', 'OverconstrainedError'].includes(e.name))
+      reportMicrophoneAvailability(false);
     await release();
     status(
       e.name === 'NotAllowedError'
@@ -193,6 +225,7 @@ async function startRecording() {
   $('download').hidden = true;
   audioStats = { peak: 0, dbSum: 0, frames: 0, clips: 0 };
   recording = true;
+  if (updateMeter && !animation) updateMeter();
   started = performance.now();
   recorder.port.postMessage('start');
   document.body.classList.add('recording');
@@ -200,7 +233,9 @@ async function startRecording() {
   buttons();
   timer = setInterval(() => {
     const seconds = Math.floor((performance.now() - started) / 1000);
-    $('timer').textContent = `00:${String(seconds).padStart(2, '0')}`;
+    renderOutput('timer', () => {
+      $('timer').textContent = `00:${String(seconds).padStart(2, '0')}`;
+    });
     if (seconds >= 60) stopRecording();
   }, 100);
 }
@@ -380,6 +415,7 @@ $('connect').onclick = connect;
 $('record').onclick = startRecording;
 $('stop').onclick = stopRecording;
 $('microphone').onchange = () => {
+  reportMicrophoneAvailability();
   release().then(() => {
     $('levelText').textContent = 'Microphone changed — reconnect it.';
     buttons();
@@ -437,9 +473,10 @@ window.addEventListener('hlas:listener-result', (event) => {
   renderResults();
   status('The addressed question has been transcribed.');
 });
-if (!navigator.mediaDevices?.getUserMedia)
+if (!navigator.mediaDevices?.getUserMedia) {
+  reportMicrophoneAvailability(false);
   status('Open http://127.0.0.1:8765 in a current version of Edge or Chrome.', 'error');
-else {
+} else {
   listDevices().catch(() => {});
   navigator.mediaDevices.addEventListener('devicechange', () => listDevices().catch(() => {}));
   buttons();

@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam zbývající implementace, ověření a odložených námětů; aktualizováno 16. listopadu 2026.
+Seznam zbývající implementace, ověření a odložených námětů; aktualizováno 17. listopadu 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly, sekce ❌ odložené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -128,6 +128,20 @@ Automatické návrhy dlouhodobých vzpomínek zůstávají odložené; nejprve n
 - Případně rozšířit pohybový doprovod o pohupování nebo taneční prvky.
 - Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prostředky postavy; nezavádět trvalé ukládání generovaných odpovědí ani audiohistorii.
 - Případné faktické hlášky (například o počasí) podmínit odpovídajícím zdrojem dat.
+
+## ❌ Mika jako doplněk ChatGPT: úspěšný, zakonzervovaný experiment
+
+Rozhodnutí uživatele 17. listopadu 2026. Obousměrný MCP most, místní hlas, navazující otázky,
+tanec při rozhovoru a Google Kalendář přes ChatGPT byly úspěšně živě ověřeny. Varianta se přesto
+nezavádí jako hlavní režim: prvotní nastavení tunelu, klienta, pluginu a oprávnění je příliš složité
+a při používání je nutné otevírat a aktivovat panel v příslušném rozhovoru.
+
+Prototyp a testy zachovat pro případný návrat, dále automaticky nerozvíjet. Běžná Mika pokračuje
+přes dosavadní ChatGPT API se svým přihlášením, historií a pamětí, bez pluginu a tunelu.
+Pro občasné sdílení osobního kontextu preferovat ruční přenos zkontrolovaného přehledu z ChatGPT
+do paměti Miky; automatickou synchronizaci ani převzetí historie nyní neimplementovat.
+Výsledky a omezení eviduje [protokol experimentu](docs/CHATGPT_BRIDGE_PROBE.cs.md).
+Samostatný námět přímého připojení Google Kalendáře a Úkolů zůstává evidovaný výše beze změny rozsahu.
 
 ## ❌ 3D prostředí avatara
 

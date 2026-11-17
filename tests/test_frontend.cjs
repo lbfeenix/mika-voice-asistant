@@ -12,7 +12,11 @@ const document = {
 const context = vm.createContext({
   document,
   navigator: {},
-  window: { addEventListener() {} },
+  window: { addEventListener() {}, dispatchEvent() {} },
+  CustomEvent: function (type, options) {
+    this.type = type;
+    this.detail = options.detail;
+  },
   Blob,
   URL,
   console,

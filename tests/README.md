@@ -40,6 +40,17 @@ node tests/test_avatar_pose.mjs
 Tests use synthetic responses and temporary storage; they do not sign the user in or send requests to OpenAI.
 Sign-in tests exercise Windows DPAPI under the current user and may require environment permission to use it.
 
+`test_bridge_probe.py` and `test_bridge_probe.cjs` cover the archived, opt-in ChatGPT bridge:
+MCP discovery, correlated replies, direct speech, cancellation, expiry, origin/token checks,
+normal-mode isolation and simulated panel forwarding. No live tunnel or ChatGPT account is required.
+See the [experiment protocol](../docs/CHATGPT_BRIDGE_PROBE.md) for live-test results and limitations.
+
+Voice-routing and listening tests cover addressed questions without a greeting, unaddressed follow-ups
+in an explicitly opened conversation, stop phrases, paused inactivity timeouts and startup without
+automatically opening a conversation. Configuration tests cover removal of the obsolete startup setting.
+Microphone tests cover device availability and static two-color indicator states. Recording, music UI
+and memory tests check deferred diagnostics and refresh on reopening Settings while processing continues.
+
 `test_recording_diagnostics.cjs` verifies the unified Settings workflow with synthetic audio: manual recording, microphone release (including Stop all), WAV playback/download availability, repeated transcription of the same WAV with different settings, word error rate and JSON export. `test_settings_view.cjs` also verifies that all diagnostics belong to the appropriate dialog sections and no hidden Laboratory remains.
 
 `test_config_defaults.py` and `test_config_defaults.cjs` verify editable distribution defaults, sparse initialization, precedence of saved values (including empty text, false and zero), nested language profiles, browser-specific choices, animation defaults and invalid/missing default files.

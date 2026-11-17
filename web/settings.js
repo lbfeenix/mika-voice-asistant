@@ -2,10 +2,28 @@
   'use strict';
   const el = (id) => document.getElementById(id),
     deviceKey = 'hlas.device.v1';
+  const pendingOutputs = new Map();
+  function outputVisible(id) {
+    const dialog = el(id)?.closest('dialog');
+    return !dialog || dialog.open;
+  }
+  function renderOutput(id, render) {
+    if (outputVisible(id)) {
+      pendingOutputs.delete(id);
+      render();
+    } else pendingOutputs.set(id, render);
+  }
+  window.addEventListener('hlas:settings-visibility', () => {
+    for (const [id, render] of pendingOutputs) {
+      if (outputVisible(id)) {
+        pendingOutputs.delete(id);
+        render();
+      }
+    }
+  });
   const checks = [
     'nativeReminders',
     'chatVisible',
-    'autoStartConversation',
     'autoStartListening',
     'vad',
     'autoTranscribe',
@@ -453,6 +471,8 @@
       return defaults;
     },
     restoreSelect,
+    outputVisible,
+    renderOutput,
     updateBrand,
     notify: note,
     get csrf() {

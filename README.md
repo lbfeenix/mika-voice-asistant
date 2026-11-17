@@ -31,6 +31,19 @@ Topic organization, message management and vocal reactions updated on November 1
 
 Implementation and automated coverage do not establish real-world speech recognition, model interpretation or visual quality; remaining evaluation is tracked in [FUTURE_WORK.md](FUTURE_WORK.md).
 
+## Archived experiment: bidirectional ChatGPT bridge
+
+Experiment closed on November 17, 2026: the user confirmed bidirectional conversation, local speech,
+context retention, dancing during conversations, and Google Calendar connected only in ChatGPT.
+This approach will not be adopted for normal use because initial setup is complex and the plugin panel
+must be opened and armed in the relevant conversation. The prototype and tests are retained;
+further development is deferred. Results and reproduction steps are in the [experiment protocol](docs/CHATGPT_BRIDGE_PROBE.md).
+
+Start normal Mika through `start.cmd` or `.\.venv\Scripts\python.exe -m mika.server --open`.
+It uses its existing ChatGPT API requests and sign-in; no plugin or tunnel is required.
+The experiment is exposed only when `--chatgpt-bridge-probe` is explicitly provided.
+Occasional context sharing can use manual insertion of a reviewed ChatGPT summary into Mika's memory.
+
 ## Project structure
 
 Application Python modules live in `mika/`; run the server from the project root with `.\.venv\Scripts\python.exe -m mika.server --open` or `start.cmd`. `web/` contains the browser interface, `data/` editable content resources, `scripts/` maintenance and diagnostic tools, and `tests/` automated tests. Distribution defaults remain in `config.defaults.json`; user data stays in `.local/`.
@@ -63,11 +76,13 @@ For ordinary edits, format only the changed files with `npx prettier --write <fi
 ## Recording tests and diagnostics
 
 - **Settings → Microphone → Test recording:** manual recording up to 60 seconds, microphone level and clipping indication, sample/reference sentence, playback and WAV download. Stop continuous listening before recording.
-- **Settings → Speech to text (STT) → Transcription test and comparison:** transcribe the same recording with different models, CPU/GPU and VAD settings; compare transcripts, model loading and transcription times, RTF and approximate word error rate against an expected transcript; export results as JSON. The most recent addressed voice recording is also available for playback, WAV download and comparison after listening is stopped.
+- **Settings → Speech to text (STT) → Transcription test and comparison:** transcribe the same recording with different models, CPU/GPU and VAD settings; compare transcripts, model loading and transcription times, RTF and approximate word error rate against an expected transcript; export results as JSON. The most recent accepted voice recording is also available for playback, WAV download and comparison after listening is stopped.
 - **Settings → Music analysis → Music diagnostics:** input level, BPM, tempo confidence/status, onset and frame counters, analyzed duration, energy and frequency bands. Start/stop analysis controls remain available in the same section.
 - **Bubble over the avatar at the bottom left:** current avatar state and the most recent body part hit by double-click. Double-click animation triggers continue to work.
 
 Avatar diagnostics appears directly in the preview; other diagnostics remain in Settings. Close Settings to watch the avatar; music analysis continues while the page stays visible.
+
+Closing Settings defers live diagnostic painting for music, microphone levels, avatar music status, resource status and voice preparation until the window opens again. Only the latest pending values are retained. Hidden memory and summary views do not refresh from chat events. The idle manual microphone meter stops sampling until Settings opens; recording still collects audio-quality statistics. Music analysis, dance, continuous listening, downloads and voice preparation continue independently of these displays.
 
 ## Response latency
 
@@ -243,7 +258,7 @@ Lighting can be switched immediately in **Settings → Avatar → Lighting style
 - The single conversation screen is at http://127.0.0.1:8765/. Old `/conversation` links redirect to `/`, preserving query parameters. A loading screen with a small animation hides the initial HTML until settings, controllers and the avatar finish initializing. Startup failures show an error and a reload button.
 - The separate Laboratory page has been removed. All recording tests, transcription comparisons and diagnostics are available in Settings.
 - Open **Settings** on the conversation screen and check the ChatGPT connection and microphone.
-  Enable automatic sending of addressed questions and reading responses aloud as needed.
+  Enable automatic sending of voice questions and reading responses aloud as needed.
   Listening starts separately using its button; opening the page does not enable it.
 - **Settings → Avatar** contains models, visibility, framing, position reset. **Settings → Animations** contains movement, camera tracking, expressions, stopping dance and the animation library with its triggers. The separate Avatar button and dialog have been removed.
 - **Stop all** disables listening, stops speech and requests cancellation of an unfinished response.
@@ -266,7 +281,7 @@ Saved values in `.local/config.json` (and browser storage for device preferences
 
 Under **Settings → Microphone**, enable **Start listening automatically on startup** to try starting continuous listening whenever the page opens. This preference is off by default. If browser permissions or audio restrictions prevent startup, use the listening button at the top.
 
-Enable **Start a conversation when listening turns on** in the same section to activate the conversation and play its configured greeting event after every successful listening start, including a manual restart. This separate preference is off by default. Combine both options for a greeting when the app opens; failed or blocked microphone startup does not play it. Each question still needs the assistant address.
+Every successful listening start, including automatic startup, manual restart and resumption after resource saving, waits for an addressed question or an explicit start phrase. Starting the microphone never opens a conversation without an address or plays the greeting event. Previously saved automatic-conversation preferences are removed when the server loads the configuration.
 
 
 Runtime preferences are editable in **Conversation, storage and performance**, in conversation Settings.
@@ -803,8 +818,8 @@ Verification: `python -m unittest tests.test_avatar_library`; `node tests/test_a
 Rendering is local using Three.js and three-vrm. The bundled VRM is about 11 MB; normal use needs neither npm
 nor an external 3D service. It supports portrait/full-body framing, blinking, idle motion, nodding and waving.
 Disabling the avatar pauses rendering. A confirmed start phrase triggers a smiling right-hand wave.
-A completed addressed question triggers a neutral left-hand wave, as does the stop phrase.
-When the greeting and question arrive together, gestures play sequentially. Unaddressed speech does not trigger them.
+An accepted voice question triggers a neutral left-hand wave, as does the stop phrase.
+When the greeting and question arrive together, gestures play sequentially. Unaddressed speech outside an open conversation does not trigger them.
 Gestures wait for local Whisper confirmation after a pause, rather than detecting a name partway through recording.
 Acknowledgement gestures are independent of idle motion and emoji expression settings.
 Lip movement follows the amplitude envelope of the assistant's WAV, including pauses, seeking and the sentence queue.
@@ -1628,31 +1643,40 @@ Enable each automation separately:
 - **Automatically transcribe manual recordings when finished** applies to manually started recordings.
 - Automatic sending of new transcribed questions sends them without a click and uses subscription limits.
 - Automatic reading of new answers from this tab prepares and plays speech.
-- **Continuous listening with a start phrase** keeps the microphone open and processes speech segments locally.
+- **Continuous listening with addressed questions and an open conversation** keeps the microphone open and processes speech segments locally.
 
 For the first test, enable listening but leave automatic sending off. In Czech mode, say
 **“Ahoj Miko, kolik je hodin?”**, wait for a pause, and check that only “kolik je hodin?” remains as the question.
-Then try an ordinary sentence without the address; it should not enter the ChatGPT field.
+Then try a follow-up without the address; it should enter the field. Say **“Konec Miko”** and verify that unaddressed speech is ignored while **“Miko, a co zítra?”** is still accepted.
 Enable automatic sending and reading for the complete pipeline. ChatGPT sign-in and model selection are still required.
 
 ### Who the speech is addressed to
 
-First open a conversation with **“Ahoj Miko”** (Czech defaults).
-Every subsequent voice segment intended for the LLM must start with the assistant's address, for example
-**“Miko, jaké bude počasí?”**. The address is removed before sending.
-Unaddressed speech is ignored even within a conversation and does not extend its timeout.
-Mentioning the name partway through a sentence is insufficient. The start phrase can include the first question,
-as in **“Ahoj Miko, kolik je hodin?”**.
+While listening is on, an addressed question such as **“Miko, jaké bude počasí?”**
+is accepted at any time, without a prior greeting. The address is removed before sending.
+A single addressed question leaves Mika waiting for the next address.
 
-**“Konec Miko”**, **“Miko konec”** or the configured inactivity timeout closes the voice conversation.
-The timeout pauses during response processing and playback. Another ordinary question then requires a new start.
-An addressed animation command, such as **“Miko ukloň se”**, works outside a conversation without opening one.
-The former option for follow-up questions without an address was removed; its saved legacy value cannot bypass this rule.
+**“Ahoj Miko”** or **“Miko ahoj”** opens a conversation without an address.
+Every subsequent accepted speech segment is treated as intended for Mika, including follow-up questions
+such as **“A co zítra?”**. The greeting can include the first question, as in
+**“Ahoj Miko, kolik je hodin?”**. Exact local music and animation commands also work without an address
+in this mode; approximate command matching still requires an explicit address or greeting.
+Speech from other people or a television can therefore also be accepted while the conversation is open.
+
+**“Konec Miko”**, **“Miko konec”** or the configured inactivity timeout ends only the mode without an address.
+The microphone remains enabled and addressed questions and commands still work immediately.
+Unaddressed speech is then ignored; mentioning the name partway through a sentence is insufficient.
+The setting **End conversation without an address after inactivity** retains the previously saved duration.
+Each accepted question renews the timeout, which pauses during recording, transcription, response processing
+and playback, including the short playback cooldown. Time spent preparing or speaking the answer does not
+consume the interval available for the next question. An addressed question outside a conversation does not open one.
 
 Address matching ignores accents, case and punctuation.
-Ending a voice conversation does not erase history or turn off the microphone; disabling listening releases it completely.
-Rules apply to pause-delimited speech segments, not each grammatical sentence within one segment.
-**Never** disables returning to standby after inactivity: an open conversation stays active until explicitly ended. Silent listening in this mode allows spontaneous remarks and idle animations; actual voice activity and response processing still pause them. Otherwise, available inactivity timeouts are 10, 20, 30, 45, 60, 90 or 120 seconds, or 5, 10, 15 or 30 minutes.
+Ending a voice conversation does not erase history, start a new chat or turn off the microphone;
+existing conversation context continues to support follow-up questions. Manually disabling listening releases
+the microphone completely. Rules apply to pause-delimited speech segments, not each grammatical sentence
+within one segment.
+**Never** disables automatic ending of the mode without an address: an open conversation stays active until explicitly ended. Silent listening in this mode allows spontaneous remarks and idle animations; actual voice activity and response processing still pause them. Otherwise, available inactivity timeouts are 10, 20, 30, 45, 60, 90 or 120 seconds, or 5, 10, 15 or 30 minutes.
 English mode uses its own address/phrases, for example **“Hello Mika”**, **“Mika bow”** and **“Goodbye Mika”**.
 
 ### Local commands from text chat
@@ -1674,19 +1698,21 @@ The dot in the avatar's upper-left corner stays visible when the right chat pane
 
 | Dot appearance | State | Meaning |
 | --- | --- | --- |
-| Black | Off | Voice listening is completely off. |
-| Gray | Standby | The microphone is on; waiting for the start phrase, such as “Ahoj Miko”. |
-| Green | Conversation active | Waiting for the next addressed question. |
+| Gray | Off | A microphone is available; voice listening is completely off. |
+| Black | Microphone unavailable | No microphone is selected or available. The system default counts as a valid selection when an input device exists. |
+| Gray with a small green center | Standby | The microphone is on; waiting for an addressed question, such as “Miko, kolik je hodin?”, or a greeting. |
+| Green | Conversation active | Accepting speech without an address. |
 | Blue | Recording | Capturing the question, including pauses and continued speech. |
-| Slowly pulsing blue | Transcribing | STT is running while the microphone listens for continuation. |
-| Alternating blue/orange | Approaching the limit | From 45 seconds, shows seconds remaining before the shared 55-second recording limit. |
+| Green with a small blue center | Transcribing | STT is running while the microphone listens for continuation. |
+| Blue with a small orange center | Approaching the limit | From 45 seconds, shows seconds remaining before the shared 55-second recording limit. |
 | Orange | Connecting | The microphone is being connected. |
 | Orange | Paused | Capture is paused during the assistant's reply or the short interval after playback. |
 | Red for 5 seconds | Recording limit reached | The 55-second limit was reached; the question will not be sent automatically. |
 | Red for 5 seconds | Error | A microphone or transcription error occurred; see the status line for details. |
 
-The dot contains no icons. Hover or focus it for a description and recording time;
-reduced-motion preferences replace animation with a static warning. The indicator describes
+The dot contains no icons and does not blink or pulse. In two-color states, a centered inner circle
+has half the outer diameter (11 px inside 22 px), so both colors remain visible at once.
+Hover or focus it for a description and recording time. The indicator describes
 continuous voice listening, independently of the avatar animation or chat panel visibility.
 
 After the configured pause (including the 1-second option), STT starts while the microphone continues
@@ -1717,7 +1743,7 @@ It is not a cough detector or a ban on the word “konec”; confidently recogni
 The API returns the selected mode as `quality_level`. Manual comparison transcription remains unfiltered.
 
 - No cloud recognizer or separate neural wake-word detector is used. Local Whisper transcribes short segments
-  even while waiting for the address. Unaddressed speech is not passed to OpenAI.
+  even while waiting for the address. Unaddressed speech outside an open conversation is not passed to OpenAI.
 - The browser detects speech by signal level and splits it after a pause. Up to 0.5 s before detected onset
   is retained. Subsequent transcription uses faster-whisper's Silero VAD.
 - Lower the threshold (e.g. -48 dBFS) if quiet speech is missed; raise it if noise triggers too often.
@@ -1727,7 +1753,7 @@ The API returns the selected mode as `quality_level`. Manual comparison transcri
 - In basic mode, new segments are neither captured nor queued during LLM waiting or speech preparation/playback.
   An additional 650 ms is allowed after speech ends. Enable headset mode below for simultaneous listening.
 - Conversation timeout does not run during speech or the assistant's answer.
-- Unaddressed speech is not added to recording comparisons; the latest local transcript may remain temporarily in server memory.
+- Ignored speech outside an open conversation is not added to recording comparisons; the latest local transcript may remain temporarily in server memory.
 - Manual recording is disabled while continuously listening. Disable listening to run comparison tests.
 - Use one voice tab. STT and conversation state are shared by the server.
 - Automatic sending does not overwrite a typed draft. Insert/send the transcript manually in that case.
@@ -1735,7 +1761,7 @@ The API returns the selected mode as `quality_level`. Manual comparison transcri
 
 Verification without a microphone: `node tests/test_microphone_indicator.cjs`, `node tests/test_voice_routing.cjs`, `node tests/test_segmenter.cjs`,
 `node tests/test_listen_frontend.cjs`. These cover addressing, timeouts, sessions, pre-roll, pauses,
-ignoring unaddressed segments, response gating, cumulative STT continuation, stale-result suppression,
+ignoring unaddressed segments outside conversations, response gating, cumulative STT continuation, stale-result suppression,
 audio-thread finalization, recording limits and microphone release.
 Actual headset sensitivity and pause detection require the user's listening tests.
 
@@ -1744,14 +1770,14 @@ Actual headset sensitivity and pause detection require the user's listening test
 Two independently saved options are off by default:
 
 - **Keep listening during responses with a headset** keeps the microphone active during LLM and TTS processing.
-- **Interrupt response with a new question** also lets a new addressed question or greeting stop the current response.
+- **Interrupt response with a new question** also lets a new accepted voice question or greeting stop the current response.
   It only applies when simultaneous listening is enabled.
 
 Both can change while listening. Previously saved simultaneous listening is preserved;
 interruption is never enabled without explicit opt-in.
 
 Transcribing one segment still briefly blocks capture of the next.
-Without interruption, addressed questions enter a queue when automatic sending is enabled (up to 10 waiting).
+Without interruption, accepted voice questions enter a queue when automatic sending is enabled (up to 10 waiting).
 The queue is shown below chat status and can be cleared by its button.
 Questions are sent one at a time as soon as the previous text generation finishes, without waiting for its audio.
 The next LLM answer and speech can be prepared while the previous one plays.
@@ -1766,8 +1792,8 @@ Without automatic sending, the latest transcript remains available through **Use
 
 The queue exists only in the current page's memory. A new/different chat or account, stopping listening,
 the stop phrase, disabling automatic sending or explicit interruption clears waiting questions.
-The stop phrase still explicitly stops speech and returns to waiting for the start phrase.
-Unaddressed room speech is not handed off. Address/session rules are unchanged.
+The stop phrase still explicitly stops speech and returns to waiting for an addressed question.
+Outside an open conversation, unaddressed room speech is not handed off. During an open conversation, all accepted speech is treated as intended for Mika.
 
 With interruption enabled, a recognized address or question stops the assistant's voice.
 If text is still being generated, the app also requests cancellation of that response stream.
@@ -1776,13 +1802,13 @@ The new question is sent if automatic sending is on, otherwise it stays in the f
 A slow/disconnected request can take time to stop. After 20 s of waiting, the new question remains for manual sending;
 there is no automatic retry. Completed text answers remain in history even when their playback is stopped.
 
-Interruption is not an immediate first-word detector: it waits for a pause and local transcript confirming the address.
+Interruption is not an immediate first-word detector: it waits for a pause and local transcript confirming an accepted question or greeting.
 With speakers, AI speech may feed back into the microphone and trigger unwanted reactions; use a headset.
 Disabling simultaneous listening restores microphone gating during responses.
 
 Verification: `tests/test_voice_question_queue.cjs` checks FIFO ordering, dispatch after the LLM finishes while TTS
 continues, draft protection, duplicate prevention and cancellation. The microphone-controller test covers separate
-interruption opt-in and ignoring unaddressed speech. `tests/test_speech_queue.cjs` checks preparation of future speech,
+interruption opt-in and ignoring unaddressed speech outside conversations. `tests/test_speech_queue.cjs` checks preparation of future speech,
 playback order, buffer limits and cancellation of all waiting answers.
 HTTP conversation tests verify rejecting a late old response and accepting a new question; SSE tests verify stream closure.
 Real-headset concurrency requires user verification.
@@ -1919,7 +1945,7 @@ The `eventReactions` list uses distribution values in `config.defaults.json` and
 
 ### Animation voice commands
 
-Configure commands on an event in **Event reactions**. Default custom events include bowing, nodding and waving. An event can have multiple animations. Say **Mika bow**, for example, and enter only **bow** as the phrase. Conversation start and end accept either ordering of the address and phrase. Unaddressed speech or a command mentioned partway through a question cannot activate a custom event. Matching is local without an LLM and ignores case, accents and punctuation. Bounded one-character correction after an explicit address still requires an unambiguous match.
+Configure commands on an event in **Event reactions**. Default custom events include bowing, nodding and waving. An event can have multiple animations. Say **Mika bow**, for example, and enter only **bow** as the phrase. Conversation start and end accept either ordering of the address and phrase. Outside an open voice conversation, unaddressed speech cannot activate a custom event. Inside one, exact commands also work without an address. A command mentioned partway through a question cannot activate a custom event. Matching is local without an LLM and ignores case, accents and punctuation. Bounded one-character correction after an explicit address still requires an unambiguous match.
 
 The animation list contains names, descriptions, built-in gesture intensity, uploaded clip BPM, repeat counts and height correction. Manual playback and events share these properties. A repeat count of 1–20 plays complete cycles consecutively. **Height correction (cm)** accepts −100 to +100 cm or a blank field for no correction. It fades out after motion ends and does not change the file or the avatar’s rest position. Stopping an uploaded animation through its button smoothly returns to idle.
 

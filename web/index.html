@@ -213,15 +213,6 @@
           <p class="hint">
             If the browser blocks automatic startup, use the listening button at the top.
           </p>
-          <label class="checkbox"
-            ><input id="autoStartConversation" type="checkbox" /> Start a conversation when
-            listening turns on</label
-          >
-          <p class="hint">
-            After the microphone connects, start the conversation and play its greeting event.
-            Combine with automatic listening on startup to be greeted when the app opens. Begin each
-            question with the assistant address.
-          </p>
           <label for="microphone">Input device</label
           ><select id="microphone">
             <option value="">System default microphone</option>
@@ -287,15 +278,16 @@
             </p>
             <p class="hint">
               Interruption requires listening during responses. A recognized start phrase or
-              addressed question interrupts speech and generation. Use a headset to prevent the
+              accepted question interrupts speech and generation. Use a headset to prevent the
               microphone from picking up the assistant.
             </p>
             <p class="hint">
               Set start and stop phrases in Event reactions and the address in Assistant identity.
-              After starting a conversation, begin each question with that address.
+              Addressed questions always work while listening is on. Start a conversation to speak
+              without an address.
             </p>
             <div class="listen-settings">
-              <label for="listenTimeout">Return to standby after inactivity</label
+              <label for="listenTimeout">End conversation without an address after inactivity</label
               ><select id="listenTimeout">
                 <option value="0">Never</option>
                 <option value="10">10 seconds</option>
@@ -342,8 +334,8 @@
             <p id="listenStatus" role="status" aria-live="polite">Listening is off.</p>
             <p id="listenLevel" class="hint">Voice-mode microphone is off.</p>
             <p class="hint">
-              While waiting for the phrase, short speech segments are transcribed locally. Only
-              addressed questions are sent to ChatGPT when automatic sending is enabled. Without
+              Speech segments are transcribed locally. Addressed questions and all speech in an open
+              conversation are accepted. Automatic sending controls submission to ChatGPT. Without
               headset mode, listening pauses during AI responses and speech.
             </p>
           </div>
@@ -1102,13 +1094,14 @@ Konec</textarea>
             in Event reactions.
           </p>
           <p class="hint">
-            Start and stop phrases accept the address before or after the phrase. Other commands
-            require the address first.
+            Start and stop phrases accept the address before or after the phrase. Other voice
+            commands require an address outside an open conversation. Typed commands require an
+            address.
           </p>
           <p class="hint">
-            The start phrase opens a conversation. Each following utterance must begin with the
-            assistant's address. The stop phrase or inactivity closes the conversation. Addressed
-            animation commands also work outside conversations.
+            Addressed questions always work while listening is on. The start phrase opens a
+            conversation without an address. The stop phrase or inactivity ends only this mode;
+            addressed questions still work and chat history is preserved.
           </p>
           <label for="assistantPersona">Personality and manner</label
           ><textarea

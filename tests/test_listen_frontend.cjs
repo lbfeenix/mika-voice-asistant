@@ -24,6 +24,7 @@ for (const [id, value] of Object.entries({
 }))
   el(id).value = value;
 let worklet,
+  trackEnded,
   clock,
   now = 10000,
   stopped = false,
@@ -44,7 +45,14 @@ const stream = {
       },
     },
   ],
-  getAudioTracks: () => [{ label: 'Test headset' }],
+  getAudioTracks: () => [
+    {
+      label: 'Test headset',
+      addEventListener(name, listener) {
+        if (name === 'ended') trackEnded = listener;
+      },
+    },
+  ],
 };
 class Context {
   constructor() {
@@ -402,6 +410,7 @@ async function clip(text) {
     ['wake', 'question-end'],
   );
   const commands = [];
+  const commandMatching = [];
   const musicCommands = [];
   window.addEventListener('hlas:music-command', (event) => {
     if (event.detail.text === 'poslouchej hudbu') {
@@ -419,13 +428,13 @@ async function clip(text) {
     'Music commands never reach the LLM',
   );
   await clip('poslouchej hudbu');
-  assert.equal(musicCommands.length, 1, 'Music commands require an address');
+  assert.equal(musicCommands.length, 2, 'Open conversations accept bare music commands');
   window.addEventListener('hlas:animation-vocabulary', (event) => {
     event.detail.phrases = ['ukloň se'];
   });
   window.addEventListener('hlas:animation-command', (event) => {
     if (event.detail.text.toLowerCase().replace(/[.!?]/g, '') === 'ukloň se') {
-      assert.equal(event.detail.allowSimilar, true);
+      commandMatching.push(event.detail.allowSimilar);
       event.preventDefault();
       commands.push(event.detail.text);
       event.detail.status = 'Hlasový povel: Úklona.';
@@ -435,11 +444,11 @@ async function clip(text) {
   const count = transcriptBefore();
   await clip('Ahoj Miko');
   await clip('kolik je hodin?');
-  assert.equal(transcriptBefore(), count, 'An active conversation still rejects a missing address');
+  assert.equal(transcriptBefore(), count + 1, 'An open conversation accepts a missing address');
   await clip('Petře, řekni Miko, ať zamává.');
-  assert.equal(transcriptBefore(), count);
+  assert.equal(transcriptBefore(), count + 2, 'All speech in an open conversation is accepted');
   await clip('Miko kolik je hodin?');
-  assert.equal(transcriptBefore(), count + 1);
+  assert.equal(transcriptBefore(), count + 3);
   assert.equal(
     events.filter((event) => event.type === 'hlas:transcript').at(-1).detail.text,
     'kolik je hodin?',
@@ -448,7 +457,7 @@ async function clip(text) {
   const interruptsBefore = events.filter((event) => event.type === 'hlas:interrupt').length;
   await clip('Miko ukloň se');
   assert.equal(commands.length, 1);
-  assert.equal(transcriptBefore(), count + 1, 'Animation command never reaches LLM');
+  assert.equal(transcriptBefore(), count + 3, 'Animation command never reaches LLM');
   assert.equal(
     events.filter((event) => event.type === 'hlas:avatar-cue').length,
     cueCountBefore,
@@ -460,25 +469,30 @@ async function clip(text) {
     'Command leaves speech playing',
   );
   await clip('ukloň se');
-  assert.equal(commands.length, 1, 'Bare commands are ignored even inside a conversation');
+  assert.equal(commands.length, 2, 'Open conversations accept bare animation commands');
+  assert.deepEqual(
+    commandMatching,
+    [true, false],
+    'Only explicit addresses allow approximate matches',
+  );
   await clip('Konec Miko');
   const outsideCount = transcriptBefore();
   await clip('Miko ukloň se');
-  assert.equal(commands.length, 2, 'Addressed animation works outside a conversation');
+  assert.equal(commands.length, 3, 'Addressed animation works outside a conversation');
   assert.ok(el('listenStatus').textContent.includes('Hlasový povel: Úklona.'));
   await clip('Miko jaké bude počasí?');
   assert.equal(
     transcriptBefore(),
-    outsideCount,
-    'Addressed question outside a conversation cannot reach LLM',
+    outsideCount + 1,
+    'Addressed questions work without opening a conversation',
   );
   await clip('Ahoj Miko');
   await clip('ukloň se');
-  assert.equal(commands.length, 2, 'Wake phrase does not authorize bare commands');
+  assert.equal(commands.length, 4, 'The greeting authorizes bare commands');
   await clip('Miko ukloň se');
-  assert.equal(commands.length, 3);
+  assert.equal(commands.length, 5);
   await clip('Miko proč říkáš ukloň se?');
-  assert.equal(transcriptBefore(), outsideCount + 1, 'Addressed normal question stays a question');
+  assert.equal(transcriptBefore(), outsideCount + 2, 'Addressed normal question stays a question');
   fire('hlas:chat-state', { busy: false });
   fire('hlas:speech-state', { busy: false });
   now += 700;
@@ -486,8 +500,40 @@ async function clip(text) {
   now += 21000;
   clock();
   assert.equal(micState().state, 'standby', 'Conversation timeout returns to gray standby');
+  await clip('Question without an address after inactivity');
+  assert.equal(transcriptBefore(), outsideCount + 2, 'Timeout rejects unaddressed speech');
   await clip('Miko otázka po nečinnosti');
-  assert.equal(transcriptBefore(), outsideCount + 1, 'Timeout requires a new start phrase');
+  assert.equal(transcriptBefore(), outsideCount + 3, 'Timeout still allows addressed questions');
+  assert.equal(micState().state, 'standby', 'A single question does not open a conversation');
+  await clip('Ahoj Miko');
+  const beforeLongReply = transcriptBefore();
+  await clip('A question without an address');
+  fire('hlas:chat-state', { busy: true });
+  now += 60000;
+  clock();
+  assert.equal(window.HlasListener.conversationActive, true, 'Generation pauses the timeout');
+  fire('hlas:speech-state', { busy: true });
+  fire('hlas:chat-state', { busy: false });
+  now += 60000;
+  clock();
+  assert.equal(window.HlasListener.conversationActive, true, 'Playback pauses the timeout');
+  fire('hlas:speech-state', { busy: false });
+  now += 700;
+  clock();
+  now += 19000;
+  clock();
+  assert.equal(window.HlasListener.conversationActive, true, 'Time is available after the reply');
+  await clip('A follow-up near the deadline');
+  assert.equal(transcriptBefore(), beforeLongReply + 2);
+  now += 19000;
+  clock();
+  assert.equal(window.HlasListener.conversationActive, true, 'A follow-up renews the full timeout');
+  now += 2000;
+  clock();
+  assert.equal(micState().state, 'standby');
+  assert.equal(el('continuousListen').checked, true, 'Timeout keeps the microphone enabled');
+  await clip('Unaddressed speech after timeout');
+  assert.equal(transcriptBefore(), beforeLongReply + 2);
   el('continuousListen').checked = false;
   await el('continuousListen').onchange();
   el('listenTimeout').value = '0';
@@ -564,15 +610,17 @@ async function clip(text) {
   assert.equal(typed('Konec Miko').defaultPrevented, true);
   const typedBefore = transcriptBefore();
   await clip('Miko otázka mimo rozhovor');
-  assert.equal(transcriptBefore(), typedBefore);
+  assert.equal(transcriptBefore(), typedBefore + 1);
   assert.equal(typed('Ahoj Miko').defaultPrevented, true);
   assert.equal(micState().state, 'listening', 'A typed start also opens the green state');
-  await clip('Miko otázka po textovém startu');
-  assert.equal(transcriptBefore(), typedBefore + 1, 'Text start opens the same voice session');
+  await clip('A question after the typed greeting');
+  assert.equal(transcriptBefore(), typedBefore + 2, 'Text start opens the same voice session');
   assert.equal(typed('Konec Miko').defaultPrevented, true);
   assert.equal(micState().state, 'standby', 'A typed stop returns to gray standby');
+  await clip('Unaddressed speech after the typed stop');
+  assert.equal(transcriptBefore(), typedBefore + 2, 'Text stop rejects unaddressed speech');
   await clip('Miko otázka po textovém konci');
-  assert.equal(transcriptBefore(), typedBefore + 1, 'Text stop closes the same voice session');
+  assert.equal(transcriptBefore(), typedBefore + 3, 'Text stop preserves addressed questions');
   assert.equal(typed('Miko ahoj').defaultPrevented, true);
   assert.equal(typed('Miko konec').defaultPrevented, true);
   const reverseBefore = transcriptBefore();
@@ -593,7 +641,11 @@ async function clip(text) {
   );
   await clip('Miko konec');
   await clip('Miko question outside the session');
-  assert.equal(transcriptBefore(), reverseBefore + 1, 'Reversed stop returns to local standby');
+  assert.equal(
+    transcriptBefore(),
+    reverseBefore + 2,
+    'Reversed stop preserves addressed questions',
+  );
   await clip('Miko Hello there, alternative greeting question');
   assert.equal(
     events.filter((event) => event.type === 'hlas:transcript').at(-1).detail.text,
@@ -792,7 +844,6 @@ async function clip(text) {
     }),
   };
   el('autoStartListening').checked = true;
-  el('autoStartConversation').checked = true;
   const greetingsBeforeStartup = greetingCount();
   sandbox.clearTimeout = () => {};
   vm.runInContext(fs.readFileSync('web/listen.js', 'utf8'), sandbox);
@@ -804,19 +855,21 @@ async function clip(text) {
   await drain();
   assert.equal(preparations, beforeStartup + 1);
   assert.equal(el('continuousListen').checked, true);
-  assert.equal(micState().state, 'listening');
-  assert.equal(window.HlasListener.conversationActive, true);
-  assert.equal(
-    greetingCount(),
-    greetingsBeforeStartup + 1,
-    'Automatic listening starts exactly one greeting',
-  );
+  assert.equal(micState().state, 'standby');
+  assert.equal(window.HlasListener.conversationActive, false);
+  assert.equal(greetingCount(), greetingsBeforeStartup, 'Automatic listening cannot greet');
+  const beforeStartupSpeech = transcriptBefore();
+  await clip('Unaddressed speech after automatic startup');
+  assert.equal(transcriptBefore(), beforeStartupSpeech);
+  await clip('Miko, single question after startup');
+  assert.equal(transcriptBefore(), beforeStartupSpeech + 1);
+  assert.equal(window.HlasListener.conversationActive, false);
   fire('hlas:ready');
   await drain();
   assert.equal(
     greetingCount(),
-    greetingsBeforeStartup + 1,
-    'Repeated readiness cannot replay the greeting',
+    greetingsBeforeStartup,
+    'Repeated readiness cannot open a conversation',
   );
   el('continuousListen').checked = false;
   await el('continuousListen').onchange();
@@ -837,32 +890,35 @@ async function clip(text) {
     'Blocked startup restores the manual control',
   );
   assert.equal(stopped, true, 'Blocked startup releases the microphone');
-  assert.equal(greetingCount(), greetingsBeforeStartup + 1, 'Blocked startup cannot greet');
+  assert.equal(greetingCount(), greetingsBeforeStartup, 'Blocked startup cannot greet');
   sandbox.AudioContext = Context;
   el('continuousListen').checked = true;
   await el('continuousListen').onchange();
   assert.equal(
     micState().state,
-    'listening',
-    'Manual retry starts a conversation after blocked startup',
+    'standby',
+    'Manual retry waits for an address after blocked startup',
   );
+  assert.equal(greetingCount(), greetingsBeforeStartup, 'Manual start cannot greet');
+  assert.equal(window.HlasListener.conversationActive, false);
+  await clip('Ahoj Miko');
   assert.equal(
-    greetingCount(),
-    greetingsBeforeStartup + 2,
-    'Manual start also plays exactly one greeting',
+    window.HlasListener.conversationActive,
+    true,
+    'An explicit greeting opens follow-ups',
   );
-  assert.equal(window.HlasListener.conversationActive, true);
   el('continuousListen').checked = false;
   await el('continuousListen').onchange();
-  el('autoStartConversation').checked = false;
   el('continuousListen').checked = true;
   await el('continuousListen').onchange();
   assert.equal(
     window.HlasListener.conversationActive,
     false,
-    'Disabling the preference restores standby on the next start',
+    'Restarting the microphone closes the previous conversation',
   );
-  assert.equal(greetingCount(), greetingsBeforeStartup + 2);
+  assert.equal(greetingCount(), greetingsBeforeStartup + 1);
+  await clip('Ahoj Miko');
+  assert.equal(window.HlasListener.conversationActive, true);
   window.HlasResources = { active: true };
   fire('hlas:resource-state');
   await drain();
@@ -872,6 +928,14 @@ async function clip(text) {
   fire('hlas:resource-state');
   await drain();
   assert.equal(el('continuousListen').checked, true, 'Listening resumes after resource saving');
+  assert.equal(
+    window.HlasListener.conversationActive,
+    false,
+    'Resource resumption waits for an address',
+  );
+  const afterResourceResume = transcriptBefore();
+  await clip('Unaddressed speech after resource saving');
+  assert.equal(transcriptBefore(), afterResourceResume);
   window.HlasResources.active = true;
   fire('hlas:resource-state');
   await drain();
@@ -880,6 +944,31 @@ async function clip(text) {
   fire('hlas:resource-state');
   await drain();
   assert.equal(el('continuousListen').checked, false, 'Explicit stop cancels automatic resumption');
+  el('continuousListen').checked = true;
+  await el('continuousListen').onchange();
+  assert.equal(
+    events.filter((event) => event.type === 'hlas:microphone-availability').at(-1).detail.available,
+    true,
+    'A successful microphone connection reports availability',
+  );
+  trackEnded();
+  await drain();
+  assert.equal(el('continuousListen').checked, false, 'Disconnecting the input stops listening');
+  assert.equal(
+    events.filter((event) => event.type === 'hlas:microphone-availability').at(-1).detail.available,
+    false,
+  );
+  sandbox.navigator.mediaDevices.getUserMedia = async () => {
+    throw Object.assign(new Error('No input device'), { name: 'NotFoundError' });
+  };
+  el('continuousListen').checked = true;
+  await el('continuousListen').onchange();
+  assert.equal(el('continuousListen').checked, false);
+  assert.equal(
+    events.filter((event) => event.type === 'hlas:microphone-availability').at(-1).detail.available,
+    false,
+    'A missing device during startup reports unavailability',
+  );
   el('continuousListen').checked = false;
   await el('continuousListen').onchange();
   console.log(

@@ -20,6 +20,11 @@
   };
   const active = () => ['downloading', 'cleaning'].includes(data.operation.phase);
   function render() {
+    if (window.HlasSettings?.renderOutput)
+      window.HlasSettings.renderOutput('voiceCacheStatus', paint);
+    else paint();
+  }
+  function paint() {
     const operation = data.operation,
       item = selected(),
       progress = el('voiceCacheProgress');

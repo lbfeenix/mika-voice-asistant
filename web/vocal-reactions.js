@@ -38,6 +38,11 @@
     cancelRequested = false;
   const changed = () => window.dispatchEvent(new window.Event('hlas:vocal-reactions'));
   function render() {
+    if (window.HlasSettings?.renderOutput)
+      window.HlasSettings.renderOutput('vocalReactionStatus', paint);
+    else paint();
+  }
+  function paint() {
     const phase = operation?.phase,
       busy = ensuring || active.has(phase);
     let message = error || operation?.message;

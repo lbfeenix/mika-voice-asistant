@@ -11,7 +11,12 @@ const w = dom.window,
   requests = [],
   downloads = [];
 let released = 0,
-  transcriptions = 0;
+  transcriptions = 0,
+  meterReads = 0,
+  meterVisible = false;
+const meterFrames = new Map();
+let availableDevices = [],
+  deviceChange;
 const connection = () => ({ connect() {} });
 Object.defineProperty(w.navigator, 'mediaDevices', {
   value: {
@@ -28,9 +33,11 @@ Object.defineProperty(w.navigator, 'mediaDevices', {
       };
     },
     async enumerateDevices() {
-      return [];
+      return availableDevices;
     },
-    addEventListener() {},
+    addEventListener(name, listener) {
+      if (name === 'devicechange') deviceChange = listener;
+    },
   },
 });
 w.AudioContext = class {
@@ -51,6 +58,7 @@ w.AudioContext = class {
       ...connection(),
       fftSize: 2048,
       getFloatTimeDomainData(samples) {
+        meterReads++;
         samples.fill(0.1);
       },
     };
@@ -83,8 +91,11 @@ w.OfflineAudioContext = class {
     return { getChannelData: () => new Float32Array(16000).fill(0.1) };
   }
 };
-w.requestAnimationFrame = () => 1;
-w.cancelAnimationFrame = () => {};
+w.requestAnimationFrame = (callback) => {
+  meterFrames.set(1, callback);
+  return 1;
+};
+w.cancelAnimationFrame = (id) => meterFrames.delete(id);
 w.setInterval = () => 1;
 w.clearInterval = () => {};
 w.HTMLMediaElement.prototype.pause = function () {};
@@ -94,7 +105,12 @@ w.HTMLAnchorElement.prototype.click = function () {
 let serial = 0;
 w.URL.createObjectURL = () => `blob:test-${++serial}`;
 w.URL.revokeObjectURL = () => {};
-w.HlasSettings = { updateBrand() {}, restoreSelect() {}, async beforeSend() {} };
+w.HlasSettings = {
+  updateBrand() {},
+  restoreSelect() {},
+  async beforeSend() {},
+  outputVisible: () => meterVisible,
+};
 w.fetch = async (path, options = {}) => {
   requests.push({ path, options });
   if (path.startsWith('/api/transcribe?')) {
@@ -124,11 +140,42 @@ w.fetch = async (path, options = {}) => {
 };
 (async () => {
   w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
+  w.eval(fs.readFileSync('web/microphone-indicator.js', 'utf8'));
   w.eval(fs.readFileSync('web/app.js', 'utf8'));
   await new Promise((resolve) => setImmediate(resolve));
+  const microphoneState = () => el('microphoneIndicator').dataset.state;
+  assert.equal(microphoneState(), 'unavailable', 'No input devices means no microphone');
+  availableDevices = [{ kind: 'audioinput', deviceId: 'test-mic', label: 'Test microphone' }];
+  await deviceChange();
+  assert.equal(el('microphone').value, '');
+  assert.equal(microphoneState(), 'off', 'The system default is a valid microphone selection');
+  el('microphone').selectedIndex = -1;
+  el('microphone').dispatchEvent(new w.Event('change'));
+  assert.equal(microphoneState(), 'unavailable', 'An empty selection is unavailable');
+  el('microphone').value = 'test-mic';
+  el('microphone').dispatchEvent(new w.Event('change'));
+  assert.equal(microphoneState(), 'off');
+  availableDevices = [];
+  await deviceChange();
+  assert.equal(microphoneState(), 'unavailable', 'Removing all microphones updates the indicator');
+  availableDevices = [{ kind: 'audioinput', deviceId: 'test-mic', label: 'Test microphone' }];
+  await deviceChange();
   assert.ok(el('record').closest('#conversationSettings'));
   assert.ok(el('transcribe').closest('#recognitionComparison'));
+  await el('connect').onclick();
+  assert.equal(meterReads, 0, 'Hidden idle microphone does not sample diagnostic audio');
+  assert.equal(meterFrames.size, 0, 'Hidden idle meter does not schedule frames');
+  meterVisible = true;
+  w.dispatchEvent(new w.Event('hlas:settings-visibility'));
+  assert.equal(meterReads, 1, 'Opening settings resumes the manual meter');
+  meterVisible = false;
+  const meterFrame = meterFrames.get(1);
+  meterFrames.clear();
+  meterFrame();
+  assert.equal(meterReads, 1);
+  assert.equal(meterFrames.size, 0, 'Closing settings stops the idle meter loop');
   await el('record').onclick();
+  assert.ok(meterReads > 1, 'Recording retains audio-quality statistics while hidden');
   assert.equal(
     el('continuousListen').disabled,
     true,

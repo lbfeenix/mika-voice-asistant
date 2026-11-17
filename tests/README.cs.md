@@ -40,6 +40,17 @@ node tests/test_avatar_pose.mjs
 Testy používají syntetické odpovědi a dočasné úložiště; nepřihlašují uživatele a neposílají požadavky do OpenAI.
 Testy přihlášení ověřují Windows DPAPI pod aktuálním uživatelem a mohou vyžadovat oprávnění prostředí k jeho použití.
 
+`test_bridge_probe.py` a `test_bridge_probe.cjs` pokrývají archivovaný, volitelný most do ChatGPT:
+zjišťování nástrojů MCP, párování odpovědí, přímou promluvu, zrušení, vypršení, kontrolu původu a tokenu,
+oddělení běžného režimu a simulované předávání panelem. Nepotřebují živý tunel ani účet ChatGPT.
+Živé výsledky a omezení popisuje [protokol experimentu](../docs/CHATGPT_BRIDGE_PROBE.cs.md).
+
+Testy směrování hlasu a naslouchání ověřují oslovené otázky bez pozdravu, neoslovené navazující otázky
+ve výslovně otevřeném rozhovoru, ukončovací fráze, pozastavené časové limity nečinnosti a spuštění
+bez automatického otevření rozhovoru. Testy konfigurace ověřují odstranění zastaralé volby spuštění.
+Testy mikrofonu ověřují dostupnost zařízení a statické dvoubarevné stavy indikátoru. Testy nahrávání,
+hudebního rozhraní a paměti ověřují odložení diagnostik a obnovu při otevření Nastavení za pokračujícího zpracování.
+
 `test_recording_diagnostics.cjs` ověřuje sjednocený postup v Nastavení se syntetickým zvukem: ruční nahrávání, uvolnění mikrofonu (včetně Zastavit vše), dostupnost přehrání/stažení WAV, opakovaný přepis stejného WAV s různými nastaveními, slovní chybovost a export JSON. `test_settings_view.cjs` také ověřuje zařazení všech diagnostik do správných sekcí dialogů a odstranění skryté Laboratoře.
 
 `test_config_defaults.py` a `test_config_defaults.cjs` ověřují upravitelné distribuční defaulty, inicializaci bez kopírování defaultů, přednost uložených hodnot (včetně prázdného textu, false a nuly), vnořené jazykové profily, volby konkrétního prohlížeče, defaulty animací a neplatný či chybějící soubor defaultů.

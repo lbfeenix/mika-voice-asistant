@@ -102,6 +102,7 @@
     }
   }
   async function refresh() {
+    if (window.HlasSettings?.outputVisible?.('conversationMemory') === false) return;
     const selected = el('conversationPicker').value,
       request = ++sequence;
     if (!selected) return;
@@ -115,6 +116,7 @@
           encodeURIComponent(el('memorySearch').value),
       );
       if (request !== sequence || selected !== el('conversationPicker').value) return;
+      if (window.HlasSettings?.outputVisible?.('conversationMemory') === false) return;
       const summary = data.summary;
       moreMemories = !!data.more_memories;
       el('summaryContent').textContent =
@@ -273,6 +275,9 @@
   };
   el('conversationMemory').addEventListener('toggle', () => {
     if (el('conversationMemory').open) refresh();
+  });
+  window.addEventListener('hlas:settings-visibility', () => {
+    if (el('conversationMemory').open && !working && !dirty) refresh();
   });
   el('conversationPicker').addEventListener('change', () => {
     sequence++;

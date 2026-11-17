@@ -564,6 +564,54 @@ function fixture(conversation = false) {
   dom.window.close();
 }
 
+{
+  const { dom, w, el, input, tick, dispose } = fixture(true);
+  const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
+  w.HlasI18n.setLanguage = () => {};
+  w.HlasI18n.czech = w.HlasI18n.english = (text) => text;
+  w.HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+    this.dispatchEvent(new w.Event('close'));
+  };
+  w.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      values: {},
+      defaults: defaults.settings,
+      deviceDefaults: defaults.device,
+      csrf: 'synthetic',
+    }),
+  });
+  w.eval(fs.readFileSync('web/settings.js', 'utf8'));
+  await w.HlasSettings.ready;
+  const events = [];
+  w.addEventListener('hlas:music-features', (event) => events.push(event.detail.features));
+  el('musicSource').value = 'microphone';
+  el('musicAnalysis').click();
+  await settle();
+  const initialFrames = el('musicFrames').textContent;
+  const captureStops = input.stops;
+  tick(0);
+  input.next = { ...feature, time: 2, bpm: 130 };
+  tick(110);
+  assert.equal(input.running, true, 'Closing settings preserves audio analysis');
+  assert.equal(events.length, 2, 'Avatar keeps receiving music features while settings are closed');
+  assert.equal(el('musicFrames').textContent, initialFrames, 'Hidden diagnostics are not painted');
+  el('openSettings').click();
+  assert.equal(el('musicFrames').textContent, '2', 'Opening settings paints current counters');
+  assert.equal(el('musicTempo').textContent, '130 BPM');
+  el('closeSettings').click();
+  input.next = { ...feature, time: 3, bpm: 140 };
+  tick(220);
+  assert.equal(events.length, 3);
+  assert.equal(el('musicTempo').textContent, '130 BPM');
+  el('openSettings').click();
+  assert.equal(el('musicTempo').textContent, '140 BPM');
+  assert.equal(input.stops, captureStops, 'Settings visibility never stops capture');
+  dispose();
+  dom.window.close();
+}
+
 console.log(
   'OK: shared music preferences, analysis checkbox, local commands, errors, cancellation, translations and cleanup.',
 );

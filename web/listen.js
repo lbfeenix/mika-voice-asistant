@@ -3,6 +3,8 @@
   const el = (id) => document.getElementById(id);
   const t = (text) => window.HlasI18n?.t(text) || text;
   const tuning = () => window.HlasSettings?.speechRecognition || {};
+  const renderOutput = (id, render) =>
+    window.HlasSettings?.renderOutput ? window.HlasSettings.renderOutput(id, render) : render();
   let enabled = false,
     starting = false,
     stream = null,
@@ -83,8 +85,8 @@
   function waitingText() {
     const waiting =
       router.deadline > Date.now()
-        ? `Conversation active — begin your question with “${router.address}”.`
-        : `Waiting for “${router.wake}”.`;
+        ? 'Conversation active — speak without an address.'
+        : `Waiting for a question beginning with “${router.address}”.`;
     return waiting + (lastCommandStatus ? ' ' + lastCommandStatus : '');
   }
   function reminderPrefix(text) {
@@ -135,7 +137,7 @@
         lastCommandStatus ||
           (duplex()
             ? interruptEnabled()
-              ? 'Listening during the reply; address the assistant to interrupt.'
+              ? 'Listening during the reply; an accepted question interrupts the response.'
               : 'Listening during the reply; subsequent answers will be prepared and played in order.'
             : 'The assistant is responding; microphone input is paused.'),
       );
@@ -168,7 +170,9 @@
     router?.reset();
     el('continuousListen').checked = false;
     settings.forEach((id) => (el(id).disabled = false));
-    el('listenLevel').textContent = 'Voice-mode microphone is off.';
+    renderOutput('listenLevel', () => {
+      el('listenLevel').textContent = 'Voice-mode microphone is off.';
+    });
     window.dispatchEvent(new CustomEvent('hlas:listener-stop'));
     status(error || 'Listening is off.', !!error);
     if (error) updateIndicator('error');
@@ -294,12 +298,9 @@
         status(stopCommand.detail.status);
         return;
       }
-      let routed = router.route(result.text, Date.now());
-      let directReminder = reminderPrefix(routed.text || '');
-      if (routed.kind === 'addressed-command' && directReminder)
-        routed = { kind: 'question', text: routed.text };
-      directReminder = directReminder && routed.kind === 'question';
-      if (['question', 'addressed-command'].includes(routed.kind) && !data.limit) {
+      const routed = router.route(result.text, Date.now());
+      const directReminder = routed.kind === 'question' && reminderPrefix(routed.text);
+      if (routed.kind === 'question' && !data.limit) {
         const music = new CustomEvent('hlas:music-command', {
           cancelable: true,
           detail: { text: routed.text },
@@ -316,7 +317,6 @@
           detail: {
             text: routed.text,
             allowSimilar:
-              routed.kind === 'addressed-command' ||
               VoiceRouting.afterPrefix(result.text, router.address) !== null ||
               router.afterWake(result.text) !== null,
           },
@@ -328,11 +328,6 @@
           status(lastCommandStatus);
           return;
         }
-      }
-      if (routed.kind === 'addressed-command') {
-        lastCommandStatus = `Command “${routed.text.slice(0, 120)}” does not match any animation.`;
-        status(waitingText());
-        return;
       }
       lastCommandStatus = '';
       if (interruptEnabled() && ['wake', 'question', 'stop'].includes(routed.kind)) {
@@ -350,9 +345,8 @@
         window.dispatchEvent(new CustomEvent('hlas:voice-queue-clear'));
         window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
         window.dispatchEvent(new CustomEvent('hlas:avatar-cue', { detail: { kind: 'stop' } }));
-        status(`Conversation ended. Waiting for “${router.wake}”.`);
-      } else if (routed.kind === 'wake')
-        status(`I hear you. Begin your question with “${router.address}”.`);
+        status(`Conversation ended. Waiting for a question beginning with “${router.address}”.`);
+      } else if (routed.kind === 'wake') status('I hear you. You can speak without an address.');
       else if (routed.kind === 'question') {
         if (data.limit) {
           router.reset();
@@ -386,10 +380,13 @@
           directReminder
             ? t('Reminder command sent for processing.')
             : el('autoSendSTT').checked
-              ? 'Addressed question queued for sending.'
+              ? 'Voice question queued for sending.'
               : 'The question is in the ChatGPT field. Automatic sending is off.',
         );
-      } else status(`Unaddressed speech was not sent to ChatGPT. Waiting for “${router.wake}”.`);
+      } else
+        status(
+          `Unaddressed speech was not sent to ChatGPT. Waiting for a question beginning with “${router.address}”.`,
+        );
     } catch (error) {
       if (generation === run && error.name !== 'AbortError') await stop(error.message);
     } finally {
@@ -450,6 +447,16 @@
         return;
       }
       stream = acquired;
+      window.dispatchEvent(
+        new CustomEvent('hlas:microphone-availability', { detail: { available: true } }),
+      );
+      stream.getAudioTracks()[0].addEventListener?.('ended', () => {
+        if (generation !== run) return;
+        window.dispatchEvent(
+          new CustomEvent('hlas:microphone-availability', { detail: { available: false } }),
+        );
+        void stop('The selected microphone is no longer available.');
+      });
       context = new AudioContext();
       if (automatic) {
         let timeout;
@@ -484,7 +491,9 @@
       node.port.onmessage = ({ data }) => {
         if (generation !== run) return;
         if (data.type === 'level') {
-          el('listenLevel').textContent = `Microphone: ${Math.round(data.db)} dBFS`;
+          renderOutput('listenLevel', () => {
+            el('listenLevel').textContent = `Microphone: ${Math.round(data.db)} dBFS`;
+          });
           recordingSeconds = data.recordingSeconds || 0;
           updateIndicator();
         } else if (data.type === 'finalized' && finalization?.id === data.id) {
@@ -518,10 +527,6 @@
       el('continuousListen').checked = true;
       starting = false;
       lastGate = null;
-      if (el('autoStartConversation').checked) {
-        router.deadline = Date.now() + router.timeoutMs;
-        window.dispatchEvent(new CustomEvent('hlas:avatar-cue', { detail: { kind: 'wake' } }));
-      }
       gate();
       idleStatus();
       clock = setInterval(() => {
@@ -529,12 +534,17 @@
         gate();
       }, 250);
     } catch (error) {
-      if (generation === run)
+      if (generation === run) {
+        if (['NotFoundError', 'OverconstrainedError'].includes(error.name))
+          window.dispatchEvent(
+            new CustomEvent('hlas:microphone-availability', { detail: { available: false } }),
+          );
         await stop(
           error.name === 'NotAllowedError'
             ? 'Microphone access was denied. Allow it in your browser and enable listening again.'
             : error.message,
         );
+      }
     }
   }
   function stopCommand(event) {
@@ -587,7 +597,7 @@
         lastCommandStatus = '';
         window.dispatchEvent(new CustomEvent('hlas:avatar-cue', { detail: { kind: 'wake' } }));
         event.detail.status = enabled
-          ? `Conversation started. Begin your question with “${router.address}”.`
+          ? 'Conversation started. You can speak without an address.'
           : 'Greeting performed. Voice listening is off.';
       } else {
         router.reset();

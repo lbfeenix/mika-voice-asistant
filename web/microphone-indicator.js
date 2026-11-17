@@ -6,8 +6,9 @@
   const tooltip = document.getElementById('microphoneTooltip');
   const labels = {
     off: 'Voice listening is off',
+    unavailable: 'No microphone is selected or available',
     connecting: 'Connecting microphone',
-    standby: 'Waiting for the start phrase',
+    standby: 'Waiting for an addressed question',
     listening: 'Conversation active; listening for speech',
     recording: 'Recording your question',
     transcribing: 'Transcribing and listening for continuation',
@@ -17,13 +18,16 @@
     error: 'Microphone or transcription error. See the status message.',
   };
   let current = { state: 'off', seconds: 0, limit: 55 },
+    microphoneAvailable = true,
     alert = null,
     timer = null;
   const t = (text) => window.HlasI18n?.t(text) || text;
   function render() {
-    const active = ['recording', 'transcribing'].includes(current.state);
+    const active = microphoneAvailable && ['recording', 'transcribing'].includes(current.state);
     const warning = active && current.seconds >= 45;
-    const state = alert || (warning ? 'warning' : current.state);
+    const state = microphoneAvailable
+      ? alert || (warning ? 'warning' : current.state)
+      : 'unavailable';
     let text = t(labels[state]);
     if (active && !alert)
       text +=
@@ -54,5 +58,12 @@
     render();
   });
   window.addEventListener('hlas:ui-language', render);
+  window.addEventListener('hlas:microphone-availability', (event) => {
+    if (microphoneAvailable === event.detail.available) return;
+    microphoneAvailable = event.detail.available;
+    clearTimeout(timer);
+    alert = null;
+    render();
+  });
   render();
 })();

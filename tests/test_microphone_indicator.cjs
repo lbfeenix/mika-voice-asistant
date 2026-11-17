@@ -49,7 +49,7 @@ const expire = () => {
   );
   fire('standby');
   assert.equal(state(), 'standby');
-  assert.ok(indicator.title.includes('zahajovací frázi'));
+  assert.ok(indicator.title.includes('otázku s oslovením'));
   fire('listening');
   assert.equal(state(), 'listening');
   assert.ok(indicator.title.includes('Rozhovor je aktivní'));
@@ -108,7 +108,25 @@ const expire = () => {
   fire('off');
   assert.equal(
     w.getComputedStyle(indicator.querySelector('.microphone-dot')).backgroundColor,
+    'rgb(105, 117, 134)',
+  );
+  const availability = (available) =>
+    w.dispatchEvent(new w.CustomEvent('hlas:microphone-availability', { detail: { available } }));
+  availability(false);
+  assert.equal(state(), 'unavailable');
+  assert.equal(indicator.title, 'Není vybraný nebo k dispozici žádný mikrofon');
+  assert.equal(
+    w.getComputedStyle(indicator.querySelector('.microphone-dot')).backgroundColor,
     'rgb(0, 0, 0)',
+  );
+  fire('off', 0, 'error');
+  assert.equal(state(), 'unavailable', 'An unavailable device stays black after a capture error');
+  expire();
+  availability(true);
+  assert.equal(state(), 'off', 'Reconnecting a device restores the listening state');
+  assert.equal(
+    w.getComputedStyle(indicator.querySelector('.microphone-dot')).backgroundColor,
+    'rgb(105, 117, 134)',
   );
   fire('standby');
   assert.equal(

@@ -54,16 +54,26 @@ class DistributionDefaults(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 store.patch_settings({"avatarShadowQuality": value})
 
-    def test_automatic_conversation_preference_is_optional_and_persistent(self):
+    def test_removed_automatic_conversation_preference_is_cleaned_on_load(self):
         store = self.store()
-        self.assertFalse(store.effective_settings()["autoStartConversation"])
-        self.assertNotIn("autoStartConversation", store.settings()["values"])
-        store.patch_settings({"autoStartConversation": True})
-        self.assertTrue(self.store().effective_settings()["autoStartConversation"])
-        store.patch_settings({"autoStartConversation": False})
-        self.assertFalse(self.store().effective_settings()["autoStartConversation"])
+        self.assertNotIn("autoStartConversation", store.effective_settings())
+        config = store.settings()
+        config["values"].update(
+            autoStartConversation=True, autoStartListening=True, listenTimeout="300"
+        )
+        store.config_path.write_text(json.dumps(config), encoding="utf-8")
+
+        restarted = self.store()
+        self.assertNotIn("autoStartConversation", restarted.settings()["values"])
+        self.assertNotIn("autoStartConversation", restarted.effective_settings())
+        self.assertTrue(restarted.effective_settings()["autoStartListening"])
+        self.assertEqual(restarted.effective_settings()["listenTimeout"], "300")
+        saved = json.loads(store.config_path.read_text(encoding="utf-8"))
+        self.assertNotIn("autoStartConversation", saved["values"])
+        self.assertEqual(saved["revision"], config["revision"] + 1)
+        self.assertEqual(self.store().settings()["revision"], saved["revision"])
         with self.assertRaises(ValueError):
-            store.patch_settings({"autoStartConversation": "true"})
+            restarted.patch_settings({"autoStartConversation": True})
 
     def test_tts_switches_preserve_explicit_false_and_reload(self):
         store = self.store()

@@ -31,6 +31,19 @@ Organizace témat, správa zpráv a hlasové reakce aktualizovány 15. listopadu
 
 Implementace a automatické testy nepotvrzují kvalitu skutečného rozpoznávání řeči, interpretace modelem ani vzhledu; zbývající vyhodnocení eviduje [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
 
+## Zakonzervovaný experiment: obousměrné propojení s ChatGPT
+
+Experiment uzavřen 17. listopadu 2026: uživatel potvrdil obousměrný rozhovor, místní hlas,
+zachování kontextu, tanec při rozhovoru i použití Google Kalendáře připojeného pouze v ChatGPT.
+Pro běžné používání se tato varianta nezavádí kvůli složitému prvotnímu nastavení a nutnosti
+otevírat a aktivovat panel pluginu v příslušném rozhovoru. Prototyp a testy zůstávají zachované,
+další rozvoj je odložený. Výsledky a reprodukční postup obsahuje [protokol experimentu](docs/CHATGPT_BRIDGE_PROBE.cs.md).
+
+Běžnou Miku spouštěj přes `start.cmd` nebo `.\.venv\Scripts\python.exe -m mika.server --open`.
+Používá dosavadní vlastní dotazy přes ChatGPT API se stávajícím přihlášením; plugin ani tunel nepotřebuje.
+Experiment se zpřístupní pouze při výslovném použití `--chatgpt-bridge-probe`.
+Občasné sdílení informací lze řešit ručním vložením zkontrolovaného přehledu z ChatGPT do paměti Miky.
+
 ## Struktura projektu
 
 Python moduly aplikace jsou v `mika/`; server spustíte z kořene projektu příkazem `.\.venv\Scripts\python.exe -m mika.server --open` nebo pomocí `start.cmd`. `web/` obsahuje rozhraní prohlížeče, `data/` upravitelné obsahové prostředky, `scripts/` nástroje pro údržbu a diagnostiku a `tests/` automatické testy. Distribuční výchozí hodnoty zůstávají v `config.defaults.json`; uživatelská data v `.local/`.
@@ -63,11 +76,13 @@ ukládání; `.editorconfig` poskytuje základní odsazení a konce řádků. P�
 ## Testy nahrávání a diagnostika
 
 - **Nastavení → Mikrofon → Test nahrávání:** ruční záznam do 60 sekund, úroveň mikrofonu a indikace přebuzení, vzorová/referenční věta, přehrání a stažení WAV. Před nahráváním vypni trvalé naslouchání.
-- **Nastavení → Přepis řeči na text (STT) → Test a porovnání přepisů:** přepis stejné nahrávky s různými modely, na CPU/GPU a s různým nastavením VAD; porovnání přepisů, času načítání modelu a přepisu, RTF a přibližné slovní chybovosti proti očekávanému textu; export výsledků do JSON. Poslední oslovená hlasová nahrávka je také dostupná pro přehrání, stažení WAV a porovnání po vypnutí naslouchání.
+- **Nastavení → Přepis řeči na text (STT) → Test a porovnání přepisů:** přepis stejné nahrávky s různými modely, na CPU/GPU a s různým nastavením VAD; porovnání přepisů, času načítání modelu a přepisu, RTF a přibližné slovní chybovosti proti očekávanému textu; export výsledků do JSON. Poslední přijatá hlasová nahrávka je také dostupná pro přehrání, stažení WAV a porovnání po vypnutí naslouchání.
 - **Nastavení → Analýza hudby → Diagnostika hudby:** úroveň vstupu, BPM, jistota/stav tempa, počítadla nástupů a snímků, délka analýzy, energie a frekvenční pásma. Ve stejné sekci zůstává ovládání spuštění a zastavení analýzy.
 - **Bublina vlevo dole přes avatara:** aktuální stav avatara a poslední část těla zasažená dvojklikem. Spouštění animací dvojklikem nadále funguje.
 
 Diagnostika avatara je přímo v náhledu; ostatní diagnostika zůstává v Nastavení. Pro sledování avatara zavři Nastavení; analýza hudby pokračuje, dokud je stránka viditelná.
+
+Zavření Nastavení odloží průběžné vykreslování diagnostiky hudby, úrovně mikrofonu, stavu hudebního pohybu avatara, úspory prostředků a přípravy hlasů do dalšího otevření okna. Uchovávají se pouze poslední čekající hodnoty. Skryté přehledy vzpomínek a shrnutí se neobnovují při událostech chatu. Nečinný měřák ručního mikrofonu přestane vzorkovat do otevření Nastavení; nahrávání nadále sbírá statistiky kvality zvuku. Analýza hudby, tanec, trvalé naslouchání, stahování a příprava hlasů pokračují nezávisle na těchto výpisech.
 
 ## Rychlost odezvy
 
@@ -246,7 +261,7 @@ Osvětlení lze přepínat v **Nastavení → Avatar → Styl osvětlení**. Pro
 
 - Jediná obrazovka rozhovoru je na http://127.0.0.1:8765/. Staré odkazy `/conversation` přesměrují na `/` se zachováním parametrů dotazu. Načítací obrazovka s drobnou animací zakryje úvodní HTML, dokud se nedokončí inicializace nastavení, ovládání a avatara. Při chybě startu zobrazí zprávu a tlačítko pro opětovné načtení.
 - Samostatná stránka Laboratoř byla odstraněna. Všechny testy nahrávání, porovnání přepisů a diagnostika jsou dostupné v Nastavení.
-- Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat oslovené otázky** a **Přehrávat hlas odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
+- Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat hlasové otázky** a **Přehrávat hlas odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
 - V **Nastavení → Avatar** najdeš modely, zobrazení, záběr, reset pozice. **Nastavení → Animace** obsahuje pohyby, sledování kamery, výrazy, zastavení tance a knihovnu animací s jejich spouštěči. Samostatné tlačítko a dialog Avatar byly odstraněny.
 - **Zastavit vše** vypne naslouchání, zastaví hlas a požádá o přerušení rozpracované odpovědi. Textovou otázku lze odeslat tlačítkem nebo Ctrl+Enter.
 - **Miko, stop** (systémová událost **Zastavit akce**) zruší generování odpovědi, dotazy ve frontě, řeč a animace mimo hudbu. Hlasové naslouchání, analýza hudby a tanec na hudbu zůstanou aktivní. Pokud je mikrofon během odpovědí pozastavený, použijte psaný povel nebo zapněte naslouchání během řeči. Povel pro rozloučení zůstává samostatný.
@@ -266,7 +281,7 @@ Uložené hodnoty v `.local/config.json` (u předvoleb zařízení v úložišti
 
 V **Nastavení → Mikrofon** zapněte **Automaticky zapnout naslouchání při spuštění**, aby se aplikace při otevření stránky pokusila zapnout trvalé naslouchání. Volba je ve výchozím stavu vypnutá. Pokud spuštění zabrání oprávnění nebo zvuková omezení prohlížeče, použijte horní tlačítko naslouchání.
 
-Ve stejné sekci zapněte **Po zapnutí naslouchání zahájit hovor**, aby se po každém úspěšném zapnutí naslouchání aktivoval hovor a spustila jeho nastavená uvítací událost, včetně ručního opětovného zapnutí. Tato samostatná volba je ve výchozím stavu vypnutá. Kombinací obou voleb získáte pozdrav při otevření aplikace; při neúspěšném nebo zablokovaném spuštění mikrofonu nezazní. Každou otázku je stále nutné začínat oslovením asistenta.
+Každé úspěšné zapnutí naslouchání, včetně automatického spuštění, ručního opětovného zapnutí a obnovení po úspoře prostředků, čeká na oslovenou otázku nebo výslovnou zahajovací frázi. Zapnutí mikrofonu nikdy samo neotevře rozhovor bez oslovení ani nespustí uvítací událost. Dříve uložená volba automatického zahájení hovoru se odstraní při načtení konfigurace serverem.
 
 
 Provozní předvolby lze upravovat v **Konverzace, ukládání a výkon**, v Nastavení konverzace.
@@ -798,9 +813,9 @@ Ověření: `python -m unittest tests.test_avatar_library`; `node tests/test_ava
 Avatar se vykresluje lokálně pomocí Three.js a three-vrm. Dodaný VRM model má asi 11 MB;
 při běžném spuštění není potřeba npm ani externí 3D služba. Postava nabízí portrét i celou figuru,
 mrkání, klidové pohyby, přikývnutí a zamávání. Vypnutí avatara pozastaví jeho vykreslování.
-Potvrzená startovací fráze spustí zamávání pravou rukou a úsměv. Dokončená adresovaná otázka
+Potvrzená startovací fráze spustí zamávání pravou rukou a úsměv. Přijatá hlasová otázka
 spustí zamávání levou rukou s neutrálním výrazem; stejnou levou rukou reaguje ukončovací fráze.
-Pokud oslovení i otázka přijdou v jednom úseku, gesta proběhnou postupně. Běžná neoslovená řeč je nespouští.
+Pokud oslovení i otázka přijdou v jednom úseku, gesta proběhnou postupně. Neoslovená řeč mimo otevřený rozhovor je nespouští.
 Gesta čekají na potvrzení lokálním Whisperem po pauze, nejde o průběžnou detekci oslovení uprostřed nahrávky.
 Tato potvrzovací gesta jsou nezávislá na klidových pohybech a na volbě výrazů podle emoji.
 Pohyb úst vychází z amplitudové obálky přehrávaného WAVu asistenta, respektuje pauzu, posun i větnou frontu.
@@ -1618,35 +1633,42 @@ Automatizace se zapíná samostatně:
 - Blok 02: **Ruční nahrávku po ukončení automaticky přepsat** — pro ručně zahájené nahrávání.
 - Blok 04: **Automaticky odesílat nové otázky z přepisu do ChatGPT** — odesílá nové otázky bez kliknutí, čerpá tarif.
 - Blok 05: **Automaticky číst nové odpovědi odeslané z této karty** — připraví a přehraje hlas.
-- Blok 01: **Trvalé naslouchání se startovací frází** — mikrofon zůstane otevřený a lokálně se zpracovávají úseky řeči.
+- Blok 01: **Trvalé naslouchání s oslovenými otázkami a otevřeným rozhovorem** — mikrofon zůstane otevřený a lokálně se zpracovávají úseky řeči.
 
 První zkouška: zapni naslouchání a nech automatické odesílání zatím vypnuté. Řekni
 **„Ahoj Miko, kolik je hodin?“**, počkej na pauzu a ověř, že v otázce zůstalo jen „kolik je hodin?“.
-Potom zkus obyčejnou větu bez oslovení. Nemá se předat do pole ChatGPT.
+Potom zkus navazující otázku bez oslovení; má se předat do pole. Řekni **„Konec Miko“** a ověř, že se neoslovená řeč ignoruje, ale **„Miko, a co zítra?“** se dál přijme.
 Pro plně automatický řetězec zapni také automatické odesílání a automatické čtení.
 Přihlášení ChatGPT a výběr modelu jsou stále nutné.
 
 ### Komu je řeč určená
 
-Rozhovor nejdřív otevři **„Ahoj Miko“**. Každý další hlasový úsek určený pro LLM
-musí začínat oslovením, například **„Miko, jaké bude počasí?“**. Oslovení se před
-odesláním odstraní. Věty bez úvodního oslovení se ignorují i během rozhovoru
-a neprodlužují jeho časový limit. Pouhá zmínka jména uprostřed věty nestačí.
-Start lze spojit s první otázkou, například **„Ahoj Miko, kolik je hodin?“**.
+Při zapnutém naslouchání se oslovená otázka, například **„Miko, jaké bude počasí?“**,
+přijme kdykoliv i bez předchozího pozdravu. Oslovení se před odesláním odstraní.
+Jednorázová oslovená otázka ponechá Miku čekat na další oslovení.
 
-**„Konec Miko“**, **„Miko konec“** nebo uplynutí nastaveného intervalu nečinnosti rozhovor zavře.
-Během zpracování a přehrávání odpovědi se časový limit pozastavuje jako dosud.
-Další běžná otázka potom vyžaduje nový start. Oslovený povel animace, například
-**„Miko ukloň se“**, funguje i mimo rozhovor a sám jej neotevírá.
-Původní volba přijímání dalších otázek bez oslovení byla odstraněna; její stará
-uložená hodnota nemůže obejít požadavek na oslovení.
+**„Ahoj Miko“** nebo **„Miko ahoj“** otevře rozhovor bez oslovení.
+Každý další přijatý hlasový úsek se považuje za určený Mice, včetně navazujících otázek
+jako **„A co zítra?“**. Pozdrav lze spojit s první otázkou, například
+**„Ahoj Miko, kolik je hodin?“**. V tomto režimu fungují bez oslovení i přesné místní povely hudby
+a animací; přibližná shoda povelu dál vyžaduje výslovné oslovení nebo pozdrav.
+Během otevřeného rozhovoru se proto může přijmout i řeč dalších lidí nebo televize.
+
+**„Konec Miko“**, **„Miko konec“** nebo nastavený interval nečinnosti ukončí pouze režim bez oslovení.
+Mikrofon zůstane zapnutý a oslovené otázky i povely dál ihned fungují.
+Neoslovená řeč se poté ignoruje; pouhá zmínka jména uprostřed věty nestačí.
+Nastavení **Ukončit rozhovor bez oslovení po nečinnosti** zachovává dříve uloženou délku.
+Každá přijatá otázka obnoví limit, který se pozastavuje během nahrávání, přepisu, zpracování odpovědi
+a přehrávání včetně krátkého doznění hlasu. Příprava ani čtení odpovědi tedy neukrajují
+z času na další otázku. Oslovená otázka mimo rozhovor jej sama neotevře.
 
 Porovnání oslovení ignoruje diakritiku, velikost písmen a interpunkci.
-Ukončení hlasového rozhovoru nemaže historii ani nevypíná mikrofon; vypnutí
-naslouchání jej uvolní úplně. Pravidla platí pro hlasové úseky vymezené pauzou,
-ne pro každou gramatickou větu uvnitř jednoho úseku.
-
-Volba **Nikdy** vypne návrat k čekání na oslovení po nečinnosti: otevřený rozhovor zůstane aktivní až do výslovného ukončení. Tiché naslouchání v tomto režimu neblokuje spontánní průpovídky ani animace při nečinnosti; skutečná hlasová aktivita a zpracování odpovědi je nadále pozastavují. Jinak lze zvolit 10, 20, 30, 45, 60, 90 nebo 120 sekund či 5, 10, 15 nebo 30 minut.
+Ukončení hlasového rozhovoru nemaže historii, nezakládá nový chat ani nevypíná mikrofon;
+stávající kontext dál umožňuje navazující otázky. Ruční vypnutí naslouchání mikrofon
+uvolní úplně. Pravidla platí pro hlasové úseky vymezené pauzou, ne pro každou gramatickou větu
+uvnitř jednoho úseku.
+Volba **Nikdy** vypne automatické ukončování režimu bez oslovení: otevřený rozhovor zůstane aktivní až do výslovného ukončení. Tiché naslouchání v tomto režimu neblokuje spontánní průpovídky ani animace při nečinnosti; skutečná hlasová aktivita a zpracování odpovědi je nadále pozastavují. Jinak lze zvolit 10, 20, 30, 45, 60, 90 nebo 120 sekund či 5, 10, 15 nebo 30 minut.
+Anglický režim používá vlastní oslovení a fráze, například **„Hello Mika“**, **„Mika bow“** a **„Goodbye Mika“**.
 
 ### Místní povely z textového chatu
 
@@ -1669,19 +1691,21 @@ Puntík v levém horním rohu avatara zůstává viditelný i při skrytém prav
 
 | Vzhled puntíku | Stav | Význam |
 | --- | --- | --- |
-| Černý | Vypnuto | Hlasové naslouchání je úplně vypnuté. |
-| Šedý | Pohotovost | Mikrofon je zapnutý; čeká na zahajovací frázi, například „Ahoj Miko“. |
-| Zelený | Aktivní rozhovor | Čeká na další oslovenou otázku. |
+| Šedý | Vypnuto | Mikrofon je dostupný; hlasové naslouchání je úplně vypnuté. |
+| Černý | Mikrofon není dostupný | Není vybraný nebo k dispozici žádný mikrofon. Systémový výchozí mikrofon se počítá jako platný výběr, pokud existuje vstupní zařízení. |
+| Šedý s malým zeleným středem | Pohotovost | Mikrofon je zapnutý; čeká na oslovenou otázku, například „Miko, kolik je hodin?“, nebo pozdrav. |
+| Zelený | Aktivní rozhovor | Přijímá řeč bez oslovení. |
 | Modrý | Nahrávání | Zachytává otázku včetně pauz a pokračování řeči. |
-| Pomalu pulzující modrý | Přepis | Probíhá STT a mikrofon naslouchá případnému pokračování. |
-| Střídání modré a oranžové | Blíží se limit | Od 45 sekund ukazuje zbývající čas do společného limitu nahrávky 55 sekund. |
+| Zelený s malým modrým středem | Přepis | Probíhá STT a mikrofon naslouchá případnému pokračování. |
+| Modrý s malým oranžovým středem | Blíží se limit | Od 45 sekund ukazuje zbývající čas do společného limitu nahrávky 55 sekund. |
 | Oranžový | Připojování | Probíhá připojování mikrofonu. |
 | Oranžový | Pozastaveno | Zachytávání je pozastavené během odpovědi asistenta nebo krátce po doznění hlasu. |
 | Červený na 5 sekund | Dosažen limit nahrávky | Nahrávka dosáhla 55 sekund; otázka se automaticky neodešle. |
 | Červený na 5 sekund | Chyba | Nastala chyba mikrofonu nebo přepisu; podrobnosti jsou ve stavovém řádku. |
 
-Uvnitř puntíku nejsou žádné ikony. Po najetí myší nebo zaměření klávesnicí se zobrazí popis
-a délka nahrávky; při omezení animací se varování zobrazí staticky. Indikátor popisuje průběžné
+Uvnitř puntíku nejsou žádné ikony a indikátor nebliká ani nepulzuje. U dvoubarevných stavů
+má vystředěné vnitřní kolečko poloviční průměr (11 px uvnitř 22 px), takže jsou obě barvy vidět současně.
+Po najetí myší nebo zaměření klávesnicí se zobrazí popis a délka nahrávky. Indikátor popisuje průběžné
 hlasové naslouchání nezávisle na animaci avatara a viditelnosti panelu chatu.
 
 Po nastavené pauze (včetně volby 1 sekundy) začne STT a mikrofon dál ukládá zvuk stejné promluvy
@@ -1713,7 +1737,7 @@ Nejde o detektor kašle ani o zákaz slova „konec“; spolehlivě rozpoznaná 
 Ve výsledku API je zvolený režim jako `quality_level`. Ruční srovnávací přepis zůstává bez filtrace.
 
 - Není použit cloudový rozpoznávač ani samostatný neuronový detektor wake wordu.
-  Krátké úseky se přepisují lokálním Whisperem i během čekání na oslovení. Do OpenAI se bez oslovení nepředávají.
+  Krátké úseky se přepisují lokálním Whisperem i během čekání na oslovení. Mimo otevřený rozhovor se do OpenAI bez oslovení nepředávají.
 - V prohlížeči se řeč zachytí podle úrovně signálu a rozdělí po nastavené pauze.
   Zachová se až 0,5 s zvuku před rozpoznaným začátkem. Následný přepis používá Silero VAD z faster-whisper.
 - Při vynechávání tichého hlasu sniž práh (např. -48 dBFS). Při častém spouštění hlukem jej zvyš.
@@ -1723,14 +1747,14 @@ Ve výsledku API je zvolený režim jako `quality_level`. Ruční srovnávací p
 - Během čekání na odpověď a přípravy/přehrávání hlasu se v základním režimu nové úseky nezachytávají ani neřadí do fronty.
   Po doznění hlasu se vyčká ještě 650 ms. Toto je výchozí režim; souběh lze zapnout volbou pro headset níže.
 - Čas do automatického ukončení konverzačního režimu neběží během řeči ani odpovědi asistenta.
-- Neoslovená řeč se neukládá do porovnání nahrávek; poslední lokální přepis může zůstat dočasně v paměti serveru.
+- Ignorovaná řeč mimo otevřený rozhovor se neukládá do porovnání nahrávek; poslední lokální přepis může zůstat dočasně v paměti serveru.
 - Ruční nahrávání je během naslouchání vypnuté. Pro testovací porovnání naslouchání vypni.
 - Pro hlasový režim používej jednu otevřenou kartu. Stav STT i konverzace je společný pro tento server.
 - Automatické odeslání nepřepíše rozepsanou otázku. Přepis pak můžeš převzít a odeslat ručně.
   Opakované přepisy stejné nahrávky se automaticky znovu neposílají; síťová chyba se automaticky neopakuje.
 
 Ověření bez mikrofonu: `node tests/test_microphone_indicator.cjs`, `node tests/test_voice_routing.cjs`, `node tests/test_segmenter.cjs`, `node tests/test_listen_frontend.cjs`.
-Testují oslovení, timeouty, konverzační režim, zachování začátku řeči, pauzy, ignorování neoslovených úseků,
+Testují oslovení, timeouty, konverzační režim, zachování začátku řeči, pauzy, ignorování neoslovených úseků mimo rozhovor,
 pozastavení při odpovědi, opakované pokračování během STT, potlačení zastaralých výsledků,
 potvrzení ve zvukovém procesoru, limity nahrávky a uvolnění mikrofonu.
 Skutečná citlivost headsetu a detekce pauz čekají na poslechový test uživatele.
@@ -1764,7 +1788,7 @@ Bez automatického odesílání zůstává dostupný poslední přepis přes **P
 Fronta je pouze v paměti aktuální stránky. Nový/jiný chat či účet, zastavení naslouchání,
 ukončovací fráze, vypnutí automatického odesílání nebo výslovné přerušení čekající otázky zruší.
 Ukončovací fráze stále výslovně zastaví hlas a vrátí naslouchání k čekání na oslovení.
-Neoslovená řeč v místnosti se nepředává dál. Pravidla oslovení a navazujícího režimu se nemění.
+Mimo otevřený rozhovor se neoslovená řeč v místnosti nepředává dál. V otevřeném rozhovoru se veškerá přijatá řeč považuje za určenou Mice.
 
 Při zapnutém přerušování nové rozpoznané oslovení nebo otázka zastaví hlas asistenta.
 Pokud se ještě generuje původní odpověď, aplikace požádá i o přerušení jejího příjmu.
@@ -1774,12 +1798,12 @@ Při pomalém nebo přerušeném spojení může původní požadavek chvíli do
 nová otázka zůstane v poli pro ruční odeslání; automaticky se neopakuje.
 Již dokončená textová odpověď zůstává v historii i při zastavení jejího přehrávání.
 
-Přerušení není okamžitý detektor prvního slova: čeká na pauzu a lokální přepis, který potvrdí oslovení.
+Přerušení není okamžitý detektor prvního slova: čeká na pauzu a lokální přepis, který potvrdí přijatou otázku nebo pozdrav.
 S reproduktory se může hlas AI dostat zpět do mikrofonu a způsobit nechtěné reakce; pro tuto volbu používej headset.
 Vypnutí volby vrátí původní pozastavování mikrofonu během odpovědi.
 
 Ověření: `tests/test_voice_question_queue.cjs` ověřuje pořadí fronty a odeslání ihned po LLM i během TTS,
-ochranu konceptu, duplicit a zrušení fronty. Test mikrofonního kontroleru obsahuje samostatné zapnutí přerušování i ignorování neoslovené řeči;
+ochranu konceptu, duplicit a zrušení fronty. Test mikrofonního kontroleru obsahuje samostatné zapnutí přerušování i ignorování neoslovené řeči mimo rozhovor;
 `tests/test_speech_queue.cjs` ověřuje přípravu dalšího hlasu během předchozí odpovědi, pořadí přehrávání,
 omezení zásoby a zrušení všech čekajících odpovědí.
 test rozhovoru přes HTTP ověřuje zahození opožděné původní odpovědi a přijetí nové otázky.
@@ -1934,7 +1958,7 @@ Seznam `eventReactions` používá distribuční hodnoty z `config.defaults.json
 
 ### Hlasové povely animací
 
-Povel nastavuj u události v **Reakcích na události**. Výchozí vlastní události zahrnují úklonu, přikývnutí a zamávání. Jedné události lze přiřadit více animací. Řekni například **Miko ukloň se**; do fráze napiš pouze **ukloň se**. Start a konec rozhovoru přijímají obě pořadí oslovení a fráze. Neoslovená řeč ani povel zmíněný uprostřed otázky vlastní událost nespustí. Porovnání je místní bez LLM a ignoruje velikost písmen, diakritiku a interpunkci. Omezená oprava jedné hláskové chyby po výslovném oslovení dál vyžaduje jednoznačnou shodu.
+Povel nastavuj u události v **Reakcích na události**. Výchozí vlastní události zahrnují úklonu, přikývnutí a zamávání. Jedné události lze přiřadit více animací. Řekni například **Miko ukloň se**; do fráze napiš pouze **ukloň se**. Start a konec rozhovoru přijímají obě pořadí oslovení a fráze. Mimo otevřený hlasový rozhovor neoslovená řeč vlastní událost nespustí. Uvnitř něj fungují přesné povely i bez oslovení. Povel zmíněný uprostřed otázky vlastní událost nespustí. Porovnání je místní bez LLM a ignoruje velikost písmen, diakritiku a interpunkci. Omezená oprava jedné hláskové chyby po výslovném oslovení dál vyžaduje jednoznačnou shodu.
 
 Seznam animací obsahuje názvy, popisy, intenzitu vestavěných gest, BPM nahraných klipů, počet opakování a korekci výšky. Tyto vlastnosti používají ruční přehrání i události. Počet opakování 1–20 přehraje celé cykly za sebou. **Korekce výšky (cm)** přijímá −100 až +100 cm nebo prázdné pole bez korekce. Po skončení pohybu plynule zmizí a nemění soubor ani klidovou polohu avatara. Zastavení nahrané animace tlačítkem přejde plynule zpět do nečinnosti.
 

@@ -18,8 +18,13 @@
     const error = state.notificationError || state.error || '';
     const status = el('resourceStatus');
     if (status) {
-      status.textContent = t(message) + (error ? ' ' + t(error) : '');
-      status.classList.toggle('error', !!error);
+      const paint = () => {
+        status.textContent = t(message) + (error ? ' ' + t(error) : '');
+        status.classList.toggle('error', !!error);
+      };
+      if (window.HlasSettings.renderOutput)
+        window.HlasSettings.renderOutput('resourceStatus', paint);
+      else paint();
     }
     const banner = el('resourceBanner');
     if (banner) {

@@ -317,6 +317,11 @@ function expression(name, value) {
   vrm.expressionManager?.setValue(name, value);
 }
 function musicStatus(text) {
+  if (window.HlasSettings?.renderOutput)
+    window.HlasSettings.renderOutput('avatarMusicStatus', () => paintMusicStatus(text));
+  else paintMusicStatus(text);
+}
+function paintMusicStatus(text) {
   const node = el('avatarMusicStatus'),
     translated = window.HlasI18n?.t(text) || text;
   if (node && node.textContent !== translated) node.textContent = translated;

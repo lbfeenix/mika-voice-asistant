@@ -120,12 +120,10 @@ class VoiceRouting {
       return { kind: 'question', text: remainder };
     }
     const command = VoiceRouting.afterPrefix(text, this.address);
-    if (command) {
-      if (this.deadline > now) {
-        this.deadline = now + this.timeoutMs;
-        return { kind: 'question', text: command };
-      }
-      return { kind: 'addressed-command', text: command };
+    const active = this.deadline > (this.pausedAt ?? now);
+    if (command || (active && command === null && VoiceRouting.tokens(text).length)) {
+      if (active) this.deadline = now + this.timeoutMs;
+      return { kind: 'question', text: command || text.trim() };
     }
     return { kind: 'ignore' };
   }

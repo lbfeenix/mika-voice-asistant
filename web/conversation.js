@@ -207,8 +207,7 @@
     audioPanel.hidden = event.detail.active === false;
     attachAudio();
   });
-  el('autoSendSTT').closest('label').lastChild.textContent =
-    ' Automatically send addressed questions';
+  el('autoSendSTT').closest('label').lastChild.textContent = ' Automatically send voice questions';
   el('autoSpeak').closest('label').lastChild.textContent = ' Read responses aloud';
   const welcome = el('planWelcome');
   main.replaceChildren(shell, welcome);
@@ -258,7 +257,12 @@
     window.addEventListener('pointerup', endSettingsDrag);
     window.addEventListener('pointercancel', endSettingsDrag);
     heading.addEventListener('lostpointercapture', endSettingsDrag);
-    dialog.addEventListener('close', () => endSettingsDrag());
+    const visibilityChanged = () =>
+      window.dispatchEvent(new CustomEvent('hlas:settings-visibility'));
+    dialog.addEventListener('close', () => {
+      endSettingsDrag();
+      visibilityChanged();
+    });
     function keepSettingsVisible() {
       if (dialog.open && moved) {
         const rect = dialog.getBoundingClientRect();
@@ -273,6 +277,7 @@
       for (const other of document.querySelectorAll('.conversation-settings[open]'))
         if (other !== dialog) other.close();
       dialog.setAttribute('open', '');
+      visibilityChanged();
       keepSettingsVisible();
     };
     el(closeId).onclick = () => dialog.close();

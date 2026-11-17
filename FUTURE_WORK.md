@@ -2,7 +2,7 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Remaining implementation, validation and deferred ideas; updated November 16, 2026.
+Remaining implementation, validation and deferred ideas; updated November 17, 2026.
 Completed features and their controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks; ❌ sections contain deferred options. Recording a task does not authorize starting its implementation automatically.
 
@@ -128,6 +128,20 @@ Automatic long-term memory suggestions remain deferred; first design consent and
 - Consider expanding movement accompaniment with swaying or dance elements.
 - Consider separate short character audio assets for genuinely musical humming; do not introduce permanent storage of generated responses or audio history.
 - Require an appropriate data source for any factual remarks, such as weather statements.
+
+## ❌ Mika as a ChatGPT companion: successful archived experiment
+
+User decision on November 17, 2026. The bidirectional MCP bridge, local speech, contextual follow-ups,
+dancing during conversations, and Google Calendar through ChatGPT were successfully live-tested.
+This approach will nevertheless not become the main mode: initial tunnel, client, plugin, and permission
+setup is too complex, and use requires opening and arming the panel in the relevant conversation.
+
+Retain the prototype and tests for possible future reference; do not develop it further automatically.
+Normal Mika continues through its existing ChatGPT API, sign-in, history, and memory without a plugin or tunnel.
+For occasional personal-context sharing, prefer manually transferring a reviewed ChatGPT summary into
+Mika's memory; do not implement automatic synchronization or history import now.
+Results and limitations are recorded in the [experiment protocol](docs/CHATGPT_BRIDGE_PROBE.md).
+The separate proposal for direct Google Calendar and Tasks integration remains listed above with unchanged scope.
 
 ## ❌ 3D avatar environment
 

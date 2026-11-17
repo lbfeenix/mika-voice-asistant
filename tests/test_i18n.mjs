@@ -80,7 +80,18 @@ for (const [selector, title] of [
   assert.ok(d.querySelector(selector + '>summary').textContent.startsWith(title));
 }
 
-assert.equal(w.HlasI18n.t('Waiting for “Mika”.'), 'Čekám na „Mika“.');
+assert.equal(
+  w.HlasI18n.t('Waiting for a question beginning with “Mika”.'),
+  'Čekám na otázku začínající oslovením „Mika“.',
+);
+assert.equal(
+  w.HlasI18n.t('Conversation ended. Waiting for a question beginning with “Anna”.'),
+  'Rozhovor ukončen. Čekám na otázku začínající oslovením „Anna“.',
+);
+assert.equal(
+  el('listenTimeout').previousElementSibling.textContent,
+  'Ukončit rozhovor bez oslovení po nečinnosti',
+);
 assert.equal(w.HlasI18n.t('Unknown future key'), 'Unknown future key');
 assert.equal(
   w.HlasI18n.t('The attachment is corrupt or was modified outside the app.'),
@@ -110,9 +121,15 @@ for (const [selector, title] of [
 }
 assert.equal(el('assistantAddress').value, 'Anno');
 assert.equal(el('communicationLanguage').value, 'cs');
-assert.equal(w.HlasI18n.t('Čekám na „Ahoj [Mika]“.'), 'Waiting for “Ahoj [Mika]”.');
+assert.equal(
+  w.HlasI18n.t('Čekám na otázku začínající oslovením „Ahoj [Mika]“.'),
+  'Waiting for a question beginning with “Ahoj [Mika]”.',
+);
 assert.equal(w.HlasI18n.t('Mikrofon: -42 dBFS'), 'Microphone: -42 dBFS');
-assert.equal(w.HlasI18n.t('Waiting for “Mika”.'), 'Waiting for “Mika”.');
+assert.equal(
+  w.HlasI18n.t('Waiting for a question beginning with “Mika”.'),
+  'Waiting for a question beginning with “Mika”.',
+);
 assert.equal(w.HlasI18n.english('Zamyšlení'), 'Thinking');
 
 el('listenStatus').textContent = 'Zachycena řeč — čekám na pauzu…';
@@ -220,14 +237,15 @@ assert.equal(
 await change('communicationLanguage', 'cs');
 assert.equal(ui.systemItems.find((item) => item.kind === 'bow').rules.commands, undefined);
 assert.equal(systemAnimations().find((item) => item.kind === 'bow').rules.commands, undefined);
-// Voice routing uses the same English start/address/stop structure and does not accept unaddressed speech.
+// English voice routing accepts follow-ups only while a conversation is open.
 w.eval(fs.readFileSync('web/voice-routing.js', 'utf8') + ';window.TestRouting=VoiceRouting;');
 const routing = new w.TestRouting({ wake: 'Hello', stop: 'Goodbye', address: 'Mika' });
 assert.equal(routing.route('Hello Mika', 100).kind, 'wake');
-assert.equal(routing.route('What is the weather?', 200).kind, 'ignore');
+assert.equal(routing.route('What is the weather?', 200).kind, 'question');
 assert.equal(routing.route('Mika what is the weather?', 300).kind, 'question');
 assert.equal(routing.route('Goodbye Mika', 400).kind, 'stop');
-assert.equal(routing.route('Mika bow', 500).kind, 'addressed-command');
+assert.equal(routing.route('Mika bow', 500).kind, 'question');
+assert.equal(routing.route('What about tomorrow?', 600).kind, 'ignore');
 for (const [id, checked] of [
   ['splitSpeechClauses', false],
   ['xttsAudioStreaming', true],

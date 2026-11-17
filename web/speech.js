@@ -430,7 +430,7 @@
     el('downloadSpeech').hidden = s.kind === 'remark' || !item.url;
     el('speechMetrics').textContent = s.savedReaction
       ? 'Saved vocal reaction'
-      : `${s.segmented ? `Segment ${item.index} · ` : ''}synthesis: ${item.synthesis} s · voice loading: ${item.load} s · audio: ${item.duration} s`;
+      : `${s.segmented ? `Segment ${item.index} · ` : ''}audio: ${item.duration} s`;
   }
   async function pump() {
     const run = generation;

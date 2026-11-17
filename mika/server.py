@@ -2322,10 +2322,18 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--open", action="store_true")
+    parser.add_argument("--chatgpt-bridge-probe", action="store_true")
     parser.add_argument("--port", type=int, default=load_defaults()["server"]["port"])
     args = parser.parse_args()
+    handler = Handler
+    if args.chatgpt_bridge_probe:
+        from mika.bridge_probe import BridgeProbe, handler_class
+
+        handler = handler_class(Handler, APP_TOKEN)
     try:
-        server = LocalHTTPServer(("127.0.0.1", args.port), Handler)
+        server = LocalHTTPServer(("127.0.0.1", args.port), handler)
+        if args.chatgpt_bridge_probe:
+            server.bridge_probe = BridgeProbe()
     except OSError as error:
         parser.exit(
             1,

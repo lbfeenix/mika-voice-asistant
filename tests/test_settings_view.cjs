@@ -17,6 +17,10 @@ async function page(conversation = false, legacy = null) {
     },
   );
   const w = dom.window;
+  w.HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+    this.dispatchEvent(new w.Event('close'));
+  };
   const schedule = w.setTimeout.bind(w);
   w.setTimeout = (callback, delay, ...args) => {
     if (delay === 5000) w.expireToast = callback;
@@ -109,23 +113,7 @@ async function page(conversation = false, legacy = null) {
   assert.equal(el('continuousListen').checked, false);
   assert.equal(el('question').value, '');
   assert.equal(el('autoStartListening').checked, false);
-  assert.equal(el('autoStartConversation').checked, false);
-  assert.ok(
-    el('autoStartConversation').closest('.microphone-panel'),
-    'The conversation preference belongs to Microphone',
-  );
-  el('autoStartConversation').checked = true;
-  el('autoStartConversation').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();
-  assert.equal(config.values.autoStartConversation, true);
-  el('autoStartConversation').checked = false;
-  el('autoStartConversation').dispatchEvent(new w.Event('change'));
-  await w.HlasSettings.flush();
-  assert.equal(
-    config.values.autoStartConversation,
-    false,
-    'An explicit false preference is retained',
-  );
+  assert.equal(el('autoStartConversation'), null, 'Automatic conversation control is removed');
 
   el('autoStartListening').checked = true;
   el('autoStartListening').dispatchEvent(new w.Event('change'));
@@ -304,6 +292,15 @@ async function page(conversation = false, legacy = null) {
   assert.ok(ce('webSearch').closest('#conversationSettings'));
   assert.ok(ce('autoSendSTT').closest('#conversationSettings'));
   assert.ok(ce('autoSpeak').closest('#conversationSettings'));
+  const paints = [];
+  cw.HlasSettings.renderOutput('musicLevel', () => paints.push('old'));
+  cw.HlasSettings.renderOutput('musicLevel', () => paints.push('latest'));
+  assert.deepEqual(paints, [], 'Closed settings defer hidden output');
+  cw.HlasSettings.renderOutput('companionPhase', () => paints.push('visible'));
+  assert.deepEqual(paints, ['visible'], 'Conversation output remains live');
+  ce('openSettings').click();
+  assert.deepEqual(paints, ['visible', 'latest'], 'Opening paints only the latest hidden value');
+  ce('closeSettings').click();
   for (const document of [w.document, cw.document]) {
     for (const [selector, title] of [
       ['.recognition-settings', 'Speech to text (STT)'],

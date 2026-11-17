@@ -118,6 +118,17 @@ const settle = async () => {
   const rebuild = calls.find((c) => c.path.endsWith('/rebuild'));
   assert.equal(rebuild.body.id, 'one');
   assert.equal(rebuild.body.model, 'test');
+  let settingsVisible = false;
+  w.HlasSettings.outputVisible = () => settingsVisible;
+  d.getElementById('conversationMemory').open = true;
+  const hiddenCalls = calls.length;
+  w.dispatchEvent(new w.CustomEvent('hlas:chat-view', { detail: { id: 'one', phase: 'done' } }));
+  await settle();
+  assert.equal(calls.length, hiddenCalls, 'Closed settings do not refresh memory diagnostics');
+  settingsVisible = true;
+  w.dispatchEvent(new w.Event('hlas:settings-visibility'));
+  await settle();
+  assert.ok(calls.length > hiddenCalls, 'Reopening settings refreshes memory diagnostics');
   dom.window.close();
   console.log(
     'OK: memory command recognition, safe source rendering, retained drafts, CRUD, CSRF and summary rebuilding.',

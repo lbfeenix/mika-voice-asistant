@@ -30,7 +30,6 @@ class StorageError(RuntimeError):
 CHECKS = {
     "nativeReminders",
     "chatVisible",
-    "autoStartConversation",
     "autoStartListening",
     "vad",
     "autoTranscribe",
@@ -457,6 +456,10 @@ class Store(TopicStorage):
                 self.config = json.loads(self.config_path.read_text(encoding="utf-8"))
                 if self.config.get("version") != 1:
                     raise ValueError()
+                if not isinstance(self.config["values"], dict):
+                    raise ValueError()
+                removed_auto_start = "autoStartConversation" in self.config["values"]
+                self.config["values"].pop("autoStartConversation", None)
                 normalized = validated_settings(self.config["values"])
                 validate_runtime(merge_defaults(self.defaults["settings"], normalized))
                 validate_remark_schedule(merge_defaults(self.defaults["settings"], normalized))
@@ -469,6 +472,9 @@ class Store(TopicStorage):
                 raise StorageError(
                     "The .local/config.json file is corrupt or has an unsupported version. It was not overwritten."
                 ) from None
+            if removed_auto_start:
+                self.config.update(revision=self.config["revision"] + 1, updated_at=now())
+                self._write_config(self.config)
         else:
             self.config = {"version": 1, "revision": 0, "values": {}}
             self._write_config(self.config)
