@@ -16,12 +16,14 @@ from mika import server
 from mika.animation_library import AnimationLibrary
 from mika.bundled_assets import asset_catalog
 from mika.display_images import DisplayImages
+from mika.ground_library import GroundLibrary
 from mika.storage import Store
 from mika.vocal_library import VocalLibrary
 from mika.vocal_preparation import VocalPreparation
 from mika.vocal_reactions import audio_details
 from tests.test_animation_library import document, glb
 from tests.test_display_images import PNG
+from tests.test_ground_library import glb as ground_glb
 from tests.test_vocal_library import wav
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,8 +44,18 @@ class BundledAssetsTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes((ROOT / name).read_bytes())
         self.entries = {}
-        self.data = {"backgrounds": PNG, "animations": glb(document()), "sounds": wav()}
-        for kind, suffix in (("backgrounds", ".png"), ("animations", ".vrma"), ("sounds", ".wav")):
+        self.data = {
+            "backgrounds": PNG,
+            "animations": glb(document()),
+            "sounds": wav(),
+            "grounds": ground_glb(),
+        }
+        for kind, suffix in (
+            ("backgrounds", ".png"),
+            ("animations", ".vrma"),
+            ("sounds", ".wav"),
+            ("grounds", ".glb"),
+        ):
             directory = self.root / "web/assets" / kind
             directory.mkdir(parents=True)
             (directory / ("sample" + suffix)).write_bytes(self.data[kind])
@@ -89,6 +101,34 @@ class BundledAssetsTests(unittest.TestCase):
             animations.delete("builtin-sample")
         with self.assertRaises(ValueError):
             animations.update({"id": "builtin-sample", "name": "Changed"})
+
+    def test_ground_selection_preserves_uploads_and_protects_bundled_models(self):
+        library = GroundLibrary(self.store)
+        uploaded = library.upload("Uploaded.glb", ground_glb())
+        self.assertEqual(len(library.catalog()["items"]), 2)
+        self.assertTrue(library.catalog()["items"][0]["builtin"])
+        self.store.patch_settings({"avatarGround": "custom", "avatarGroundModel": "builtin-sample"})
+        self.assertEqual(
+            GroundLibrary(Store(self.root / "user")).read("builtin-sample"), ground_glb()
+        )
+        with self.assertRaises(ValueError):
+            library.delete("builtin-sample")
+        library.delete(uploaded)
+        self.assertEqual(self.store.effective_settings()["avatarGroundModel"], "builtin-sample")
+        with self.assertRaises(ValueError):
+            library.read("builtin-missing")
+        self.entries["grounds"] = []
+        self.save("grounds")
+        self.assertEqual(library.catalog(), {"items": []})
+
+    def test_ground_catalog_rejects_external_model_resources(self):
+        (self.root / "web/assets/grounds/sample.glb").write_bytes(
+            ground_glb(images=[{"uri": "https://example.com/texture.png"}])
+        )
+        with self.assertRaises(ValueError):
+            GroundLibrary(self.store).catalog()
+        with self.assertRaises(ValueError):
+            GroundLibrary(self.store).read("builtin-sample")
 
     def test_sound_defaults_remain_separate_from_writable_groups_and_convert(self):
         library = VocalLibrary(self.root)
@@ -210,9 +250,12 @@ class BundledAssetsTests(unittest.TestCase):
             self.addCleanup(http.server_close)
             self.addCleanup(http.shutdown)
             base = f"http://127.0.0.1:{http.server_port}"
-            for route in ("/api/display/images", "/api/animations"):
+            for route in ("/api/display/images", "/api/animations", "/api/ground"):
                 with urlopen(base + route) as response:
                     self.assertEqual(json.load(response)["items"][0]["id"], "builtin-sample")
+            with urlopen(base + "/api/ground/model?id=builtin-sample") as response:
+                self.assertEqual(response.headers["Content-Type"], "model/gltf-binary")
+                self.assertEqual(response.read(), self.data["grounds"])
             with urlopen(base + "/api/vocal-library") as response:
                 self.assertEqual(
                     json.load(response)["groups"][0]["files"][0]["id"], "builtin-sample"

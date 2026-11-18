@@ -76,6 +76,7 @@ let deferText = null,
   xttsInstalled = false,
   xttsError = false;
 let resolveSettings,
+  prepareBusyOnce = false,
   deferPrepare = false,
   resolvePrepare;
 let finishAudioStream;
@@ -143,6 +144,10 @@ async function fetch(path, options = {}) {
   if (path === '/api/speech/prepare') {
     assert.equal(options.headers['X-Local-Token'], 'test-csrf');
     prepared.push(JSON.parse(options.body).voice);
+    if (prepareBusyOnce) {
+      prepareBusyOnce = false;
+      return { ok: false, status: 409, json: async () => ({ error: 'Speech is busy.' }) };
+    }
     if (xttsError)
       return { ok: false, status: 400, json: async () => ({ error: 'CUDA out of memory.' }) };
     if (deferPrepare)
@@ -196,9 +201,11 @@ const fakeURL = {
   revokeObjectURL: (url) => revoked.push(url),
 };
 const events = [];
+const readinessStates = [];
 const context = vm.createContext({
   document: { getElementById: el },
   window: {
+    HlasVoiceReadiness: { set: (kind, phase) => readinessStates.push([kind, phase]) },
     HlasSettings: { ready: settingsReady, restoreSelect() {} },
     AvatarExpressions,
     addEventListener: (name, fn) => handlers.set(name, fn),
@@ -563,6 +570,8 @@ const stream = (turn, text, phase = 'answering') =>
   el('speechVoice').dispatchEvent({ type: 'change' });
   await settle();
   assert.match(el('speechStatus').textContent, /XTTS is ready/);
+  const preparationsBeforeRetry = prepared.length;
+  prepareBusyOnce = true;
   deferPrepare = true;
   await context.window.HlasSpeech.reloadVoices();
   await settle();
@@ -570,6 +579,11 @@ const stream = (turn, text, phase = 'answering') =>
     el('speechStatus').textContent,
     /Loading and warm-up/,
     'Catalog reload must not overwrite the preparation status',
+  );
+  assert.equal(
+    prepared.length,
+    preparationsBeforeRetry + 2,
+    'Retry busy preparation before declaring readiness',
   );
   const beforePreparedSpeech = calls.length;
   fire('hlas:read-answer', { text: 'Prepared speech.', messageKey: 'prepared-answer' });
@@ -580,9 +594,11 @@ const stream = (turn, text, phase = 'answering') =>
     'Share ongoing preparation instead of sending busy synthesis requests',
   );
   assert.match(el('speechStatus').textContent, /Waiting for voice preparation/);
+  assert.deepEqual(readinessStates.at(-1), ['speech', 'loading']);
   resolvePrepare();
   deferPrepare = false;
   await settle();
+  assert.deepEqual(readinessStates.at(-1), ['speech', 'ready']);
   assert.equal(
     calls.at(-1),
     'Prepared speech.',

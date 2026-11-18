@@ -11,7 +11,8 @@ const good = {
   onset: false,
 };
 function motion(rhythm, fps = 60) {
-  const dance = new MusicDance();
+  // Isolate cadence and bilateral symmetry from deliberate motif transitions.
+  const dance = new MusicDance({ choreography: { motifs: [] } });
   dance.configure({ running: true, dance: true, intensity: 1.5, ...(rhythm ? { rhythm } : {}) });
   const frames = [];
   for (let i = 0; i < 12 * fps; i++) {

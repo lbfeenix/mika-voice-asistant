@@ -172,8 +172,10 @@ const palmNormal = (side, at = position) => {
     .normalize()
     .multiplyScalar(side === 'left' ? 1 : -1);
 };
+const elbowLimit = (110 * Math.PI) / 180;
+const wristLimit = Math.PI / 4;
 let previousForward = 0;
-for (const intensity of [0.5, 1, 1.5, 2]) {
+for (const intensity of [0.25, 0.5, 1, 1.5, 2]) {
   const forwardDance = new MusicDance();
   forwardDance.configure({ running: true, dance: true, intensity });
   let minimum = Infinity,
@@ -184,7 +186,8 @@ for (const intensity of [0.5, 1, 1.5, 2]) {
     const pose = forwardDance.sample(time);
     for (const bone of Object.values(bones)) bone.quaternion.identity();
     applyArmPose(bones);
-    applyMusicPose(bones, pose.rotations);
+    // Isolate the elbow's horizontal turn from the additional downward pitch.
+    applyMusicPose(bones, pose.rotations, 0);
     scene.updateMatrixWorld(true);
     for (const side of ['left', 'right']) {
       const direction = position(side + 'Hand')
@@ -193,11 +196,12 @@ for (const intensity of [0.5, 1, 1.5, 2]) {
       direction.applyQuaternion(
         bones[side + 'UpperArm'].getWorldQuaternion(new THREE.Quaternion()).invert(),
       );
-      const forward = Math.atan2(direction.z, Math.abs(direction.x));
+      const outward = side === 'left' ? direction.x : -direction.x;
+      const forward = Math.atan2(direction.z, outward);
       const offset = pose.rotations[side + 'LowerArm'][1];
       assert.ok(
-        Math.abs(offset) <= Math.PI / 4,
-        'The added elbow rotation never exceeds 45 degrees',
+        Math.abs(offset) <= elbowLimit,
+        'The added elbow rotation never exceeds 110 degrees',
       );
       assert.ok(
         side === 'left' ? offset < 0 : offset > 0,
@@ -205,13 +209,13 @@ for (const intensity of [0.5, 1, 1.5, 2]) {
       );
       // The authored hand positions have a small rest deviation from the X axis.
       assert.ok(
-        forward >= -0.01 && forward <= Math.PI / 4 + 0.01,
+        forward >= -0.01 && forward <= elbowLimit + 0.01,
         `Both actual forearms point forward within the cap and rest-pose tolerance: ${side}, intensity=${intensity}, frame=${i}, angle=${forward}`,
       );
       const hand = bones[side + 'Hand'],
         twist = pose.rotations[side + 'Hand'][0];
       assert.ok(
-        twist < 0 && Math.abs(twist) <= Math.PI / 4,
+        twist < 0 && Math.abs(twist) <= wristLimit,
         'Palm twist follows dance strength and stays within 45 degrees',
       );
       assert.equal(hand.rotation.y, 0);
@@ -241,7 +245,7 @@ for (const intensity of [0.5, 1, 1.5, 2]) {
           `Actual finger geometry confirms that both palms turn upward: ${side}, intensity=${intensity}, frame=${i}, palm=${palm.y}, neutral=${neutralPalm.y}`,
         );
         assert.ok(
-          palm.angleTo(neutralPalm) <= Math.PI / 4 + 1e-8,
+          palm.angleTo(neutralPalm) <= wristLimit + 1e-8,
           'The actual palm turns by at most 45 degrees',
         );
         assert.ok(
@@ -249,7 +253,7 @@ for (const intensity of [0.5, 1, 1.5, 2]) {
           'The upward wrist roll reaches the actual model bones after humanoid retargeting',
         );
         assert.ok(
-          rawPalm.angleTo(rawNeutralPalm) <= Math.PI / 4 + 1e-8,
+          rawPalm.angleTo(rawNeutralPalm) <= wristLimit + 1e-8,
           'The rendered model also respects the 45-degree wrist limit',
         );
         assert.ok(
@@ -266,18 +270,18 @@ for (const intensity of [0.5, 1, 1.5, 2]) {
     }
   }
   assert.ok(
-    minimum >= Math.min(previousForward + 0.025, Math.PI / 4 - 0.01),
-    'Stronger dancing turns both forearms further forward until the 45-degree cap',
+    minimum >= Math.min(previousForward + 0.025, elbowLimit - 0.01),
+    'Stronger dancing turns both forearms inward until the 110-degree cap',
   );
   previousForward = maximum;
 }
 assert.ok(
-  Math.abs(previousForward - Math.PI / 4) < 0.01,
-  'The strongest dance reaches the 45-degree cap within the authored rest-pose tolerance',
+  Math.abs(previousForward - elbowLimit) < 0.01,
+  'The strongest dance reaches the inward cap within the authored rest-pose tolerance',
 );
 {
   const typical = new MusicDance();
-  typical.configure({ running: true, dance: true, intensity: 1 });
+  typical.configure({ running: true, dance: true, intensity: 0.5 });
   let pose;
   for (let i = 0; i < 180; i++) {
     const time = i / 60;
@@ -286,14 +290,60 @@ assert.ok(
   }
   const degrees = (Math.abs(pose.rotations.leftHand[0]) * 180) / Math.PI;
   assert.ok(
-    degrees >= 40 && degrees <= 45,
-    'Ordinary music levels now produce a stronger wrist roll',
+    degrees >= 30 && degrees <= 35,
+    'Gentle dancing at ordinary music levels subtracts ten degrees from the original wrist roll',
   );
   const elbowDegrees = (Math.abs(pose.rotations.leftLowerArm[1]) * 180) / Math.PI;
   assert.ok(
-    elbowDegrees >= 20 && elbowDegrees <= 26,
-    'Ordinary music levels turn the forearms further forward',
+    elbowDegrees >= 90 && elbowDegrees <= 100,
+    'Gentle dancing at ordinary music levels turns the forearms forward and slightly inward',
   );
+  for (const bone of Object.values(bones)) bone.quaternion.identity();
+  applyArmPose(bones);
+  applyMusicPose(bones, pose.rotations, 0);
+  scene.updateMatrixWorld(true);
+  const beforePitch = Object.fromEntries(
+    ['left', 'right'].map((side) => [
+      side,
+      position(side + 'Hand')
+        .sub(position(side + 'LowerArm'))
+        .normalize(),
+    ]),
+  );
+  for (const bone of Object.values(bones)) bone.quaternion.identity();
+  applyArmPose(bones);
+  applyMusicPose(bones, pose.rotations);
+  scene.updateMatrixWorld(true);
+  for (const side of ['left', 'right']) {
+    const other = side === 'left' ? 'right' : 'left';
+    const direction = position(side + 'Hand').sub(position(side + 'LowerArm'));
+    const inward = position(other + 'LowerArm').sub(position(side + 'LowerArm'));
+    const elevation = (vector) => Math.atan2(vector.y, Math.hypot(vector.x, vector.z));
+    assert.ok(
+      Math.abs(elevation(beforePitch[side]) - elevation(direction) - Math.PI / 18) < 1e-6,
+      'Both actual forearms pitch downward by ten degrees at ordinary dance strength',
+    );
+    direction.y = 0;
+    inward.y = 0;
+    assert.ok(direction.z > 0, 'Both forearms point toward the model front');
+    assert.ok(
+      direction.dot(inward) > 0,
+      'Actual hands point toward each other rather than outward',
+    );
+    const thumb = position(side + 'ThumbDistal');
+    const hand = bones[side + 'Hand'];
+    const twist = hand.rotation.x;
+    hand.rotation.x -= Math.PI / 18;
+    scene.updateMatrixWorld(true);
+    const previousThumb = position(side + 'ThumbDistal');
+    assert.ok(thumb.y < previousThumb.y, 'The additional roll is reversed on both hands');
+    assert.ok(
+      side === 'right' ? thumb.x > previousThumb.x : thumb.x < previousThumb.x,
+      'The right thumb rolls right and the left thumb rolls left',
+    );
+    hand.rotation.x = twist;
+    scene.updateMatrixWorld(true);
+  }
   assert.equal(
     pose.rotations.leftHand[0],
     pose.rotations.rightHand[0],
@@ -362,21 +412,24 @@ for (const rhythm of ['half', 'every'])
     };
     let previous = null,
       maxKnee = 0,
+      maxAnkleLift = 0,
+      maxHeelAngle = 0,
       minHipsY = hips.y,
       maxHipsX = 0;
-    for (let i = 0; i < 360; i++) {
+    for (let i = 0; i < 32 * 60; i++) {
       const time = i / 60;
       test.receive(
         { ...features, confidence: 1, phase: (time * 2) % 1, onset: i % 30 === 0 },
         time,
       );
       const sample = test.sample(time);
+      // The strongest preset has twice the former amplitude at the same cadence.
       if (previous && sample.rotations)
         for (const name of Object.keys(sample.rotations)) {
           for (let axis = 0; axis < 3; axis++)
             assert.ok(
               Math.abs(sample.rotations[name][axis] - previous.rotations[name][axis]) <
-                (i < 30 ? 0.065 : 0.04) * (sample.rate || 1),
+                (i < 30 ? 0.065 : 0.04) * 2 * (sample.rate || 1),
               `Music transitions remain smooth at the selected rhythm speed: ${name}, axis=${axis}, frame=${i}, change=${Math.abs(sample.rotations[name][axis] - previous.rotations[name][axis])}`,
             );
         }
@@ -384,23 +437,44 @@ for (const rhythm of ['half', 'every'])
       render(sample);
       for (let side = 0; side < 2; side++) {
         const name = side ? 'right' : 'left',
+          step = sample.lowerBody.feet?.[name],
           target = feet[side]
             .clone()
-            .addScaledVector(lateral, (side ? -1 : 1) * sample.lowerBody.stance * worldLength);
+            .addScaledVector(
+              lateral,
+              ((side ? -1 : 1) * sample.lowerBody.stance + (step?.lateral || 0)) * worldLength,
+            )
+            .addScaledVector(new THREE.Vector3(0, 1, 0), (step?.lift || 0) * worldLength)
+            .addScaledVector(modelFront, (step?.forward || 0) * worldLength * front);
+        const heel = toes[side] ? Math.min(0.35, step?.heel || 0) : 0;
+        assert.equal(step.lift, 0, 'Default dance keeps the forefoot on the floor');
+        assert.equal(Math.abs(step.lateral), 0, 'Default dance has no lateral steps');
+        assert.equal(step.forward, 0, 'Default dance has no forward steps');
+        const heelAxis = toes[side]
+          ? new THREE.Vector3(0, 1, 0).cross(toes[side].clone().sub(feet[side])).normalize()
+          : lateral;
+        const pitch = new THREE.Quaternion().setFromAxisAngle(heelAxis, heel);
+        if (heel) {
+          const toeOffset = toes[side].clone().sub(feet[side]);
+          target.add(toeOffset).sub(toeOffset.clone().applyQuaternion(pitch));
+        }
+        maxHeelAngle = Math.max(maxHeelAngle, heel);
         assert.ok(
           position(name + 'Foot').distanceTo(target) < 1e-5,
-          'Ankles must follow the small stance target without sliding in depth or height',
+          'Ankles must follow the planted or lifted choreography target',
         );
+        maxAnkleLift = Math.max(maxAnkleLift, position(name + 'Foot').y - feet[side].y);
         assert.ok(
           bones[name + 'Foot']
             .getWorldQuaternion(new THREE.Quaternion())
-            .angleTo(orientation[side]) < 1e-6,
-          'Soles must retain their rest orientation',
+            .angleTo(pitch.clone().multiply(orientation[side])) < 1e-6,
+          'Soles retain their rest orientation or the toe-anchored heel pitch',
         );
         if (toes[side])
           assert.ok(
-            Math.abs(position(name + 'Toes').y - toes[side].y) < 1e-5,
-            'Toes must not enter the floor',
+            Math.abs(position(name + 'Toes').y - toes[side].y - (step?.lift || 0) * worldLength) <
+              1e-5,
+            'Toes follow the lift without entering the floor',
           );
         const upper = position(name + 'UpperLeg'),
           knee = position(name + 'LowerLeg'),
@@ -430,7 +504,11 @@ for (const rhythm of ['half', 'every'])
         );
         const depth = position(side + 'Hand')
           .sub(position(side + 'UpperArm'))
-          .dot(modelFront);
+          .dot(
+            new THREE.Vector3(0, 0, 1).applyQuaternion(
+              bones.chest.getWorldQuaternion(new THREE.Quaternion()),
+            ),
+          );
         assert.ok(
           depth > -0.06 * scale,
           `Hands do not swing behind the torso: scale=${scale}, frame=${i}, depth=${depth}`,
@@ -438,6 +516,11 @@ for (const rhythm of ['half', 'every'])
       }
     }
     assert.ok(maxKnee > 0.4, 'Both legs must visibly bend to the beat');
+    assert.ok(
+      maxAnkleLift > worldLength * 0.015,
+      'Heel raises lift the ankle on the actual scaled and rotated rig',
+    );
+    assert.ok(maxHeelAngle > 0.1, 'The complete sequence includes visible heel raises');
     assert.ok(hips.y - minHipsY > rig.length * 0.02, 'The pelvis must lower into the beat');
     assert.ok(maxHipsX > rig.length * 0.015, 'The pelvis must sway between planted feet');
     const width =
@@ -448,11 +531,11 @@ for (const rhythm of ['half', 'every'])
     );
     test.configure({ running: false, dance: true });
     for (let i = 0; i < 300; i++) {
-      render(test.sample(6 + i / 60));
+      render(test.sample(32 + i / 60));
       for (const [side, foot] of ['leftFoot', 'rightFoot'].entries())
         assert.ok(
-          Math.abs(position(foot).y - feet[side].y) < 0.002 * scale,
-          'Fade-out must preserve floor contact',
+          position(foot).y >= feet[side].y - 0.002 * scale,
+          'Fade-out preserves floor clearance within the existing blend tolerance',
         );
     }
     for (const [side, foot] of ['leftFoot', 'rightFoot'].entries())

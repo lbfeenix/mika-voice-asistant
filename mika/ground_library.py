@@ -7,6 +7,8 @@ import re
 import struct
 import uuid
 
+from mika.bundled_assets import asset_catalog, asset_path, require_custom
+
 MAX_GROUND_BYTES = 50 * 1024 * 1024
 
 
@@ -67,9 +69,13 @@ class GroundLibrary:
         self.store = store
 
     def catalog(self):
+        items = asset_catalog("grounds")
+        for item in items:
+            validate_ground(asset_path("grounds", item["file"]).read_bytes())
         with self.store.connection() as db:
             return {
-                "items": [
+                "items": items
+                + [
                     dict(row)
                     for row in db.execute(
                         "SELECT id,name FROM ground_models ORDER BY created_at,id"
@@ -110,6 +116,15 @@ class GroundLibrary:
         return identifier
 
     def read(self, identifier):
+        if isinstance(identifier, str) and identifier.startswith("builtin-"):
+            item = next(
+                (item for item in asset_catalog("grounds") if item["id"] == identifier), None
+            )
+            if item is None:
+                raise ValueError("Unknown bundled pedestal.")
+            data = asset_path("grounds", item["file"]).read_bytes()
+            validate_ground(data)
+            return data
         if not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{32}", identifier):
             raise ValueError("Unknown custom pedestal.")
         with self.store.connection() as db:
@@ -119,6 +134,7 @@ class GroundLibrary:
             return self.store.files.read(dict(row))
 
     def delete(self, identifier):
+        require_custom(identifier)
         with self.store.lock:
             self.read(identifier)
             if self.store.effective_settings()["avatarGroundModel"] == identifier:

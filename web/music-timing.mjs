@@ -3,7 +3,7 @@ export const MUSIC_TIMING_LIMITS = Object.freeze({
   hold: [0, 60],
   fade: [0.1, 30],
   attack: [0.1, 5],
-  release: [0.1, 5],
+  release: [0.1, 60],
 });
 
 export function musicTiming(values = {}) {

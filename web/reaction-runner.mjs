@@ -8,8 +8,9 @@ export class ReactionRunner {
     now = Date.now,
     onState = () => {},
     onError = () => {},
+    onEvent = () => {},
   }) {
-    Object.assign(this, { items, language, speech, random, now, onState, onError });
+    Object.assign(this, { items, language, speech, random, now, onState, onError, onEvent });
     this.current = null;
     this.motionState = null;
     this.generation = 0;
@@ -78,6 +79,7 @@ export class ReactionRunner {
     this.cancel();
     const selected = definition || this.find(event),
       item = selected?.enabled ? selected : null;
+    if (!preview && item && valid()) this.onEvent(item.id);
     let resolve, motionResolve;
     const spoken = new Promise((complete) => {
         resolve = complete;

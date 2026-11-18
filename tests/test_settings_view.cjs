@@ -328,7 +328,11 @@ async function page(conversation = false, legacy = null) {
   }
   const settleToggle = () => new Promise((resolve) => setTimeout(resolve, 10));
   for (const document of [w.document, cw.document]) {
-    assert.equal(document.querySelector('main > [hidden]'), null, 'No hidden laboratory remains');
+    assert.equal(
+      document.querySelector('main > [hidden]:not(#voiceReadiness)'),
+      null,
+      'No hidden laboratory remains; the voice readiness notice may be hidden',
+    );
     assert.equal(document.querySelector('.brand').getAttribute('href'), '/');
     assert.equal(
       document.querySelector('a[href="/"]:not(.brand)'),

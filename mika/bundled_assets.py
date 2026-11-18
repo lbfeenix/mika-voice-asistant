@@ -14,11 +14,13 @@ KINDS = {
     },
     "animations": {".vrma": "model/gltf-binary"},
     "sounds": {".wav": "audio/wav"},
+    "grounds": {".glb": "model/gltf-binary"},
 }
 LIMITS = {
     "backgrounds": 20 * 1024 * 1024,
     "animations": 10 * 1024 * 1024,
     "sounds": 4 * 1024 * 1024,
+    "grounds": 50 * 1024 * 1024,
 }
 BUNDLED_ID = r"builtin-[a-z0-9][a-z0-9_-]{0,55}"
 

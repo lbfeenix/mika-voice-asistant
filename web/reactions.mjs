@@ -75,6 +75,7 @@ export function mountReactions(document, window) {
   const runner = new ReactionRunner({
     items: () => library,
     language,
+    onEvent: (id) => window.HlasStates?.event(id),
     speech: () => window.HlasSpeech,
     onState: (busy) =>
       window.dispatchEvent(new window.CustomEvent('hlas:reaction-state', { detail: { busy } })),

@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from mika.runtime_options import validate_runtime
 from mika.reaction_config import validate_reactions
-from mika.camera_config import validate_camera_commands
+from mika.state_config import validate_states
 
 DEFAULTS_PATH = Path(__file__).resolve().parents[1] / "config.defaults.json"
 
@@ -112,12 +112,13 @@ def validate_recognition(options, partial=False):
         "outputCooldownMs": (0, 5000),
         "beamSize": (1, 20),
         "temperature": (0, 1),
+        "commandContextMaxSeconds": (1, 30),
         "vadThreshold": (0, 1),
         "vadMinSpeechMs": (0, 3000),
         "vadSilenceMs": (0, 5000),
         "vadSpeechPadMs": (0, 3000),
     }
-    flags = ("automaticVad", "conditionOnPreviousText")
+    flags = ("automaticVad", "conditionOnPreviousText", "commandContext")
     expected = set(numeric) | set(flags) | {"microphone", "qualityLevels"}
     if (
         not isinstance(options, dict)
@@ -215,7 +216,7 @@ def load_defaults(path=None):
         validate_emoji_mappings(document["settings"]["emojiMappings"])
         validate_remark_library(document["settings"]["remarkLibrary"])
         validate_reactions(document["settings"]["eventReactions"])
-        validate_camera_commands(document["settings"]["cameraCommands"])
+        validate_states(document["settings"]["companionStates"])
         validate_remark_schedule(document["settings"])
         port = document["server"]["port"]
         if type(port) is not int or not 1 <= port <= 65535:

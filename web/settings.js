@@ -129,7 +129,7 @@
     musicTempoHold: [0, 60, false],
     musicTempoFade: [0.1, 30, false],
     musicDanceAttack: [0.1, 5, false],
-    musicDanceRelease: [0.1, 5, false],
+    musicDanceRelease: [0.1, 60, false],
   };
   const remarkTimings = new Set(['remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes']);
   const fromInput = (id) => Number(el(id).value) / (remarkTimings.has(id) ? 60 : 1);
@@ -379,7 +379,13 @@
         : id === 'listenThreshold' || numbers.includes(id)
           ? fromInput(id)
           : node.value;
-      if (!valid(id, value) || (remarkTimings.has(id) && !node.checkValidity())) return;
+      if (!valid(id, value) || (remarkTimings.has(id) && !node.checkValidity())) {
+        if (event.type === 'change' && numbers.includes(id)) {
+          node.reportValidity();
+          note(`Not saved: ${node.validationMessage || id}`, true);
+        }
+        return;
+      }
       if (['remarkIntervalMin', 'remarkIntervalMax'].includes(id)) {
         const minimum = fromInput('remarkIntervalMin'),
           maximum = fromInput('remarkIntervalMax');
@@ -470,6 +476,10 @@
         'avatarLightingBrightness',
         'avatarColorContrast',
         'avatarColorSaturation',
+        'musicTempoHold',
+        'musicTempoFade',
+        'musicDanceAttack',
+        'musicDanceRelease',
       ].includes(id)
     )
       node.addEventListener('input', save);
@@ -499,6 +509,21 @@
       explicit.add('chatVisible');
       outbox.chatVisible = visible;
       return flush();
+    },
+    async saveCompanionStates(states) {
+      if (!loaded || !Array.isArray(states)) throw new Error('The states could not be saved.');
+      const next = JSON.parse(JSON.stringify(states));
+      await flush();
+      const operation = chain
+        .catch(() => {})
+        .then(async () => {
+          await request('/api/settings', { values: { companionStates: next } }, false);
+          values.companionStates = next;
+          explicit.add('companionStates');
+          return JSON.parse(JSON.stringify(next));
+        });
+      chain = operation.catch(() => {});
+      return operation;
     },
     async saveEventReactions(reactions) {
       if (!loaded || !Array.isArray(reactions))
@@ -928,6 +953,24 @@
     field(decoder, 'automaticVad', 'Use Silero VAD for automatic listening');
     field(
       decoder,
+      'commandContext',
+      'Use command vocabulary as recognition context',
+      null,
+      null,
+      null,
+      'Hints from enabled events in the recognition language may help short commands, but can bias brief replies. Manual tests are unchanged.',
+    );
+    field(
+      decoder,
+      'commandContextMaxSeconds',
+      'Command context: maximum recording length (s)',
+      1,
+      30,
+      0.5,
+      'Context is applied only to automatic recordings up to this length, including silence. Longer recordings use ordinary recognition.',
+    );
+    field(
+      decoder,
       'conditionOnPreviousText',
       'Reuse text from previous decoder windows',
       null,
@@ -1073,9 +1116,6 @@
     values.emojiMappings = Object.hasOwn(config.values || {}, 'emojiMappings')
       ? config.values.emojiMappings
       : defaults.emojiMappings;
-    values.cameraCommands = Object.hasOwn(config.values || {}, 'cameraCommands')
-      ? config.values.cameraCommands
-      : defaults.cameraCommands;
     values.avatarGroundAppearance = {
       ...defaults.avatarGroundAppearance,
       ...config.values?.avatarGroundAppearance,
@@ -1126,6 +1166,11 @@
         : defaults.eventReactions);
     if (!Array.isArray(eventReactions)) throw new Error('Invalid event reaction configuration.');
     values.eventReactions = JSON.parse(JSON.stringify(eventReactions));
+    const companionStates = Object.hasOwn(config.values || {}, 'companionStates')
+      ? config.values.companionStates
+      : defaults.companionStates;
+    if (!Array.isArray(companionStates)) throw new Error('Invalid companion state configuration.');
+    values.companionStates = JSON.parse(JSON.stringify(companionStates));
     values.languageProfiles = Object.fromEntries(
       Object.entries(defaults.languageProfiles).map(([language, profile]) => [
         language,

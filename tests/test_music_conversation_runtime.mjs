@@ -18,8 +18,9 @@ import { AvatarPicker, bindAvatarDoubleClick } from '../web/avatar-picking.mjs';
 import { AnimationClicks } from '../web/avatar-clicks.mjs';
 import { AnimationCommands } from '../web/avatar-commands.mjs';
 import { AnimationAutomation } from '../web/avatar-automation.mjs';
+import { StateAnimation } from '../web/state-runtime.mjs';
 import { systemGestureIntensity } from '../web/avatar-system.mjs';
-import { VRMAPlayback, loadVRMA, exportGestureVRMA } from '../web/avatar-vrma.mjs';
+import { VRMAPlayback, loadVRMA, exportGestureVRMA, estimateVRMABpm } from '../web/avatar-vrma.mjs';
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
 
 // Real conversation layout, panel, avatar frame loop and humanoid; synthetic audio/GPU only.
@@ -74,9 +75,11 @@ Object.assign(w, {
   AnimationClicks,
   AnimationCommands,
   AnimationAutomation,
+  StateAnimation,
   systemGestureIntensity,
   VRMAPlayback,
   loadVRMA,
+  estimateVRMABpm,
   exportGestureVRMA,
   VRMAUI,
   HlasSettings: {
@@ -115,6 +118,7 @@ source = source.replace(
   poseFrame.bind(bones);
   musicLegs.bind(bones,1);vrmaUI.setReady(true);
   window.testAnimations=vrmaUI;window.testImported=importedMotion;window.testAutomation=automation;
+  window.testPoseFrame=poseFrame;
   const sample=dance.sample.bind(dance);dance.sample=(...args)=>{window.testMusic=sample(...args);return window.testMusic;};
   renderLoop.start();
 });`,
@@ -299,16 +303,29 @@ if (w.testImported.start - clock / 1000 > 0.05) {
   assert.ok(w.testMusic.rotations, 'Procedural dancing continues while waiting for the start beat');
 }
 frames(40);
-assert.equal(
-  w.testMusic.rotations,
-  null,
-  'Uploaded dance playback owns the pose while its clip is active',
+assert.ok(
+  w.testMusic.rotations && w.testMusic.weight > 0.99,
+  'The procedural dance stays warm underneath uploaded music clips',
 );
+assert.equal(w.testPoseFrame.source, 'music', 'Clip entry uses only the dance crossfade');
+assert.equal(w.testPoseFrame.transitionAt, null, 'Clip entry must not freeze the outgoing pose');
 assert.equal(
   w.testFraming.dancing,
   true,
-  'Music clips keep a wide view when procedural motion yields',
+  'Music clips keep a wide view during the dance crossfade',
 );
+frames(Math.ceil((w.testImported.start + w.testImported.duration - clock / 1000) * 60) + 2);
+assert.equal(w.testImported.playing, false, 'The complete music clip finishes normally');
+assert.ok(
+  w.testMusic.rotations && w.testMusic.weight > 0.99,
+  'The first frame after clip completion already has full dance strength',
+);
+assert.equal(w.testPoseFrame.source, 'music');
+assert.equal(w.testPoseFrame.transitionAt, null, 'Clip exit must not add another startup ramp');
+frames(319);
+for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+frames(40);
+assert.equal(w.testImported.playing, true, 'The next music clip still starts normally');
 el('musicDanceRelease').value = '2';
 el('musicDanceRelease').dispatchEvent(new w.Event('change'));
 el('musicAnalysis').click();

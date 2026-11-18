@@ -11,7 +11,7 @@ export class AvatarGaze {
     this.eyeReady = false;
     this.eyeActive = false;
   }
-  update({ vrm, bones, camera, enabled, gesture = null, imported = false, dt }) {
+  update({ vrm, bones, camera, enabled, gesture = null, imported = false, dance = null, dt }) {
     const head = bones.head;
     if (!head?.parent || !camera) return;
     head.parent.updateWorldMatrix(true, false);
@@ -21,6 +21,32 @@ export class AvatarGaze {
       vrm.lookAt?.faceFront?.clone() || new Vector3(0, 0, vrm.meta?.metaVersion === '0' ? -1 : 1);
     const basis = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), front.normalize());
     const parent = head.parent.getWorldQuaternion(new Quaternion());
+    const hand = bones[dance?.side + 'Hand'];
+    if (enabled && !imported && !gesture && hand && Number.isFinite(dance?.weight)) {
+      // Compare directions at equal distance so camera framing does not hide
+      // the hand glance. Use the actual animated hand and add no head roll.
+      const direction = hand.getWorldPosition(new Vector3()).sub(origin);
+      if (direction.lengthSq() > 1e-10) {
+        const handTarget = origin
+          .clone()
+          .add(direction.normalize().multiplyScalar(Math.max(0.01, origin.distanceTo(target))));
+        target.lerp(handTarget, MathUtils.clamp(dance.weight, 0, 0.8));
+      }
+    }
+    if (enabled && !imported && !gesture && Number.isFinite(dance?.forward)) {
+      // Look level in the body's forward direction, independently of camera
+      // placement and without inheriting the chest's rhythmic pitch or roll.
+      const direction = front
+        .clone()
+        .applyQuaternion(bones.hips?.getWorldQuaternion(new Quaternion()) || parent);
+      direction.y = 0;
+      if (direction.lengthSq() > 1e-10) {
+        const forwardTarget = origin
+          .clone()
+          .add(direction.normalize().multiplyScalar(Math.max(0.01, origin.distanceTo(target))));
+        target.lerp(forwardTarget, MathUtils.clamp(dance.forward, 0, 1));
+      }
+    }
     const direction = target
       .clone()
       .sub(origin)

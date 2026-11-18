@@ -211,7 +211,7 @@ assert.equal(ui.systemItems.find((item) => item.kind === 'bow').name, 'System - 
 assert.equal(ui.systemItems.find((item) => item.kind === 'bow').rules.commands, undefined);
 assert.equal(
   d.querySelector('[data-animation-id="custom"] summary').textContent,
-  'Nastavení (2 s)',
+  'Nastavení · 2 s',
 );
 assert.equal(
   d.querySelector('[data-animation-id="custom"] [name=commands]'),

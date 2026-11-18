@@ -24,7 +24,6 @@
   main.append(shell);
   window.HlasSettings?.updateBrand();
   const drawer = el('sharedSettings');
-  shell.querySelector('.companion-header').after(el('resourceBanner'));
   drawer.append(el('settingsStatus'));
   drawer.append(
     document.querySelector('.appearance-panel'),
@@ -62,6 +61,7 @@
   drawer.append(speech);
   drawer.append(
     document.querySelector('.reactions-panel'),
+    document.querySelector('.states-panel'),
     document.querySelector('.reminders-panel'),
     document.querySelector('.remarks-panel'),
   );
@@ -95,6 +95,21 @@
     });
   }
   el('companionVisual').append(document.querySelector('.avatar-panel'));
+  const statusBubble = document.createElement('div');
+  statusBubble.className = 'avatar-status-bubble';
+  const statusError = document.createElement('span');
+  statusError.id = 'conversationError';
+  statusError.className = 'error';
+  statusError.setAttribute('role', 'status');
+  statusError.setAttribute('aria-live', 'polite');
+  statusError.hidden = true;
+  el('avatarState').before(statusBubble);
+  statusBubble.append(
+    el('avatarState'),
+    el('resourceBanner'),
+    el('conversationMusicStatus'),
+    statusError,
+  );
   const chatToggle = document.createElement('button');
   chatToggle.id = 'toggleChat';
   chatToggle.type = 'button';
@@ -213,7 +228,9 @@
   el('autoSpeak').closest('label').lastChild.textContent = ' Read responses aloud';
   const welcome = el('planWelcome');
   const photoCamera = el('cameraPhotoDialog');
+  const voiceReadiness = el('voiceReadiness');
   main.replaceChildren(shell, welcome);
+  if (voiceReadiness) main.prepend(voiceReadiness);
   if (photoCamera) main.append(photoCamera);
   function setupSettingsDialog(dialog, openId, closeId) {
     const heading = dialog.querySelector('.settings-heading');
@@ -340,6 +357,13 @@
                   ? 'Waiting for address'
                   : 'Ready';
     const source = (id) => window.HlasI18n?.sourceText(el(id)) || el(id).textContent;
+    const errors = ['listenStatus', 'chatStatus', 'speechStatus', 'avatarStatus']
+      .filter((id) => el(id).classList.contains('error'))
+      .map(source)
+      .filter(Boolean);
+    const errorText = [...new Set(errors)].join(' · ');
+    if (statusError.textContent !== errorText) statusError.textContent = errorText;
+    statusError.hidden = !errorText;
     const details = [listenerText, source('chatStatus')];
     if (speechBusy || playing || el('speechStatus').classList.contains('error'))
       details.push(source('speechStatus'));
@@ -365,8 +389,14 @@
   window.addEventListener('hlas:listener-start', refresh);
   window.addEventListener('hlas:listener-stop', refresh);
   const observer = new MutationObserver(refresh);
-  for (const id of ['listenStatus', 'speechStatus', 'chatStatus'])
-    observer.observe(el(id), { childList: true, characterData: true, subtree: true });
+  for (const id of ['listenStatus', 'speechStatus', 'chatStatus', 'avatarStatus'])
+    observer.observe(el(id), {
+      childList: true,
+      characterData: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
   observer.observe(el('continuousListen'), { attributes: true, attributeFilter: ['disabled'] });
   for (const id of ['assistantAddress', 'wakePhrase', 'stopPhrase'])
     el(id).addEventListener('input', refresh);

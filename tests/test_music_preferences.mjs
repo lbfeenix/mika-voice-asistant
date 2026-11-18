@@ -122,15 +122,30 @@ async function page(device = null, { blocked = false, conversation = false } = {
     musicTempoHold: 12.5,
     musicTempoFade: 4.2,
     musicDanceAttack: 0.6,
-    musicDanceRelease: 1.2,
+    musicDanceRelease: 10,
   };
-  for (const [id, value] of Object.entries(timing)) first.change(id, String(value));
+  let latestTiming;
+  first.w.addEventListener('hlas:music-state', (event) => {
+    latestTiming = event.detail.timing;
+  });
+  for (const [id, value] of Object.entries(timing)) {
+    first.el(id).value = String(value);
+    first.el(id).dispatchEvent(new first.w.Event('input'));
+  }
   await first.w.HlasSettings.flush();
+  assert.equal(latestTiming.release, 10, 'Typing a stop time updates the dance before blur');
   assert.equal(values.musicDance, true);
   assert.equal(values.musicDanceIntensity, '1.5');
   assert.equal(values.musicDanceRhythm, 'half');
   assert.equal(values.musicBpmTolerance, 15);
   for (const [id, value] of Object.entries(timing)) assert.equal(values[id], value);
+  first.change('musicDanceRelease', '61');
+  await first.w.HlasSettings.flush();
+  assert.equal(values.musicDanceRelease, 10, 'An invalid stop time preserves the saved value');
+  assert.equal(first.el('settingsToast').hidden, false, 'Invalid stop times show save feedback');
+  assert.equal(first.el('settingsToast').classList.contains('error'), true);
+  assert.equal(latestTiming.release, 10, 'An invalid draft cannot change the running dance');
+  first.change('musicDanceRelease', '10');
   first.change('musicBpmTolerance', '');
   await first.w.HlasSettings.flush();
   assert.equal(values.musicBpmTolerance, 15, 'An unfinished empty field does not become zero');

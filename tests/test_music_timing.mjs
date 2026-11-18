@@ -5,6 +5,7 @@ import { MusicDance } from '../web/avatar-music.mjs';
 
 assert.equal(MUSIC_TIMING_DEFAULTS.attack, 0.5);
 assert.equal(MUSIC_TIMING_DEFAULTS.release, 1);
+assert.equal(musicTiming({ release: 10 }).release, 10, 'Ten-second stop times remain valid');
 assert.equal(
   musicTiming({ attack: 0.3, release: 0.5 }).release,
   0.5,
@@ -31,7 +32,7 @@ for (let i = 1; i <= 120; i++) memory.update(lost, i / 60);
 assert.equal(memory.read(2).confidence, 1, 'Configured hold retains full confidence');
 for (let i = 121; i <= 180; i++) memory.update(lost, i / 60);
 assert.ok(
-  Math.abs(memory.read(3).confidence - Math.exp(-1)) < 1e-8,
+  Math.abs(memory.read(3).confidence - 0.784) < 1e-8,
   'Configured fade controls attenuation after the hold',
 );
 memory.configure({ hold: 8, fade: 2 });
@@ -48,11 +49,8 @@ assert.ok(
 );
 for (let i = 1; i <= 2 * 60; i++)
   memory.update({ ...lost, silent: true, rms: 0, energy: 0 }, 80 + i / 60);
-assert.equal(
-  memory.read(82).bpm,
-  null,
-  'Silence still clears history despite a long configured hold',
-);
+assert.equal(memory.read(82).bpm, 120, 'Silence respects the configured tempo lifetime');
+assert.ok(Math.abs(memory.read(82).confidence - 0.876096) < 1e-8);
 memory.configure({ hold: 0, fade: 0.5 });
 memory.update(good, 83);
 for (let i = 1; i <= 120; i++) memory.update(lost, 83 + i / 60);
@@ -108,5 +106,5 @@ assert.ok(
   'Configured stop time changes the actual fade rather than only its label',
 );
 console.log(
-  'OK: configurable tempo hold/fade, scaled expiry, quiet override, motion onset/stop and preserved defaults.',
+  'OK: configurable tempo hold/fade, scaled expiry, silent breaks, motion onset/stop and preserved defaults.',
 );

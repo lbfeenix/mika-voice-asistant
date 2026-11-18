@@ -83,10 +83,10 @@ for (const fps of [30, 60, 120]) {
     dance.receive({ ...good, energy: 0.5 + 0.35 * Math.sin(now * 0.8), phase: (now * 2) % 1 }, now);
     const pose = dance.sample(now),
       pulse = (0.5 + 0.5 * Math.cos(dance.motionCycle / 2)) ** 2;
-    const amplitude = pulse > 0.25 ? pose.rotations?.head[0] / pulse : null;
+    const amplitude = pulse > 0.25 ? pose.rotations?.head[0] / pulse / 5 : null;
     if (now > 3 && amplitude !== null && previous !== null) {
       assert.ok(
-        Math.abs(amplitude - previous) < 0.25 / fps,
+        Math.abs(amplitude - previous) < 0.1 / fps,
         'A new music pair must not snap head amplitude',
       );
       changes++;

@@ -190,7 +190,7 @@ class Persistence(unittest.TestCase):
             "musicTempoHold": 12.5,
             "musicTempoFade": 4.2,
             "musicDanceAttack": 0.6,
-            "musicDanceRelease": 1.2,
+            "musicDanceRelease": 10,
         }
         self.store.patch_settings(values)
         self.assertEqual(Store(self.root).settings()["values"], values)
@@ -215,7 +215,7 @@ class Persistence(unittest.TestCase):
             ("musicTempoHold", 0, 60),
             ("musicTempoFade", 0.1, 30),
             ("musicDanceAttack", 0.1, 5),
-            ("musicDanceRelease", 0.1, 5),
+            ("musicDanceRelease", 0.1, 60),
         ]:
             for invalid in (low - 1, high + 1, True, "1", float("nan"), float("inf")):
                 with self.subTest(key=key, value=invalid), self.assertRaises(ValueError):

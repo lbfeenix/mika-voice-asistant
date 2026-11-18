@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { CameraPresenceState } from '../web/camera-state.mjs';
+import { ReactionRunner } from '../web/reaction-runner.mjs';
 import {
   CameraPresence,
   createCameraDetector,
@@ -256,17 +257,39 @@ function fixture() {
   const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
   const dispatched = [],
     reactions = [];
+  let stopped = 0;
+  const runner = new ReactionRunner({
+    items: () => defaults.eventReactions,
+    language: () => 'en',
+    speech: () => null,
+  });
+  const play = (event, options = {}) =>
+    runner.run(event, {
+      action: () => new Promise(() => {}),
+      stop: () => stopped++,
+      ...options,
+    });
   w.HlasSettings = { get: (key) => defaults[key], restoreSelect() {} };
   w.HlasReactions = {
     definition: (event) => defaults.eventReactions.find((item) => item.event === event),
-    run: (...args) => reactions.push(args),
+    get busy() {
+      return runner.busy;
+    },
+    run: (event, options) => {
+      reactions.push([event, options]);
+      return play(event, options);
+    },
   };
+  w.HlasSpeech = { busy: true };
+  w.HlasListener = { occupied: true };
+  w.HlasAvatarRemarks = { initiativeBusy: true };
   const video = w.document.getElementById('cameraPreview');
   video.pause = () => {};
   video.play = async () => {};
   w.addEventListener('hlas:camera-presence', (event) => dispatched.push(event.detail.event));
   const controller = mountCameraPresence(w.document, w);
   controller.session = {};
+  const dance = play('music-dance');
   controller.presence.observe(true, 0);
   controller.presence.observe(true, 2000);
   assert.deepEqual(dispatched, [], 'The default arrival delay requires three seconds');
@@ -275,6 +298,8 @@ function fixture() {
   assert.equal(reactions[0][0], 'person-present');
   assert.equal(reactions[0][1].automatic, true);
   assert.equal(reactions[0][1].valid(), true);
+  assert.equal(await dance.done, false, 'Arrival interrupts an active dance reaction');
+  assert.equal(stopped, 1);
   controller.stop();
   controller.session = {};
   controller.presence.state = 'present';
@@ -284,10 +309,14 @@ function fixture() {
     'An old reaction cannot resume in a new capture session',
   );
   w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
+  const previous = play('custom');
   controller.presence.observe(false, 4000);
   controller.presence.observe(false, 14000);
   assert.deepEqual(dispatched, ['person-present', 'person-absent']);
-  assert.equal(reactions.length, 1, 'Detection continues while conversation suppresses reactions');
+  assert.equal(reactions.length, 2, 'Busy activity does not suppress presence reactions');
+  assert.equal(reactions[1][0], 'person-absent');
+  assert.equal(await previous.done, false, 'Departure interrupts the previous reaction');
+  assert.equal(reactions[1][1].valid(), true);
   assert.equal(w.document.getElementById('cameraStatus').textContent, 'No person is visible.');
   controller.stop();
   dom.window.close();

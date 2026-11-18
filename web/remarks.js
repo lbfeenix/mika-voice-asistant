@@ -80,6 +80,9 @@
       )
     );
   }
+  window.addEventListener('hlas:companion-state', () => {
+    if (automaticPlaying && window.HlasStates?.active?.disableRemarks) stop();
+  });
   function resetTiming() {
     resourceRemaining = null;
     scheduler.reset();
@@ -93,6 +96,7 @@
       ...(el('remarkQuietHours').checked ? ['remarkQuietStart', 'remarkQuietEnd'] : []),
     ].every((id) => el(id).value !== '' && el(id).checkValidity());
   const automaticEnvironment = (now = Date.now()) =>
+    !window.HlasStates?.active?.disableRemarks &&
     validTiming() &&
     !saving &&
     !chatBusy &&

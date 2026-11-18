@@ -346,6 +346,8 @@ class DistributionDefaults(unittest.TestCase):
             ("preRollMs", 100),
             ("continuationMs", -1),
             ("automaticVad", "true"),
+            ("commandContext", "true"),
+            ("commandContextMaxSeconds", 0),
             ("microphone", {}),
             ("qualityLevels", {}),
             ("unknown", 1),

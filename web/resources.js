@@ -28,8 +28,9 @@
     }
     const banner = el('resourceBanner');
     if (banner) {
-      banner.hidden = !state.active;
-      banner.textContent = t(message);
+      banner.hidden = !state.active && !error;
+      banner.textContent = (state.active ? t(message) : '') + (error ? ' ' + t(error) : '');
+      banner.classList.toggle('error', !!error);
     }
   }
   function apply(next) {

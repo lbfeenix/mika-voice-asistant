@@ -10,7 +10,7 @@ const features = {
   phase: 0,
   onset: false,
 };
-// Measure body amplitude separately from elbow/wrist turns capped at 45 degrees.
+// Measure body amplitude separately from the capped elbow and wrist turns.
 const magnitude = (pose) =>
   Math.max(
     0,
@@ -48,9 +48,9 @@ for (let i = 1; i < series.length; i++) {
     'Increasing confidence visibly increases upper-body motion',
   );
   assert.ok(
-    range(series[i].map((frame) => frame.lowerBody.sway)) >
+    range(series[i].map((frame) => frame.lowerBody.sway)) >=
       range(series[i - 1].map((frame) => frame.lowerBody.sway)),
-    'Hip sway follows confidence too',
+    'Hip sway follows confidence until it reaches its movement limit',
   );
   assert.ok(
     series[i].at(-1).lowerBody.stance > series[i - 1].at(-1).lowerBody.stance,
@@ -111,8 +111,8 @@ for (const fps of [30, 60, 120]) {
   );
   for (let i = 1; i < drops.length; i++)
     assert.ok(
-      Math.abs(drops[i] - drops[i - 1]) < (depth * 4.5) / fps,
-      'No abrupt downward/upward pelvis step',
+      Math.abs(drops[i] - drops[i - 1]) < (depth * 6) / fps,
+      'The saturated fivefold squat remains continuous between frames',
     );
 }
 assert.ok(
@@ -125,10 +125,11 @@ for (let i = 1; i < levels.length; i++)
     strength(levels[i]) > strength(levels[i - 1]),
     'All four intensity levels progressively increase movement',
   );
-assert.ok(
-  Math.abs(strength(levels[3]) / strength(levels[2]) - 4 / 3) < 0.01,
-  'Very lively is stronger than lively',
-);
+for (const [index, gain] of [1, 1.5, 3, 5].entries())
+  assert.ok(
+    Math.abs(strength(levels[index]) / strength(levels[0]) - gain) < 0.01,
+    'Dance presets apply gains of 1, 1.5, 3 and 5',
+  );
 const checked = new MusicDance();
 checked.configure({ running: true, dance: true, intensity: 2 });
 assert.equal(checked.intensity, 2);

@@ -10,6 +10,10 @@ web/vendor/camera/
 downloaded/
 
 # Local credentials, configuration, backups and downloaded tools.
+config.json
+conversations.sqlite3
+conversations.sqlite3-*
+backups/
 .env
 .env.*
 !.env.example

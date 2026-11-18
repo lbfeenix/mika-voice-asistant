@@ -1,11 +1,21 @@
 import { TempoMemory } from './music-tempo-memory.mjs';
 import { musicTiming } from './music-timing.mjs';
+import { MusicChoreography } from './music-choreography.mjs';
+import { MusicDancePhrasing } from './music-dance-phrasing.mjs';
+import { MusicDanceStyle } from './music-dance-style.mjs';
+import catalog from './dance-motifs.json' with { type: 'json' };
+import { Quaternion, Vector3 } from 'three';
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 const TAU = Math.PI * 2;
 
 // Renderer-independent music parameters; a separate rig adapter solves the legs.
 export class MusicDance {
-  constructor() {
+  constructor({ choreography } = {}) {
+    this.style = new MusicDanceStyle((choreography === undefined ? catalog : choreography)?.styles);
+    this.choreography = new MusicChoreography(choreography);
+    this.phrasing = new MusicDancePhrasing(
+      choreography === undefined ? undefined : (choreography?.phrasing ?? {}),
+    );
     this.running = false;
     this.enabled = false;
     this.intensity = 1;
@@ -45,6 +55,8 @@ export class MusicDance {
       this.lastAudible = -Infinity;
       this.audibleFeatures = null;
       this.tempoMemory.reset();
+      this.style.reset();
+      this.phrasing.reset();
       this.pair = null;
       this.pairMotion = null;
     }
@@ -67,6 +79,7 @@ export class MusicDance {
     if (features.onset) this.lastOnset = now;
   }
   pause() {
+    this.style.suspend();
     this.weight = 0;
     this.lastTime = null;
     this.confidence = 0;
@@ -77,6 +90,8 @@ export class MusicDance {
     this.pair = null;
     this.pairMotion = null;
     this.phaseCorrection = 0;
+    this.choreography.reset();
+    this.phrasing.reset();
   }
   sample(now, { blocked = false, available = true } = {}) {
     const elapsed = this.lastTime === null ? 1 / 60 : Math.max(0, now - this.lastTime);
@@ -90,15 +105,30 @@ export class MusicDance {
       this.pair = null;
       this.pairMotion = null;
       this.phaseCorrection = 0;
+      this.choreography.reset();
+      this.phrasing.reset();
     }
     this.lastTime = now;
     const dt = Math.min(0.05, elapsed);
     const fresh = !!this.features && now >= this.received && now - this.received <= 0.65;
-    // Brief gaps between beats must not alternate dance and idle poses. Keep
-    // their last audible energy/bands; genuine silence and stale input still fade.
-    const audible = fresh && now >= this.lastAudible && now - this.lastAudible < 0.25;
-    const features = audible ? this.audibleFeatures : this.features;
+    const style = this.style.update(now, {
+      audible: fresh && !this.features.silent && this.features.energy > 0.015,
+      allowed: this.enabled && available && !blocked,
+    });
     const remembered = this.tempoMemory.read(now);
+    // A musical break can be classified as silence. Coast on the last audible
+    // energy while tempo memory applies the configured hold/fade. Lost capture
+    // and an explicit stop still release the dance normally.
+    const coasting =
+      fresh && remembered.held && remembered.confidence > 0 && !!this.audibleFeatures;
+    const quiet = remembered.quiet && !coasting;
+    const audible =
+      fresh && ((now >= this.lastAudible && now - this.lastAudible < 0.25) || coasting);
+    const features = audible
+      ? this.features.silent || now - this.lastAudible < 0.25
+        ? this.audibleFeatures
+        : this.features
+      : this.features;
     const validTempo = audible && Number.isFinite(remembered.bpm);
     const confidence = validTempo ? remembered.confidence : 0;
     const clearBeat =
@@ -135,8 +165,15 @@ export class MusicDance {
         ));
     const confidenceGain = 0.08 + 0.92 * this.confidence ** 2;
     const tempo = validTempo && confidence >= 0.35;
-    this.frequency +=
-      ((tempo || remembered.held ? remembered.bpm / 60 : 1.3) - this.frequency) * smooth;
+    // Coast at the remembered speed during the grace period, then slow with
+    // the same decay as movement strength. Expiry must not restore a fast idle
+    // cadence, and a newly confirmed beat keeps its real BPM and phase.
+    const restingBpm = 40;
+    const movementBpm =
+      validTempo && (remembered.held || confidence >= 0.5)
+        ? restingBpm + (remembered.bpm - restingBpm) * (remembered.decay ?? 1)
+        : restingBpm;
+    this.frequency += (movementBpm / 60 - this.frequency) * smooth;
     let advance = TAU * this.frequency * dt;
     this.cycle += advance;
     let correctionTarget = 0;
@@ -194,6 +231,8 @@ export class MusicDance {
       this.elbowTurn = 0;
       this.pair = null;
       this.pairMotion = null;
+      this.choreography.reset();
+      this.phrasing.reset();
       return { rotations: null, weight: 0, reason };
     }
     const bodyPhase = this.motionCycle / 4;
@@ -206,7 +245,7 @@ export class MusicDance {
     this.accent += (onsetAccent - this.accent) * (1 - Math.exp(-dt * 20));
     // One shared energy/band sample drives a complete left/right pair. Quiet
     // passages bypass this hold, and confidence still fades continuously.
-    if (!this.pair || newPair || remembered.quiet)
+    if (!this.pair || newPair || quiet)
       this.pair = {
         energy: !this.pair ? clamp(features?.energy ?? this.energy) : this.energy,
         bass: this.bass,
@@ -226,23 +265,48 @@ export class MusicDance {
       pair[name] = this.pair[name] + (delta + step) * pairDecay;
       pair.velocity[name] = (pair.velocity[name] - pairOmega * step) * pairDecay;
     }
-    const energy = remembered.quiet || !audible ? Math.min(pair.energy, this.energy) : pair.energy;
-    const bodyAmount = this.weight * Math.sqrt(energy) * this.intensity * confidenceGain;
+    const energy = quiet || !audible ? Math.min(pair.energy, this.energy) : pair.energy;
+    // Preserve saved preset values while applying gains of 1, 1.5, 3 and 5.
+    const movementIntensity =
+      this.intensity <= 1
+        ? this.intensity + 0.5
+        : this.intensity <= 1.5
+          ? this.intensity * 3 - 1.5
+          : this.intensity * 4 - 3;
+    const intensityGain = movementIntensity / this.intensity;
+    const bodyAmount = this.weight * Math.sqrt(energy) * movementIntensity * confidenceGain;
     const amount = bodyAmount * 1.5,
       accent = pair.accent * pulse;
-    // Mirrored local Y bends both normalized forearms toward the model front.
+    const motif = this.choreography.sample(
+      dt,
+      newPair,
+      bodyPhase,
+      bodyAmount,
+      audible && !quiet ? clamp((this.confidence - 0.35) / 0.35) : 0,
+      { energy: this.energy, active: audible && !quiet },
+    );
+    motif.arms *= style.arms;
+    motif.shoulders *= style.shoulders;
+    motif.shoulderAccent *= style.shoulders;
+    motif.torsoCounterTurn *= style.torso;
+    // Mirrored local Y turns both forearms forward and slightly inward past 90 degrees.
     // Follow actual dance strength, including energy/confidence and fade-out.
-    const elbowTarget = clamp(0.65 * amount, 0, Math.PI / 4);
-    this.elbowTurn += (elbowTarget - this.elbowTurn) * (1 - Math.exp(-dt / 0.12));
+    const elbowTarget = clamp(3 * amount, 0, (110 * Math.PI) / 180);
+    const elbowChange = (elbowTarget - this.elbowTurn) * (1 - Math.exp(-dt / 0.12));
+    this.elbowTurn += clamp(elbowChange, -2 * dt, 2 * dt);
     const elbowForward = this.elbowTurn;
     // Wrist roll needs a larger gain to remain visible at typical music levels.
-    const palmUp = clamp(1.35 * amount, 0, Math.PI / 4);
-    this.palmRoll += (palmUp - this.palmRoll) * (1 - Math.exp(-dt / 0.16));
+    const palmUp =
+      clamp(1.35 * amount, 0, Math.PI / 4) - (Math.PI / 18) * clamp(elbowForward / (Math.PI / 2));
+    const palmChange = (palmUp - this.palmRoll) * (1 - Math.exp(-dt / 0.16));
+    this.palmRoll += clamp(palmChange, -2 * dt, 2 * dt);
     const rotations = {
       spine: [0, 0, sway * 0.1 * amount],
       chest: [
         (0.025 * pulse + 0.035 * accent * pair.bass) * amount,
-        twist * 0.09 * amount,
+        motif.torsoCounterTurn
+          ? -Math.sin(bodyPhase - motif.torsoLag) * motif.torsoCounterTurn * bodyAmount
+          : twist * 0.09 * amount,
         -sway * 0.045 * amount,
       ],
       head: [
@@ -254,28 +318,62 @@ export class MusicDance {
     for (const side of ['left', 'right']) {
       const sign = side === 'left' ? -1 : 1,
         armPulse = 0.5 + 0.5 * Math.sin(bodyPhase + (sign * Math.PI) / 2);
-      rotations[side + 'Shoulder'] = [0, 0, -sign * (pulse * 0.025 + accent * 0.025) * amount];
+      const armGain = 1 - sign * motif.armLead;
+      // Keep the strongest presets from carrying the hands into the face.
+      const armAmount = Math.min(amount, 3);
+      rotations[side + 'Shoulder'] = [
+        0,
+        0,
+        -sign * ((pulse * 0.025 + accent * 0.025) * amount + motif.shoulderAccent),
+      ];
+      rotations[side + 'Shoulder'][0] =
+        motif.shoulders * armPulse * amount * (0.7 + 0.3 * pair.bass);
+      // A small opposing shoulder swing carries the elbows forward and back.
+      const shoulderSwing = (2 * armPulse - 1) * Math.min(0.09 * amount, Math.PI / 36);
       // Keep elbows close to the ribs and slightly behind the shoulders.
       rotations[side + 'UpperArm'] = [
-        0.04 * amount,
-        sign * (0.03 + 0.02 * armPulse) * amount,
-        -sign * (0.1 + 0.06 * armPulse + 0.04 * pair.treble) * amount,
+        (0.04 + motif.arms * armPulse * (0.7 + 0.3 * pair.treble)) * armAmount * armGain +
+          shoulderSwing * armGain,
+        sign * (0.03 + 0.02 * armPulse) * armAmount,
+        -sign * (0.1 + 0.06 * armPulse + 0.04 * pair.treble) * armAmount,
       ];
       rotations[side + 'LowerArm'] = [
         0,
         sign * elbowForward,
-        -sign * (0.16 + 0.07 * armPulse) * amount,
+        -sign * (0.16 + 0.07 * armPulse) * armAmount * armGain,
       ];
       // Local X follows the forearm; turn the palms upward without wrist flexion.
       rotations[side + 'Hand'] = [-this.palmRoll, 0, 0];
+      // Add a loose dance fist over the relaxed fingers, fading with the elbows.
+      const grip = clamp(elbowForward / (Math.PI / 2));
+      for (const finger of ['Index', 'Middle', 'Ring', 'Little']) {
+        rotations[side + finger + 'Proximal'] = [0, 0, sign * (Math.PI / 15) * grip];
+        rotations[side + finger + 'Intermediate'] = [0, 0, sign * (Math.PI / 9) * grip];
+        rotations[side + finger + 'Distal'] = [0, 0, sign * (Math.PI / 15) * grip];
+      }
+      rotations[side + 'ThumbProximal'] = [0, 0, sign * ((8 * Math.PI) / 180) * grip];
+      rotations[side + 'ThumbDistal'] = [0, 0, sign * ((5 * Math.PI) / 180) * grip];
     }
+    const phrasing = this.phrasing.apply(rotations, {
+      phase: motif.phrasePhase,
+      amount,
+      active:
+        audible &&
+        !quiet &&
+        bodyAmount / intensityGain >= 0.2 &&
+        this.confidence >= 0.6 &&
+        motif.passage >= 0.5,
+      beatsPerPair: 4 / rate,
+      transitionGain: intensityGain,
+      dt,
+    });
     // A broad two-beat dip has a flat, smooth bottom. Onset accents stay in the
     // upper body rather than kicking the pelvis down on every detected transient.
     const dip = 0.5 - 0.5 * Math.cos(bodyPhase * 2),
       squat = 1 - (1 - dip) ** 2;
     const targetDrop =
       0.012 * this.weight * confidenceGain +
-      0.085 * Math.tanh(((0.02 + 0.045 * squat) * bodyAmount) / 0.085);
+      0.085 * Math.tanh(((0.02 + 0.045 * squat) * bodyAmount * motif.squatGain) / 0.085);
     // Exact critically damped response for a constant target within this frame.
     const omega = 14 * rate,
       delta = this.drop - targetDrop,
@@ -287,19 +385,38 @@ export class MusicDance {
       rotations,
       weight: this.weight,
       rate,
+      motif: motif.id,
+      style: style.id,
+      phrasing,
+      face: {
+        smile: motif.face.smile * clamp(bodyAmount / 0.5),
+        eyes: motif.face.eyes * clamp(bodyAmount / 0.5),
+      },
+      gaze: {
+        side: motif.handLook >= 0 ? 'left' : 'right',
+        weight: Math.abs(motif.handLook) * clamp(bodyAmount / 0.5),
+        forward: motif.forwardLook * clamp(bodyAmount / 0.5),
+      },
       reason,
       lowerBody: {
         stance: clamp(this.weight) * 0.045 * confidenceGain,
         drop: this.drop,
-        sway: clamp(sway * 0.035 * bodyAmount, -0.05, 0.05),
+        sway: clamp(
+          sway *
+            (0.035 - 0.065 * clamp(motif.lift / 0.035 + motif.heel / 0.22) * motif.supportWeight) *
+            bodyAmount,
+          -0.05,
+          0.05,
+        ),
         twist: twist * 0.1 * bodyAmount,
         roll: sway * 0.045 * bodyAmount,
+        feet: motif.feet,
       },
     };
   }
 }
 
-export function applyMusicPose(bones, rotations) {
+export function applyMusicPose(bones, rotations, forearmPitch = Math.PI / 18) {
   for (const [name, [x, y, z]] of Object.entries(rotations || {})) {
     const rotation = bones[name]?.rotation;
     if (rotation) {
@@ -307,6 +424,27 @@ export function applyMusicPose(bones, rotations) {
       rotation.y += y;
       rotation.z += z;
     }
+  }
+  for (const side of ['left', 'right']) {
+    const elbow = bones[side + 'LowerArm'];
+    const hand = bones[side + 'Hand'];
+    const turn = rotations?.[side + 'LowerArm']?.[1];
+    if (!elbow?.parent || !hand || !Number.isFinite(turn) || !forearmPitch) continue;
+    // Pitch the whole forearm downward without changing its horizontal heading.
+    // A world-space axis accounts for the upper arm's lowered and animated pose.
+    const direction = hand
+      .getWorldPosition(new Vector3())
+      .sub(elbow.getWorldPosition(new Vector3()));
+    const axis = new Vector3(0, 1, 0).cross(direction);
+    if (axis.lengthSq() < 1e-12) continue;
+    const pitch = forearmPitch * clamp(Math.abs(turn) / (Math.PI / 2));
+    const rotation = new Quaternion()
+      .setFromAxisAngle(axis.normalize(), pitch)
+      .multiply(elbow.getWorldQuaternion(new Quaternion()));
+    elbow.quaternion.copy(
+      elbow.parent.getWorldQuaternion(new Quaternion()).invert().multiply(rotation),
+    );
+    elbow.updateWorldMatrix(false, true);
   }
 }
 

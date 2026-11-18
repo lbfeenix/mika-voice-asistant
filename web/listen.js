@@ -272,6 +272,7 @@
           throw new Error('Another tab took over transcription. Use one tab for voice mode.');
         if (state.phase === 'error') throw new Error(state.message);
         if (state.phase === 'done') {
+          window.HlasVoiceReadiness?.set('recognition', 'ready');
           result = state.result;
           break;
         }
@@ -458,6 +459,7 @@
         return;
       }
       stream = acquired;
+      window.dispatchEvent(new CustomEvent('hlas:microphone-connected'));
       window.dispatchEvent(
         new CustomEvent('hlas:microphone-availability', { detail: { available: true } }),
       );

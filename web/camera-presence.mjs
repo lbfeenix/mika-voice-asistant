@@ -144,8 +144,7 @@ export function mountCameraPresence(document, window, { detector = createCameraD
     denied: 'Camera permission was denied. Allow access and try again.',
     paused: 'Camera detection is paused while the page is hidden or saving resources.',
   };
-  let status = 'off',
-    chatBusy = false;
+  let status = 'off';
   const render = () => {
     const message = messages[status] || status;
     el('cameraStatus').textContent = window.HlasI18n?.t(message) || message;
@@ -166,16 +165,7 @@ export function mountCameraPresence(document, window, { detector = createCameraD
           detail: { event, state: controller.presence.state },
         }),
       );
-      // Presence reactions must not interrupt an ongoing conversation or another reaction.
-      if (
-        !window.HlasReactions?.definition(event)?.enabled ||
-        window.HlasReactions?.busy ||
-        window.HlasSpeech?.busy ||
-        chatBusy ||
-        window.HlasListener?.occupied ||
-        window.HlasAvatarRemarks?.initiativeBusy
-      )
-        return;
+      if (!window.HlasReactions?.definition(event)?.enabled) return;
       window.HlasReactions?.run(event, {
         automatic: true,
         valid: () =>
@@ -217,9 +207,6 @@ export function mountCameraPresence(document, window, { detector = createCameraD
   el('cameraRetry').addEventListener('click', sync);
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('hlas:resource-state', sync);
-  window.addEventListener('hlas:chat-state', (event) => {
-    chatBusy = !!event.detail.busy;
-  });
   window.addEventListener('hlas:ui-language', () => {
     render();
     cameras();

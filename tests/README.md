@@ -39,6 +39,8 @@ node tests/test_avatar_pose.mjs
 
 Tests use synthetic responses and temporary storage; they do not sign the user in or send requests to OpenAI.
 Sign-in tests exercise Windows DPAPI under the current user and may require environment permission to use it.
+Home Assistant credential tests also use DPAPI. If the sandbox blocks encryption, repeat the tests
+outside it under the same Windows user; do not disable encryption to make tests pass.
 
 `test_optional_stt.py`, `test_components.py`, `test_components_http.py` and `test_components.cjs`
 cover isolated recognition, operation without optional voice engines, component installation state,
@@ -88,14 +90,14 @@ coalesced serialized writes, system-rule concurrency, invalid drafts, save retry
 `node tests/test_music_preferences.mjs` checks saved music selections across reloads, server/browser storage boundaries,
 asynchronous provider/output restoration, missing devices, invalid/unavailable storage, saved Stop dancing and no automatic capture.
 Music tests also cover shared BPM tolerance boundaries (0–50%), persistence between views, invalid/empty values and live rejection of out-of-range clips.
-`node tests/test_music_timing.mjs` checks configurable hold/fade and expiry, live changes, quiet overrides and the actual motion attack/release.
+`node tests/test_music_timing.mjs` checks configurable hold/fade and expiry, live changes, silent-break retention and the actual motion attack/release.
 Preferences/backend tests cover decimal timing persistence, validation and delivery to the avatar. VRMA and conversation tests verify configurable clip stops without delaying priority actions.
 
 Music motion quality: `node tests/test_music_motion_quality.mjs` verifies smooth squat bottoms,
 confidence-based amplitude, frame-rate consistency and all four intensity levels without live audio.
 
 `node tests/test_music_tempo_memory.mjs` checks remembered tempo during partial/full confidence drops,
-quiet/pause resets and symmetry of paired body, arm and squat motion.
+hold/fade timing, slowdown after the hold, reset after stopping capture and symmetry of the base paired body, arm and squat motion.
 
 `node tests/test_music_tempo.mjs` checks stable BPM through missed/extra hits and capture jitter;
 motion-quality tests also require fast but smooth startup for a fresh high-confidence beat.
@@ -124,3 +126,27 @@ unread counts, explicit read state, retries and deletion independently of delive
 `test_tts_notation.py`, `test_xtts_text.py` and speech tests cover signed numbers, units, equations,
 Czech ordinal ranges, incremental segmentation and playback silence. These checks use synthetic
 inputs; real Windows banners, GPU pressure and audio output require validation on the target machine.
+
+Additional dance tests: `test_music_choreography.mjs`, `test_music_dance_details.mjs` and
+`test_music_dance_phrases.mjs` cover motifs, planted toes, heel raises, double shoulder accents,
+energy adaptation and empty catalogs. `test_music_dance_expression.mjs`, `test_music_dance_mood.mjs`,
+`test_music_dance_style.mjs` and `test_music_dance_phrasing.mjs` cover arm asymmetry, independent
+held gaze and facial timing, style changes after a minimum duration and pause, opposite-side
+responses, one-beat upper-body holds and priority interruption. `test_music_continuous_tempo.mjs`
+checks onset-free tempo estimation; `test_music_break_timing.mjs` and `test_music_tempo_slowdown.mjs`
+check silent-break retention, smooth slowdown and recovery. `test_music_sampling_resume.mjs` and
+music UI tests cover sampling gaps and capture continuity when the page is hidden.
+
+`test_avatar_motion_tempo.mjs`, `test_avatar_motion_windows.mjs` and
+`test_avatar_motion_tempo_ui.mjs` cover local motion-based BPM suggestions, ambiguous/irregular
+motion, derived regression features, explicit application and editor persistence. The compressed
+fixture contains derived motion features rather than original animation files; suggestions do not
+establish the original soundtrack tempo.
+
+`test_companion_states.py` and `test_companion_states.mjs` cover validation, persistence, event
+references, state replacement/end, background animation ownership and editor changes.
+`test_microphone_devices.cjs` checks permission requests, device names, selection and temporary
+stream release; `test_voice_readiness.cjs` and backend tests cover preparation status and notices.
+Camera/backend tests also cover the one-time camera-command migration into event reactions,
+including custom and explicitly empty lists, preservation of other event settings and restart.
+These checks do not establish real microphone, camera, model quality or visual dance quality.

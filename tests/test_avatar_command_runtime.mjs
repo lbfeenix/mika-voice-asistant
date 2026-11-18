@@ -10,7 +10,8 @@ import { AvatarGestures, gestureDuration } from '../web/avatar-gestures.mjs';
 import { AnimationCommands } from '../web/avatar-commands.mjs';
 import { systemGestureIntensity } from '../web/avatar-system.mjs';
 import { AnimationAutomation } from '../web/avatar-automation.mjs';
-import { VRMAPlayback } from '../web/avatar-vrma.mjs';
+import { StateAnimation } from '../web/state-runtime.mjs';
+import { VRMAPlayback, estimateVRMABpm } from '../web/avatar-vrma.mjs';
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
 import { AvatarTest } from '../web/avatar-test.mjs';
 import { MusicDance, applyMusicPose, bindMusicDance } from '../web/avatar-music.mjs';
@@ -40,7 +41,9 @@ Object.assign(w, {
   AnimationCommands,
   systemGestureIntensity,
   AnimationAutomation,
+  StateAnimation,
   VRMAPlayback,
+  estimateVRMABpm,
   VRMAUI,
   AvatarTest,
   HlasSettings: { has: () => false, csrf: 'test' },
@@ -77,8 +80,31 @@ source +=
 source +=
   '\nwindow.testMusicClipGuard=()=>{importedOrigin="music";const clear=importedMotion.clear;let clears=0;importedMotion.clear=()=>{clears++;};return()=>{importedMotion.clear=clear;return clears;};};';
 
+source +=
+  '\nwindow.testStateTick=()=>stateAnimation.tick();window.testStateSample=()=>stateGestures.sample(gestureTime());';
 w.eval(source);
 await w.testReady;
+w.HlasStates = { active: { id: 'authored', animation: 'system-nod', disableIdle: true } };
+w.testStateTick();
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(
+  w.testStateSample()?.kind,
+  'nod',
+  'The actual avatar starts its background state animation',
+);
+assert.equal(w.testStateSample()?.remaining, Infinity);
+assert.equal(w.testSample(), null, 'A state loop does not occupy foreground gestures');
+w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
+w.testStateTick();
+assert.equal(w.testStateSample(), null, 'Foreground work suspends the background loop');
+w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: false } }));
+w.testStateTick();
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(w.testStateSample()?.kind, 'nod', 'The actual state loop resumes afterward');
+w.HlasStates.active = null;
+w.testStateTick();
+assert.equal(w.testStateSample(), null, 'Ending a state clears its loop');
+delete w.HlasStates;
 w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
 assert.equal(w.testThinking(), true);
 w.dispatchEvent(

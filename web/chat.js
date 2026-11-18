@@ -27,6 +27,42 @@
     submissionVersion = 0;
   const seenTranscripts = new Set(),
     claimedActions = new Set();
+  const messageHolder = el('chatMessages');
+  let scrollFrame = null,
+    followLatest = true,
+    lastScrollTop = 0;
+  function scrollToLatest() {
+    if (disposed || !followLatest || scrollFrame !== null) return;
+    const scroll = () => {
+      scrollFrame = null;
+      if (disposed || !followLatest) return;
+      // Streaming updates must reach the current bottom without restarting an animation.
+      if (messageHolder.scrollTo)
+        messageHolder.scrollTo({ top: messageHolder.scrollHeight, behavior: 'instant' });
+      else messageHolder.scrollTop = messageHolder.scrollHeight;
+      lastScrollTop = messageHolder.scrollTop;
+    };
+    if (window.requestAnimationFrame) scrollFrame = window.requestAnimationFrame(scroll);
+    else scroll();
+  }
+  messageHolder.addEventListener('scroll', () => {
+    const atBottom =
+      messageHolder.scrollHeight - messageHolder.clientHeight - messageHolder.scrollTop <= 2;
+    // Allow reading older messages, but keep following when layout grows below the viewport.
+    if (atBottom) followLatest = true;
+    else if (messageHolder.scrollTop < lastScrollTop) followLatest = false;
+    lastScrollTop = messageHolder.scrollTop;
+  });
+  const messageResizeObserver = window.ResizeObserver
+    ? new window.ResizeObserver(scrollToLatest)
+    : null;
+  function observeMessageSizes() {
+    if (!messageResizeObserver) return;
+    messageResizeObserver.disconnect();
+    messageResizeObserver.observe(messageHolder);
+    // The scroll container itself does not resize when its overflowing content grows.
+    for (const node of messageHolder.children) messageResizeObserver.observe(node);
+  }
   async function performLocalAction(pending) {
     if (claimedActions.has(pending.token)) return;
     claimedActions.add(pending.token);
@@ -446,9 +482,9 @@
     }
     refreshMessageHeaders(changed);
     if (changed) {
-      const holder = el('chatMessages');
-      if (holder.scrollTo) holder.scrollTo({ top: holder.scrollHeight, behavior: 'smooth' });
-      else holder.scrollTop = holder.scrollHeight;
+      followLatest = true;
+      observeMessageSizes();
+      scrollToLatest();
     }
     if (chat.phase === 'answering')
       message(
@@ -871,6 +907,7 @@
   window.addEventListener('pageshow', () => {
     if (disposed) {
       disposed = false;
+      scrollToLatest();
       refresh();
     }
   });

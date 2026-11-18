@@ -60,18 +60,20 @@ for (const bpm of [90, 120, 180]) {
         null,
         'The full spectral analyzer retains BPM through realistic irregular onsets',
       );
-      assert.ok(Math.abs(state.bpm - 120) < 5);
+      assert.ok(
+        Math.abs(state.bpm - 120) < 5,
+        `Expected 120 BPM at ${time}s: ${JSON.stringify(state)}`,
+      );
       locked++;
     }
     if (state.tempoState === 'coasting') coasting++;
   }
   assert.ok(locked > 600);
   assert.ok(coasting > 0, 'Diagnostics distinguish confirmation from a missing estimate');
-  assert.equal(
-    analysis.updateFeatures(0.15, spectrum, 48000, 22).bpm,
-    null,
-    'A genuine capture interruption resets the estimate',
-  );
+  const resumed = analysis.updateFeatures(0.15, spectrum, 48000, 22);
+  assert.ok(Math.abs(resumed.bpm - 120) < 5, 'A capture gap briefly retains the last cadence');
+  assert.equal(resumed.tempoState, 'coasting');
+  assert.equal(resumed.phase, null, 'Fresh evidence is required to confirm the beat phase');
 }
 for (const offset of [0, 0.05, 0.1, 0.15, 0.2]) {
   const analysis = new MusicAnalysis(),

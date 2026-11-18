@@ -68,6 +68,42 @@ function fixture(conversation = false) {
   };
   return { dom, w, d, el, input, callbacks, tick, dispose };
 }
+for (const source of ['microphone', 'shared', 'windows-loopback']) {
+  const { dom, w, d, el, input, tick, dispose } = fixture();
+  if (source === 'windows-loopback') el('musicSource').add(new w.Option('Native audio', source));
+  el('musicSource').value = source;
+  el('musicDance').checked = true;
+  let resolve;
+  input.start = () =>
+    new Promise((done) => {
+      resolve = done;
+    });
+  el('musicAnalysis').click();
+  Object.defineProperty(d, 'hidden', { value: true, configurable: true });
+  d.dispatchEvent(new w.Event('visibilitychange'));
+  input.running = true;
+  resolve(true);
+  await settle();
+  assert.equal(input.running, true, `${source}: capture can finish starting in the background`);
+  const stops = input.stops;
+  for (let i = 0; i < 3; i++) {
+    Object.defineProperty(d, 'hidden', { value: false, configurable: true });
+    d.dispatchEvent(new w.Event('visibilitychange'));
+    w.dispatchEvent(new w.Event('blur'));
+    w.dispatchEvent(new w.Event('focus'));
+    tick(100 * i);
+    Object.defineProperty(d, 'hidden', { value: true, configurable: true });
+    d.dispatchEvent(new w.Event('visibilitychange'));
+  }
+  assert.equal(input.stops, stops, `${source}: visibility and focus changes preserve capture`);
+  assert.equal(el('musicAnalysis').checked, true);
+  assert.equal(el('musicDance').checked, true);
+  assert.equal(el('musicFrames').textContent, '3');
+  w.dispatchEvent(new w.Event('hlas:stop-all'));
+  assert.equal(input.running, false, `${source}: explicit stop still works while hidden`);
+  dispose();
+  dom.window.close();
+}
 {
   const { dom, w, d, el, input, callbacks, tick, dispose } = fixture();
   assert.equal(input.calls.length, 0, 'Opening the laboratory must not request audio');
@@ -133,9 +169,16 @@ function fixture(conversation = false) {
   await settle();
   Object.defineProperty(d, 'hidden', { value: true, configurable: true });
   d.dispatchEvent(new w.Event('visibilitychange'));
-  assert.equal(input.running, false);
+  assert.equal(input.running, true, 'Hiding the page keeps shared audio capture alive');
+  assert.equal(callbacks.size, 1);
+  assert.equal(el('musicAnalysis').checked, true);
+  Object.defineProperty(d, 'hidden', { value: false, configurable: true });
+  d.dispatchEvent(new w.Event('visibilitychange'));
+  tick(400);
+  assert.equal(el('musicFrames').textContent, '1', 'Analysis continues after returning');
+  w.dispatchEvent(new w.Event('pagehide'));
+  assert.equal(input.running, false, 'Leaving the page still releases capture');
   assert.equal(callbacks.size, 0);
-  assert.equal(el('musicAnalysis').checked, false);
   dispose();
   dom.window.close();
 }
@@ -451,8 +494,8 @@ function fixture(conversation = false) {
   await settle();
   Object.defineProperty(d, 'hidden', { value: true, configurable: true });
   d.dispatchEvent(new w.Event('visibilitychange'));
-  assert.equal(input.running, false);
-  assert.equal(el('musicAnalysis').checked, false);
+  assert.equal(input.running, true);
+  assert.equal(el('musicAnalysis').checked, true);
   dispose();
   dom.window.close();
 }
@@ -465,6 +508,13 @@ function fixture(conversation = false) {
     });
   el('musicAnalysis').click();
   assert.equal(el('musicAnalysis').checked, true);
+  assert.equal(
+    el('conversationMusicStatus').hidden,
+    true,
+    'Starting capture keeps the transient status in settings without shifting the conversation',
+  );
+  assert.equal(el('musicAnalysis').getAttribute('aria-busy'), 'true');
+  assert.match(el('musicStatus').textContent, /Choose or allow a music audio source/);
   assert.equal(
     el('musicAnalysis').disabled,
     false,

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { sampleRig } from './vrma_fixture.mjs';
 import { applyArmPose } from '../web/avatar-pose.mjs';
+import { MusicDance, applyMusicPose } from '../web/avatar-music.mjs';
 
 const { humanoid, scene } = sampleRig();
 const bones = Object.fromEntries(
@@ -98,6 +99,50 @@ assert.ok(
   'Applying the default pose repeatedly cannot accumulate curl',
 );
 applyArmPose({ leftHand: new THREE.Object3D() }, 1, 'both');
+
+const relaxedTips = Object.fromEntries(
+  ['left', 'right'].flatMap((side) =>
+    fingers.map((finger) => [side + finger, localPosition(side, finger + 'Distal')]),
+  ),
+);
+const dance = new MusicDance();
+dance.configure({ running: true, dance: true });
+let pose;
+for (let frame = 0; frame < 180; frame++) {
+  const time = frame / 60;
+  dance.receive(
+    { energy: 0.3, rms: 0.075, silent: false, bpm: 120, confidence: 0.8, phase: (time * 2) % 1 },
+    time,
+  );
+  pose = dance.sample(time);
+}
+applyArmPose(bones);
+applyMusicPose(bones, pose.rotations);
+humanoid.update();
+scene.updateMatrixWorld(true);
+for (const side of ['left', 'right'])
+  for (const finger of fingers) {
+    const tip = localPosition(side, finger + 'Distal');
+    assert.ok(
+      tip.length() < relaxedTips[side + finger].length() - 0.003,
+      'Dance fingers close farther into the palm than the relaxed hand',
+    );
+    const actual = humanoid
+      .getRawBoneNode(side + finger + 'Distal')
+      .getWorldPosition(new THREE.Vector3());
+    assert.ok(
+      actual.distanceTo(bones[side + finger + 'Distal'].getWorldPosition(new THREE.Vector3())) <
+        1e-6,
+      'The loose dance fist reaches the rendered finger bones',
+    );
+  }
+applyArmPose(bones);
+for (const side of ['left', 'right'])
+  for (const finger of fingers)
+    assert.ok(
+      localPosition(side, finger + 'Distal').distanceTo(relaxedTips[side + finger]) < 1e-8,
+      'Returning to the default pose releases the dance grip',
+    );
 console.log(
-  'OK: relaxed mirrored fingers, real-model curl, soft greeting hands, neutral return and optional finger bones.',
+  'OK: relaxed mirrored fingers, loose dance fists, real-model curl, soft greeting hands, neutral return and optional finger bones.',
 );

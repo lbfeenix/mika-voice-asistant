@@ -8,6 +8,73 @@ import {
 import { applyArmPose, applyGesturePose } from './avatar-pose.mjs';
 import { AvatarTest } from './avatar-test.mjs';
 import { AvatarGestures, gestureDuration } from './avatar-gestures.mjs';
+import { estimateMotionTempo } from './avatar-motion-tempo.mjs';
+
+const motionSources = new WeakMap();
+
+export async function estimateVRMABpm(animation) {
+  const source = motionSources.get(animation);
+  if (!source) throw Error('Reload the animation before estimating its BPM.');
+  if (source.result) return source.result;
+  source.result = estimateMotionTempo(await sampleVRMAMotion(animation));
+  return source.result;
+}
+
+export async function sampleVRMAMotion(animation) {
+  const source = motionSources.get(animation);
+  if (!source) throw Error('Reload the animation before estimating its BPM.');
+  if (source.signals) return source.signals;
+  const { scene, clip, nodes, mapping } = source;
+  const hips = nodes[mapping.hips.node];
+  const names = ['hips', 'leftFoot', 'rightFoot', 'leftHand', 'rightHand'];
+  const joints = names
+    .filter((name) => nodes[mapping[name]?.node])
+    .map((name) => ({
+      name,
+      node: nodes[mapping[name].node],
+      previous: null,
+      values: [],
+      positions: [],
+      weight: name.endsWith('Hand') ? 1 : 2,
+    }));
+  const mixer = new THREE.AnimationMixer(scene);
+  const action = mixer.clipAction(clip);
+  action.setLoop(THREE.LoopOnce, 1);
+  action.clampWhenFinished = true;
+  action.play();
+  const fps = 60;
+  const frames = Math.floor(Math.min(animation.duration, 60) * fps);
+  const scale = Math.max(0.01, animation.restHipsPosition.y);
+  try {
+    for (let frame = 0; frame <= frames; frame++) {
+      mixer.setTime(frame / fps);
+      scene.updateMatrixWorld(true);
+      const root = hips.getWorldPosition(new THREE.Vector3());
+      for (const joint of joints) {
+        const position = joint.node.getWorldPosition(new THREE.Vector3());
+        // Remove horizontal travel, but retain the pelvis's vertical bounce.
+        position.x -= root.x;
+        position.z -= root.z;
+        if (joint.name !== 'hips') position.y -= root.y;
+        position.divideScalar(scale);
+        joint.positions.push(position.toArray());
+        if (joint.previous) joint.values.push(position.distanceTo(joint.previous) * fps);
+        joint.previous = position;
+      }
+      if (frame % 240 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(scene);
+  }
+  source.signals = joints.map(({ name, values, positions, weight }) => ({
+    name,
+    weight,
+    values: values.slice(1, -1).map((value, i) => (values[i] + value + values[i + 2]) / 3),
+    axes: [0, 1, 2].map((axis) => positions.slice(2, -1).map((position) => position[axis])),
+  }));
+  return source.signals;
+}
 
 export const MAX_VRMA_BYTES = 10 * 1024 * 1024;
 export function inspectVRMA(buffer, allowMissingVersion = false) {
@@ -324,6 +391,12 @@ export async function loadVRMA(buffer) {
       throw Error('The animation contains invalid numbers.');
   }
   await normalizeArmRestPose(animation, gltf, doc);
+  motionSources.set(animation, {
+    scene: gltf.scene,
+    clip: gltf.animations[0],
+    nodes: await gltf.parser.getDependencies('node'),
+    mapping: doc.extensions.VRMC_vrm_animation.humanoid.humanBones,
+  });
   return animation;
 }
 
@@ -375,6 +448,9 @@ export class VRMAPlayback {
         });
     }
     this.hips = vrm.humanoid.getNormalizedBoneNode('hips');
+    this.restHips = this.hips
+      ? new THREE.Vector3().fromArray(vrm.humanoid.normalizedRestPose.hips.position)
+      : null;
     this.heightOffset = heightOffsetCm / 100;
     this.rate = Number.isFinite(rate) ? Math.max(0.25, Math.min(4, rate)) : 1;
     this.clipDuration = animation.duration;
@@ -388,7 +464,7 @@ export class VRMAPlayback {
         ? Math.min(1, this.duration / 2, Math.max(0.5, this.duration / 4))
         : Math.min(1, this.duration / 4);
   }
-  apply(now, liveIdle = null) {
+  apply(now, liveIdle = null, blendFromDance = false) {
     if (this.start === null) return false;
     const elapsed = this.stopping ? this.stopping.time : Math.max(0, now - this.start);
     const t = (elapsed * this.rate) % this.clipDuration;
@@ -407,6 +483,10 @@ export class VRMAPlayback {
       ? Math.max(0, 1 - (now - this.stopping.at) / this.stopping.duration)
       : 1;
     const weight = ramp * ramp * (3 - 2 * ramp) * stopRamp * stopRamp * (3 - 2 * stopRamp);
+    const baseHeight = this.hips?.position.y;
+    // Fade the procedural pelvis offset with the authored pose, including clips
+    // without a translation track. At zero weight the live dance stays intact.
+    if (blendFromDance && this.hips) this.hips.position.lerp(this.restHips, weight);
     const identity = new THREE.Quaternion();
     if (liveIdle) {
       const animated = new Set(
@@ -424,7 +504,12 @@ export class VRMAPlayback {
         // Add local micro-motion around the authored pose, including held poses.
         if (idle) motion.multiply(identity.clone().slerp(idle, 0.5));
         item.bone.quaternion.slerp(motion, weight);
-      } else item.bone.position.y = THREE.MathUtils.lerp(item.rest.y, values[1], weight);
+      } else
+        item.bone.position.y = THREE.MathUtils.lerp(
+          blendFromDance ? baseHeight : item.rest.y,
+          values[1],
+          weight,
+        );
     }
     if (this.hips) this.hips.position.y += this.heightOffset * weight;
     return true;

@@ -61,13 +61,20 @@ async function change(w, path, value) {
 (async () => {
   const lab = await page(),
     w = lab.window;
-  assert.equal(w.document.querySelectorAll('[data-recognition]').length, 39);
+  assert.equal(w.document.querySelectorAll('[data-recognition]').length, 41);
   assert.equal(w.document.querySelectorAll('#recognitionTuningFields>details').length, 3);
   for (const input of w.document.querySelectorAll('[data-recognition]')) {
     assert.ok(w.document.querySelector(`label[for="${input.id}"]`));
     if (input.type === 'number') assert.ok(input.getAttribute('aria-describedby'));
   }
   await change(w, 'preRollMs', 900);
+  assert.equal(control(w, 'commandContext').checked, true);
+  await change(w, 'commandContext', false);
+  assert.equal(config.values.speechRecognition.commandContext, false);
+  await change(w, 'commandContext', true);
+  await change(w, 'commandContextMaxSeconds', 4);
+  assert.equal(config.values.speechRecognition.commandContext, true);
+  assert.equal(config.values.speechRecognition.commandContextMaxSeconds, 4);
   await change(w, 'microphone.listener.autoGainControl', true);
   await change(w, 'qualityLevels.strict.wordNoSpeech', 0.3);
   assert.equal(config.values.speechRecognition.preRollMs, 900);

@@ -154,6 +154,22 @@ release();
 await new Promise(setImmediate);
 await new Promise(setImmediate);
 assert.equal(ground.custom, null, 'A late model response cannot restore a disabled support');
+blocked = null;
+items.push({ id: 'builtin-sample', name: 'Bundled pedestal', builtin: true });
+await ui.refresh();
+ui.select('avatarGroundModel', 'builtin-sample');
+ui.select('avatarGround', 'custom');
+for (let attempt = 0; attempt < 100 && ui.pending; attempt++) await new Promise(setImmediate);
+assert.equal(ui.loaded, 'builtin-sample');
+assert.equal(ground.custom.visible, true);
+assert.equal(el('avatarGroundDelete').disabled, true);
+confirmed = false;
+await ui.remove();
+assert.equal(confirmed, false, 'Bundled pedestals cannot enter the deletion flow');
+assert.equal(
+  items.some((item) => item.id === 'builtin-sample'),
+  true,
+);
 await w.HlasSettings.flush();
 ui.dispose();
 ground.dispose();

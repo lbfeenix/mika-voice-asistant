@@ -4,6 +4,7 @@ import { JSDOM } from 'jsdom';
 import { CameraStreams } from '../web/camera-stream.mjs';
 import { CameraPresence } from '../web/camera-presence.mjs';
 import { mountPhotoCamera } from '../web/camera-photo.mjs';
+import { mountReactions } from '../web/reactions.mjs';
 
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
 const settle = async () => {
@@ -48,6 +49,10 @@ function fixture(options = {}) {
     get: (key) => values[key],
     speechRecognition: {},
     notify: (...args) => notices.push(args),
+    saveEventReactions: async (items) => {
+      values.eventReactions = structuredClone(items);
+      return structuredClone(items);
+    },
   };
   w.URL.createObjectURL = () => 'blob:photo-preview';
   w.URL.revokeObjectURL = (url) => revoked.push(url);
@@ -72,6 +77,7 @@ function fixture(options = {}) {
   el('wakePhrase').value = 'Ahoj';
   el('stopPhrase').value = 'Konec';
   w.eval(fs.readFileSync('web/attachments.js', 'utf8'));
+  if (options.reactions) mountReactions(d, w);
   const api = mountPhotoCamera(d, w, {
     encode: async () => new w.Blob(['test-image'], { type: 'image/jpeg' }),
     ...options,
@@ -276,7 +282,7 @@ function fixture(options = {}) {
   f.dom.window.close();
 }
 {
-  const f = fixture();
+  const f = fixture({ reactions: true });
   f.w.eval(
     fs.readFileSync('web/voice-routing.js', 'utf8') + '\nwindow.VoiceRouting = VoiceRouting;',
   );
@@ -306,12 +312,24 @@ function fixture(options = {}) {
   assert.equal(f.api.active, false);
   assert.equal(f.w.HlasAttachments.hasFiles(), true);
   f.el('communicationLanguage').value = 'en';
-  f.values.cameraCommands.open.en = [];
+  const opening = f.w.HlasReactions.library.find((item) => item.event === 'photo-open');
+  opening.phrases.en = [];
   assert.equal(
     command('Miko, open photo camera', true),
     false,
     'Explicit empty phrases disable the command',
   );
+  opening.phrases.en = ['start my camera'];
+  f.w.dispatchEvent(new f.w.Event('hlas:event-phrases'));
+  assert.match(f.el('cameraPhotoCommands').textContent, /start my camera/);
+  assert.equal(command('Miko, open photo camera', true), false);
+  assert.equal(command('Miko, start my camera', true), true);
+  assert.equal(command('Miko, start my camera'), true);
+  await settle();
+  assert.equal(f.api.active, true, 'Edited event phrases execute the registered camera operation');
+  f.api.cancel();
+  opening.enabled = false;
+  assert.equal(command('Miko, start my camera', true), false);
   f.dom.window.close();
 }
 {

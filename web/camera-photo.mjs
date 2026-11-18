@@ -33,11 +33,13 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
     message = '',
     conversation = el('conversationPicker')?.value || '';
   const catalog = () =>
-    Object.entries(settings('cameraCommands') || {}).map(([action, phrases]) => ({
-      action,
-      phrases: phrases[el('communicationLanguage').value] || [],
-      label: { open: 'Open photo camera', capture: 'Take photo', cancel: 'Cancel photo' }[action],
-    }));
+    (window.HlasReactions?.library || [])
+      .filter((item) => item.enabled && Object.values(events).includes(item.event))
+      .map((item) => ({
+        definition: item,
+        phrases: item.phrases[el('communicationLanguage').value] || [],
+        label: window.HlasReactions.label(item),
+      }));
   function render() {
     el('openPhotoCamera').disabled = busy || !!window.HlasResources?.active;
     el('takeCameraPhoto').disabled =
@@ -196,7 +198,8 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
     if (!command) return;
     event.preventDefault();
     event.detail.status = t(command.label);
-    if (!event.detail.probe) void perform(command.action);
+    if (!event.detail.probe)
+      window.HlasReactions.request(command.definition.event, { definition: command.definition });
   });
   window.addEventListener('hlas:animation-vocabulary', (event) => {
     event.detail.phrases.push(...catalog().flatMap((item) => item.phrases));
@@ -221,6 +224,7 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
   window.addEventListener('pagehide', () => close());
   window.addEventListener('hlas:ui-language', render);
   window.addEventListener('hlas:communication-language', render);
+  window.addEventListener('hlas:event-phrases', render);
   const api = {
     open,
     capture,

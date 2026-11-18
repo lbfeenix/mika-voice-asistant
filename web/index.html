@@ -70,6 +70,14 @@
       hidden
     ></div>
     <main inert>
+      <div
+        id="voiceReadiness"
+        class="voice-readiness"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        hidden
+      ></div>
       <p id="resourceBanner" class="hint" role="status" hidden></p>
       <details class="card settings-panel resource-panel">
         <summary>Resource saving and notifications</summary>
@@ -295,6 +303,11 @@
           ><select id="microphone">
             <option value="">System default microphone</option>
           </select>
+          <button id="refreshMicrophones" class="secondary">Load microphones</button>
+          <p class="hint">
+            If microphone names are missing, load microphones and allow access in the browser. The
+            microphone is briefly opened to load device names, then released.
+          </p>
           <details id="recordingTest" class="diagnostic-panel">
             <summary>Test recording</summary>
             <button id="connect" class="secondary">Connect microphone</button>
@@ -620,7 +633,7 @@ přestaň tančit</textarea>
               id="musicDanceRelease"
               type="number"
               min="0.1"
-              max="5"
+              max="60"
               step="any"
               value="1"
               required
@@ -628,10 +641,10 @@ přestaň tančit</textarea>
           </div>
         </div>
         <p class="hint">
-          Hold applies while audible music loses a reliable beat. Fade controls how gradually
-          movement weakens afterwards. Start time controls the response to a reliable beat; stop
-          time controls fading when music ends or movement is switched off. Priority actions and
-          lost input still take precedence.
+          Hold also applies to very quiet or silent musical breaks while capture continues. Fade
+          controls how gradually movement weakens afterwards. Start time controls the response to a
+          reliable beat; stop time controls fading when movement is switched off or capture is lost.
+          Priority actions still take precedence.
         </p>
         <p class="hint">
           Uploaded dance animations use the idle animation interval from Avatar settings and each
@@ -1420,6 +1433,20 @@ Konec</textarea>
         </p>
         <button id="welcomeOk">Understood</button>
       </dialog>
+      <details class="card settings-panel states-panel" aria-label="States">
+        <summary>States</summary>
+        <p class="hint">
+          States persist until an ending event or another state starts. Temporary reactions return
+          to the current state. No states are predefined.
+        </p>
+        <p class="hint">
+          Each starting event can start only one state. Enable its definition in Event reactions.
+        </p>
+        <button id="newState" type="button" class="secondary">New state</button>
+        <p id="activeState" class="hint" role="status" data-i18n-ignore></p>
+        <div id="stateItems" class="event-list"></div>
+        <p id="stateStatus" class="hint" role="status" aria-live="polite"></p>
+      </details>
       <details class="card settings-panel reactions-panel" aria-label="Event reactions">
         <summary>Event reactions</summary>
         <p class="hint">

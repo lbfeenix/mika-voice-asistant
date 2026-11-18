@@ -1,4 +1,40 @@
 /* Colors are defined in theme.css. */
+.voice-readiness {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 12px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 4px 24px #0005;
+  pointer-events: none;
+}
+.voice-readiness[hidden] {
+  display: none;
+}
+.voice-readiness[data-loading='true']::before {
+  content: '';
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.6em;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: app-startup-spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-readiness[data-loading='true']::before {
+    animation: none;
+  }
+}
 .notification-bell {
   position: relative;
   display: inline-flex;
@@ -680,7 +716,8 @@ dialog p {
 #avatarCanvas[hidden] {
   display: none;
 }
-.avatar-state {
+.avatar-state,
+.avatar-status-bubble {
   position: absolute;
   bottom: 18px;
   left: 18px;
@@ -694,6 +731,25 @@ dialog p {
   font-size: 11px;
   color: var(--accent);
   pointer-events: none;
+}
+.avatar-status-bubble > .avatar-state {
+  position: static;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.avatar-status-bubble > :is(span, p) {
+  display: block;
+  margin: 0;
+  font-size: inherit;
+}
+.avatar-status-bubble > [hidden],
+.avatar-status-bubble:has(> :not(.avatar-state):not([hidden])) > .avatar-state {
+  display: none;
+}
+.avatar-status-bubble > .error {
+  color: var(--error);
 }
 .avatar-controls {
   padding: 12px 0;
@@ -2206,6 +2262,11 @@ label[hidden] {
   align-items: center;
   gap: 10px;
 }
+.animation-tempo-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .animation-bpm-control input {
   min-width: 0;
   flex: 1;
@@ -2458,6 +2519,10 @@ label[hidden] {
   color: var(--muted);
   font-size: 11px;
   overflow-wrap: anywhere;
+}
+.vrma-rules > summary small {
+  color: var(--muted);
+  font-size: 11px;
 }
 .event-animations {
   max-height: 260px;

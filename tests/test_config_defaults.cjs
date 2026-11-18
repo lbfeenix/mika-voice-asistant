@@ -216,6 +216,26 @@ async function page(device = null) {
     0,
     'An explicit empty reaction library replaces defaults',
   );
+  assert.equal(w.HlasSettings.get('companionStates').length, 0);
+  const authoredState = {
+    id: 'authored',
+    name: 'Authored',
+    animation: '',
+    startEvents: [],
+    endEvents: [],
+    disableRemarks: true,
+    disableIdle: false,
+  };
+  await w.HlasSettings.saveCompanionStates([authoredState]);
+  authoredState.name = 'Changed after save';
+  assert.equal(w.HlasSettings.get('companionStates')[0].name, 'Authored');
+  assert.equal(config.values.companionStates[0].disableIdle, false);
+  await w.HlasSettings.saveCompanionStates([]);
+  assert.deepEqual(
+    config.values.companionStates,
+    [],
+    'Removing every state saves an explicit empty library',
+  );
   const authoredReaction = structuredClone(defaults.eventReactions[0]);
   authoredReaction.text.cs = [];
   await w.HlasSettings.saveEventReactions([authoredReaction]);
@@ -231,14 +251,14 @@ async function page(device = null) {
     'Saved reactions are independent snapshots',
   );
   dom.window.close();
-  const cameraCommands = structuredClone(distribution.settings.cameraCommands);
-  cameraCommands.open.cs = [];
-  config = { values: { avatarShadowContrast: 0, cameraCommands } };
+  const eventReactions = structuredClone(distribution.settings.eventReactions);
+  eventReactions.find((item) => item.event === 'photo-open').phrases.cs = [];
+  config = { values: { avatarShadowContrast: 0, eventReactions } };
   const contrastPage = await page();
   assert.equal(contrastPage.window.HlasSettings.get('avatarShadowContrast'), 0);
   assert.deepEqual(
-    JSON.parse(JSON.stringify(contrastPage.window.HlasSettings.get('cameraCommands'))),
-    cameraCommands,
+    JSON.parse(JSON.stringify(contrastPage.window.HlasSettings.get('eventReactions'))),
+    eventReactions,
     'User camera phrases, including empty lists, override the distribution phrases',
   );
   contrastPage.window.close();

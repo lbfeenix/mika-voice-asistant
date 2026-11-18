@@ -44,7 +44,9 @@ export class AvatarGroundUI {
     this.el('avatarGroundCustom').hidden = mode !== 'custom';
     this.el('avatarGroundUpload').disabled = this.busy;
     this.el('avatarGroundModel').disabled = this.busy;
-    this.el('avatarGroundDelete').disabled = this.busy || !this.el('avatarGroundModel').value;
+    const selected = this.el('avatarGroundModel').value;
+    this.el('avatarGroundDelete').disabled =
+      this.busy || !selected || this.items.some((item) => item.id === selected && item.builtin);
   }
 
   render() {
@@ -187,6 +189,7 @@ export class AvatarGroundUI {
     if (
       !identifier ||
       this.busy ||
+      this.items.some((item) => item.id === identifier && item.builtin) ||
       !this.window.confirm(
         this.window.HlasI18n?.t('Delete this custom pedestal?') || 'Delete this custom pedestal?',
       )

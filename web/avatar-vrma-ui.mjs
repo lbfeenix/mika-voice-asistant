@@ -9,6 +9,7 @@ export class VRMAUI {
     fetch,
     exportGesture,
     loadAnimation,
+    estimateBpm,
     playAnimation,
     stopAnimation,
     playSystem,
@@ -17,6 +18,7 @@ export class VRMAUI {
       document,
       exportGesture,
       loadAnimation,
+      estimateBpm,
       playAnimation,
       stopAnimation,
       playSystem,
@@ -133,9 +135,6 @@ export class VRMAUI {
       }
       const row = this.document.createElement('div');
       row.className = 'vrma-item';
-      const label =
-        item.name +
-        (Number.isFinite(item.duration) ? ` (${animationDurationLabel(item.duration)})` : '');
       const play = this.document.createElement('button');
       play.type = 'button';
       play.className = 'vrma-icon';
@@ -186,7 +185,7 @@ export class VRMAUI {
       heading.className = 'vrma-item-heading';
       heading.append(play, download);
       if (!item.system && !item.builtin) heading.append(remove);
-      const editor = this.ruleEditor(item, label);
+      const editor = this.ruleEditor(item);
       if (item.builtin)
         for (const field of editor.querySelectorAll('input,textarea,select,button'))
           field.disabled = true;
@@ -227,9 +226,7 @@ export class VRMAUI {
     for (const row of this.el('vrmaItems').querySelectorAll('.vrma-item')) {
       const item = this.findItem(row.dataset.animationId);
       if (!item) continue;
-      row.querySelector('summary').textContent =
-        item.name +
-        (Number.isFinite(item.duration) ? ` (${animationDurationLabel(item.duration)})` : '');
+      this.updateSummary(row.querySelector('summary'), item);
       const play = row.querySelector('[data-play-animation]');
       play.disabled = !this.ready || this.busy;
       this.playIcon(play, item);
@@ -242,6 +239,7 @@ export class VRMAUI {
       download.download = item.name + '.vrma';
       download.setAttribute('aria-label', 'Download animation ' + item.name);
       const editor = this.editors.get(item.id);
+      if (editor?.tempoButton) editor.tempoButton.disabled = this.busy || editor.estimating;
       editor?.syncName(item, refreshNames);
       if (editor) editor.status(editor.statusText, editor.statusError);
     }
@@ -375,7 +373,7 @@ export class VRMAUI {
       }
       if (interrupted() || (options.valid && !options.valid())) return false;
       this.playAnimation(animation, { ...options, item });
-      this.setPlaying(item.id);
+      if (options.origin !== 'state') this.setPlaying(item.id);
       this.note('Playing: ' + item.name + '.');
       return true;
     } catch (error) {
@@ -389,11 +387,28 @@ export class VRMAUI {
       }
     }
   }
-  ruleEditor(item, label) {
+  updateSummary(summary, item) {
+    const title = this.document.createElement('span'),
+      hint = this.document.createElement('small');
+    title.textContent = item.name;
+    const { repeatCount, danceBpm } = item.rules || {};
+    const duration = Number.isFinite(item.duration) ? animationDurationLabel(item.duration) : '';
+    const timing = (Number.isFinite(repeatCount) ? `${repeatCount} x ` : '') + duration;
+    const bpm = Number.isFinite(danceBpm)
+      ? danceBpm.toLocaleString(
+          this.document.defaultView.HlasI18n?.locale || this.document.documentElement.lang || 'en',
+        ) + ' BPM'
+      : '';
+    hint.textContent = [timing.trim(), bpm].filter(Boolean).join('. ');
+    hint.dataset.i18nIgnore = '';
+    summary.replaceChildren(title);
+    if (hint.textContent) summary.append(' · ', hint);
+  }
+  ruleEditor(item) {
     const d = this.document,
       detail = d.createElement('details'),
       summary = d.createElement('summary');
-    summary.textContent = label;
+    this.updateSummary(summary, item);
     summary.title =
       this.document.defaultView.HlasI18n?.t('Edit animation properties') ||
       'Edit animation properties';
@@ -499,6 +514,7 @@ export class VRMAUI {
       height.parentElement,
       (intensity || danceBpm).closest('label'),
     );
+    if (danceBpm && this.estimateBpm && !item.builtin) this.tempoEditor(item, detail, danceBpm);
     repeats.required = true;
     const state = d.createElement('p');
     state.className = 'hint animation-save-status';
@@ -524,6 +540,7 @@ export class VRMAUI {
       drafts: new Map(),
       errors: new Map(),
       savedName: title.value,
+      tempoButton: detail.querySelector('[data-estimate-bpm]'),
     };
     editor.status = (text, error = false) => {
       editor.statusText = text;
@@ -622,6 +639,76 @@ export class VRMAUI {
     editor.status('Changes are saved automatically.');
     this.editors.set(item.id, editor);
     return detail;
+  }
+  tempoEditor(item, detail, input) {
+    const d = this.document;
+    const panel = d.createElement('div');
+    const button = d.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Estimate BPM from motion';
+    button.dataset.estimateBpm = '';
+    const status = d.createElement('p');
+    status.className = 'hint';
+    status.setAttribute('role', 'status');
+    const choices = d.createElement('div');
+    choices.className = 'animation-tempo-choices';
+    panel.append(button, status, choices);
+    detail.append(panel);
+    button.onclick = async () => {
+      const editor = this.editors.get(item.id);
+      if (!editor || editor.estimating || this.busy) return;
+      editor.estimating = true;
+      editor.tempoButton = button;
+      button.disabled = true;
+      choices.replaceChildren();
+      status.textContent = 'Analyzing the original animation motion…';
+      try {
+        let animation = this.cache.get(item.id);
+        if (!animation) {
+          animation = await this.loadAnimation(await this.buffer(item.url));
+          if (this.editors.get(item.id) !== editor) return;
+          this.cache.set(item.id, animation);
+        }
+        const result = await this.estimateBpm(animation);
+        if (this.editors.get(item.id) !== editor) return;
+        if (result.bpm === null) {
+          status.textContent = 'No reliable repeating rhythm found. Enter BPM manually.';
+          return;
+        }
+        status.textContent = `Motion estimate: ${result.bpm} BPM.`;
+        const strength = d.createElement('span');
+        strength.textContent =
+          result.method === 'windowed'
+            ? ' Tentative rhythm from short motion segments.'
+            : result.confidence === 'high'
+              ? ' Strong motion periodicity.'
+              : result.confidence === 'moderate'
+                ? ' Moderate motion periodicity.'
+                : ' Weak motion periodicity; treat this as a tentative suggestion.';
+        const hint = d.createElement('span');
+        hint.textContent =
+          ' Half and double tempo are alternatives. Check the preview before applying; the original music tempo may differ.';
+        status.append(strength, hint);
+        for (const bpm of result.candidates) {
+          const use = d.createElement('button');
+          use.type = 'button';
+          use.textContent = `Use ${bpm} BPM`;
+          use.dataset.useBpm = String(bpm);
+          use.onclick = () => {
+            if (this.busy || this.editors.get(item.id) !== editor) return;
+            input.value = String(bpm);
+            input.dispatchEvent(new d.defaultView.Event('change', { bubbles: true }));
+          };
+          choices.append(use);
+        }
+      } catch {
+        if (this.editors.get(item.id) === editor)
+          status.textContent = 'BPM estimation failed. Try again or enter BPM manually.';
+      } finally {
+        editor.estimating = false;
+        button.disabled = this.busy;
+      }
+    };
   }
   async resetSystemRules() {
     if (this.busy || !this.systemItems.length) return;

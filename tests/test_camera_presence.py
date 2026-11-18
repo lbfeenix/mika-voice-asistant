@@ -3,6 +3,7 @@
 from copy import deepcopy
 from pathlib import Path
 import tempfile
+import json
 import unittest
 
 from mika.config_defaults import load_defaults
@@ -12,8 +13,91 @@ from mika.camera_config import validate_camera_commands
 
 
 class CameraPresenceTests(unittest.TestCase):
+    def test_default_commands_migrate_into_an_existing_partial_library_once(self):
+        output = Path(__file__).resolve().parents[1] / "test-output"
+        output.mkdir(exist_ok=True)
+        defaults = load_defaults()["settings"]["eventReactions"]
+        opening = deepcopy(next(item for item in defaults if item["event"] == "photo-open"))
+        opening["phrases"] = {"cs": [], "en": ["start my camera"]}
+        opening["text"]["en"] = ["Camera ready."]
+        with tempfile.TemporaryDirectory(dir=output) as directory:
+            path = Path(directory) / "config.json"
+            path.write_text(
+                json.dumps({"version": 1, "revision": 0, "values": {"eventReactions": [opening]}}),
+                encoding="utf-8",
+            )
+            store = Store(directory)
+            events = {item["event"]: item for item in store.resolved_events()}
+            self.assertEqual(set(events), {"photo-open", "photo-capture", "photo-cancel"})
+            self.assertEqual(
+                events["photo-open"]["phrases"]["cs"], self.legacy_commands()["open"]["cs"]
+            )
+            self.assertEqual(events["photo-open"]["phrases"]["en"], ["start my camera"])
+            self.assertEqual(events["photo-open"]["text"], opening["text"])
+            self.assertEqual(events["photo-capture"]["phrases"], self.legacy_commands()["capture"])
+            for item in events.values():
+                item["phrases"] = {"cs": [], "en": []}
+            cleared = list(events.values())
+            store.patch_settings({"eventReactions": cleared})
+            restored = Store(directory)
+            self.assertEqual(restored.resolved_events(), cleared)
+            self.assertEqual(restored.settings()["revision"], store.settings()["revision"])
+
+    def test_old_explicit_empty_library_stays_empty(self):
+        output = Path(__file__).resolve().parents[1] / "test-output"
+        output.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=output) as directory:
+            path = Path(directory) / "config.json"
+            path.write_text(
+                json.dumps({"version": 1, "revision": 0, "values": {"eventReactions": []}}),
+                encoding="utf-8",
+            )
+            self.assertEqual(Store(directory).resolved_events(), [])
+
+    @staticmethod
+    def legacy_commands():
+        return {
+            item["event"].removeprefix("photo-"): deepcopy(item["phrases"])
+            for item in load_defaults()["settings"]["eventReactions"]
+            if item["event"].startswith("photo-")
+        }
+
+    def test_legacy_commands_migrate_once_and_preserve_event_edits(self):
+        output = Path(__file__).resolve().parents[1] / "test-output"
+        output.mkdir(exist_ok=True)
+        for authored in (False, True):
+            with (
+                self.subTest(authored=authored),
+                tempfile.TemporaryDirectory(dir=output) as directory,
+            ):
+                commands = self.legacy_commands()
+                commands["open"]["cs"] = []
+                commands["capture"]["en"] = ["snap an image"]
+                values = {"cameraCommands": commands}
+                if authored:
+                    events = deepcopy(load_defaults()["settings"]["eventReactions"])
+                    for item in events:
+                        if item["event"].startswith("photo-"):
+                            item["phrases"] = {"cs": [], "en": []}
+                        if item["event"] == "photo-cancel":
+                            item["phrases"]["en"] = ["dismiss my camera"]
+                    values["eventReactions"] = events
+                path = Path(directory) / "config.json"
+                path.write_text(
+                    json.dumps({"version": 1, "revision": 0, "values": values}), encoding="utf-8"
+                )
+                store = Store(directory)
+                events = {item["event"]: item for item in store.resolved_events()}
+                self.assertEqual(events["photo-open"]["phrases"]["cs"], [])
+                self.assertEqual(events["photo-capture"]["phrases"]["en"], ["snap an image"])
+                if authored:
+                    self.assertEqual(events["photo-cancel"]["phrases"]["en"], ["dismiss my camera"])
+                self.assertNotIn("cameraCommands", store.settings()["values"])
+                store.patch_settings({"eventReactions": []})
+                self.assertEqual(Store(directory).resolved_events(), [])
+
     def test_photo_commands_validation_and_explicit_empty_phrases(self):
-        commands = deepcopy(load_defaults()["settings"]["cameraCommands"])
+        commands = self.legacy_commands()
         commands["open"]["cs"] = []
         validate_camera_commands(commands)
         self.assertEqual(
@@ -63,7 +147,7 @@ class CameraPresenceTests(unittest.TestCase):
             store = Store(directory)
             authored = deepcopy(events[:1])
             authored[0]["text"] = {"cs": [], "en": ["Welcome back."]}
-            commands = deepcopy(defaults["cameraCommands"])
+            commands = self.legacy_commands()
             commands["open"]["cs"] = []
             store.patch_settings(
                 {
@@ -73,9 +157,17 @@ class CameraPresenceTests(unittest.TestCase):
                 }
             )
             restored = Store(directory)
-            self.assertEqual(restored.resolved_events(), authored)
+            self.assertEqual(
+                [
+                    item
+                    for item in restored.resolved_events()
+                    if not item["event"].startswith("photo-")
+                ],
+                authored,
+            )
+            self.assertEqual(len(restored.resolved_events()), len(authored) + 3)
             self.assertEqual(restored.effective_settings()["cameraDevice"], "")
-            self.assertEqual(restored.effective_settings()["cameraCommands"]["open"]["cs"], [])
+            self.assertNotIn("cameraCommands", restored.settings()["values"])
             store.patch_settings({"eventReactions": []})
             self.assertEqual(Store(directory).resolved_events(), [])
 

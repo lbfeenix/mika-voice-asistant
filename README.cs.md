@@ -2,6 +2,12 @@
 
 [English](README.md) | **Čeština**
 
+Při přípravě hlasových modelů se v hlavním pohledu zobrazuje upozornění, zda se ještě
+načítá rozpoznávání řeči nebo připravuje hlas pro odpovědi. Zmizí po dokončení přípravy;
+případná chyba zůstane viditelná. Rozhraní je během přípravy použitelné, ale s hlasovými
+povely a mluvenými reakcemi je vhodné počkat. Rozpoznávání se připravuje při připojení
+mikrofonu nebo spuštění poslechu; hlas pro odpovědi při načtení stránky a změně hlasu.
+
 Testy jsou ve složce [`tests/`](tests/README.cs.md). Všechny Python testy spustí
 `.\.venv\Scripts\python.exe -m unittest discover -s tests -t .`, JavaScriptové `npm run test:js`.
 
@@ -323,6 +329,8 @@ Distribuční výchozí hodnoty jsou v [`config.defaults.json`](config.defaults.
 
 Uložené hodnoty v `.local/config.json` (u předvoleb zařízení v úložišti prohlížeče) mají přednost. Default se použije jen pro chybějící klíč; `false`, `0`, prázdný text i prázdné pole zůstávají explicitní uživatelskou hodnotou. Vnořené objekty přebírají chybějící položky, pole nahrazují celé výchozí pole. Při prvním spuštění se defaulty nekopírují do uživatelské konfigurace, takže jejich pozdější změna platí i pro existující instalace všude, kde předvolba nebyla uložená. Pro obnovení dědění odstraňte příslušný klíč z uložené konfigurace při vypnutém serveru. Dosavadní uložené předvolby zůstávají zachované. Soubor defaultů musí zůstat úplný a platný; při chybějícím nebo neplatném souboru se ohlásí chyba místo tichého použití hodnot z kódu. Nahrávání, zachytávání hudby a přihlášení jsou akce relace a obnovení předvoleb je nikdy automaticky nespouští. Naslouchání se automaticky spouští pouze při zapnuté předvolbě spuštění.
 
+V **Nastavení → Mikrofon** tlačítko **Načíst mikrofony** krátce požádá o přístup k mikrofonu, aby se zobrazily názvy zařízení, a poté dočasný vstup uvolní. Pokud se prohlížeč zeptá, povolte přístup. Seznam se obnovuje také při změně zařízení a připojení naslouchání; dostupný uložený výběr zůstává zachovaný. Načtení názvů nezapíná naslouchání.
+
 V **Nastavení → Mikrofon** zapněte **Automaticky zapnout naslouchání při spuštění**, aby se aplikace při otevření stránky pokusila zapnout trvalé naslouchání. Volba je ve výchozím stavu vypnutá. Pokud spuštění zabrání oprávnění nebo zvuková omezení prohlížeče, použijte horní tlačítko naslouchání.
 
 Každé úspěšné zapnutí naslouchání, včetně automatického spuštění, ručního opětovného zapnutí a obnovení po úspoře prostředků, čeká na oslovenou otázku nebo výslovnou zahajovací frázi. Zapnutí mikrofonu nikdy samo neotevře rozhovor bez oslovení ani nespustí uvítací událost. Dříve uložená volba automatického zahájení hovoru se odstraní při načtení konfigurace serverem.
@@ -366,6 +374,8 @@ Rozpočet příloh v kontextu zahrnuje i soubory starších ponechaných zpráv.
 Ochranné stropy zůstávají pevné v `runtime_options.py`; změna předvoleb neobchází kontrolu formátu souborů ani limity služby/modelu. Velikosti jsou v MiB (1 048 576 bajtů).
 
 Pokročilé ladění mikrofonu a STT je v hlavní sekci `speechRecognition` souboru `config.defaults.json`.
+
+Volba **Použít slovník povelů jako kontext rozpoznávání** je standardně zapnutá (`commandContext`). Pro automatické nahrávky do `commandContextMaxSeconds` sekund (výchozí hodnota 6, včetně ticha) přidává jako kontext oslovení a fráze zapnutých událostí v jazyce rozpoznávání. Kontext se načítá z existující konfigurace; prázdné seznamy zůstávají prázdné. Ruční diagnostika, automatická detekce jazyka a delší nahrávky používají původní přepis. Kontext může zlepšit krátké povely, ale také ovlivnit krátké běžné odpovědi; nenahrazuje kontrolu jistoty a nezaručuje správný přepis. Údaj `command_context_applied` ve výsledku ukazuje, zda byl použit. Přepínač i časový limit jsou v nastavení rozpoznávání řeči mezi volbami dekodéru.
 Všechny tyto volby lze upravovat také v **Pokročilém rozpoznávání řeči**, v Nastavení konverzace.
 Čtyři rozbalovací skupiny obsahují zpracování mikrofonu, detekci/časování řeči, dekodér/filtr Silero a všechny čtyři profily kvality.
 Změny se automaticky ukládají do `.local/config.json` pod `values.speechRecognition`; distribuční defaulty přepisují jen změněné položky.
@@ -758,7 +768,7 @@ VRM/VRMA zůstává základem Miky; samotný tanec není důvodem ke změně for
 
 **Podlaha** v nastavení vzhledu nabízí **Žádná / Podstavec / Podlaha / Vlastní podstavec**. Vpravo vedle výběru je **Barva podlahy**, společná pro vestavěný podstavec a podlahu. Barva reaguje okamžitě a ukládá se jako `avatarGroundColor`; u vlastního modelu je ovladač neaktivní, aby zůstaly zachované jeho původní materiály a textury.
 
-U volby **Vlastní podstavec** lze nahrát více GLB souborů s vloženými texturami (nejvýše 50 MiB na soubor a 50 modelů v knihovně), vybrat je nebo s potvrzením smazat. Externí soubory a URL v modelech nejsou podporované. Model se automaticky zmenší či zvětší podle výšky avatara; jeho největší vodorovný rozměr při velikosti 1 odpovídá průměru vestavěného podstavce. Nášlapná výška se určuje svislým paprskem shora v bodě X=0, Z=0, nikoli podle nejvyššího bodu celého modelu. Zvýšené okraje tak zarovnání neovlivní. Pokud ve středu povrch chybí, model se nezobrazí a zobrazí se chyba. **Velikost podstavce**, **Natočení podstavce (stupně)** a **Výškový posun podstavce** umožňují doladění; výškový posun je násobek výšky avatara. Volba modelu a doladění jsou společné pro vlastní podstavce a ukládají se jako `avatarGroundModel`, `avatarGroundScale`, `avatarGroundRotation` a `avatarGroundOffset`. Nahrané modely zůstávají místní a jsou součástí záloh i obnovy.
+U volby **Vlastní podstavec** se vedle uživatelských uploadů nabízejí přibalené modely z `web/assets/grounds/catalog.json`, které nelze smazat přes aplikaci. Distribuční katalog je zpočátku prázdný; přidáním samostatných GLB souborů a položek katalogu se nabídka rozšíří bez změny kódu. Lze nahrát více GLB souborů s vloženými texturami (nejvýše 50 MiB na soubor a 50 modelů v knihovně), vybrat je nebo s potvrzením smazat. Externí soubory a URL v modelech nejsou podporované. Model se automaticky zmenší či zvětší podle výšky avatara; jeho největší vodorovný rozměr při velikosti 1 odpovídá průměru vestavěného podstavce. Nášlapná výška se určuje svislým paprskem shora v bodě X=0, Z=0, nikoli podle nejvyššího bodu celého modelu. Zvýšené okraje tak zarovnání neovlivní. Pokud ve středu povrch chybí, model se nezobrazí a zobrazí se chyba. **Velikost podstavce**, **Natočení podstavce (stupně)** a **Výškový posun podstavce** umožňují doladění; výškový posun je násobek výšky avatara. Volba modelu a doladění jsou společné pro vlastní podstavce a ukládají se jako `avatarGroundModel`, `avatarGroundScale`, `avatarGroundRotation` a `avatarGroundOffset`. Nahrané modely zůstávají místní a jsou součástí záloh i obnovy.
 
 Vestavěný nízký kruhový podstavec a širší podlaha s měkkým okrajem se přizpůsobují výšce avatara a zůstávají pod chodidly bez posunu postavy. Všechny varianty používají současné osvětlení a při zapnutých vržených stínech přijímají stín postavy; samy nezajišťují kolize ani neopravují klouzání nohou v animacích. Volba se ukládá jako `avatarGround` (`none` / `pedestal` / `floor` / `custom`), výchozí je `none`. Základní vzhled lze přepsat přes `values.avatarGroundAppearance` v `.local/config.json`; výchozí hodnoty jsou v `config.defaults.json`. Objekt obsahuje `color` (barva `#RRGGBB`, použitá při chybějícím explicitním `avatarGroundColor`), `pedestalRadius`, `pedestalHeight` a `floorRadius` (rozměry jako násobky výšky avatara). Prázdné přepsání zachovává výchozí vzhled.
 
@@ -927,12 +937,13 @@ pro jiné aplikace ve Windows vyber celou obrazovku a zapni sdílení systémov�
 Aplikace žádá o systémový zvuk jako doporučení; dostupné zdroje nadále určuje prohlížeč
 ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia)).
 Panel vysvětlí, když vybraný zdroj vrátí jen obraz, a toto nevyužité sdílení uvolní.
-Dočasné skrytí stránky během výběru zdroje už neruší čekající požadavek;
-pokud je stránka skrytá i po úspěšném výběru, test se nadále zastaví.
+Skrytí karty, minimalizace okna ani ztráta focusu nevypínají zachytávání hudby,
+a to ani během výběru zdroje. Prohlížeč může na pozadí pozastavit vykreslování;
+po návratu pokračuje analýza a tančení bez nového spuštění či výběru sdíleného zvuku.
 Sleduj zpracované snímky, dobu analýzy, vstupní dBFS, energii a relativní ukazatele frekvenčních pásem.
 Tempo a důvěra se objeví po několika pravidelných nástupech; pomlčka znamená, že zatím není použitelný odhad tempa.
 I při tichu přibývají zpracované snímky, takže rostoucí počítadlo potvrzuje běžící analýzu.
-**Zastavit analýzu hudby**, ukončení sdílení v prohlížeči, skrytí stránky nebo její opuštění uvolní vstup a vynuluje údaje.
+**Zastavit analýzu hudby**, ukončení sdílení v prohlížeči nebo opuštění stránky uvolní vstup a vynuluje údaje.
 Analýza hudby nespouští rozpoznávání řeči; podrobná diagnostika je v **Nastavení → Analýza hudby → Diagnostika hudby**.
 Pro vyzkoušení pohybu zapni **Pohyb avatara podle hudby** a po zavření Nastavení sleduj avatara v rozhovoru.
 Vyber intenzitu **Jemná**, **Normální**, **Výrazná** nebo **Velmi výrazná** (0,5×, 1×, 1,5×, 2×).
@@ -946,44 +957,112 @@ Obnovení nastavení nikdy nespouští zachytávání: zapni **Zapnout analýzu 
 Samotná analýza avatara nemění; samotný přepínač pohybu zachytávání nespouští, taneční povel zapne obojí.
 Vypnutím **Pohyb avatara podle hudby** zastavíš pouze pohyb, zastavením analýzy ukončíš obojí. **Zastavit vše** také ukončí zachytávání hudby, ale zachová volbu pohybu.
 
+#### Hotové funkce a pohyby při tanci
+
+Běžný tanec vzniká průběžně z živého zvuku, bez předem nahrané choreografie. Současnou podobu uživatel kladně posoudil, včetně střídání pat, dvojitých akcentů rameny, sekvencí a reakce na klidné/energické pasáže. Vizuální doladění na dalších postavách a ověření na další hudbě pokračuje.
+
+Mika při běžném tanci kombinuje tyto pohyby:
+
+- **Trup:** pohupování páteře a hrudníku do stran, jemné otáčení hrudníku a drobné předklony v rytmu.
+- **Hlava:** jemné rytmické přikyvování, náklony a pootočení navázané na pohyb těla.
+- **Ramena:** střídavá práce ramen a při dostatečně výrazné hudbě občasný dvojitý pulz oběma rameny.
+- **Paže a lokty:** střídavé pohyby paží, malé protisměrné výkyvy dopředu/dozadu v ramenou a natočení předloktí dopředu až lehce k sobě. Předloktí jsou také mírně sklopená dolů.
+- **Zápěstí a prsty:** plynulé natočení dlaní a lehké přivírání prstů i palců do volné pěsti; při zastavení návrat do uvolněné pózy.
+- **Pánev a kolena:** přenášení váhy, jemné pohupování a otáčení kyčlí a měkké rytmické podřepy se zaobleným obratem dole.
+- **Postoj a chodidla:** plynulé mírné rozšíření postoje a střídavé zvedání pat s opřenými špičkami; druhé chodidlo zůstává celé na zemi. Mezi zdvihy jsou páry s oběma chodidly plně opřenými.
+
+Nově je k vyzkoušení jemná asymetrie paží: jedna pohyb zvýrazní a druhá jej doprovází, po několika párech se vystřídají. Pohled samostatně vybírá mezi skutečnými polohami rukou, uživatelem (kamerou náhledu) a směrem rovně vpřed, s delšími náhodnými výdržemi. Tato vrstva nepřidává naklánění hlavy do stran; používá pouze směr pohledu a pootočení/sklopení hlavy. Respektuje přepínač sledování kamery a přednost gest či nahraných klipů. Hrudník se jemně otáčí proti pánvi s malým fázovým zpožděním; nohy a jejich opora se nemění. Tyto tři doplňky jsou implementované, jejich vzhled ještě čeká na uživatelské posouzení.
+
+Sekce `expression` v `web/dance-motifs.json` nastavuje `armAsymmetry` (výchozí 0,22), `handLook` (0,7), `pairsPerSide` (2), `torsoCounterTurn` (0,14 radiánu na jednotku síly těla) a `torsoLag` (0,2 radiánu pohybové fáze). Změna vedoucí strany trvá dva celé levopravé páry. Časování pohledu je nezávislé na vedoucí paži a hudební fázi. Nula vypne příslušný doplněk; prázdná nebo chybějící sekce všechny tři vypne. Hodnoty katalogu se načítají při sestavení balíčku avatara (`npm run build:avatar`); po změně obnov stránku.
+
+Hotové je také řízení a skládání pohybů:
+
+- Čtyři datově definované motivy (pohupování, paže, ramena, paty) se střídají po čtyřech levopravých párech, s variantami krátkých sekvencí a plynulými přechody.
+- Rozsah reaguje na energii, frekvenční pásma, intenzitu a důvěru v tempo. Klidnější pasáže tlumí hlavně paty a podřepy, energičtější je znovu rozvíjejí; nejde o rozpoznávání slok nebo refrénů.
+- Dva rytmické režimy a čtyři intenzity lze měnit za běhu. Paměť tempa překlene nejistotu a tiché hudební přestávky podle nastaveného podržení a zeslabování; zastavení zachytávání nebo ztráta čerstvého vstupu tanec ukončí. Průběžný odhad z kolísání energie může dodat BPM i bez detekovaných nástupů, ale sám neurčuje fázi beatu.
+- Dvoukostní IK nohou zachovává délky kostí a kontakt s podlahou; u postav bez použitelných špiček se paty nezvedají.
+- Nahrané taneční klipy se vybírají podle BPM, časují na odhadovaný beat, přizpůsobují rychlost tempu a prolínají přímo s běžným tancem. U vlastních klipů je dostupný experimentální lokální odhad BPM z pohybu s ručním převzetím výsledku.
+- Zachytávání z mikrofonu, sdíleného zvuku nebo výstupu Windows, místní hlasové/textové povely, diagnostika a ukládání tanečních voleb jsou implementované; podmínky a ovládání jsou popsané výše a níže.
+
+Běžný tanec záměrně zůstává na místě: boční kroky, ťuknutí vpřed a zvedání celých chodidel uživatel pro tento styl odmítl a výchozí katalog je má vypnuté. Paty s opřenými špičkami zůstávají součástí tance.
+
+Pohled se také občas na chvíli ustálí rovně před Miku, vodorovně ve směru natočení pánve, nezávisle na poloze kamery. Tyto chvíle se plynule střídají s pohledy k rukám a uživateli. Parametr `expression.forwardLook` určuje sílu tohoto doplňku (výchozí 1, nula nebo chybějící hodnota jej vypne). Stejně jako ostatní taneční pohledy respektuje sledování kamery a přednost jiných animací; nepřidává naklonění hlavy do stran.
+
+Taneční pohled nyní používá `expression.mood.gaze`: `targets` definuje váhy směru k rukám se znaménkem a směru vpřed, `holdSeconds: [4, 12]` podrží pohled vpřed a na uživatele na 4–12 sekund; jednotlivé cíle do strany dolů k rukám mají vlastní `holdSeconds: [2, 6]` na 2–6 sekund a `transitionSeconds: [1.4, 2.6]` určuje plynulý přechod. Stejný cíl se nevybere dvakrát za sebou. `expression.mood.face` přidává občasný jemný úsměv a přivření očí: neutrální intervaly 9–22 sekund, výraz na 4–12 sekund, sílu úsměvu 0,18–0,38 a přivření očí 0,12–0,3. `expression.mood.closedEyes` samostatně přidává občasné úplné zavření očí po neutrálních intervalech 18–38 sekund, s výdrží plně zavřených očí 2–6 sekund a plynulým zavřením i otevřením za 0,8–1,2 sekundy. Úplné zavření se s přivřením skládá pomocí silnější hodnoty. Časování je nezávislé na BPM. Mimika respektuje přepínač emocí, řeč, gesta a přednost nahraných i stavových animací; běžné mrkání zůstává aktivní. Chybějící nebo prázdné sekce nálady příslušné doplňky vypnou. Vzhled ještě vyžaduje uživatelské posouzení.
+
+Sekce `styles` v `web/dance-motifs.json` přidává trvalejší varianty horní poloviny těla: vyváženou, s důrazem na paže, s důrazem na ramena a uvolněnou. Přehrávání začíná vyváženě. Profil zůstává aktivní nejméně 180 sekund slyšitelného tance. Teprve následná pauza alespoň šest sekund bez slyšitelného vstupu dovolí při návratu hudby vybrat jiný profil. Při souvislé hudbě samotné uplynutí tří minut profil nemění. Dřívější dlouhé pauzy se neodkládají na později; krátké pauzy zachovají profil i nasčítaný čas. Stejný profil se nevybírá bezprostředně po sobě a síly pohybu se prolínají šest sekund. Profily mění důraz paží, ramen a protipohybu hrudníku; zachovávají BPM, pohyby hlavy, kontakt chodidel, podřepy, rytmický režim i zvolenou intenzitu. Řeč, přednostní akce a skrytí avatara časovač pozastaví; výslovné vypnutí resetuje relaci. `intervalSeconds`, `pauseSeconds`, `transitionSeconds` a `profiles` jsou upravitelná data; prázdný nebo chybějící seznam profilů obměny vypne. Tyto varianty nevyjímají pohyby z nahraných klipů. Vizuální posouzení ještě zbývá.
+
+#### Krátké taneční odpovědi a výdrže
+
+Mika nyní občas předvede dva krátké akcenty ramenem a paží na jedné straně a v následujícím levopravém páru je zopakuje na druhé straně o něco výrazněji. Při další takové sestavě začne opačnou stranou. Mezitím pokračuje běžný tanec; nejde o reakci na uživatelovo gesto ani rozpoznání hudební fráze.
+
+Samostatně občas přibližně na jednu dobu podrží aktuální pózu paží a trupu. Náběh i uvolnění jsou plynulé, hlava a pohled zůstávají samostatné a nohy, pánev i podřepy dál pracují v rytmu. Při zeslabování tance se zeslabí i zachycená póza; přednostní akce ji uvolní. Slabý pohyb, nejistý rytmus nebo klidná pasáž nespouštějí nové výdrže. Vzhled obou doplňků ještě čeká na uživatelské posouzení.
+
+V `web/dance-motifs.json` sekce `phrasing.response` určuje opakování odpovědi: `everyPairs: 8`, první začátek `afterPairs: 4`, sílu `amplitude: 0.07` a zesílení odpovědi `answerGain: 1.15`. Sekce `phrasing.hold` má `everyPairs: 16`, první začátek `afterPairs: 10` a délku `beats: 1`. Páry používají zvolený rytmus tance, délka výdrže se počítá v beatech aktuálního tempa pohybu. Nulové `everyPairs` vypne odpovídající doplněk; prázdná nebo chybějící sekce jej také vypne. Po změně katalogu sestav balíček avatara a obnov stránku.
+
+#### Jak se pohyby skládají a přizpůsobují hudbě
+
 Procedurální vrstva pohupuje páteří/hrudníkem, přidává akcenty hlavou a střídá pohyby paží.
+Paže se v ramenou také drobně střídavě otáčejí dopředu a dozadu, aby se v rytmu pohybovaly lokty. Přidaný výkyv má nejvýše 5° na každou stranu a slábne se silou tance.
+Čtyři motivy v `web/dance-motifs.json` střídají pohupování, výraznější práci paží, ramen a střídavé zvedání pat. Běžný tanec je na místě: nezvedá celá chodidla ani nedělá boční či přední kroky.
+Při zvedání pat se chodidlo otáčí kolem kalibrovaného bodu špičky; protinatočení prstové části ji udržuje vodorovně a opřenou, druhé chodidlo zůstává celé na zemi.
+Postavy bez použitelných kostí špiček zachovají ploché došlápnutí místo odhadu neznámého kontaktu.
+Jednou za čtyři celé pohybové páry může při dostatečné síle a jistotě rytmu proběhnout jemný dvojitý akcent oběma rameny.
+Dva krátké plynulé pulzy nezrychlují pohyb hlavy ani podřepy; slabá hudba je nespouští. Četnost a síla jsou v části `accents` stejného katalogu; prázdná část nebo `pairs: 0` akcenty vypne.
+Motiv se mění po čtyřech celých levopravých párech; parametry paží, ramen a kroků se plynule prolínají.
+Pole `patterns` u motivů určují krátké sekvence celých párů; v běžném tanci střídají zvedání pat s plně opřenými chodidly.
+Při dalším průchodu katalogem se použije další varianta vzoru. Nula v páru nechá obě chodidla opřená, ale horní část těla dál tančí; prázdné `patterns` kroky daného motivu vypne.
+Sekce `passages` porovnává vyhlazenou energii s pomalu se měnící referencí předchozí hudby, ne pouze s pevnou hlasitostí nahrávky.
+Při zklidnění se výrazně zmenší zdvihy pat a podřepy, ramena a paže pokračují jemněji; při návratu energie se rozsah plynule obnoví.
+Reakce má výchozí časovou konstantu jednu sekundu, reference zesílení tři sekundy a zeslabení 45 sekund, takže jednotlivé beaty nepřepínají styl.
+Jde o reakci na změny energie, nikoli rozpoznávání sloky, refrénu nebo žánru. `passages: null` zachová původní škálování podle energie bez této další adaptace.
+Pánev přenáší váhu mezi opřenými chodidly; při zdvihu paty zůstává špička na zemi.
+Energie určuje rozsah, basy a výšky ovlivňují ramena a paže; nejisté tempo nebo ticho zdvihy pat postupně potlačí.
+Katalog odděluje obsah od kódu: lze měnit motivy i počet párů bez úprav algoritmu; prázdný seznam zachová pohupování bez kroků.
 Základní násobitel pohybu horní části těla je 1,5, s vyhlazenými akcenty nástupů a zeslabením podle důvěry.
 Kyčle se jemně pohupují a otáčejí, pánev klesá do ohýbání kolen podle rytmu a chodidla plynule přecházejí do mírně širšího postoje.
 V pomalejším stylu probíhá každý podřep přes dva beaty a celý levopravý pár přes čtyři beaty.
 Režim na každý beat provádí stejný vzor dvakrát rychleji: jeden beat na podřep a dva beaty na pár.
 Oba zachovávají širší, měkce zaoblenou spodní polohu a tlumenou odezvu přizpůsobenou vybrané rychlosti pohybu.
-Výkyv a natočení mají společnou fázi; zrcadlené paže a společný vzorek energie/pásem pro každý pár vyvažují obě poloviny.
+V základním pohupování mají výkyv a natočení společnou fázi; při zvedání pat se výkyv přizpůsobuje opěrné noze.
+Základní zrcadlený rytmus paží a společný vzorek energie/pásem pro každý pár vyvažují obě poloviny mimo přechody mezi motivy; nová asymetrie záměrně střídá vedoucí paži přes více párů.
 Nesouvisející klidový pohyb těla se při tanci utlumí. Tiché pasáže obejdou podržení parametrů páru.
 Akcenty detekovaných nástupů ovlivňují horní část těla místo prudkého stlačení pánve dolů.
 Pro zobrazení pohybu nohou vyber **Celá postava** v nastavení **Záběr**.
 Energie řídí rozsah, frekvenční pásma ovlivňují akcenty a paže a dostatečně jisté BPM postupně srovnává časování pohybů.
-Předloktí se s rostoucí silou tance (energie, intenzita a důvěra v tempo) lehce natáčejí v loktech dopředu, na obou stranách nejvýše o 45°.
-Dlaně se v zápěstích také natáčejí nahoru kolem osy předloktí, se stejným škálováním podle síly tance a omezením na 45°.
-Natočení zápěstí má vyšší zesílení než ohnutí loktů, aby bylo patrné i při běžné úrovni hudby. Obě zesílení jsou zvýšená
-(loket 0,50 a zápěstí 1,35 násobku síly tance), se samostatným vyhlazením (0,12 sekundy pro lokty, 0,16 pro zápěstí) a stejnými limity 45°.
+Předloktí se s rostoucí silou tance (energie, intenzita a důvěra v tempo) natáčejí v loktech dopředu a mírně k sobě, na obou stranách nejvýše o 110° z výchozího směru do stran.
+Dlaně se v zápěstích také natáčejí kolem osy předloktí podle síly tance. Oproti původnímu natočení nahoru se pootočení přibližně o 10° ubírá: pravý palec míří více doprava, levý doleva. Korekce nabíhá s natočením loktů; celkový limit je 45°.
+Zesílení loktů je 3,0 a zápěstí 1,35 násobku síly tance, se samostatným vyhlazením (0,12 sekundy pro lokty, 0,16 pro zápěstí).
+Rychlost změny natočení loktů je omezená na 2 radiány za sekundu, aby větší rozsah nezpůsoboval prudké pohyby při náběhu nebo zeslabení.
+Při běžné síle tance míří předloktí přibližně dopředu až lehce dovnitř; celkový limit natočení zápěstí je 45°.
+Prsty se při tanci navíc mírně přivírají do volné pěsti, včetně jemného pokrčení palců. Sevření plynule nabíhá s lokty a při zastavení se vrací do uvolněné výchozí pózy.
+Předloktí se navíc v loktech sklápějí přibližně o 10° dolů při zachování vodorovného směru; sklopení plynule nabíhá s natočením loktů a při utlumení mizí.
 Vyhlazená důvěra v tempo kvadraticky škáluje parametry pohybu od 8 % při nulové důvěře do 100 % při plné důvěře,
 včetně rozsahu horní části těla, pohybu kyčlí, hloubky podřepu a šířky postoje.
 Spolehlivý odhad (důvěra alespoň 50 %) se při poklesu důvěry při výchozím nastavení podrží deset sekund, včetně částečného poklesu.
-Potom jeho síla postupně klesá (výchozí časová konstanta šest sekund); při výchozích hodnotách nepotvrzené tempo vyprší po třiceti sekundách.
-Oscilátor drží zapamatované BPM a při nejisté fázi pokračuje vlastním časováním místo okamžitého přepnutí na náhradní rychlost.
-Trvalejší pokles úrovně pod 40 % nedávné referenční RMS obejde podržení po 0,25 sekundy;
-při tichu začne pohyb okamžitě slábnout a tichá pasáž/pauza trvající 1,5 sekundy staré tempo vymaže.
+Potom jeho síla klesá podle křivky ve tvaru S: zpočátku pomalu, uprostřed rychleji a na konci opět pomalu. Při výchozích hodnotách nepotvrzené tempo nadále vyprší po třiceti sekundách.
+Oscilátor po dobu podržení drží zapamatované BPM a při nejisté fázi pokračuje vlastním časováním. Po podržení se spolu s rozsahem pohybu plynule snižuje také tempo tance směrem ke 40 BPM, podle stejné křivky ve tvaru S. Například ze 120 BPM se při výchozích hodnotách po desetisekundovém podržení cílová rychlost dostane přibližně na 103 BPM za dalších šest sekund, na 80 BPM za deset sekund a na 42 BPM za osmnáct sekund. Vyhlazování pohybu přidává malé zpoždění. Po vypršení paměti zůstává pomalé zbytkové pohupování; slabý nepotvrzený odhad je znovu nezrychlí. Nový spolehlivý rytmus rychlost plynule obnoví a znovu srovná fázi bez skoku v póze. Jde pouze o tempo procedurálního pohybu: naměřené BPM v diagnostice ani časování nahraných klipů se tím nepřepisují. Ticho a ztracený vstup nadále pohyb utlumí až do zastavení.
+Velmi tiché i zcela tiché hudební pauzy používají nastavené podržení tempa a zeslabování, dokud pokračuje zachytávání.
+Tanec během tiché pauzy zachovává poslední slyšitelnou energii; naměřená energie a BPM se nemění.
+Ticho samo tanec nespustí bez dříve potvrzeného tempa. Historie tempa vyprší podle nastaveného podržení a zeslabování.
 Paměť vymaže také ztracený/zastaralý vstup nebo zastavení zachytávání. Nově potvrzená změna tempa nahradí uložený odhad.
 Čerstvý spolehlivý odhad (alespoň 60 %) využívá rychlejší, stále plynulý náběh.
 Rozběh se vyhlazuje podle nastaveného času náběhu. Nejisté/zapamatované odhady zachovávají jemnější rozběh.
 Následující společné hodnoty v **Analýze hudby** se ukládají automaticky a platí bez restartu zachytávání:
 
-Změny zdroje animace se prolínají z poslední zobrazené pózy po dobu 1 sekundy, včetně ztráty BPM, ticha a přerušení. Importované klipy mají náběh a doběh nejvýše 1 sekundu (méně u krátkých nebo zrychlených klipů); ruční zastavení trvá 1 sekundu. Opakované klipy mají jednu společnou obálku přes celou sérii: každý náběh/doběh trvá čtvrtinu délky série, omezenou na 0,5–1 sekundu a nejvýše polovinu délky série. Klip dlouhý 0,77 sekundy přehrávaný dvakrát má tedy náběh i doběh 0,5 sekundy. Vestavěná gesta mají obálky 0,5 nebo 1 sekundu. Přechody kamery zůstávají 2 sekundy. Uložené uživatelské časování tance se zachovává.
+Změny zdroje animace se prolínají z poslední zobrazené pózy po dobu 1 sekundy, včetně ztráty BPM, ticha a přerušení. Importované klipy mají náběh a doběh nejvýše 1 sekundu (méně u krátkých nebo zrychlených klipů); ruční zastavení trvá 1 sekundu. Opakované klipy mají jednu společnou obálku přes celou sérii: každý náběh/doběh trvá čtvrtinu délky série, omezenou na 0,5–1 sekundu a nejvýše polovinu délky série. Klip dlouhý 0,77 sekundy přehrávaný dvakrát má tedy náběh i doběh 0,5 sekundy. Hudební taneční klipy se touto obálkou prolínají přímo s průběžně běžícím procedurálním tancem, včetně nohou a pánve: bez mezikroku přes idle pózu a bez nového náběhu tance po skončení klipu. Vestavěná gesta mají obálky 0,5 nebo 1 sekundu. Přechody kamery zůstávají 2 sekundy. Uložené uživatelské časování tance se zachovává.
 
 | Časování | Výchozí hodnota | Rozsah |
 |---|---|---|
 | Podržení tempa při ztrátě rytmu | 10 s | 0–60 s |
 | Zeslabování po podržení tempa | 6 s | 0,1–30 s |
 | Náběh tance | 0,5 s | 0,1–5 s |
-| Zastavení tance | 1 s | 0,1–5 s |
+| Zastavení tance | 1 s | 0,1–60 s |
 
-Podržení/zeslabování platí pro nejisté tempo ve stále slyšitelné hudbě; tiché pauzy a zastaralý vstup nadále mažou historii.
-Zeslabování je časová konstanta exponenciální odezvy, nikoli pevná délka klipu. Konečné vypršení paměti se škáluje jako podržení + (20/6) × zeslabování.
+Podržení/zeslabování platí pro nejisté tempo i velmi tiché nebo zcela tiché hudební pauzy. Zastaralý vstup a zastavení zachytávání mažou historii.
+Každý spolehlivý zvukový snímek obnovuje podržení tempa, i když má nižší jistotu než dřívější maximum. Podržení začíná od posledního spolehlivého snímku, nikoli od nejsilnějšího odhadu.
+Zastavení tance řídí doběh po vypnutí tance nebo analýzy či ztrátě čerstvých zvukových snímků. Nenahrazuje podržení/zeslabování při hudebních pauzách. Úpravy časování se ukládají už při psaní; neplatná hodnota zobrazí při opuštění políčka validační hlášení.
+Zeslabování škáluje délku přechodu ve tvaru S, neurčuje délku klipu. Přechod trvá (20/6) × zeslabování a má na obou koncích nulovou strmost; konečné vypršení paměti zůstává podržení + (20/6) × zeslabování. Hodnota zeslabování 6 sekund tedy znamená 20sekundový přechod po podržení. Uložené hodnoty časování se nemění.
 Náběh/zastavení jsou přibližné časy odezvy běžného tance; tlumení kloubů a prolínání póz zůstává aktivní.
 Zastavení nahraných klipů spuštěných hudbou používá nastavenou dobu zastavení. Potvrzené přednostní akce je mohou přerušit okamžitě.
 Bez nedávného spolehlivého odhadu zůstává jen drobný zbytkový pohyb i při intenzitě **Velmi výrazná**.
@@ -994,7 +1073,9 @@ Při pohupování a podřepu zachovává délky kostí i kalibrovanou výšku/or
 Každé chodidlo se při rozšíření postoje posune ven nejvýše o 4,5 % délky nohy, obvykle několik centimetrů;
 při utlumení pohybu se postoj opět zúží. Pohyb se přizpůsobuje naměřené délce nohou.
 Modely bez úplných řetězců nohou zachovají pohyb horní části těla bez posunu pánve.
-Kroky, střídavé zvedání chodidel a propracovanější choreografie zůstávají další prací.
+Výchozí katalog má boční/přední posuny a zdvih celého chodidla nulové. Při zvednutí paty IK mění natočení i polohu kotníku kolem pevné špičky; druhá noha zůstává opřená.
+Zvedání celých nohou a kroky jsou vyhrazené pro případnou samostatnou komplexnější choreografii, nikoli tento tanec na místě.
+Delší choreografie a vizuální doladění na dalších postavách zůstávají další prací.
 Vrstva je nezávislá na **Klidovém pohybu těla** a má vlastní výslovné zapnutí.
 Ruční/VRMA/testovací animace, výslovně spuštěné ruční nahrávání, příprava/přehrávání řeči a generování odpovědi mají přednost;
 pohyb podle hudby potom plynule pokračuje, pokud je zapnutý a přichází čerstvý slyšitelný vstup.
@@ -1002,7 +1083,7 @@ Náhodné klidové animace jsou při zapnutém pohybu podle hudby pozastavené. 
 pohyb podle hudby neblokují: samotná hudba může spustit zachytávání řeči či místní přepis ještě před rozpoznáním oslovení.
 Potvrzené povely animací a zpracování odpovědí mají nadále přednost a tanec po nich pokračuje.
 Stav u avatara vysvětluje pozastavení a čekání na zvuk. Avatar mimo viditelnou oblast nebo vypnutý avatar se neanimuje;
-posunutí stránky k avatarovi vrstvu obnoví bez přehrávání starých rytmů. Skrytí stránky prohlížeče nadále zastaví vstup.
+posunutí stránky k avatarovi vrstvu obnoví bez přehrávání starých rytmů. Skrytí stránky může pozastavit vykreslování, ale zachytávání hudby zůstává aktivní.
 Pohybová vrstva je v `web/avatar-music.mjs`, připojená místními událostmi `hlas:music-state` a `hlas:music-features`.
 
 Po celou dobu běžící analýzy hudby se náhodné animace při nečinnosti nespouštějí, ani v tichu nebo při vypnutém pohybu podle hudby.
@@ -1011,6 +1092,7 @@ Ruční spuštění, hlasové povely a situační animace při komunikaci mají 
 
 **Nahrané taneční animace:** v knihovně Avatara rozbal nesystémovou animaci, zapni **Taneční animace**,
 zadej **BPM animace** (30–300, lze i desetinné hodnoty). Změny se ukládají automaticky; vypnutí tance zachová její BPM pro pozdější použití.
+U vlastních nahraných klipů lze použít **Odhadnout BPM z pohybu**. Experimentální lokální analýza sleduje rychlost i polohu chodidel, pánve a rukou v původním klipu (nejvýše prvních 60 sekund). Vedle pravidelných smyček hledá rytmus v překrývajících se šestisekundových úsecích, odstraňuje pomalý posun a porovnává opakovanou podporu více kloubů; celá choreografie se nemusí opakovat. Náhodná shoda v jediném úseku nestačí. Lokální návrhy zůstávají předběžné; skutečné taneční klipy nyní pokrývají regresní testy, nikoli ověření tempa původní hudby. Nabídne BPM a alternativy polovičního/dvojnásobného tempa; pole se změní a automaticky uloží až tlačítkem **Použít … BPM**. Ruční hodnoty ani prázdné BPM samotná analýza nepřepisuje. Síla opakování není pravděpodobnost správného tempa původní hudby. Krátké či nepravidelné klipy mohou zůstat bez odhadu; slabé návrhy ověř náhledem a blikajícím ukazatelem BPM. Analýza nepotřebuje hudbu ani přístup k síti, nemění živou postavu a zatím neurčuje první beat uvnitř klipu.
 Je zde jediný taneční checkbox; **Používat při nečinnosti** ani **Povolit automatické animace** nejsou pro přehrávání do hudby nutné.
 Musí běžet analýza hudby i **Pohyb avatara podle hudby**, se slyšitelným vstupem a dostatečně jistým živým tempem.
 Plánovač rovnoměrně vybírá z vhodných nahraných klipů a neopakuje poslední klip, pokud existují alternativy.
@@ -1062,10 +1144,19 @@ v `web/music-periodicity.mjs` (basy, 100–250 Hz a celé pásmo). Nezávislé d
 aby výrazný zvuk ve výškách potlačil následující basový nástup. Normalizovaná periodicita a široká, měkká preference kolem 120 BPM
 pomáhají rozlišit soupeřící rytmická dělení; nejde o pevné tempo ani tvrdý limit. První odhad vyžaduje alespoň
 2,5 sekundy spektrální historie a čtyři kandidáty nástupů. Vynechané beaty a údery navíc zachovávají historii intervalů.
+Nezávislá větev v `web/music-continuous-tempo.mjs` pravidelně hledá také plynulé kolísání absolutní energie
+basů, středů a RMS, i bez detekovaných nástupů. Porovnává historii nejvýše osmi sekund s posledními třemi sekundami;
+první návrh potřebuje nejméně čtyři sekundy a opakované potvrzení. Stálý tón, pouhé zesilování a náhodný šum
+nejsou v syntetických regresích dostatečným důkazem rytmu. Při stejně podpořených násobcích preferuje nejkratší opakování;
+to neřeší obecnou hudební nejednoznačnost polovičního/dvojnásobného tempa.
+Tato větev vrací BPM a důvěru, ale fázi ponechává `null` (`phaseConfidence: 0`): maximum energie neurčuje spolehlivě beat.
+Tanec pak drží rychlost bez vynuceného zarovnávání; nahrané klipy dál potřebují známou fázi pro spuštění.
 WASAPI drží v paměti nejvýše 96 odvozených spektrálních snímků a předává všechny nepřečtené snímky v pořadí pomocí pořadového ukazatele,
 takže streamování HTTP nezahazuje mezilehlé nástupy. Přetečení fronty se počítá v `droppedFrames`; PCM se do fronty neukládá.
 Návaznost zvýhodňuje současnou mřížku a jiné tempo potřebuje před nahrazením opakované potvrzení.
-Krátká nejistota ponechá předběžné BPM s klesající důvěrou; dvě sekundy bez podporujícího beatu jej vymažou.
+Krátká nejistota ponechá předběžné BPM s klesající důvěrou; větev nástupů vyprší po dvou sekundách bez podpory.
+Chybějící nástupy nemažou průběžnou analýzu energie. Ta bez nového potvrzení vyprší do jedné sekundy,
+po odeznění kolísání navíc potřebuje nejvýše 1,25 sekundy k odmítnutí dřívějšího rytmu; přerušení vstupu resetuje analýzu.
 **Diagnostika hudby** hlásí, zda tempo sleduje rytmus, ověřuje jej po nepravidelném/vynechaném beatu, nebo jej teprve hledá.
 Výpadky vzorkování do 0,75 sekundy zachovávají historii; snímek po dlouhém výpadku nesmí vytvořit falešný nástup.
 Stále jde o heuristiku, nikoli rozpoznávání hudby oproti řeči; husté synkopy, nejednoznačnost polovičního/dvojnásobného tempa
@@ -1074,17 +1165,23 @@ a další nahrávky ještě vyžadují vyhodnocení. Regresní vzorek ze skladby
 Syntetické testy pokrývají také soupeřící vrstvy 120/192 BPM a skutečné pulzy v rozsahu 60–200 BPM.
 Zvukový graf je ztlumený proti zpětné vazbě a nepoužívá STT, cloudové požadavky ani trvalé ukládání audia.
 
-Vizuální ověření rozšířeného pohybu a doladění podřepů, důvěry a souměrnosti na uživatelově avatarovi zůstává otevřené;
-první pohyb už uživatel potvrdil jako dobře sledující beaty. Automatické testy nenahrazují toto posouzení.
-Zbývající rozšíření a ověření sleduje [FUTURE_WORK – Tanec avatara podle živé hudby](FUTURE_WORK.cs.md#tanec-avatara-podle-živé-hudby).
+Uživatel kladně posoudil tanec na místě, zvedání pat, dvojité akcenty ramen, sekvence a přizpůsobování energii.
+Další vizuální doladění na jiných postavách a posouzení novějších vrstev pohledu, mimiky, stylů a frázování zůstává otevřené; automatické testy toto posouzení nenahrazují.
+Zbývající rozšíření a ověření sleduje [FUTURE_WORK – Rozšíření a ověření tance podle živé hudby](FUTURE_WORK.cs.md).
 Pohybový adaptér přijímá odvozené parametry odděleně od zachytávání zvuku; na tomto rozhraní může stavět další choreografie.
 Ověření: `python -m unittest tests.test_music_capture tests.test_backend`, `node tests/test_music_native.mjs`,
 `node tests/test_music_analysis.mjs`, `node tests/test_music_input.mjs`, `node tests/test_music_ui.mjs`,
 `node tests/test_avatar_music.mjs` (včetně kontaktu/orientace chodidel, směru kolen, mezí paží a změněných proporcí nohou ve třech měřítkách), `npm run test:js`.
 `node tests/test_music_motion_quality.mjs` ověřuje zeslabení podle důvěry, plynulé spodní polohy podřepu při 30/60/120 FPS a čtvrtou intenzitu.
-`node tests/test_music_tempo_memory.mjs` ověřuje podržení/pokles při výpadku jistoty, reset při ztišení/pauze, zachování rychlosti a zrcadlení těla/paží/podřepů.
+`node tests/test_music_tempo_memory.mjs` ověřuje podržení/zeslabování tempa, pomalejší pohyb po podržení, reset po zastavení vstupu a zrcadlení základních pohybů těla/paží/podřepů.
+`node tests/test_music_tempo_slowdown.mjs` ověřuje rychlost během podržení, zpomalování podle nastaveného zeslabování ke 40 BPM, souběžné zmenšování pohybu, vypršení paměti bez opětovného zrychlení, plynulý návrat rytmu a zastavení při tichu při 30/60/120 FPS v obou rytmických režimech.
 `node tests/test_music_tempo.mjs` ověřuje souvislé BPM přes chybějící/přidané nástupy, časové odchylky, krátké výpadky vzorkování a skutečné změny tempa.
 `node tests/test_music_dance_rhythm.mjs` ověřuje dvojnásobnou frekvenci pohybu, nezměněné zdrojové BPM, plynulé přepínání stylu a souměrnost při 30/60/120 FPS.
+`node tests/test_music_choreography.mjs` ověřuje střídání motivů, opěrnou nohu, vyváženost a plynulost kroků při 30/60/120 FPS.
+`node tests/test_music_dance_details.mjs` ověřuje občasné dvojité akcenty na kostře, potlačení při slabé hudbě, pevný kontakt špiček při střídání pat, VRM 0/1 a náhradní chování bez kostí špiček při 30/60/120 FPS.
+`node tests/test_music_dance_phrases.mjs` ověřuje přechody klidná/energická pasáž při různých hlasitostech, zachování tempa, menší podřepy, sekvence kroků a pohybu na místě a explicitně prázdné vzory při 30/60/120 FPS.
+`node tests/test_music_dance_phrasing.mjs` ověřuje odpovědi protější stranou s obměnou síly, jednodobé výdrže horní části těla, pokračující práci nohou a nezávislý pohled, plynulé uvolnění, přednostní přerušení a vypnutí daty při 30/60/120 FPS v obou rytmických režimech.
+`node tests/test_music_continuous_tempo.mjs` ověřuje 60–200 BPM bez detekovaných nástupů, oddělení fáze, změnu tempa a odmítnutí stálého tónu, šumu a zesilování.
 
 ## Připojení ChatGPT a první odpověď
 
@@ -2019,8 +2116,11 @@ Krátké výpadky nevytvářejí přechody. Nedostupná, zastavená nebo zamrzl�
 neznámý stav, nikoli odchod. Po obnovení se stejný potvrzený stav neopakuje.
 
 Při skrytí stránky, úspoře prostředků nebo vypnutí detekce se kamera i pracovní vlákno
-uvolní. Při návratu na stránku se zapnutá detekce obnoví. Reakce při probíhajícím
-rozhovoru nebo jiné činnosti se přeskočí, aby jej nepřerušily; detekce a stav pokračují.
+uvolní. Při návratu na stránku se zapnutá detekce obnoví. Zapnuté reakce na příchod
+a odchod používají společné přehrávání událostí: nová reakce přeruší předchozí reakci
+včetně tanečního klipu. Platí běžná pravidla hlasového přehrávání; samotná detekce
+nepřerušuje generování odpovědi ani nevynucuje zastavení běžné mluvené odpovědi.
+Přechody animací používají stávající plynulé prolínání.
 Při zamítnutí oprávnění či odpojení kamery použij po nápravě **Zkusit kameru znovu**.
 Souběžný přístup jiné aplikace závisí na ovladači kamery. Praktickou spolehlivost
 s konkrétním umístěním PIXY, osvětlením a sedícím člověkem je potřeba ověřit na místě.
@@ -2044,9 +2144,17 @@ Při zapnutém naslouchání lze použít místní povely **„Miko, zapni fotoa
 pravidel naslouchání vynechat oslovení. Povely fungují i jako oslovené textové příkazy,
 bez požadavku na jazykový model. Použije se nastavené oslovení a komunikační jazyk;
 konkrétní fráze najdeš v přehledu **Povely** i pod náhledem. Přesné české a anglické
-fráze jsou v `settings.cameraCommands` v `config.defaults.json`, vlastní úplné nastavení
-patří do `values.cameraCommands` v `.local/config.json`. Akce `open`, `capture`, `cancel`
-mají seznamy `cs` a `en`; explicitně prázdný seznam vypne příslušné hlasové fráze.
+fráze upravíš v **Reakce na události** u událostí **Otevřít fotoaparát**, **Vyfotit**
+a **Zrušit focení**. Jejich seznamy `phrases.cs` a `phrases.en` v `eventReactions`
+jsou jediným zdrojem povelů; prázdný seznam vypne příslušné hlasové fráze.
+Výchozí hodnoty jsou v `config.defaults.json`, vlastní reakce v `.local/config.json`.
+Při prvním spuštění po aktualizaci se převedou i dříve používané výchozí povely,
+pokud v konfiguraci chybí `values.cameraCommands`. Do neprázdné knihovny se doplní
+chybějící události fotoaparátu a jejich prázdné fráze; již vyplněné fráze a ostatní
+nastavení událostí mají přednost. Vlastní `values.cameraCommands` se při převodu
+odstraní, včetně zachování jejich prázdných seznamů. Prázdná knihovna událostí
+zůstane prázdná. Převod se zaznamená, takže pozdější vymazání frází zůstane platné
+i po restartu. Tlačítka fungují i bez aktivačních frází.
 
 **Zrušit focení**, klávesa Escape nebo hlasový povel zavře náhled bez snímku.
 Focení se zruší i při skrytí stránky, úspoře prostředků, změně rozhovoru nebo zahájení
@@ -2065,7 +2173,7 @@ Povel nejprve spustí svoji reakci a zároveň může začít systémová operac
 
 **Vyzkoušet reakci** přehraje aktuální hlas a pohyb bez systémové operace a bez změny odstupu skutečných událostí. Změny se ukládají automaticky; textové úpravy po krátké pauze v psaní. Výběr animací a oblasti dvojkliku jsou vedle sebe. Vlastní položky lze přidávat a mazat; systémové lze vypnout nebo změnit jejich vazbu, jejich název se neupravuje. Definice animací už nemají vlastní fráze ani spouštěče. Jedna aktivace vyvolá jednu událost.
 
-Seznam `eventReactions` používá distribuční hodnoty z `config.defaults.json` a uživatelské hodnoty z `.local/config.json`. Prázdný seznam `[]` explicitně vypne přiřazení a nevrací výchozí hodnoty. Fráze, animační výběry, dvojkliky a intervaly opakování se nastavují výhradně u událostí. Metadata animací obsahují pouze vlastnosti pohybu a popis; jazykové profily obsahují oslovení a hlas. Převod starých konfigurací ani historické spouštěcí klíče se nepodporují. Zachovávají se vlastní texty, prázdné hodnoty a jazykové varianty.
+Seznam `eventReactions` používá distribuční hodnoty z `config.defaults.json` a uživatelské hodnoty z `.local/config.json`. Prázdný seznam `[]` explicitně vypne přiřazení a nevrací výchozí hodnoty. Fráze, animační výběry, dvojkliky a intervaly opakování se nastavují výhradně u událostí. Metadata animací obsahují pouze vlastnosti pohybu a popis; jazykové profily obsahují oslovení a hlas. Historické spouštěcí klíče animací se nepodporují; jednorázový převod kamerových příkazů je popsaný výše. Zachovávají se vlastní texty, prázdné hodnoty a jazykové varianty.
 
 ### Hlasové povely animací
 
@@ -2106,3 +2214,9 @@ Podsekce **Avatar → Zobrazení** obsahuje společnou volbu **Pozadí a orámov
 Stíny avatara používají ve výchozím nastavení mapu 4096 × 4096 (s omezením podle možností grafiky), přesnější pokrytí postavy a filtrované hrany. Parametry `avatarShadowQuality` lze upravit v `.local/config.json`; distribuční hodnoty jsou v `config.defaults.json`. Vyšší rozlišení zvyšuje nároky na grafickou paměť a vykreslování.
 
 Vedle jasu osvětlení v nastavení Avataru lze upravit kontrast a sytost barev od 0 do 200 %. Hodnota 100 % zachovává původní vzhled; sytost 0 % zobrazuje avatara černobíle. Změny se projeví ihned, ukládají se na serveru a nemění pozadí ani ovládací prvky.
+
+### Stavy postavy
+
+**Nastavení → Stavy** obsahuje zpočátku prázdnou upravitelnou knihovnu. Libovolný stav lze přidat, přejmenovat nebo odebrat; aplikace nemá žádné konkrétní stavy zabudované v kódu. Každý stav vybírá jednu volitelnou animaci ve smyčce, spouštěcí a ukončovací události z Reakcí na události a dva nezávislé přepínače: vypnutí průpovídek a vypnutí idle pohybů (průběžných klidových pohybů i plánovaných idle událostí). Odkazy na události používají stabilní ID definic; chybějící události nebo animace zůstávají viditelné, aby šlo přiřazení opravit nebo zrušit. Událost může spouštět jen jeden stav a nemůže stejný stav zároveň spouštět i ukončovat.
+
+Aktivní je vždy jeden stav. Spouštěcí událost nahradí aktuální stav; ukončovací událost vrátí Miku do běžného chování. Opětovné spuštění stejného stavu jeho animaci nerestartuje. Dočasné reakce, řeč, ruční animace a tanec mají přednost před animací stavu, která potom pokračuje. Vypnutí průpovídek se týká automatických průpovídek, nikoli rozhovoru nebo odpovědí na události. Definice se ukládají do `.local/config.json` pod `companionStates`, s prázdnou distribuční výchozí hodnotou v `config.defaults.json`. Aktivní stav je dočasný a při obnovení stránky se vymaže. Změny se ukládají automaticky; odebrání nebo změna aktivní definice se ihned projeví v chování. Náhled události aktivní stav nikdy nemění.

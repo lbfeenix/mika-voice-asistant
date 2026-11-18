@@ -4,6 +4,28 @@ import json
 from urllib.parse import unquote
 
 
+def command_context(settings, language):
+    """Build bounded vocabulary from enabled localized events, never response text."""
+    if language not in ("cs", "en"):
+        return None
+    profile = settings.get("languageProfiles", {}).get(language, {})
+    phrases = [profile.get("assistantAddress", settings.get("assistantAddress", ""))]
+    for event in settings.get("eventReactions", []):
+        if event.get("enabled"):
+            phrases.extend(event.get("phrases", {}).get(language, []))
+    selected = []
+    length = 0
+    for phrase in phrases:
+        text = phrase.strip()
+        if not text or text in selected or any(ord(char) < 32 for char in text):
+            continue
+        if length + len(text) + 2 > 1000:
+            continue
+        selected.append(text)
+        length += len(text) + 2
+    return ". ".join(selected) or None
+
+
 def decode_stt_hints(encoded):
     if not encoded:
         return None

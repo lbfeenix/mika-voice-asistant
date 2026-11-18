@@ -2,6 +2,12 @@
 
 **English** | [Čeština](README.cs.md)
 
+While voice models are being prepared, the main view shows whether speech recognition
+is still loading or the reply voice is being prepared. The notice disappears when
+preparation finishes; errors remain visible. The interface stays usable during preparation,
+but wait before giving voice commands or expecting spoken reactions. Recognition is prepared
+when connecting the microphone or starting listening; the reply voice on page load and voice changes.
+
 Tests are in [`tests/`](tests/README.md). Run all Python tests with
 `.\.venv\Scripts\python.exe -m unittest discover -s tests -t .` and JavaScript tests with `npm run test:js`.
 
@@ -323,6 +329,8 @@ Distribution defaults are in [`config.defaults.json`](config.defaults.json), inc
 
 Saved values in `.local/config.json` (and browser storage for device preferences) take precedence. Only missing keys inherit defaults; `false`, `0`, empty strings and empty arrays remain explicit user values. Nested objects inherit missing fields, while arrays replace the default array. Defaults are not copied into user configuration during first-run initialization, so later changes also apply to existing installations wherever a preference has not been saved. To restore inheritance, remove the corresponding key from the saved configuration with the server stopped. Existing saved preferences remain unchanged. The defaults file must remain complete and valid; a missing or invalid file reports an error instead of silently using hardcoded values. Recording, music capture and sign-in are session actions and are never automatically started by restoring preferences. Listening starts automatically only when its startup preference is enabled.
 
+Under **Settings → Microphone**, **Load microphones** briefly requests microphone access to reveal device names, then releases the temporary stream. Allow access in the browser if prompted. The list also refreshes when devices change or listening connects; the saved device selection is retained when available. Loading names does not start listening.
+
 Under **Settings → Microphone**, enable **Start listening automatically on startup** to try starting continuous listening whenever the page opens. This preference is off by default. If browser permissions or audio restrictions prevent startup, use the listening button at the top.
 
 Every successful listening start, including automatic startup, manual restart and resumption after resource saving, waits for an addressed question or an explicit start phrase. Starting the microphone never opens a conversation without an address or plays the greeting event. Previously saved automatic-conversation preferences are removed when the server loads the configuration.
@@ -366,6 +374,8 @@ Context attachment budgets include files from retained older messages. Lower the
 Resource ceilings remain fixed in `runtime_options.py`; changing preferences does not bypass file-format checks or service/model limits. Size units are MiB (1,048,576 bytes).
 
 Advanced microphone and STT tuning lives in the top-level `speechRecognition` section of `config.defaults.json`.
+
+**Use command vocabulary as recognition context** is enabled by default (`commandContext`). For automatic recordings up to `commandContextMaxSeconds` seconds (default 6, including silence), it adds the assistant address and enabled event phrases in the recognition language as context. Context comes from existing configuration; empty lists remain empty. Manual diagnostics, automatic language detection, and longer recordings use ordinary transcription. Context may improve short commands but can also bias brief ordinary replies; it does not bypass confidence checks or guarantee a correct transcript. The `command_context_applied` result field indicates whether it was used. The switch and duration limit are available among the decoder controls in speech recognition settings.
 All these options are also editable in **Advanced speech recognition**, in conversation Settings.
 The four collapsible groups cover microphone processing, speech detection/timing, the decoder/Silero filter and all four quality profiles.
 Changes save automatically to `.local/config.json` under `values.speechRecognition`; only changed fields override the distribution defaults.
@@ -762,7 +772,7 @@ VRM/VRMA remains Mika's foundation; dancing alone is not a reason to change form
 
 The **Ground** appearance select offers **None / Pedestal / Floor / Custom pedestal**. **Ground color**, on the right of the select, is shared by the built-in pedestal and floor. Color changes apply immediately and are saved as `avatarGroundColor`; the control is disabled for custom models to preserve their original materials and textures.
 
-Under **Custom pedestal**, upload multiple GLB files with embedded textures (up to 50 MiB each and 50 models in the library), select them or delete them with confirmation. External files and URLs in models are unsupported. Models automatically scale with avatar height; at size 1, their largest horizontal dimension matches the built-in pedestal diameter. Standing height is determined by a downward ray at X=0, Z=0, rather than the highest point of the entire model, so raised edges do not affect alignment. A model without a surface at its center is not displayed and produces an error. **Pedestal size**, **Pedestal rotation (degrees)** and **Pedestal height offset** allow adjustments; height offset is a multiple of avatar height. Model selection and adjustments are shared across custom pedestals and saved as `avatarGroundModel`, `avatarGroundScale`, `avatarGroundRotation` and `avatarGroundOffset`. Uploaded models stay local and are included in backups and restoration.
+Under **Custom pedestal**, bundled models from `web/assets/grounds/catalog.json` appear alongside user uploads and cannot be deleted through the application. The distribution catalog is initially empty; add self-contained GLB files and catalog entries to extend the selection without code changes. Upload multiple GLB files with embedded textures (up to 50 MiB each and 50 models in the library), select them or delete them with confirmation. External files and URLs in models are unsupported. Models automatically scale with avatar height; at size 1, their largest horizontal dimension matches the built-in pedestal diameter. Standing height is determined by a downward ray at X=0, Z=0, rather than the highest point of the entire model, so raised edges do not affect alignment. A model without a surface at its center is not displayed and produces an error. **Pedestal size**, **Pedestal rotation (degrees)** and **Pedestal height offset** allow adjustments; height offset is a multiple of avatar height. Model selection and adjustments are shared across custom pedestals and saved as `avatarGroundModel`, `avatarGroundScale`, `avatarGroundRotation` and `avatarGroundOffset`. Uploaded models stay local and are included in backups and restoration.
 
 The built-in low circular pedestal and wider floor with a soft edge scale with avatar height and stay under the soles without moving the character. All variants use the current lighting and receive character shadows when cast shadows are enabled; they do not provide collisions or fix sliding feet in animations. The selection is saved as `avatarGround` (`none` / `pedestal` / `floor` / `custom`), defaulting to `none`. Override the base appearance through `values.avatarGroundAppearance` in `.local/config.json`; distribution values live in `config.defaults.json`. The object contains `color` (`#RRGGBB`, used when no explicit `avatarGroundColor` is saved), `pedestalRadius`, `pedestalHeight` and `floorRadius` (dimensions as multiples of avatar height). An empty override preserves the default appearance.
 
@@ -929,12 +939,13 @@ for other Windows applications, select an entire screen and enable system audio 
 The application requests system audio as a hint; the browser still decides which sources are available
 ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia)).
 The panel explains when a selected source returns only video and releases that unused capture.
-Temporarily hiding the page during the source picker no longer cancels the pending request;
-after the picker succeeds, an already hidden page still stops the test.
+Hiding the tab, minimizing the window or losing focus keeps music capture active,
+including during source selection. The browser may pause background rendering;
+returning resumes analysis and dancing without another start or shared audio selection.
 Watch processed frames, analyzed duration, input dBFS, energy and relative frequency-band meters.
 Tempo and confidence appear after several regular onsets; a dash means no usable tempo estimate yet.
 Silence still produces processed frames, so an increasing counter confirms that analysis is running.
-**Stop music analysis**, ending browser sharing, hiding the page or leaving it releases the capture and clears the readings.
+**Stop music analysis**, ending browser sharing or leaving the page releases the capture and clears the readings.
 Music analysis does not start voice recognition; detailed diagnostics are in **Settings → Music analysis → Music diagnostics**.
 To try motion, enable **Let the avatar move to the music** and watch the conversation avatar after closing Settings.
 Choose **Gentle**, **Normal**, **Lively** or **Very lively** intensity (0.5×, 1×, 1.5×, 2×).
@@ -948,44 +959,112 @@ Restoring preferences never starts audio capture: check **Enable music analysis*
 Analysis alone leaves the avatar unchanged; the movement checkbox alone does not start capture, while the dance command enables both.
 Disable **Let the avatar move to the music** to stop only movement, or stop analysis to end both. **Stop all** also ends music capture but preserves the movement preference.
 
+#### Completed dance features and movements
+
+The default dance is generated continuously from live audio, without a prerecorded choreography. The user positively assessed its current form, including alternating heels, double shoulder accents, sequences and calm/energetic adaptation. Visual refinement on additional characters and evaluation with more music continue.
+
+Mika combines these movements during the default dance:
+
+- **Torso:** lateral spine/chest sway, gentle chest turns and small rhythmic forward bends.
+- **Head:** gentle rhythmic nods, tilts and turns linked to body motion.
+- **Shoulders:** alternating shoulder motion and occasional double pulses with both shoulders when the music is sufficiently strong.
+- **Arms and elbows:** alternating arm movements, small opposing forward/backward shoulder swings and forearms turning forward to slightly inward. The forearms also pitch slightly downward.
+- **Wrists and fingers:** smoothly rotating palms and fingers/thumbs curling slightly into a loose fist; returning to a relaxed pose when movement stops.
+- **Pelvis and knees:** weight transfer, gentle hip sway and turns, and soft rhythmic knee dips with a rounded turnaround at the bottom.
+- **Stance and feet:** smoothly widening the stance slightly and alternating heel raises with planted toes; the opposite sole stays flat on the floor. Pairs with both feet fully planted separate the raises.
+
+Gentle arm asymmetry is now available to try: one arm emphasizes the motion while the other accompanies it, switching after several pairs. The gaze independently chooses between the actual hand positions, the user (the preview camera) and straight ahead, with longer random holds. This layer adds no sideways head tilt; it only changes gaze direction and head yaw/pitch. It respects the camera-tracking toggle and gesture or uploaded-clip priority. The chest gently turns against the pelvis with a small phase lag; leg motion and support remain unchanged. These three additions are implemented, with their appearance still awaiting user assessment.
+
+The `expression` section in `web/dance-motifs.json` sets `armAsymmetry` (default 0.22), `handLook` (0.7), `pairsPerSide` (2), `torsoCounterTurn` (0.14 radians per unit of body strength) and `torsoLag` (0.2 radians of movement phase). Each leading side lasts two complete left/right pairs. Gaze timing is independent of arm leadership and musical phase. Zero disables the corresponding addition; an empty or missing section disables all three. Catalog values are loaded when building the avatar bundle (`npm run build:avatar`); reload the page after changes.
+
+Movement control and composition are also implemented:
+
+- Four data-defined motifs (groove, arms, shoulders, heels) alternate after four left/right pairs, with short sequence variants and smooth transitions.
+- Range responds to energy, frequency bands, intensity and tempo confidence. Calmer passages mainly reduce heel raises and knee dips, while energetic passages restore them; this does not identify verses or choruses.
+- Two rhythm modes and four intensities can change during playback. Tempo memory bridges uncertainty and silent musical breaks using the configured hold and fade; stopping capture or losing fresh input releases the dance. Continuous energy modulation can provide BPM without detected attacks, but does not establish beat phase by itself.
+- Two-bone leg IK preserves bone lengths and floor contact; characters without usable toe bones do not raise their heels.
+- Uploaded dance clips are selected by BPM, scheduled on an estimated beat, adjusted to the tempo and blended directly with the default dance. Custom clips offer experimental local motion-based BPM estimation with explicit application of the result.
+- Microphone, shared-audio and Windows output capture, local voice/text commands, diagnostics and persistent dance preferences are implemented; conditions and controls are described above and below.
+
+The default dance deliberately stays in place: the user rejected lateral steps, forward taps and whole-foot lifts for this style, and the default catalog disables them. Heel raises with planted toes remain part of the dance.
+
+The gaze also occasionally settles straight ahead of Mika, level with the pelvis heading and independent of camera placement. These moments blend smoothly with hand and viewer glances. The `expression.forwardLook` parameter controls this addition's strength (default 1; zero or a missing value disables it). Like the other dance glances, it respects camera tracking and other animation priorities, and adds no sideways head tilt.
+
+Dance gaze now uses `expression.mood.gaze`: `targets` defines signed hand and forward weights, `holdSeconds: [4, 12]` holds forward and viewer glances for 4–12 seconds; each sideways/downward hand target overrides this with `holdSeconds: [2, 6]` for 2–6 seconds, and `transitionSeconds: [1.4, 2.6]` blends between directions. The same target is not selected twice consecutively. `expression.mood.face` adds an occasional gentle smile and partially closed eyes: neutral intervals of 9–22 seconds, accents lasting 4–12 seconds, smile strength 0.18–0.38 and eye closure 0.12–0.3. `expression.mood.closedEyes` independently adds occasional full eye closure after neutral intervals of 18–38 seconds, holding the eyes fully closed for 2–6 seconds with 0.8–1.2-second closing and opening transitions. Full closure blends with partial closure using the stronger value. These clocks are independent of BPM. Facial accents respect the emotion toggle, speech, gestures and imported/state animation priority; ordinary blinking remains active. Missing or empty mood sections disable their additions. The appearance still needs user assessment.
+
+The `styles` section in `web/dance-motifs.json` adds persistent upper-body variations: balanced, arm-led, shoulder-led and relaxed. Playback starts balanced. A profile stays active for at least 180 seconds of audible dancing. Only a subsequent pause of at least six seconds without audible input allows a different profile when music resumes. Continuous music never changes the profile merely because three minutes have passed. Earlier long pauses are not queued for later; short pauses preserve the profile and its accumulated timer. Selection never immediately repeats the same profile, and gains blend over six seconds. Profiles vary arm, shoulder and chest counter-turn emphasis while preserving BPM, head motion, foot contact, knee dips, rhythm mode and the selected intensity. Speech, priority actions and hidden-avatar pauses freeze the timer; explicit disabling resets the session. `intervalSeconds`, `pauseSeconds`, `transitionSeconds` and `profiles` are editable data; an empty or missing profile list disables style variation. These variations do not extract movements from uploaded clips. Visual assessment is still pending.
+
+#### Short dance responses and holds
+
+Mika now occasionally performs two short shoulder/arm accents on one side and repeats them slightly more strongly on the opposite side during the next left/right pair. The next such sequence starts on the other side. Ordinary dancing continues between these sequences; this does not respond to a user gesture or identify a musical phrase.
+
+Separately, she occasionally holds the current arm and torso pose for approximately one beat. Entry and release blend smoothly, head and gaze remain independent, and legs, pelvis and knee dips keep moving with the rhythm. A captured pose fades with dance strength, and priority actions release it. Weak movement, uncertain rhythm or calm passages do not start new holds. Both additions still await user assessment of their appearance.
+
+In `web/dance-motifs.json`, `phrasing.response` controls repetition: `everyPairs: 8`, first start `afterPairs: 4`, strength `amplitude: 0.07` and answer emphasis `answerGain: 1.15`. The `phrasing.hold` section uses `everyPairs: 16`, first start `afterPairs: 10` and duration `beats: 1`. Pairs follow the selected dance rhythm, while hold duration counts beats at the current movement tempo. Zero `everyPairs` disables the corresponding addition; an empty or missing section also disables it. Rebuild the avatar bundle and reload the page after editing the catalog.
+
+#### How movements combine and respond to music
+
 The procedural layer sways the spine/chest, adds head accents and alternates arm movements.
+The upper arms also make small opposing forward/backward rotations at the shoulders, carrying the elbows with the rhythm. The added swing is capped at 5° in either direction and softens with dance strength.
+Four motifs in `web/dance-motifs.json` alternate the groove, stronger arm motion, shoulder motion and alternating heel raises. The default dance stays in place: it does not lift whole feet or take lateral or forward steps.
+Heel raises rotate the foot around its calibrated toe contact; counter-rotation keeps the toe segment flat and planted while the opposite sole remains flat on the floor.
+Characters without usable toe bones retain a flat sole instead of guessing an unknown contact point.
+Once every four complete movement pairs, sufficient strength and rhythm confidence can produce a gentle double accent with both shoulders.
+Two short smooth pulses do not speed up head nods or squats; weak music does not trigger them. Frequency and strength live in the catalog's `accents` section; an empty section or `pairs: 0` disables accents.
+The motif changes after four complete left/right pairs; arm, shoulder and step parameters blend smoothly.
+Each motif's `patterns` define short sequences of complete pairs; the default dance alternates heel raises with fully planted feet.
+The next trip through the catalog uses the next pattern variant. A zero keeps both feet planted for that pair while the upper body keeps dancing; empty `patterns` disable that motif's steps.
+The `passages` section compares smoothed energy with a slowly changing reference from preceding music, rather than only a fixed recording volume.
+When music calms down, heel raises and knee dips shrink substantially while shoulders and arms continue more gently; returning energy smoothly restores the range.
+The default response time constant is one second, with three seconds for reference increases and 45 seconds for decreases, so individual beats do not switch styles.
+This responds to energy changes rather than identifying verses, choruses or genres. `passages: null` retains the original energy scaling without this additional adaptation.
+The pelvis transfers weight between planted feet; during a heel raise the toe stays on the floor.
+Energy controls the range, bass and treble affect shoulders and arms; uncertain tempo or silence gradually suppresses heel raises.
+The catalog separates content from code: edit motifs and the pair count without changing the algorithm; an empty list retains the planted-foot groove.
 The underlying upper-body multiplier is 1.5, with smoothed onset accents and confidence-based attenuation.
 Hips sway and turn gently, the pelvis lowers into beat-driven knee bends, and the feet ease into a slightly wider stance.
 In the slower style, each squat spans two beats and the complete left/right pair spans four beats.
 Every-beat mode performs the same pattern twice as fast: one beat per squat and two beats per pair.
 Both retain a broad, softly rounded bottom and a damped response scaled to the selected movement speed.
-Lateral sway and twist share the same phase; mirrored arms and a shared energy/band sample for each pair keep both halves balanced.
+In the base groove, lateral sway and twist share the same phase; heel raises adapt lateral sway to the supporting foot.
+The underlying mirrored arm rhythm and a shared energy/band sample for each pair keep both halves balanced outside motif transitions; the new asymmetry deliberately alternates the leading arm over multiple pairs.
 Unrelated idle body movement fades out while dancing. Quiet passages bypass the shared-pair hold.
 Detected onset accents affect the upper body rather than abruptly driving the pelvis down.
 Choose **Full body** under **Framing** to see the leg movement.
 Energy controls amplitude, frequency bands affect accents and arm motion, and confident BPM gradually aligns movement timing.
-Forearms bend gently forward at the elbows with increasing dance strength (energy, intensity and tempo confidence), capped at 45° on both sides.
-Palms also turn upward at the wrists around the forearm axis with the same strength scaling and a 45° cap.
-Wrist roll uses a stronger gain than elbow bending so it remains visible at typical music levels. Both gains are increased
-(elbow 0.50, wrist 1.35 times dance amount), with separate smoothing (0.12 seconds for elbows, 0.16 for wrists) and the same 45° caps.
+Forearms turn forward and slightly toward each other at the elbows with increasing dance strength (energy, intensity and tempo confidence), capped at 110° from the initial outward direction on both sides.
+Palms also rotate around the forearm axis according to dance strength. Approximately 10° is subtracted from the original upward roll: the right thumb points farther right and the left thumb farther left. The correction fades in with elbow rotation; the total cap is 45°.
+The elbow gain is 3.0 and wrist gain is 1.35 times dance amount, with separate smoothing (0.12 seconds for elbows, 0.16 for wrists).
+Elbow rotation changes are limited to 2 radians per second so the wider range avoids abrupt movements during startup or attenuation.
+At ordinary dance strength the forearms point approximately forward to slightly inward; the total wrist rotation cap is 45°.
+During dancing the fingers also close slightly into a loose fist, including a gentle thumb curl. The grip fades in with the elbows and returns to the relaxed default pose when dancing stops.
+The forearms also pitch approximately 10° downward at the elbows while preserving their horizontal heading; the pitch fades in with elbow rotation and fades out as movement subsides.
 Smoothed tempo confidence scales motion parameters quadratically from 8% at no confidence to 100% at full confidence,
 including upper-body amplitude, hip movement, knee-dip depth and stance width.
 A reliable estimate (confidence at least 50%) is remembered for ten seconds by default when confidence drops, including partial drops.
-After that its strength decays gradually (a default six-second decay constant); unconfirmed tempo expires after thirty seconds at the defaults.
-The oscillator keeps the remembered BPM and free-runs through uncertain phases instead of switching immediately to fallback speed.
-A sustained level drop below 40% of the recent RMS baseline bypasses the hold after 0.25 seconds;
-silence starts fading motion immediately, and a quiet/silent gap of 1.5 seconds clears the old tempo.
+After that its strength follows an S-shaped fade: slow reduction at first, faster in the middle, then slow again at the end. Unconfirmed tempo still expires after thirty seconds at the defaults.
+The oscillator keeps the remembered BPM during the hold and free-runs through uncertain phases. After the hold, dance speed gradually decreases toward 40 BPM alongside movement amplitude, using the same S-shaped fade. For example, from 120 BPM at the defaults, after the ten-second hold its target speed reaches approximately 103 BPM in another six seconds, 80 BPM in ten seconds and 42 BPM in eighteen seconds. Movement smoothing adds a small delay. Once memory expires, slow residual swaying remains; a weak unconfirmed estimate does not speed it up again. A newly reliable rhythm smoothly restores speed and realigns phase without a pose jump. This only affects procedural movement speed: measured diagnostic BPM and uploaded-clip timing are not rewritten. Silence and lost input still fade movement to a stop.
+Very quiet and silent musical breaks also use the configured tempo hold and fade while capture continues.
+The dance retains its last audible energy during a silent break; measured energy and BPM remain unchanged.
+Silence cannot start a dance without a previously confirmed tempo. Tempo history expires according to the configured hold and fade.
 Lost/stale input or stopping capture also clears the memory. A newly confirmed tempo change replaces the stored estimate.
 A fresh reliable estimate (at least 60%) uses a faster, still blended startup.
 Startup is smoothed according to the configured attack time. Uncertain/remembered estimates retain the gentler startup.
 The following shared **Music analysis** values save automatically and apply without restarting capture:
 
-Animation source changes crossfade from the last visible pose over 1 second, including lost BPM, silence and interruptions. Imported clips fade in and out over up to 1 second (less for short or faster clips); manual stop takes 1 second. Repeated clips share one fade envelope across the entire series: each ramp is one quarter of the series duration, bounded to 0.5–1 second and at most half the series duration. A 0.77-second clip repeated twice therefore uses 0.5-second ramps. Built-in gestures use 0.5 or 1 second envelopes. Camera transitions remain 2 seconds. Saved dance timing overrides are preserved.
+Animation source changes crossfade from the last visible pose over 1 second, including lost BPM, silence and interruptions. Imported clips fade in and out over up to 1 second (less for short or faster clips); manual stop takes 1 second. Repeated clips share one fade envelope across the entire series: each ramp is one quarter of the series duration, bounded to 0.5–1 second and at most half the series duration. A 0.77-second clip repeated twice therefore uses 0.5-second ramps. Music dance clips use this envelope to crossfade directly with the continuously running procedural dance, including legs and hips, without passing through idle or restarting the dance attack after the clip ends. Built-in gestures use 0.5 or 1 second envelopes. Camera transitions remain 2 seconds. Saved dance timing overrides are preserved.
 
 | Timing | Default | Range |
 |---|---|---|
 | Remember tempo after rhythm loss | 10 s | 0–60 s |
 | Fade after tempo hold | 6 s | 0.1–30 s |
 | Dance start time | 0.5 s | 0.1–5 s |
-| Dance stop time | 1 s | 0.1–5 s |
+| Dance stop time | 1 s | 0.1–60 s |
 
-Hold/fade apply to uncertain tempo in still-audible music; quiet gaps and stale input continue to clear history.
-Fade is an exponential response time scale rather than a fixed clip duration. Final memory expiry scales as hold + (20/6) × fade.
+Hold/fade apply to uncertain tempo and quiet or silent musical breaks. Stale input and stopping capture clear history.
+Every reliable tempo frame renews the hold, even when its confidence is below an earlier peak. The hold starts at the last reliable frame, not the strongest estimate.
+Dance stop time controls release after disabling dance or analysis, or losing fresh capture frames. It does not replace tempo hold/fade during musical breaks. Timing edits save while typing; invalid values show a validation message when leaving the field.
+Fade scales the duration of the S-shaped transition rather than specifying a clip duration. The transition lasts (20/6) × fade, with zero slope at both ends; final memory expiry remains hold + (20/6) × fade. A fade value of 6 seconds therefore gives a 20-second transition after the hold. Saved timing values remain unchanged.
 Start/stop times are approximate procedural response times; joint damping and pose blending remain active.
 Stopping music-owned uploaded clips uses the selected stop duration. Confirmed priority actions can interrupt them immediately.
 Without a reliable recent estimate, only small residual movement remains, even at **Very lively**.
@@ -996,7 +1075,9 @@ It preserves bone lengths and the calibrated foot height/orientation during sway
 Each foot moves outward by at most 4.5% of leg length as the stance opens, typically a few centimeters;
 the stance narrows again as motion fades. Movement scales to the measured leg lengths.
 Models without complete leg chains retain upper-body movement without pelvis displacement.
-Walking steps, alternating foot lifts and more elaborate choreography remain future work.
+The default catalog has zero lateral/forward offsets and whole-foot lift. Heel raises change ankle orientation and position around the fixed toe; the other foot stays planted.
+Whole-leg lifts and steps are reserved for possible separate, more complex choreography rather than this in-place dance.
+Longer choreography and visual refinement on more characters remain future work.
 The layer is independent of **Idle body movement** and has its own explicit opt-in.
 Manual/VRMA/test animations, explicit manual recording, speech preparation/playback and response generation take priority;
 music motion resumes smoothly afterwards if enabled and fresh audible input is present.
@@ -1004,7 +1085,7 @@ Random idle animations are suspended while music movement is enabled. Listening 
 do not block music movement: background music may itself trigger speech capture or local transcription before an address is recognized.
 Confirmed animation commands and response processing still take priority, and dancing resumes afterwards.
 The status beside the avatar explains pauses and waiting for audio. Offscreen/disabled avatars do not animate;
-scrolling to the avatar resumes the layer without replaying old beats. Hiding the browser page still stops capture.
+scrolling to the avatar resumes the layer without replaying old beats. Hiding the page may pause rendering, but music capture remains active.
 The motion layer is `web/avatar-music.mjs`, connected through local `hlas:music-state` and `hlas:music-features` events.
 
 Random idle animations do not start while music analysis is running, including silence or when music movement is disabled.
@@ -1013,6 +1094,7 @@ Manual playback, voice commands and communication event animations retain priori
 
 **Uploaded dance animations:** expand a non-system animation in the Avatar library, enable **Dance animation**,
 enter **Animation BPM** (30–300, decimals allowed). Changes save automatically; disabling dance keeps its BPM for later use.
+Custom uploaded clips offer **Estimate BPM from motion**. Experimental local analysis follows foot, pelvis and hand speeds and positions in the original clip (at most its first 60 seconds). Alongside regular loops, it searches overlapping six-second segments, removes slow drift and compares recurring support from multiple joints; the full choreography need not repeat. A chance match in a single segment is insufficient. Local suggestions remain tentative; real dance clips now have regression coverage, not verified original music tempo labels. It suggests BPM and half/double-tempo alternatives; the field changes and autosaves only after clicking **Use … BPM**. Analysis alone never overwrites manual or empty BPM values. Periodicity strength is not the probability of recovering the original music tempo. Short or irregular clips may produce no estimate; check tentative suggestions against the preview and flashing BPM indicator. Analysis needs neither music nor network access, does not pose the live avatar, and does not yet locate the first beat within the clip.
 There is one dance checkbox; **Use when idle** and **Enable automatic animations** are not required for music playback.
 Music analysis and **Let the avatar move to the music** must be running, with audible input and a confident live tempo.
 The scheduler chooses uniformly from matching uploaded clips, avoiding the last clip when alternatives exist.
@@ -1064,10 +1146,19 @@ in `web/music-periodicity.mjs` (bass, 100–250 Hz and broadband). Independent b
 from suppressing a following bass attack. Normalized periodicity and a broad, soft preference around 120 BPM help
 resolve competing subdivisions; this is not a fixed tempo or a hard limit. Initial acquisition requires at least
 2.5 seconds of spectral history and four onset candidates. Missing beats and extra hits preserve interval history.
+An independent branch in `web/music-continuous-tempo.mjs` also regularly searches for smooth absolute-level modulation
+in bass, mids and RMS, even without detected attacks. It compares up to eight seconds of history with the latest three seconds;
+the first proposal requires at least four seconds and repeated confirmation. Held tones, simple swells and random noise
+do not provide sufficient rhythmic evidence in synthetic regressions. Equally supported multiples favor the shortest repetition;
+this does not resolve general musical half/double-tempo ambiguity.
+This branch returns BPM and confidence but leaves phase `null` (`phaseConfidence: 0`): energy maxima do not reliably establish beats.
+The dance follows speed without forced alignment; uploaded clips still require known phase to start.
 WASAPI keeps up to 96 derived spectral frames in memory and transfers all unread frames in order using a sequence cursor,
 so HTTP streaming does not discard intervening attacks. Backlog overflow is counted in `droppedFrames`; no PCM is queued.
 Continuity favors the current grid, and a different tempo needs repeated supporting evidence before replacing it.
-Brief uncertainty retains a provisional BPM with falling confidence; no supporting beat for two seconds clears it.
+Brief uncertainty retains a provisional BPM with falling confidence; the attack branch expires after two seconds without support.
+Missing attacks do not erase continuous level analysis. That branch expires within one second without fresh confirmation,
+and needs up to another 1.25 seconds after modulation ends to reject the previous rhythm; capture interruptions reset analysis.
 **Music diagnostics** reports whether tempo is tracking, being confirmed after an irregular/missing beat, or still being searched for.
 Sampling interruptions up to 0.75 seconds preserve history; a long-gap frame cannot manufacture an onset.
 This remains a heuristic rather than a music/speech classifier; dense syncopation, half/double-tempo ambiguity
@@ -1076,17 +1167,23 @@ and other recordings still need evaluation. A regression from Alok's *Love Again
 Synthetic tests also cover competing 120/192 BPM layers and genuine pulses across 60–200 BPM.
 The graph is muted to prevent feedback and uses neither STT nor cloud requests or persistent audio storage.
 
-Visual verification of expanded motion and the squat, confidence and symmetry refinements on the user's avatar remains open;
-the user already confirmed that the first motion follows beats well. Automated tests do not replace this assessment.
-Remaining extensions and verification are tracked in [FUTURE_WORK – Avatar dancing to live music](FUTURE_WORK.md#avatar-dancing-to-live-music).
+The user positively assessed the in-place dance, heel raises, double shoulder accents, sequences and energy adaptation.
+Further visual refinement on additional characters and assessment of newer gaze, expression, style and phrasing layers remain open; automated tests do not replace this assessment.
+Remaining extensions and verification are tracked in [FUTURE_WORK – Extensions and validation of avatar dancing to live music](FUTURE_WORK.md).
 The motion adapter consumes derived features separately from audio capture; future choreography can build on that boundary.
 Verification: `python -m unittest tests.test_music_capture tests.test_backend`, `node tests/test_music_native.mjs`,
 `node tests/test_music_analysis.mjs`, `node tests/test_music_input.mjs`, `node tests/test_music_ui.mjs`,
 `node tests/test_avatar_music.mjs` (including foot contact/orientation, knee direction, arm bounds and changed leg proportions at three scales), `npm run test:js`.
 `node tests/test_music_motion_quality.mjs` checks confidence attenuation, smooth squat bottoms at 30/60/120 FPS and the fourth intensity level.
-`node tests/test_music_tempo_memory.mjs` checks dropout grace/decay, quiet/pause reset, retained speed and mirrored body/arm/squat pairs.
+`node tests/test_music_tempo_memory.mjs` checks tempo hold/fade, slower movement after the hold, reset after stopping capture and mirrored base body/arm/squat pairs.
+`node tests/test_music_tempo_slowdown.mjs` checks speed during the hold, slowdown toward 40 BPM using the configured fade, simultaneous amplitude reduction, memory expiry without renewed acceleration, smooth rhythm recovery and silence stopping at 30/60/120 FPS in both rhythm modes.
 `node tests/test_music_tempo.mjs` checks continuous BPM through missing/extra onsets, timing jitter, brief sampling gaps and real tempo changes.
 `node tests/test_music_dance_rhythm.mjs` checks double cadence, unchanged source BPM, smooth live style switching and symmetry at 30/60/120 FPS.
+`node tests/test_music_choreography.mjs` checks motif sequencing, supporting feet, balance and smooth steps at 30/60/120 FPS.
+`node tests/test_music_dance_details.mjs` checks occasional double accents on the rig, weak-music gating, fixed toe contact during alternating heel raises, VRM 0/1 and missing-toe fallback at 30/60/120 FPS.
+`node tests/test_music_dance_phrases.mjs` checks calm/energetic transitions at different volumes, tempo continuity, smaller knee dips, step/in-place sequences and explicitly empty patterns at 30/60/120 FPS.
+`node tests/test_music_dance_phrasing.mjs` checks opposite-side responses with varied emphasis, one-beat upper-body holds, continuing leg motion and independent gaze, smooth release, priority interruption and data-driven opt-out at 30/60/120 FPS in both rhythm modes.
+`node tests/test_music_continuous_tempo.mjs` checks onset-free 60–200 BPM, separate phase confidence, tempo changes and rejection of held tones, noise and swells.
 
 ## Connecting ChatGPT and getting a first response
 
@@ -2007,8 +2104,11 @@ transitions. An unavailable, stopped or frozen camera means unknown presence, no
 Recovery does not repeat the same confirmed state.
 
 Hiding the page, saving resources or disabling detection releases the camera and worker.
-Enabled detection resumes when returning to the page. Reactions during a conversation
-or other activity are skipped to avoid interruption; detection and state continue.
+Enabled detection resumes when returning to the page. Enabled arrival and departure
+reactions use shared event playback: a new reaction interrupts the previous reaction,
+including a dance clip. Normal speech playback rules apply; detection itself does not
+interrupt response generation or force an ordinary spoken response to stop.
+Animation transitions use the existing smooth crossfade.
 After fixing denied permission or a disconnected camera, use **Retry camera**.
 Concurrent access by another application depends on the camera driver. Practical accuracy
 with the actual PIXY placement, lighting and a seated person needs on-site verification.
@@ -2034,9 +2134,17 @@ With listening enabled, use the local commands **“Mika, open photo camera”**
 address may be omitted under the normal listening rules. Addressed text commands also
 work without a language model request. The configured address and communication language
 apply; exact phrases appear in **Commands** and below the preview. Czech and English
-phrases live in `settings.cameraCommands` in `config.defaults.json`; a complete user override
-belongs in `values.cameraCommands` in `.local/config.json`. Actions `open`, `capture`, `cancel`
-have `cs` and `en` lists; an explicitly empty list disables the corresponding voice phrases.
+phrases are editable in **Event reactions** under **Open photo camera**, **Take photo**
+and **Cancel photo**. Their `phrases.cs` and `phrases.en` lists in `eventReactions`
+are the sole command source; an empty list disables the corresponding voice phrases.
+Defaults live in `config.defaults.json`, and user reactions in `.local/config.json`.
+The first startup after updating also migrates previously used default commands
+when `values.cameraCommands` is absent. Missing camera events and empty phrases are
+filled in a nonempty library; existing nonempty phrases and other event settings take
+precedence. Custom `values.cameraCommands` are removed after migration, preserving
+their empty lists. An empty event library stays empty. Migration is recorded so later
+clearing of phrases remains effective after restarting. Buttons also work without
+trigger phrases.
 
 **Cancel photo**, Escape or the voice command closes the preview without an image.
 Hiding the page, saving resources, changing conversations or starting question submission
@@ -2055,7 +2163,7 @@ A command first dispatches its reaction while the system operation may start con
 
 **Try reaction** plays current speech and motion without executing a system operation or changing real event repeat intervals. Changes save automatically; text edits save after a short typing pause. Animation choices and double-click areas appear side by side. Custom entries can be added and deleted; system entries can be disabled or rebound, but their names are not editable. Animation definitions no longer own phrases or triggers. One activation dispatches one event.
 
-The `eventReactions` list uses distribution values in `config.defaults.json` and user overrides in `.local/config.json`. An empty list `[]` explicitly disables assignments instead of restoring defaults. Phrases, animation pools, double-clicks and repeat intervals are configured exclusively on events. Animation metadata contains only movement properties and descriptions; language profiles contain the address and voice. Older configuration conversion and historical trigger keys are no longer supported. Authored text, empty values and language variants are preserved.
+The `eventReactions` list uses distribution values in `config.defaults.json` and user overrides in `.local/config.json`. An empty list `[]` explicitly disables assignments instead of restoring defaults. Phrases, animation pools, double-clicks and repeat intervals are configured exclusively on events. Animation metadata contains only movement properties and descriptions; language profiles contain the address and voice. Historical animation trigger keys are no longer supported; the one-time camera-command migration is described above. Authored text, empty values and language variants are preserved.
 
 ### Animation voice commands
 
@@ -2094,3 +2202,9 @@ Applications for managing and editing avatars include:
 Avatar shadows default to a 4096 × 4096 map (limited by GPU capabilities), tighter coverage of the character and filtered edges. Adjust `avatarShadowQuality` in `.local/config.json`; distribution defaults live in `config.defaults.json`. Higher resolution increases graphics memory and rendering costs.
 
 Next to lighting brightness in Avatar settings, color contrast and saturation can be adjusted from 0 to 200%. The 100% value preserves the original appearance; 0% saturation renders the avatar in grayscale. Changes apply immediately, persist on the server and leave the background and controls unchanged.
+
+### Companion states
+
+**Settings → States** contains an initially empty, editable library. Add, rename or remove any state; no concrete states are built into the application. Each state selects one optional looping animation, starting and ending events from Event reactions, and two independent flags: disable spontaneous remarks and disable idle movements (both continuous idle motion and scheduled idle events). Event references use stable definition IDs; missing events or animations remain visible so assignments can be repaired or cleared. An event may start only one state and cannot both start and end that same state.
+
+Only one state is active. A starting event replaces the current state; an ending event returns Mika to normal behavior. Starting the same state again does not restart it. Temporary reactions, speech, manual animations and dancing take precedence over its animation, which resumes afterward. Disabling remarks affects automatic remarks, not conversation or event responses. Definitions are stored in `.local/config.json` under `companionStates`, with an empty distribution default in `config.defaults.json`. Active state is temporary and resets on page reload. Changes save automatically; removing or changing the active definition immediately updates its behavior. Previewing an event never changes the active state.

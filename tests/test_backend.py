@@ -76,6 +76,47 @@ class HttpBoundary(unittest.TestCase):
         with urlopen(self.url + "/api/status") as response:
             self.assertEqual(json.load(response)["phase"], "idle")
 
+    def test_recognition_readiness_reports_actual_model_completion(self):
+        route = self.url + "/api/recognition/status?model=turbo&device=cpu"
+        with (
+            patch.object(server, "MODEL", None),
+            patch.object(server, "MODEL_KEY", None),
+            patch.object(server, "MODEL_LOCK", threading.Lock()),
+            patch.object(server, "RECOGNITION_PREPARATION", {}),
+            patch.object(server.RECOGNITION, "suspended", False),
+        ):
+
+            def phase():
+                with urlopen(route) as response:
+                    return json.load(response)["phase"]
+
+            self.assertEqual(phase(), "unavailable")
+            with server.MODEL_LOCK:
+                self.assertEqual(phase(), "loading")
+            server.MODEL = object()
+            server.MODEL_KEY = ("turbo", "cpu")
+            self.assertEqual(phase(), "ready")
+            server.MODEL_KEY = ("large-v3", "cpu")
+            self.assertEqual(phase(), "unavailable")
+            server.RECOGNITION_PREPARATION[("turbo", "cpu")] = "error"
+            self.assertEqual(phase(), "error")
+            server.RECOGNITION.suspended = True
+            self.assertEqual(phase(), "paused")
+        with self.assertRaises(HTTPError) as error:
+            urlopen(self.url + "/api/recognition/status?model=unknown&device=cpu")
+        self.assertEqual(error.exception.code, 400)
+
+    def test_recognition_preparation_failure_is_visible_and_releases_lock(self):
+        with (
+            patch.object(server, "RECOGNITION_PREPARATION", {}),
+            patch.object(server, "MODEL_LOCK", threading.Lock()),
+            patch.object(server, "load_recognition_model", side_effect=RuntimeError("failure")),
+        ):
+            server.MODEL_LOCK.acquire()
+            server.prepare_recognition("turbo", "cpu")
+            self.assertFalse(server.MODEL_LOCK.locked())
+            self.assertEqual(server.RECOGNITION_PREPARATION[("turbo", "cpu")], "error")
+
     def test_reject_foreign_origin_and_invalid_audio(self):
         cases = [({"Origin": "https://example.com"}, 403), ({}, 400)]
         for headers, code in cases:
@@ -91,6 +132,7 @@ class HttpBoundary(unittest.TestCase):
         for route, kind in [
             ("/music-timing.mjs", "text/javascript"),
             ("/music-periodicity.mjs", "text/javascript"),
+            ("/music-continuous-tempo.mjs", "text/javascript"),
             ("/music-tempo.mjs", "text/javascript"),
             ("/music-ui.mjs", "text/javascript"),
             ("/music-input.mjs", "text/javascript"),

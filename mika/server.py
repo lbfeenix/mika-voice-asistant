@@ -43,7 +43,7 @@ from mika.time_context import validate_clock
 from mika.attachments import decode_attachments, model_input
 from mika.generated_files import generated_files
 from mika.stt_quality import transcription_quality, QUALITY_LEVELS
-from mika.stt_hints import decode_stt_hints
+from mika.stt_hints import decode_stt_hints, command_context
 from mika.display_images import DisplayImages, MAX_IMAGE_BYTES
 from mika.ground_library import GroundLibrary, MAX_GROUND_BYTES
 from mika.bundled_assets import asset_catalog, asset_path, KINDS
@@ -79,6 +79,7 @@ JOB_LOCK = threading.Lock()
 MODEL_LOCK = threading.Lock()
 MODEL = None
 MODEL_KEY = None
+RECOGNITION_PREPARATION = {}
 MODELS = {"turbo", "large-v3"}
 APP_TOKEN = secrets.token_urlsafe(32)
 MUSIC_CAPTURE = MusicCapture()
@@ -806,8 +807,8 @@ def prepare_recognition(model_name, device):
     try:
         load_recognition_model(model_name, device, cached_only=True)
     except Exception:
-        # Actual transcription reports loading errors and retains download behavior.
-        pass
+        with STATE_LOCK:
+            RECOGNITION_PREPARATION[(model_name, device)] = "error"
     finally:
         MODEL_LOCK.release()
 
@@ -822,11 +823,20 @@ def transcribe(
     hints=None,
     language="cs",
     tuning=None,
+    context=None,
 ):
     started = time.perf_counter()
     MODEL_LOCK.acquire()
     try:
         tuning = tuning if tuning is not None else load_defaults()["speechRecognition"]
+        duration = validate_wav(data)
+        use_context = bool(
+            automatic
+            and tuning["commandContext"]
+            and duration <= tuning["commandContextMaxSeconds"]
+            and context
+            and language in ("cs", "en")
+        )
         if MODEL_KEY != (model_name, device):
             update(
                 phase="loading",
@@ -842,7 +852,8 @@ def transcribe(
             task="transcribe",
             beam_size=tuning["beamSize"],
             temperature=tuning["temperature"],
-            **({"hotwords": hints} if automatic and hints else {}),
+            **({"hotwords": hints} if automatic and hints and not use_context else {}),
+            **({"initial_prompt": context} if use_context else {}),
             condition_on_previous_text=tuning["conditionOnPreviousText"],
             vad_filter=vad,
             vad_parameters={
@@ -856,7 +867,6 @@ def transcribe(
         raw_text = " ".join(p["text"] for p in parts)
         rejected = automatic and quality_warning is not None
         elapsed = time.perf_counter() - started
-        duration = validate_wav(data)
         result = {
             "model": model_name,
             "device": device,
@@ -867,6 +877,7 @@ def transcribe(
             "rejected": rejected,
             "quality_warning": quality_warning,
             "quality_level": quality,
+            "command_context_applied": use_context,
             "audio_seconds": round(duration, 2),
             "load_seconds": round(load_seconds, 2),
             "transcribe_seconds": round(elapsed, 2),
@@ -1339,6 +1350,25 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "/conversation":
             query = urlparse(self.path).query
             self.redirect("/" + ("?" + query if query else ""))
+        elif route == "/api/recognition/status":
+            query = parse_qs(urlparse(self.path).query)
+            key = (query.get("model", [""])[0], query.get("device", [""])[0])
+            if key[0] not in MODELS or key[1] not in ("cpu", "cuda"):
+                self.reply(400, {"error": "Unknown recognition model or device."})
+                return
+            with STATE_LOCK:
+                failed = RECOGNITION_PREPARATION.get(key) == "error"
+            if RECOGNITION.suspended:
+                phase = "paused"
+            elif MODEL is not None and MODEL_KEY == key:
+                phase = "ready"
+            elif MODEL_LOCK.locked():
+                phase = "loading"
+            elif failed:
+                phase = "error"
+            else:
+                phase = "unavailable"
+            self.reply(200, {"phase": phase})
         elif route == "/api/status":
             with STATE_LOCK:
                 state = dict(STATE)
@@ -1377,6 +1407,8 @@ class Handler(BaseHTTPRequestHandler):
             "/avatar-clicks.mjs",
             "/reactions.mjs",
             "/reaction-runner.mjs",
+            "/states.mjs",
+            "/state-runtime.mjs",
             "/music-ui.mjs",
             "/music-input.mjs",
             "/music-analysis.mjs",
@@ -1384,6 +1416,7 @@ class Handler(BaseHTTPRequestHandler):
             "/music-sources.mjs",
             "/music-tempo.mjs",
             "/music-periodicity.mjs",
+            "/music-continuous-tempo.mjs",
             "/music-timing.mjs",
             "/avatar-commands.mjs",
         ):
@@ -1455,6 +1488,7 @@ class Handler(BaseHTTPRequestHandler):
             "/app.js",
             "/chat.js",
             "/speech.js",
+            "/voice-readiness.js",
             "/vocal-reactions.js",
             "/vocal-library.js",
             "/speech-stream.js",
@@ -1709,6 +1743,8 @@ class Handler(BaseHTTPRequestHandler):
             if not MODEL_LOCK.acquire(blocking=False):
                 self.reply(200, {"accepted": False})
                 return
+            with STATE_LOCK:
+                RECOGNITION_PREPARATION.pop((model, device), None)
             threading.Thread(target=prepare_recognition, args=(model, device), daemon=True).start()
             self.reply(202, {"accepted": True})
             return
@@ -2439,6 +2475,7 @@ class Handler(BaseHTTPRequestHandler):
                 hints,
                 language,
                 data_store().recognition_settings(),
+                command_context(defaults, language) if automatic else None,
             ),
             daemon=True,
         ).start()

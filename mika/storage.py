@@ -8,6 +8,7 @@ from mika.config_defaults import (
     validate_remark_schedule,
 )
 from mika.reaction_config import validate_reactions
+from mika.state_config import validate_states
 from mika.camera_config import validate_camera_commands
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -105,7 +106,7 @@ TEXTS = {
     "resourceGames": 4000,
     "avatarPictureFrame": 64,
     "avatarBackgroundImage": 64,
-    "avatarGroundModel": 32,
+    "avatarGroundModel": 64,
     "avatarGroundColor": 7,
     "avatarLightingStyle": 80,
     "assistantAddress": 80,
@@ -173,7 +174,8 @@ def validated_settings(values):
             )
         elif key == "avatarGroundModel":
             valid = isinstance(value, str) and (
-                value == "" or re.fullmatch(r"[0-9a-f]{32}", value) is not None
+                value == ""
+                or re.fullmatch(r"[0-9a-f]{32}|builtin-[a-z0-9][a-z0-9_-]{0,55}", value) is not None
             )
         elif key == "avatarGroundColor":
             valid = isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value) is not None
@@ -186,6 +188,9 @@ def validated_settings(values):
             valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
         elif key == "cameraCommands":
             validate_camera_commands(value)
+            valid = True
+        elif key == "companionStates":
+            validate_states(value)
             valid = True
         elif key == "eventReactions":
             validate_reactions(value)
@@ -352,7 +357,7 @@ def validated_settings(values):
                 "musicTempoHold": (0, 60),
                 "musicTempoFade": (0.1, 30),
                 "musicDanceAttack": (0.1, 5),
-                "musicDanceRelease": (0.1, 5),
+                "musicDanceRelease": (0.1, 60),
             }[key]
             valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
         elif key in ("cameraArrivalSeconds", "cameraDepartureSeconds", "cameraConfidence"):
@@ -426,7 +431,7 @@ class Store(TopicStorage):
                 | {
                     "emojiMappings",
                     "eventReactions",
-                    "cameraCommands",
+                    "companionStates",
                     "remarkLibrary",
                     "speechVolume",
                     "remarkVolume",
@@ -520,11 +525,17 @@ class Store(TopicStorage):
                 raise StorageError(
                     "The .local/config.json file is corrupt or has an unsupported version. It was not overwritten."
                 ) from None
-            if removed_auto_start:
+            migrated_camera_commands = self._migrate_camera_commands()
+            if removed_auto_start or migrated_camera_commands:
                 self.config.update(revision=self.config["revision"] + 1, updated_at=now())
                 self._write_config(self.config)
         else:
-            self.config = {"version": 1, "revision": 0, "values": {}}
+            self.config = {
+                "version": 1,
+                "revision": 0,
+                "values": {},
+                "cameraCommandEventsVersion": 1,
+            }
             self._write_config(self.config)
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -625,6 +636,37 @@ class Store(TopicStorage):
     def settings(self):
         with self.lock:
             return json.loads(json.dumps(self.config))
+
+    def _migrate_camera_commands(self):
+        values = self.config["values"]
+        if self.config.get("cameraCommandEventsVersion") == 1 and "cameraCommands" not in values:
+            return False
+        defaults = self.defaults["settings"]["eventReactions"]
+        templates = {item["event"]: item for item in defaults if item["event"].startswith("photo-")}
+        commands = values.pop(
+            "cameraCommands",
+            {event.removeprefix("photo-"): item["phrases"] for event, item in templates.items()},
+        )
+        events = json.loads(json.dumps(values.get("eventReactions", defaults)))
+        # Preserve an explicitly disabled library; otherwise include every old camera operation.
+        if events:
+            for event, template in templates.items():
+                if not any(item["event"] == event for item in events):
+                    item = json.loads(json.dumps(template))
+                    if any(other["id"] == item["id"] for other in events):
+                        item["id"] = "event-" + uuid.uuid4().hex
+                    item["phrases"] = {"cs": [], "en": []}
+                    events.append(item)
+        for item in events:
+            action = item["event"].removeprefix("photo-")
+            if action in commands and item["event"].startswith("photo-"):
+                # Existing authored phrases take precedence over the legacy command lists.
+                for language, phrases in commands[action].items():
+                    if not item["phrases"][language] or "eventReactions" not in values:
+                        item["phrases"][language] = phrases
+        values["eventReactions"] = events
+        self.config["cameraCommandEventsVersion"] = 1
+        return True
 
     def resolved_events(self):
         values = self.settings()["values"]

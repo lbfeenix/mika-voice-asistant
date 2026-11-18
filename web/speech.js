@@ -492,7 +492,11 @@
     if (window.HlasResources?.active) return;
     const voice = el('speechVoice').value;
     buttons();
-    if (!voice || session) return;
+    if (!voice) {
+      window.HlasVoiceReadiness?.set('speech', 'unavailable');
+      return;
+    }
+    if (session) return;
     if (voicePreparations.has(voice)) return voicePreparations.get(voice);
     const preparation = prepareVoiceOperation(voice);
     voicePreparations.set(voice, preparation);
@@ -503,37 +507,53 @@
     }
   }
   async function prepareVoiceOperation(voice) {
+    const report = (phase) => {
+      if (voice === el('speechVoice').value && !window.HlasResources?.active)
+        window.HlasVoiceReadiness?.set('speech', phase);
+    };
+    report('loading');
     try {
       if (voiceCatalog.find((item) => item.id === voice)?.installed === false) {
         status('Preparing selected voice…');
-        if (!window.HlasVoiceCache) return;
+        if (!window.HlasVoiceCache) throw new Error('Voice installation is unavailable.');
         await window.HlasVoiceCache.ensureReady(voice);
-        if (voice !== el('speechVoice').value || session) return;
+        if (voice !== el('speechVoice').value) return;
       }
       const response = await fetch('/api/app');
-      if (!response.ok || voice !== el('speechVoice').value || session) return;
+      if (!response.ok) throw new Error('Server unavailable.');
+      if (voice !== el('speechVoice').value) return;
       const app = await response.json();
       if (voice.startsWith('xtts:'))
         status('Preparing XTTS on the GPU. Loading and warm-up can take about a minute…');
-      const prepared = await fetch('/api/speech/prepare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Local-Token': app.csrf },
-        body: JSON.stringify({ voice }),
-      });
+      const deadline = Date.now() + 300000;
+      let prepared;
+      do {
+        if (voice !== el('speechVoice').value || window.HlasResources?.active) return;
+        prepared = await fetch('/api/speech/prepare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Local-Token': app.csrf },
+          body: JSON.stringify({ voice }),
+        });
+        if (prepared.status !== 409) break;
+        if (Date.now() >= deadline) throw new Error('Voice preparation timed out.');
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      } while (true);
       if (!prepared.ok) {
-        if (prepared.status === 409) return;
         const error = await prepared.json();
         throw new Error(error.error || 'Unable to prepare the selected voice.');
       }
+      report('ready');
       if (voice.startsWith('xtts:') && voice === el('speechVoice').value && !session)
         status('XTTS is ready. Play a sample to compare voices.');
     } catch (error) {
+      report('error');
       if (voice.startsWith('xtts:') && voice === el('speechVoice').value && !session)
         status(error.message || 'Unable to prepare the selected voice.', true);
       return { error };
     }
   }
   async function loadVoices(persistFallback = false) {
+    if (!session) window.HlasVoiceReadiness?.set('speech', 'loading');
     const previous = el('speechVoice').value;
     try {
       await window.HlasSettings?.ready;
@@ -555,8 +575,10 @@
         throw new Error('No voices are available for this conversation language.');
       status('Choose a voice and play a sample.');
       if (el('speechVoice').value) prepareVoice();
+      else window.HlasVoiceReadiness?.set('speech', 'unavailable');
       window.dispatchEvent(new CustomEvent('hlas:voice-list'));
     } catch (error) {
+      window.HlasVoiceReadiness?.set('speech', 'error');
       status(error.message, true);
     } finally {
       buttons();

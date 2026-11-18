@@ -13,6 +13,29 @@ const good = {
   onset: false,
 };
 const lost = { ...good, bpm: null, confidence: 0, phase: null };
+
+// A lower but still reliable estimate must renew the hold. An earlier confidence
+// peak must not consume the grace period before the music actually loses tempo.
+for (const fps of [30, 60, 120]) {
+  const model = new MusicDance({ choreography: { motifs: [] } });
+  model.configure({ running: true, dance: true, timing: { hold: 10, fade: 10 } });
+  let baseline;
+  for (let frame = 0; frame < 23 * fps; frame++) {
+    const time = frame / fps;
+    const features = time < 3 ? good : time < 13 ? { ...good, confidence: 0.55 } : lost;
+    model.receive(features, time);
+    const pose = model.sample(time);
+    if (frame === 13 * fps - 1) baseline = pose.lowerBody.stance;
+    if (time >= 13) {
+      assert.ok(
+        pose.lowerBody.stance >= baseline * 0.99,
+        'The full hold begins at the last reliable frame, not the earlier confidence peak',
+      );
+      assert.ok(Math.abs(model.frequency * 60 - 120) < 0.01);
+    }
+  }
+}
+
 const memory = new TempoMemory();
 for (let i = 0; i <= 120; i++) memory.update({ ...good, phase: (i / 30) % 1 }, i / 60);
 for (let i = 1; i <= 180; i++) memory.update(lost, 2 + i / 60);
@@ -28,7 +51,7 @@ assert.equal(
 );
 for (let i = 541; i <= 1200; i++) memory.update(lost, 2 + i / 60);
 assert.ok(
-  memory.read(22).confidence > 0.15 && memory.read(22).confidence < 0.3,
+  Math.abs(memory.read(22).confidence - 0.5) < 1e-10,
   'Confidence fades gradually after the longer grace period',
 );
 for (let i = 1201; i <= 2100; i++) memory.update(lost, 2 + i / 60);
@@ -45,17 +68,46 @@ assert.equal(
 memory.reset();
 memory.update(good, 0);
 for (let i = 1; i <= 30; i++) memory.update({ ...lost, energy: 0.1, rms: 0.025 }, i / 60);
-assert.equal(
-  memory.read(0.5).confidence,
-  0,
-  'A sustained large level drop bypasses the tempo hold',
-);
+assert.equal(memory.read(0.5).confidence, 1, 'An audible large level drop respects the tempo hold');
 for (let i = 31; i <= 150; i++) memory.update({ ...lost, energy: 0, rms: 0, silent: true }, i / 60);
 memory.update(lost, 2.6);
-assert.equal(memory.read(2.6).bpm, null, 'A long pause clears the previous song tempo');
+assert.equal(memory.read(2.6).bpm, 120, 'A musical pause respects the configured tempo hold');
 memory.update(good, 3);
 assert.equal(memory.read(3).bpm, 120);
 assert.equal(memory.read(4).bpm, null, 'Stale input is not a music continuation');
+
+// A quieter but still audible passage must use the same timing as beat loss.
+for (const fps of [30, 60, 120]) {
+  for (const timing of [
+    { hold: 0, fade: 0.5 },
+    { hold: 2, fade: 3 },
+    { hold: 10, fade: 10 },
+  ]) {
+    const model = new MusicDance({ choreography: { motifs: [] } });
+    model.configure({ running: true, dance: true, timing });
+    const end = 3 + timing.hold + timing.fade * 3;
+    for (let frame = 0; frame <= Math.ceil(end * fps); frame++) {
+      const time = frame / fps;
+      const locked = time <= 3;
+      model.receive(locked ? good : { ...lost, energy: 0.1, rms: 0.025 }, time);
+      const pose = model.sample(time);
+      if (locked) continue;
+      const age = time - 3;
+      const progress = Math.max(0, Math.min(1, (age - timing.hold) / (timing.fade * (20 / 6))));
+      const expectedDecay = 1 - progress * progress * (3 - 2 * progress);
+      const remembered = model.tempoMemory.read(time);
+      assert.equal(remembered.quiet, false, 'Audible music does not trigger the silence bypass');
+      assert.equal(remembered.bpm, 120, 'Quieter music retains the remembered tempo');
+      assert.ok(Math.abs(remembered.confidence - expectedDecay) < 1e-10);
+      if (age <= timing.hold) {
+        assert.ok(Math.abs(model.frequency * 60 - 120) < 0.01);
+        assert.ok(pose.lowerBody.stance > 0.044, 'The hold preserves dance stance');
+      }
+    }
+    assert.ok(model.frequency * 60 < 60, 'Movement slows after the configured hold and fade');
+    assert.ok(model.confidence < 0.3, 'Dance strength fades with the configured timing');
+  }
+}
 
 const dance = new MusicDance();
 dance.configure({ running: true, dance: true, intensity: 2 });
@@ -85,13 +137,17 @@ for (let i = 0; i < 60; i++) {
   dance.receive({ ...lost, energy: 0.1, rms: 0.025 }, time);
   pose = dance.sample(time);
 }
-assert.ok(pose.lowerBody.stance < before * 0.2, 'A quiet passage still suppresses dance promptly');
+assert.ok(
+  pose.lowerBody.stance > before * 0.98,
+  'An audible quiet passage retains the remembered beat during the hold',
+);
 dance.configure({ running: false, dance: true });
 assert.equal(dance.tempoMemory.bpm, null, 'Stopping clears the tempo memory');
 
 // Compare matching phases two beats apart, including deliberately one-sided
 // onsets and alternating energy. One cycle samples shared left/right parameters.
-const symmetric = new MusicDance();
+// Check the underlying paired rhythm independently of choreography changes.
+const symmetric = new MusicDance({ choreography: { motifs: [] } });
 symmetric.configure({ running: true, dance: true, intensity: 1.5, rhythm: 'half' });
 const frames = [];
 for (let i = 0; i < 18 * 60; i++) {

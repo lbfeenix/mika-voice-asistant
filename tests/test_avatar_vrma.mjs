@@ -547,3 +547,89 @@ console.log('OK: full gesture test is exported as a complete 6.8-second VRMA.');
     'OK: repeated 0.77-second clips share longer entry/exit ramps without fading at cycle boundaries.',
   );
 }
+
+{
+  const animation = await loadVRMA(bow),
+    motion = new VRMAPlayback();
+  motion.play(animation, vrm, 0, Infinity);
+  for (const time of [2, 10, 1000, 100000]) {
+    vrm.humanoid.resetNormalizedPose();
+    assert.equal(motion.apply(time), true, 'A persistent loop has no automatic end');
+    assert.ok(bones.head.quaternion.toArray().every(Number.isFinite));
+  }
+  motion.stop(100000);
+  motion.apply(100001);
+  assert.equal(motion.playing, false, 'An infinite loop can still be stopped');
+}
+
+// Observe the actual pose throughout both ramps, rather than only the envelope.
+for (const version of ['0', '1']) {
+  const rig = sampleRig(version),
+    head = rig.humanoid.getNormalizedBoneNode('head'),
+    hips = rig.humanoid.getNormalizedBoneNode('hips'),
+    rest = new THREE.Vector3().fromArray(rig.humanoid.normalizedRestPose.hips.position),
+    animation = await loadVRMA(bow);
+  animation.duration = 4;
+  animation.humanoidTracks.rotation.clear();
+  animation.humanoidTracks.translation.clear();
+  const authored = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1);
+  animation.humanoidTracks.rotation.set(
+    'head',
+    new THREE.QuaternionKeyframeTrack(
+      'head.quaternion',
+      [0, 4],
+      [...authored.toArray(), ...authored.toArray()],
+    ),
+  );
+  for (const translated of [false, true]) {
+    if (translated)
+      animation.humanoidTracks.translation.set(
+        'hips',
+        new THREE.VectorKeyframeTrack(
+          'hips.position',
+          [0, 4],
+          [0, animation.restHipsPosition.y * 1.1, 0, 0, animation.restHipsPosition.y * 1.1, 0],
+        ),
+      );
+    for (const fps of [30, 60, 120]) {
+      const motion = new VRMAPlayback();
+      motion.play(animation, rig, 1, 2, 10);
+      const convertedTarget = new THREE.Quaternion()
+        .fromArray(motion.tracks.find((item) => item.bone === head).interpolant.evaluate(0))
+        .normalize();
+      const hipTrack = motion.tracks.find((item) => !item.rotation);
+      const targetHeight = hipTrack ? hipTrack.interpolant.evaluate(0)[1] : rest.y;
+      const sample = (now) => {
+        rig.humanoid.resetNormalizedPose();
+        const dance = new THREE.Quaternion().setFromAxisAngle(
+          new THREE.Vector3(1, 0, 0),
+          (version === '0' ? -1 : 1) * (0.4 + 0.05 * Math.sin(now * 4)),
+        );
+        head.quaternion.copy(dance);
+        hips.position.copy(rest).add(new THREE.Vector3(0.03, -0.05, 0.02));
+        const elapsed = Math.max(0, now - motion.start);
+        const ramp = Math.max(0, Math.min(1, elapsed, motion.duration - elapsed));
+        const weight = ramp * ramp * (3 - 2 * ramp);
+        motion.apply(now, null, true);
+        assert.ok(
+          head.quaternion.angleTo(dance.slerp(convertedTarget, weight)) < 1e-6,
+          'Music clips blend directly with the moving dance at every frame',
+        );
+        assert.ok(
+          Math.abs(
+            hips.position.y - (rest.y - 0.05) * (1 - weight) - (targetHeight + 0.1) * weight,
+          ) < 1e-6,
+          'Pelvis translation and height correction crossfade against the dance',
+        );
+        assert.ok(Math.abs(hips.position.x - rest.x - 0.03 * (1 - weight)) < 1e-6);
+        assert.ok(Math.abs(hips.position.z - rest.z - 0.02 * (1 - weight)) < 1e-6);
+      };
+      for (let frame = 0; frame <= 9 * fps; frame++) sample(frame / fps);
+      sample(9 + 1 / fps);
+      assert.equal(motion.playing, false);
+    }
+  }
+}
+console.log(
+  'OK: music clips crossfade directly with live dance rotations and pelvis at 30/60/120 FPS on VRM 0/1.',
+);

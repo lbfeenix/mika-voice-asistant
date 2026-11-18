@@ -2,20 +2,22 @@ const TAU = Math.PI * 2;
 
 // Correlate complete multi-band attack envelopes, independently of peak picking.
 export class MusicPeriodicity {
-  constructor() {
+  constructor({ seconds = 8, minimum = 2.5 } = {}) {
+    this.seconds = seconds;
+    this.minimum = minimum;
     this.frames = [];
     this.cache = null;
     this.built = -Infinity;
   }
   add(time, values) {
     this.frames.push({ time, values });
-    this.frames = this.frames.filter((frame) => time - frame.time <= 8).slice(-800);
+    this.frames = this.frames.filter((frame) => time - frame.time <= this.seconds).slice(-800);
   }
   prepare(time) {
     if (time - this.built < 0.12) return;
     this.built = time;
     this.cache = null;
-    if (this.frames.length < 30 || time - this.frames[0].time < 2.5) return;
+    if (this.frames.length < 30 || time - this.frames[0].time < this.minimum) return;
     const recent = this.frames.slice(-32),
       intervals = recent
         .slice(1)
@@ -49,7 +51,7 @@ export class MusicPeriodicity {
         active.push({ signal, weight: weights[band], rms: Math.sqrt(power / n) });
     }
     if (!active.length) return;
-    const correlations = new Float64Array(Math.ceil(1 / step) + 2),
+    const correlations = new Float64Array(Math.ceil(1.05 / step) + 2),
       total = active.reduce((sum, band) => sum + band.weight, 0);
     for (let lag = 1; lag < correlations.length; lag++) {
       let score = 0;
@@ -106,7 +108,8 @@ export class MusicPeriodicity {
           ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / denominator))
           : 0;
         const period = (i + shift) * step;
-        if (period >= 0.3 && period <= 1) result.push(period);
+        if (period >= 0.3 - step * 0.5 && period <= 1 + step * 0.5)
+          result.push(Math.max(0.3, Math.min(1, period)));
       }
     return result;
   }

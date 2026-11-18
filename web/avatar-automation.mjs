@@ -58,6 +58,7 @@ export class AnimationAutomation {
       return false;
     if (event === 'idle')
       return (
+        !state.disableIdle &&
         !state.dancing &&
         !state.musicAnalyzing &&
         !state.occupied &&

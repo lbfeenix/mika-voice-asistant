@@ -26,6 +26,9 @@ export class MusicAnalysis {
     this.bassPeak = 0;
     this.midPeak = 0;
     this.fullPeak = 0;
+    this.lastTempo = null;
+    this.resumeTempo = null;
+    this.resumeUntil = -Infinity;
   }
   update(samples, spectrum, sampleRate, time) {
     if (!samples?.length) throw Error('Invalid music analysis frame.');
@@ -45,7 +48,14 @@ export class MusicAnalysis {
       throw Error('Invalid music analysis frame.');
     if (this.lastTime !== null && time <= this.lastTime)
       throw Error('Music analysis time must increase.');
-    if (this.lastTime !== null && time - this.lastTime > 0.75) this.reset();
+    if (this.lastTime !== null && time - this.lastTime > 0.75) {
+      // A throttled tab has no evidence of silence or a tempo change. Keep its
+      // cadence briefly while rebuilding fresh spectral and beat evidence.
+      const retained = this.lastTempo || this.resumeTempo;
+      this.reset();
+      this.resumeTempo = retained;
+      this.resumeUntil = time + 5;
+    }
     const dt = this.lastTime === null ? 1 / 60 : time - this.lastTime;
     this.lastTime = time;
     const silent = rms < 0.008;
@@ -113,12 +123,18 @@ export class MusicAnalysis {
     this.bassLevel = bassLevel;
     this.midLevel = midLevel;
     this.fluxMean += (flux - this.fluxMean) * (1 - Math.exp(-dt / 0.6));
-    this.tempo.frame(time, canDetect ? [bassRise, kickRise, flux] : [0, 0, 0]);
+    this.tempo.frame(
+      time,
+      canDetect ? [bassRise, kickRise, flux] : [0, 0, 0],
+      !silent && dt <= 0.2 ? [bassLevel, midLevel, rms] : [0, 0, 0],
+    );
     if (silent) {
       this.quietSince ??= time;
       if (time - this.quietSince > 1.5) {
         this.lastOnset = null;
         this.tempo.reset();
+        this.resumeTempo = null;
+        this.lastTempo = null;
       }
     } else this.quietSince = null;
     if (bassOnset) this.lastBassOnset = time;
@@ -138,12 +154,23 @@ export class MusicAnalysis {
       );
       this.lastOnset = time;
     }
-    // Do not extrapolate tempo indefinitely through a held note or lost input.
-    if (this.lastOnset !== null && time - this.lastOnset > 2) {
-      this.lastOnset = null;
-      this.tempo.reset();
+    // Each estimator expires its own evidence. Missing discrete attacks must
+    // not erase a supported continuous level-modulation rhythm.
+    let tempo = this.tempo.read(time);
+    if (Number.isFinite(tempo.bpm) && tempo.confidence >= 0.5) {
+      this.lastTempo = tempo;
+      this.resumeTempo = null;
+    } else {
+      if (!Number.isFinite(tempo.bpm)) this.lastTempo = null;
+      if (this.resumeTempo && time <= this.resumeUntil)
+        tempo = {
+          ...this.resumeTempo,
+          phase: null,
+          phaseConfidence: 0,
+          tempoState: 'coasting',
+        };
+      else this.resumeTempo = null;
     }
-    const tempo = this.tempo.read(time);
     return {
       time,
       rms,

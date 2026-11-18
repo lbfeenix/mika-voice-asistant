@@ -23,7 +23,7 @@ const silent = {
 
 for (const fps of [30, 60, 120]) {
   const dance = new MusicDance();
-  dance.configure({ running: true, dance: true });
+  dance.configure({ running: true, dance: true, timing: { hold: 2, fade: 0.3, release: 0.2 } });
   let pose;
   for (let i = 0; i < 2 * fps; i++) {
     const now = i / fps;
@@ -54,9 +54,9 @@ for (const fps of [30, 60, 120]) {
     dance.receive(silent, now);
     pose = dance.sample(now);
   }
-  assert.equal(pose.reason, 'Music movement is waiting for audible music.');
-  assert.ok(dance.weight < 0.06, 'Sustained silence still fades movement promptly');
-  assert.ok(pose.lowerBody.stance < stance * 0.1);
+  assert.equal(pose.reason, 'Moving to the remembered tempo.');
+  assert.ok(dance.weight > 0.99, 'A musical break respects the configured hold');
+  assert.ok(pose.lowerBody.stance > stance * 0.5);
   for (let i = 0; i < 3 * fps; i++) {
     const now = 8 + i / fps;
     dance.receive(silent, now);
@@ -96,7 +96,8 @@ assert.equal(
 memory.update(silent, 0.2);
 assert.equal(memory.read(0.2).quiet, false);
 memory.update(silent, 0.35);
-assert.equal(memory.read(0.35).quiet, true, 'Confirmed silence still overrides tempo memory');
+assert.equal(memory.read(0.35).quiet, true, 'Confirmed silence is reported separately');
+assert.equal(memory.read(0.35).confidence, 1, 'Confirmed silence retains the configured hold');
 console.log(
   'OK: brief silent capture blocks preserve dance strength at 30/60/120 FPS; sustained silence, stale input and restarts still stop movement.',
 );

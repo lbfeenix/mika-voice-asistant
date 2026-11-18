@@ -1,4 +1,5 @@
 import { MusicPeriodicity } from './music-periodicity.mjs';
+import { ContinuousTempo } from './music-continuous-tempo.mjs';
 
 const TAU = 2 * Math.PI;
 const phase = (value) => ((value % 1) + 1) % 1;
@@ -20,9 +21,11 @@ export class BeatTempo {
     this.votes = 0;
     this.basis = 'broadband';
     this.envelope = new MusicPeriodicity();
+    this.continuous = new ContinuousTempo();
   }
-  frame(time, values) {
+  frame(time, values, levels = null) {
     this.envelope.add(time, values);
+    if (levels) this.continuous.add(time, levels);
   }
   fit(period, time) {
     let x = 0,
@@ -94,7 +97,8 @@ export class BeatTempo {
     };
   }
   observe(time, weight = 1, channel = 'broadband') {
-    if (this.events.length && time - this.events.at(-1).time > 2) this.reset();
+    if (!this.envelope.frames.length && this.events.length && time - this.events.at(-1).time > 2)
+      this.reset();
     const event = { time, weight: Math.max(0.02, Math.min(1, weight)), channel },
       last = this.events.at(-1);
     if (last && time - last.time < 0.045) {
@@ -163,18 +167,30 @@ export class BeatTempo {
     if (distance(time / this.period - this.offset) < 0.16) this.support = time;
   }
   read(time) {
+    const continuous = this.continuous.read(time);
     const age = time - this.support;
+    // A missing kick must not let a slower energy pattern replace a recently
+    // supported beat grid. Permit a different level-derived tempo only after
+    // the old grid expires; matching estimates may bridge its short gaps.
+    const matching =
+      this.period && continuous && Math.abs((continuous.bpm * this.period) / 60 - 1) < 0.08;
+    if (
+      continuous &&
+      (this.period === null || age > 2 || (matching && age > Math.max(0.8, this.period * 1.5)))
+    )
+      return continuous;
     if (this.period === null || age > 2) {
       if (age > 2) {
         this.period = null;
         this.confidence = 0;
       }
-      return { bpm: null, confidence: 0, phase: null, tempoState: 'searching' };
+      return { bpm: null, confidence: 0, phase: null, phaseConfidence: 0, tempoState: 'searching' };
     }
     const confidence = this.confidence * Math.exp(-Math.max(0, age - this.period * 1.3) / 1.5);
     return {
       bpm: confidence >= 0.12 ? 60 / this.period : null,
       confidence,
+      phaseConfidence: confidence,
       phase: confidence >= 0.12 ? phase(time / this.period - this.offset) : null,
       tempoState: age > this.period * 1.3 ? 'coasting' : 'tracking',
       tempoBasis: this.basis || 'broadband',

@@ -22,6 +22,8 @@ let audioStats = {},
   recordingId = 0;
 let listenerActive = false;
 let microphoneDevices = null;
+let deviceListRequest = 0;
+let refreshingMicrophones = false;
 function reportMicrophoneAvailability(available) {
   if (available === undefined) {
     if (microphoneDevices === null) return;
@@ -39,21 +41,56 @@ const status = (text, kind = '') => {
     $(id).className = kind;
   }
 };
+let recognitionPreparation = null,
+  recognitionPreparationKey = '',
+  recognitionRevision = 0;
 async function prepareRecognition() {
   if (window.HlasResources?.active) return;
   const model = $('model').value,
-    device = $('device').value;
+    device = $('device').value,
+    key = model + ':' + device;
+  if (recognitionPreparation && recognitionPreparationKey === key) return recognitionPreparation;
+  const revision = ++recognitionRevision;
+  recognitionPreparationKey = key;
+  recognitionPreparation = prepareRecognitionOperation(model, device, revision);
+  try {
+    return await recognitionPreparation;
+  } finally {
+    if (revision === recognitionRevision) recognitionPreparation = null;
+  }
+}
+async function prepareRecognitionOperation(model, device, revision) {
+  const current = () => revision === recognitionRevision && !window.HlasResources?.active;
+  const report = (phase) => {
+    if (current()) window.HlasVoiceReadiness?.set('recognition', phase);
+  };
+  report('loading');
   try {
     const response = await fetch('/api/app');
-    if (!response.ok) return;
+    if (!response.ok) throw new Error('Server unavailable.');
     const app = await response.json();
-    await fetch('/api/recognition/prepare', {
+    const prepared = await fetch('/api/recognition/prepare', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Local-Token': app.csrf },
       body: JSON.stringify({ model, device }),
     });
+    if (!prepared.ok) throw new Error('Speech recognition preparation failed.');
+    const deadline = Date.now() + 600000;
+    while (current()) {
+      const response = await fetch(
+        '/api/recognition/status?' + new URLSearchParams({ model, device }),
+      );
+      if (!response.ok) throw new Error('Speech recognition status is unavailable.');
+      const result = await response.json();
+      if (result.phase !== 'loading') {
+        report(result.phase);
+        return;
+      }
+      if (Date.now() >= deadline) throw new Error('Speech recognition preparation timed out.');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
   } catch {
-    // Preloading is optional; normal transcription reports loading failures.
+    report('error');
   }
 }
 window.HlasRecognition = { prepare: prepareRecognition };
@@ -63,27 +100,35 @@ function buttons() {
       detail: { busy: recording || busy || preparing },
     }),
   );
-  $('connect').disabled = busy || recording || preparing || listenerActive;
-  $('microphone').disabled = busy || recording || preparing || listenerActive;
-  $('record').disabled = busy || recording || preparing || listenerActive;
+  $('connect').disabled = busy || recording || preparing || listenerActive || refreshingMicrophones;
+  $('microphone').disabled =
+    busy || recording || preparing || listenerActive || refreshingMicrophones;
+  $('refreshMicrophones').disabled =
+    busy || recording || preparing || listenerActive || refreshingMicrophones;
+  $('record').disabled = busy || recording || preparing || listenerActive || refreshingMicrophones;
   $('stop').disabled = !recording;
   $('transcribe').disabled = !wav || busy || recording || preparing || listenerActive;
-  $('continuousListen').disabled = !listenerActive && (busy || recording || preparing);
+  $('continuousListen').disabled =
+    !listenerActive && (busy || recording || preparing || refreshingMicrophones);
   if (window.HlasResources?.active)
-    for (const id of ['connect', 'record', 'transcribe', 'continuousListen']) $(id).disabled = true;
+    for (const id of ['connect', 'record', 'transcribe', 'continuousListen', 'refreshMicrophones'])
+      $(id).disabled = true;
   for (const id of ['model', 'device', 'vad']) $(id).disabled = busy || recording || listenerActive;
   $('export').disabled = !results.length || busy;
 }
 async function listDevices() {
-  const selected = $('microphone').value;
+  const request = ++deviceListRequest;
   const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
     (d) => d.kind === 'audioinput',
   );
+  if (request !== deviceListRequest) return;
+  const selected = $('microphone').value;
   $('microphone').replaceChildren(new Option('System default microphone', ''));
   devices
-    .map((device, index) => ({
+    .filter((device) => device.deviceId && device.label)
+    .map((device) => ({
       deviceId: device.deviceId,
-      label: device.label || `Microphone ${index + 1}`,
+      label: device.label,
     }))
     .sort((a, b) =>
       a.label.localeCompare(b.label, document.documentElement?.lang || 'en', {
@@ -96,6 +141,36 @@ async function listDevices() {
   window.HlasSettings?.restoreSelect('microphone');
   microphoneDevices = devices;
   reportMicrophoneAvailability();
+}
+async function refreshMicrophones() {
+  if (
+    refreshingMicrophones ||
+    busy ||
+    recording ||
+    preparing ||
+    listenerActive ||
+    window.HlasResources?.active ||
+    !navigator.mediaDevices?.getUserMedia
+  )
+    return;
+  refreshingMicrophones = true;
+  buttons();
+  let permissionStream;
+  try {
+    permissionStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    await listDevices();
+  } catch (error) {
+    status(
+      error.name === 'NotAllowedError'
+        ? 'Allow microphone access in your browser and try again.'
+        : `Microphone: ${error.message}`,
+      'error',
+    );
+  } finally {
+    permissionStream?.getTracks().forEach((track) => track.stop());
+    refreshingMicrophones = false;
+    buttons();
+  }
 }
 async function release() {
   cancelAnimationFrame(animation);
@@ -402,6 +477,7 @@ async function runTranscription() {
         throw new Error('Another request took over transcription. Try again.');
       if (state.phase === 'error') break;
       if (state.phase === 'done') {
+        window.HlasVoiceReadiness?.set('recognition', 'ready');
         results.push({ ...state.result, recording_id: recordingId, input: frozenStats });
         renderResults();
         window.dispatchEvent(
@@ -421,6 +497,7 @@ async function runTranscription() {
   }
 }
 $('connect').onclick = connect;
+$('refreshMicrophones').onclick = refreshMicrophones;
 $('record').onclick = startRecording;
 $('stop').onclick = stopRecording;
 $('microphone').onchange = () => {
@@ -464,6 +541,7 @@ window.addEventListener('hlas:listener-stop', () => {
   listenerActive = false;
   buttons();
 });
+window.addEventListener('hlas:microphone-connected', () => listDevices().catch(() => {}));
 window.addEventListener('hlas:listener-result', (event) => {
   const { result, blob, duration } = event.detail;
   wav = blob;
@@ -483,6 +561,7 @@ window.addEventListener('hlas:listener-result', (event) => {
   status('The addressed question has been transcribed.');
 });
 if (!navigator.mediaDevices?.getUserMedia) {
+  $('refreshMicrophones').disabled = true;
   reportMicrophoneAvailability(false);
   status('Open http://127.0.0.1:8765 in a current version of Edge or Chrome.', 'error');
 } else {
@@ -501,6 +580,8 @@ function updateSampleLanguage() {
 window.addEventListener('hlas:communication-language', updateSampleLanguage);
 window.addEventListener('hlas:resource-state', async () => {
   if (window.HlasResources.active) {
+    recognitionRevision++;
+    recognitionPreparation = null;
     if (recording) await stopRecording({ transcribe: false });
     else await release();
   }

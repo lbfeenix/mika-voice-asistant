@@ -39,6 +39,8 @@ node tests/test_avatar_pose.mjs
 
 Testy používají syntetické odpovědi a dočasné úložiště; nepřihlašují uživatele a neposílají požadavky do OpenAI.
 Testy přihlášení ověřují Windows DPAPI pod aktuálním uživatelem a mohou vyžadovat oprávnění prostředí k jeho použití.
+Také testy přihlašovacích údajů Home Assistantu používají DPAPI. Pokud sandbox blokuje šifrování,
+zopakujte testy mimo něj pod stejným uživatelem Windows; kvůli průchodu testů nevypínejte šifrování.
 
 `test_optional_stt.py`, `test_components.py`, `test_components_http.py` a `test_components.cjs`
 ověřují oddělené rozpoznávání, provoz bez volitelných hlasových enginů, stav instalace komponent,
@@ -88,14 +90,14 @@ slučované postupné zápisy, souběh systémových pravidel, neplatné formul�
 `node tests/test_music_preferences.mjs` ověřuje uložené hudební volby po obnovení stránky, rozdělení mezi server a prohlížeč,
 obnovení poskytovatelů/výstupů po asynchronním načtení, chybějící zařízení, neplatné/nedostupné úložiště, uložené zastavení tance a žádné automatické zachytávání.
 Hudební testy ověřují i hranice společné tolerance BPM (0–50 %), uložení mezi pohledy, neplatné/prázdné hodnoty a vyřazení nevyhovujícího klipu za běhu.
-`node tests/test_music_timing.mjs` ověřuje nastavitelné podržení/zeslabování a vypršení, živé změny, přednost ticha a skutečný náběh/zastavení pohybu.
+`node tests/test_music_timing.mjs` ověřuje nastavitelné podržení/zeslabování a vypršení, živé změny, podržení během tichých přestávek a skutečný náběh/zastavení pohybu.
 Testy nastavení/backendu pokrývají uložení desetinného časování, validaci a předání avatarovi. Testy VRMA a rozhovoru ověřují nastavitelné zastavení klipů bez zdržení přednostních akcí.
 
 Kvalita pohybu podle hudby: `node tests/test_music_motion_quality.mjs` ověřuje plynulou spodní polohu podřepu,
 rozsah podle důvěry, konzistenci při různých FPS a všechny čtyři intenzity bez živého zvuku.
 
 `node tests/test_music_tempo_memory.mjs` ověřuje zapamatované tempo při částečném/úplném poklesu důvěry,
-reset při ztišení/pauze a souměrnost párových pohybů těla, paží a podřepů.
+časování podržení/zeslabování, zpomalení po podržení, reset po zastavení vstupu a souměrnost základních párových pohybů těla, paží a podřepů.
 
 `node tests/test_music_tempo.mjs` ověřuje stabilní BPM při vynechaných/přidaných úderech a časových odchylkách vstupu;
 testy kvality pohybu navíc vyžadují rychlý, ale plynulý náběh při čerstvém beatu s vysokou důvěrou.
@@ -124,3 +126,28 @@ počty nepřečtených položek, výslovné označení přečtení, opakování 
 `test_tts_notation.py`, `test_xtts_text.py` a testy řeči ověřují znaménka čísel, jednotky, rovnice,
 české řadové rozsahy, průběžné dělení textu a ticho při přehrávání. Kontroly používají syntetické
 vstupy; skutečné bannery Windows, zátěž GPU a zvukový výstup vyžadují ověření na cílovém počítači.
+
+Další taneční testy: `test_music_choreography.mjs`, `test_music_dance_details.mjs` a
+`test_music_dance_phrases.mjs` pokrývají motivy, opřené špičky, zvedání pat, dvojité akcenty ramen,
+přizpůsobování energii a prázdné katalogy. `test_music_dance_expression.mjs`, `test_music_dance_mood.mjs`,
+`test_music_dance_style.mjs` a `test_music_dance_phrasing.mjs` pokrývají asymetrii paží, nezávislé
+výdrže pohledu a časování mimiky, změny stylu po minimální době a pauze, odpovědi protější stranou,
+jednodobé výdrže horní části těla a přednostní přerušení. `test_music_continuous_tempo.mjs`
+ověřuje odhad tempa bez nástupů; `test_music_break_timing.mjs` a `test_music_tempo_slowdown.mjs`
+ověřují podržení při tichých přestávkách, plynulé zpomalování a návrat rytmu.
+`test_music_sampling_resume.mjs` a testy hudebního rozhraní pokrývají výpadky vzorkování a
+pokračování zachytávání při skrytí stránky.
+
+`test_avatar_motion_tempo.mjs`, `test_avatar_motion_windows.mjs` a
+`test_avatar_motion_tempo_ui.mjs` pokrývají místní návrhy BPM z pohybu, nejednoznačný/nepravidelný
+pohyb, odvozené regresní parametry, výslovné použití návrhu a uložení editoru. Komprimovaná
+fixture obsahuje odvozené pohybové parametry místo původních animačních souborů; návrhy
+nepotvrzují tempo původní hudby.
+
+`test_companion_states.py` a `test_companion_states.mjs` pokrývají validaci, uložení, odkazy na
+události, nahrazení/ukončení stavu, vlastnictví animací na pozadí a změny editoru.
+`test_microphone_devices.cjs` ověřuje žádosti o oprávnění, názvy zařízení, výběr a uvolnění
+dočasného vstupu; `test_voice_readiness.cjs` a testy backendu pokrývají stav přípravy a upozornění.
+Testy kamery/backendu také pokrývají jednorázový převod kamerových příkazů do reakcí na události,
+včetně vlastních a explicitně prázdných seznamů, zachování ostatního nastavení a restartu.
+Tyto kontroly nepotvrzují skutečný mikrofon, kameru, kvalitu modelů ani vizuální kvalitu tance.

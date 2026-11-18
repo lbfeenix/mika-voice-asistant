@@ -14,10 +14,14 @@ class Element {
     this.scrollTop = 0;
     this.clientHeight = 0;
     this.scrollCalls = [];
+    this.listeners = new Map();
+  }
+  get children() {
+    return this.childNodes;
   }
   scrollTo(options) {
     this.scrollCalls.push(options);
-    this.scrollTop = options.top;
+    this.scrollTop = Math.max(0, Math.min(options.top, this.scrollHeight - this.clientHeight));
   }
   replaceChildren(...children) {
     this.childNodes = children;
@@ -36,7 +40,9 @@ class Element {
   close() {
     this.open = false;
   }
-  addEventListener() {}
+  addEventListener(name, callback) {
+    this.listeners.set(name, callback);
+  }
   focus() {}
 }
 const nodes = new Map(),
@@ -126,6 +132,19 @@ async function fetch(path, options = {}) {
 }
 const window = {
   location: { search: '', pathname: '/' },
+  ResizeObserver: class {
+    constructor(callback) {
+      this.callback = callback;
+      this.targets = new Set();
+      window.messageResizeObserver = this;
+    }
+    disconnect() {
+      this.targets.clear();
+    }
+    observe(target) {
+      this.targets.add(target);
+    }
+  },
   addEventListener: (name, fn) => listeners.set(name, fn),
   dispatchEvent(event) {
     listeners.get(event.type)?.(event);
@@ -162,7 +181,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   assert.equal(messages.scrollCalls.length, 1, 'Loading history scrolls to the latest message');
   assert.equal(messages.scrollCalls.at(-1).top, 1200);
-  assert.equal(messages.scrollCalls.at(-1).behavior, 'smooth');
+  assert.equal(messages.scrollCalls.at(-1).behavior, 'instant');
   messages.scrollTop = 0;
   messages.scrollHeight = 1600;
   current = { ...current, phase: 'answering', question: 'New question', text: 'Partial answer' };
@@ -173,7 +192,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   messages.scrollHeight = 1800;
   await listeners.get('focus')();
   assert.equal(messages.scrollCalls.at(-1).top, 1800, 'Streaming follows the growing answer');
-  assert.equal(messages.scrollCalls.at(-1).behavior, 'smooth');
+  assert.equal(messages.scrollCalls.at(-1).behavior, 'instant');
   const scrollCount = messages.scrollCalls.length;
   messages.scrollTop = 0;
   await listeners.get('focus')();
@@ -181,6 +200,54 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   current = { ...current, conversation_id: 'another' };
   await listeners.get('focus')();
   assert.equal(messages.scrollCalls.length, scrollCount + 1, 'Opening another chat scrolls down');
+  const frames = [];
+  window.requestAnimationFrame = (callback) => frames.push(callback);
+  const flushFrame = () => frames.splice(0).forEach((callback) => callback());
+  const resize = () => window.messageResizeObserver.callback();
+  const manualScroll = (top) => {
+    messages.scrollTop = top;
+    messages.listeners.get('scroll')();
+  };
+  current = { ...current, text: 'An answer that changes layout' };
+  const beforeFrame = messages.scrollCalls.length;
+  await listeners.get('focus')();
+  assert.equal(messages.scrollCalls.length, beforeFrame, 'Wait for the completed render');
+  messages.scrollHeight = 2200;
+  messages.clientHeight = 160;
+  resize();
+  resize();
+  assert.equal(frames.length, 1, 'Coalesce rendering and resize notifications');
+  flushFrame();
+  assert.equal(messages.scrollTop, 2040, 'Use the final content and viewport sizes');
+  assert(window.messageResizeObserver.targets.has(messages));
+  for (const child of messages.children)
+    assert(window.messageResizeObserver.targets.has(child), 'Watch overflowing message content');
+  messages.scrollHeight = 2500;
+  resize();
+  flushFrame();
+  assert.equal(messages.scrollTop, 2340, 'Follow content that grows after rendering');
+  messages.clientHeight = 100;
+  resize();
+  flushFrame();
+  assert.equal(messages.scrollTop, 2400, 'Follow a shrinking chat viewport');
+  manualScroll(300);
+  messages.scrollHeight = 2600;
+  resize();
+  flushFrame();
+  assert.equal(messages.scrollTop, 300, 'Resizing preserves manual reading of older messages');
+  current = { ...current, text: 'The next streamed update' };
+  await listeners.get('focus')();
+  flushFrame();
+  assert.equal(messages.scrollTop, 2500, 'New content resumes automatic scrolling');
+  messages.clientHeight = 0;
+  messages.scrollTop = 0;
+  resize();
+  flushFrame();
+  messages.clientHeight = 200;
+  resize();
+  flushFrame();
+  assert.equal(messages.scrollTop, 2400, 'Revealing the chat reaches the latest message');
+  delete window.requestAnimationFrame;
   current = { phase: 'idle', history: [], text: '', question: '', turn: 0 };
   await listeners.get('focus')();
   assert.equal(el('sendQuestion').disabled, true);
