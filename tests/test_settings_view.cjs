@@ -119,7 +119,7 @@ async function page(conversation = false, legacy = null) {
   el('autoStartListening').dispatchEvent(new w.Event('change'));
   await w.HlasSettings.flush();
   assert.equal(config.values.autoStartListening, true);
-  assert.equal(config.values.microphone, undefined);
+  assert.equal(config.values.microphone, 'headset-id');
   assert.equal(config.values.browserLocation, undefined);
   for (const [id, value] of [
     ['speechVoice', 'jirka'],
@@ -306,6 +306,7 @@ async function page(conversation = false, legacy = null) {
       ['.recognition-settings', 'Speech to text (STT)'],
       ['.connection-panel', 'AI model and chat'],
       ['.speech-panel', 'Response voice (TTS)'],
+      ['.vocal-reactions-panel', 'Saved vocal reactions'],
       ['.appearance-panel', 'Appearance'],
       ['.language-panel', 'Languages'],
       ['.microphone-panel', 'Microphone'],
@@ -313,12 +314,20 @@ async function page(conversation = false, legacy = null) {
     ]) {
       const panel = document.querySelector(selector);
       assert.equal(panel.tagName, 'DETAILS');
-      assert.equal(panel.open, false);
-      assert.ok(panel.querySelector(':scope > summary').textContent.startsWith(title));
+      assert.equal(panel.getAttribute('role'), 'tabpanel');
+      assert.equal(panel.open, selector === '.appearance-panel');
+      assert.equal(panel.hidden, selector !== '.appearance-panel');
+      assert.equal(panel.querySelector(':scope > summary').hidden, true);
+      assert.ok(panel.querySelector(':scope > h3').textContent.startsWith(title));
     }
     for (const id of ['autoSendSTT', 'webSearch'])
       assert.ok(document.getElementById(id).closest('.connection-panel'));
     assert.ok(document.getElementById('autoSpeak').closest('.speech-panel'));
+    assert.equal(
+      document.querySelector('.speech-panel').nextElementSibling,
+      document.querySelector('.vocal-reactions-panel'),
+      'Saved vocal reactions follow TTS as a separate settings section',
+    );
     const speechTest = document.getElementById('speechTest');
     assert.equal(speechTest.tagName, 'DETAILS');
     assert.equal(speechTest.open, false);
@@ -355,11 +364,17 @@ async function page(conversation = false, legacy = null) {
         id + ' belongs to its diagnostic section',
       );
       assert.equal(
-        document.getElementById(id).parentElement.closest('[hidden]'),
+        document.getElementById(id).parentElement.closest('[hidden]:not([role="tabpanel"])'),
         null,
         id + ' is available',
       );
     }
+    const comparison = document.getElementById('recognitionComparison');
+    const results = comparison.querySelector(':scope > .results');
+    assert.equal(results.tagName, 'DIV');
+    assert.equal(results.querySelector('summary'), null);
+    assert.equal(results.classList.contains('card'), false);
+    assert.equal(document.getElementById('results').closest('details'), comparison);
   }
   for (const selector of ['.conversation', '.avatar-panel'])
     assert.equal(
@@ -367,29 +382,56 @@ async function page(conversation = false, legacy = null) {
       'SECTION',
       'Conversation content stays expanded',
     );
-  const sections = [...cw.document.querySelectorAll('#sharedSettings > details')];
+  const sections = [...cw.document.querySelectorAll('.settings-content > [role="tabpanel"]')];
+  const tabs = [...cw.document.querySelectorAll('.settings-tabs > [role="tab"]')];
   assert.ok(sections.length >= 10);
-  for (const section of sections) {
-    assert.equal(section.getAttribute('name'), 'conversation-settings-sections');
-    section.open = true;
+  assert.equal(tabs.length, sections.length);
+  assert.equal(tabs[0].parentElement.getAttribute('aria-orientation'), 'vertical');
+  for (const [index, section] of sections.entries()) {
+    const tab = tabs[index];
+    assert.equal(tab.getAttribute('aria-controls'), section.id);
+    assert.equal(section.getAttribute('aria-labelledby'), tab.id);
+    assert.equal(tab.querySelector('svg,input'), null, 'Navigation contains text only');
+    tab.click();
     await settleToggle();
     assert.equal(sections.filter((panel) => panel.open).length, 1);
+    assert.equal(sections.filter((panel) => !panel.hidden).length, 1);
+    assert.equal(tabs.filter((item) => item.tabIndex === 0).length, 1);
+    assert.equal(tab.getAttribute('aria-selected'), 'true');
     assert.equal(section.open, true);
   }
+  function tabKey(tab, key) {
+    tab.dispatchEvent(new cw.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  }
+  tabs.at(-1).focus();
+  tabKey(tabs.at(-1), 'ArrowDown');
+  assert.equal(cw.document.activeElement, tabs[0], 'Down wraps to the first tab');
+  tabKey(tabs[0], 'ArrowUp');
+  assert.equal(cw.document.activeElement, tabs.at(-1), 'Up wraps to the last tab');
+  tabKey(tabs.at(-1), 'Home');
+  assert.equal(cw.document.activeElement, tabs[0]);
+  tabKey(tabs[0], 'End');
+  assert.equal(cw.document.activeElement, tabs.at(-1));
   const connection = cw.document.querySelector('.remarks-panel');
-  connection.open = true;
+  const remarksTab = tabs[sections.indexOf(connection)];
+  remarksTab.click();
   await settleToggle();
   const nested = connection.querySelector('details');
   nested.open = true;
   await settleToggle();
   assert.equal(connection.open, true, 'Nested settings do not close their main section');
-  connection.open = false;
+  remarksTab.click();
   await settleToggle();
   assert.equal(
     sections.filter((panel) => panel.open).length,
-    0,
-    'The open main section can be closed',
+    1,
+    'Clicking the selected tab keeps its content visible',
   );
+  ce('openSettings').click();
+  ce('closeSettings').click();
+  ce('openSettings').click();
+  assert.equal(connection.hidden, false, 'Reopening preserves the selected section');
+  ce('closeSettings').click();
   assert.equal(
     ce('companionWake').closest('.companion-status').nextElementSibling.className,
     'chat-library',
@@ -437,11 +479,11 @@ async function page(conversation = false, legacy = null) {
     assert.ok(ce(id).closest('#animationSettingsSection'), id + ' belongs to Animation settings');
   assert.ok(
     ce('listenTimeout').closest('details').classList.contains('microphone-panel'),
-    'Listening settings belong to the collapsible microphone panel',
+    'Listening settings belong to the microphone tab panel',
   );
   assert.equal(w.document.querySelectorAll('.section-title>.step').length, 0);
   assert.ok(
-    w.document.querySelector('#sharedSettings > details').classList.contains('appearance-panel'),
+    w.document.querySelector('.settings-content > details').classList.contains('appearance-panel'),
     'Appearance must be the first settings section',
   );
   assert.equal(ce('avatarRandomIdle').checked, true);

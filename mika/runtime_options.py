@@ -2,6 +2,34 @@
 
 # The defaults live in config.defaults.json; this schema defines accepted values.
 RUNTIME_OPTIONS = {
+    "resourceEnterSeconds": (
+        0,
+        120,
+        "Automatic resource saving",
+        "Sustained load before saving (seconds)",
+        "Increase to ignore longer CPU, GPU or low-VRAM spikes. Listed games and allocation failures bypass this delay.",
+    ),
+    "resourceGpuPercent": (
+        1,
+        100,
+        "Automatic resource saving",
+        "External 3D GPU load (%)",
+        "Increase to trigger less often. Once detected, the application keeps saving active until it exits.",
+    ),
+    "resourceCpuPercent": (
+        1,
+        100,
+        "Automatic resource saving",
+        "Overall CPU load (%)",
+        "Increase to trigger less often. Applies only while another application is in the foreground.",
+    ),
+    "resourceMinFreeVramMiB": (
+        0,
+        65536,
+        "Automatic resource saving",
+        "Minimum free VRAM (MiB)",
+        "Decrease to trigger less often. Saving starts below this NVIDIA VRAM reserve; zero disables this trigger.",
+    ),
     "topicMinMessages": (
         2,
         100,

@@ -3,6 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
+    "desktop": "node scripts/start_desktop.cjs",
+    "setup:desktop": "install-electron",
     "setup:camera": "node scripts/setup_camera.mjs",
     "test:js": "node tests/run-js.cjs",
     "build:avatar": "esbuild web/avatar.js --bundle --format=esm --minify --legal-comments=linked --outfile=web/vendor/avatar.bundle.js",
@@ -22,6 +24,7 @@
     "three": "0.187.0"
   },
   "devDependencies": {
+    "electron": "45.4.1",
     "esbuild": "0.28.2",
     "jsdom": "29.1.1",
     "prettier": "3.10.1"

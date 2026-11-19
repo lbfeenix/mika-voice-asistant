@@ -105,6 +105,12 @@ def validate_remark_library(items):
 def validate_recognition(options, partial=False):
     """Reject invalid tuning before opening the microphone or loading a model."""
     numeric = {
+        "referenceMinWords": (5, 30),
+        "referenceMaxSeconds": (2, 15),
+        "referenceTargetMaxSeconds": (0.5, 8),
+        "referenceMaxAgeSeconds": (0, 1800),  # Legacy setting; saved references no longer expire.
+        "referenceGapMs": (100, 1000),
+        "diagnosticMaxRecords": (1, 200),
         "preRollMs": (0, 3000),
         "startMs": (10, 1000),
         "continuationMs": (10, 1000),
@@ -118,7 +124,13 @@ def validate_recognition(options, partial=False):
         "vadSilenceMs": (0, 5000),
         "vadSpeechPadMs": (0, 3000),
     }
-    flags = ("automaticVad", "conditionOnPreviousText", "commandContext")
+    flags = (
+        "automaticVad",
+        "conditionOnPreviousText",
+        "commandContext",
+        "diagnosticRecording",
+        "referenceAudio",
+    )
     expected = set(numeric) | set(flags) | {"microphone", "qualityLevels"}
     if (
         not isinstance(options, dict)
@@ -135,7 +147,7 @@ def validate_recognition(options, partial=False):
             type(value) not in (int, float)
             or not math.isfinite(value)
             or not lower <= value <= upper
-            or key == "beamSize"
+            or key in ("beamSize", "diagnosticMaxRecords", "referenceMinWords")
             and type(value) is not int
         ):
             raise ValueError("Invalid speechRecognition value: " + key)
@@ -223,12 +235,9 @@ def load_defaults(path=None):
             raise ValueError("Invalid server port.")
         device = document["device"]
         if (
-            set(device) != {"microphone", "browserLocation", "musicSource", "musicOutput"}
+            set(device) != {"browserLocation", "musicSource", "musicOutput"}
             or type(device["browserLocation"]) is not bool
-            or any(
-                not isinstance(device[key], str)
-                for key in ("microphone", "musicSource", "musicOutput")
-            )
+            or any(not isinstance(device[key], str) for key in ("musicSource", "musicOutput"))
             or device["musicSource"] not in ("microphone", "shared", "windows-loopback")
         ):
             raise ValueError("Invalid device defaults.")

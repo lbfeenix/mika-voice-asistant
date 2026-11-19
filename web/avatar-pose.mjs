@@ -101,10 +101,12 @@ function relaxedHand(bones, side, amount = 1) {
       set(finger + joint, 0, 0, ((sign * angles[i] * Math.PI) / 180) * amount);
     }
   }
-  // Bring the thumb inward across the palm and softly curl its two joints.
-  set('ThumbMetacarpal', 0, -sign * 0.35 * amount, sign * 0.18 * amount);
-  set('ThumbProximal', 0, -sign * 0.08 * amount, sign * 0.28 * amount);
-  set('ThumbDistal', 0, 0, sign * 0.22 * amount);
+  // Keep the thumb aligned with the index edge and lift it out of the palm plane on Z.
+  // Spreading on Y would raise it along the hand instead of opening away from the fingers.
+  set('ThumbMetacarpal', 0, -sign * 0.5 * amount, sign * 0.3 * amount);
+  set('ThumbProximal', 0, -sign * 0.25 * amount, sign * 0.02 * amount);
+  // Bend only the tip ten degrees back toward the fingers, preserving the accepted spread.
+  set('ThumbDistal', 0, -sign * 0.1 * amount, sign * (0.02 - Math.PI / 18) * amount);
 }
 
 export function applyArmPose(bones, waveSeconds = null, side = 'right', intensity = 1) {

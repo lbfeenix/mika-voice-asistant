@@ -2,9 +2,13 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam zbývající implementace, ověření a odložených námětů; aktualizováno 18. listopadu 2026.
+Seznam zbývající implementace, ověření, potvrzených výsledků a odložených námětů; aktualizováno 19. listopadu 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
-Sekce 💡 obsahují otevřené úkoly, sekce ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
+Sekce 💡 obsahují otevřené úkoly, sekce ✔️ potvrzené výsledky a sekce ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
+
+## 💡 Aktuální priorita: reálné používání, GUI, ovládání a nastavení
+
+Rozhodnutí uživatele z 19. listopadu 2026 po potvrzení funkční desktopové varianty. Nyní se zaměřit na reálné používání aplikace, opravy a doladění GUI, ovládání a především celého nastavení. Konkrétní úpravy vybírat podle zkušeností z běžného provozu. Další rozšiřování aplikace nechat až na pozdější fázi; níže evidované nápady nejsou zadáním k zahájení implementace.
 
 ## 💡 Google Kalendář a Úkoly: hlasová upozornění
 
@@ -32,11 +36,12 @@ První část je implementovaná: volitelná místní detekce MediaPipe/Efficien
 
 ## 💡 Distribuovatelná Windows aplikace a postavička na ploše
 
-Dlouhodobý směr zaznamenaný s uživatelem 12. listopadu 2026; možný výsledný cíl projektu pro další uživatele, nikoli pouze osobní instalaci. Nyní pouze evidovat, neimplementovat. Přepínání obou režimů v jedné aplikaci je technicky možné; konkrétní technologie a rozsah distribuce zůstávají k ověření a rozhodnutí.
+Dne 19. listopadu 2026 uživatel schválil zahájení desktopového prototypu a po společném vyzkoušení a opravách potvrdil výsledek jako funkční variantu odpovídající jeho očekávání. Výsledek je zaznamenaný také v sekci ✔️ níže; tato otevřená sekce dál sleduje doladění a distribuci. Implementovaný obal Electron používá současný frontend a Python backend, jedno okno se dvěma režimy bez reloadu, ikonu u hodin, volný port a řízené ukončení. Prototyp se spouští přes `start-desktop.cmd`; ovládání a omezení popisuje README. Dlouhodobým cílem zůstává distribuce dalším uživatelům, nikoli pouze osobní instalace; instalační balíček ani automatické aktualizace zatím nejsou implementované.
 
-- Nabídnout jednu aplikaci s běžným oknem pro rozhovor, nastavení a knihovny a volitelným režimem postavičky na ploše v průhledném bezrámečkovém okně. Přepínat za běhu se zachováním rozhovoru, nastavení a hlasových úloh; oba režimy mají sdílet backend a data bez spuštění druhé nezávislé instance asistenta. Animované pozadí není součástí tohoto preferovaného směru.
-- Zachovat pokud možno současný webový frontend a Python backend; nejprve prověřit desktopový obal s vloženým webovým prostředím, například pywebview/WebView2, a zabalený backend. Úplný přepis není předpokladem; volba nástrojů zatím není rozhodnutá. Uživatel nemá ručně instalovat vývojové prostředí ani spouštět server a prohlížeč.
-- Rozlišit jednu aplikaci či instalátor od doslova jediného souboru EXE. Posoudit instalovanou i přenosnou distribuci, start a ukončení backendu a hlasových procesů, ikonu u hodin, návrat z režimu postavičky do plného okna a volitelné spuštění po přihlášení. Pro postavičku ověřit průhlednost s 3D vykreslováním, přesouvání, více monitorů a DPI, volbu vždy navrchu a propouštění kliknutí mimo postavu.
+- Navázat na uživatelem potvrzenou funkční variantu a doladit ovládání podle běžného používání. Zvlášť ověřit přepínání během dlouhých hlasových úloh a okrajové stavy obnovení; zachovat společný backend, data a jednu stránku bez druhé instance asistenta. Animované pozadí není součástí tohoto směru.
+- Prototyp zachovává webový frontend a Python backend v obalu Electron. Pywebview nebylo zvoleno: jeho aktuální dokumentace neuvádí podporu průhledného okna na Windows. Dále ověřit nároky zvoleného obalu a zabalení backendu včetně vlastního Python runtime. Výsledný uživatel nemá ručně instalovat vývojové prostředí ani spouštět server a prohlížeč.
+- Dokončit ověření přesouvání, průhlednosti, propouštění kliknutí a režimu vždy navrchu; zvlášť vyzkoušet více monitorů, různá DPI, dlouhé hlasové úlohy a zachování rozepsané zprávy. Propouštění nyní vychází z geometrie modelu, nikoli průhlednosti jeho textur. Změna velikosti tažením za hrany a rohy je implementovaná vlastními úchyty se zachováním průhlednosti; vypnuté Prokliky odemykají rotaci, posun a zoom avatara. Prakticky ověřit všechny směry roztahování a jejich souběh s kamerou a Prokliky, zejména při různých DPI. Případné skrývání ovládací lišty zůstává k návrhu.
+- Rozlišit jednu aplikaci či instalátor od doslova jediného souboru EXE. Posoudit instalovanou i přenosnou distribuci a volitelné spuštění po přihlášení. Start a ukončení backendu a hlasových procesů, ikona u hodin i návrat do hlavního okna jsou v prototypu implementované; ověřit jejich spolehlivost v zabalené aplikaci.
 - Navázat na implementovaný malý základ a správu volitelných hlasových komponent, jejichž zbývající ověření je v následující sekci. Pro distribuční balíček dokončit měření stažení, celé instalace a provozních nároků včetně Python runtime a desktopového obalu; ověřit aktualizace a zachování již stažených modelů. Návrh základní správy a odinstalace prostředí už není otevřenou implementací.
 - Stanovit podporované verze Windows a hardwarové profily; ověřit běh bez NVIDIA GPU, CPU variantu a případné jiné GPU backendy místo předpokládané univerzální kompatibility. Měřit RAM/VRAM, místo na disku, latenci a kvalitu, zjistit dostupné prostředky a nabídnout odpovídající modely či srozumitelné omezení funkcí. Podporu dalších operačních systémů posoudit samostatně; balení pro Windows ji samo nezajišťuje.
 - Před distribucí připravit a ověřit výchozí sadu avatarů, zvukových reakcí, událostí včetně jejich přiřazení, pozadí a rámů. Nyní tuto sadu neimplementovat: zvukové reakce mají být výhradně uživatelem nahrané soubory a jejich převody, bez systémového smíchu, dechu, povzdechu či automaticky vytvářených skupin. Katalogy ve `web/assets/backgrounds/`, `web/assets/animations/`, `web/assets/sounds/` a `web/assets/grounds/` jsou napojené na knihovny a HTTP cesty k prostředkům. Zůstávají prázdné; příprava distribučního obsahu a vyřešení licencí nadále zbývá. Budoucí distribuční sadu vést v samostatných datových katalozích, odděleně od osobního obsahu; její instalace ani aktualizace nesmí přepsat uživatelské úpravy nebo obnovit explicitně odstraněné položky. Před zařazením každého prostředku vyřešit licence, redistribuci, úpravy a případné požadavky na uvedení autorství podle následující inventury.
@@ -117,8 +122,6 @@ Hotové funkce, jednotlivé pohyby a rozhodnutí o tanci na místě popisuje [RE
 
 - Dále vizuálně doladit podřepy, souměrnost, návaznost tempa, opěrnou nohu, kontakt špiček a přechody, zejména na dalších postavách a proporcích; automatické testy kostry nenahrazují vizuální posouzení.
 - Vyhodnotit další skutečnou hudbu a zlepšovat spolehlivost sledování rytmu, zejména husté synkopy a nejednoznačnost polovičního/dvojnásobného tempa.
-- Uživatelsky posoudit nově implementované pohledy k ruce, uživateli i rovně před sebe bez přidaného naklánění hlavy, asymetrii paží a jemný protipohyb hrudníku vůči pánvi; podle výsledku doladit rozsah a časování.
-- Posoudit implementované občasné úsměvy, přivírání i úplné zavírání očí a trvalejší profily horní poloviny těla měněné po dostatečně dlouhém tanci a následné pauze. Podle praktické zpětné vazby doladit vzhled a časování.
 - Uživatelsky posoudit nově implementované krátké taneční odpovědi protější stranou a občasné jednodobé výdrže paží/trupu s pokračující prací nohou; podle výsledku doladit sílu, četnost a délku.
 - Uživatelsky posoudit nové postupné zpomalování tance ke 40 BPM po době podržení při ztrátě rytmu, společně se zmenšováním pohybu, a plynulý návrat k obnovenému rytmu.
 - Kroky a zvedání celých nohou zvažovat pouze jako samostatnou komplexnější animaci mimo běžný tanec na místě.
@@ -136,6 +139,24 @@ Hotové funkce, jednotlivé pohyby a rozhodnutí o tanci na místě popisuje [RE
 - Případně rozšířit pohybový doprovod o pohupování nebo taneční prvky.
 - Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prostředky postavy; nezavádět trvalé ukládání generovaných odpovědí ani audiohistorii.
 - Případné faktické hlášky (například o počasí) podmínit odpovídajícím zdrojem dat.
+
+## ✔️ Postavička na ploše: funkční vývojová varianta
+
+Uživatelsky potvrzeno 19. listopadu 2026 po společném vyzkoušení a následných opravách.
+Uživatel potvrdil, že výsledek funguje podle očekávání; varianta zůstává základem dalšího vývoje.
+
+- Electron zachovává současný webový frontend a Python backend. Hlavní okno a průhledná postavička se přepínají v jedné běžící stránce bez druhého asistenta.
+- Implementované jsou přesouvání za lištu, Navrch/Prokliky s jednoznačným označením stavu, rotace/posun/zoom při vypnutých Proklicích, změna velikosti za hrany a rohy, ikona u hodin a spuštění bez trvale otevřené konzole.
+- Opravená společná kontrola oprávnění zpřístupňuje pojmenované mikrofony, kamery a zvukové výstupy. Izolovaný test ve skutečném Electronu ověřil umělé mikrofonní a kamerové streamy; samostatné načtení skutečných zařízení bez záznamu našlo 8 mikrofonních vstupů, 2 kamery a 10 zvukových výstupů. Tato diagnostika není zkouškou skutečného nahrávání či focení.
+- Další doladění ovládání, více monitorů/DPI, dlouhodobý provoz a distribuce zůstávají v otevřené sekci „Distribuovatelná Windows aplikace a postavička na ploše“. Nejde o dokončený instalátor ani ověření čistého počítače. Ovládání funkční varianty popisuje README.
+
+## ❌ Vnímání oken a ikon na ploše: námět k pozdějšímu návratu
+
+Námět zaznamenaný s uživatelem 19. listopadu 2026; nyní pouze uchovat jako myšlenku, neimplementovat. Není zavržený, ale uživatel dává přednost reálnému používání a doladění GUI, ovládání a celého nastavení před dalším rozšiřováním aplikace.
+
+- Později prověřit místní mapu poloh a rozměrů ostatních oken, aktivního okna a ikon na ploše; zohlednit překrytí, minimalizaci, více monitorů a různá DPI. Samotná geometrie nevyžaduje rozbor screenshotů.
+- Zvážit prostorové chování postavičky: sledování pohledu, vyhýbání se oknům a ikonám, ukázání na položku nebo usazení na hraně okna. Každé chování vyžaduje vlastní pravidla polohy a odpovídající animace; detekce sama nezajišťuje kolize ani sezení.
+- Skutečné otevírání položek, přesouvání oken nebo ovládání aplikací posoudit samostatně od vizuálních interakcí postavičky. Dostupnost a spolehlivost závisí na rozhraních Windows a konkrétní aplikaci. Nyní nezavádět ani detekci, ani tyto akce; k návrhu se vrátit až po další dohodě s uživatelem.
 
 ## ❌ Ovládání gesty před kamerou
 
@@ -196,6 +217,8 @@ Odloženo po dohodě s uživatelem 6. listopadu 2026; nyní neimplementovat.
 - Zachovat přednost artikulace, mrkání a vlastní mimiky aplikace při případném přehrávání výrazů ze souboru.
 
 ## ❌ Nastavitelné délky přechodů animací a póz
+
+Dílčí rozšíření Stavy bylo na žádost uživatele 19. listopadu 2026 implementováno: úvodní animace, animace trvání včetně jednosnímkové pózy, ukončovací animace, dva náhradní časy přechodu a distribuční katalog `web/assets/states/catalog.json`. Níže uvedené obecné nastavení jednotlivých animací zůstává odložené.
 
 Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimplementovat.
 

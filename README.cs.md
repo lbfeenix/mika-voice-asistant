@@ -34,7 +34,7 @@ Trvalý požadavek aplikace, potvrzený 18. listopadu 2026: LLM (rozhovor), STT 
 
 ## Aktuální stav implementace
 
-Zkontrolováno podle pracovního stromu 18. listopadu 2026, včetně změn připravených k commitu.
+Zkontrolováno podle pracovního stromu 19. listopadu 2026, včetně změn připravených k commitu.
 Přítomnost a fotografie z kamery, vlastní podstavce, správa volitelných hlasových komponent a obnovení po úspoře prostředků jsou implementované; zbývající rozšíření a ověření jsou výslovně vyznačené níže.
 
 - Historie rozhovorů, zálohy, automatické souhrny se zdroji a výslovně spravované vzpomínky jsou implementované.
@@ -65,7 +65,68 @@ Občasné sdílení informací lze řešit ručním vložením zkontrolovaného 
 
 Python moduly aplikace jsou v `mika/`; server spustíte z kořene projektu příkazem `.\.venv\Scripts\python.exe -m mika.server --open` nebo pomocí `start.cmd`. `web/` obsahuje rozhraní prohlížeče, `data/` upravitelné obsahové prostředky, `scripts/` nástroje pro údržbu a diagnostiku a `tests/` automatické testy. Distribuční výchozí hodnoty zůstávají v `config.defaults.json`; uživatelská data v `.local/`.
 
+Styly jsou v `web/styles/` a načítají se přímo bez kompilace.
+
 Uložené výstupy testů a diagnostické logy patří do `logs/` v kořeni projektu. Git tento adresář ignoruje; ostatní testovací výstupy zůstávají v `test-output/`. Aplikace zatím vypisuje provozní zprávy do konzole.
+
+## Desktopový prototyp: postavička na ploše
+
+**Funkční vývojová varianta potvrzená uživatelem 19. listopadu 2026.** Po společném
+vyzkoušení a následných opravách uživatel potvrdil, že postavička na ploše funguje
+podle jeho očekávání. Tato varianta zůstává základem dalšího vývoje; ovládání ještě
+potřebuje doladit. Potvrzení běžného použití není dokončením distribučního balíčku
+ani úplným ověřením všech zařízení, monitorů a dlouhodobého provozu.
+
+**Aktuální směr po dohodě z 19. listopadu 2026:** přednost má reálné používání,
+doladění GUI a ovládání a hlavně celého nastavení. Další rozšiřování, včetně vnímání
+oken a ikon na ploše, zůstává odložené; náměty eviduje FUTURE_WORK.cs.md.
+
+První vývojová verze pro Windows používá Electron a současný Python backend. V připraveném projektu
+spusť jednou `npm ci` a `npm run setup:desktop`, potom `start-desktop.cmd` nebo `npm run desktop`.
+Spouštěč `start-desktop.cmd` předá start nekonzolovému Pythonu a ihned skončí; okno cmd může jen krátce probliknout. Mika zůstane běžet samostatně. Chyby spouštěče se zobrazí v dialogu a výstup desktopového procesu se ukládá do `logs/desktop-launcher.log`. Příkaz `npm run desktop` ponechává terminál pro vývojovou diagnostiku.
+Samostatný krok `setup:desktop` stáhne připnutý Electron runtime. Nadále je potřeba připravené
+Python prostředí podle běžného postupu instalace; nejde ještě o instalátor pro čistý počítač.
+Před použitím ukonči běžnou Miku v prohlížeči i její server, aby současně neběželi dva asistenti
+nad stejnými daty. Desktop používá současná nastavení, historii, modely a vlastní prostředky;
+profil vloženého prohlížeče a oprávnění zařízení jsou samostatné. Desktopový obal podporuje
+načtení pojmenovaných mikrofonů, kamer a zvukových výstupů pro hlavní místní stránku aplikace.
+Po aktualizaci desktopové kontroly oprávnění je potřeba aplikaci úplně ukončit a znovu spustit.
+
+Kontrolu oprávnění ve skutečném Electronu spustí `node scripts/check_desktop_media.cjs`: používá
+umělý mikrofon a kameru a ověřuje seznamy zařízení i otevření a uvolnění obou typů streamu.
+Volba `--legacy` reprodukuje původní chybné zamítnutí seznamů. Volba `--hardware-list` pouze
+načte počty skutečných zařízení bez otevření mikrofonního nebo kamerového streamu; výstup
+případného uloženého protokolu patří do `logs/`.
+
+- Horní tlačítko **Postavička na ploše** přepne stejné okno na průhlednou postavičku;
+  **Okno** vrátí celé rozhraní. Stránka, rozhovor ani hlasové úlohy se při přepnutí nespouštějí znovu.
+- Okno přesouvej za levou část horní lišty s názvem Mika. **Navrch** přepíná zobrazení nad ostatními
+  okny, **Prokliky** propouštění kliknutí mimo geometrii postavy a ovládací prvky. Průhledné části
+  textur uvnitř geometrie mohou kliknutí zachytit. Dvojkliky na postavu zůstávají dostupné;
+  při zapnutých Proklicích je kamera zamčená. Vypnuté Prokliky odemknou stejné ovládání jako
+  v běžném okně: levé tažení otáčí pohled, pravé jej posouvá a kolečko přibližuje či oddaluje.
+  Přepnutí Prokliků samo záběr neresetuje; výchozí záběr postavičky je celotělový.
+- Obrázkové pozadí, rám, podlaha, podstavec a vržený stín na ploše se v režimu postavičky
+  dočasně skryjí. Po návratu se zachová původní nastavení. Stavová bublina a indikátor mikrofonu
+  zůstávají zobrazené; lišta se v tomto prototypu automaticky neskrývá.
+- Ikona u hodin nabízí návrat do hlavního okna, postavičku a ukončení. Minimalizace aplikaci
+  neukončuje; k návratu lze použít dvojklik na ikonu. Křížek aplikaci i její vlastní backend ukončí.
+- Backend používá volný místní port a záznam provozu v `logs/desktop.log`. Při zavření desktopu
+  dostane požadavek na řádné ukončení včetně hlasových procesů. Další spuštění stejného desktopu
+  aktivuje existující okno. Technický profil je v `.local/desktop-profile/`.
+
+Velikost obou režimů lze měnit tažením za kteroukoli hranu nebo roh okna. Vlastní úchyty
+zachovávají průhlednost a zůstávají aktivní i při zapnutých Proklicích. Nejmenší velikost je
+360 × 240 bodů (nebo dostupná menší pracovní plocha); roztahování se omezuje na pracovní plochu
+monitoru, na kterém začalo. Maximalizace zatím není zapnutá. Výchozí rozměry a volby jsou
+v `config.defaults.json` pod `desktop`;
+vlastní hodnoty patří do stejnojmenné sekce `.local/config.json`. Přepínače Navrch/Prokliky
+platí do ukončení aplikace a nepřepisují uloženou konfiguraci. Světlé tlačítko se symbolem ✓ znamená zapnuto; neutrální tlačítko se symbolem ○ vypnuto. Popisek při najetí myší uvádí stav také slovy. Umístění oken se zachovává mezi
+režimy během jednoho spuštění a omezuje na pracovní plochu dostupného monitoru.
+
+Více monitorů a různá DPI, souběh s hrami a dlouhodobý hlasový provoz vyžadují další praktické
+ověření. Instalační balíček, automatické aktualizace, automatický start a úplné ověření volitelných
+hlasových instalací jsou stále budoucí práce. Samostatné webové spouštění přes `start.cmd` zůstává dostupné.
 
 ## Formátování kódu
 
@@ -279,7 +340,7 @@ zachované. Aktualizace `requirements.txt` neodinstaluje staré balíčky STT an
 
 ### Správa volitelných hlasových komponent
 
-V **Nastavení → Volitelné hlasové komponenty** jsou samostatné karty pro Whisper STT, XTTS a převod zvuků CosyVoice. Zobrazují přítomnost prostředí a modelů, orientační velikost stažení a instalace, požadované volné místo a skutečnou velikost souborů i obsazené místo prostředí a zachovaných modelů. Odhady jsou rezervy pro plánování, nikoli přesně změřené kompletní instalace všech volitelných enginů; katalog je v `data/components.json`. Pevné odkazy se při měření obsazeného místa počítají jednou v každé složce. Sdílení s další mezipamětí může snížit prostor skutečně uvolněný odinstalací. Velikosti se měří na pozadí při prvním otevření, po operaci a po ručním obnovení. CosyVoice navíc uvádí souhrn prostředí, pomocných souborů a cache se zohledněním jejich společných pevných odkazů; tento souhrn už obsahuje prostředí, nesčítá se s ním znovu. Sdílená pip cache nových instalací je v `.local/component-cache/pip` a zůstává zachovaná.
+V **Nastavení → Volitelné hlasové komponenty** jsou samostatné karty pro Whisper STT, XTTS a převod zvuků CosyVoice. Zobrazují přítomnost prostředí a modelů, orientační velikost stažení a instalace, požadované volné místo a skutečně obsazené místo prostředí a zachovaných modelů. Odhady jsou rezervy pro plánování, nikoli přesně změřené kompletní instalace všech volitelných enginů; katalog je v `data/components.json`. Pevné odkazy se při měření obsazeného místa počítají jednou v každé složce. Sdílení s další mezipamětí může snížit prostor skutečně uvolněný odinstalací. Velikosti se měří na pozadí při prvním otevření, po operaci a po ručním obnovení. CosyVoice navíc uvádí místo pomocných souborů a cache nad rámec prostředí: od společně obsazeného místa odečítá prostředí, takže sdílené pevné odkazy nezapočítává znovu. Sdílená pip cache nových instalací je v `.local/component-cache/pip` a zůstává zachovaná.
 
 **Nainstalovat komponentu** nebo **Opravit nebo opakovat instalaci** spustí jednu operaci na pozadí. Rozhraní průběžně zobrazuje kroky a výstup instalátoru, u ověřovaného stahování modelu XTTS také počet stažených bajtů. Pokud instalátor přesné bajty nehlásí, indikátor zůstává neurčitý. Úplný protokol je v `logs/component-*.log`; stav poslední operace v `.local/component-operation.json` umožní po restartu upozornit na přerušení a nabídnout opakování. Instalace STT z aplikace zahrnuje výchozí model Whisper; samostatný `setup_stt.cmd` dál instaluje pouze prostředí. Před instalací se kontroluje volné místo. Souběžné hlasové zpracování, příprava zvuků nebo stahování modelů zabrání změně prostředí; psaný rozhovor zůstává dostupný.
 
@@ -375,9 +436,13 @@ Ochranné stropy zůstávají pevné v `runtime_options.py`; změna předvoleb n
 
 Pokročilé ladění mikrofonu a STT je v hlavní sekci `speechRecognition` souboru `config.defaults.json`.
 
-Volba **Použít slovník povelů jako kontext rozpoznávání** je standardně zapnutá (`commandContext`). Pro automatické nahrávky do `commandContextMaxSeconds` sekund (výchozí hodnota 6, včetně ticha) přidává jako kontext oslovení a fráze zapnutých událostí v jazyce rozpoznávání. Kontext se načítá z existující konfigurace; prázdné seznamy zůstávají prázdné. Ruční diagnostika, automatická detekce jazyka a delší nahrávky používají původní přepis. Kontext může zlepšit krátké povely, ale také ovlivnit krátké běžné odpovědi; nenahrazuje kontrolu jistoty a nezaručuje správný přepis. Údaj `command_context_applied` ve výsledku ukazuje, zda byl použit. Přepínač i časový limit jsou v nastavení rozpoznávání řeči mezi volbami dekodéru.
+**Používat uloženou řeč pro krátké povely** (`referenceAudio`, standardně vypnuto) uchovává poslední přijatou větu alespoň o `referenceMinWords` slovech (výchozí hodnota 6, povolený rozsah 5–30) a nejvýše `referenceMaxSeconds` sekundách (12). Reference se ukládají místně do `.local/recognition-references/`, zvlášť podle názvu skutečně použitého mikrofonu a jazyka rozpoznávání. Přežijí obnovení stránky, zavření a otevření prohlížeče, zastavení naslouchání i restart Miky. Časově nevyprší; původní nastavení `referenceMaxAgeSeconds` se kvůli kompatibilitě přijímá, ale ignoruje. Nová vyhovující věta nahradí referenci pro daný mikrofon/jazyk, včetně věty od dalšího mluvčího; nejde o identifikaci mluvčího ani trénování modelu. Za nahrávky do `referenceTargetMaxSeconds` sekund (4) stránka připojí vzorek po pauze `referenceGapMs` milisekund (350). Do směrování vstupují pouze slova časově umístěná celá do nové nahrávky; slova překračující hranici způsobí odmítnutí. Jistota povelu se kontroluje bez převzetí vyšší jistoty z reference. Volbu kontextu povelů určuje původní délka povelu. Při spuštění se odpovídající uložený WAV načte a převzorkuje před začátkem naslouchání. Neplatné nahrávky a neúspěšné uložení zachovají původní soubor; chyba úložiště se zobrazí ve stavu reference a běžné rozpoznávání zůstává dostupné. Vypnutí funkce uložené reference ponechá. Přesná kontrola oslovení se nemění. Při zapnuté diagnostice obsahuje odeslaný diagnostický WAV i připojenou referenci a její hranice/zdrojové ID jsou v `options.reference` a `result.reference_audio`; přehrávání na stránce zachovává původní zvuk povelu. Trvalé reference jsou nezávislé na rotaci 30 diagnostických záznamů. Skript `scripts/benchmark_stt_reference.py` porovnává původní zvuk, referenci před ním a za ním při stejném nastavení dekodéru, uchovává vstupy v `test-output/` a zahrnuje kontroly s tichem. Výsledky uložených vzorků nejsou změřenou úspěšností pro jiné mluvčí či podmínky.
+
+Pro místní diagnostiku zastav naslouchání a zapni **Nastavení → Přepis řeči na text (STT) → Diagnostika rozpoznávání → Ukládat místní diagnostiku rozpoznávání**. Volba se automaticky uloží jako `values.speechRecognition.diagnosticRecording` v `.local/config.json` a platí od dalšího přepisu. Každý požadavek STT pak uloží metadata, původní přepis, skóre jistoty a výsledek směrování v prohlížeči do `logs/recognition/<ID>.json` spolu s přesně odeslanou nahrávkou WAV v `test-output/recognition/<ID>.wav`. ID a časové značky v UTC odlišují opakované pokusy. Výsledek směrování `pending` znamená, že prohlížeč zatím nenahlásil rozhodnutí; `question` znamená předání textu do toku chatu, nikoli dokončení odpovědi. Nahrazené snímky řeči jsou označeny `stale`. Ukládání je ve výchozím stavu vypnuté; `diagnosticMaxRecords` omezuje počet uchovaných dvojic standardně na 30 (1–200). Vypnutím stejné volby ukládání nahrávek zastavíš. Existující soubory zůstávají místní až do rotace nebo odstranění.
+
+Volba **Používat textový slovník povelů při přepisu** je standardně zapnutá (`commandContext`). Pro automatické nahrávky do `commandContextMaxSeconds` sekund (výchozí hodnota 6, včetně ticha) přidává jako kontext oslovení a fráze zapnutých událostí v jazyce rozpoznávání. Kontext se načítá z existující konfigurace; prázdné seznamy zůstávají prázdné. Ruční diagnostika, automatická detekce jazyka a delší nahrávky používají původní přepis. Kontext může zlepšit krátké povely, ale také ovlivnit krátké běžné odpovědi; nenahrazuje kontrolu jistoty a nezaručuje správný přepis. Údaj `command_context_applied` ve výsledku ukazuje, zda byl použit. Přepínač i časový limit jsou v nastavení rozpoznávání řeči mezi volbami dekodéru.
 Všechny tyto volby lze upravovat také v **Pokročilém rozpoznávání řeči**, v Nastavení konverzace.
-Čtyři rozbalovací skupiny obsahují zpracování mikrofonu, detekci/časování řeči, dekodér/filtr Silero a všechny čtyři profily kvality.
+Zpracování mikrofonu je v panelu mikrofonu. Panel rozpoznávání řeči obsahuje samostatné rozbalovací skupiny pro detekci/časování řeči, dekodér/filtr Silero, referenční nahrávky, diagnostiku rozpoznávání a čtyři profily kvality.
 Změny se automaticky ukládají do `.local/config.json` pod `values.speechRecognition`; distribuční defaulty přepisují jen změněné položky.
 Platí od dalšího záznamu/přepisu bez restartu serveru. Ovladače jsou během naslouchání nebo nahrávání zamčené;
 před úpravou tuto činnost zastavte. Po změně zpracování již připojeného mikrofonu ručního nahrávání jej znovu připojte.
@@ -411,7 +476,12 @@ Sdílejí rozpoznávací model a výpočet, VAD, automatické kroky, startovací
 pravidla naslouchání, citlivost a pauzu, hlas a rychlost čtení, čtení po větách, LLM model, statickou lokalitu a volby avatara.
 Seznam hlasů, modelů a mikrofonů se doplní asynchronně a uložený výběr se obnoví, pokud je dostupný.
 Nedostupný model/hlas/mikrofon se nenutí; použije se dostupná výchozí volba.
-Mikrofon a checkbox polohy prohlížeče jsou volby konkrétního zařízení v `localStorage` pod klíčem `hlas.device.v1`.
+Výběr mikrofonu i webkamery se ukládá do `.local/config.json` (`values.microphone`, `values.cameraDevice`),
+společně s názvy zařízení (`microphoneLabel`, `cameraDeviceLabel`). V jiném prohlížeči nebo desktopové aplikaci
+se při odlišném ID použije jednoznačná shoda názvu; názvy mohou vyžadovat povolení přístupu k zařízení.
+Pokud zařízení chybí nebo je shoda nejednoznačná, použije se výchozí zařízení a uložená volba zůstane zachovaná.
+Starý výběr mikrofonu z prohlížeče se automaticky převede, pokud config ještě nemá vlastní volbu.
+Checkbox polohy prohlížeče a volby hudebního vstupu zůstávají v `localStorage` pod klíčem `hlas.device.v1`.
 Pokud prohlížeč ukládání zakáže, serverové nastavení zůstává funkční.
 
 Serverové nastavení je společné pro všechny klienty stejné instalace. Volby zařízení platí pouze pro daný prohlížeč a adresu.
@@ -453,7 +523,7 @@ Není potřeba povolovat polohu ani žádné další oprávnění. Čas se sním
 
 ## Připomínky
 
-Zvoneček v liště konverzace otevírá **Upozornění**, samostatnou historii spuštěných připomínek. Číslo u ikony udává počet nepřečtených položek. Kliknutím na položku ji označíš jako přečtenou; otevření seznamu, hlasové přehrání ani doručení přes Windows stav přečtení nemění. Seznam nejprve zobrazí posledních 20 položek; **Načíst další** zpřístupní starší. Historie a stav přečtení se ukládají do `.local/notifications.sqlite3` a zůstávají zachované po restartu i smazání naplánované připomínky. Opakované pokusy o doručení používají stejnou položku. Historie začíná připomínkami spuštěnými po instalaci této funkce; dříve dokončené připomínky se nedoplňují. Historie upozornění je oddělená od záloh konverzací a jejich zálohování ani obnova ji nezahrnují.
+Zvoneček v liště konverzace otevírá **Upozornění**, samostatnou historii spuštěných připomínek. Číslo u ikony udává počet nepřečtených položek. Kliknutím na položku ji označíš jako přečtenou; otevření seznamu, hlasové přehrání ani doručení přes Windows stav přečtení nemění. Seznam nejprve zobrazí posledních 20 položek; **Načíst další** zpřístupní starší. Připomínky, historie a stav přečtení se ukládají do společné `.local/conversations.sqlite3` v tabulkách `reminders` a `notifications` a zůstávají zachované po restartu i smazání naplánované připomínky. Opakované pokusy o doručení používají stejnou položku. Historie začíná připomínkami spuštěnými po instalaci této funkce; dříve dokončené připomínky se nedoplňují. Připomínky i historie upozornění včetně stavu přečtení jsou součástí záloh a obnovy databáze. `notifications.reminder_id` odkazuje cizím klíčem na `reminders.id`; smazaná připomínka zůstane v databázi označená jako smazaná, aby se zachoval zdroj upozornění. Při prvním spuštění se automaticky převedou původní `reminders.json` a `notifications.sqlite3`, včetně ID a stavu přečtení. Původní soubory zůstanou nedotčené a po úspěšném převodu se již nepoužívají. U starších upozornění, jejichž připomínka už byla smazána, se uchová původní ID a text; neznámé časy připomínky zůstanou prázdné. Starší zálohy tato data neobsahují.
 
 V **Nastavení → Připomínky** zadej text a budoucí datum a čas a klikni na **Přidat připomínku**. Připomínky se ukládají místně; server kontroluje jejich čas, dokud běží. K hlasovému přehrání musí být otevřená stránka aplikace.
 
@@ -510,7 +580,9 @@ Hlavičky používají aktuální nastavená jména i v uložených rozhovorech.
 časovým údajem je místní čas prohlížeče; u zpráv z jiného místního dne také datum.
 Uložené časy zůstávají po obnovení stránky. Starším zprávám bez platného údaje se čas nevymýšlí.
 
-V Nastavení rozhovoru je rozbalovací panel **Základní profil a způsob odpovědí**.
+Nastavení používá širší dialog se svislými textovými záložkami vlevo a vybranou sekcí vpravo, bez ikon v navigaci a bez vyhledávání. Seznam sekcí a obsah se posouvají nezávisle. Záložky lze přepínat šipkami nahoru/dolů nebo klávesami Home/End; při opětovném otevření dialogu zůstane vybraná stejná sekce. Vnořené rozbalovací skupiny zachovávají dosavadní chování.
+
+V Nastavení rozhovoru je záložka **Základní profil a způsob odpovědí**.
 U velkého avatara je stejný panel v **Nastavení**. Nabízí oslovení, tykání/vykání,
 délku odpovědí, informace o uživateli a další pokyny. Jazyk odpovědí určuje nastavení „Jazyk komunikace“.
 Oslovení lze zadat rovnou ve tvaru, který má asistent používat, například „Anno“.
@@ -597,7 +669,7 @@ Data jsou vždy ve složce `.local` v kořeni projektu, nezávisle na pracovním
 ```text
 .local/
   config.json               společné nastavení a verze
-  conversations.sqlite3     rozhovory, zprávy, stavy, modely a citované zdroje
+  conversations.sqlite3     rozhovory, zprávy, stavy, modely, citované zdroje, připomínky a upozornění
   connections.dpapi         přihlášení šifrované pro aktuálního uživatele Windows
   files/RRRR/MM/            vstupní přílohy a vytvořené soubory
   backups/RRRR-MM-DD.zip    posledních 7 denních snímků databáze, konfigurace a manifestu
@@ -760,7 +832,9 @@ Dočasný stav před úsporou zůstává pouze v paměti stránky; nezapisuje se
 
 **Doručovat připomínky přes oznámení Windows** (`nativeReminders`, výchozí vypnuto; mimo úsporu se zachovává hlasové doručení) doručuje stávající místní připomínky přímo z backendu i bez otevřené stránky. V úsporném režimu je tento způsob vynucený. Oznámení jsou tichá, mají obsah připomínky a po kliknutí otevřou místní aplikaci. Při prvním oznámení vznikne zástupce **Mika Local Assistant** v nabídce Start. Přijetí oznámení Windows označí připomínku za dokončenou v uloženém seznamu; neznamená to potvrzení přečtení uživatelem. Při chybě zůstává čekající a pokus se opakuje za 60 sekund. Nedostupnost se zobrazí v nastavení. Tlačítko **Otestovat oznámení Windows** ověří příjem systémem; viditelnost banneru závisí na oprávněních a režimu Nerušit. Povol Miku v prioritních oznámeních Windows, pokud mají bannery procházet během hry. Server musí běžet a počítač nesmí být uspaný; funkce nepřidává propojení s externím kalendářem.
 
-Prahy, intervaly a seznam ignorovaných procesů jsou v sekci `resourceMonitor` v `config.defaults.json`; vlastní dílčí přepsání lze uložit do stejnojmenné sekce `.local/config.json`. Změny těchto pokročilých hodnot vyžadují restart serveru. Běžná volba režimu, seznam her a oznámení se mění za běhu. Po aktualizaci kódu restartuj server a obnov stránku.
+V rozbalovací části **Automatická úspora prostředků** lze za běhu nastavit čtyři hlavní hodnoty: **Doba trvání zátěže před úsporou** (`resourceEnterSeconds`, výchozí 6 s, rozsah 0–120), **3D zátěž GPU jiné aplikace** (`resourceGpuPercent`, 60 %, 1–100), **Celková zátěž CPU** (`resourceCpuPercent`, 85 %, 1–100) a **Minimální volná VRAM** (`resourceMinFreeVramMiB`, 768 MiB, 0–65536). Hodnoty se ukládají do `values` v `.local/config.json` a použijí při příští kontrole bez restartu. Pro méně časté spouštění zvyš dobu čekání a prahy CPU/GPU, případně sniž rezervu VRAM; nula vypne pouze spouštění nedostatkem volné VRAM. Čekání platí i pro nízkou VRAM, ale ne pro zadané hry a selhání přidělení paměti. Změna prahů neruší čekání na ukončení již rozpoznané GPU aplikace.
+
+Interval kontrol, návrat po 45 sekundách klidu a ignorované procesy zůstávají v pokročilé sekci `resourceMonitor`; jejich změna vyžaduje restart serveru. Stávající osobní prahy v této sekci zůstávají výchozími hodnotami, dokud je nepřepíšeš v nastavení. Po aktualizaci kódu restartuj server a obnov stránku.
 
 ## Avatar
 
@@ -971,7 +1045,7 @@ Mika při běžném tanci kombinuje tyto pohyby:
 - **Pánev a kolena:** přenášení váhy, jemné pohupování a otáčení kyčlí a měkké rytmické podřepy se zaobleným obratem dole.
 - **Postoj a chodidla:** plynulé mírné rozšíření postoje a střídavé zvedání pat s opřenými špičkami; druhé chodidlo zůstává celé na zemi. Mezi zdvihy jsou páry s oběma chodidly plně opřenými.
 
-Nově je k vyzkoušení jemná asymetrie paží: jedna pohyb zvýrazní a druhá jej doprovází, po několika párech se vystřídají. Pohled samostatně vybírá mezi skutečnými polohami rukou, uživatelem (kamerou náhledu) a směrem rovně vpřed, s delšími náhodnými výdržemi. Tato vrstva nepřidává naklánění hlavy do stran; používá pouze směr pohledu a pootočení/sklopení hlavy. Respektuje přepínač sledování kamery a přednost gest či nahraných klipů. Hrudník se jemně otáčí proti pánvi s malým fázovým zpožděním; nohy a jejich opora se nemění. Tyto tři doplňky jsou implementované, jejich vzhled ještě čeká na uživatelské posouzení.
+Součástí tance je jemná asymetrie paží: jedna pohyb zvýrazní a druhá jej doprovází, po několika párech se vystřídají. Pohled samostatně vybírá mezi skutečnými polohami rukou, uživatelem (kamerou náhledu) a směrem rovně vpřed, s delšími náhodnými výdržemi. Tato vrstva nepřidává naklánění hlavy do stran; používá pouze směr pohledu a pootočení/sklopení hlavy. Respektuje přepínač sledování kamery a přednost gest či nahraných klipů. Hrudník se jemně otáčí proti pánvi s malým fázovým zpožděním; nohy a jejich opora se nemění. Uživatel 18. listopadu 2026 potvrdil, že pohledy, asymetrie paží i protipohyb hrudníku jsou v pořádku; další doladění rozsahu a časování nyní není požadováno.
 
 Sekce `expression` v `web/dance-motifs.json` nastavuje `armAsymmetry` (výchozí 0,22), `handLook` (0,7), `pairsPerSide` (2), `torsoCounterTurn` (0,14 radiánu na jednotku síly těla) a `torsoLag` (0,2 radiánu pohybové fáze). Změna vedoucí strany trvá dva celé levopravé páry. Časování pohledu je nezávislé na vedoucí paži a hudební fázi. Nula vypne příslušný doplněk; prázdná nebo chybějící sekce všechny tři vypne. Hodnoty katalogu se načítají při sestavení balíčku avatara (`npm run build:avatar`); po změně obnov stránku.
 
@@ -988,9 +1062,9 @@ Běžný tanec záměrně zůstává na místě: boční kroky, ťuknutí vpřed
 
 Pohled se také občas na chvíli ustálí rovně před Miku, vodorovně ve směru natočení pánve, nezávisle na poloze kamery. Tyto chvíle se plynule střídají s pohledy k rukám a uživateli. Parametr `expression.forwardLook` určuje sílu tohoto doplňku (výchozí 1, nula nebo chybějící hodnota jej vypne). Stejně jako ostatní taneční pohledy respektuje sledování kamery a přednost jiných animací; nepřidává naklonění hlavy do stran.
 
-Taneční pohled nyní používá `expression.mood.gaze`: `targets` definuje váhy směru k rukám se znaménkem a směru vpřed, `holdSeconds: [4, 12]` podrží pohled vpřed a na uživatele na 4–12 sekund; jednotlivé cíle do strany dolů k rukám mají vlastní `holdSeconds: [2, 6]` na 2–6 sekund a `transitionSeconds: [1.4, 2.6]` určuje plynulý přechod. Stejný cíl se nevybere dvakrát za sebou. `expression.mood.face` přidává občasný jemný úsměv a přivření očí: neutrální intervaly 9–22 sekund, výraz na 4–12 sekund, sílu úsměvu 0,18–0,38 a přivření očí 0,12–0,3. `expression.mood.closedEyes` samostatně přidává občasné úplné zavření očí po neutrálních intervalech 18–38 sekund, s výdrží plně zavřených očí 2–6 sekund a plynulým zavřením i otevřením za 0,8–1,2 sekundy. Úplné zavření se s přivřením skládá pomocí silnější hodnoty. Časování je nezávislé na BPM. Mimika respektuje přepínač emocí, řeč, gesta a přednost nahraných i stavových animací; běžné mrkání zůstává aktivní. Chybějící nebo prázdné sekce nálady příslušné doplňky vypnou. Vzhled ještě vyžaduje uživatelské posouzení.
+Taneční pohled nyní používá `expression.mood.gaze`: `targets` definuje váhy směru k rukám se znaménkem a směru vpřed, `holdSeconds: [4, 12]` podrží pohled vpřed a na uživatele na 4–12 sekund; jednotlivé cíle do strany dolů k rukám mají vlastní `holdSeconds: [2, 6]` na 2–6 sekund a `transitionSeconds: [1.4, 2.6]` určuje plynulý přechod. Stejný cíl se nevybere dvakrát za sebou. `expression.mood.face` přidává občasný jemný úsměv a přivření očí: neutrální intervaly 9–22 sekund, výraz na 4–12 sekund, sílu úsměvu 0,18–0,38 a přivření očí 0,12–0,3. `expression.mood.closedEyes` samostatně přidává občasné úplné zavření očí po neutrálních intervalech 18–38 sekund, s výdrží plně zavřených očí 2–6 sekund a plynulým zavřením i otevřením za 0,8–1,2 sekundy. Úplné zavření se s přivřením skládá pomocí silnější hodnoty. Časování je nezávislé na BPM. Mimika respektuje přepínač emocí, řeč, gesta a přednost nahraných i stavových animací; běžné mrkání zůstává aktivní. Chybějící nebo prázdné sekce nálady příslušné doplňky vypnou. Uživatel 18. listopadu 2026 potvrdil vzhled i časování občasných úsměvů, přivírání a úplného zavírání očí jako vyhovující.
 
-Sekce `styles` v `web/dance-motifs.json` přidává trvalejší varianty horní poloviny těla: vyváženou, s důrazem na paže, s důrazem na ramena a uvolněnou. Přehrávání začíná vyváženě. Profil zůstává aktivní nejméně 180 sekund slyšitelného tance. Teprve následná pauza alespoň šest sekund bez slyšitelného vstupu dovolí při návratu hudby vybrat jiný profil. Při souvislé hudbě samotné uplynutí tří minut profil nemění. Dřívější dlouhé pauzy se neodkládají na později; krátké pauzy zachovají profil i nasčítaný čas. Stejný profil se nevybírá bezprostředně po sobě a síly pohybu se prolínají šest sekund. Profily mění důraz paží, ramen a protipohybu hrudníku; zachovávají BPM, pohyby hlavy, kontakt chodidel, podřepy, rytmický režim i zvolenou intenzitu. Řeč, přednostní akce a skrytí avatara časovač pozastaví; výslovné vypnutí resetuje relaci. `intervalSeconds`, `pauseSeconds`, `transitionSeconds` a `profiles` jsou upravitelná data; prázdný nebo chybějící seznam profilů obměny vypne. Tyto varianty nevyjímají pohyby z nahraných klipů. Vizuální posouzení ještě zbývá.
+Sekce `styles` v `web/dance-motifs.json` přidává trvalejší varianty horní poloviny těla: vyváženou, s důrazem na paže, s důrazem na ramena a uvolněnou. Přehrávání začíná vyváženě. Profil zůstává aktivní nejméně 180 sekund slyšitelného tance. Teprve následná pauza alespoň šest sekund bez slyšitelného vstupu dovolí při návratu hudby vybrat jiný profil. Při souvislé hudbě samotné uplynutí tří minut profil nemění. Dřívější dlouhé pauzy se neodkládají na později; krátké pauzy zachovají profil i nasčítaný čas. Stejný profil se nevybírá bezprostředně po sobě a síly pohybu se prolínají šest sekund. Profily mění důraz paží, ramen a protipohybu hrudníku; zachovávají BPM, pohyby hlavy, kontakt chodidel, podřepy, rytmický režim i zvolenou intenzitu. Řeč, přednostní akce a skrytí avatara časovač pozastaví; výslovné vypnutí resetuje relaci. `intervalSeconds`, `pauseSeconds`, `transitionSeconds` a `profiles` jsou upravitelná data; prázdný nebo chybějící seznam profilů obměny vypne. Tyto varianty nevyjímají pohyby z nahraných klipů. Uživatel 18. listopadu 2026 potvrdil tyto profily i jejich obměnu po dostatečně dlouhém tanci a následné pauze jako vyhovující.
 
 #### Krátké taneční odpovědi a výdrže
 
@@ -1166,7 +1240,7 @@ Syntetické testy pokrývají také soupeřící vrstvy 120/192 BPM a skutečné
 Zvukový graf je ztlumený proti zpětné vazbě a nepoužívá STT, cloudové požadavky ani trvalé ukládání audia.
 
 Uživatel kladně posoudil tanec na místě, zvedání pat, dvojité akcenty ramen, sekvence a přizpůsobování energii.
-Další vizuální doladění na jiných postavách a posouzení novějších vrstev pohledu, mimiky, stylů a frázování zůstává otevřené; automatické testy toto posouzení nenahrazují.
+Další vizuální doladění na jiných postavách a posouzení krátkých tanečních odpovědí a výdrží zůstává otevřené; automatické testy toto posouzení nenahrazují. Pohledy, asymetrie paží, protipohyb hrudníku, mimika a trvalejší profily horní poloviny těla jsou uživatelsky ověřené.
 Zbývající rozšíření a ověření sleduje [FUTURE_WORK – Rozšíření a ověření tance podle živé hudby](FUTURE_WORK.cs.md).
 Pohybový adaptér přijímá odvozené parametry odděleně od zachytávání zvuku; na tomto rozhraní může stavět další choreografie.
 Ověření: `python -m unittest tests.test_music_capture tests.test_backend`, `node tests/test_music_native.mjs`,
@@ -2067,9 +2141,29 @@ Položka **Návrat do klidu**, ruční gesto, oslovení nebo změna postavy VRMA
 
 Načítají se pohyby humanoidních kostí a svislý pohyb pánve. Vodorovný přesun
 postavy, rotace čelistní/okulárních kostí, mimika a Look At z VRMA se nepřebírají,
-aby přehrávání nenarušovalo artikulaci a vlastní výrazy asistenta. Soubory musí být
+aby přehrávání nenarušovalo artikulaci a vlastní výrazy asistenta. Uložené animace jsou
 binární, samostatné VRMA 1.0 bez externích odkazů, modelů či textur. Chování závisí
 i na proporcích postavy. Vestavěné gesto může import nahradit podle přiřazených situačních událostí níže.
+
+Textové exporty `.vrma` z [VRM Pose Maker](https://marmooo.github.io/vrm-pose-maker/) lze nahrát
+stejným tlačítkem. Před nahráním vyber stejného avatara, kterého jsi použil v editoru.
+Mika doplní chybějící scénu a výchozí kostru z načteného avatara a uloží samostatnou binární VRMA;
+časování a data pohybu zachová. Další přehrání ani stažení už původní textový export nepotřebují.
+Platí stejné limity i omezení přehrávání uvedené výše; vzhled pohybu ověř přehráním na původní postavě.
+Převod ověřuje `node tests/test_avatar_pose_maker.mjs`.
+
+Stejný výběr souborů přijímá také `.vroidpose` z VRoid Studia. Póza se převede na sekundový
+statický klip s rotacemi humanoidních kostí a polohou pánve, doplní se kostrou načteného avatara
+a uloží se jako binární `.vrma`, kterou lze stáhnout a dále upravovat. Nejde o trvale držený stav.
+Pokud soubor obsahuje výchozí výšku pánve odvozenou z dat editoru, přesun se přizpůsobí výšce
+načteného avatara a zachová se přitom například přikrčení.
+Gesta rukou Natural, Grip, Open, Good, V, Gao a Index včetně jejich intenzity se převádějí přibližně;
+jejich upravitelné definice jsou ve `web/vroid-hand-presets.json`. Pomocné ovladače editoru se nepřebírají.
+Nepodporované pojmenované gesto ruky import odmítne s vysvětlením.
+Převod ověřuje `node tests/test_avatar_vroid_pose.mjs`.
+Rotace i poloha pánve se převádějí z orientace VRoid/VRM 0 do jednotných os VRMA/VRM 1;
+přehrávač pak řeší verzi cílového avatara. Pózy nahrané před opravou těchto os je potřeba
+znovu importovat z původních `.vroidpose`, protože knihovna už obsahuje převedené binární soubory.
 
 Ověření: `node tests/test_avatar_vrma.mjs`, `node tests/test_avatar_vrma_ui.mjs`,
 `python -m unittest tests.test_animation_library`. Volitelný skutečný test Blenderu:
@@ -2136,7 +2230,9 @@ Samotné otevření nebo vyfocení nic neodesílá ani neukládá do rozhovoru.
 
 V **Událostech** lze pro **Otevřít fotoaparát**, **Vyfotit** a **Zrušit focení** nastavit
 text, zvukovou reakci a animace. Tlačítka a původní povely přehrají reakci po úspěšné akci;
-automatické zavření náhledu reakci zrušení nespouští. Chybějící systémové události se ve
+automatické zavření bez fotky také jednou spustí **Zrušit focení**, aby se mohly ukončit
+stavy navázané na tuto událost. Úspěšné vyfocení spustí pouze **Vyfotit**.
+Chybějící systémové události se ve
 starším nastavení zobrazí vypnuté a uloží se až po úpravě; stávající reakce zůstanou zachované.
 
 Při zapnutém naslouchání lze použít místní povely **„Miko, zapni fotoaparát“**,
@@ -2186,6 +2282,8 @@ Seznam animací obsahuje názvy, popisy, intenzitu vestavěných gest, BPM nahra
 Uživatelem doporučený zdroj (poznámka z 6. listopadu 2026):
 [BOOTH – 3D Motion & Animation zdarma](https://booth.pm/en/browse/3D%20Motion%20&%20Animation?max_price=0&q=vrma).
 [BOOTH – Yatsuhashi Maron's shop](https://maronvtuber.booth.pm/items).
+[VRM Pose Maker](https://marmooo.github.io/vrm-pose-maker/).
+[VRM Pose Maker documentation](https://github.com/marmooo/vrm-pose-maker#file-formats).
 
 Stažené soubory VRMA importuj přímo do aplikace. Chybějící `specVersion` se po kontrole
 struktury automaticky doplní na `1.0`; převod přes Blender kvůli této chybě není potřeba.
@@ -2217,6 +2315,26 @@ Vedle jasu osvětlení v nastavení Avataru lze upravit kontrast a sytost barev 
 
 ### Stavy postavy
 
-**Nastavení → Stavy** obsahuje zpočátku prázdnou upravitelnou knihovnu. Libovolný stav lze přidat, přejmenovat nebo odebrat; aplikace nemá žádné konkrétní stavy zabudované v kódu. Každý stav vybírá jednu volitelnou animaci ve smyčce, spouštěcí a ukončovací události z Reakcí na události a dva nezávislé přepínače: vypnutí průpovídek a vypnutí idle pohybů (průběžných klidových pohybů i plánovaných idle událostí). Odkazy na události používají stabilní ID definic; chybějící události nebo animace zůstávají viditelné, aby šlo přiřazení opravit nebo zrušit. Událost může spouštět jen jeden stav a nemůže stejný stav zároveň spouštět i ukončovat.
+**Nastavení → Stavy** obsahuje zpočátku prázdnou upravitelnou knihovnu. Libovolný stav lze přidat, přejmenovat nebo odebrat; aplikace nemá žádné konkrétní stavy zabudované v kódu. Každý stav vybírá volitelnou úvodní animaci, animaci trvání (smyčku nebo drženou jednosnímkovou pózu), ukončovací animaci, spouštěcí a ukončovací události z Reakcí na události a dva nezávislé přepínače: vypnutí průpovídek a vypnutí idle pohybů (průběžných klidových pohybů i plánovaných idle událostí). Odkazy na události používají stabilní ID definic; chybějící události nebo animace zůstávají viditelné, aby šlo přiřazení opravit nebo zrušit. Událost může spouštět jen jeden stav a nemůže stejný stav zároveň spouštět i ukončovat.
 
 Aktivní je vždy jeden stav. Spouštěcí událost nahradí aktuální stav; ukončovací událost vrátí Miku do běžného chování. Opětovné spuštění stejného stavu jeho animaci nerestartuje. Dočasné reakce, řeč, ruční animace a tanec mají přednost před animací stavu, která potom pokračuje. Vypnutí průpovídek se týká automatických průpovídek, nikoli rozhovoru nebo odpovědí na události. Definice se ukládají do `.local/config.json` pod `companionStates`, s prázdnou distribuční výchozí hodnotou v `config.defaults.json`. Aktivní stav je dočasný a při obnovení stránky se vymaže. Změny se ukládají automaticky; odebrání nebo změna aktivní definice se ihned projeví v chování. Náhled události aktivní stav nikdy nemění.
+
+Úvodní a ukončovací klipy se přehrají jednou. Pokud nejsou vybrané, použije se **Úvodní přechod (sekundy)** nebo **Ukončovací přechod (sekundy)** v rozsahu 0–60 s, výchozí 1 s; nula znamená okamžitou změnu. Čas se uchová i při zvolené animaci, ale pole je tehdy neaktivní. Při nahrazení stavu se nejprve dokončí výstup původního stavu a potom vstup nového. Mezi klipy se drží závěrečný snímek, včetně výšky pánve. Přerušení prioritní činností zruší rozběhnutý přechod; potom se obnoví animace trvání bez opakování úvodu. Chybějící nebo nečitelný vstupní či výstupní klip použije náhradní čas přechodu. Prolínání neřeší IK, kolize ani kontakt se zemí.
+
+Distribuční definice stavů patří do `web/assets/states/catalog.json` pod pole `states`; katalog je zatím prázdný. Používají stejná pole jako uživatelské stavy a ID s prefixem `builtin-`. Jejich animace patří do katalogu `web/assets/animations/catalog.json`, na který stav odkazuje pomocí ID. Katalog stavů se použije pouze bez explicitní uživatelské knihovny `values.companionStates`. První úprava uloží celou knihovnu jako uživatelskou verzi; úpravy i odebrání položek, včetně prázdného seznamu, zůstanou zachované při aktualizaci distribučního katalogu. Starší definice bez nových polí zůstávají platné. Příklad položky katalogu (ID animací nahraď skutečnými):
+
+```json
+{
+  "id": "builtin-sitting",
+  "name": "Sitting",
+  "entryAnimation": "builtin-sit-down",
+  "animation": "builtin-sitting-pose",
+  "exitAnimation": "builtin-stand-up",
+  "entryDuration": 2,
+  "exitDuration": 2,
+  "startEvents": [],
+  "endEvents": [],
+  "disableRemarks": false,
+  "disableIdle": true
+}
+```

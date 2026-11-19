@@ -3,6 +3,10 @@
   const el = (id) => document.getElementById(id);
   const t = (text) => window.HlasI18n?.t(text) || text;
   const tuning = () => window.HlasSettings?.speechRecognition || {};
+  const recognitionLanguage = () =>
+    !el('recognitionLanguage')?.value || el('recognitionLanguage').value === 'communication'
+      ? el('communicationLanguage')?.value || 'cs'
+      : el('recognitionLanguage').value;
   const renderOutput = (id, render) =>
     window.HlasSettings?.renderOutput ? window.HlasSettings.renderOutput(id, render) : render();
   let enabled = false,
@@ -26,6 +30,102 @@
     cooldownUntil = 0;
   let queuedSegment = null,
     finalization = null;
+  let referenceAudio = null,
+    lastReferenceStatus = '',
+    referenceStorageError = false,
+    referenceWrite = Promise.resolve();
+  function updateReferenceStatus() {
+    if (referenceAudio && referenceAudio.language !== recognitionLanguage()) referenceAudio = null;
+    const output = el('recognitionReferenceStatus');
+    if (!output) return;
+    const text = !tuning().referenceAudio
+      ? 'Reference audio is off.'
+      : referenceStorageError
+        ? referenceAudio
+          ? 'Reference audio is ready but could not be saved.'
+          : 'Saved reference audio could not be loaded. Say a longer addressed sentence.'
+        : referenceAudio
+          ? `Reference audio ready: ${referenceAudio.words} words.`
+          : 'Reference audio is waiting for a longer addressed sentence.';
+    if (text !== lastReferenceStatus) {
+      lastReferenceStatus = text;
+      output.textContent = text;
+    }
+  }
+  function saveReference(reference, blob, generation) {
+    referenceWrite = referenceWrite.then(async () => {
+      try {
+        const response = await fetch('/api/recognition/reference', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'audio/wav',
+            'X-Local-Token': window.HlasSettings?.csrf || '',
+            'X-STT-Reference-Sample': encodeURIComponent(
+              JSON.stringify({
+                id: reference.id,
+                text: reference.text,
+                microphone: reference.microphone,
+                language: reference.language,
+              }),
+            ),
+          },
+          body: blob,
+        });
+        if (!response.ok) throw new Error('Could not save the recognition reference.');
+        if (generation === run && referenceAudio === reference) referenceStorageError = false;
+      } catch (error) {
+        if (generation === run && referenceAudio === reference) referenceStorageError = true;
+        console.warn(error);
+      }
+      updateReferenceStatus();
+    });
+    return referenceWrite;
+  }
+  async function restoreReference(audioContext, microphone, language, generation) {
+    if (!tuning().referenceAudio) return;
+    await referenceWrite;
+    if (generation !== run) return;
+    const previous = referenceAudio;
+    try {
+      const response = await fetch(
+        '/api/recognition/reference?' + new URLSearchParams({ microphone, language }),
+        {
+          headers: { 'X-Local-Token': window.HlasSettings?.csrf || '' },
+        },
+      );
+      if (!response.ok) throw new Error('Could not load the saved recognition reference.');
+      const { reference } = await response.json();
+      let restored = null;
+      if (reference) {
+        const data = Uint8Array.from(atob(reference.audio), (char) => char.charCodeAt(0));
+        const decoded = await audioContext.decodeAudioData(data.buffer);
+        if (
+          decoded.numberOfChannels !== 1 ||
+          Math.abs(decoded.duration - reference.duration) > 0.01
+        )
+          throw new Error('Saved reference audio does not match its metadata.');
+        restored = {
+          id: reference.id,
+          text: reference.text,
+          words: reference.words,
+          blocks: [decoded.getChannelData(0).slice()],
+          duration: reference.duration,
+          rate: decoded.sampleRate,
+          microphone,
+          language,
+        };
+      }
+      if (generation === run && referenceAudio === previous && language === recognitionLanguage()) {
+        referenceAudio = restored;
+        referenceStorageError = false;
+      }
+    } catch (error) {
+      if (generation === run && referenceAudio === previous && language === recognitionLanguage())
+        referenceStorageError = true;
+      console.warn(error);
+    }
+    updateReferenceStatus();
+  }
   let recordingSeconds = 0,
     lastIndicator = '';
   const settings = [
@@ -160,6 +260,8 @@
     finalization?.resolve(false);
     finalization = null;
     recordingSeconds = 0;
+    referenceAudio = null;
+    updateReferenceStatus();
     clearInterval(clock);
     clock = null;
     stream?.getTracks().forEach((track) => track.stop());
@@ -203,6 +305,20 @@
     }
     const generation = run,
       rate = context.sampleRate;
+    const diagnosticInput = {
+      microphone: stream.getAudioTracks()[0].label,
+      capture: {
+        threshold: Number(el('listenThreshold').value),
+        silence_ms: Number(el('listenSilence').value),
+        voiced_ms: data.voicedMs,
+        sample_rate: rate,
+        limit: !!data.limit,
+      },
+      auto_send: el('autoSendSTT').checked,
+    };
+    let diagnosticId = null,
+      outcome = 'stopped',
+      routedText = '';
     capturing = false;
     localPending = true;
     gate();
@@ -216,6 +332,27 @@
       }
       const { blob, duration } = await encode(data.blocks, rate);
       if (!enabled || generation !== run) return;
+      updateReferenceStatus();
+      let requestBlob = blob,
+        reference = null;
+      if (
+        tuning().referenceAudio &&
+        referenceAudio &&
+        referenceAudio.rate === rate &&
+        duration <= tuning().referenceTargetMaxSeconds &&
+        !data.limit
+      ) {
+        reference = {
+          id: referenceAudio.id,
+          text: referenceAudio.text,
+          target_seconds: duration,
+          reference_seconds: referenceAudio.duration,
+          gap_seconds: tuning().referenceGapMs / 1000,
+        };
+        const gap = new Float32Array(Math.round(rate * reference.gap_seconds));
+        const combined = await encode([...data.blocks, gap, ...referenceAudio.blocks], rate);
+        requestBlob = combined.blob;
+      }
       // Silero filters non-speech before Whisper. Segmentation itself is based
       // on input level and pauses, not semantic sentence boundaries.
       const query = new URLSearchParams({
@@ -224,10 +361,7 @@
         vad: String(tuning().automaticVad ?? true),
         automatic: 'true',
         quality: el('sttStrictness').value || 'strict',
-        language:
-          !el('recognitionLanguage')?.value || el('recognitionLanguage').value === 'communication'
-            ? el('communicationLanguage')?.value || 'cs'
-            : el('recognitionLanguage').value,
+        language: recognitionLanguage(),
       });
       const vocabulary = new CustomEvent('hlas:animation-vocabulary', { detail: { phrases: [] } });
       window.dispatchEvent(vocabulary);
@@ -256,12 +390,16 @@
         headers: {
           'Content-Type': 'audio/wav',
           'X-STT-Hints': encodeURIComponent(JSON.stringify(phrases)),
+          ...(reference
+            ? { 'X-STT-Reference': encodeURIComponent(JSON.stringify(reference)) }
+            : {}),
         },
-        body: blob,
+        body: requestBlob,
         signal,
       });
       const accepted = await response.json();
       if (!response.ok) throw new Error(accepted.error);
+      diagnosticId = accepted.diagnostic_id;
       let result;
       while (enabled && generation === run) {
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -280,12 +418,28 @@
       if (!enabled || generation !== run || !result) return;
       // The audio thread decides whether speech resumed, including messages
       // still in flight when the HTTP result arrived. Never route stale text.
-      if (!(await finalize(data.id)) || !enabled || generation !== run || outputBlocked()) return;
+      if (!(await finalize(data.id))) {
+        outcome = 'stale';
+        return;
+      }
+      if (!enabled || generation !== run) return;
+      if (outputBlocked()) {
+        outcome = 'blocked';
+        return;
+      }
+      const id = `listener-${generation}-${++sequence}`;
+      window.dispatchEvent(
+        new CustomEvent('hlas:listener-result', {
+          detail: { result, blob, duration, id, device: stream.getAudioTracks()[0].label },
+        }),
+      );
       if (result.rejected) {
+        outcome = 'rejected';
         status('Uncertain transcript or non-speech audio — not sent. ' + waitingText());
         return;
       }
       if (!result.text.trim()) {
+        outcome = 'empty';
         status(waitingText());
         return;
       }
@@ -296,10 +450,38 @@
       });
       window.dispatchEvent(stopCommand);
       if (stopCommand.defaultPrevented) {
+        outcome = 'actions';
         status(stopCommand.detail.status);
         return;
       }
       const routed = router.route(result.text, Date.now());
+      const wordCount = result.text.match(/[\p{L}\p{N}]+/gu)?.length || 0;
+      if (
+        tuning().referenceAudio &&
+        !result.quality_warning &&
+        routed.kind === 'question' &&
+        !data.limit &&
+        wordCount >= tuning().referenceMinWords &&
+        duration <= tuning().referenceMaxSeconds &&
+        result.text.length <= 3000
+      ) {
+        const newReference = {
+          id: result.diagnostic_id || id,
+          text: result.text,
+          words: wordCount,
+          blocks: data.blocks,
+          duration,
+          rate,
+          microphone: diagnosticInput.microphone,
+          language: query.get('language'),
+        };
+        referenceAudio = newReference;
+        updateReferenceStatus();
+        await saveReference(newReference, blob, generation);
+        if (!enabled || generation !== run || outputBlocked()) return;
+      }
+      outcome = routed.kind;
+      routedText = routed.text || '';
       const directReminder = routed.kind === 'question' && reminderPrefix(routed.text);
       if (routed.kind === 'question' && !data.limit) {
         const camera = new CustomEvent('hlas:camera-command', {
@@ -308,6 +490,7 @@
         });
         window.dispatchEvent(camera);
         if (camera.defaultPrevented) {
+          outcome = 'camera';
           if (router.deadline > Date.now()) router.deadline = Date.now() + router.timeoutMs;
           lastCommandStatus = camera.detail.status;
           status(lastCommandStatus);
@@ -319,6 +502,7 @@
         });
         window.dispatchEvent(music);
         if (music.defaultPrevented) {
+          outcome = 'music';
           if (router.deadline > Date.now()) router.deadline = Date.now() + router.timeoutMs;
           lastCommandStatus = music.detail.status;
           status(lastCommandStatus);
@@ -335,6 +519,7 @@
         });
         window.dispatchEvent(command);
         if (command.defaultPrevented) {
+          outcome = 'animation';
           if (router.deadline > Date.now()) router.deadline = Date.now() + router.timeoutMs;
           lastCommandStatus = command.detail.status || 'Voice command submitted to animation.';
           status(lastCommandStatus);
@@ -361,6 +546,7 @@
       } else if (routed.kind === 'wake') status('I hear you. You can speak without an address.');
       else if (routed.kind === 'question') {
         if (data.limit) {
+          outcome = 'limit';
           router.reset();
           status(
             'The 55-second limit was reached. The question was not submitted automatically; try a shorter question.',
@@ -368,14 +554,8 @@
           );
           return;
         }
-        const id = `listener-${generation}-${++sequence}`;
         window.dispatchEvent(
           new CustomEvent('hlas:avatar-cue', { detail: { kind: 'question-end' } }),
-        );
-        window.dispatchEvent(
-          new CustomEvent('hlas:listener-result', {
-            detail: { result, blob, duration, id, device: stream.getAudioTracks()[0].label },
-          }),
         );
         window.dispatchEvent(
           new CustomEvent('hlas:transcript', {
@@ -400,8 +580,29 @@
           `Unaddressed speech was not sent to ChatGPT. Waiting for a question beginning with “${router.address}”.`,
         );
     } catch (error) {
+      outcome = error.name === 'AbortError' ? 'stopped' : 'error';
       if (generation === run && error.name !== 'AbortError') await stop(error.message);
     } finally {
+      if (diagnosticId) {
+        fetch('/api/recognition/diagnostics', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Local-Token': window.HlasSettings?.csrf || '',
+          },
+          body: JSON.stringify({
+            id: diagnosticId,
+            outcome,
+            routed_text: routedText,
+            status: el('listenStatus').textContent,
+            ...diagnosticInput,
+          }),
+        })
+          .then((response) => {
+            if (!response.ok) throw new Error('Could not save recognition routing diagnostics.');
+          })
+          .catch((error) => console.warn(error));
+      }
       if (generation === run) {
         localPending = false;
         controller = null;
@@ -493,6 +694,13 @@
         }
       } else await context.resume();
       if (generation !== run) return;
+      await restoreReference(
+        context,
+        stream.getAudioTracks()[0].label,
+        recognitionLanguage(),
+        generation,
+      );
+      if (generation !== run) return;
       await context.audioWorklet.addModule('/recorder.js');
       if (generation !== run) return;
       node = new AudioWorkletNode(context, 'voice-segmenter');
@@ -537,12 +745,14 @@
         continuationMs: tuning().continuationMs ?? 120,
       });
       enabled = true;
+      updateReferenceStatus();
       el('continuousListen').checked = true;
       starting = false;
       lastGate = null;
       gate();
       idleStatus();
       clock = setInterval(() => {
+        updateReferenceStatus();
         if (router.expire(Date.now())) idleStatus();
         gate();
       }, 250);
@@ -710,6 +920,13 @@
   });
   window.addEventListener('hlas:communication-language', () => {
     if (enabled || starting) stop();
+  });
+  el('recognitionLanguage')?.addEventListener?.('change', () => {
+    referenceAudio = null;
+    referenceStorageError = false;
+    updateReferenceStatus();
+    if (enabled && context && stream)
+      void restoreReference(context, stream.getAudioTracks()[0].label, recognitionLanguage(), run);
   });
   el('continuousListen').checked = false;
   updateIndicator();

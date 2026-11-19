@@ -2,9 +2,13 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Remaining implementation, validation and deferred ideas; updated November 18, 2026.
+Remaining implementation, validation, confirmed outcomes and deferred ideas; updated November 19, 2026.
 Completed features and their controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
-Sections marked 💡 contain open tasks; ❌ sections contain deferred or rejected options. Recording a task does not authorize starting its implementation automatically.
+Sections marked 💡 contain open tasks; ✔️ sections contain confirmed outcomes; ❌ sections contain deferred or rejected options. Recording a task does not authorize starting its implementation automatically.
+
+## 💡 Current priority: everyday use, GUI, controls and settings
+
+User decision on November 19, 2026, after confirming the working desktop variant. Focus now on actual application use, fixes and refinement of the GUI, controls and especially the entire settings experience. Select concrete changes based on everyday experience. Leave further application expansion for a later phase; ideas recorded below do not authorize starting implementation.
 
 ## 💡 Google Calendar and Tasks: spoken reminders
 
@@ -32,11 +36,12 @@ The first part is implemented: optional local MediaPipe/EfficientDet detection i
 
 ## 💡 Distributable Windows application and desktop companion
 
-Long-term direction recorded with the user on November 12, 2026; a possible eventual project goal serving other users rather than only a personal installation. Record only, do not implement now. Switching between both modes within one application is technically possible; specific technologies and distribution scope remain subject to validation and a later decision.
+On November 19, 2026, the user approved starting the desktop prototype and, after joint testing and fixes, confirmed the result as a working variant matching expectations. The outcome is also recorded in the ✔️ section below; this open section continues tracking refinement and distribution. The implemented Electron wrapper uses the existing frontend and Python backend, one window with two modes without reload, a tray icon, an available port and controlled shutdown. Start the prototype through `start-desktop.cmd`; README describes controls and limitations. Distribution to other users remains the long-term goal rather than only a personal installation; an installer and automatic updates are not implemented yet.
 
-- Provide one application with a normal window for conversation, settings and libraries, plus an optional desktop companion mode in a transparent frameless window. Switch at runtime while preserving the conversation, settings and voice tasks; both modes should share the backend and data without starting a second independent assistant instance. Animated wallpaper is outside this preferred direction.
-- Reuse the current web frontend and Python backend where practical; first evaluate a desktop wrapper with an embedded web engine, such as pywebview/WebView2, and a packaged backend. A complete rewrite is not a prerequisite; tooling has not been selected. Users should not need to manually install development tools or start a server and browser.
-- Distinguish one application or installer from literally one EXE file. Evaluate installed and portable distributions, backend and voice process startup/shutdown, a system tray icon, returning from companion mode to the full window, and optional startup at sign-in. For the companion, validate transparency with 3D rendering, dragging, multiple monitors and DPI, an always-on-top option and click-through outside the character.
+- Build on the user-confirmed working variant and refine controls through everyday use. Specifically validate switching during long voice tasks and recovery edge cases; retain the shared backend, data and single page without a second assistant instance. Animated wallpaper remains outside this direction.
+- The prototype preserves the web frontend and Python backend in an Electron wrapper. Pywebview was not selected: its current documentation does not list transparent-window support on Windows. Further validate wrapper resource use and backend packaging including an owned Python runtime. End users should not need to manually install development tools or start a server and browser.
+- Complete validation of dragging, transparency, click-through and always-on-top behavior; specifically test multiple monitors, mixed DPI, long voice tasks and retained drafts. Click-through currently uses model geometry rather than texture transparency. Edge and corner resizing is implemented with custom handles preserving transparency; disabling Clicks unlocks avatar orbit, pan and zoom. Practically validate all resize directions and their interaction with the camera and Clicks, especially with mixed DPI. Optional toolbar hiding remains to be designed.
+- Distinguish one application or installer from literally one EXE file. Evaluate installed and portable distributions and optional startup at sign-in. Backend and voice process startup/shutdown, the tray icon and returning to the main window are implemented in the prototype; validate their reliability in the packaged application.
 - Build on the implemented small core and optional voice component management; their remaining validation is tracked in the next section. For the distribution package, complete download, full-installation and runtime measurements including the Python runtime and desktop wrapper; validate updates and preservation of downloaded models. Designing basic management and environment uninstallation is no longer open implementation work.
 - Define supported Windows versions and hardware profiles; validate operation without an NVIDIA GPU, a CPU option and possible alternative GPU backends rather than assuming universal compatibility. Measure RAM/VRAM, disk space, latency and quality, detect available resources and offer suitable models or clear feature limitations. Evaluate other operating systems separately; Windows packaging does not itself provide that support.
 - Before distribution, prepare and validate a default set of avatars, vocal reactions, events including their assignments, backgrounds and frames. Do not implement this set now: vocal reactions must currently consist exclusively of user-uploaded recordings and their conversions, without system laughter, breathing, sighs or automatically created groups. Catalogs in `web/assets/backgrounds/`, `web/assets/animations/`, `web/assets/sounds/` and `web/assets/grounds/` are connected to their libraries and asset routes. They remain empty; preparing and licensing the distribution content is still required. Keep the future distribution set in separate data catalogs, apart from personal content; installation and updates must not overwrite user changes or restore explicitly removed items. Resolve each asset's licensing, redistribution, modification and attribution requirements before inclusion, following the inventory below.
@@ -117,8 +122,6 @@ Implemented features, individual movements and the in-place dance decision are d
 
 - Continue visually refining knee dips, symmetry, tempo continuity, support-foot and toe contact, and transitions, especially on additional characters and proportions; automated rig tests do not replace visual assessment.
 - Evaluate more real music and improve beat-tracking reliability, especially dense syncopation and half/double-tempo ambiguity.
-- Obtain user assessment of the newly implemented hand, viewer and straight-ahead glances without added head tilt, arm asymmetry and gentle chest/pelvis counter-motion; refine range and timing based on the result.
-- Assess the implemented occasional smiles, partial/full eye closure and persistent upper-body style profiles that change after sufficient dancing and a subsequent pause. Refine appearance and timing from practical feedback.
 - Obtain user assessment of the newly implemented short opposite-side dance responses and occasional one-beat arm/torso holds with continuing leg motion; refine strength, frequency and duration based on the result.
 - Obtain user assessment of the new gradual dance slowdown toward 40 BPM after the hold during rhythm loss, alongside amplitude reduction, and smooth recovery when the rhythm returns.
 - Consider steps and whole-leg lifts only as separate, more complex animations outside the default in-place dance.
@@ -136,6 +139,24 @@ Implemented features, individual movements and the in-place dance decision are d
 - Consider expanding movement accompaniment with swaying or dance elements.
 - Consider separate short character audio assets for genuinely musical humming; do not introduce permanent storage of generated responses or audio history.
 - Require an appropriate data source for any factual remarks, such as weather statements.
+
+## ✔️ Desktop companion: working development variant
+
+Confirmed by the user on November 19, 2026, after joint testing and subsequent fixes.
+The user confirmed that the result works as expected; the variant remains the basis for further development.
+
+- Electron preserves the existing web frontend and Python backend. The main window and transparent companion switch within one running page without a second assistant.
+- Implemented features include toolbar dragging, Top/Clicks with explicit state indicators, orbit/pan/zoom with Clicks disabled, edge and corner resizing, a tray icon and startup without a persistent console.
+- Corrected shared permission checks expose named microphones, cameras and audio outputs. An isolated check in actual Electron verified synthetic microphone and camera streams; separate read-only enumeration of actual devices found 8 microphone inputs, 2 cameras and 10 audio outputs. This diagnostic does not test actual recording or photo capture.
+- Further control refinement, multiple monitors/DPI, prolonged operation and distribution remain in the open “Distributable Windows application and desktop companion” section. This is not a completed installer or clean-machine validation. README describes the working variant controls.
+
+## ❌ Desktop window and icon awareness: idea for a later return
+
+Idea recorded with the user on November 19, 2026; retain it as a thought only, without implementation now. It is deferred rather than rejected: the user prioritizes actual use and refinement of the GUI, controls and the entire settings experience before expanding the application.
+
+- Later investigate a local map of other windows' positions and dimensions, the active window and desktop icons; account for occlusion, minimization, multiple monitors and mixed DPI. Geometry alone does not require screenshot analysis.
+- Consider spatial character behavior: gaze tracking, avoiding windows and icons, pointing at an item or sitting on a window edge. Each behavior requires position rules and suitable animations; detection alone does not provide collisions or sitting.
+- Evaluate actually opening items, moving windows or controlling applications separately from the character's visual interactions. Availability and reliability depend on Windows interfaces and the particular application. Implement neither detection nor these actions now; return to design only after a further agreement with the user.
 
 ## ❌ Camera gesture controls
 
@@ -196,6 +217,8 @@ Deferred by agreement on November 6, 2026; do not implement now.
 - Preserve the priority of lip sync, blinking and the app's own expressions if file expressions are added.
 
 ## ❌ Configurable transitions between animations and poses
+
+A scoped States extension was implemented at the user’s request on November 19, 2026: entry animation, duration animation including a single-frame pose, exit animation, two fallback transition times and the `web/assets/states/catalog.json` distribution catalog. The general per-animation controls below remain deferred.
 
 Idea noted November 6, 2026; deferred by agreement, do not implement now.
 

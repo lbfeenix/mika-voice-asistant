@@ -19,9 +19,9 @@ let paused = true,
 const savedSection = el('vocalReactionStatus').closest('details');
 assert.ok(savedSection, 'Saved reactions have their own collapsible section');
 assert.equal(
-  savedSection.parentElement,
+  savedSection.previousElementSibling,
   d.querySelector('.speech-panel'),
-  'Saved reactions belong directly to voice settings',
+  'Saved reactions have a separate section immediately after TTS settings',
 );
 assert.equal(
   savedSection.closest('#speechTest'),

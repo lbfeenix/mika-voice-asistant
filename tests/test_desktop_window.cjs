@@ -1,0 +1,178 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { EventEmitter } = require('node:events');
+const { PassThrough } = require('node:stream');
+const policy = require('../scripts/desktop/policy.cjs');
+const resize = require('../scripts/desktop/resize.cjs');
+
+(async () => {
+  const app = new EventEmitter();
+  Object.assign(app, {
+    setName() {},
+    setPath() {},
+    requestSingleInstanceLock: () => true,
+    whenReady: () => Promise.resolve(),
+    quit() {},
+  });
+  const ipcMain = new EventEmitter();
+  const handlers = new Map();
+  ipcMain.handle = (name, handler) => handlers.set(name, handler);
+  let cursor = { x: 100, y: 100 };
+  let tick;
+  let desktop;
+  class Window extends EventEmitter {
+    constructor(options) {
+      super();
+      desktop = this;
+      this.ignoring = false;
+      this.bounds = { x: options.x, y: options.y, width: options.width, height: options.height };
+      this.webContents = new EventEmitter();
+      Object.assign(this.webContents, {
+        mainFrame: { url: 'http://127.0.0.1:45678/' },
+        send() {},
+        setWindowOpenHandler() {},
+        session: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} },
+      });
+      this.loads = 0;
+    }
+    getBounds() {
+      return { ...this.bounds };
+    }
+    getContentBounds() {
+      return this.getBounds();
+    }
+    setBounds(bounds) {
+      this.bounds = { ...bounds };
+    }
+    setAlwaysOnTop(value) {
+      this.onTop = value;
+    }
+    setIgnoreMouseEvents(value) {
+      this.ignoring = value;
+    }
+    isDestroyed() {
+      return false;
+    }
+    isMinimized() {
+      return false;
+    }
+    isVisible() {
+      return true;
+    }
+    setMenu() {}
+    show() {}
+    focus() {}
+    async loadURL() {
+      this.loads++;
+    }
+  }
+  class Tray extends EventEmitter {
+    setToolTip() {}
+    setContextMenu() {}
+  }
+  const screen = new EventEmitter();
+  const area = { x: 0, y: 0, width: 1920, height: 1080 };
+  Object.assign(screen, {
+    getPrimaryDisplay: () => ({ workArea: area }),
+    getDisplayMatching: () => ({ workArea: area }),
+    getCursorScreenPoint: () => ({ ...cursor }),
+  });
+  const backend = new EventEmitter();
+  backend.stdin = new PassThrough();
+  backend.stdout = new PassThrough();
+  backend.stderr = new PassThrough();
+  const electron = {
+    app,
+    BrowserWindow: Window,
+    ipcMain,
+    screen,
+    Tray,
+    Menu: { buildFromTemplate: (items) => items },
+    nativeImage: { createFromBitmap() {} },
+    shell: {},
+    dialog: {},
+  };
+  const context = vm.createContext({
+    require(name) {
+      if (name === 'electron') return electron;
+      if (name === './policy.cjs')
+        return {
+          ...policy,
+          readOptions: () => JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).desktop,
+        };
+      if (name === './resize.cjs') return resize;
+      if (name === 'node:fs')
+        return {
+          ...fs,
+          mkdirSync() {},
+          existsSync: () => true,
+          readFileSync: () => '{}',
+          createWriteStream: () => new PassThrough(),
+        };
+      if (name === 'node:child_process')
+        return {
+          spawn() {
+            setImmediate(() =>
+              backend.stdout.write('MIKA_DESKTOP_READY http://127.0.0.1:45678/\n'),
+            );
+            return backend;
+          },
+        };
+      return require(name);
+    },
+    __dirname: path.resolve('scripts/desktop'),
+    Buffer,
+    process,
+    setTimeout,
+    clearTimeout,
+    setInterval(callback) {
+      tick = callback;
+      return 1;
+    },
+    clearInterval() {},
+  });
+  vm.runInContext(fs.readFileSync('scripts/desktop/main.cjs', 'utf8'), context);
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.ok(desktop);
+  const event = { sender: desktop.webContents, senderFrame: desktop.webContents.mainFrame };
+  const command = (name) => handlers.get('mika:desktop-command')(event, name);
+  const normal = desktop.getBounds();
+  command('companion');
+  const original = desktop.getBounds();
+  const corner = { x: original.x + original.width - 1, y: original.y + original.height - 1 };
+  cursor = corner;
+  ipcMain.emit('mika:desktop-resize', event, 'se');
+  cursor = { x: corner.x - 40, y: corner.y - 80 };
+  tick();
+  assert.equal(desktop.bounds.width, original.width - 40);
+  assert.equal(desktop.bounds.height, original.height - 80);
+  assert.equal(desktop.ignoring, false);
+  ipcMain.emit('mika:desktop-resize', event, null);
+  const resized = desktop.getBounds();
+  cursor = corner;
+  tick();
+  assert.deepEqual(desktop.getBounds(), resized, 'Releasing the pointer ends resizing.');
+  command('top');
+  assert.deepEqual(
+    desktop.getBounds(),
+    resized,
+    'Toggling always-on-top retains the resized window.',
+  );
+  command('window');
+  assert.deepEqual(desktop.getBounds(), normal);
+  command('companion');
+  assert.deepEqual(desktop.getBounds(), resized);
+  assert.equal(desktop.loads, 1, 'Switching and resizing keep the same page.');
+  const foreign = { ...event, sender: {} };
+  ipcMain.emit('mika:desktop-resize', foreign, 'w');
+  cursor = { x: corner.x - 200, y: corner.y };
+  tick();
+  assert.deepEqual(desktop.getBounds(), resized, 'Foreign renderers cannot resize the window.');
+  console.log('OK: actual desktop IPC, resize polling, release, ownership and per-mode sizes.');
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

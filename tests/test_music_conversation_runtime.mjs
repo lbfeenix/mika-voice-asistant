@@ -19,6 +19,7 @@ import { AnimationClicks } from '../web/avatar-clicks.mjs';
 import { AnimationCommands } from '../web/avatar-commands.mjs';
 import { AnimationAutomation } from '../web/avatar-automation.mjs';
 import { StateAnimation } from '../web/state-runtime.mjs';
+import { StateMotion } from '../web/avatar-state-motion.mjs';
 import { systemGestureIntensity } from '../web/avatar-system.mjs';
 import { VRMAPlayback, loadVRMA, exportGestureVRMA, estimateVRMABpm } from '../web/avatar-vrma.mjs';
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
@@ -76,6 +77,7 @@ Object.assign(w, {
   AnimationCommands,
   AnimationAutomation,
   StateAnimation,
+  StateMotion,
   systemGestureIntensity,
   VRMAPlayback,
   loadVRMA,

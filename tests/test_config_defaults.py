@@ -12,6 +12,27 @@ from mika.animation_library import AnimationLibrary
 
 
 class DistributionDefaults(unittest.TestCase):
+    def test_media_selections_and_names_persist_with_explicit_defaults(self):
+        store = self.store()
+        selections = {
+            "microphone": "browser-microphone-id",
+            "microphoneLabel": "USB microphone",
+            "cameraDevice": "browser-camera-id",
+            "cameraDeviceLabel": "USB camera",
+        }
+        store.patch_settings(selections)
+        restored = self.store().effective_settings()
+        for key, value in selections.items():
+            self.assertEqual(restored[key], value)
+            for invalid in (None, True, "x" * 257):
+                with self.subTest(key=key, value=invalid), self.assertRaises(ValueError):
+                    store.patch_settings({key: invalid})
+        empty = dict.fromkeys(selections, "")
+        store.patch_settings(empty)
+        restored = self.store().settings()["values"]
+        for key in empty:
+            self.assertEqual(restored[key], "")
+
     def test_picture_frame_selection_and_explicit_empty_persist(self):
         store = self.store()
         self.assertEqual(store.effective_settings()["avatarPictureFrame"], "")

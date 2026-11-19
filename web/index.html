@@ -50,9 +50,10 @@
       }
     </style>
     <script src="/theme.js"></script>
-    <link rel="stylesheet" href="/style.css" />
-    <link rel="stylesheet" href="/theme.css" />
-    <link rel="stylesheet" href="/components.css" />
+    <link rel="stylesheet" href="/styles/style.css" />
+    <link rel="stylesheet" href="/styles/theme.css" />
+    <link rel="stylesheet" href="/styles/components.css" />
+    <link rel="stylesheet" href="/styles/desktop.css" />
   </head>
   <body class="conversation-page">
     <div id="appStartup" class="app-startup">
@@ -465,6 +466,29 @@
               Loading time is measured separately.
             </p>
             <div id="status" role="status" aria-live="polite">Record a test sentence first.</div>
+            <div class="results">
+              <div class="section-title">
+                <h3 id="recognitionResultsHeading">Results for the same recording</h3>
+                <button id="export" class="text-button" disabled>Save results as JSON</button>
+              </div>
+              <label for="reference"
+                >What did you actually say?
+                <span class="optional">Optional — for an approximate word error rate.</span></label
+              >
+              <textarea
+                id="reference"
+                rows="2"
+                placeholder="Enter the exact wording. Spell out numbers for a fair comparison."
+              ></textarea>
+              <div id="results">
+                <p class="empty">Transcripts and measured times will appear here.</p>
+              </div>
+              <p class="hint">
+                Error rate ignores capitalization and punctuation, but does not normalize numbers or
+                abbreviations. A lower RTF means faster transcription, not the total conversation
+                latency.
+              </p>
+            </div>
           </details>
           <div id="recognitionTuningFields">
             <p class="hint">
@@ -472,6 +496,9 @@
               already connected manual microphone after changing its processing.
             </p>
             <p id="recognitionTuningStatus" class="hint" role="status" aria-live="polite"></p>
+            <p id="recognitionReferenceStatus" class="hint" role="status" aria-live="polite">
+              Reference audio is off.
+            </p>
           </div>
         </details>
       </div>
@@ -699,28 +726,6 @@ přestaň tančit</textarea>
             Audio is not recorded or sent anywhere. The test stops when you leave or hide this page.
           </p>
         </details>
-      </details>
-      <details class="card settings-panel results">
-        <summary>Results for the same recording</summary>
-        <div class="section-title">
-          <button id="export" class="text-button" disabled>Save results as JSON</button>
-        </div>
-        <label for="reference"
-          >What did you actually say?
-          <span class="optional">Optional — for an approximate word error rate.</span></label
-        >
-        <textarea
-          id="reference"
-          rows="2"
-          placeholder="Enter the exact wording. Spell out numbers for a fair comparison."
-        ></textarea>
-        <div id="results">
-          <p class="empty">Transcripts and measured times will appear here.</p>
-        </div>
-        <p class="hint">
-          Error rate ignores capitalization and punctuation, but does not normalize numbers or
-          abbreviations. A lower RTF means faster transcription, not the total conversation latency.
-        </p>
       </details>
       <details class="card settings-panel conversation" aria-label="ChatGPT conversation">
         <summary>ChatGPT response</summary>
@@ -1135,7 +1140,7 @@ přestaň tančit</textarea>
           </p>
         </details>
         <details class="assistant-panel profile-panel">
-          <summary>Assistant persona · name, role and expression</summary>
+          <summary>Assistant persona</summary>
           <label class="checkbox"
             ><input id="assistantEnabled" type="checkbox" checked /> Use custom assistant
             persona</label
@@ -1355,54 +1360,54 @@ Konec</textarea>
             addresses are skipped; use the sample to judge voice quality.
           </p>
         </details>
-        <details class="diagnostic-panel">
-          <summary>Saved vocal reactions</summary>
-          <label for="reactionVolume">Voice reaction volume</label>
-          <input
-            id="reactionVolume"
-            type="range"
-            min="0"
-            max="100"
-            step="1"
-            aria-describedby="reactionVolumeHelp"
-          /><output id="reactionVolumeValue" for="reactionVolume" data-i18n-ignore></output>
-          <p id="reactionVolumeHelp" class="hint">
-            Used for spoken event reactions, saved vocal reactions and their previews. Zero mutes
-            playback.
-          </p>
+      </details>
+      <details class="card vocal-reactions-panel settings-panel">
+        <summary>Saved vocal reactions</summary>
+        <label for="reactionVolume">Voice reaction volume</label>
+        <input
+          id="reactionVolume"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          aria-describedby="reactionVolumeHelp"
+        /><output id="reactionVolumeValue" for="reactionVolume" data-i18n-ignore></output>
+        <p id="reactionVolumeHelp" class="hint">
+          Used for spoken event reactions, saved vocal reactions and their previews. Zero mutes
+          playback.
+        </p>
+        <p class="hint">
+          Prepared sounds for the selected voice. Playback does not generate new audio.
+        </p>
+        <div id="vocalLibrary" class="vocal-library">
           <p class="hint">
-            Prepared sounds for the selected voice. Playback does not generate new audio.
+            Create a reaction and upload female or male recordings. Mika's gender selects the
+            sources. Missing conversions use the original recording.
           </p>
-          <div id="vocalLibrary" class="vocal-library">
-            <p class="hint">
-              Create a reaction and upload female or male recordings. Mika's gender selects the
-              sources. Missing conversions use the original recording.
-            </p>
-            <div class="speech-actions">
-              <input
-                id="vocalLibraryName"
-                maxlength="80"
-                placeholder="New vocal reaction name"
-                aria-label="New vocal reaction name"
-              /><button id="vocalLibraryAdd" type="button" class="secondary">
-                Add vocal reaction</button
-              ><button id="vocalLibraryPrepare" type="button" class="secondary">
-                Prepare missing sounds
-              </button>
-            </div>
-            <div id="vocalLibraryGroups" class="vrma-items"></div>
-            <p id="vocalLibraryStatus" class="hint" role="status" aria-live="polite"></p>
-          </div>
-          <p id="vocalReactionStatus" class="hint" role="status">Loading saved vocal reactions…</p>
-          <progress id="vocalReactionProgress" max="1" value="0" hidden></progress>
           <div class="speech-actions">
-            <button id="vocalReactionCancel" type="button" class="secondary" hidden>
-              Cancel sound preparation</button
-            ><button id="vocalReactionRetry" type="button" class="secondary" hidden>
-              Retry sound preparation
+            <input
+              id="vocalLibraryName"
+              maxlength="80"
+              placeholder="New vocal reaction name"
+              aria-label="New vocal reaction name"
+            /><button id="vocalLibraryAdd" type="button" class="secondary">
+              Add vocal reaction</button
+            ><button id="vocalLibraryPrepare" type="button" class="secondary">
+              Prepare missing sounds
             </button>
           </div>
-        </details>
+          <div id="vocalLibraryGroups" class="vrma-items"></div>
+          <p id="vocalLibraryStatus" class="hint" role="status" aria-live="polite"></p>
+        </div>
+        <p id="vocalReactionStatus" class="hint" role="status">Loading saved vocal reactions…</p>
+        <progress id="vocalReactionProgress" max="1" value="0" hidden></progress>
+        <div class="speech-actions">
+          <button id="vocalReactionCancel" type="button" class="secondary" hidden>
+            Cancel sound preparation</button
+          ><button id="vocalReactionRetry" type="button" class="secondary" hidden>
+            Retry sound preparation
+          </button>
+        </div>
       </details>
       <dialog
         id="cameraPhotoDialog"
@@ -1437,7 +1442,7 @@ Konec</textarea>
         <summary>States</summary>
         <p class="hint">
           States persist until an ending event or another state starts. Temporary reactions return
-          to the current state. No states are predefined.
+          to the current state. States can use bundled or custom definitions.
         </p>
         <p class="hint">
           Each starting event can start only one state. Enable its definition in Event reactions.
@@ -2057,8 +2062,13 @@ Konec</textarea>
                 Use the icons to play or download an animation. Open its name to edit properties;
                 triggers and phrases belong to Event reactions.
               </p>
-              <label for="vrmaUpload">Upload VRMA animations</label
-              ><input id="vrmaUpload" type="file" accept=".vrma" multiple disabled />
+              <label for="vrmaUpload">Upload animations: binary .vrma, JSON .vrma, .vroidpose</label
+              ><input id="vrmaUpload" type="file" accept=".vrma,.vroidpose" multiple disabled />
+              <p class="hint">
+                JSON .vrma from VRM Pose Maker and .vroidpose from VRoid Studio use the loaded
+                avatar's skeleton. Select the original avatar before uploading. VRoid hand presets
+                are approximate.
+              </p>
               <p id="vrmaStatus" class="hint" role="status">Loading animation library…</p>
               <p class="hint">
                 Up to 10 MiB per file and 100 animations. Plays the first clip, up to 300 seconds.

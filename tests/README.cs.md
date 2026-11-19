@@ -123,6 +123,8 @@ procesů, prahy monitorování, prodlevu obnovení, předání připomínek Wind
 `test_avatar_render_loop.mjs` a `test_avatar_hidden_reactions.mjs` ověřují skryté zobrazení a časování reakcí.
 `test_notifications.py` a `test_notifications.cjs` ověřují trvalou historii připomínek, stránkování,
 počty nepřečtených položek, výslovné označení přečtení, opakování a mazání nezávisle na potvrzení doručení.
+Ověřují také jednorázový převod původních souborů, návrat transakce při chybě, vazby na zdrojové připomínky
+a obnovu připomínek i historie včetně stavu přečtení ze společné zálohy.
 `test_tts_notation.py`, `test_xtts_text.py` a testy řeči ověřují znaménka čísel, jednotky, rovnice,
 české řadové rozsahy, průběžné dělení textu a ticho při přehrávání. Kontroly používají syntetické
 vstupy; skutečné bannery Windows, zátěž GPU a zvukový výstup vyžadují ověření na cílovém počítači.
@@ -151,3 +153,19 @@ dočasného vstupu; `test_voice_readiness.cjs` a testy backendu pokrývají stav
 Testy kamery/backendu také pokrývají jednorázový převod kamerových příkazů do reakcí na události,
 včetně vlastních a explicitně prázdných seznamů, zachování ostatního nastavení a restartu.
 Tyto kontroly nepotvrzují skutečný mikrofon, kameru, kvalitu modelů ani vizuální kvalitu tance.
+
+`test_desktop.cjs` a `test_desktop_window.cjs` pokrývají konfiguraci desktopu, důvěryhodné IPC,
+oprávnění, hranice okna, všechny směry změny velikosti a přepínání režimů bez obnovení stránky.
+`node scripts/check_desktop_media.cjs` samostatně ověřuje syntetické vstupy mikrofonu/kamery
+v nainstalovaném Electronu; fyzická zařízení pro záznam neotevírá.
+`test_media_preferences.cjs` pokrývá sdílený výběr mikrofonu/kamery, převod původní volby mikrofonu,
+párování změněných ID zařízení podle jedinečného názvu a zachování nedostupných voleb.
+
+`test_recognition_diagnostics.py`, `test_recognition_reference.py`,
+`test_recognition_reference_store.py` a testy naslouchání pokrývají omezenou retenci diagnostiky,
+zachování přesného WAV, hlášení směrování, časové značky pouze cílových slov, trvalé reference,
+poškozená data a autorizaci místního HTTP. Modely a výsledky přepisu jsou simulované.
+`test_state_transitions.mjs` a testy stavů pokrývají vstupní/průběžné/výstupní přehrávání, přerušení,
+náhradní přechody a distribuční katalogy s explicitně prázdným uživatelským seznamem.
+`test_avatar_pose_maker.mjs` a `test_avatar_vroid_pose.mjs` pokrývají převod textových póz,
+přehrávání jediného snímku, osy VRM 0/1 a přibližné předvolby rukou na přibaleném avatarovi.

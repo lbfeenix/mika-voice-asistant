@@ -187,20 +187,28 @@ export function mountCameraPresence(document, window, { detector = createCameraD
         .filter((item) => item.kind === 'videoinput')
         .map((device, index) => ({
           id: device.deviceId,
+          label: device.label,
           name: device.label || `${window.HlasI18n?.t('Camera') || 'Camera'} ${index + 1}`,
         }));
-      for (const camera of sortLibraryItems(cameras, document.documentElement.lang || 'en'))
-        select.add(new window.Option(camera.name, camera.id));
+      for (const camera of sortLibraryItems(cameras, document.documentElement.lang || 'en')) {
+        const option = new window.Option(camera.name, camera.id);
+        option.dataset.deviceLabel = camera.label;
+        select.add(option);
+      }
       window.HlasSettings.restoreSelect('cameraDevice');
     } catch {
       // Camera access will report permission and device errors when started.
     }
   }
   const sync = async () => {
+    await cameras();
+    const selected = window.HlasSettings.get('cameraDevice');
     if (!el('cameraEnabled').checked) controller.stop();
     else if (document.hidden || window.HlasResources?.active) controller.stop('paused');
     else await controller.start();
     await cameras();
+    if (controller.session && selected !== window.HlasSettings.get('cameraDevice'))
+      await controller.start();
   };
   for (const id of ['cameraEnabled', 'cameraDevice', 'cameraConfidence'])
     el(id).addEventListener('change', sync);

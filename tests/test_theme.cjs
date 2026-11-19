@@ -10,7 +10,9 @@ const w = dom.window,
   theme = fs.readFileSync('web/theme.js', 'utf8');
 const style = w.document.createElement('style');
 style.textContent =
-  fs.readFileSync('web/style.css', 'utf8') + '\n' + fs.readFileSync('web/theme.css', 'utf8');
+  fs.readFileSync('web/styles/style.css', 'utf8') +
+  '\n' +
+  fs.readFileSync('web/styles/theme.css', 'utf8');
 w.document.head.append(style);
 w.localStorage.setItem('hlas.theme.v1', JSON.stringify({ mode: 'light', color: 'violet' }));
 w.eval(theme);

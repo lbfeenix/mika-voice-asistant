@@ -99,7 +99,7 @@ const expire = () => {
   assert.equal(el('microphoneTooltip').textContent, indicator.getAttribute('aria-label'));
   // Exercise the actual stylesheet's overlay positioning on the shared stage.
   const style = w.document.createElement('style');
-  style.textContent = fs.readFileSync('web/style.css', 'utf8');
+  style.textContent = fs.readFileSync('web/styles/style.css', 'utf8');
   w.document.head.append(style);
   assert.equal(w.getComputedStyle(indicator).position, 'absolute');
   assert.equal(w.getComputedStyle(indicator).left, '12px');

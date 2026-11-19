@@ -351,8 +351,10 @@ export class MusicDance {
         rotations[side + finger + 'Intermediate'] = [0, 0, sign * (Math.PI / 9) * grip];
         rotations[side + finger + 'Distal'] = [0, 0, sign * (Math.PI / 15) * grip];
       }
-      rotations[side + 'ThumbProximal'] = [0, 0, sign * ((8 * Math.PI) / 180) * grip];
-      rotations[side + 'ThumbDistal'] = [0, 0, sign * ((5 * Math.PI) / 180) * grip];
+      // Bring the thumb lightly over the index finger, outside the loose dance grip.
+      rotations[side + 'ThumbMetacarpal'] = [0, 0, sign * 0.05 * grip];
+      rotations[side + 'ThumbProximal'] = [0, -sign * 0.05 * grip, sign * 0.04 * grip];
+      rotations[side + 'ThumbDistal'] = [0, 0, sign * 0.055 * grip];
     }
     const phrasing = this.phrasing.apply(rotations, {
       phase: motif.phrasePhase,

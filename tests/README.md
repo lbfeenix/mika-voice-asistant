@@ -123,6 +123,8 @@ resume delays, native reminder handoff and graphics release/restoration. `test_a
 and `test_avatar_hidden_reactions.mjs` cover hidden views and reaction timing.
 `test_notifications.py` and `test_notifications.cjs` cover persistent reminder history, pagination,
 unread counts, explicit read state, retries and deletion independently of delivery acknowledgment.
+They also cover one-time legacy migration, transaction rollback on failure, links to source reminders,
+and restoration of reminders and history including read state from the shared backup.
 `test_tts_notation.py`, `test_xtts_text.py` and speech tests cover signed numbers, units, equations,
 Czech ordinal ranges, incremental segmentation and playback silence. These checks use synthetic
 inputs; real Windows banners, GPU pressure and audio output require validation on the target machine.
@@ -150,3 +152,19 @@ stream release; `test_voice_readiness.cjs` and backend tests cover preparation s
 Camera/backend tests also cover the one-time camera-command migration into event reactions,
 including custom and explicitly empty lists, preservation of other event settings and restart.
 These checks do not establish real microphone, camera, model quality or visual dance quality.
+
+`test_desktop.cjs` and `test_desktop_window.cjs` cover desktop configuration, trusted IPC,
+permissions, window bounds, all resize directions and switching modes without reloading.
+`node scripts/check_desktop_media.cjs` separately checks synthetic microphone/camera streams
+in the installed Electron runtime; it does not open physical capture devices.
+`test_media_preferences.cjs` covers shared microphone/camera selections, legacy microphone
+migration, matching changed device IDs by a unique label and preserving unavailable choices.
+
+`test_recognition_diagnostics.py`, `test_recognition_reference.py`,
+`test_recognition_reference_store.py` and listening tests cover bounded diagnostic retention,
+exact WAV preservation, routing reports, target-only word timestamps, persistent references,
+corrupt data and local HTTP authorization. Models and transcription results are simulated.
+`test_state_transitions.mjs` and companion-state tests cover entry/hold/exit playback, interruption,
+fallback transitions and distribution catalogs with explicit empty user overrides.
+`test_avatar_pose_maker.mjs` and `test_avatar_vroid_pose.mjs` cover text pose conversion,
+single-frame playback, VRM 0/1 axes and approximate hand presets on the bundled avatar.

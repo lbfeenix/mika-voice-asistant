@@ -149,7 +149,10 @@ class HttpBoundary(unittest.TestCase):
             ("/remarks.js", "text/javascript"),
             ("/microphone-indicator.js", "text/javascript"),
             ("/theme.js", "text/javascript"),
-            ("/theme.css", "text/css"),
+            ("/styles/style.css", "text/css"),
+            ("/styles/theme.css", "text/css"),
+            ("/styles/components.css", "text/css"),
+            ("/styles/desktop.css", "text/css"),
             ("/vendor/avatar.bundle.js", "text/javascript"),
             ("/vendor/markdown.bundle.js", "text/javascript"),
             ("/assets/avatars/avatar.vrm", "model/gltf-binary"),
@@ -764,8 +767,9 @@ class ChatHttpFlow(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             self.post("/api/settings", {"values": {"device": "cuda"}}, token=False)
         self.assertEqual(error.exception.code, 403)
-        with self.assertRaises(HTTPError):
-            self.post("/api/settings", {"values": {"microphone": "not-shared"}})
+        self.post("/api/settings", {"values": {"microphone": "shared-microphone"}})
+        with urlopen(self.url + "/api/settings") as response:
+            self.assertEqual(json.load(response)["values"]["microphone"], "shared-microphone")
 
     def test_remark_library_settings_roundtrip(self):
         remark = json.loads(json.dumps(server.DATA.defaults["settings"]["remarkLibrary"][0]))

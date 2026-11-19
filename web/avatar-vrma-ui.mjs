@@ -9,6 +9,7 @@ export class VRMAUI {
     fetch,
     exportGesture,
     loadAnimation,
+    prepareUpload = (data) => data,
     estimateBpm,
     playAnimation,
     stopAnimation,
@@ -18,6 +19,7 @@ export class VRMAUI {
       document,
       exportGesture,
       loadAnimation,
+      prepareUpload,
       estimateBpm,
       playAnimation,
       stopAnimation,
@@ -313,12 +315,13 @@ export class VRMAUI {
     this.render();
     try {
       for (const file of files) {
-        if (!/\.vrma$/i.test(file.name) || file.size > 10 * 1024 * 1024)
-          throw Error('Select VRMA up to 10 MiB.');
-        this.note('Kontroluji ' + file.name + '…');
-        const data = await file.arrayBuffer();
+        if (!/\.(vrma|vroidpose)$/i.test(file.name) || file.size > 10 * 1024 * 1024)
+          throw Error('Select .vrma or .vroidpose files up to 10 MiB.');
+        this.note('Checking ' + file.name + '…');
+        const data = await this.prepareUpload(await file.arrayBuffer());
         await this.loadAnimation(data);
-        await this.request('/api/animations/upload?name=' + encodeURIComponent(file.name), {
+        const name = file.name.replace(/\.vroidpose$/i, '.vrma');
+        await this.request('/api/animations/upload?name=' + encodeURIComponent(name), {
           method: 'POST',
           headers: { 'X-Local-Token': this.document.defaultView.HlasSettings.csrf },
           body: data,
@@ -485,7 +488,7 @@ export class VRMAUI {
       const hint = d.createElement('p');
       hint.className = 'hint';
       hint.textContent =
-        'Assign clips to Dance animation pool in Event reactions. Music settings control BPM tolerance and the pause between clips.';
+        'Assign clips to Dance - animations to music in Event reactions. Music settings control BPM tolerance and the pause between clips.';
       detail.append(hint);
     }
     const description = field('Description (for reference)', d.createElement('textarea'));

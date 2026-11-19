@@ -62,6 +62,7 @@
     await script('/music-ui.mjs', true);
     await script('/vendor/avatar.bundle.js', true);
     await window.HlasAvatarReady;
+    await script('/desktop.js');
     document.documentElement.dataset.appState = 'ready';
     document.querySelector('main').removeAttribute('inert');
     startup.hidden = true;

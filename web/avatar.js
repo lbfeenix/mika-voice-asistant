@@ -3,7 +3,14 @@ import { AvatarGaze } from './avatar-gaze.mjs';
 import { systemGestureIntensity } from './avatar-system.mjs';
 import { AnimationAutomation } from './avatar-automation.mjs';
 import { StateAnimation } from './state-runtime.mjs';
-import { exportGestureVRMA, loadVRMA, estimateVRMABpm, VRMAPlayback } from './avatar-vrma.mjs';
+import { StateMotion } from './avatar-state-motion.mjs';
+import {
+  exportGestureVRMA,
+  loadVRMA,
+  prepareVRMAUpload,
+  estimateVRMABpm,
+  VRMAPlayback,
+} from './avatar-vrma.mjs';
 import { VRMAUI } from './avatar-vrma-ui.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -64,8 +71,7 @@ let manualUntil = 0,
   resourcePaused = false;
 let importedOrigin = null,
   musicAnimations;
-const stateMotion = new VRMAPlayback(),
-  stateGestures = new AvatarGestures();
+const stateMotion = new StateMotion();
 let stateAnimation;
 const importedMotion = new VRMAPlayback(() => {
     vrmaUI?.setPlaying(null);
@@ -318,7 +324,7 @@ window.addEventListener('hlas:before-animation-play', () => {
 });
 
 function frameCamera(
-  view = el('avatarView').value === 'body' ? 'body' : 'portrait',
+  view = window.HlasDesktop?.companion || el('avatarView').value === 'body' ? 'body' : 'portrait',
   direction = cameraState?.state.direction || [0, 0, 1],
 ) {
   if (!camera) return;
@@ -412,7 +418,7 @@ function animate(now, dt) {
     ? streamed.playing
     : !player.paused && !player.ended && player.readyState >= 2;
 
-  const gesture = gestures.sample(now / 1000) || stateGestures.sample(now / 1000),
+  const gesture = gestures.sample(now / 1000),
     intensity = systemGestureIntensity(vrmaUI?.systemItems || [], gesture);
   // Raw listening activity may be the music itself, before any address is confirmed.
   // Accepted gestures/questions, response playback and explicit recording retain priority.
@@ -567,7 +573,7 @@ function animate(now, dt) {
   });
   // Smooth interruptions and resets as well as the start/end of every gesture.
   const blend = 1 - Math.exp(-dt * 14 * (music.rate || 1));
-  poseFrame.blend(blend);
+  if (!stateMotion.playing) poseFrame.blend(blend);
   if (!musicClip) musicLegs.solve(music.lowerBody);
   // Music clips already crossfade against the live dance through their envelope.
   // Keep one source so the common transition does not freeze it for another ramp.
@@ -577,13 +583,16 @@ function animate(now, dt) {
       : stateMotion.playing
         ? `state:${stateMotion.start}`
         : gesture
-          ? gestures.current || stateGestures.current
+          ? gestures.current
           : demo.startTime !== null
             ? `test:${demo.startTime}`
             : music.rotations
               ? 'music'
               : 'idle';
-  poseFrame.transition(motionSource, now / 1000);
+  if (stateMotion.playing) {
+    poseFrame.source = motionSource;
+    poseFrame.transitionAt = null;
+  } else poseFrame.transition(motionSource, now / 1000);
   const conversational =
     (!!remarkGesture && gestures.current === remarkGesture) ||
     ['speaking', 'thinking', 'wake', 'question-end', 'stop'].includes(
@@ -625,7 +634,17 @@ function animate(now, dt) {
   });
   vrm.update(dt);
   shadows?.updateDirection(camera);
-  renderer.render(scene, camera);
+  const desktopSurfaces = window.HlasDesktop?.companion
+    ? [ground?.floor, ground?.pedestal, ground?.custom, shadows?.floor]
+        .filter(Boolean)
+        .map((object) => [object, object.visible])
+    : [];
+  for (const [object] of desktopSurfaces) object.visible = false;
+  try {
+    renderer.render(scene, camera);
+  } finally {
+    for (const [object, wasVisible] of desktopSurfaces) object.visible = wasVisible;
+  }
   const state = playing
     ? 'I am speaking'
     : thinking
@@ -789,7 +808,7 @@ async function init() {
     cameraState = new AvatarCamera({
       camera,
       controls,
-      view: () => el('avatarView').value,
+      view: () => (window.HlasDesktop?.companion ? 'body' : el('avatarView').value),
       frame: frameCamera,
       notify: (text, error) => window.HlasSettings?.notify(text, error),
       persist: async (pose) => {
@@ -831,6 +850,8 @@ async function init() {
 }
 {
   const picker = new AvatarPicker();
+  window.HlasAvatarDesktopHit = (x, y) =>
+    active() && vrm && picker.pick(x, y, el('avatarCanvas'), vrm, camera)?.part !== 'outside';
   const disposePicking = bindAvatarDoubleClick(el('avatarCanvas'), {
     window,
     pick: (x, y) =>
@@ -850,6 +871,14 @@ async function init() {
 for (const button of document.querySelectorAll('[data-avatar-action]'))
   button.onclick = () => el(button.dataset.avatarAction).click();
 el('avatarView').onchange = () => cameraState?.changeView();
+let desktopCompanion = false;
+window.addEventListener('hlas:desktop-mode', () => {
+  const companion = !!window.HlasDesktop?.companion;
+  if (controls) controls.enabled = !(companion && window.HlasDesktop.clickThrough);
+  if (companion !== desktopCompanion) cameraState?.changeView();
+  desktopCompanion = companion;
+  renderLoop.wake();
+});
 el('avatarResetPosition').onclick = () => cameraState?.reset();
 const manual = (kind, label) => {
   resourceSnapshot = null;
@@ -942,13 +971,9 @@ vrmaUI = new VRMAUI({
   exportGesture: (kind) =>
     exportGestureVRMA(vrm, kind, systemGestureIntensity(vrmaUI?.systemItems || [], { kind })),
   loadAnimation: loadVRMA,
+  prepareUpload: (data) => prepareVRMAUpload(data, vrm),
   estimateBpm: estimateVRMABpm,
   playSystem: (item, options = {}) => {
-    if (options.origin === 'state') {
-      stateGestures.clear();
-      stateGestures.request(item.kind, gestureTime(), Infinity, item.rules.heightOffsetCm ?? 0);
-      return;
-    }
     if (!vrm || !el('avatarEnabled').checked) throw Error('Nejprve zapni avatara.');
     if (options.origin !== 'emoji') emojiMotion = false;
     manualPlayback =
@@ -971,16 +996,6 @@ vrmaUI = new VRMAUI({
       : gestureTime() + item.duration * (item.rules.repeatCount ?? 1) + 0.5;
   },
   playAnimation: (animation, options = {}) => {
-    if (options.origin === 'state') {
-      stateMotion.play(
-        animation,
-        vrm,
-        gestureTime(),
-        Infinity,
-        options.item?.rules?.heightOffsetCm ?? 0,
-      );
-      return;
-    }
     if (!vrm || !el('avatarEnabled').checked) throw Error('Nejprve zapni avatara.');
     if (options.origin !== 'emoji') emojiMotion = false;
     manualPlayback =
@@ -1041,17 +1056,38 @@ stateAnimation = new StateAnimation({
     !gestures.sample(gestureTime()) &&
     demo.startTime === null &&
     gestureTime() >= manualUntil,
-  play: (id, valid) => {
+  play: async (id, valid, phase) => {
     const item = vrmaUI.findItem(id);
-    return item ? vrmaUI.play(item, { automatic: true, origin: 'state', valid }) : false;
+    if (!item) {
+      status('State animation is unavailable: ' + id, true);
+      return false;
+    }
+    try {
+      let animation;
+      if (item.system)
+        animation = await loadVRMA(exportGestureVRMA(vrm, item.kind, item.rules.intensity ?? 1));
+      else {
+        animation = vrmaUI.cache.get(id);
+        if (!animation) {
+          animation = await loadVRMA(await vrmaUI.buffer(item.url));
+          vrmaUI.cache.set(id, animation);
+        }
+      }
+      if (!valid()) return false;
+      stateMotion.playState(animation, vrm, gestureTime(), phase, item.rules.heightOffsetCm ?? 0);
+      return { duration: animation.duration };
+    } catch (error) {
+      status('Playback failed: ' + error.message, true);
+      return false;
+    }
   },
+  transition: (duration) => stateMotion.returnToIdle(gestureTime(), duration),
   stop: () => {
     stateMotion.clear();
-    stateGestures.clear();
   },
 });
 window.addEventListener('hlas:companion-state', () => {
-  stateAnimation.reset();
+  stateAnimation.tick();
   if (window.HlasStates?.active?.disableIdle) {
     automation?.activity();
     if (window.HlasReactions?.activeEvent === 'idle') window.HlasReactions.cancel();

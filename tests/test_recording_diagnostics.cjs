@@ -227,6 +227,29 @@ w.fetch = async (path, options = {}) => {
     0,
     'A new recording resets the comparison',
   );
+  w.dispatchEvent(
+    new w.CustomEvent('hlas:listener-result', {
+      detail: {
+        result: {
+          model: 'turbo',
+          device: 'cuda',
+          vad: true,
+          text: '',
+          raw_text: 'Miko, ukloň se.',
+          rejected: true,
+        },
+        blob: new w.Blob(['test'], { type: 'audio/wav' }),
+        duration: 2,
+        id: 'listener-rejected',
+        device: 'Test microphone',
+      },
+    }),
+  );
+  assert.equal(el('results').querySelector('.transcript').textContent, 'Miko, ukloň se.');
+  assert.match(el('results').querySelector('.error').textContent, /not sent/);
+  assert.equal(el('playback').hidden, false, 'Rejected audio can be replayed');
+  assert.equal(el('download').hidden, false, 'Rejected audio can be downloaded');
+  assert.equal(el('status').textContent, 'Transcription complete.');
   console.log(
     'OK: unified settings recording, microphone release, WAV playback/download, repeated STT comparison, WER and JSON export.',
   );

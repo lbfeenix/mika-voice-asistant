@@ -135,7 +135,9 @@
   const fromInput = (id) => Number(el(id).value) / (remarkTimings.has(id) ? 60 : 1);
   const numbers = Object.keys(numberLimits);
   const ids = [...numbers, ...checks, ...selects, ...texts, 'listenThreshold'];
-  const deviceIds = new Set(['microphone', 'browserLocation', 'musicSource', 'musicOutput']);
+  const deviceIds = new Set(['browserLocation', 'musicSource', 'musicOutput']);
+  const mediaIds = new Set(['microphone', 'cameraDevice']);
+  const resolvedMedia = new Map();
   function updateBrand() {
     const name = el('assistantName').value.trim() || 'Test';
     for (const node of document.querySelectorAll('.brand-name')) node.textContent = name;
@@ -250,13 +252,41 @@
     }
   }
   try {
-    localStorage.setItem(deviceKey, JSON.stringify({ version: 1, values }));
+    localStorage.setItem(
+      deviceKey,
+      JSON.stringify({
+        version: 1,
+        values: {
+          ...values,
+          ...(valid('microphone', device.microphone) ? { microphone: device.microphone } : {}),
+        },
+      }),
+    );
   } catch {
     /* Server settings remain usable without browser storage. */
   }
   function restoreSelect(id) {
     const node = el(id),
       value = values[id];
+    if (node && mediaIds.has(id)) {
+      const options = Array.from(node.options);
+      let match = options.find((option) => option.value === value);
+      if (!match && value && values[id + 'Label']) {
+        const matches = options.filter(
+          (option) => option.value && option.dataset.deviceLabel === values[id + 'Label'],
+        );
+        if (matches.length === 1) match = matches[0];
+      }
+      node.value = match?.value || '';
+      resolvedMedia.set(id, node.value);
+      const label = match?.value ? match.dataset.deviceLabel : '';
+      if (loaded && label && !values[id + 'Label']) {
+        values[id + 'Label'] = label;
+        outbox[id + 'Label'] = label;
+        flush();
+      }
+      return;
+    }
     if (
       node &&
       typeof value === 'string' &&
@@ -407,6 +437,12 @@
       const previousLanguage = values.communicationLanguage || 'cs';
       values[id] = value;
       explicit.add(id);
+      if (mediaIds.has(id)) {
+        resolvedMedia.set(id, value);
+        const label = value ? node.selectedOptions[0]?.dataset.deviceLabel || '' : '';
+        values[id + 'Label'] = label;
+        outbox[id + 'Label'] = label;
+      }
       if (id === 'uiLanguage') window.HlasI18n?.setLanguage(value);
       if (id === 'communicationLanguage') {
         const profiles = JSON.parse(JSON.stringify(values.languageProfiles || {})),
@@ -486,7 +522,7 @@
   }
   window.addEventListener('pagehide', flush);
   const api = {
-    get: (id) => values[id],
+    get: (id) => (mediaIds.has(id) ? (resolvedMedia.get(id) ?? '') : values[id]),
     get speechRecognition() {
       return recognition;
     },
@@ -636,6 +672,7 @@
       'Browser location': '.location-settings',
       Attachments: '.connection-panel',
       'Topic organization': '#topicHistoryBox',
+      'Automatic resource saving': '.resource-panel',
     };
     for (const [key, spec] of Object.entries(schema)) {
       const timeout = spec.group === 'Network timeouts';
@@ -802,7 +839,9 @@
       } else {
         input.min = min;
         input.max = max;
-        input.step = path === 'beamSize' ? step : 'any';
+        input.step = ['beamSize', 'diagnosticMaxRecords', 'referenceMinWords'].includes(path)
+          ? step
+          : 'any';
         input.value = at(recognition, path);
         container.append(label, input);
       }
@@ -954,7 +993,7 @@
     field(
       decoder,
       'commandContext',
-      'Use command vocabulary as recognition context',
+      'Use a text command vocabulary during transcription',
       null,
       null,
       null,
@@ -972,11 +1011,41 @@
     field(
       decoder,
       'conditionOnPreviousText',
-      'Reuse text from previous decoder windows',
+      'Continue from the previous part of the recording',
       null,
       null,
       null,
-      'Applies within one recording. May improve continuity but propagate repetitions.',
+      'Applies only to consecutive parts of one recording, not earlier commands or chat history. May improve continuity but propagate errors and repetitions.',
+    );
+    const references = group(
+      'Reference recordings',
+      'Saves the last accepted longer sentence on this computer without expiry. It is restored for the same microphone and language; a new longer sentence replaces it.',
+    );
+    references.parentElement.id = 'recognitionReferenceSettings';
+    field(references, 'referenceAudio', 'Use saved speech for short commands');
+    for (const row of [
+      ['referenceTargetMaxSeconds', 'Reference: maximum command length (s)', 0.5, 8, 0.5],
+      ['referenceGapMs', 'Reference: separation gap (ms)', 100, 1000, 10],
+      ['referenceMinWords', 'Reference: minimum words', 5, 30, 1],
+      ['referenceMaxSeconds', 'Reference: maximum length (s)', 2, 15, 0.5],
+    ])
+      field(references, ...row, 'Applies to reference audio.');
+    const referenceStatus = el('recognitionReferenceStatus');
+    if (referenceStatus) references.parentElement.append(referenceStatus);
+    const diagnostics = group(
+      'Recognition diagnostics',
+      'Records submitted audio, transcripts and routing decisions for troubleshooting. It does not provide recognition context.',
+    );
+    diagnostics.parentElement.id = 'recognitionDiagnosticsSettings';
+    field(diagnostics, 'diagnosticRecording', 'Save local recognition diagnostics');
+    field(
+      diagnostics,
+      'diagnosticMaxRecords',
+      'Maximum retained diagnostic recordings',
+      1,
+      200,
+      1,
+      'Older diagnostic recordings and their logs are removed when this limit is reached.',
     );
     const quality = group(
       'Transcript quality thresholds',
@@ -1113,6 +1182,16 @@
         values[id] = value;
         explicit.add(id);
       }
+    for (const id of mediaIds)
+      values[id + 'Label'] = config.values?.[id + 'Label'] ?? defaults[id + 'Label'];
+    if (
+      !Object.hasOwn(config.values || {}, 'microphone') &&
+      valid('microphone', device.microphone)
+    ) {
+      values.microphone = device.microphone;
+      explicit.add('microphone');
+      outbox.microphone = device.microphone;
+    }
     values.emojiMappings = Object.hasOwn(config.values || {}, 'emojiMappings')
       ? config.values.emojiMappings
       : defaults.emojiMappings;
@@ -1166,9 +1245,11 @@
         : defaults.eventReactions);
     if (!Array.isArray(eventReactions)) throw new Error('Invalid event reaction configuration.');
     values.eventReactions = JSON.parse(JSON.stringify(eventReactions));
-    const companionStates = Object.hasOwn(config.values || {}, 'companionStates')
-      ? config.values.companionStates
-      : defaults.companionStates;
+    const companionStates =
+      config.stateDefinitions ??
+      (Object.hasOwn(config.values || {}, 'companionStates')
+        ? config.values.companionStates
+        : defaults.companionStates);
     if (!Array.isArray(companionStates)) throw new Error('Invalid companion state configuration.');
     values.companionStates = JSON.parse(JSON.stringify(companionStates));
     values.languageProfiles = Object.fromEntries(
@@ -1181,6 +1262,17 @@
     setupRecognition();
     apply();
     loaded = true;
+    for (const id of mediaIds) restoreSelect(id);
+    await flush();
+    if (!Object.hasOwn(outbox, 'microphone')) {
+      try {
+        const remaining = read(deviceKey);
+        delete remaining.microphone;
+        localStorage.setItem(deviceKey, JSON.stringify({ version: 1, values: remaining }));
+      } catch {
+        /* Shared settings remain usable without browser storage. */
+      }
+    }
     for (const [id, value] of disabled) el(id).disabled = value;
     updateProfileTransfer();
     el('profileTransferCopy').disabled = false;

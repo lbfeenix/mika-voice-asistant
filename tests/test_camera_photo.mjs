@@ -5,6 +5,7 @@ import { CameraStreams } from '../web/camera-stream.mjs';
 import { CameraPresence } from '../web/camera-presence.mjs';
 import { mountPhotoCamera } from '../web/camera-photo.mjs';
 import { mountReactions } from '../web/reactions.mjs';
+import { CompanionStates } from '../web/state-runtime.mjs';
 
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
 const settle = async () => {
@@ -24,15 +25,14 @@ function fixture(options = {}) {
     stops = 0;
   const notices = [],
     revoked = [];
-  const track = {
+  const track = Object.assign(new w.EventTarget(), {
     readyState: 'live',
     muted: false,
     stop() {
       stops++;
       this.readyState = 'ended';
     },
-    addEventListener() {},
-  };
+  });
   const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
   Object.defineProperty(w.navigator, 'mediaDevices', {
     value: {
@@ -241,6 +241,8 @@ function fixture(options = {}) {
         resolve = done;
       }),
   });
+  const reactions = [];
+  f.w.HlasReactions = { run: (event) => reactions.push(event) };
   await f.api.open();
   const capturing = f.api.capture();
   f.api.cancel();
@@ -251,6 +253,7 @@ function fixture(options = {}) {
     false,
     'Cancelled encoding cannot attach a late image',
   );
+  assert.deepEqual(reactions, ['photo-cancel'], 'Late encoding cannot emit another event');
   f.dom.window.close();
 }
 {
@@ -416,7 +419,66 @@ function fixture(options = {}) {
   await f.api.open();
   f.w.dispatchEvent(new f.w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
   await settle();
-  assert.equal(reactions.length, 4, 'Automatic cleanup never plays a cancellation reaction');
+  assert.deepEqual(reactions.slice(4), ['photo-cancel']);
+  f.dom.window.close();
+}
+for (const reason of [
+  'hidden',
+  'resources',
+  'conversation',
+  'busy',
+  'device',
+  'ended',
+  'dialog',
+  'pagehide',
+]) {
+  const f = fixture({ reactions: true });
+  const opening = f.w.HlasReactions.definition('photo-open');
+  const cancellation = f.w.HlasReactions.definition('photo-cancel');
+  opening.enabled = true;
+  cancellation.enabled = true;
+  const state = { id: 'photography', startEvents: [opening.id], endEvents: [cancellation.id] };
+  let cancellations = 0;
+  const states = new CompanionStates({ items: () => [state] });
+  f.w.HlasStates = {
+    event(id) {
+      if (id === cancellation.id) cancellations++;
+      states.event(id);
+    },
+  };
+  f.w.dispatchEvent(new f.w.CustomEvent('hlas:chat-view', { detail: { id: 'first' } }));
+  f.el('openPhotoCamera').click();
+  await settle();
+  assert.equal(states.active?.id, state.id);
+  const closeAutomatically = () => {
+    if (reason === 'hidden') {
+      Object.defineProperty(f.d, 'hidden', { value: true, configurable: true });
+      f.d.dispatchEvent(new f.w.Event('visibilitychange'));
+    } else if (reason === 'resources') {
+      f.w.HlasResources = { active: true };
+      f.w.dispatchEvent(new f.w.Event('hlas:resource-state'));
+    } else if (reason === 'conversation') {
+      f.w.dispatchEvent(new f.w.CustomEvent('hlas:chat-view', { detail: { id: 'second' } }));
+    } else if (reason === 'busy') {
+      f.w.dispatchEvent(new f.w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
+    } else if (reason === 'device') {
+      f.el('cameraDevice').dispatchEvent(new f.w.Event('change'));
+    } else if (reason === 'ended') {
+      f.track.readyState = 'ended';
+      f.track.dispatchEvent(new f.w.Event('ended'));
+    } else if (reason === 'dialog') {
+      f.el('cameraPhotoDialog').close();
+    } else {
+      f.w.dispatchEvent(new f.w.Event('pagehide'));
+    }
+  };
+  closeAutomatically();
+  closeAutomatically();
+  await settle();
+  assert.equal(f.api.active, false, reason);
+  assert.equal(states.active, null, `${reason}: cancellation ends the photography state`);
+  assert.equal(cancellations, 1, `${reason}: repeated cleanup never duplicates cancellation`);
+  assert.equal(f.w.HlasAttachments.hasFiles(), false, reason);
   f.dom.window.close();
 }
 {
@@ -429,7 +491,7 @@ function fixture(options = {}) {
   f.w.HlasReactions = { run: (event) => reactions.push(event) };
   f.el('openPhotoCamera').click();
   await settle();
-  assert.deepEqual(reactions, [], 'Failed actions never play a success reaction');
+  assert.deepEqual(reactions, ['photo-cancel'], 'Failed opening cancels without an open reaction');
   f.dom.window.close();
 }
 console.log(

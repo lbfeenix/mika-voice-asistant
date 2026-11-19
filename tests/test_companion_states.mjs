@@ -154,6 +154,19 @@ assert.equal(runtime.active, null, 'Removing an active definition restores norma
   name.dispatchEvent(new window.Event('change'));
   await settle();
   await change('animation', 'loop');
+  await change('entryDuration', '2.5');
+  await change('exitDuration', '0');
+  await change('entryAnimation', 'loop');
+  assert.equal(row.querySelector('[data-field="entryDuration"]').disabled, true);
+  assert.equal(row.querySelector('[data-field="exitDuration"]').disabled, false);
+  await change('exitAnimation', 'loop');
+  assert.equal(saved[0].entryAnimation, 'loop');
+  assert.equal(saved[0].exitAnimation, 'loop');
+  assert.equal(saved[0].entryDuration, 2.5);
+  assert.equal(saved[0].exitDuration, 0);
+  await change('entryAnimation', '');
+  assert.equal(row.querySelector('[data-field="entryDuration"]').disabled, false);
+  assert.equal(row.querySelector('[data-field="entryDuration"]').value, '2.5');
   await change('disableRemarks', true);
   await change('disableIdle', true);
   const enter = row.querySelector('[data-field="startEvents"][value="custom-enter"]');
@@ -180,7 +193,7 @@ assert.equal(runtime.active, null, 'Removing an active definition restores norma
   window.dispatchEvent(new window.Event('hlas:local-commands-changed'));
   assert.match(row.textContent, /Unavailable event/);
   assert.equal(row.querySelector('[data-field="animation"]').value, 'loop');
-  row.querySelector('button').click();
+  row.parentElement.querySelector('[data-remove-state]').click();
   await settle();
   const dialog = document.querySelector('dialog.delete-confirmation');
   dialog.returnValue = 'yes';

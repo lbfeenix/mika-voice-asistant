@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { VRMHumanoid } from '@pixiv/three-vrm';
-export function sampleRig(metaVersion = '1') {
-  const buffer = fs.readFileSync('web/assets/avatars/avatar.vrm');
+export function sampleRig(metaVersion = '1', modelPath = 'web/assets/avatars/avatar.vrm') {
+  const buffer = fs.readFileSync(modelPath);
   const gltf = JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString());
   const nodes = gltf.nodes.map((n) => {
     const node = new THREE.Object3D();

@@ -66,6 +66,11 @@ const change = async (id, value) => {
   await w.HlasSettings.flush();
   await settle();
 };
+assert.equal(el('vrmaUpload').accept, '.vrma,.vroidpose');
+assert.equal(
+  d.querySelector('label[for="vrmaUpload"]').textContent.trim(),
+  'Nahrát animace: binární .vrma, JSON .vrma, .vroidpose',
+);
 el('speechVoice').replaceChildren(
   new w.Option('Kasandra', 'cs_CZ-kasandra-medium'),
   new w.Option('Amy', 'en_US-amy-medium'),

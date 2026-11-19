@@ -1,4 +1,4 @@
-"""Local Czech ASR bench. Audio is processed in memory, never saved to disk."""
+"""Local Czech ASR bench with optional local recording diagnostics."""
 
 import argparse
 from contextlib import contextmanager
@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse, quote
+from urllib.parse import parse_qs, urlparse, quote, unquote
 import wave
 import webbrowser
 from mika.chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancelled
@@ -44,9 +44,13 @@ from mika.attachments import decode_attachments, model_input
 from mika.generated_files import generated_files
 from mika.stt_quality import transcription_quality, QUALITY_LEVELS
 from mika.stt_hints import decode_stt_hints, command_context
+from mika.recognition_diagnostics import RecognitionDiagnostics
+from mika.recognition_reference import decode_reference, target_segments
+from mika.recognition_reference_store import RecognitionReferenceStore
 from mika.display_images import DisplayImages, MAX_IMAGE_BYTES
 from mika.ground_library import GroundLibrary, MAX_GROUND_BYTES
 from mika.bundled_assets import asset_catalog, asset_path, KINDS
+from mika.state_config import bundled_states
 from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES, bundled_avatars
 from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnectionCache
@@ -102,6 +106,8 @@ TOPICS_LOCK = threading.Lock()
 RESOURCES = None
 NATIVE_REMINDERS = None
 RECOGNITION = RecognitionBackend(ROOT)
+RECOGNITION_DIAGNOSTICS = RecognitionDiagnostics(ROOT)
+RECOGNITION_REFERENCES = RecognitionReferenceStore(ROOT / ".local" / "recognition-references")
 COMPONENTS = None
 COMPONENTS_LOCK = threading.Lock()
 
@@ -824,16 +830,41 @@ def transcribe(
     language="cs",
     tuning=None,
     context=None,
+    diagnostic_id=None,
+    reference=None,
 ):
     started = time.perf_counter()
     MODEL_LOCK.acquire()
     try:
         tuning = tuning if tuning is not None else load_defaults()["speechRecognition"]
         duration = validate_wav(data)
+        target_duration = reference["target_seconds"] if reference else duration
+        diagnostic_error = None
+        if diagnostic_id:
+            try:
+                RECOGNITION_DIAGNOSTICS.start(
+                    diagnostic_id,
+                    data,
+                    {
+                        "model": model_name,
+                        "device": device,
+                        "vad": vad,
+                        "automatic": automatic,
+                        "quality": quality,
+                        "language": language,
+                        "tuning": tuning,
+                        "hints": hints,
+                        "context": context,
+                        "reference": reference,
+                    },
+                    tuning["diagnosticMaxRecords"],
+                )
+            except OSError as exc:
+                diagnostic_error = str(exc)
         use_context = bool(
             automatic
             and tuning["commandContext"]
-            and duration <= tuning["commandContextMaxSeconds"]
+            and target_duration <= tuning["commandContextMaxSeconds"]
             and context
             and language in ("cs", "en")
         )
@@ -856,6 +887,7 @@ def transcribe(
             **({"initial_prompt": context} if use_context else {}),
             condition_on_previous_text=tuning["conditionOnPreviousText"],
             vad_filter=vad,
+            **({"word_timestamps": True} if reference else {}),
             vad_parameters={
                 "threshold": tuning["vadThreshold"],
                 "min_speech_duration_ms": tuning["vadMinSpeechMs"],
@@ -863,7 +895,12 @@ def transcribe(
                 "speech_pad_ms": tuning["vadSpeechPadMs"],
             },
         )
+        boundary_ambiguous = False
+        if reference:
+            segments, boundary_ambiguous = target_segments(segments, target_duration)
         parts, quality_warning = transcription_quality(segments, quality, tuning["qualityLevels"])
+        if boundary_ambiguous:
+            quality_warning = "reference_boundary_overlap"
         raw_text = " ".join(p["text"] for p in parts)
         rejected = automatic and quality_warning is not None
         elapsed = time.perf_counter() - started
@@ -878,18 +915,36 @@ def transcribe(
             "quality_warning": quality_warning,
             "quality_level": quality,
             "command_context_applied": use_context,
-            "audio_seconds": round(duration, 2),
+            "audio_seconds": round(target_duration, 2),
             "load_seconds": round(load_seconds, 2),
             "transcribe_seconds": round(elapsed, 2),
-            "rtf": round(elapsed / duration, 3),
+            "rtf": round(elapsed / target_duration, 3),
             "language": getattr(info, "language", None) or language,
             "compute_type": "int8_float16" if device == "cuda" else "int8",
         }
+        if reference:
+            result["reference_audio"] = reference
+            result["input_audio_seconds"] = round(duration, 2)
+        if diagnostic_id:
+            result["diagnostic_id"] = diagnostic_id
+            try:
+                if not diagnostic_error:
+                    RECOGNITION_DIAGNOSTICS.update(diagnostic_id, phase="done", result=result)
+            except OSError as exc:
+                diagnostic_error = str(exc)
+            if diagnostic_error:
+                result["diagnostic_error"] = diagnostic_error
+                print("Recognition diagnostics failed: " + diagnostic_error, file=sys.stderr)
         update(phase="done", message="Transcription complete.", result=result)
     except Exception as exc:
         # Do not auto-fallback: a CPU result must not be mistaken for a GPU benchmark.
         resource_failure(exc)
         message = str(exc)
+        if diagnostic_id:
+            try:
+                RECOGNITION_DIAGNOSTICS.update(diagnostic_id, phase="error", error=message)
+            except OSError:
+                pass
         if "cublas" in message.lower() or "cudnn" in message.lower():
             message += " | NVIDIA library missing. Run setup.cmd and restart the server."
         update(phase="error", message=message, result=None)
@@ -1000,6 +1055,23 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == "/api/recognition/reference":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                query = parse_qs(urlparse(self.path).query)
+                reference = RECOGNITION_REFERENCES.load(
+                    query.get("microphone", [""])[0],
+                    query.get("language", [""])[0],
+                    data_store().recognition_settings(),
+                )
+                self.reply(200, {"reference": reference})
+            except ValueError as error:
+                self.reply(400, {"error": str(error)})
+            except (OSError, StorageError):
+                self.reply(500, {"error": "Could not load the saved recognition reference."})
+            return
         if route == "/api/resources":
             self.reply(
                 200,
@@ -1423,6 +1495,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(
                 200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8"
             )
+        elif route == "/assets/states/catalog.json":
+            self.reply(200, {"states": bundled_states()})
         elif any(route.startswith("/assets/" + kind + "/") for kind in KINDS):
             kind = route.split("/")[2]
             try:
@@ -1499,8 +1573,8 @@ class Handler(BaseHTTPRequestHandler):
             "/listen.js",
             "/microphone-indicator.js",
             "/voice-routing.js",
-            "/style.css",
-            "/theme.css",
+            "/styles/style.css",
+            "/styles/theme.css",
             "/theme.js",
             "/recorder.js",
             "/lip-sync.js",
@@ -1509,7 +1583,9 @@ class Handler(BaseHTTPRequestHandler):
             "/settings.js",
             "/resources.js",
             "/components.js",
-            "/components.css",
+            "/styles/components.css",
+            "/styles/desktop.css",
+            "/desktop.js",
             "/display.js",
             "/i18n.js",
             "/locales/en.json",
@@ -1553,6 +1629,44 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == "/api/recognition/reference":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                encoded = self.headers.get("X-STT-Reference-Sample", "")
+                if not 0 < len(encoded) <= 16000:
+                    raise ValueError("Invalid reference sample metadata.")
+                metadata = json.loads(unquote(encoded, errors="strict"))
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 44 < size <= 500000:
+                    raise ValueError("Invalid reference recording size.")
+                self.connection.settimeout(15)
+                audio = self.rfile.read(size)
+                validate_wav(audio)
+                reference = RECOGNITION_REFERENCES.save(
+                    metadata, audio, data_store().recognition_settings()
+                )
+                self.reply(200, {"reference": reference})
+            except (ValueError, UnicodeError) as error:
+                self.reply(400, {"error": str(error)})
+            except (OSError, StorageError):
+                self.reply(500, {"error": "Could not save the recognition reference."})
+            return
+        if route == "/api/recognition/diagnostics":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                report = self.json_body(maximum=24000)
+                identifier = report.pop("id", None)
+                saved = RECOGNITION_DIAGNOSTICS.route(identifier, report)
+                self.reply(200 if saved else 404, {"saved": saved})
+            except (ValueError, TypeError) as exc:
+                self.reply(400, {"error": str(exc)})
+            except OSError:
+                self.reply(500, {"error": "Could not save recognition diagnostics."})
+            return
         if route == "/api/components":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -2454,7 +2568,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("The recording is empty or too large (maximum 65 seconds).")
             self.connection.settimeout(15)
             data = self.rfile.read(size)
-            validate_wav(data)
+            duration = validate_wav(data)
+            tuning = data_store().recognition_settings()
+            reference = decode_reference(
+                self.headers.get("X-STT-Reference"), duration, tuning, automatic
+            )
         except (ValueError, OSError) as exc:
             self.reply(400, {"error": str(exc)})
             return
@@ -2462,6 +2580,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(409, {"error": "A transcription is already in progress."})
             return
         job_id = secrets.token_urlsafe(16)
+        diagnostic_id = job_id if tuning["diagnosticRecording"] else None
         update(phase="loading", message="Preparing transcription…", result=None, job_id=job_id)
         threading.Thread(
             target=transcribe,
@@ -2474,17 +2593,20 @@ class Handler(BaseHTTPRequestHandler):
                 quality,
                 hints,
                 language,
-                data_store().recognition_settings(),
+                tuning,
                 command_context(defaults, language) if automatic else None,
+                diagnostic_id,
+                reference,
             ),
             daemon=True,
         ).start()
-        self.reply(202, {"accepted": True, "job_id": job_id})
+        self.reply(202, {"accepted": True, "job_id": job_id, "diagnostic_id": diagnostic_id})
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--open", action="store_true")
+    parser.add_argument("--desktop-stdio", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--chatgpt-bridge-probe", action="store_true")
     parser.add_argument("--port", type=int, default=load_defaults()["server"]["port"])
     args = parser.parse_args()
@@ -2503,6 +2625,7 @@ if __name__ == "__main__":
             f"Could not listen on port {args.port}: {error}. Stop the existing server before restarting.\n",
         )
     server.daemon_threads = True
+    args.port = server.server_port
     try:
         reminder_scheduler()
         start_resource_services(args.port)
@@ -2521,6 +2644,15 @@ if __name__ == "__main__":
         )
         if args.open:
             webbrowser.open(url)
+        if args.desktop_stdio:
+
+            def desktop_control():
+                # EOF also stops the owned server if its desktop parent exits unexpectedly.
+                sys.stdin.readline()
+                server.shutdown()
+
+            threading.Thread(target=desktop_control, daemon=True).start()
+            print(f"MIKA_DESKTOP_READY {url}", flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         pass

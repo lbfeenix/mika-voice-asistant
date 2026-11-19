@@ -395,6 +395,11 @@ audio {
 .results {
   margin-top: 20px;
 }
+.results .section-title h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
 .optional {
   font-weight: 400;
   color: var(--muted);
@@ -916,12 +921,82 @@ dialog p {
 .companion-status span {
   color: var(--muted);
 }
+.conversation-settings,
+.help-dialog {
+  box-sizing: border-box;
+  width: min(960px, calc(100vw - 32px));
+  max-width: 960px;
+  height: 90dvh;
+  max-height: 90dvh;
+}
 .conversation-settings {
-  width: min(780px, 95vw);
-  max-width: 780px;
-  max-height: 90vh;
   padding: 26px;
+  overflow: hidden;
+}
+.conversation-settings[open] {
+  display: flex;
+  flex-direction: column;
+}
+#sharedSettings {
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+#sharedSettings > #settingsStatus {
+  grid-column: 1 / -1;
+}
+.settings-tabs,
+.settings-content {
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.settings-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 2px 14px 2px 2px;
+}
+.settings-tabs .settings-tab {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-bottom: 1px dashed var(--line);
+  border-radius: 0;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.settings-tabs .settings-tab[aria-selected='true'] {
+  border-left-color: var(--accent);
+  color: var(--accent);
+  background: var(--user-bg);
+}
+.settings-tabs .settings-tab:hover:not([aria-selected='true']) {
+  background: var(--surface);
+}
+.settings-tabs .settings-tab:focus-visible {
+  outline-offset: -2px;
+}
+.settings-content {
+  min-width: 0;
+  padding: 2px;
+}
+.settings-tab-panel[hidden] {
+  display: none;
+}
+.settings-tab-panel > summary[hidden] {
+  display: none;
+}
+.settings-tab-heading {
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 500;
+  margin: 0 0 16px;
 }
 .settings-heading {
   display: flex;
@@ -933,6 +1008,7 @@ dialog p {
   background: var(--card);
   z-index: 2;
   padding: 10px 0 18px;
+  flex-shrink: 0;
 }
 .settings-section {
   padding: 20px 0;
@@ -1040,6 +1116,16 @@ dialog p {
   }
   .settings-heading {
     top: -18px;
+  }
+  #sharedSettings {
+    grid-template-columns: minmax(105px, 32%) minmax(0, 1fr);
+  }
+  .settings-tabs {
+    padding-right: 8px;
+  }
+  .settings-tabs .settings-tab {
+    padding: 6px 8px;
+    font-size: 12px;
   }
 }
 .source-links {
@@ -2005,11 +2091,6 @@ label[hidden] {
 }
 
 .help-dialog {
-  box-sizing: border-box;
-  width: min(960px, calc(100vw - 32px));
-  max-width: 960px;
-  max-height: 90vh;
-  max-height: 90dvh;
   overflow-y: auto;
   padding: 24px;
   scroll-padding-top: 90px;
@@ -2334,6 +2415,9 @@ label[hidden] {
 .recognition-tuning-grid > div {
   min-width: 0;
 }
+#recognitionReferenceSettings .recognition-tuning-grid > div:first-child {
+  grid-column: 1 / -1;
+}
 .recognition-tuning-grid input[type='number'],
 .recognition-tuning-grid input[type='time'] {
   width: 100%;
@@ -2455,6 +2539,9 @@ label[hidden] {
   margin: 20px 0;
   padding: 14px 16px;
 }
+.conversation-settings .settings-content > .settings-tab-panel {
+  margin: 0;
+}
 
 .microphone-panel .listen-panel {
   border: 0;
@@ -2518,6 +2605,35 @@ label[hidden] {
   display: block;
   color: var(--muted);
   font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.state-rules > summary {
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 12px 38px 12px 0;
+  overflow-wrap: anywhere;
+}
+.state-event-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.state-event-columns h4 {
+  margin: 0 0 8px;
+}
+.state-event-options {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.state-event-options .checkbox {
+  margin: 8px 0;
+}
+.state-event-options .checkbox span {
+  flex: 1;
   overflow-wrap: anywhere;
 }
 .vrma-rules > summary small {

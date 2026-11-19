@@ -1,9 +1,6 @@
 """Persistent local reminders and a backend-owned due-time scheduler."""
 
 from datetime import datetime, timezone
-import json
-import os
-from pathlib import Path
 import threading
 import uuid
 
@@ -57,17 +54,18 @@ def validate(items):
 
 class ReminderScheduler:
     def __init__(self, directory):
-        self.path = Path(directory) / "reminders.json"
         self.lock = threading.RLock()
         self.events = []
-        try:
-            self.items = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            self.items = []
-        except (OSError, ValueError):
-            self.items = []
-        validate(self.items)
         self.notifications = NotificationHistory(directory)
+        with self.notifications.connection() as db:
+            self.items = [
+                dict(row)
+                for row in db.execute(
+                    "SELECT id, text, due_at AS dueAt, status, created_at AS createdAt "
+                    "FROM reminders WHERE deleted=0 ORDER BY rowid"
+                )
+            ]
+        validate(self.items)
 
     def list(self):
         with self.lock:
@@ -75,14 +73,15 @@ class ReminderScheduler:
 
     def _save(self, items):
         validate(items)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".json.tmp")
-        with temporary.open("w", encoding="utf-8", newline="\n") as output:
-            json.dump(items, output, ensure_ascii=False, indent=2)
-            output.write("\n")
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temporary, self.path)
+        with self.notifications.connection() as db:
+            db.execute("UPDATE reminders SET deleted=1 WHERE deleted=0")
+            db.executemany(
+                "INSERT INTO reminders (id, text, due_at, status, created_at, deleted) "
+                "VALUES (?, ?, ?, ?, ?, 0) ON CONFLICT(id) DO UPDATE SET "
+                "text=excluded.text, due_at=excluded.due_at, status=excluded.status, "
+                "created_at=excluded.created_at, deleted=0",
+                [(i["id"], i["text"], i["dueAt"], i["status"], i["createdAt"]) for i in items],
+            )
         self.items = items
 
     def create(self, text, due_at, notify=True):

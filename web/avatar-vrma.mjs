@@ -9,6 +9,7 @@ import { applyArmPose, applyGesturePose } from './avatar-pose.mjs';
 import { AvatarTest } from './avatar-test.mjs';
 import { AvatarGestures, gestureDuration } from './avatar-gestures.mjs';
 import { estimateMotionTempo } from './avatar-motion-tempo.mjs';
+import { vroidPoseDocument } from './avatar-vroid-pose.mjs';
 
 const motionSources = new WeakMap();
 
@@ -77,6 +78,91 @@ export async function sampleVRMAMotion(animation) {
 }
 
 export const MAX_VRMA_BYTES = 10 * 1024 * 1024;
+
+// Pose Maker exports normalized local motion without a scene or a rest skeleton.
+// Resolve that skeleton at upload time so the stored clip remains self-contained.
+export function prepareVRMAUpload(buffer, vrm) {
+  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength > MAX_VRMA_BYTES)
+    throw Error('Select .vrma or .vroidpose files up to 10 MiB.');
+  if (buffer.byteLength >= 4 && new DataView(buffer).getUint32(0, true) === 0x46546c67)
+    return normalizeVRMA(buffer);
+  let doc = JSON.parse(new TextDecoder().decode(buffer));
+  const vroid = !!doc?.BoneDefinition;
+  if (vroid) doc = vroidPoseDocument(doc, vrm);
+  const mapping = doc.extensions?.VRMC_vrm_animation?.humanoid?.humanBones;
+  if (
+    (!vroid && doc.asset?.generator !== 'VRM Pose Editor') ||
+    doc.asset?.version !== '2.0' ||
+    doc.extensions?.VRMC_vrm_animation?.specVersion !== '1.0' ||
+    !mapping?.hips ||
+    !Array.isArray(doc.nodes) ||
+    doc.nodes.length > 512 ||
+    doc.nodes.some((node) => Object.keys(node).some((key) => key !== 'name')) ||
+    doc.scenes ||
+    doc.scene !== undefined
+  )
+    throw Error('Unsupported text VRMA export. Use a binary VRMA or a VRM Pose Maker export.');
+  if (!vrm?.humanoid)
+    throw Error('Load the original avatar before importing a text pose or animation.');
+  const buffers = doc.buffers;
+  const prefix = 'data:application/octet-stream;base64,';
+  if (buffers?.length !== 1 || !buffers[0].uri?.startsWith(prefix))
+    throw Error('Pose Maker VRMA must contain one embedded binary buffer.');
+  const raw = atob(buffers[0].uri.slice(prefix.length));
+  if (raw.length !== buffers[0].byteLength) throw Error('Incomplete embedded VRMA buffer.');
+  const binary = Uint8Array.from(raw, (character) => character.charCodeAt(0));
+  delete buffers[0].uri;
+  const rest = vrm.humanoid.normalizedRestPose;
+  const indices = new Set();
+  for (const [name, bone] of Object.entries(mapping)) {
+    if (
+      !Object.hasOwn(VRMHumanBoneParentMap, name) ||
+      !Number.isInteger(bone.node) ||
+      bone.node < 0 ||
+      bone.node >= doc.nodes.length ||
+      indices.has(bone.node)
+    )
+      throw Error('Invalid Pose Maker humanoid mapping.');
+    indices.add(bone.node);
+    const position = new THREE.Vector3().fromArray(rest[name]?.position || [0, 0, 0]);
+    let parent = VRMHumanBoneParentMap[name];
+    while (parent && !mapping[parent]) {
+      if (rest[parent]?.position)
+        position.add(new THREE.Vector3().fromArray(rest[parent].position));
+      parent = VRMHumanBoneParentMap[parent];
+    }
+    if (vrm.meta?.metaVersion === '0') {
+      position.x *= -1;
+      position.z *= -1;
+    }
+    doc.nodes[bone.node].translation = position.toArray();
+    if (parent) (doc.nodes[mapping[parent].node].children ??= []).push(bone.node);
+  }
+  if (!rest.hips?.position || Math.abs(rest.hips.position[1]) < 0.001)
+    throw Error('The loaded avatar has no usable rest skeleton.');
+  const children = new Set(doc.nodes.flatMap((node) => node.children || []));
+  doc.scene = 0;
+  doc.scenes = [
+    { nodes: doc.nodes.map((_, index) => index).filter((index) => !children.has(index)) },
+  ];
+  const json = new TextEncoder().encode(JSON.stringify(doc));
+  const jsonSize = Math.ceil(json.length / 4) * 4;
+  const binarySize = Math.ceil(binary.length / 4) * 4;
+  const result = new ArrayBuffer(28 + jsonSize + binarySize);
+  const view = new DataView(result);
+  const bytes = new Uint8Array(result);
+  [0x46546c67, 2, result.byteLength, jsonSize, 0x4e4f534a].forEach((value, index) =>
+    view.setUint32(index * 4, value, true),
+  );
+  bytes.fill(32, 20, 20 + jsonSize);
+  bytes.set(json, 20);
+  view.setUint32(20 + jsonSize, binarySize, true);
+  view.setUint32(24 + jsonSize, 0x004e4942, true);
+  bytes.set(binary, 28 + jsonSize);
+  inspectVRMA(result);
+  return result;
+}
+
 export function inspectVRMA(buffer, allowMissingVersion = false) {
   if (
     !(buffer instanceof ArrayBuffer) ||
@@ -373,10 +459,10 @@ export async function loadVRMA(buffer) {
   if (
     !animation ||
     !Number.isFinite(animation.duration) ||
-    animation.duration <= 0 ||
+    animation.duration < 0 ||
     animation.duration > 300
   )
-    throw Error('Animation duration must be 1–300 seconds.');
+    throw Error('Animation duration must be 0–300 seconds.');
   if (!animation.humanoidTracks.rotation.size) throw Error('VRMA neobsahuje pohyb kostry.');
   if (
     [...animation.humanoidTracks.translation.values()].length &&
@@ -454,7 +540,9 @@ export class VRMAPlayback {
     this.heightOffset = heightOffsetCm / 100;
     this.rate = Number.isFinite(rate) ? Math.max(0.25, Math.min(4, rate)) : 1;
     this.clipDuration = animation.duration;
-    this.duration = (animation.duration * repeatCount) / this.rate;
+    // A single-frame pose still needs a finite preview envelope.
+    const playbackDuration = animation.duration || 1;
+    this.duration = (playbackDuration * repeatCount) / this.rate;
     this.start = now;
     this.stopping = null;
     // Repeated short clips share one envelope across the entire series.
@@ -467,7 +555,7 @@ export class VRMAPlayback {
   apply(now, liveIdle = null, blendFromDance = false) {
     if (this.start === null) return false;
     const elapsed = this.stopping ? this.stopping.time : Math.max(0, now - this.start);
-    const t = (elapsed * this.rate) % this.clipDuration;
+    const t = this.clipDuration > 0 ? (elapsed * this.rate) % this.clipDuration : 0;
     if (this.stopping && now - this.stopping.at >= this.stopping.duration) {
       this.clear();
       return false;

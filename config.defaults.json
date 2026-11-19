@@ -1,4 +1,12 @@
 {
+  "desktop": {
+    "windowWidth": 1200,
+    "windowHeight": 850,
+    "companionWidth": 440,
+    "companionHeight": 640,
+    "alwaysOnTop": true,
+    "clickThrough": true
+  },
   "componentManagement": {
     "disabled": []
   },
@@ -66,10 +74,17 @@
   "settings": {
     "cameraEnabled": false,
     "cameraDevice": "",
+    "cameraDeviceLabel": "",
+    "microphone": "",
+    "microphoneLabel": "",
     "cameraArrivalSeconds": 3,
     "cameraDepartureSeconds": 10,
     "cameraConfidence": 0.5,
     "resourceMode": "off",
+    "resourceEnterSeconds": 6,
+    "resourceGpuPercent": 60,
+    "resourceCpuPercent": 85,
+    "resourceMinFreeVramMiB": 768,
     "resourceGames": "",
     "nativeReminders": false,
     "vad": false,
@@ -1764,7 +1779,6 @@
   },
   "device": {
     "browserLocation": false,
-    "microphone": "",
     "musicSource": "microphone",
     "musicOutput": ""
   },
@@ -1783,6 +1797,14 @@
     "danceBpm": null
   },
   "speechRecognition": {
+    "referenceAudio": false,
+    "referenceMinWords": 6,
+    "referenceMaxSeconds": 12,
+    "referenceTargetMaxSeconds": 4,
+    "referenceMaxAgeSeconds": 0,
+    "referenceGapMs": 350,
+    "diagnosticRecording": false,
+    "diagnosticMaxRecords": 30,
     "microphone": {
       "manual": {
         "echoCancellation": false,

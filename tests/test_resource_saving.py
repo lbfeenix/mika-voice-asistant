@@ -51,6 +51,32 @@ class ResourceSettingsTests(unittest.TestCase):
                 with self.subTest(values=values), self.assertRaises(ValueError):
                     store.patch_settings(values)
 
+    def test_thresholds_persist_and_reject_invalid_values(self):
+        with temporary_directory() as directory:
+            store = Store(directory)
+            thresholds = {
+                "resourceEnterSeconds": 30,
+                "resourceGpuPercent": 90,
+                "resourceCpuPercent": 95,
+                "resourceMinFreeVramMiB": 0,
+            }
+            store.patch_settings(thresholds)
+            restored = Store(directory).effective_settings()
+            for key, value in thresholds.items():
+                self.assertEqual(restored[key], value)
+                for invalid in (True, "30", -1, 0.5, float("nan"), 65537):
+                    with self.subTest(key=key, invalid=invalid), self.assertRaises(ValueError):
+                        store.patch_settings({key: invalid})
+
+    def test_legacy_thresholds_remain_visible_until_overridden(self):
+        with temporary_directory() as directory:
+            store = Store(directory)
+            store.config["resourceMonitor"] = {"enterSeconds": 25, "minFreeVramMiB": 0}
+            self.assertEqual(store.effective_settings()["resourceEnterSeconds"], 25)
+            self.assertEqual(store.public_settings()["defaults"]["resourceMinFreeVramMiB"], 0)
+            store.patch_settings({"resourceEnterSeconds": 40})
+            self.assertEqual(store.effective_settings()["resourceEnterSeconds"], 40)
+
 
 class ResourcePolicyTests(unittest.TestCase):
     def setUp(self):
@@ -120,6 +146,40 @@ class ResourcePolicyTests(unittest.TestCase):
                 self.policy.tick()
                 self.assertTrue(self.policy.active)
                 self.assertEqual(self.policy.reason, reason)
+
+    def test_runtime_thresholds_control_each_trigger_and_delay(self):
+        for key, option, metrics, reason, relaxed, sensitive in (
+            ("resourceGpuPercent", "gpuPercent", {"gpu": {8: 80}}, "gpu", 90, 70),
+            (
+                "resourceCpuPercent",
+                "cpuPercent",
+                {"cpu": 90, "externalForeground": True},
+                "cpu",
+                95,
+                85,
+            ),
+            ("resourceMinFreeVramMiB", "minFreeVramMiB", {"freeVramMiB": [500]}, "memory", 0, 600),
+        ):
+            with self.subTest(key=key):
+                self.setUp()
+                self.values.update({key: relaxed, "resourceEnterSeconds": 30})
+                self.metrics = metrics
+                self.policy.tick()
+                self.now = 60
+                self.policy.tick()
+                self.assertFalse(self.policy.active)
+                self.values[key] = sensitive
+                self.policy.tick()
+                self.now = 89
+                self.policy.tick()
+                self.assertFalse(self.policy.active)
+                self.now = 90
+                self.policy.tick()
+                self.assertTrue(self.policy.active)
+                self.assertEqual(self.policy.reason, reason)
+                self.assertEqual(
+                    self.policy.options[option], load_defaults()["resourceMonitor"][option]
+                )
 
     def test_off_never_samples_and_manual_mode_retries_busy_release(self):
         self.values["resourceMode"] = "off"

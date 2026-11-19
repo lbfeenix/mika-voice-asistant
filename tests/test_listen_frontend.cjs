@@ -8,6 +8,9 @@ const nodes = new Map(),
   handlers = new Map(),
   events = [],
   calls = [];
+const diagnosticReports = [];
+const referenceHeaders = [];
+const savedReferences = new Map();
 const el = (id) => {
   if (!nodes.has(id)) nodes.set(id, { value: '', checked: false, disabled: false });
   return nodes.get(id);
@@ -61,6 +64,15 @@ class Context {
     this.audioWorklet = { addModule: async () => {} };
   }
   async resume() {}
+  async decodeAudioData(data) {
+    const frames = Number(new TextDecoder().decode(data));
+    return {
+      numberOfChannels: 1,
+      duration: frames / 16000,
+      sampleRate: 16000,
+      getChannelData: () => new Float32Array(frames),
+    };
+  }
   async close() {
     this.state = 'closed';
   }
@@ -121,7 +133,35 @@ const window = {
 const fire = (type, detail) => window.dispatchEvent({ type, detail });
 async function fetch(path, options = {}) {
   calls.push(path);
+  if (path === '/api/recognition/reference') {
+    const metadata = JSON.parse(decodeURIComponent(options.headers['X-STT-Reference-Sample']));
+    const key = metadata.microphone + ':' + metadata.language;
+    const frames = Number(await options.body.text());
+    const reference = {
+      ...metadata,
+      duration: frames / 16000,
+      words: metadata.text.split(/\s+/).length,
+      audio: Buffer.from(String(frames)).toString('base64'),
+    };
+    savedReferences.set(key, reference);
+    return { ok: true, json: async () => ({ reference }) };
+  }
+  if (path.startsWith('/api/recognition/reference?')) {
+    const query = new URLSearchParams(path.split('?')[1]);
+    const reference =
+      savedReferences.get(query.get('microphone') + ':' + query.get('language')) || null;
+    return { ok: true, json: async () => ({ reference }) };
+  }
+  if (path === '/api/recognition/diagnostics') {
+    diagnosticReports.push(JSON.parse(options.body));
+    return { ok: true };
+  }
   if (path.startsWith('/api/transcribe')) {
+    referenceHeaders.push(
+      options.headers['X-STT-Reference']
+        ? JSON.parse(decodeURIComponent(options.headers['X-STT-Reference']))
+        : null,
+    );
     const hints = JSON.parse(decodeURIComponent(options.headers['X-STT-Hints']));
     assert.ok(hints.includes('Miko'));
     assert.ok(hints.includes('Ahoj Miko'));
@@ -138,7 +178,7 @@ async function fetch(path, options = {}) {
       false,
     );
     job++;
-    return { ok: true, json: async () => ({ job_id: String(job) }) };
+    return { ok: true, json: async () => ({ job_id: String(job), diagnostic_id: String(job) }) };
   }
   if (path === '/api/status') {
     if (statusWait) {
@@ -173,7 +213,8 @@ const sandbox = vm.createContext({
   AudioContext: Context,
   AudioWorkletNode: Worklet,
   OfflineAudioContext: Offline,
-  makeWav: () => new Blob(['test']),
+  makeWav: (samples) => new Blob([String(samples.length)]),
+  atob,
   Blob,
   AbortController,
   URLSearchParams,
@@ -262,6 +303,15 @@ async function clip(text) {
     0,
     'Unaddressed speech must not trigger gestures',
   );
+  await clip('Mikon, o klónu sá.');
+  assert.equal(events.filter((e) => e.type === 'hlas:transcript').length, 0);
+  assert.equal(
+    events.filter((e) => e.type === 'hlas:listener-result').at(-1).detail.result.text,
+    'Mikon, o klónu sá.',
+    'Keep misrecognized commands and their audio available for diagnosis',
+  );
+  assert.equal(diagnosticReports.at(-1).outcome, 'ignore');
+  assert.equal(diagnosticReports.at(-1).capture.threshold, -42);
   await clip('Ahoj Miko, kolik je hodin?');
   assert.equal(
     micState().state,
@@ -386,6 +436,12 @@ async function clip(text) {
   await clip('Konec.');
   rejected = false;
   assert.equal(
+    events.filter((e) => e.type === 'hlas:listener-result').at(-1).detail.result.rejected,
+    true,
+    'Rejected recognition remains available for diagnosis without submission',
+  );
+  assert.equal(diagnosticReports.at(-1).outcome, 'rejected');
+  assert.equal(
     events.filter((e) => e.type === 'hlas:transcript').length,
     countBeforeRejection,
     'Uncertain recognition must not reach chat or consume the waiting question',
@@ -457,6 +513,13 @@ async function clip(text) {
   const interruptsBefore = events.filter((event) => event.type === 'hlas:interrupt').length;
   await clip('Miko ukloň se');
   assert.equal(commands.length, 1);
+  assert.equal(
+    events.filter((e) => e.type === 'hlas:listener-result').at(-1).detail.result.text,
+    'Miko ukloň se',
+    'Successful animation commands also retain their recording',
+  );
+  assert.equal(diagnosticReports.at(-1).outcome, 'animation');
+  assert.equal(diagnosticReports.at(-1).routed_text, 'ukloň se');
   assert.equal(transcriptBefore(), count + 3, 'Animation command never reaches LLM');
   assert.equal(
     events.filter((event) => event.type === 'hlas:avatar-cue').length,
@@ -719,6 +782,7 @@ async function clip(text) {
     'Do not route a stale result while the user is still speaking',
   );
   assert.equal(job, activeJobs + 1, 'Wait for the next pause before another STT request');
+  assert.equal(diagnosticReports.at(-1).outcome, 'stale');
   assert.equal(micState().state, 'recording', 'Continued speech takes priority over obsolete STT');
   assert.equal(
     events.filter((e) => e.type === 'hlas:listener-activity').at(-1).detail.busy,
@@ -950,6 +1014,61 @@ async function clip(text) {
     events.filter((event) => event.type === 'hlas:microphone-availability').at(-1).detail.available,
     true,
     'A successful microphone connection reports availability',
+  );
+  window.HlasSettings = {
+    speechRecognition: {
+      referenceAudio: true,
+      referenceMinWords: 6,
+      referenceMaxSeconds: 12,
+      referenceTargetMaxSeconds: 4,
+      referenceMaxAgeSeconds: 300,
+      referenceGapMs: 350,
+    },
+  };
+  await clip('Miko short question');
+  assert.equal(referenceHeaders.at(-1), null, 'Short speech cannot seed a reference');
+  nextText = 'Miko this is a longer sentence with enough words';
+  onset();
+  snapshot(6);
+  await drain();
+  assert.equal(referenceHeaders.at(-1), null, 'A longer sentence uses ordinary recognition');
+  assert.match(el('recognitionReferenceStatus').textContent, /ready/);
+  await clip('Miko ukloň se');
+  const firstReference = referenceHeaders.at(-1);
+  assert.equal(firstReference.target_seconds, 1);
+  assert.equal(firstReference.reference_seconds, 6);
+  assert.equal(firstReference.gap_seconds, 0.35);
+  assert.equal(firstReference.text, 'Miko this is a longer sentence with enough words');
+  nextText = 'Miko another speaker now provides a new longer sentence';
+  onset();
+  snapshot(5);
+  await drain();
+  await clip('Miko ukloň se');
+  assert.notEqual(
+    referenceHeaders.at(-1).id,
+    firstReference.id,
+    'Long speech refreshes the reference',
+  );
+  await clip('Nikon ukloň se');
+  assert.equal(
+    diagnosticReports.at(-1).outcome,
+    'ignore',
+    'Reference does not relax address matching',
+  );
+  now += 301000;
+  clock();
+  await clip('Miko ukloň se');
+  const savedId = referenceHeaders.at(-1).id;
+  assert.ok(savedId, 'Reference audio does not expire');
+  el('continuousListen').checked = false;
+  await el('continuousListen').onchange();
+  el('continuousListen').checked = true;
+  await el('continuousListen').onchange();
+  await clip('Miko ukloň se');
+  assert.equal(
+    referenceHeaders.at(-1).id,
+    savedId,
+    'Restarting listening restores the persisted sample',
   );
   trackEnded();
   await drain();

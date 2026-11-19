@@ -60,7 +60,25 @@ def main():
                     )
                     result = {
                         "segments": [
-                            {key: getattr(part, key) for key in fields} for part in segments
+                            {
+                                **{key: getattr(part, key) for key in fields},
+                                **(
+                                    {
+                                        "words": [
+                                            {
+                                                "start": word.start,
+                                                "end": word.end,
+                                                "word": word.word,
+                                                "probability": word.probability,
+                                            }
+                                            for word in part.words
+                                        ]
+                                    }
+                                    if part.words is not None
+                                    else {}
+                                ),
+                            }
+                            for part in segments
                         ],
                         "language": info.language,
                     }

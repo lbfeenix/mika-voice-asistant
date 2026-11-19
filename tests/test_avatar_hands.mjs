@@ -11,6 +11,43 @@ const bones = Object.fromEntries(
 const fingers = ['Index', 'Middle', 'Ring', 'Little'];
 const localPosition = (side, part) =>
   bones[side + 'Hand'].worldToLocal(bones[side + part].getWorldPosition(new THREE.Vector3()));
+// Extend the final rendered segment in its bind-pose direction to include the fingertip.
+const thumbTipOffsets = Object.fromEntries(
+  ['left', 'right'].map((side) => {
+    const distal = humanoid.getRawBoneNode(side + 'ThumbDistal');
+    const end = distal.getWorldPosition(new THREE.Vector3());
+    const segment = end
+      .clone()
+      .sub(humanoid.getRawBoneNode(side + 'ThumbProximal').getWorldPosition(new THREE.Vector3()));
+    return [side, distal.worldToLocal(end.addScaledVector(segment, 0.65))];
+  }),
+);
+const thumbTip = (side) =>
+  bones[side + 'Hand'].worldToLocal(
+    humanoid.getRawBoneNode(side + 'ThumbDistal').localToWorld(thumbTipOffsets[side].clone()),
+  );
+function assertThumbAwayFromPalm(side) {
+  const tip = thumbTip(side);
+  const direction = tip.clone().sub(localPosition(side, 'ThumbDistal')).normalize();
+  const forward = localPosition(side, 'IndexIntermediate')
+    .sub(localPosition(side, 'IndexProximal'))
+    .normalize();
+  // Ignore the intended lift when checking alignment within the palm plane.
+  direction.y = 0;
+  forward.y = 0;
+  assert.ok(
+    direction.normalize().dot(forward.normalize()) > 0.7,
+    'The lifted thumb stays aligned with the index edge within the palm plane',
+  );
+  assert.ok(
+    Math.abs(tip.z - localPosition(side, 'IndexProximal').z) < 0.025,
+    'The thumb opens out of the palm plane instead of spreading upward along the hand',
+  );
+  assert.ok(
+    tip.y < localPosition(side, 'IndexIntermediate').y - 0.025,
+    'The thumb has a clear gap from the fingers perpendicular to the palm plane',
+  );
+}
 const straight = {};
 for (const side of ['left', 'right'])
   for (const finger of [...fingers, 'Thumb']) {
@@ -52,12 +89,7 @@ for (const finger of fingers)
     );
   }
 for (const side of ['left', 'right']) {
-  const thumb = localPosition(side, 'ThumbDistal');
-  assert.ok(thumb.y < straight[side + 'Thumb'].y - 0.012, 'The thumb softly curls toward the palm');
-  assert.ok(
-    thumb.z < straight[side + 'Thumb'].z - 0.012,
-    'The thumb closes inward instead of remaining splayed away from the fingers',
-  );
+  assertThumbAwayFromPalm(side);
   const actual = humanoid
     .getRawBoneNode(side + 'ThumbDistal')
     .getWorldPosition(new THREE.Vector3());
@@ -102,10 +134,13 @@ applyArmPose({ leftHand: new THREE.Object3D() }, 1, 'both');
 
 const relaxedTips = Object.fromEntries(
   ['left', 'right'].flatMap((side) =>
-    fingers.map((finger) => [side + finger, localPosition(side, finger + 'Distal')]),
+    [...fingers, 'Thumb'].map((finger) => [side + finger, localPosition(side, finger + 'Distal')]),
   ),
 );
 const dance = new MusicDance();
+const relaxedThumbTips = Object.fromEntries(
+  ['left', 'right'].map((side) => [side, thumbTip(side)]),
+);
 dance.configure({ running: true, dance: true });
 let pose;
 for (let frame = 0; frame < 180; frame++) {
@@ -120,6 +155,20 @@ applyArmPose(bones);
 applyMusicPose(bones, pose.rotations);
 humanoid.update();
 scene.updateMatrixWorld(true);
+for (const side of ['left', 'right']) {
+  assertThumbAwayFromPalm(side);
+  assert.ok(
+    thumbTip(side).y < relaxedThumbTips[side].y - 0.003,
+    'The dance thumb lifts over the grip instead of curling deeper into the palm',
+  );
+  const actual = humanoid
+    .getRawBoneNode(side + 'ThumbDistal')
+    .getWorldPosition(new THREE.Vector3());
+  assert.ok(
+    actual.distanceTo(bones[side + 'ThumbDistal'].getWorldPosition(new THREE.Vector3())) < 1e-6,
+    'The tucked dance thumb reaches the rendered model',
+  );
+}
 for (const side of ['left', 'right'])
   for (const finger of fingers) {
     const tip = localPosition(side, finger + 'Distal');
@@ -138,7 +187,7 @@ for (const side of ['left', 'right'])
   }
 applyArmPose(bones);
 for (const side of ['left', 'right'])
-  for (const finger of fingers)
+  for (const finger of [...fingers, 'Thumb'])
     assert.ok(
       localPosition(side, finger + 'Distal').distanceTo(relaxedTips[side + finger]) < 1e-8,
       'Returning to the default pose releases the dance grip',

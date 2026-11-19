@@ -57,7 +57,7 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
       .join(' · ');
     el('cameraPhotoCommands').textContent = examples;
   }
-  function close(status = '') {
+  function close(status = '', notifyCancellation = true) {
     const previous = session;
     session = null;
     capturing = false;
@@ -68,6 +68,7 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
     if (dialog.open) dialog.close();
     message = status;
     render();
+    if (previous && notifyCancellation) window.HlasReactions?.run(events.cancel);
     return !!previous;
   }
   async function open() {
@@ -150,7 +151,7 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
       if (session !== current || busy) return;
       const name = 'camera-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
       window.HlasAttachments.add(new window.File([blob], name, { type: 'image/jpeg' }));
-      close();
+      close('', false);
       el('attachmentStatus').textContent = t(
         'Photo attached. Add your question and send when ready.',
       );
@@ -175,7 +176,8 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
       if (!dialog.open) window.HlasSettings?.notify(message, true);
     }
   }
-  const operations = { open, capture, cancel: () => close() };
+  // Explicit cancellation already has a reaction owner in perform() or request().
+  const operations = { open, capture, cancel: () => close('', false) };
   for (const [action, event] of Object.entries(events))
     window.HlasReactions?.registerOperation?.(event, () => operations[action]());
   el('openPhotoCamera').addEventListener('click', () => void perform('open'));

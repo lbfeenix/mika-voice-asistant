@@ -1,6 +1,32 @@
 """Validation for user-authored persistent companion states."""
 
 import re
+import math
+import json
+from pathlib import Path
+
+
+TRANSITION_DEFAULTS = {
+    "entryAnimation": "",
+    "exitAnimation": "",
+    "entryDuration": 1.0,
+    "exitDuration": 1.0,
+}
+
+
+def bundled_states(project_root=None):
+    root = project_root or Path(__file__).resolve().parent.parent
+    path = root / "web/assets/states/catalog.json"
+    if not path.exists():
+        return []
+    if path.stat().st_size > 1024 * 1024:
+        raise ValueError("Bundled state catalog is too large.")
+    document = json.loads(path.read_text(encoding="utf-8"))
+    items = document.get("states") if isinstance(document, dict) else None
+    validate_states(items)
+    if any(not item["id"].startswith("builtin-") for item in items):
+        raise ValueError("Bundled state IDs must start with builtin-.")
+    return items
 
 
 def validate_states(items):
@@ -17,7 +43,11 @@ def validate_states(items):
         "disableIdle",
     }
     for item in items:
-        if not isinstance(item, dict) or set(item) != fields:
+        if (
+            not isinstance(item, dict)
+            or not fields <= set(item)
+            or set(item) - fields - set(TRANSITION_DEFAULTS)
+        ):
             raise ValueError("Invalid companion state fields.")
         identifier = item["id"]
         if (
@@ -35,9 +65,20 @@ def validate_states(items):
             or any(ord(char) < 32 for char in name)
         ):
             raise ValueError("A state needs a name of at most 160 characters.")
-        animation = item["animation"]
-        if not isinstance(animation, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{0,100}", animation):
-            raise ValueError("Invalid state animation identifier.")
+        for key in ("animation", "entryAnimation", "exitAnimation"):
+            animation = item.get(key, "")
+            if not isinstance(animation, str) or not re.fullmatch(
+                r"[a-zA-Z0-9_-]{0,100}", animation
+            ):
+                raise ValueError("Invalid state animation identifier.")
+        for key in ("entryDuration", "exitDuration"):
+            duration = item.get(key, TRANSITION_DEFAULTS[key])
+            if (
+                type(duration) not in (int, float)
+                or not math.isfinite(duration)
+                or not 0 <= duration <= 60
+            ):
+                raise ValueError("State transition duration must be between 0 and 60 seconds.")
         if any(type(item[key]) is not bool for key in ("disableRemarks", "disableIdle")):
             raise ValueError("Invalid state behavior flags.")
         for key in ("startEvents", "endEvents"):

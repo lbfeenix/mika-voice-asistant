@@ -34,7 +34,7 @@ Permanent application requirement confirmed on November 18, 2026: LLM (conversat
 
 ## Current implementation
 
-Reviewed against the working tree on November 18, 2026, including changes prepared for commit.
+Reviewed against the working tree on November 19, 2026, including changes prepared for commit.
 Camera presence and photos, custom pedestals, optional voice component management and resource-saving restoration are implemented; remaining extensions and validation are explicitly marked below.
 
 - Conversation history, backups, automatic source-linked summaries and explicitly managed memories are implemented.
@@ -65,7 +65,67 @@ Occasional context sharing can use manual insertion of a reviewed ChatGPT summar
 
 Application Python modules live in `mika/`; run the server from the project root with `.\.venv\Scripts\python.exe -m mika.server --open` or `start.cmd`. `web/` contains the browser interface, `data/` editable content resources, `scripts/` maintenance and diagnostic tools, and `tests/` automated tests. Distribution defaults remain in `config.defaults.json`; user data stays in `.local/`.
 
+Stylesheets live in `web/styles/` and are served directly without compilation.
+
 Saved test output and diagnostic logs belong in `logs/` in the project root. This directory is ignored by Git; non-log test artifacts remain in `test-output/`. The application currently writes runtime messages to the console.
+
+## Desktop prototype: companion on the desktop
+
+**Working development variant confirmed by the user on November 19, 2026.** After
+joint testing and subsequent fixes, the user confirmed that the desktop companion
+works as expected. This variant remains the basis for further development; controls
+still need refinement. Confirmation of everyday use does not complete distribution
+packaging or comprehensive validation of devices, monitors and prolonged operation.
+
+**Current direction agreed on November 19, 2026:** prioritize everyday use, GUI and
+control refinement, and especially the entire settings experience. Further expansion,
+including desktop window and icon awareness, remains deferred; FUTURE_WORK.md records the ideas.
+
+The first Windows development version uses Electron and the existing Python backend. In a prepared
+checkout, run `npm ci` and `npm run setup:desktop` once, then `start-desktop.cmd` or `npm run desktop`.
+The `start-desktop.cmd` launcher hands startup to the windowed Python executable and exits immediately; a console may flash briefly. Mika keeps running independently. Launcher errors appear in a dialog, and desktop process output is saved to `logs/desktop-launcher.log`. The `npm run desktop` command retains its terminal for development diagnostics.
+The separate `setup:desktop` step downloads the pinned Electron runtime. A Python environment
+prepared using the regular installation procedure is still required; this is not yet a clean-machine installer.
+Close the regular browser Mika and its server first to avoid running two assistants against the
+same data. Desktop mode uses the existing settings, history, models and custom assets; its embedded
+browser profile and device permissions are separate. The desktop wrapper supports named
+microphone, camera and audio output lists for the main local application page. After updating
+the desktop permission checks, completely quit and restart the application.
+
+Run `node scripts/check_desktop_media.cjs` to check permissions in actual Electron: it uses a
+synthetic microphone and camera to verify device lists and opening and releasing both stream types.
+The `--legacy` option reproduces the original device-list denial. The `--hardware-list` option
+only counts actual devices without opening a microphone or camera stream; saved diagnostic
+output belongs in `logs/`.
+
+- The top **Desktop companion** button switches the same window to a transparent character;
+  **Window** restores the complete interface. Switching does not restart the page, conversation or voice tasks.
+- Drag the left part of the top bar bearing the Mika name to move the window. **Top** toggles
+  always-on-top behavior, and **Clicks** passes clicks outside the character geometry and controls.
+  Transparent texture areas inside the geometry may still capture clicks. Character double-clicks
+  remain available. With Clicks enabled, the camera is locked. Disabling Clicks unlocks the same
+  controls as the main window: left drag orbits, right drag pans and the wheel zooms. Toggling
+  Clicks does not itself reset the view; the initial companion framing is full-body.
+- Image backgrounds, decorative frames, floors, pedestals and the cast floor shadow are temporarily
+  hidden in companion mode. Returning preserves the original settings. The status bubble and
+  microphone indicator remain visible; the toolbar does not auto-hide in this prototype.
+- The tray icon provides the main window, companion mode and quitting. Minimizing does not quit;
+  double-click the tray icon to return. The close button quits the app and its owned backend.
+- The backend uses an available local port and writes operational output to `logs/desktop.log`.
+  Closing desktop requests orderly backend shutdown including voice processes. Launching the same
+  desktop again activates the existing window. Its technical profile is in `.local/desktop-profile/`.
+
+Both modes can be resized by dragging any window edge or corner. Custom handles preserve
+transparency and remain interactive with Clicks enabled. The minimum size is 360 × 240 points
+(or a smaller available work area); resizing stays within the work area of the monitor where
+the drag started. Maximizing remains disabled. Default dimensions and options live under `desktop` in
+`config.defaults.json`; custom values belong in the matching section of `.local/config.json`.
+Top/Clicks toggles last until application exit without rewriting saved configuration. A bright button with ✓ means on; a neutral button with ○ means off. The tooltip also spells out the current state. Window
+positions are retained between modes during one run and constrained to an available monitor's work area.
+
+Multiple monitors and mixed DPI, games and prolonged voice operation require further practical
+validation. Packaging, automatic updates, automatic startup and complete optional voice installation
+validation remain future work. Browser startup through `start.cmd` remains available.
 
 ## Code formatting
 
@@ -275,7 +335,7 @@ preserved. Updating `requirements.txt` does not uninstall old STT packages or re
 
 ### Optional voice component management
 
-**Settings → Optional voice components** has separate cards for Whisper STT, XTTS and CosyVoice sound conversion. They show runtime/model presence, approximate download and installed sizes, required free space, and measured file sizes and disk allocation for environments and retained models. Estimates are planning reserves, not independently measured complete installations of every optional engine; the catalog is in `data/components.json`. Disk allocation counts hard links once within each folder. Sharing with another cache can reduce the space actually reclaimed by uninstallation. Sizes are measured in the background on first opening, after an operation and after manual refresh. CosyVoice additionally reports combined environment/helper/cache storage accounting for their shared hard links; this includes the environment and must not be added to it again. New installations share a retained pip cache in `.local/component-cache/pip`.
+**Settings → Optional voice components** has separate cards for Whisper STT, XTTS and CosyVoice sound conversion. They show runtime/model presence, approximate download and installed sizes, required free space, and measured disk space used by environments and retained models. Estimates are planning reserves, not independently measured complete installations of every optional engine; the catalog is in `data/components.json`. Disk allocation counts hard links once within each folder. Sharing with another cache can reduce the space actually reclaimed by uninstallation. Sizes are measured in the background on first opening, after an operation and after manual refresh. CosyVoice additionally reports helper and cache space beyond the environment: it subtracts environment allocation from combined storage, so shared hard links are not counted again. New installations share a retained pip cache in `.local/component-cache/pip`.
 
 **Install component** or **Repair or retry installation** starts one background operation. The interface streams installer stages and output; verified XTTS model downloads also report downloaded bytes. When an installer does not report exact bytes, the indicator remains indeterminate. Full logs are in `logs/component-*.log`; the latest operation state in `.local/component-operation.json` lets a restarted server report an interruption and offer retry. In-app STT installation includes the default Whisper model; standalone `setup_stt.cmd` still installs only its environment. Free space is checked before installation. Concurrent voice processing, sound preparation or model downloads prevent environment changes; typed conversation remains available.
 
@@ -375,9 +435,13 @@ Resource ceilings remain fixed in `runtime_options.py`; changing preferences doe
 
 Advanced microphone and STT tuning lives in the top-level `speechRecognition` section of `config.defaults.json`.
 
-**Use command vocabulary as recognition context** is enabled by default (`commandContext`). For automatic recordings up to `commandContextMaxSeconds` seconds (default 6, including silence), it adds the assistant address and enabled event phrases in the recognition language as context. Context comes from existing configuration; empty lists remain empty. Manual diagnostics, automatic language detection, and longer recordings use ordinary transcription. Context may improve short commands but can also bias brief ordinary replies; it does not bypass confidence checks or guarantee a correct transcript. The `command_context_applied` result field indicates whether it was used. The switch and duration limit are available among the decoder controls in speech recognition settings.
+**Use saved speech for short commands** (`referenceAudio`, off by default) keeps the latest accepted sentence of at least `referenceMinWords` words (default 6, allowed range 5–30) and at most `referenceMaxSeconds` seconds (12). References are saved locally in `.local/recognition-references/`, separately for each actual microphone label and recognition language. They survive page reloads, closing/reopening the browser, stopping listening and restarting Mika. They do not expire; the old `referenceMaxAgeSeconds` setting is accepted for compatibility but ignored. A new qualifying sentence replaces the reference for that microphone/language, including when another speaker supplies it; there is no speaker identification or model training. For recordings up to `referenceTargetMaxSeconds` seconds (4), the page appends the sample after `referenceGapMs` milliseconds (350). Only words timestamped wholly inside the new recording enter routing; words crossing the boundary cause rejection. Target confidence is checked without borrowing stronger confidence from the reference. The original target duration controls command-context selection. Startup restores and resamples the matching saved WAV before listening begins. Invalid recordings and failed saves preserve the previous file; a storage failure is shown in the reference status while ordinary recognition remains available. Disabling the feature leaves saved references intact. Exact address matching is unchanged. When recording diagnostics are enabled, the submitted diagnostic WAV includes the appended reference and its boundaries/source ID appear in `options.reference` and `result.reference_audio`; page playback retains the original target. Persistent references are independent of the 30-record diagnostic rotation. `scripts/benchmark_stt_reference.py` compares original, prepended and appended audio under identical decoder settings, freezes its inputs in `test-output/` and includes silence controls. Saved-sample results are not a measured success rate for other speakers or conditions.
+
+For local troubleshooting, stop listening and enable **Settings → Speech to text (STT) → Recognition diagnostics → Save local recognition diagnostics**. The option saves automatically as `values.speechRecognition.diagnosticRecording` in `.local/config.json` and applies to the next transcription. Every STT request then saves metadata, raw text, confidence scores and the browser routing outcome in `logs/recognition/<ID>.json`, paired with the exact submitted WAV in `test-output/recognition/<ID>.wav`. IDs and UTC timestamps distinguish repeated attempts. A `pending` routing outcome means the browser has not reported a decision; `question` means it handed the text to the chat flow, not that a reply completed. Superseded speech snapshots are marked `stale`. Recording is disabled by default; `diagnosticMaxRecords` limits retained pairs to 30 by default (1–200). Disable the same option to stop saving recordings. Existing files remain local until rotated or removed.
+
+**Use a text command vocabulary during transcription** is enabled by default (`commandContext`). For automatic recordings up to `commandContextMaxSeconds` seconds (default 6, including silence), it adds the assistant address and enabled event phrases in the recognition language as context. Context comes from existing configuration; empty lists remain empty. Manual diagnostics, automatic language detection, and longer recordings use ordinary transcription. Context may improve short commands but can also bias brief ordinary replies; it does not bypass confidence checks or guarantee a correct transcript. The `command_context_applied` result field indicates whether it was used. The switch and duration limit are available among the decoder controls in speech recognition settings.
 All these options are also editable in **Advanced speech recognition**, in conversation Settings.
-The four collapsible groups cover microphone processing, speech detection/timing, the decoder/Silero filter and all four quality profiles.
+Microphone processing is in the microphone panel. The speech recognition panel has separate collapsible groups for speech detection/timing, the decoder/Silero filter, reference recordings, recognition diagnostics and the four quality profiles.
 Changes save automatically to `.local/config.json` under `values.speechRecognition`; only changed fields override the distribution defaults.
 They apply to the next recording/transcription without restarting the server. Controls are locked while listening or recording is active;
 stop that activity before editing. Reconnect an already connected manual microphone after changing its processing.
@@ -411,7 +475,12 @@ These include recognition model and compute device, VAD, automation, start/stop 
 sensitivity and pauses, voice and speed, sentence streaming, LLM model, static location and avatar options.
 Voice, model and microphone lists load asynchronously; saved selections are restored when available.
 Unavailable selections are not forced; an available default is used instead.
-The microphone and browser-location checkbox are device-specific `localStorage` choices under `hlas.device.v1`.
+Microphone and webcam selections are saved in `.local/config.json` (`values.microphone`, `values.cameraDevice`),
+along with device names (`microphoneLabel`, `cameraDeviceLabel`). In another browser or the desktop app,
+a unique name match is used when the ID differs; device names may require permission to access the device.
+If a device is missing or its name is ambiguous, the default device is used and the saved choice is preserved.
+The previous browser microphone selection is migrated automatically if the config has no explicit selection.
+The browser-location checkbox and music input options remain in `localStorage` under `hlas.device.v1`.
 Server settings remain usable if browser storage is blocked.
 
 Server settings are shared by clients of the same installation. Device options apply only to that browser and address.
@@ -453,7 +522,7 @@ Time is captured when sending, not just when opening the page.
 
 ## Reminders
 
-The bell in the conversation toolbar opens **Notifications**, a separate history of fired reminders. Its badge counts unread entries. Select an entry to mark it read; opening the list, spoken playback and Windows delivery do not mark entries read. The list starts with the latest 20 entries; **Load more** retrieves older ones. History and read state are stored in `.local/notifications.sqlite3` and survive restarts and deletion of the scheduled reminder. Delivery retries reuse the same entry. History starts with reminders fired after this feature is installed; previously completed reminders are not imported. Notification history is separate from conversation backups and is not included in their backup/restore workflow.
+The bell in the conversation toolbar opens **Notifications**, a separate history of fired reminders. Its badge counts unread entries. Select an entry to mark it read; opening the list, spoken playback and Windows delivery do not mark entries read. The list starts with the latest 20 entries; **Load more** retrieves older ones. Reminders, history and read state are stored in the shared `.local/conversations.sqlite3`, in the `reminders` and `notifications` tables, and survive restarts and deletion of the scheduled reminder. Delivery retries reuse the same entry. History starts with reminders fired after this feature is installed; previously completed reminders are not imported. Reminders and notification history, including read state, are included in database backups and restores. `notifications.reminder_id` is a foreign key to `reminders.id`; deleted reminders remain marked as deleted in the database to preserve each notification's source. On first startup, the original `reminders.json` and `notifications.sqlite3` are migrated automatically, including IDs and read state. The original files remain untouched and are no longer used after successful migration. Older notifications whose reminders were already deleted retain the original ID and text; unknown reminder timestamps remain null. Older backups do not contain this data.
 
 In **Settings → Reminders**, enter the text and a future date and time, then click **Add reminder**. Reminders are stored locally; the server checks their due times while running. The application page must be open for spoken playback.
 
@@ -511,7 +580,9 @@ Headers show the current configured names, including in saved conversations. Eac
 shows its local browser time; messages from another local day also show the date. Stored timestamps
 are retained after reloading. Legacy messages without a valid timestamp do not receive an invented time.
 
-Conversation Settings contains a collapsible **Basic profile and response preferences** panel.
+Settings uses a wider dialog with vertical text tabs on the left and the selected section on the right, without navigation icons or search. The section list and content scroll independently. Use the up/down arrows or Home/End to switch tabs; reopening the dialog preserves the selected section. Nested collapsible groups keep their existing behavior.
+
+Conversation Settings contains a **Basic profile and response preferences** tab.
 The same panel appears in **Settings** beside the large avatar. It offers the user's form of address,
 informal/formal address, response length,
 user information and additional instructions. The response language is controlled by the conversation language setting. Set the address exactly as the assistant should use it, such as “Anno”.
@@ -598,7 +669,7 @@ Data always lives in `.local` in the project root, regardless of the working dir
 ```text
 .local/
   config.json               shared settings and version
-  conversations.sqlite3     conversations, messages, statuses, models and cited sources
+  conversations.sqlite3     conversations, messages, statuses, models, cited sources, reminders and notifications
   connections.dpapi         sign-in data encrypted for the current Windows user
   files/YYYY/MM/            input attachments and generated files
   backups/YYYY-MM-DD.zip    last 7 daily database/configuration/manifest snapshots
@@ -764,7 +835,9 @@ The temporary pre-saving state stays only in page memory; it is never written to
 
 **Deliver reminders through Windows notifications** (`nativeReminders`, disabled by default to retain voice delivery outside resource saving) delivers existing local reminders directly from the backend without an open page. This route is mandatory while saving resources. Notifications are silent, contain the reminder text and open the local app when clicked. The first notification creates a **Mika Local Assistant** Start menu shortcut. Windows accepting a notification marks the reminder completed in persistent storage; this is not confirmation that the user read it. A failed delivery stays pending and retries after 60 seconds. Errors appear in settings. **Test Windows notification** checks acceptance by Windows; banner visibility depends on notification permissions and Do Not Disturb. Allow Mika in Windows priority notifications if banners should appear during games. The server must remain running and the computer awake; this feature does not add an external calendar integration.
 
-Thresholds, intervals and ignored processes live in the `resourceMonitor` section of `config.defaults.json`; partial personal overrides can be saved in the same section of `.local/config.json`. Advanced changes require a server restart. The normal mode selector, game list and notification preference apply at runtime. Restart the server and reload the page after updating the code.
+The collapsible **Automatic resource saving** group exposes four main controls at runtime: **Sustained load before saving** (`resourceEnterSeconds`, default 6 s, range 0–120), **External 3D GPU load** (`resourceGpuPercent`, 60%, 1–100), **Overall CPU load** (`resourceCpuPercent`, 85%, 1–100), and **Minimum free VRAM** (`resourceMinFreeVramMiB`, 768 MiB, 0–65536). Values are saved under `values` in `.local/config.json` and apply at the next monitoring sample without a restart. To trigger less often, increase the delay and CPU/GPU thresholds or lower the VRAM reserve; zero disables only the low-free-VRAM trigger. The delay also applies to low VRAM, but listed games and allocation failures bypass it. Threshold changes do not cancel the wait for an already detected GPU application to exit.
+
+The polling interval, resumption after 45 quiet seconds and ignored processes remain in the advanced `resourceMonitor` section; changing these requires a server restart. Existing personal thresholds in that section remain the inherited values until overridden in settings. Restart the server and reload the page after updating the code.
 
 ## Avatar
 
@@ -973,7 +1046,7 @@ Mika combines these movements during the default dance:
 - **Pelvis and knees:** weight transfer, gentle hip sway and turns, and soft rhythmic knee dips with a rounded turnaround at the bottom.
 - **Stance and feet:** smoothly widening the stance slightly and alternating heel raises with planted toes; the opposite sole stays flat on the floor. Pairs with both feet fully planted separate the raises.
 
-Gentle arm asymmetry is now available to try: one arm emphasizes the motion while the other accompanies it, switching after several pairs. The gaze independently chooses between the actual hand positions, the user (the preview camera) and straight ahead, with longer random holds. This layer adds no sideways head tilt; it only changes gaze direction and head yaw/pitch. It respects the camera-tracking toggle and gesture or uploaded-clip priority. The chest gently turns against the pelvis with a small phase lag; leg motion and support remain unchanged. These three additions are implemented, with their appearance still awaiting user assessment.
+The dance includes gentle arm asymmetry: one arm emphasizes the motion while the other accompanies it, switching after several pairs. The gaze independently chooses between the actual hand positions, the user (the preview camera) and straight ahead, with longer random holds. This layer adds no sideways head tilt; it only changes gaze direction and head yaw/pitch. It respects the camera-tracking toggle and gesture or uploaded-clip priority. The chest gently turns against the pelvis with a small phase lag; leg motion and support remain unchanged. On November 18, 2026, the user confirmed that the glances, arm asymmetry and chest counter-motion are satisfactory; no further range or timing adjustments are currently requested.
 
 The `expression` section in `web/dance-motifs.json` sets `armAsymmetry` (default 0.22), `handLook` (0.7), `pairsPerSide` (2), `torsoCounterTurn` (0.14 radians per unit of body strength) and `torsoLag` (0.2 radians of movement phase). Each leading side lasts two complete left/right pairs. Gaze timing is independent of arm leadership and musical phase. Zero disables the corresponding addition; an empty or missing section disables all three. Catalog values are loaded when building the avatar bundle (`npm run build:avatar`); reload the page after changes.
 
@@ -990,9 +1063,9 @@ The default dance deliberately stays in place: the user rejected lateral steps, 
 
 The gaze also occasionally settles straight ahead of Mika, level with the pelvis heading and independent of camera placement. These moments blend smoothly with hand and viewer glances. The `expression.forwardLook` parameter controls this addition's strength (default 1; zero or a missing value disables it). Like the other dance glances, it respects camera tracking and other animation priorities, and adds no sideways head tilt.
 
-Dance gaze now uses `expression.mood.gaze`: `targets` defines signed hand and forward weights, `holdSeconds: [4, 12]` holds forward and viewer glances for 4–12 seconds; each sideways/downward hand target overrides this with `holdSeconds: [2, 6]` for 2–6 seconds, and `transitionSeconds: [1.4, 2.6]` blends between directions. The same target is not selected twice consecutively. `expression.mood.face` adds an occasional gentle smile and partially closed eyes: neutral intervals of 9–22 seconds, accents lasting 4–12 seconds, smile strength 0.18–0.38 and eye closure 0.12–0.3. `expression.mood.closedEyes` independently adds occasional full eye closure after neutral intervals of 18–38 seconds, holding the eyes fully closed for 2–6 seconds with 0.8–1.2-second closing and opening transitions. Full closure blends with partial closure using the stronger value. These clocks are independent of BPM. Facial accents respect the emotion toggle, speech, gestures and imported/state animation priority; ordinary blinking remains active. Missing or empty mood sections disable their additions. The appearance still needs user assessment.
+Dance gaze now uses `expression.mood.gaze`: `targets` defines signed hand and forward weights, `holdSeconds: [4, 12]` holds forward and viewer glances for 4–12 seconds; each sideways/downward hand target overrides this with `holdSeconds: [2, 6]` for 2–6 seconds, and `transitionSeconds: [1.4, 2.6]` blends between directions. The same target is not selected twice consecutively. `expression.mood.face` adds an occasional gentle smile and partially closed eyes: neutral intervals of 9–22 seconds, accents lasting 4–12 seconds, smile strength 0.18–0.38 and eye closure 0.12–0.3. `expression.mood.closedEyes` independently adds occasional full eye closure after neutral intervals of 18–38 seconds, holding the eyes fully closed for 2–6 seconds with 0.8–1.2-second closing and opening transitions. Full closure blends with partial closure using the stronger value. These clocks are independent of BPM. Facial accents respect the emotion toggle, speech, gestures and imported/state animation priority; ordinary blinking remains active. Missing or empty mood sections disable their additions. On November 18, 2026, the user confirmed that the appearance and timing of occasional smiles and partial/full eye closure are satisfactory.
 
-The `styles` section in `web/dance-motifs.json` adds persistent upper-body variations: balanced, arm-led, shoulder-led and relaxed. Playback starts balanced. A profile stays active for at least 180 seconds of audible dancing. Only a subsequent pause of at least six seconds without audible input allows a different profile when music resumes. Continuous music never changes the profile merely because three minutes have passed. Earlier long pauses are not queued for later; short pauses preserve the profile and its accumulated timer. Selection never immediately repeats the same profile, and gains blend over six seconds. Profiles vary arm, shoulder and chest counter-turn emphasis while preserving BPM, head motion, foot contact, knee dips, rhythm mode and the selected intensity. Speech, priority actions and hidden-avatar pauses freeze the timer; explicit disabling resets the session. `intervalSeconds`, `pauseSeconds`, `transitionSeconds` and `profiles` are editable data; an empty or missing profile list disables style variation. These variations do not extract movements from uploaded clips. Visual assessment is still pending.
+The `styles` section in `web/dance-motifs.json` adds persistent upper-body variations: balanced, arm-led, shoulder-led and relaxed. Playback starts balanced. A profile stays active for at least 180 seconds of audible dancing. Only a subsequent pause of at least six seconds without audible input allows a different profile when music resumes. Continuous music never changes the profile merely because three minutes have passed. Earlier long pauses are not queued for later; short pauses preserve the profile and its accumulated timer. Selection never immediately repeats the same profile, and gains blend over six seconds. Profiles vary arm, shoulder and chest counter-turn emphasis while preserving BPM, head motion, foot contact, knee dips, rhythm mode and the selected intensity. Speech, priority actions and hidden-avatar pauses freeze the timer; explicit disabling resets the session. `intervalSeconds`, `pauseSeconds`, `transitionSeconds` and `profiles` are editable data; an empty or missing profile list disables style variation. These variations do not extract movements from uploaded clips. On November 18, 2026, the user confirmed that these profiles and their changes after sufficient dancing and a subsequent pause are satisfactory.
 
 #### Short dance responses and holds
 
@@ -1168,7 +1241,7 @@ Synthetic tests also cover competing 120/192 BPM layers and genuine pulses acros
 The graph is muted to prevent feedback and uses neither STT nor cloud requests or persistent audio storage.
 
 The user positively assessed the in-place dance, heel raises, double shoulder accents, sequences and energy adaptation.
-Further visual refinement on additional characters and assessment of newer gaze, expression, style and phrasing layers remain open; automated tests do not replace this assessment.
+Further visual refinement on additional characters and assessment of short dance responses and holds remain open; automated tests do not replace this assessment. Glances, arm asymmetry, chest counter-motion, facial expressions and persistent upper-body profiles have been verified by the user.
 Remaining extensions and verification are tracked in [FUTURE_WORK – Extensions and validation of avatar dancing to live music](FUTURE_WORK.md).
 The motion adapter consumes derived features separately from audio capture; future choreography can build on that boundary.
 Verification: `python -m unittest tests.test_music_capture tests.test_backend`, `node tests/test_music_native.mjs`,
@@ -2059,8 +2132,28 @@ Idle sway remains the baseline for a smooth half-second fade into and out of VRM
 
 Humanoid bone motion and vertical hip translation are loaded.
 Horizontal travel, jaw/eye bone rotation, facial expressions and VRMA Look At are omitted to preserve speech and app expressions.
-Files must be self-contained binary VRMA 1.0 without external references, models or textures.
+Stored animations are self-contained binary VRMA 1.0 without external references, models or textures.
 Behavior also depends on body proportions. Imported animation can replace a built-in gesture through event assignments below.
+
+Text `.vrma` exports from [VRM Pose Maker](https://marmooo.github.io/vrm-pose-maker/) can be uploaded
+with the same button. Before uploading, select the same avatar you used in the editor.
+Mika fills in the missing scene and rest skeleton from the loaded avatar and stores a self-contained
+binary VRMA, preserving timing and motion data. Later playback and downloads no longer need the original
+text export. The same limits and playback restrictions above apply; check the motion by playing it on
+the original avatar. Conversion is verified by `node tests/test_avatar_pose_maker.mjs`.
+
+The same file picker also accepts `.vroidpose` from VRoid Studio. A pose becomes a one-second
+static clip with humanoid bone rotations and hip position, receives the loaded avatar's rest skeleton,
+and is stored as binary `.vrma` for download and further editing. It is not a persistent held state.
+When editor metadata reveals the source's neutral hip height, translation is scaled to the loaded
+avatar's height while preserving authored offsets such as a crouch.
+Natural, Grip, Open, Good, V, Gao and Index hand gestures, including intensity, are approximated;
+their editable definitions are in `web/vroid-hand-presets.json`. Editor helper controls are omitted.
+An unsupported named hand gesture is rejected with an explanation.
+Conversion is verified by `node tests/test_avatar_vroid_pose.mjs`.
+Rotations and hip position are converted from VRoid/VRM 0 facing into canonical VRMA/VRM 1 axes;
+the player then handles the target avatar's version. Poses uploaded before this axis correction need
+to be reimported from the original `.vroidpose` files because the library stores converted binaries.
 
 Verification: `node tests/test_avatar_vrma.mjs`, `node tests/test_avatar_vrma_ui.mjs`,
 `python -m unittest tests.test_animation_library`.
@@ -2125,7 +2218,8 @@ send anything or save it to the conversation.
 
 In **Events**, configure text, a vocal reaction and animations for **Open photo camera**,
 **Take photo** and **Cancel photo**. Buttons and original commands play the reaction after
-the action succeeds; automatic preview closure does not trigger the cancellation reaction.
+the action succeeds. Automatic closure without a photo also triggers **Cancel photo** once,
+so states linked to that event can end. Successful capture triggers only **Take photo**.
 Missing system events appear disabled in older settings and are saved only when edited;
 existing reactions are preserved.
 
@@ -2176,6 +2270,8 @@ The animation list contains names, descriptions, built-in gesture intensity, upl
 User-recommended source, noted November 6, 2026:
 [BOOTH – free 3D Motion & Animation](https://booth.pm/en/browse/3D%20Motion%20&%20Animation?max_price=0&q=vrma).
 [BOOTH – Yatsuhashi Maron's shop](https://maronvtuber.booth.pm/items).
+[VRM Pose Maker](https://marmooo.github.io/vrm-pose-maker/).
+[VRM Pose Maker documentation](https://github.com/marmooo/vrm-pose-maker#file-formats).
 
 Import downloaded VRMA files directly into the app. A missing `specVersion` is automatically filled in as `1.0`
 after structural validation; passing through Blender is not needed for this issue.
@@ -2205,6 +2301,26 @@ Next to lighting brightness in Avatar settings, color contrast and saturation ca
 
 ### Companion states
 
-**Settings → States** contains an initially empty, editable library. Add, rename or remove any state; no concrete states are built into the application. Each state selects one optional looping animation, starting and ending events from Event reactions, and two independent flags: disable spontaneous remarks and disable idle movements (both continuous idle motion and scheduled idle events). Event references use stable definition IDs; missing events or animations remain visible so assignments can be repaired or cleared. An event may start only one state and cannot both start and end that same state.
+**Settings → States** contains an initially empty, editable library. Add, rename or remove any state; no concrete states are built into the application. Each state selects an optional entry animation, a duration animation (a loop or a held single-frame pose), an exit animation, starting and ending events from Event reactions, and two independent flags: disable spontaneous remarks and disable idle movements (both continuous idle motion and scheduled idle events). Event references use stable definition IDs; missing events or animations remain visible so assignments can be repaired or cleared. An event may start only one state and cannot both start and end that same state.
 
 Only one state is active. A starting event replaces the current state; an ending event returns Mika to normal behavior. Starting the same state again does not restart it. Temporary reactions, speech, manual animations and dancing take precedence over its animation, which resumes afterward. Disabling remarks affects automatic remarks, not conversation or event responses. Definitions are stored in `.local/config.json` under `companionStates`, with an empty distribution default in `config.defaults.json`. Active state is temporary and resets on page reload. Changes save automatically; removing or changing the active definition immediately updates its behavior. Previewing an event never changes the active state.
+
+Entry and exit clips play once. Without a selected clip, **Entry transition (seconds)** or **Exit transition (seconds)** applies, from 0–60 seconds with a 1-second default; zero means an immediate change. Times remain saved when a clip is selected, but their fields are disabled. Replacing a state finishes the previous exit before the next entrance. The final frame, including hip height, is held between clips. Foreground interruption cancels an ongoing transition; afterward the duration animation resumes without replaying the entrance. Missing or unreadable entry/exit clips use the fallback transition time. Blending does not solve IK, collisions or ground contact.
+
+Distribution state definitions belong in `web/assets/states/catalog.json` under the `states` array; the catalog is initially empty. They use the same fields as authored states and IDs prefixed with `builtin-`. Their animations belong in `web/assets/animations/catalog.json`, referenced by ID. The state catalog applies only without an explicit authored `values.companionStates` library. The first edit saves the entire library as an authored snapshot; edits and removals, including an empty array, survive distribution catalog updates. Older definitions without the new fields remain valid. Example catalog entry (replace animation IDs with actual ones):
+
+```json
+{
+  "id": "builtin-sitting",
+  "name": "Sitting",
+  "entryAnimation": "builtin-sit-down",
+  "animation": "builtin-sitting-pose",
+  "exitAnimation": "builtin-stand-up",
+  "entryDuration": 2,
+  "exitDuration": 2,
+  "startEvents": [],
+  "endEvents": [],
+  "disableRemarks": false,
+  "disableIdle": true
+}
+```

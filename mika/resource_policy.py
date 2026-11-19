@@ -6,6 +6,14 @@ import time
 import math
 
 
+RESOURCE_THRESHOLDS = {
+    "resourceEnterSeconds": "enterSeconds",
+    "resourceGpuPercent": "gpuPercent",
+    "resourceCpuPercent": "cpuPercent",
+    "resourceMinFreeVramMiB": "minFreeVramMiB",
+}
+
+
 def validate_monitor(options):
     limits = {
         "pollSeconds": (1, 60),
@@ -101,6 +109,10 @@ class ResourcePolicy:
 
     def tick(self):
         values = self.settings()
+        options = {
+            **self.options,
+            **{option: values[key] for key, option in RESOURCE_THRESHOLDS.items() if key in values},
+        }
         mode = values["resourceMode"]
         now = self.clock()
         reason = ""
@@ -121,9 +133,9 @@ class ResourcePolicy:
             self.owners.intersection_update(processes)
             known = {pid for pid, name in processes.items() if name.lower() in games}
             gpu = metrics.get("gpu", {})
-            heavy = {pid for pid, usage in gpu.items() if usage >= self.options["gpuPercent"]}
+            heavy = {pid for pid, usage in gpu.items() if usage >= options["gpuPercent"]}
             low_memory = any(
-                free < self.options["minFreeVramMiB"] for free in metrics.get("freeVramMiB", [])
+                free < options["minFreeVramMiB"] for free in metrics.get("freeVramMiB", [])
             )
             if known:
                 reason = "game"
@@ -135,12 +147,11 @@ class ResourcePolicy:
             elif heavy:
                 reason = "gpu"
             elif (
-                metrics.get("externalForeground")
-                and metrics.get("cpu", 0) >= self.options["cpuPercent"]
+                metrics.get("externalForeground") and metrics.get("cpu", 0) >= options["cpuPercent"]
             ):
                 reason = "cpu"
             if heavy:
-                if self.since is not None and now - self.since >= self.options["enterSeconds"]:
+                if self.since is not None and now - self.since >= options["enterSeconds"]:
                     self.owners.update(heavy)
         elif mode == "paused":
             reason = "manual"
@@ -155,7 +166,7 @@ class ResourcePolicy:
                 if (
                     mode == "paused"
                     or reason == "game"
-                    or now - self.since >= self.options["enterSeconds"]
+                    or now - self.since >= options["enterSeconds"]
                 ):
                     self.active = True
                     self.reason = reason

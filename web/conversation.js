@@ -41,7 +41,6 @@
   drawer.append(mic);
   const recognition = document.querySelector('.recognition-settings');
   const comparison = el('recognitionComparison');
-  comparison.append(document.querySelector('.results'));
   recognition.append(comparison);
   const music = el('musicPanel');
   music.classList.add('settings-section');
@@ -60,6 +59,7 @@
   const speech = document.querySelector('.speech-panel');
   drawer.append(speech);
   drawer.append(
+    document.querySelector('.vocal-reactions-panel'),
     document.querySelector('.reactions-panel'),
     document.querySelector('.states-panel'),
     document.querySelector('.reminders-panel'),
@@ -87,13 +87,69 @@
   avatarSection.append(avatarControls, display);
   drawer.append(avatarSection, animationSection);
   const settingsSections = [...drawer.querySelectorAll(':scope > details')];
-  for (const section of settingsSections) {
-    section.setAttribute('name', 'conversation-settings-sections');
-    section.addEventListener('toggle', () => {
-      if (section.open)
-        for (const other of settingsSections) if (other !== section) other.open = false;
+  const settingsTabs = document.createElement('div'),
+    settingsContent = document.createElement('div');
+  settingsTabs.className = 'settings-tabs';
+  settingsTabs.setAttribute('role', 'tablist');
+  settingsTabs.setAttribute('aria-label', 'Settings');
+  settingsTabs.setAttribute('aria-orientation', 'vertical');
+  settingsContent.className = 'settings-content';
+  settingsContent.append(...settingsSections);
+  drawer.append(settingsTabs, settingsContent);
+  const tabs = [];
+  function selectSettingsTab(index) {
+    for (const [position, section] of settingsSections.entries()) {
+      const selected = position === index;
+      tabs[position].setAttribute('aria-selected', String(selected));
+      tabs[position].tabIndex = selected ? 0 : -1;
+      section.hidden = !selected;
+      // Keep the native open state for section refresh and polling listeners.
+      section.open = selected;
+    }
+    settingsContent.scrollTop = 0;
+    window.dispatchEvent(new CustomEvent('hlas:settings-visibility'));
+  }
+  for (const [index, section] of settingsSections.entries()) {
+    const summary = section.querySelector(':scope > summary'),
+      heading = document.createElement('h3'),
+      tab = document.createElement('button'),
+      label = summary.cloneNode(true);
+    label.querySelectorAll('.badge').forEach((badge) => badge.remove());
+    tab.textContent = label.textContent.trim();
+    tab.type = 'button';
+    tab.className = 'secondary settings-tab';
+    tab.id = `settingsTab${index}`;
+    tab.setAttribute('role', 'tab');
+    if (!section.id) section.id = `settingsPanel${index}`;
+    tab.setAttribute('aria-controls', section.id);
+    section.classList.add('settings-tab-panel');
+    section.setAttribute('role', 'tabpanel');
+    section.setAttribute('aria-labelledby', tab.id);
+    section.tabIndex = 0;
+    heading.className = 'settings-tab-heading';
+    if (summary.id) {
+      heading.id = summary.id;
+      summary.removeAttribute('id');
+    }
+    heading.append(...summary.childNodes);
+    summary.hidden = true;
+    summary.after(heading);
+    tabs.push(tab);
+    settingsTabs.append(tab);
+    tab.addEventListener('click', () => selectSettingsTab(index));
+    tab.addEventListener('keydown', (event) => {
+      let next;
+      if (event.key === 'ArrowDown') next = (index + 1) % tabs.length;
+      else if (event.key === 'ArrowUp') next = (index + tabs.length - 1) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      else return;
+      event.preventDefault();
+      selectSettingsTab(next);
+      tabs[next].focus();
     });
   }
+  selectSettingsTab(0);
   el('companionVisual').append(document.querySelector('.avatar-panel'));
   const statusBubble = document.createElement('div');
   statusBubble.className = 'avatar-status-bubble';

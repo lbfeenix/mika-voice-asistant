@@ -126,7 +126,7 @@ class Persistence(unittest.TestCase):
             reloaded.settings()["values"], {"speechSpeed": "1.15", "model": "large-v3"}
         )
         for values in [
-            {"microphone": "device"},
+            {"microphone": None},
             {"browserLocation": True},
             {"device": "invalid"},
             {"listenThreshold": float("nan")},

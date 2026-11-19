@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { sortLibraryItems } from '../web/library-order.mjs';
 import { mountReactions } from '../web/reactions.mjs';
+import { mountStates } from '../web/states.mjs';
 
 const items = [
   { id: 'user10', name: 'Animation 10' },
@@ -90,5 +91,59 @@ assert.deepEqual(
   expected,
 );
 assert.equal(row.querySelector('[data-animation=user2]').checked, true);
+
+const state = {
+  id: 'state',
+  name: 'State',
+  startEvents: ['custom-a', 'system-z', 'missing'],
+  endEvents: ['system-a', 'custom-z'],
+};
+const events = [
+  { id: 'custom-z', event: 'custom', name: 'Zulu' },
+  { id: 'system-z', event: 'wake', name: 'Zulu' },
+  { id: 'custom-a', event: 'custom', name: 'Alpha' },
+  { id: 'system-a', event: 'stop', name: 'Alpha' },
+];
+w.HlasSettings.get = () => [structuredClone(state)];
+Object.defineProperty(w, 'HlasReactions', {
+  configurable: true,
+  value: {
+    library: events,
+    label: (item) =>
+      d.getElementById('uiLanguage').value === 'cs'
+        ? { Alpha: 'Žába', Zulu: 'Čaj' }[item.name]
+        : item.name,
+  },
+});
+mountStates(d, w);
+const assertStateChoices = (expectedEvents) => {
+  for (const field of ['startEvents', 'endEvents']) {
+    const choices = [...d.querySelectorAll(`#stateItems [data-field="${field}"]`)];
+    assert.deepEqual(
+      choices.map((input) => input.value),
+      expectedEvents.filter((id) => field === 'startEvents' || id !== 'missing'),
+      `${field} lists system events first, then custom events, by localized name`,
+    );
+    assert.deepEqual(
+      choices
+        .filter((input) => input.checked)
+        .map((input) => input.value)
+        .sort(),
+      [...state[field]].sort(),
+      'Sorting preserves checked and unavailable events',
+    );
+  }
+  for (const select of d.querySelectorAll('#stateItems select')) {
+    assert.deepEqual(
+      [...select.options].slice(1).map((option) => option.value),
+      expected,
+      'State animation choices also list system items first',
+    );
+  }
+};
+assertStateChoices(['system-a', 'system-z', 'custom-a', 'missing', 'custom-z']);
+d.getElementById('uiLanguage').value = 'cs';
+w.dispatchEvent(new w.Event('hlas:ui-language'));
+assertStateChoices(['system-z', 'system-a', 'custom-z', 'missing', 'custom-a']);
 dom.window.close();
 console.log('OK: system-first localized catalog sorting preserves editable playback sequences.');

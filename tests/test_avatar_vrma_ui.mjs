@@ -17,6 +17,8 @@ let items = [],
   smoothStop = false,
   invalid = false,
   exported = null,
+  preparedUpload = null,
+  uploadedName = null,
   downloaded = null,
   revoked = false;
 w.URL.createObjectURL = () => 'blob:test';
@@ -41,6 +43,8 @@ const fetch = async function (path, options = {}) {
     result = { values: { systemAnimationRules: systemRules } };
   } else if (path === '/api/animations') result = { items };
   else if (path.startsWith('/api/animations/upload?')) {
+    uploadedName = new URL(path, 'http://localhost').searchParams.get('name');
+    assert.equal(options.body, preparedUpload, 'Upload stores the prepared binary animation');
     items.push({ id: 'one', name: '<img onerror=evil>', url: '/file' });
     result = { id: 'one' };
   } else if (path === '/api/animations/update') {
@@ -74,6 +78,10 @@ const ui = new VRMAUI({
     loaded++;
     if (invalid) throw Error('bad VRMA');
     return { duration: 3 };
+  },
+  prepareUpload: (data) => {
+    preparedUpload = data.slice(0);
+    return preparedUpload;
   },
   playAnimation: () => played++,
   playSystem: () => systemPlayed++,
@@ -216,6 +224,23 @@ await ui.upload();
 assert.equal(items.length, 1);
 await ui.remove(items[0]);
 assert.equal(items.length, 0);
+invalid = false;
+Object.defineProperty(input, 'files', {
+  configurable: true,
+  value: [{ name: 'Cutesy.VROIDPOSE', size: 30, arrayBuffer: async () => new ArrayBuffer(30) }],
+});
+await ui.upload();
+assert.equal(items.length, 1);
+assert.equal(uploadedName, 'Cutesy.vrma', 'Converted poses use the binary library filename');
+assert.equal(input.accept, '.vrma,.vroidpose');
+await ui.remove(items[0]);
+Object.defineProperty(input, 'files', {
+  configurable: true,
+  value: [{ name: 'invalid.exe', size: 30, arrayBuffer: async () => new ArrayBuffer(30) }],
+});
+await ui.upload();
+assert.equal(items.length, 0, 'Other formats are rejected before upload');
+assert.match(d.getElementById('vrmaStatus').textContent, /Select .vrma or .vroidpose/);
 ui.items = [
   {
     id: 'builtin-sample',

@@ -61,20 +61,27 @@
           ['Estimated download', item.downloadEstimateBytes],
           ['Estimated installed size', item.installedEstimateBytes],
           ['Required free space', item.requiredFreeBytes],
-          ['Environment files', item.sizes.runtime.fileBytes],
-          ['Environment disk allocation', item.sizes.runtime.allocatedBytes],
-          ['Retained model files', item.sizes.models.fileBytes],
-          ['Retained models disk allocation', item.sizes.models.allocatedBytes],
         ])
           sizes.append(node('dt', t(label)), node('dd', size(value)));
         card.append(sizes);
+        const measuredSizes = node('dl', '', 'component-measured-sizes');
+        for (const [label, value] of [
+          ['Environment disk allocation', item.sizes.runtime.allocatedBytes],
+          ['Retained models disk allocation', item.sizes.models.allocatedBytes],
+        ])
+          measuredSizes.append(node('dt', t(label)), node('dd', size(value)));
+        card.append(measuredSizes);
         if (item.id === 'cosyvoice') {
           const storage = node('dl');
+          const totalBytes = item.sizes.managedStorage?.allocatedBytes;
+          const runtimeBytes = item.sizes.runtime.allocatedBytes;
+          const helperBytes =
+            Number.isFinite(totalBytes) && Number.isFinite(runtimeBytes)
+              ? Math.max(0, totalBytes - runtimeBytes)
+              : null;
           storage.append(
-            node('dt', t('CosyVoice environment, helpers and cache')),
-            node('dd', size(item.sizes.managedStorage?.fileBytes)),
-            node('dt', t('Combined disk allocation including shared hard links')),
-            node('dd', size(item.sizes.managedStorage?.allocatedBytes)),
+            node('dt', t('Helpers and cache – disk space used')),
+            node('dd', size(helperBytes)),
           );
           card.append(storage);
         }

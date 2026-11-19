@@ -136,7 +136,11 @@ async function listDevices() {
         sensitivity: 'base',
       }),
     )
-    .forEach((device) => $('microphone').add(new Option(device.label, device.deviceId)));
+    .forEach((device) => {
+      const option = new Option(device.label, device.deviceId);
+      option.dataset.deviceLabel = device.label;
+      $('microphone').add(option);
+    });
   if (devices.some((d) => d.deviceId === selected)) $('microphone').value = selected;
   window.HlasSettings?.restoreSelect('microphone');
   microphoneDevices = devices;
@@ -417,7 +421,7 @@ function renderResults() {
     top.textContent = `${r.model} / ${r.device === 'cuda' ? 'NVIDIA GPU' : 'CPU'} / VAD ${r.vad ? 'on' : 'off'}`;
     const transcript = document.createElement('p');
     transcript.className = 'transcript';
-    transcript.textContent = r.text || 'No speech recognized.';
+    transcript.textContent = r.text || r.raw_text || 'No speech recognized.';
     const metrics = document.createElement('div');
     metrics.className = 'metrics';
     const error = wer($('reference').value, r.text);
@@ -426,6 +430,7 @@ function renderResults() {
       ['Loading / download', `${r.load_seconds} s`],
       ['RTF', r.rtf],
       ['Chybovost slov', error === null ? 'enter expected text' : `${error} %`],
+      ...(r.diagnostic_id ? [['Diagnostic ID', r.diagnostic_id]] : []),
     ]) {
       const span = document.createElement('span');
       span.textContent = label + ': ';
@@ -435,6 +440,12 @@ function renderResults() {
       metrics.append(span);
     }
     article.append(top, transcript, metrics);
+    if (r.rejected) {
+      const warning = document.createElement('p');
+      warning.className = 'error';
+      warning.textContent = 'Uncertain transcript or non-speech audio — not sent.';
+      article.append(warning);
+    }
     holder.append(article);
   });
   buttons();
@@ -554,11 +565,13 @@ window.addEventListener('hlas:listener-result', (event) => {
   $('playback').src = audioUrl;
   $('playback').hidden = false;
   $('download').href = audioUrl;
-  $('download').download = 'hlasova-otazka.wav';
+  $('download').download = result.diagnostic_id
+    ? `recognition-${result.diagnostic_id}.wav`
+    : 'hlasova-otazka.wav';
   $('download').hidden = false;
   $('audioInfo').textContent = `${duration.toFixed(1)} s · voice mode`;
   renderResults();
-  status('The addressed question has been transcribed.');
+  status('Transcription complete.');
 });
 if (!navigator.mediaDevices?.getUserMedia) {
   $('refreshMicrophones').disabled = true;

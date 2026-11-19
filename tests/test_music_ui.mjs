@@ -448,6 +448,7 @@ for (const source of ['microphone', 'shared', 'windows-loopback']) {
     el('musicTempo').closest('#musicDiagnostics'),
     'Tempo belongs to collapsible diagnostics',
   );
+  d.querySelector('[role="tab"][aria-controls="musicPanel"]').click();
   assert.equal(
     el('musicDiagnostics').closest('[hidden]'),
     null,

@@ -11,7 +11,9 @@ import { AnimationCommands } from '../web/avatar-commands.mjs';
 import { systemGestureIntensity } from '../web/avatar-system.mjs';
 import { AnimationAutomation } from '../web/avatar-automation.mjs';
 import { StateAnimation } from '../web/state-runtime.mjs';
-import { VRMAPlayback, estimateVRMABpm } from '../web/avatar-vrma.mjs';
+import { StateMotion } from '../web/avatar-state-motion.mjs';
+import { VRMAPlayback, estimateVRMABpm, exportGestureVRMA, loadVRMA } from '../web/avatar-vrma.mjs';
+import { sampleRig } from './vrma_fixture.mjs';
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
 import { AvatarTest } from '../web/avatar-test.mjs';
 import { MusicDance, applyMusicPose, bindMusicDance } from '../web/avatar-music.mjs';
@@ -42,14 +44,22 @@ Object.assign(w, {
   systemGestureIntensity,
   AnimationAutomation,
   StateAnimation,
+  StateMotion,
   VRMAPlayback,
   estimateVRMABpm,
   VRMAUI,
   AvatarTest,
   HlasSettings: { has: () => false, csrf: 'test' },
   matchMedia: () => ({ matches: false }),
-  loadVRMA: async () => ({ duration: 3 }),
+  loadVRMA,
+  exportGestureVRMA,
+  testRig: sampleRig(),
 });
+globalThis.ProgressEvent ??= class {
+  constructor(type, options) {
+    Object.assign(this, { type }, options);
+  }
+};
 w.fetch = async (path) => ({
   ok: true,
   json: async () =>
@@ -68,7 +78,7 @@ let source = fs
   .replace(/^import\b[\s\S]*?;\r?\n/gm, '');
 source = source.replace(
   'vrmaUI.start();\nwindow.HlasAvatarReady = init();',
-  `window.testReady=vrmaUI.start().then(()=>{vrm={};vrmaUI.setReady(true);});window.testThinking=()=>thinking;window.testDance=()=>dance;window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());window.testAutomation=automation;`,
+  `window.testReady=vrmaUI.start().then(()=>{vrm=window.testRig;vrmaUI.setReady(true);});window.testThinking=()=>thinking;window.testDance=()=>dance;window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());window.testAutomation=automation;`,
 );
 const framing = source
   .slice(source.search(/^\s*const commandActivity\s*=/m), source.search(/^\s*vrm\.update\(dt\);/m))
@@ -81,18 +91,47 @@ source +=
   '\nwindow.testMusicClipGuard=()=>{importedOrigin="music";const clear=importedMotion.clear;let clears=0;importedMotion.clear=()=>{clears++;};return()=>{importedMotion.clear=clear;return clears;};};';
 
 source +=
-  '\nwindow.testStateTick=()=>stateAnimation.tick();window.testStateSample=()=>stateGestures.sample(gestureTime());';
+  '\nwindow.testStateTick=()=>stateAnimation.tick();window.testStateSample=()=>stateMotion.playing?stateMotion.phase:null;';
+source += `
+window.testDesktopCamera = () => {
+  const previousControls = controls, previousCamera = cameraState;
+  let reframes = 0;
+  controls = { enabled: true };
+  cameraState = { changeView: () => { reframes++; } };
+  const states = [];
+  for (const state of [
+    { companion: true, clickThrough: true },
+    { companion: true, clickThrough: false },
+    { companion: true, clickThrough: true },
+    { companion: false, clickThrough: true },
+  ]) {
+    window.HlasDesktop = state;
+    window.dispatchEvent(new CustomEvent('hlas:desktop-mode'));
+    states.push(controls.enabled);
+  }
+  controls = previousControls;
+  cameraState = previousCamera;
+  delete window.HlasDesktop;
+  return { states, reframes };
+};`;
 w.eval(source);
 await w.testReady;
+assert.equal(
+  JSON.stringify(w.testDesktopCamera()),
+  JSON.stringify({
+    states: [false, true, false, true],
+    reframes: 2,
+  }),
+  'Desktop click-through unlocks all camera controls without resetting the view on each toggle.',
+);
 w.HlasStates = { active: { id: 'authored', animation: 'system-nod', disableIdle: true } };
 w.testStateTick();
 await new Promise((resolve) => setImmediate(resolve));
 assert.equal(
-  w.testStateSample()?.kind,
-  'nod',
+  w.testStateSample(),
+  'hold',
   'The actual avatar starts its background state animation',
 );
-assert.equal(w.testStateSample()?.remaining, Infinity);
 assert.equal(w.testSample(), null, 'A state loop does not occupy foreground gestures');
 w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
 w.testStateTick();
@@ -100,10 +139,11 @@ assert.equal(w.testStateSample(), null, 'Foreground work suspends the background
 w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: false } }));
 w.testStateTick();
 await new Promise((resolve) => setImmediate(resolve));
-assert.equal(w.testStateSample()?.kind, 'nod', 'The actual state loop resumes afterward');
+assert.equal(w.testStateSample(), 'hold', 'The actual state loop resumes afterward');
 w.HlasStates.active = null;
 w.testStateTick();
-assert.equal(w.testStateSample(), null, 'Ending a state clears its loop');
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(w.testStateSample(), 'hold', 'Ending a state starts a smooth return');
 delete w.HlasStates;
 w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
 assert.equal(w.testThinking(), true);

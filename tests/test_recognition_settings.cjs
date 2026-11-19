@@ -61,13 +61,31 @@ async function change(w, path, value) {
 (async () => {
   const lab = await page(),
     w = lab.window;
-  assert.equal(w.document.querySelectorAll('[data-recognition]').length, 41);
-  assert.equal(w.document.querySelectorAll('#recognitionTuningFields>details').length, 3);
+  assert.equal(w.document.querySelectorAll('[data-recognition]').length, 48);
+  assert.equal(w.document.querySelectorAll('#recognitionTuningFields>details').length, 5);
   for (const input of w.document.querySelectorAll('[data-recognition]')) {
     assert.ok(w.document.querySelector(`label[for="${input.id}"]`));
     if (input.type === 'number') assert.ok(input.getAttribute('aria-describedby'));
   }
   await change(w, 'preRollMs', 900);
+  assert.equal(control(w, 'referenceAudio').checked, false);
+  await change(w, 'referenceAudio', true);
+  assert.equal(control(w, 'referenceMinWords').min, '5');
+  assert.equal(control(w, 'referenceMinWords').max, '30');
+  await change(w, 'referenceMinWords', 5);
+  assert.equal(config.values.speechRecognition.referenceMinWords, 5);
+  await change(w, 'referenceMinWords', 8);
+  assert.equal(config.values.speechRecognition.referenceAudio, true);
+  assert.equal(config.values.speechRecognition.referenceMinWords, 8);
+  assert.equal(control(w, 'diagnosticRecording').checked, false);
+  await change(w, 'diagnosticRecording', true);
+  await change(w, 'diagnosticMaxRecords', 20);
+  assert.equal(config.values.speechRecognition.diagnosticRecording, true);
+  assert.equal(config.values.speechRecognition.diagnosticMaxRecords, 20);
+  const beforeInvalidRetention = requests;
+  await change(w, 'diagnosticMaxRecords', 1.5);
+  assert.equal(requests, beforeInvalidRetention, 'Reject fractional diagnostic retention');
+  await change(w, 'diagnosticMaxRecords', 20);
   assert.equal(control(w, 'commandContext').checked, true);
   await change(w, 'commandContext', false);
   assert.equal(config.values.speechRecognition.commandContext, false);
@@ -121,6 +139,41 @@ async function change(w, path, value) {
   assert.equal(control(reloaded.window, 'vadThreshold').value, '0.7');
   const early = await page(true, true);
   for (const window of [w, cw, early.window]) {
+    const references = window.document.getElementById('recognitionReferenceSettings');
+    const decoder = control(window, 'beamSize').closest('details');
+    const diagnostics = window.document.getElementById('recognitionDiagnosticsSettings');
+    assert.equal(references.nextElementSibling, diagnostics);
+    assert.equal(diagnostics.parentElement, decoder.parentElement);
+    assert.equal(diagnostics.open, false);
+    for (const path of ['diagnosticRecording', 'diagnosticMaxRecords'])
+      assert.equal(control(window, path).closest('details'), diagnostics);
+    for (const path of ['commandContext', 'commandContextMaxSeconds', 'conditionOnPreviousText'])
+      assert.equal(control(window, path).closest('details'), decoder);
+    assert.equal(decoder.nextElementSibling, references);
+    assert.equal(references.parentElement, decoder.parentElement);
+    assert.equal(references.open, false);
+    assert.deepEqual(
+      [...references.querySelectorAll('[data-recognition]')].map(
+        (input) => input.dataset.recognition,
+      ),
+      [
+        'referenceAudio',
+        'referenceTargetMaxSeconds',
+        'referenceGapMs',
+        'referenceMinWords',
+        'referenceMaxSeconds',
+      ],
+    );
+    for (const path of [
+      'referenceAudio',
+      'referenceMinWords',
+      'referenceMaxSeconds',
+      'referenceTargetMaxSeconds',
+      'referenceGapMs',
+    ])
+      assert.equal(control(window, path).closest('details'), references);
+    assert.ok(references.contains(window.document.getElementById('recognitionReferenceStatus')));
+    assert.doesNotMatch(references.textContent, /experimental/i);
     assert.equal(window.document.getElementById('recognitionTuning'), null);
     const microphone = control(window, 'microphone.listener.autoGainControl');
     assert.equal(microphone.closest('.recognition-tuning-group').tagName, 'SECTION');

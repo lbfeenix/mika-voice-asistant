@@ -1,7 +1,9 @@
 """Received notification history survives delivery, deletion and restarts."""
 
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import json
+import sqlite3
 from pathlib import Path
 import tempfile
 import threading
@@ -13,9 +15,109 @@ from urllib.request import Request, urlopen
 from mika import server
 from mika.notifications import NotificationHistory
 from mika.reminders import ReminderScheduler
+from mika.file_storage import restore_backup
+from mika.storage import Store
 
 
 class NotificationTests(unittest.TestCase):
+    def test_legacy_migration_preserves_ids_read_state_and_source_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            now = datetime.now(timezone.utc).isoformat()
+            reminder = dict(id="due", text="Original", dueAt=now, createdAt=now, status="completed")
+            Path(directory, "reminders.json").write_text(json.dumps([reminder]), encoding="utf-8")
+            with closing(sqlite3.connect(Path(directory, "notifications.sqlite3"))) as db, db:
+                db.execute(
+                    "CREATE TABLE notifications (id INTEGER PRIMARY KEY, reminder_id TEXT, "
+                    "text TEXT, fired_at TEXT, read_at TEXT)"
+                )
+                db.executemany(
+                    "INSERT INTO notifications VALUES (?, ?, ?, ?, ?)",
+                    [
+                        (4, "due", "Original", now, now),
+                        (9, "removed", "Deleted source", now, None),
+                    ],
+                )
+            store = Store(directory)
+            scheduler = ReminderScheduler(directory)
+            self.assertEqual(scheduler.list(), [reminder])
+            self.assertEqual(scheduler.notifications.summary(), {"latest": 9, "unread": 1})
+            self.assertEqual(scheduler.notifications.browse()["items"][1]["readAt"], now)
+            with tempfile.TemporaryDirectory() as restored:
+                name = next(Path(directory, "backups").glob("*.zip")).name
+                restore_backup(store.directory / "backups", name, restored)
+                restored_scheduler = ReminderScheduler(restored)
+                self.assertEqual(restored_scheduler.list(), [reminder])
+                self.assertEqual(
+                    restored_scheduler.notifications.browse(), scheduler.notifications.browse()
+                )
+            scheduler.delete("due")
+            scheduler.notifications.mark_read(9)
+            restarted = ReminderScheduler(directory)
+            self.assertEqual(restarted.list(), [])
+            self.assertEqual(restarted.notifications.summary(), {"latest": 9, "unread": 0})
+            with restarted.notifications.connection() as db:
+                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+                self.assertEqual(
+                    db.execute("SELECT COUNT(*) FROM reminders WHERE deleted=1").fetchone()[0], 2
+                )
+                with self.assertRaises(sqlite3.IntegrityError):
+                    db.execute("DELETE FROM reminders WHERE id='due'")
+            self.assertEqual(restarted.notifications.browse()["items"][0]["reminderId"], "removed")
+
+    def test_failed_migration_rolls_back_and_can_be_retried(self):
+        with tempfile.TemporaryDirectory() as directory:
+            now = datetime.now(timezone.utc).isoformat()
+            reminder = dict(id="due", text="Original", dueAt=now, createdAt=now, status="pending")
+            Path(directory, "reminders.json").write_text(json.dumps([reminder]), encoding="utf-8")
+            legacy = Path(directory, "notifications.sqlite3")
+            legacy.write_bytes(b"Invalid database")
+            with self.assertRaises(OSError):
+                ReminderScheduler(directory)
+            with closing(sqlite3.connect(Path(directory, "conversations.sqlite3"))) as db, db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM reminders").fetchone()[0], 0)
+                self.assertIsNone(
+                    db.execute(
+                        "SELECT 1 FROM metadata WHERE key='reminder_storage_migrated'"
+                    ).fetchone()
+                )
+            legacy.unlink()
+            self.assertEqual(ReminderScheduler(directory).list(), [reminder])
+
+    def test_backup_restores_reminders_history_and_read_state(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as restored:
+            now = datetime.now(timezone.utc)
+            due = dict(
+                id="due",
+                text="Original",
+                dueAt=(now - timedelta(minutes=1)).isoformat(),
+                createdAt=now.isoformat(),
+                status="pending",
+            )
+            Path(directory, "reminders.json").write_text(json.dumps([due]), encoding="utf-8")
+            # Store initialization must migrate before its first automatic backup.
+            store = Store(directory)
+            scheduler = ReminderScheduler(directory)
+            scheduler.deliver("due", lambda reminder: None)
+            scheduler.notifications.mark_read(1)
+            scheduler.delete("due")
+            future = scheduler.create("Future", (now + timedelta(days=1)).isoformat())
+            name = store.backup()
+            restore_backup(Path(directory, "backups"), name, restored)
+            restored_store = Store(restored)
+            restored_scheduler = ReminderScheduler(restored)
+            self.assertEqual(restored_scheduler.list(), [future])
+            self.assertEqual(
+                restored_scheduler.notifications.browse(), scheduler.notifications.browse()
+            )
+            with restored_store.connection() as db:
+                source = db.execute(
+                    "SELECT status, deleted FROM reminders WHERE id='due'"
+                ).fetchone()
+                self.assertEqual(tuple(source), ("completed", 1))
+                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+            self.assertFalse(Path(restored, "notifications.sqlite3").exists())
+            self.assertFalse(Path(restored, "reminders.json").exists())
+
     def test_read_changes_wake_notification_updates(self):
         with tempfile.TemporaryDirectory() as directory:
             scheduler = ReminderScheduler(directory)

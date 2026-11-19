@@ -5,24 +5,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
 
+from mika.reminder_storage import ensure_source, initialize
+
 
 class NotificationHistory:
     def __init__(self, directory):
-        self.path = Path(directory) / "notifications.sqlite3"
+        self.path = Path(directory) / "conversations.sqlite3"
         with self.connection() as db:
-            db.execute("""CREATE TABLE IF NOT EXISTS notifications (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                reminder_id TEXT NOT NULL UNIQUE,
-                text TEXT NOT NULL,
-                fired_at TEXT NOT NULL,
-                read_at TEXT
-            )""")
+            initialize(db, directory)
 
     @contextmanager
     def connection(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
         try:
             with db:
                 yield db
@@ -36,6 +33,8 @@ class NotificationHistory:
             return
         now = datetime.now(timezone.utc).isoformat()
         with self.connection() as db:
+            for item in items:
+                ensure_source(db, item)
             db.executemany(
                 "INSERT INTO notifications (reminder_id, text, fired_at) "
                 "SELECT ?, ?, ? WHERE NOT EXISTS "
@@ -56,7 +55,8 @@ class NotificationHistory:
             raise ValueError("Invalid notification page size.")
         with self.connection() as db:
             rows = db.execute(
-                "SELECT id, text, fired_at AS firedAt, read_at AS readAt FROM notifications "
+                "SELECT id, reminder_id AS reminderId, text, fired_at AS firedAt, "
+                "read_at AS readAt FROM notifications "
                 "WHERE (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
                 (before, before, limit + 1),
             ).fetchall()

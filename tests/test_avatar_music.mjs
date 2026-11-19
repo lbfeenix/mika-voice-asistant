@@ -330,12 +330,13 @@ assert.ok(
       direction.dot(inward) > 0,
       'Actual hands point toward each other rather than outward',
     );
-    const thumb = position(side + 'ThumbDistal');
+    // Use the fixed thumb base so finger articulation cannot change the wrist-roll check.
+    const thumb = position(side + 'ThumbMetacarpal');
     const hand = bones[side + 'Hand'];
     const twist = hand.rotation.x;
     hand.rotation.x -= Math.PI / 18;
     scene.updateMatrixWorld(true);
-    const previousThumb = position(side + 'ThumbDistal');
+    const previousThumb = position(side + 'ThumbMetacarpal');
     assert.ok(thumb.y < previousThumb.y, 'The additional roll is reversed on both hands');
     assert.ok(
       side === 'right' ? thumb.x > previousThumb.x : thumb.x < previousThumb.x,

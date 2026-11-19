@@ -7,8 +7,9 @@ from mika.config_defaults import (
     validate_remark_library,
     validate_remark_schedule,
 )
+from mika.resource_policy import RESOURCE_THRESHOLDS
 from mika.reaction_config import validate_reactions
-from mika.state_config import validate_states
+from mika.state_config import validate_states, bundled_states
 from mika.camera_config import validate_camera_commands
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -23,6 +24,7 @@ import uuid
 from mika.file_storage import DiskFiles, backup_files
 from mika.runtime_options import RUNTIME_OPTIONS, validate_runtime, public_runtime_options
 from mika.topic_storage import TopicStorage, initialize as initialize_topics
+from mika.notifications import NotificationHistory
 
 
 class StorageError(RuntimeError):
@@ -102,6 +104,9 @@ CHOICES = {
     "assistantGender": {"auto", "feminine", "masculine", "neutral"},
 }
 TEXTS = {
+    "microphone": 256,
+    "microphoneLabel": 256,
+    "cameraDeviceLabel": 256,
     "cameraDevice": 256,
     "resourceGames": 4000,
     "avatarPictureFrame": 64,
@@ -587,6 +592,7 @@ class Store(TopicStorage):
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
                 sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)""")
             initialize_topics(db)
+        NotificationHistory(self.directory)
         with self.connection() as db:
             referenced = {
                 row[0]
@@ -674,10 +680,28 @@ class Store(TopicStorage):
             json.dumps(values.get("eventReactions", self.defaults["settings"]["eventReactions"]))
         )
 
+    def shared_defaults(self):
+        defaults = dict(self.defaults["settings"])
+        legacy = self.settings().get("resourceMonitor", {})
+        for key, option in RESOURCE_THRESHOLDS.items():
+            if option in legacy:
+                defaults[key] = legacy[option]
+        return defaults
+
     def effective_settings(self):
-        values = merge_defaults(self.defaults["settings"], self.settings()["values"])
+        values = merge_defaults(self.shared_defaults(), self.settings()["values"])
         values["eventReactions"] = self.resolved_events()
+        values["companionStates"] = self.resolved_states()
         return values
+
+    def resolved_states(self):
+        values = self.settings()["values"]
+        items = (
+            values["companionStates"]
+            if "companionStates" in values
+            else bundled_states() or self.defaults["settings"]["companionStates"]
+        )
+        return json.loads(json.dumps(items))
 
     def recognition_settings(self):
         return merge_defaults(
@@ -689,7 +713,8 @@ class Store(TopicStorage):
         return {
             **self.settings(),
             "eventDefinitions": self.resolved_events(),
-            "defaults": self.defaults["settings"],
+            "stateDefinitions": self.resolved_states(),
+            "defaults": self.shared_defaults(),
             "deviceDefaults": self.defaults["device"],
             "speechRecognition": self.recognition_settings(),
             "runtimeOptions": public_runtime_options(),

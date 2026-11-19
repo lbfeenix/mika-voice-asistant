@@ -5,6 +5,10 @@ const distribution = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'))
 const html = fs.readFileSync('web/index.html', 'utf8');
 const schema = Object.fromEntries(
   [
+    ['resourceEnterSeconds', 0, 120, 'Automatic resource saving'],
+    ['resourceGpuPercent', 1, 100, 'Automatic resource saving'],
+    ['resourceCpuPercent', 1, 100, 'Automatic resource saving'],
+    ['resourceMinFreeVramMiB', 0, 65536, 'Automatic resource saving'],
     ['contextMaxMessages', 0, 2000, 'Conversation context and backups'],
     ['backupRetentionCount', 1, 365, 'Conversation context and backups'],
     ['speechBufferTotal', 1, 32, 'Speech playback'],
@@ -70,6 +74,17 @@ async function change(w, id, value) {
   );
   assert.ok(el('speechBufferTotal').closest('details'), 'Advanced options are collapsible');
   assert.deepEqual(config.values, {}, 'Do not save inherited defaults on first load');
+  assert.ok(el('resourceEnterSeconds').closest('.resource-panel'));
+  assert.equal(el('resourceEnterSeconds').value, '6');
+  await change(w, 'resourceEnterSeconds', 30);
+  await change(w, 'resourceGpuPercent', 90);
+  await change(w, 'resourceCpuPercent', 95);
+  await change(w, 'resourceMinFreeVramMiB', 0);
+  assert.equal(config.values.resourceEnterSeconds, 30);
+  assert.equal(config.values.resourceMinFreeVramMiB, 0);
+  await change(w, 'resourceGpuPercent', 101);
+  assert.equal(config.values.resourceGpuPercent, 90);
+  await change(w, 'resourceGpuPercent', 90);
   await change(w, 'contextMaxMessages', 0);
   await change(w, 'locationHighAccuracy', false);
   assert.equal(w.HlasSettings.get('contextMaxMessages'), 0);
@@ -91,6 +106,9 @@ async function change(w, id, value) {
   assert.equal(config.values.backupRetentionCount, 14);
   const companion = await page(true),
     cw = companion.window;
+  assert.ok(cw.document.getElementById('resourceEnterSeconds').closest('#conversationSettings'));
+  assert.equal(cw.document.getElementById('resourceEnterSeconds').value, '30');
+  assert.equal(cw.document.getElementById('resourceMinFreeVramMiB').value, '0');
   assert.ok(cw.document.getElementById('contextMaxMessages').closest('#conversationSettings'));
   assert.equal(cw.document.getElementById('contextMaxMessages').value, '0');
   assert.equal(cw.document.getElementById('locationHighAccuracy').checked, false);
