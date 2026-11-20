@@ -105,6 +105,8 @@ w.fetch = async (path) =>
           path === '/api/settings' ? { values: { assistantAddress: 'Miko' } } : { items: [] },
       };
 w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
+w.eval(fs.readFileSync('web/jarvis-scene.js', 'utf8'));
+w.eval(fs.readFileSync('web/jarvis.js', 'utf8'));
 let source = fs
   .readFileSync('web/avatar.js', 'utf8')
   .replace(/\r\n/g, '\n')

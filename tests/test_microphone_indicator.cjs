@@ -39,7 +39,13 @@ const expire = () => {
   assert.equal(state(), 'off');
   assert.equal(indicator.getAttribute('aria-label'), 'Naslouchání je vypnuté');
   assert.equal(indicator.tabIndex, 0, 'Indicator is keyboard focusable');
-  assert.ok(indicator.closest('#avatarStage'));
+  assert.ok(indicator.closest('.companion-actions'));
+  w.eval(fs.readFileSync('web/notifications.js', 'utf8'));
+  assert.equal(indicator.nextElementSibling.id, 'startConversation');
+  assert.equal(el('openNotifications').previousElementSibling.id, 'stopConversation');
+  assert.equal(el('toggleChat').previousElementSibling.id, 'openNotifications');
+  assert.equal(el('toggleChat').nextElementSibling.id, 'openSettings');
+  assert.equal(el('avatarStage').querySelector('#toggleChat, #microphoneIndicator'), null);
   el('toggleChat').click();
   assert.equal(el('companionChat').hidden, true);
   assert.equal(
@@ -97,14 +103,13 @@ const expire = () => {
   w.HlasI18n.setLanguage('cs');
   assert.ok(indicator.getAttribute('aria-label').includes('Nahrávám'));
   assert.equal(el('microphoneTooltip').textContent, indicator.getAttribute('aria-label'));
-  // Exercise the actual stylesheet's overlay positioning on the shared stage.
+  // Verify header sizing and preserve the indicator's state colors.
   const style = w.document.createElement('style');
   style.textContent = fs.readFileSync('web/styles/style.css', 'utf8');
   w.document.head.append(style);
-  assert.equal(w.getComputedStyle(indicator).position, 'absolute');
-  assert.equal(w.getComputedStyle(indicator).left, '12px');
-  assert.equal(w.getComputedStyle(indicator).top, '12px');
-  assert.equal(w.getComputedStyle(el('toggleChat')).right, '12px');
+  assert.equal(w.getComputedStyle(indicator).position, 'relative');
+  assert.equal(w.getComputedStyle(indicator).minHeight, '42px');
+  assert.equal(w.getComputedStyle(el('toggleChat')).height, '42px');
   fire('off');
   assert.equal(
     w.getComputedStyle(indicator.querySelector('.microphone-dot')).backgroundColor,
@@ -141,7 +146,7 @@ const expire = () => {
   await new Promise((resolve) => setImmediate(resolve));
   dom.window.close();
   console.log(
-    'OK: avatar microphone states, hidden-chat visibility, countdown, held alerts, focus, translations and overlay position.',
+    'OK: header microphone states, hidden-chat visibility, countdown, held alerts, focus, translations and header placement.',
   );
 })().catch((error) => {
   dom.window.close();

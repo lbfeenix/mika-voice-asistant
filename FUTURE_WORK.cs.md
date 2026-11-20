@@ -2,13 +2,22 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam zbývající implementace, ověření, potvrzených výsledků a odložených námětů; aktualizováno 19. listopadu 2026.
+Seznam zbývající implementace, ověření, potvrzených výsledků a odložených námětů; aktualizováno 20. listopadu 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly, sekce ✔️ potvrzené výsledky a sekce ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
 ## 💡 Aktuální priorita: reálné používání, GUI, ovládání a nastavení
 
 Rozhodnutí uživatele z 19. listopadu 2026 po potvrzení funkční desktopové varianty. Nyní se zaměřit na reálné používání aplikace, opravy a doladění GUI, ovládání a především celého nastavení. Konkrétní úpravy vybírat podle zkušeností z běžného provozu. Další rozšiřování aplikace nechat až na pozdější fázi; níže evidované nápady nejsou zadáním k zahájení implementace.
+
+## 💡 Přepínatelné profily asistentů: námět k domyšlení
+
+Námět uživatele z 20. listopadu 2026; nyní pouze zaznamenat k pozdějšímu domyšlení, neimplementovat. Umožnit přepínání mezi samostatnými osobnostmi: například Jarvis jako mužský technický expert s pamětí řešených technických věcí a Mika jako ženská zábavná asistentka pro odlehčené rozhovory.
+
+- **Identita a chování:** každý profil má vlastní jméno, pohlaví, osobnost, roli a styl komunikace.
+- **Nastavení:** s profilem přepínat vlastní nastavení LLM včetně instrukcí a parametrů, hlas a nastavení avatara i další související volby. Profil je širší pojem než samotný výběr avatara.
+- **Paměť a historie:** navrhnout oddělení kontextu, historie a dlouhodobé paměti jednotlivých profilů, aby Jarvis navazoval na technická témata a Mika na své rozhovory. Případné sdílené informace a pravidla jejich předávání teprve domyslet.
+- **Přepínání a uložení:** domyslet jednoduché ovládání, chování při přepnutí během rozhovoru a rozsah společných oproti profilovým nastavením. Upravitelná data profilů držet mimo aplikační kód; navázat na `.local/config.json` a `config.defaults.json` se zachováním uživatelských úprav a explicitně prázdných hodnot.
 
 ## 💡 Google Kalendář a Úkoly: hlasová upozornění
 
@@ -19,6 +28,12 @@ Námět potvrzený uživatelem 15. listopadu 2026; nyní pouze evidovat, impleme
 - Připomínat nedokončené úkoly na dnešek a po termínu. Veřejné Tasks API nyní poskytuje datum splnění bez konkrétní hodiny; při implementaci omezení znovu ověřit a případně nabídnout vlastní čas upozornění v Mice. Vytváření a úpravy událostí či úkolů hlasem ponechat jako další samostatně dohodnuté rozšíření.
 - První verze může vyžadovat spuštěný backend i otevřený frontend. Až vznikne Windows aplikace, umožnit synchronizaci a upozornění při minimalizaci, případně přes ikonu u hodin a oznámení Windows. Ověřit plánování a hlasové přehrávání při skrytém okně; samotné zabalení webu tuto funkci nezajišťuje. Upozornění při vypnutém počítači nejsou součástí návrhu.
 - Přihlašovací tokeny chránit místně a umožnit odpojení účtu. Nastavení ukládat do `.local/config.json` s výchozími hodnotami v `config.defaults.json`; upravitelné texty a překlady držet mimo kód a zachovat vlastní i explicitně prázdné hodnoty.
+
+## 💡 Jarvis: další rozvoj systémového avatara
+
+Záměr potvrzený uživatelem 20. listopadu 2026. [Jarvis](README.cs.md#systémový-avatar-jarvis) je již implementovaný systémový avatar: celá prostorová holografická scéna s planetou, hlasovými vlnami, krychlovým prstencem, technickými kružnicemi, tečkami a září. Nahrazuje VRM postavu, reaguje samostatně na mikrofon a hlas Miky a podporuje otáčení a přiblížení celého hologramu.
+
+Dále jej postupně rozšiřovat a dolaďovat podle zkušeností z používání a domluvy s uživatelem, zejména jeho vizuální podobu, reakce na zvuk a interakce. Konkrétní nové funkce, jejich rozsah a prioritu určit průběžně; současný zápis nestanovuje pevný seznam rozšíření. Při rozvoji zachovat přehlednost, možnost přepínat mezi Jarvis a VRM avatary a ověřovat výkon při běžném hlasovém provozu.
 
 ## 💡 Kamera: přítomnost, pozdravy a rozbor obrazu
 
@@ -131,6 +146,15 @@ Hotové funkce, jednotlivé pohyby a rozhodnutí o tanci na místě popisuje [RE
 - Ověřit experimentální odhad BPM z pohybu proti známému tempu původní hudby na dalších choreografiích a zlepšit pokrytí nepravidelných klipů; slabé návrhy nejsou potvrzené BPM.
 - Implementovat nativní zachytávání pro Linux přes monitory PulseAudio/PipeWire; registr poskytovatelů je připravený, funkční linuxový zdroj zatím není.
 - Rozšířit ověření sdíleného zvuku na další kombinace prohlížečů a zařízení. Dosavadní uživatelské ověření a omezení Firefoxu jsou popsané v README.
+
+## 💡 Automatický pohyb kamery při tanci
+
+Námět zaznamenaný 19. listopadu 2026; implementaci nyní odložit. Uživatel preferuje automaticky generovaný pohyb kamery kolem avatara před načítáním kamerové animace ke konkrétní choreografii.
+
+- Navrhnout volitelnou taneční kameru s pomalými oblouky kolem avatara, jemným přibližováním a změnami výšky, použitelnou i při procedurálním tanci podle živé hudby.
+- Pohyb a záběr přizpůsobovat velikosti avatara; jako výchozí zvažovat klidné přední a šikmé pohledy místo nepřetržitého obíhání o 360°.
+- Navázat na současné automatické záběry celé postavy, při ručním zásahu předat ovládání uživateli a po skončení tance plynule obnovit původní pohled bez přepsání uloženého nastavení kamery.
+- Parametry pohybu držet v samostatných konfiguračních datech. Import kamerových animací VMD ke konkrétním sestavám ponechat jako případné pozdější rozšíření, mimo první implementaci.
 
 ## 💡 Rozšíření a doladění spontánních průpovídek
 

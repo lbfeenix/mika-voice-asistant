@@ -7,10 +7,12 @@
 
 ## Dvojjazyčná dokumentace
 
-- Keep sections in both `FUTURE_WORK.cs.md` and `FUTURE_WORK.md` ordered by heading icon: first 💡, then ✔️, then ❌. Preserve this grouping when adding sections or changing their status.
-- Při každé změně dokumentace README aktualizuj současně českou verzi `README.cs.md` i anglickou verzi `README.md`.
-- Při každé změně seznamu budoucích úkolů aktualizuj současně českou verzi `FUTURE_WORK.cs.md` i anglickou verzi `FUTURE_WORK.md`.
-- Udržuj obě jazykové verze obsahově shodné, včetně stavu úkolů, rozhodnutí a odložení implementace. Změnu jedné verze dokonči odpovídající změnou druhé ve stejném pracovním kroku.
+- Hlavním zdrojem dokumentace jsou české verze `README.cs.md` a `FUTURE_WORK.cs.md`.
+- Při běžné práci čti pouze příslušnou českou verzi. Anglické protějšky `README.md` a `FUTURE_WORK.md` nečti ani nenačítej společně s českými verzemi; obě jazykové verze čti pouze při překladu a kontrole jejich synchronizace před commitem.
+- Sekce v souboru `FUTURE_WORK.cs.md` řaď podle ikony v nadpisu: nejprve 💡, poté ✔️ a nakonec ❌. Toto seskupení dodržuj i při přidávání nových sekcí nebo změně jejich stavu.
+- Při každé změně dokumentace README aktualizuj pouze českou verzi `README.cs.md`, anglickou verzi `README.md` aktualizuj podle české verze pouze před každým commitem.
+- Při každé změně seznamu budoucích úkolů aktualizuj pouze českou verzi `FUTURE_WORK.cs.md`, anglickou verzi `FUTURE_WORK.md` aktualizuj podle české verze pouze před každým commitem.
+- Před commitem aktualizuj anglickou jazykovou verzi souborů `README.md` a `FUTURE_WORK.md` aby byla s českou verzí obsahově shodná včetně tabulek, řazení, stavu úkolů, rozhodnutí a odložení implementace.
 
 ## Language of code
 
@@ -25,6 +27,11 @@
 - After editing, format only the changed source files with `npx prettier --write <files>` or `.\.venv\Scripts\python.exe -m ruff format <files>`. Use `npm run format:check` to check the full source tree when needed. Avoid repeatedly reformatting unchanged files.
 - `npm run format` formats all project-owned source files. Never format generated bundles, third-party libraries, downloaded assets or user data. Respect `.prettierignore` and Ruff exclusions.
 - Ruff is used only through `ruff format`; linting is not part of this workflow.
+
+## Řazení položek a seznamů
+
+- Všechny výpisy položek a seznamy řaď abecedně podle jména.
+- Pokud seznam obsahuje systémové i uživatelsky přidané položky, zobraz nejprve systémové položky a poté uživatelsky přidané. Obě skupiny řaď samostatně abecedně podle jména.
 
 ## Oddělení dat od kódu
 

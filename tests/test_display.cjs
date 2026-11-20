@@ -57,14 +57,16 @@ async function page(saved) {
     avatarPictureFrame: '01',
   });
   assert.ok(el('avatarDisplayMode').closest('#avatarSettingsSection'));
-  const display = el('avatarDisplayMode').closest('details');
+  const display = el('avatarDisplayMode').closest('.display-panel');
   assert.equal(display.parentElement.id, 'avatarSettingsSection');
-  assert.equal(
-    display.hasAttribute('name'),
-    false,
-    'Nested Display must not join the main accordion',
-  );
+  assert.equal(display.tagName, 'DIV', 'Display controls cannot be collapsed');
+  assert.equal(display.querySelector('summary'), null);
   assert.equal(display.classList.contains('card'), false);
+  const pictureFields = el('displayPictureFields');
+  assert.equal(pictureFields.tagName, 'DIV', 'Image settings cannot be collapsed');
+  assert.equal(pictureFields.contains(el('avatarDisplayMode')), false);
+  assert.ok(pictureFields.contains(el('displayImageFields')));
+  assert.ok(pictureFields.contains(el('displayFrameFields')));
   assert.equal(el('avatarBackgroundImage').value, 'a'.repeat(32));
   assert.equal(el('avatarStage').dataset.background, 'image');
   assert.equal(el('avatarStage').dataset.border, 'picture');
@@ -95,9 +97,10 @@ async function page(saved) {
   assert.equal(el('avatarBorder'), null, 'The independent border control has been removed');
   assert.deepEqual(
     [...el('avatarDisplayMode').options].map((option) => option.value),
-    ['transparent', 'application', 'image'],
+    ['application', 'fullscreen', 'image', 'transparent'],
   );
   for (const [mode, background, border] of [
+    ['fullscreen', 'transparent', 'none'],
     ['transparent', 'transparent', 'none'],
     ['application', 'gradient', 'application'],
     ['image', 'image', 'picture'],
@@ -106,6 +109,8 @@ async function page(saved) {
     await w.HlasSettings.flush();
     assert.equal(el('avatarStage').dataset.border, border);
     assert.equal(el('avatarStage').dataset.background, background);
+    assert.equal(w.document.body.classList.contains('display-fullscreen'), mode === 'fullscreen');
+    assert.equal(pictureFields.hidden, mode !== 'image');
     assert.equal(el('displayFrameFields').hidden, mode !== 'image');
     assert.equal(el('displayImageFields').hidden, mode !== 'image');
     assert.equal(!!el('avatarStage').style.backgroundImage, mode === 'image');
@@ -192,7 +197,7 @@ async function page(saved) {
   assert.equal(el('avatarStage').style.backgroundImage, '');
   assert.ok(patches.some((p) => p.avatarBackgroundImage === ''));
   const reload = await page({
-    avatarDisplayMode: 'transparent',
+    avatarDisplayMode: 'fullscreen',
     avatarBackgroundImage: '',
     avatarColorContrast: 1.4,
     avatarColorSaturation: 0,
@@ -203,6 +208,7 @@ async function page(saved) {
     'Color preferences restore on page load',
   );
   assert.equal(reload.el('avatarStage').dataset.background, 'transparent');
+  assert.equal(reload.w.document.body.classList.contains('display-fullscreen'), true);
   assert.equal(reload.el('avatarBackgroundImage').value, '');
   const bundled = await page({
     avatarDisplayMode: 'image',

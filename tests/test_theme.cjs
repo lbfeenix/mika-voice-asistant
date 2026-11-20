@@ -58,8 +58,9 @@ function contrast(a, b) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 for (const mode of ['dark', 'light'])
-  for (const color of ['green', 'blue', 'violet', 'rose', 'amber']) {
+  for (const color of ['green', 'blue', 'violet', 'rose', 'amber', 'jarvis']) {
     w.HlasTheme.apply(mode, color);
+    assert.equal(root.dataset.color, color);
     assert.equal(w.getComputedStyle(root).getPropertyValue('color-scheme'), mode);
     for (const [ink, paper] of [
       ['text', 'card'],
@@ -93,5 +94,5 @@ w.HlasTheme.apply('light', 'rose');
 assert.equal(root.dataset.theme, 'light');
 dom.window.close();
 console.log(
-  'OK: ten palettes, first-paint cache, safe fallback with corrupt/blocked storage and text/button/error contrast >= 4.5:1.',
+  'OK: twelve palettes, first-paint cache, safe fallback with corrupt/blocked storage and text/button/error contrast >= 4.5:1.',
 );

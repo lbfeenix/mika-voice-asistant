@@ -22,6 +22,11 @@ export class AvatarShadows {
     this.restoreShades();
     this.originalShades.clear();
     this.model = model;
+    if (!model) {
+      this.bounds = null;
+      this.floor.visible = false;
+      return;
+    }
     model.traverse((object) => {
       if (!object.isMesh) return;
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) {

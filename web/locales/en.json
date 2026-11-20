@@ -1732,6 +1732,7 @@
   "Display": "Display",
   "Background": "Background",
   "Transparent": "Transparent",
+  "Full screen": "Full screen",
   "Gradient": "Gradient",
   "Image": "Image",
   "Background image": "Background image",
@@ -2116,6 +2117,8 @@
   "Pass clicks outside the character: on": "Pass clicks outside the character: on",
   "Pass clicks outside the character: off": "Pass clicks outside the character: off",
   "Automatic resource saving": "Automatic resource saving",
+  "Quiet time before resuming (seconds)": "Quiet time before resuming (seconds)",
+  "Decrease to resume sooner after load ends. Zero resumes at the next check. Detected games and GPU applications must exit first.": "Decrease to resume sooner after load ends. Zero resumes at the next check. Detected games and GPU applications must exit first.",
   "Sustained load before saving (seconds)": "Sustained load before saving (seconds)",
   "External 3D GPU load (%)": "External 3D GPU load (%)",
   "Overall CPU load (%)": "Overall CPU load (%)",
@@ -2123,5 +2126,10 @@
   "Increase to ignore longer CPU, GPU or low-VRAM spikes. Listed games and allocation failures bypass this delay.": "Increase to ignore longer CPU, GPU or low-VRAM spikes. Listed games and allocation failures bypass this delay.",
   "Increase to trigger less often. Once detected, the application keeps saving active until it exits.": "Increase to trigger less often. Once detected, the application keeps saving active until it exits.",
   "Increase to trigger less often. Applies only while another application is in the foreground.": "Increase to trigger less often. Applies only while another application is in the foreground.",
-  "Decrease to trigger less often. Saving starts below this NVIDIA VRAM reserve; zero disables this trigger.": "Decrease to trigger less often. Saving starts below this NVIDIA VRAM reserve; zero disables this trigger."
+  "Decrease to trigger less often. Saving starts below this NVIDIA VRAM reserve; zero disables this trigger.": "Decrease to trigger less often. Saving starts below this NVIDIA VRAM reserve; zero disables this trigger.",
+  "System avatar": "System avatar",
+  "Jarvis avatar. Drag to rotate; scroll to zoom.": "Jarvis avatar. Drag to rotate; scroll to zoom.",
+  "Jarvis is ready. Drag to rotate, scroll to zoom; Reset restores the view.": "Jarvis is ready. Drag to rotate, scroll to zoom; Reset restores the view.",
+  "Drag to rotate the hologram; Shift-drag to roll, scroll to zoom. Use arrow keys, +/- and Home when focused. Reset restores the view. Jarvis uses sound-reactive waves instead of skeletal animations. View adjustments last for this session.": "Drag to rotate the hologram; Shift-drag to roll, scroll to zoom. Use arrow keys, +/- and Home when focused. Reset restores the view. Jarvis uses sound-reactive waves instead of skeletal animations. View adjustments last for this session.",
+  "Automatic planet rotation": "Automatic planet rotation"
 }

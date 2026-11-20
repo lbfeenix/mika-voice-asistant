@@ -72,6 +72,8 @@ w.fetch = async (path) => ({
         }
       : { items: [] },
 });
+w.eval(fs.readFileSync('web/jarvis-scene.js', 'utf8'));
+w.eval(fs.readFileSync('web/jarvis.js', 'utf8'));
 let source = fs
   .readFileSync('web/avatar.js', 'utf8')
   .replace(/\r\n/g, '\n')
@@ -92,6 +94,12 @@ source +=
 
 source +=
   '\nwindow.testStateTick=()=>stateAnimation.tick();window.testStateSample=()=>stateMotion.playing?stateMotion.phase:null;';
+source += `
+window.testUseJarvis = async () => {
+  vrm = null;
+  await loadModel('', { id: 'builtin-jarvis', renderer: 'jarvis' });
+  return { systemAvatar, ready: vrmaUI.ready };
+};`;
 source += `
 window.testDesktopCamera = () => {
   const previousControls = controls, previousCamera = cameraState;
@@ -431,4 +439,24 @@ console.log(
   'OK: actual avatar controller receives addressed command and plays with automatic animations disabled.',
 );
 disposeUnifiedMusic();
+w.HTMLCanvasElement.prototype.getContext = () =>
+  new Proxy(
+    {},
+    {
+      get: (_, key) => (key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}),
+    },
+  );
+w.document.getElementById('avatarEnabled').checked = true;
+assert.deepEqual(JSON.parse(JSON.stringify(await w.testUseJarvis())), {
+  systemAvatar: true,
+  ready: false,
+});
+assert.equal(w.document.getElementById('avatarCanvas').hidden, true);
+assert.equal(w.document.getElementById('jarvisAvatar').hidden, false);
+assert.equal(w.document.getElementById('avatarStage').dataset.avatarRenderer, 'jarvis');
+assert.equal(w.document.getElementById('avatarResetPosition').disabled, false);
+assert.equal(await w.HlasAvatarReactions.playList(['missing-animation']), true);
+assert.equal(w.HlasAvatarRemarks.initiativeBusy, false);
+assert.equal(w.HlasAvatarRemarks.prepare(), true, 'System avatars retain automatic voice remarks');
+console.log('OK: Jarvis selection loads without WebGL or VRM and skips skeletal animation lookup.');
 dom.window.close();

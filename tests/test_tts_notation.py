@@ -42,6 +42,31 @@ class SpokenNotation(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(spoken_text(text, "cs"), expected)
 
+    def test_data_units_preserve_case_and_use_numeric_forms(self):
+        for text, expected in (
+            ("1 B, 2 B, 5 B, 1,5 B", "1 bajt, 2 bajty, 5 bajtů, 1,5 bajtu"),
+            ("24 GB", "24 gigabajtů"),
+            ("24GB", "24 gigabajtů"),
+            ("24\u00a0GB", "24 gigabajtů"),
+            ("**24 GB**", "24 gigabajtů"),
+            ("1 GB, 2 GB, 1,5 GB", "1 gigabajt, 2 gigabajty, 1,5 gigabajtu"),
+            ("5 kB, 5 MB, 5 TB", "5 kilobajtů, 5 megabajtů, 5 terabajtů"),
+            ("24 Gb, 24 Gbit", "24 gigabitů, 24 gigabitů"),
+            ("100 Mbit/s", "100 megabitů za sekundu"),
+            ("24 GB/s", "24 gigabajtů za sekundu"),
+            ("16-24 GB", "16 až 24 gigabajtů"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(spoken_text(text, "cs"), expected)
+
+        for text, expected in (
+            ("1 GB and 24 GB", "1 gigabyte and 24 gigabytes"),
+            ("24 Gb", "24 gigabits"),
+            ("100 Mbit/s", "100 megabits per second"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(spoken_text(text, "en"), expected)
+
     def test_ranges_use_units_or_a_typographic_dash(self):
         for text, expected in (
             ("Teplota je -10 - -5 °C.", "Teplota je mínus 10 až mínus 5 stupňů Celsia."),

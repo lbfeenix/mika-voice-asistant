@@ -65,7 +65,7 @@ CHECKS = {
 }
 CHOICES = {
     "resourceMode": {"off", "automatic", "paused"},
-    "avatarDisplayMode": {"transparent", "application", "image"},
+    "avatarDisplayMode": {"transparent", "application", "fullscreen", "image"},
     "avatarShadows": {"none", "left", "right"},
     "avatarGround": {"none", "pedestal", "floor", "custom"},
     "uiLanguage": {"cs", "en"},
@@ -76,7 +76,7 @@ CHOICES = {
     "musicDanceIntensity": {"0.5", "1", "1.5", "2"},
     "musicDanceRhythm": {"half", "every"},
     "themeMode": {"dark", "light"},
-    "themeColor": {"green", "blue", "violet", "rose", "amber"},
+    "themeColor": {"green", "blue", "violet", "rose", "amber", "jarvis"},
     "sttStrictness": {"relaxed", "normal", "strict", "very-strict"},
     "responseFormat": {"plain", "markdown", "markdown-extended"},
     "listenTimeout": {
@@ -165,6 +165,13 @@ def valid_camera_pose(pose):
 def validated_settings(values):
     if not isinstance(values, dict):
         raise ValueError("Settings must be an object.")
+    if values.get("avatarDisplayMode") == "jarvis":
+        values = {
+            **values,
+            "avatarDisplayMode": "transparent",
+            "avatarModel": "builtin-jarvis",
+            "avatarEnabled": True,
+        }
     result = {}
     for key, value in values.items():
         valid = False
@@ -518,7 +525,10 @@ class Store(TopicStorage):
                     raise ValueError()
                 removed_auto_start = "autoStartConversation" in self.config["values"]
                 self.config["values"].pop("autoStartConversation", None)
+                migrated_jarvis = self.config["values"].get("avatarDisplayMode") == "jarvis"
                 normalized = validated_settings(self.config["values"])
+                if migrated_jarvis:
+                    self.config["values"] = normalized
                 validate_runtime(merge_defaults(self.defaults["settings"], normalized))
                 validate_remark_schedule(merge_defaults(self.defaults["settings"], normalized))
                 validate_recognition(
@@ -531,7 +541,7 @@ class Store(TopicStorage):
                     "The .local/config.json file is corrupt or has an unsupported version. It was not overwritten."
                 ) from None
             migrated_camera_commands = self._migrate_camera_commands()
-            if removed_auto_start or migrated_camera_commands:
+            if removed_auto_start or migrated_camera_commands or migrated_jarvis:
                 self.config.update(revision=self.config["revision"] + 1, updated_at=now())
                 self._write_config(self.config)
         else:

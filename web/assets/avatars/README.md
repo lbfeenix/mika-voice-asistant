@@ -15,3 +15,5 @@ All catalog models are protected from deletion through the application. User-upl
 The current `avatar.vrm` is the existing pixiv sample, moved without changing its contents.
 Its recorded license URL comes from the previous application metadata; it is not a completed license review.
 Before distribution, verify each model's provenance, embedded restrictions, redistribution and modification permissions, and required attribution. Preserve the relevant notices alongside the model.
+
+The **Jarvis** system avatar has catalog ID `builtin-jarvis` and `renderer: "jarvis"`. It has no `file` field and uses no VRM model; its hologram is drawn by a dedicated application renderer. Name, author and license remain in the catalog as for other entries. Geographic data and its source are documented in `../jarvis/README.cs.md`. Jarvis cannot be deleted and can be selected like other avatars.

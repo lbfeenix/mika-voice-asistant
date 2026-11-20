@@ -82,6 +82,7 @@
     "cameraConfidence": 0.5,
     "resourceMode": "off",
     "resourceEnterSeconds": 6,
+    "resourceResumeSeconds": 45,
     "resourceGpuPercent": 60,
     "resourceCpuPercent": 85,
     "resourceMinFreeVramMiB": 768,

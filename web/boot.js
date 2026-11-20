@@ -25,6 +25,9 @@
     for (const name of [
       'conversation',
       'components',
+      'jarvis-scene',
+      'jarvis-webgl',
+      'jarvis',
       'display',
       'microphone-indicator',
       'home-assistant',

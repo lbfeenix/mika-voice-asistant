@@ -1,0 +1,545 @@
+(function (root) {
+  'use strict';
+
+  // All instance attributes are immutable. Only uniforms change during animation.
+  const VERTEX = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location=0) in vec4 aStart;
+layout(location=1) in vec4 aEnd;
+layout(location=2) in vec4 aStyle;
+layout(location=3) in vec4 aData;
+uniform mat3 uRotation;
+uniform mat3 uPlanet;
+uniform vec2 uViewport;
+uniform float uScale;
+uniform float uPhase;
+uniform vec2 uAudio;
+uniform uint uSeed;
+out vec4 vColor;
+out vec3 vWorld;
+out vec2 vLocal;
+flat out int vKind;
+const float FOCAL = 2.4;
+const float TAU = 6.283185307179586;
+
+float lightAt(float angle, float time) {
+  return 0.42 + pow(max(0.0, cos(angle-time*0.85-0.4)),24.0)*1.65
+    + pow(max(0.0, cos(angle+time*0.63-2.7)),12.0)*1.2
+    + pow(max(0.0, cos(angle-time*0.47-4.8)),18.0)*1.45;
+}
+float noiseValue(int cell, int step, uint seed) {
+  uint v = uint(cell+1)*0x9e3779b1u ^ uint(step+101)*0x85ebca6bu ^ seed;
+  v = (v ^ (v >> 16))*0x7feb352du;
+  v = (v ^ (v >> 15))*0x846ca68bu;
+  return float(v ^ (v >> 16))/4294967295.0;
+}
+float noiseCell(int index, float time, uint seed, int sectors) {
+  int cell = (index % sectors + sectors) % sectors;
+  float clock = time*9.0 + noiseValue(cell,0,seed)*2.0;
+  int step = int(floor(clock));
+  float blend = clamp((fract(clock)-0.12)/0.36,0.0,1.0);
+  return mix(noiseValue(cell,step,seed),noiseValue(cell,step+1,seed),blend)*2.0-1.0;
+}
+float angularNoise(float angle, float time, uint seed, int sectors) {
+  float p = angle/TAU*float(sectors);
+  int first = int(floor(p));
+  return mix(noiseCell(first,time,seed,sectors),
+    noiseCell(first+1,time,seed,sectors),fract(p));
+}
+float wave(float angle, float time, float ribbon, float voice) {
+  float quiet = sin(angle*3.0+time*0.85+ribbon*0.6)*0.5
+    + sin(angle*5.0-time*0.6+ribbon*0.95)*0.28
+    + sin(angle*8.0+time*0.4+ribbon*0.35)*0.18;
+  float speaking = sin(angle*29.0+time*0.85+ribbon*0.6)*0.5
+    + sin(angle*47.0-time*0.6+ribbon*0.95)*0.28
+    + sin(angle*73.0+time*0.4+ribbon*0.35)*0.18;
+  return mix(quiet,speaking,voice);
+}
+vec3 ringPoint(vec4 p, out vec2 noise) {
+  float angle=p.x, across=p.y, ribbon=p.z;
+  float amount = p.w > 0.5 ? uAudio.y : uAudio.x;
+  float time = p.w > 0.5 ? -uPhase*1.2 : uPhase;
+  float agitation = pow(max(0.0,(amount-0.08)/0.92),0.75);
+  float voice = min(1.0,agitation*4.0);
+  noise = vec2(0.0);
+  if (agitation > 0.0) {
+    noise.x=angularNoise(angle,time*1.15,uSeed+uint(ribbon)*157u,79);
+    noise.y=angularNoise(angle,-time*0.85,uSeed+uint(ribbon)*293u+7109u,53);
+  }
+  float width=0.012+sin(angle*4.0-time*0.3+ribbon)*0.003;
+  float ripple=mix(sin(angle*15.0-time*1.1+ribbon*1.5+across),
+    sin(angle*61.0-time*1.1+ribbon*1.5+across),voice)*(0.0008+amount*0.002);
+  float tremble=noise.x*(1.0+across*0.5)+noise.y*across*0.3
+    +sin(angle*31.0+time*26.0+ribbon*0.8-across*2.2)*0.12;
+  float radius=(p.w > 0.5 ? 0.285 : 0.405)
+    +(ribbon-1.0)*(0.012+agitation*0.016)
+    +wave(angle,time,ribbon,voice)*(0.016+amount*0.034)
+    +across*width+ripple+tremble*agitation*0.018;
+  float z=(ribbon-1.0)*0.018
+    +mix(sin(angle*3.0+time*0.7+ribbon*1.4),
+      sin(angle*23.0+time*0.7+ribbon*1.4),voice)*(0.013+amount*0.025)
+    +across*0.008*sin(angle*4.0-time*0.4+ribbon)
+    +sin(angle*10.0-time+ribbon)*0.002
+    +(noise.y*(1.0-across*0.4)+sin(angle*23.0+time*21.0+ribbon+across*1.8)*0.12)
+      *agitation*0.018;
+  return uRotation*vec3(cos(angle)*radius,sin(angle)*radius,z);
+}
+vec3 cubePoint(vec4 p, out vec3 normal, out float angle) {
+  angle=aData.w+uPhase*0.035;
+  float c=cos(angle), s=sin(angle);
+  mat3 local=mat3(c,s,0.0,-s,c,0.0,0.0,0.0,1.0);
+  normal=uRotation*local*aData.xyz;
+  return uRotation*(local*(p.xyz*0.0075)+vec3(c*0.335,s*0.335,0.0));
+}
+vec3 pointAt(vec4 p, int kind, out vec4 color) {
+  color=vec4(aData.xyz/255.0,aStyle.y);
+  if (kind==0) {
+    vec2 noise;
+    vec3 point=ringPoint(p,noise);
+    float amount=p.w>0.5 ? uAudio.y : uAudio.x;
+    float time=p.w>0.5 ? -uPhase*1.2 : uPhase;
+    float agitation=pow(max(0.0,(amount-0.08)/0.92),0.75);
+    float fracture=clamp(0.45+noise.x*0.85+noise.y*0.35,0.0,1.0);
+    float light=lightAt(p.x,time+p.z*0.6);
+    color.rgb=(p.w>0.5 ? vec3(52,219,244) : vec3(24,200,230))/255.0;
+    if (aStyle.w>0.5 && light>1.05) color.rgb=vec3(112,240,255)/255.0;
+    color.a=(aStyle.y+amount*(aStyle.w>0.5 ? 0.2 : 0.1))*light
+      *(0.78+clamp((point.z+0.45)/0.9,0.0,1.0)*0.32)
+      *(1.0-agitation*fracture*fracture);
+    if (aStyle.w< -0.5 && agitation*fracture>=0.48) color.a=0.0;
+    return point;
+  }
+  if (kind==1) {
+    float angle=p.x+uPhase*aData.w+p.w*0.7;
+    color.a*=0.8+lightAt(angle,uPhase*0.4+p.w)*0.25;
+    return uRotation*vec3(cos(angle)*p.y,sin(angle)*p.y,p.z);
+  }
+  if (kind==2 || kind==8) {
+    vec3 normal;
+    float angle;
+    vec3 point=cubePoint(p,normal,angle);
+    vec3 center=uRotation*vec3(cos(angle)*0.335,sin(angle)*0.335,0.0);
+    float shade=0.3+0.7*max(0.0,dot(normal,vec3(-0.4,-0.6,0.69)));
+    float light=lightAt(angle,uPhase*0.7+1.9);
+    if (kind==8) color=vec4(vec3(12,58.0+shade*48.0,77.0+shade*53.0)/255.0,
+      (0.2+uAudio.y*0.1)*light);
+    else color=vec4(vec3(74,213,244)/255.0,(0.16+uAudio.y*0.09)*light*shade);
+    if (dot(normal,vec3(0,0,FOCAL)-center)<=0.0) color.a=0.0;
+    return point;
+  }
+  if (kind==3) {
+    float activity=aData.w>0.5 ? uAudio.x : uAudio.y;
+    float angle=p.x+uPhase*aEnd.z;
+    float radius=p.y+sin(uPhase*0.7+aEnd.x)*0.004+activity*0.012;
+    float shimmer=0.65+0.35*sin(uPhase*aEnd.y+aEnd.x);
+    color=vec4(vec3(90,222,248)/255.0,aStyle.y*shimmer
+      *(0.75+lightAt(angle,aData.w>0.5 ? uPhase : -uPhase*1.2)*0.4+activity*0.4));
+    return uRotation*vec3(cos(angle)*radius,sin(angle)*radius,
+      p.z+sin(uPhase*0.35+aEnd.x)*0.006);
+  }
+  if (kind==4 || kind==5) {
+    vec3 point=uRotation*uPlanet*p.xyz*0.155;
+    bool front=point.z>=0.155*0.155/FOCAL;
+    color.a=kind==5 ? (front ? 1.0 : 0.18) : (front ? 0.29 : 0.055);
+    if (kind==5) color.rgb=(front ? vec3(156,243,255) : vec3(72,189,209))/255.0;
+    return point;
+  }
+  return p.xyz;
+}
+vec2 project(vec3 point) {
+  return point.xy*FOCAL/(FOCAL-point.z);
+}
+void main() {
+  int kind=int(aStyle.x);
+  vKind=kind;
+  // Two triangles form each line, particle, cube face or glow quad.
+  int corner=gl_VertexID;
+  vec2 uv=corner==0 ? vec2(0,0) : corner==1 ? vec2(1,0) : corner==2 ? vec2(0,1)
+    : corner==3 ? vec2(0,1) : corner==4 ? vec2(1,0) : vec2(1,1);
+  vec4 colorA, colorB;
+  vec3 a=pointAt(aStart,kind,colorA);
+  vec3 b=pointAt(aEnd,kind,colorB);
+  vec2 projected;
+  if (kind==9) {
+    projected=(uv-0.5)*1.2;
+    vWorld=vec3(projected,0);
+    vColor=vec4(1);
+  } else if (kind==8) {
+    vec4 p=vec4(aStart.xyz,0);
+    // aStart/aEnd are opposite corners; the normal selects the face's fixed axis.
+    vec3 delta=aEnd.xyz-aStart.xyz;
+    if (abs(aData.x)>0.5) p.yz+=delta.yz*uv;
+    else if (abs(aData.y)>0.5) p.xz+=delta.xz*uv;
+    else p.xy+=delta.xy*uv;
+    vWorld=pointAt(p,kind,vColor);
+    projected=project(vWorld);
+  } else if (kind==3) {
+    vWorld=a;
+    vColor=colorA;
+    projected=project(a)+(uv-0.5)*aStyle.z*FOCAL/(FOCAL-a.z);
+  } else {
+    vec2 start=project(a), end=project(b);
+    vec2 direction=end-start;
+    float length=max(length(direction),0.000001);
+    vec2 normal=vec2(-direction.y,direction.x)/length;
+    float width=aStyle.z==0.0 ? 1.0/uScale : aStyle.z;
+    if (kind==5 && a.z<0.155*0.155/FOCAL) width=0.0015;
+    projected=mix(start,end,uv.x)+normal*(uv.y-0.5)*max(width,0.65/uScale);
+    vWorld=mix(a,b,uv.x);
+    vColor=mix(colorA,colorB,uv.x);
+  }
+  vLocal=projected;
+  vec2 clip=projected*uScale*2.0/uViewport;
+  // Retain perspective-correct depth interpolation without a depth attachment.
+  float w=FOCAL-vWorld.z;
+  gl_Position=vec4(clip.x*w,-clip.y*w,0.0,w);
+}
+`;
+
+  const FRAGMENT = `#version 300 es
+precision highp float;
+in vec4 vColor;
+in vec3 vWorld;
+in vec2 vLocal;
+flat in int vKind;
+uniform float uGlow;
+uniform float uVoice;
+out vec4 outColor;
+void main() {
+  vec4 color=vColor;
+  if (vKind==9) {
+    float d=length(vLocal);
+    float first=0.065*uGlow+0.18*uVoice;
+    float middle=0.045*uGlow+0.1*uVoice;
+    float t=clamp((d-0.1)/0.44,0.0,1.0);
+    color=vec4(mix(vec3(0,130,158),vec3(0,139,170),min(1.0,t/0.65))/255.0,
+      t<0.65 ? mix(first,middle,t/0.65) : mix(middle,0.0,(t-0.65)/0.35));
+  } else if (vKind!=4 && vKind!=5 && vKind!=6) {
+    // Analytic sphere occlusion replaces per-frame CPU depth buckets and clipping paths.
+    vec3 ray=vec3(vLocal,-2.4);
+    float aa=dot(ray,ray), bb=-11.52, cc=5.76-0.155*0.155;
+    float discriminant=bb*bb-4.0*aa*cc;
+    if (discriminant>0.0) {
+      float t=(-bb-sqrt(discriminant))/(2.0*aa);
+      float surface=2.4-2.4*t;
+      if (vWorld.z<surface) discard;
+    }
+  }
+  float alpha=clamp(color.a,0.0,1.0);
+  outColor=vec4(color.rgb*alpha,alpha);
+}
+`;
+
+  function matrix(x, y, z) {
+    const values = root.JarvisMath.rotationMatrix(x, y, z);
+    return [
+      values[0],
+      values[3],
+      values[6],
+      values[1],
+      values[4],
+      values[7],
+      values[2],
+      values[5],
+      values[8],
+    ];
+  }
+
+  class JarvisWebGL {
+    static create(canvas, scene) {
+      const gl = canvas.getContext('webgl2', {
+        alpha: true,
+        antialias: true,
+        depth: false,
+        stencil: false,
+        preserveDrawingBuffer: false,
+        premultipliedAlpha: true,
+      });
+      if (!gl) return null;
+      return new JarvisWebGL(gl, scene);
+    }
+
+    constructor(gl, scene) {
+      this.gl = gl;
+      this.scene = scene;
+      this.batches = [];
+      this.shaders = [];
+      this.program = null;
+      this.vao = null;
+      this.coastlines = null;
+      try {
+        const compile = (type, source) => {
+          const shader = gl.createShader(type);
+          this.shaders.push(shader);
+          gl.shaderSource(shader, source);
+          gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+            throw new Error(gl.getShaderInfoLog(shader) || 'Could not compile Jarvis shader.');
+          return shader;
+        };
+        this.program = gl.createProgram();
+        gl.attachShader(this.program, compile(gl.VERTEX_SHADER, VERTEX));
+        gl.attachShader(this.program, compile(gl.FRAGMENT_SHADER, FRAGMENT));
+        gl.linkProgram(this.program);
+        if (!gl.getProgramParameter(this.program, gl.LINK_STATUS))
+          throw new Error(gl.getProgramInfoLog(this.program) || 'Could not link Jarvis shaders.');
+        this.uniforms = Object.fromEntries(
+          [
+            'Rotation',
+            'Planet',
+            'Viewport',
+            'Scale',
+            'Phase',
+            'Audio',
+            'Seed',
+            'Glow',
+            'Voice',
+          ].map((name) => [name, gl.getUniformLocation(this.program, `u${name}`)]),
+        );
+        this.vao = gl.createVertexArray();
+        this.build();
+      } catch (error) {
+        this.dispose();
+        throw error;
+      }
+    }
+
+    upload(values) {
+      const gl = this.gl;
+      const buffer = gl.createBuffer();
+      const batch = { buffer, count: values.length / 16, bytes: values.length * 4 };
+      this.batches.push(batch);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
+      return batch;
+    }
+
+    build() {
+      const values = [];
+      const add = (a, b, style, data = [0, 0, 0, 0]) => values.push(...a, ...b, ...style, ...data);
+      const point = (p) => [...p, 0];
+      add([0, 0, 0, 0], [0, 0, 0, 0], [9, 1, 0, 0]);
+      this.glow = this.upload(values);
+      values.length = 0;
+      for (let row = 0; row < 14; row++) {
+        for (let column = 0; column < 28; column++) {
+          const a = this.scene.sphere[row][column];
+          const b = this.scene.sphere[row + 1][column];
+          const c = this.scene.sphere[row + 1][column + 1];
+          for (const [start, end] of [
+            [a, b],
+            [b, c],
+            [c, a],
+          ])
+            add(point(start), point(end), [4, 1, 0.0014, 0], [151, 239, 255, 0]);
+        }
+      }
+      const limb = 0.155 / Math.sqrt(1 - (0.155 / 2.4) ** 2);
+      for (let i = 0; i < 384; i++) {
+        const a = (i / 384) * Math.PI * 2;
+        const b = ((i + 1) / 384) * Math.PI * 2;
+        add(
+          [Math.cos(a) * limb, Math.sin(a) * limb, 0, 0],
+          [Math.cos(b) * limb, Math.sin(b) * limb, 0, 0],
+          [6, 1, 0.0027, 0],
+          [190, 248, 255, 0],
+        );
+      }
+      this.planet = this.upload(values);
+      values.length = 0;
+      const guides = [
+        [0.205, 0.012, 0.045, 0.3, 64, 58],
+        [0.245, -0.018, -0.028, 0.24, 192, 192],
+        [0.365, 0.018, 0.018, 0.32, 96, 84],
+        [0.465, -0.014, -0.016, 0.26, 48, 45],
+      ];
+      guides.forEach(([radius, depth, speed, alpha, interval, visible], index) => {
+        for (let i = 0; i < 192; i++) {
+          if (i % interval >= visible) continue;
+          add(
+            [(i / 192) * Math.PI * 2, radius, depth, index],
+            [((i + 1) / 192) * Math.PI * 2, radius, depth, index],
+            [1, alpha, 0, 0],
+            [105, 214, 245, speed],
+          );
+        }
+      });
+      for (const p of this.scene.particles)
+        add(
+          [p.angle, p.radius, p.depth, 0],
+          [p.offset, p.flicker, p.speed, 0],
+          [3, p.brightness, p.size, 0],
+          [0, 0, 0, Number(p.outer)],
+        );
+      this.details = this.upload(values);
+      values.length = 0;
+      const faces = [
+        [
+          [-1, -1, -1],
+          [1, 1, -1],
+          [0, 0, -1],
+        ],
+        [
+          [-1, -1, 1],
+          [1, 1, 1],
+          [0, 0, 1],
+        ],
+        [
+          [-1, -1, -1],
+          [1, -1, 1],
+          [0, -1, 0],
+        ],
+        [
+          [-1, 1, -1],
+          [1, 1, 1],
+          [0, 1, 0],
+        ],
+        [
+          [-1, -1, -1],
+          [-1, 1, 1],
+          [-1, 0, 0],
+        ],
+        [
+          [1, -1, -1],
+          [1, 1, 1],
+          [1, 0, 0],
+        ],
+      ];
+      for (let i = 0; i < 96; i++) {
+        for (const [a, b, normal] of faces) {
+          const data = [...normal, (i / 96) * Math.PI * 2];
+          add(point(a), point(b), [8, 1, 0, 0], data);
+        }
+      }
+      this.faces = this.upload(values);
+      values.length = 0;
+      for (let i = 0; i < 96; i++) {
+        for (const [a, b, normal] of faces) {
+          const axes = normal.map((v, axis) => (v === 0 ? axis : -1)).filter((axis) => axis >= 0);
+          const c = [...a],
+            d = [...a];
+          c[axes[0]] = b[axes[0]];
+          d[axes[1]] = b[axes[1]];
+          for (const [start, end] of [
+            [a, c],
+            [c, b],
+            [b, d],
+            [d, a],
+          ])
+            add(point(start), point(end), [2, 1, 0.0013, 0], [...normal, (i / 96) * Math.PI * 2]);
+        }
+      }
+      this.edges = this.upload(values);
+      values.length = 0;
+      this.rings = [0, 1].map((ring) =>
+        [false, true].map((speaking) => {
+          const count = speaking ? 384 : 180;
+          const steps = speaking ? 3 : ring ? 4 : 5;
+          for (let ribbon = 0; ribbon < 3; ribbon++) {
+            for (let layer = 0; layer < steps; layer++) {
+              const across = layer / (steps - 1) - 0.5;
+              const boundary = layer === 0 || layer === steps - 1;
+              for (let i = 0; i < count; i++) {
+                const angle = (i / count) * Math.PI * 2;
+                const end = (((i + 1) % count) / count) * Math.PI * 2;
+                const a = [angle, across, ribbon, ring];
+                add(
+                  a,
+                  [end, across, ribbon, ring],
+                  [0, boundary ? 0.78 : 0.28, boundary ? 0.0012 : 0.0008, Number(boundary)],
+                );
+                if (layer + 1 < steps && i % 2 === 0) {
+                  const next = (layer + 1) / (steps - 1) - 0.5;
+                  add(a, [angle, next, ribbon, ring], [0, 0.22, 0.0007, -1]);
+                  add(a, [end, next, ribbon, ring], [0, 0.16, 0.0006, -1]);
+                }
+              }
+            }
+          }
+          const batch = this.upload(values);
+          values.length = 0;
+          return batch;
+        }),
+      );
+      this.setCoastlines(this.scene.coastlines);
+    }
+
+    setCoastlines(lines) {
+      if (lines === this.coastlines) return;
+      if (this.coast) {
+        this.gl.deleteBuffer(this.coast.buffer);
+        this.batches.splice(this.batches.indexOf(this.coast), 1);
+      }
+      this.coastlines = lines;
+      const values = [];
+      for (const line of lines || []) {
+        for (let i = 1; i < line.length; i++)
+          values.push(...line[i - 1], 0, ...line[i], 0, 5, 1, 0.0034, 0, 156, 243, 255, 0);
+      }
+      this.coast = this.upload(values);
+    }
+
+    draw(batch) {
+      if (!batch?.count) return;
+      const gl = this.gl;
+      gl.bindBuffer(gl.ARRAY_BUFFER, batch.buffer);
+      for (let i = 0; i < 4; i++) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i * 16);
+        gl.vertexAttribDivisor(i, 1);
+      }
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, batch.count);
+    }
+
+    render({ width, height, size, phase, spin, rotation, inputLevel, outputLevel, glow, voice }) {
+      const gl = this.gl,
+        u = this.uniforms;
+      gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(this.program);
+      gl.bindVertexArray(this.vao);
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.uniformMatrix3fv(u.Rotation, false, matrix(rotation.x, rotation.y, rotation.z));
+      gl.uniformMatrix3fv(u.Planet, false, matrix(spin * 0.23 + 0.315, spin * 0.17, spin * 0.11));
+      gl.uniform2f(u.Viewport, width, height);
+      gl.uniform1f(u.Scale, size);
+      gl.uniform1f(u.Phase, phase);
+      gl.uniform2f(u.Audio, inputLevel, outputLevel);
+      gl.uniform1ui(u.Seed, this.scene.noiseSeed);
+      gl.uniform1f(u.Glow, glow);
+      gl.uniform1f(u.Voice, voice);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.draw(this.glow);
+      this.draw(this.faces);
+      // Screen blending is commutative, so translucent light needs no CPU depth sort.
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.draw(this.planet);
+      this.draw(this.coast);
+      this.draw(this.details);
+      this.draw(this.edges);
+      this.draw(this.rings[0][Number(inputLevel > 0.08)]);
+      this.draw(this.rings[1][Number(outputLevel > 0.08)]);
+      gl.bindVertexArray(null);
+    }
+
+    dispose() {
+      const gl = this.gl;
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      gl.useProgram(null);
+      for (const batch of this.batches) gl.deleteBuffer(batch.buffer);
+      this.batches.length = 0;
+      if (this.vao) gl.deleteVertexArray(this.vao);
+      if (this.program) gl.deleteProgram(this.program);
+      for (const shader of this.shaders) gl.deleteShader(shader);
+      this.shaders.length = 0;
+      this.vao = this.program = null;
+    }
+  }
+
+  root.JarvisWebGL = JarvisWebGL;
+  if (typeof module !== 'undefined') module.exports = { JarvisWebGL, VERTEX, FRAGMENT };
+})(typeof window === 'undefined' ? globalThis : window);

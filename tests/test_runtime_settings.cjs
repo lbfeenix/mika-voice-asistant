@@ -6,6 +6,7 @@ const html = fs.readFileSync('web/index.html', 'utf8');
 const schema = Object.fromEntries(
   [
     ['resourceEnterSeconds', 0, 120, 'Automatic resource saving'],
+    ['resourceResumeSeconds', 0, 600, 'Automatic resource saving'],
     ['resourceGpuPercent', 1, 100, 'Automatic resource saving'],
     ['resourceCpuPercent', 1, 100, 'Automatic resource saving'],
     ['resourceMinFreeVramMiB', 0, 65536, 'Automatic resource saving'],
@@ -77,6 +78,9 @@ async function change(w, id, value) {
   assert.ok(el('resourceEnterSeconds').closest('.resource-panel'));
   assert.equal(el('resourceEnterSeconds').value, '6');
   await change(w, 'resourceEnterSeconds', 30);
+  assert.equal(el('resourceResumeSeconds').value, '45');
+  await change(w, 'resourceResumeSeconds', 0);
+  assert.equal(config.values.resourceResumeSeconds, 0);
   await change(w, 'resourceGpuPercent', 90);
   await change(w, 'resourceCpuPercent', 95);
   await change(w, 'resourceMinFreeVramMiB', 0);

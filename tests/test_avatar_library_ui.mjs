@@ -110,6 +110,22 @@ badUrl = '/model/model-1';
 await ui.start();
 assert.equal(selected, 'builtin');
 assert.equal(loaded.at(-1), '/builtin');
+items.push({
+  id: 'builtin-jarvis',
+  name: 'Jarvis',
+  renderer: 'jarvis',
+  system: true,
+  builtin: true,
+  url: '',
+});
+await ui.refresh();
+await ui.choose('builtin-jarvis');
+assert.equal(selected, 'builtin-jarvis');
+assert.equal(loaded.at(-1), '');
+assert.ok(el('avatarModelInfo').textContent.includes('System avatar'));
+assert.equal(el('avatarDelete').disabled, true);
+assert.equal(el('avatarModelWarning').hidden, true);
+await ui.choose('builtin');
 const demo = new AvatarTest(),
   gestures = new AvatarGestures();
 demo.start(10, gestures);

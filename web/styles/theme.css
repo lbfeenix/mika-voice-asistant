@@ -15,6 +15,9 @@
   --accent-border: hsl(var(--hue) 20% 40%);
   --field-border: hsl(var(--hue) 12% 36%);
   --button-border: hsl(var(--hue) 12% 40%);
+  --disabled-bg: #242424;
+  --disabled-border: #555;
+  --disabled-text: #909090;
   --meter-bg: hsl(var(--hue) 14% 5%);
   --sample-bg: hsl(var(--hue) 18% 15%);
   --user-bg: hsl(var(--hue) 25% 18%);
@@ -52,6 +55,19 @@
   --hue: 38;
   --saturation: 80%;
 }
+:root[data-color='jarvis'] {
+  --hue: 189;
+  --saturation: 81%;
+}
+:root[data-color='jarvis']:not([data-theme='light']) {
+  --bg: hsl(var(--hue) 45% 3%);
+  --card: hsl(var(--hue) 25% 8%);
+  --surface: hsl(var(--hue) 30% 5%);
+  --accent: #18c8e6;
+  --stage-center: hsl(var(--hue) 55% 15%);
+  --stage-mid: hsl(var(--hue) 50% 7%);
+  --stage-edge: hsl(var(--hue) 45% 2%);
+}
 :root[data-theme='light'] {
   color-scheme: light;
   --bg: hsl(var(--hue) 20% 97%);
@@ -65,6 +81,9 @@
   --accent-border: hsl(var(--hue) 30% 60%);
   --field-border: hsl(var(--hue) 14% 62%);
   --button-border: hsl(var(--hue) 14% 55%);
+  --disabled-bg: #eee;
+  --disabled-border: #b8b8b8;
+  --disabled-text: #777;
   --meter-bg: hsl(var(--hue) 14% 87%);
   --sample-bg: hsl(var(--hue) 35% 94%);
   --user-bg: hsl(var(--hue) 40% 92%);
@@ -81,6 +100,24 @@
   --record-bg: #a6322a;
   --shadow: #0002;
   --backdrop: #0006;
+}
+/* Disabled controls share neutral colors in every palette and settings panel. */
+:root :is(button, input, select, textarea):disabled {
+  background-color: var(--disabled-bg);
+  border-color: var(--disabled-border);
+  color: var(--disabled-text);
+  -webkit-text-fill-color: var(--disabled-text);
+  accent-color: var(--disabled-text);
+  cursor: not-allowed;
+  filter: grayscale(1);
+  opacity: 1;
+}
+:root :is(input, textarea):disabled::placeholder {
+  color: var(--disabled-text);
+  opacity: 1;
+}
+:root label:has(> input:disabled) {
+  color: var(--disabled-text);
 }
 .appearance-panel {
   margin-top: 20px;

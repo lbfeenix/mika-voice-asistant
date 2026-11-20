@@ -124,7 +124,9 @@
   }
   function apply() {
     const mode = el('avatarDisplayMode').value;
-    const background = mode === 'application' ? 'gradient' : mode,
+    document.body.classList.toggle('display-fullscreen', mode === 'fullscreen');
+    const background =
+        mode === 'application' ? 'gradient' : mode === 'fullscreen' ? 'transparent' : mode,
       border = mode === 'application' ? 'application' : mode === 'image' ? 'picture' : 'none';
     const identifier = el('avatarBackgroundImage').value,
       stage = el('avatarStage');
@@ -134,6 +136,7 @@
       background === 'image' && identifier
         ? `url("/api/display/image?id=${encodeURIComponent(identifier)}")`
         : '';
+    el('displayPictureFields').hidden = mode !== 'image';
     el('displayImageFields').hidden = background !== 'image';
     el('displayFrameFields').hidden = mode !== 'image';
     el('displayImageDelete').disabled =

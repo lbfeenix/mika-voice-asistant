@@ -2,6 +2,13 @@
 
 # The defaults live in config.defaults.json; this schema defines accepted values.
 RUNTIME_OPTIONS = {
+    "resourceResumeSeconds": (
+        0,
+        600,
+        "Automatic resource saving",
+        "Quiet time before resuming (seconds)",
+        "Decrease to resume sooner after load ends. Zero resumes at the next check. Detected games and GPU applications must exit first.",
+    ),
     "resourceEnterSeconds": (
         0,
         120,

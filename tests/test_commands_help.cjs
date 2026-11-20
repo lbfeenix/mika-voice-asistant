@@ -30,10 +30,16 @@ const { JSDOM, VirtualConsole } = require('jsdom');
     );
     w.HlasI18n = { language: 'cs', t: (text) => catalogs[w.HlasI18n.language][text] || text };
     w.HlasSettings = { get: (key) => structuredClone(defaults[key]), notify: () => {} };
+    w.fetch = async () => ({ ok: false });
     w.eval(fs.readFileSync('web/help.js', 'utf8'));
-    const button = el('openCommands'),
-      dialog = el('commandsDialog');
+    const button = el('openHelp'),
+      dialog = el('helpDialog');
+    assert.equal(el('openCommands'), null);
+    assert.equal(el('commandsDialog'), null);
     button.click();
+    el('helpCommandsTab').click();
+    assert.equal(el('helpReadmePanel').hidden, true);
+    assert.equal(el('helpCommandsPanel').hidden, false);
     assert.equal(dialog.open, true);
     assert.match(el('commandsStatus').textContent, /načtení knihovny/);
     const events = mountReactions(d, w);
@@ -68,7 +74,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
     events.definition('memory-save').phrases.en = [];
     w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
     assert.doesNotMatch(el('commandsRows').textContent, /remember that/);
-    el('closeCommands').click();
+    el('closeHelp').click();
     assert.equal(dialog.open, false);
     assert.equal(d.activeElement, button);
     assert.deepEqual(errors, []);

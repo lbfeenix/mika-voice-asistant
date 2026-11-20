@@ -1,6 +1,7 @@
 """Automatic resource yielding, independent of browser visibility and voice models."""
 
 import os
+import sys
 import threading
 import time
 import math
@@ -8,6 +9,7 @@ import math
 
 RESOURCE_THRESHOLDS = {
     "resourceEnterSeconds": "enterSeconds",
+    "resourceResumeSeconds": "resumeSeconds",
     "resourceGpuPercent": "gpuPercent",
     "resourceCpuPercent": "cpuPercent",
     "resourceMinFreeVramMiB": "minFreeVramMiB",
@@ -18,7 +20,7 @@ def validate_monitor(options):
     limits = {
         "pollSeconds": (1, 60),
         "enterSeconds": (0, 120),
-        "resumeSeconds": (5, 600),
+        "resumeSeconds": (0, 600),
         "gpuPercent": (1, 100),
         "cpuPercent": (1, 100),
         "minFreeVramMiB": (0, 65536),
@@ -37,7 +39,9 @@ def validate_monitor(options):
 
 
 class ResourcePolicy:
-    def __init__(self, settings, sample, release, resume, options, clock=time.monotonic):
+    def __init__(
+        self, settings, sample, release, resume, options, clock=time.monotonic, event_log=None
+    ):
         validate_monitor(options)
         self.settings = settings
         self.sample = sample
@@ -57,6 +61,50 @@ class ResourcePolicy:
         self.quiet_since = None
         self.owners = set()
         self.metrics = {}
+        self.event_log = event_log
+        self.log_error_reported = False
+        self.active_since = None
+        self.logged_mode = None
+        self.logged_error = ""
+        self.effective_options = dict(options)
+        self.trigger_processes = []
+
+    def _event(self, event, **details):
+        if self.event_log is None:
+            return
+        try:
+            self.event_log(
+                {
+                    "event": event,
+                    "active": self.active,
+                    "reason": self.reason,
+                    "mode": self.logged_mode,
+                    "metrics": dict(self.metrics),
+                    "thresholds": {
+                        key: value
+                        for key, value in self.effective_options.items()
+                        if key != "ignoredProcesses"
+                    },
+                    "trigger_processes": list(self.trigger_processes),
+                    **details,
+                }
+            )
+        except Exception as error:
+            # Diagnostics must never prevent yielding or restoring resources.
+            if not self.log_error_reported:
+                print("Resource event logging failed: " + str(error), file=sys.stderr)
+                self.log_error_reported = True
+
+    def _activate(self, reason, **details):
+        previous_reason = self.reason
+        was_active = self.active
+        self.active = True
+        self.reason = reason
+        if not was_active:
+            self.active_since = self.clock()
+            self._event("saving_started", **details)
+        elif previous_reason != reason:
+            self._event("saving_reason_changed", previous_reason=previous_reason, **details)
 
     def status(self):
         with self.lock:
@@ -82,6 +130,11 @@ class ResourcePolicy:
         close = getattr(self.sample, "close", None)
         if close:
             close()
+        with self.lock:
+            self._event("monitor_stopped")
+            close_log = getattr(self.event_log, "close", None)
+            if close_log:
+                close_log()
 
     def _loop(self):
         while not self.closed.is_set():
@@ -90,6 +143,9 @@ class ResourcePolicy:
             except Exception as error:
                 with self.lock:
                     self.error = str(error)
+                    if self.logged_error != self.error:
+                        self._event("monitor_error", error=self.error)
+                        self.logged_error = self.error
             self.wake.wait(self.options["pollSeconds"])
             self.wake.clear()
 
@@ -100,9 +156,9 @@ class ResourcePolicy:
         ):
             return False
         with self.lock:
-            self.active = True
+            self._event("allocation_failure", error_type=type(error).__name__)
+            self._activate("memory", source="allocation_failure")
             self.ready = False
-            self.reason = "memory"
             self.quiet_since = None
         self.wake.set()
         return True
@@ -157,8 +213,29 @@ class ResourcePolicy:
             reason = "manual"
 
         with self.lock:
+            self.effective_options = options
             self.metrics = {key: value for key, value in metrics.items() if key != "processes"}
+            processes = metrics.get("processes", {})
+            involved = self.owners | {
+                pid
+                for pid, usage in metrics.get("gpu", {}).items()
+                if usage >= options["gpuPercent"]
+            }
+            self.trigger_processes = sorted(
+                ({"pid": pid, "name": processes.get(pid, "")} for pid in involved),
+                key=lambda item: (item["name"].casefold(), item["pid"]),
+            )
+            if self.logged_mode != mode:
+                event = "monitor_started" if self.logged_mode is None else "mode_changed"
+                previous_mode = self.logged_mode
+                self.logged_mode = mode
+                self._event(event, previous_mode=previous_mode)
             self.error = metrics.get("error", "")
+            if self.error != self.logged_error:
+                self._event(
+                    "monitor_error" if self.error else "monitor_recovered", error=self.error
+                )
+                self.logged_error = self.error
             if reason:
                 self.quiet_since = None
                 if self.since is None:
@@ -168,15 +245,26 @@ class ResourcePolicy:
                     or reason == "game"
                     or now - self.since >= options["enterSeconds"]
                 ):
-                    self.active = True
-                    self.reason = reason
+                    self._activate(
+                        reason,
+                        source="sample" if mode == "automatic" else "manual",
+                        sustained_seconds=round(now - self.since, 3),
+                    )
             else:
                 self.since = None
                 if self.quiet_since is None:
                     self.quiet_since = now
-                if mode == "off" or now - self.quiet_since >= self.options["resumeSeconds"]:
+                if mode == "off" or now - self.quiet_since >= options["resumeSeconds"]:
                     if self.active:
                         self.resume()
+                        self.active = False
+                        self._event(
+                            "saving_ended",
+                            source="disabled" if mode == "off" else "quiet",
+                            duration_seconds=round(now - self.active_since, 3),
+                            quiet_seconds=round(now - self.quiet_since, 3),
+                        )
+                        self.active_since = None
                     self.active = False
                     self.ready = False
                     self.reason = ""
@@ -187,3 +275,5 @@ class ResourcePolicy:
             released = self.release()
             with self.lock:
                 self.ready = bool(released)
+                if self.ready:
+                    self._event("resources_released")

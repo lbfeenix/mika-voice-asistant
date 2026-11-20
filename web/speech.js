@@ -173,9 +173,15 @@
     )
       return;
     s.output?.stop();
-    if (s.output && retainedUrl) {
+    if (s.lastClip?.stream && retainedUrl && s.kind !== 'remark') {
+      player.srcObject = null;
       player.src = retainedUrl;
       player.load();
+      window.dispatchEvent(
+        new CustomEvent('hlas:speech-clip', {
+          detail: { url: retainedUrl, blob: s.lastClip.blob, cues: s.lastClip.cues },
+        }),
+      );
     }
     sessions.shift();
     for (const url of s.urls) if (url !== retainedUrl) URL.revokeObjectURL(url);
@@ -371,6 +377,7 @@
           if (!valid(s) || s.current !== item) return;
           if (!s.output) player.pause();
           if (item.url) retainedUrl = item.url;
+          s.lastClip = item;
           s.played++;
           s.current = null;
           playNext(s);

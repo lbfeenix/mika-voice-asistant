@@ -49,6 +49,22 @@ def glb(data):
 
 
 class AvatarFiles(unittest.TestCase):
+    def test_jarvis_is_a_protected_system_avatar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            library = AvatarLibrary(Store(directory))
+            item = next(
+                item for item in library.catalog()["items"] if item["id"] == "builtin-jarvis"
+            )
+            self.assertTrue(item["system"])
+            self.assertTrue(item["builtin"])
+            self.assertEqual(item["renderer"], "jarvis")
+            self.assertEqual(item["url"], "")
+            self.assertNotIn("file", item)
+            library.select(item["id"])
+            self.assertEqual(AvatarLibrary(Store(directory)).catalog()["selected"], item["id"])
+            with self.assertRaises(ValueError):
+                library.delete(item["id"])
+
     def test_multiple_bundled_avatars_use_catalog_metadata_and_persist_selection(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -116,7 +132,7 @@ class AvatarFiles(unittest.TestCase):
             store = Store(directory)
             library = AvatarLibrary(store)
             ids = [library.upload(f"Postava {i}.vrm", glb(document(i % 2))) for i in range(3)]
-            self.assertEqual(len(library.catalog()["items"]), 4)
+            self.assertEqual(len(library.catalog()["items"]), 5)
             library.select(ids[1])
             data = library.read(ids[1])
             camera = {"direction": [0, 0, 1], "free": {"distance": 3, "target": [0.2, 1.2, 0]}}
@@ -148,7 +164,7 @@ class AvatarFiles(unittest.TestCase):
                 camera,
                 "Deleting an avatar preserves the shared camera",
             )
-            self.assertEqual(len(library.catalog()["items"]), 3)
+            self.assertEqual(len(library.catalog()["items"]), 4)
             with self.assertRaises(ValueError):
                 library.read(ids[1])
             with self.assertRaises(ValueError):

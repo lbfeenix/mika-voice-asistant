@@ -63,6 +63,8 @@
     {"symbols": ["q"], "cs": "quekto", "en": "quecto"}
   ],
   "units": [
+    {"symbols": ["B"], "prefix": true, "cs": ["bajt", "bajty", "bajtů", "bajtu"], "en": ["byte", "bytes"], "denominator": {"cs": "bajt", "en": "byte"}},
+    {"symbols": ["b", "bit"], "prefix": true, "cs": ["bit", "bity", "bitů", "bitu"], "en": ["bit", "bits"], "denominator": {"cs": "bit", "en": "bit"}},
     {"symbols": ["m"], "prefix": true, "cs": ["metr", "metry", "metrů", "metru"], "en": ["metre", "metres"], "denominator": {"cs": "metr", "en": "metre"}, "aliases": {"en": ["meter", "meters"]}},
     {"symbols": ["g"], "prefix": true, "cs": ["gram", "gramy", "gramů", "gramu"], "en": ["gram", "grams"], "denominator": {"cs": "gram", "en": "gram"}},
     {"symbols": ["s"], "prefix": true, "time": true, "cs": ["sekunda", "sekundy", "sekund", "sekundy"], "en": ["second", "seconds"], "denominator": {"cs": "sekundu", "en": "second"}},

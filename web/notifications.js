@@ -6,11 +6,13 @@
   const button = document.createElement('button');
   button.id = 'openNotifications';
   button.type = 'button';
-  button.className = 'secondary notification-bell';
+  button.className = 'secondary header-icon notification-bell';
   button.setAttribute('aria-haspopup', 'dialog');
   button.setAttribute('aria-controls', 'notificationCenter');
   button.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="notification-count" hidden></span>`;
-  nav.prepend(button);
+  const chatToggle = nav.querySelector('#toggleChat');
+  if (chatToggle) chatToggle.before(button);
+  else nav.prepend(button);
   const badge = button.querySelector('span');
   const dialog = document.createElement('dialog');
   dialog.id = 'notificationCenter';

@@ -264,6 +264,7 @@
     updateReferenceStatus();
     clearInterval(clock);
     clock = null;
+    window.HlasJarvis?.detachMicrophone(stream);
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
     if (context && context.state !== 'closed') await context.close();
@@ -709,6 +710,7 @@
       context.createMediaStreamSource(stream).connect(node);
       node.connect(sink);
       sink.connect(context.destination);
+      window.HlasJarvis?.attachMicrophone(context, stream);
       node.port.onmessage = ({ data }) => {
         if (generation !== run) return;
         if (data.type === 'level') {

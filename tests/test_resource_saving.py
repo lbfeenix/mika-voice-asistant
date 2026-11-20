@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 import json
+import io
 from pathlib import Path
 import tempfile
 import threading
@@ -56,6 +57,7 @@ class ResourceSettingsTests(unittest.TestCase):
             store = Store(directory)
             thresholds = {
                 "resourceEnterSeconds": 30,
+                "resourceResumeSeconds": 0,
                 "resourceGpuPercent": 90,
                 "resourceCpuPercent": 95,
                 "resourceMinFreeVramMiB": 0,
@@ -71,11 +73,18 @@ class ResourceSettingsTests(unittest.TestCase):
     def test_legacy_thresholds_remain_visible_until_overridden(self):
         with temporary_directory() as directory:
             store = Store(directory)
-            store.config["resourceMonitor"] = {"enterSeconds": 25, "minFreeVramMiB": 0}
+            store.config["resourceMonitor"] = {
+                "enterSeconds": 25,
+                "resumeSeconds": 12,
+                "minFreeVramMiB": 0,
+            }
             self.assertEqual(store.effective_settings()["resourceEnterSeconds"], 25)
+            self.assertEqual(store.effective_settings()["resourceResumeSeconds"], 12)
             self.assertEqual(store.public_settings()["defaults"]["resourceMinFreeVramMiB"], 0)
             store.patch_settings({"resourceEnterSeconds": 40})
             self.assertEqual(store.effective_settings()["resourceEnterSeconds"], 40)
+            store.patch_settings({"resourceResumeSeconds": 0})
+            self.assertEqual(Store(directory).effective_settings()["resourceResumeSeconds"], 0)
 
 
 class ResourcePolicyTests(unittest.TestCase):
@@ -85,6 +94,7 @@ class ResourcePolicyTests(unittest.TestCase):
         self.now = 0
         self.release = Mock(return_value=True)
         self.resume = Mock()
+        self.events = []
         self.policy = ResourcePolicy(
             lambda: self.values,
             lambda: self.metrics,
@@ -92,7 +102,100 @@ class ResourcePolicyTests(unittest.TestCase):
             self.resume,
             load_defaults()["resourceMonitor"],
             clock=lambda: self.now,
+            event_log=self.events.append,
         )
+
+    def test_transition_log_contains_evidence_without_repeating_every_poll(self):
+        self.metrics = {
+            "processes": {42: "game.exe", 43: "unrelated.exe"},
+            "gpu": {42: 90},
+            "cpu": 12,
+            "freeVramMiB": [2048],
+        }
+        self.policy.tick()
+        self.now = 6
+        self.policy.tick()
+        self.policy.tick()
+        starts = [event for event in self.events if event["event"] == "saving_started"]
+        self.assertEqual(len(starts), 1)
+        self.assertEqual(starts[0]["reason"], "gpu")
+        self.assertEqual(starts[0]["metrics"]["gpu"], {42: 90})
+        self.assertEqual(starts[0]["thresholds"]["gpuPercent"], 60)
+        self.assertEqual(starts[0]["sustained_seconds"], 6)
+        self.assertEqual(starts[0]["trigger_processes"], [{"pid": 42, "name": "game.exe"}])
+        self.assertNotIn("processes", starts[0]["metrics"])
+        self.metrics = {"processes": {}, "gpu": {}}
+        self.now = 10
+        self.policy.tick()
+        self.now = 55
+        self.policy.tick()
+        self.policy.tick()
+        ends = [event for event in self.events if event["event"] == "saving_ended"]
+        self.assertEqual(len(ends), 1)
+        self.assertFalse(ends[0]["active"])
+        self.assertEqual(ends[0]["duration_seconds"], 49)
+        self.assertEqual(ends[0]["quiet_seconds"], 45)
+        self.assertEqual(ends[0]["source"], "quiet")
+        self.assertEqual(sum(event["event"] == "resources_released" for event in self.events), 1)
+
+    def test_emergency_manual_and_disabled_transitions_are_logged(self):
+        self.policy.tick()
+        self.policy.memory_failure(RuntimeError("CUDA out of memory"))
+        self.assertEqual(self.events[-1]["source"], "allocation_failure")
+        self.policy.tick()
+        self.assertEqual(self.events[-1]["event"], "resources_released")
+        self.values["resourceMode"] = "paused"
+        self.policy.tick()
+        self.assertEqual(self.events[-1]["event"], "saving_reason_changed")
+        self.assertEqual(self.events[-1]["reason"], "manual")
+        self.values["resourceMode"] = "off"
+        self.policy.tick()
+        self.assertEqual(self.events[-1]["event"], "saving_ended")
+        self.assertEqual(self.events[-1]["source"], "disabled")
+        self.policy.close()
+        self.assertEqual(self.events[-1]["event"], "monitor_stopped")
+
+    def test_failed_release_logs_completion_only_after_success(self):
+        self.release.side_effect = [False, True]
+        self.values["resourceMode"] = "paused"
+        self.policy.tick()
+        self.assertNotIn("resources_released", [event["event"] for event in self.events])
+        self.policy.tick()
+        self.assertEqual(self.events[-1]["event"], "resources_released")
+
+    def test_monitor_errors_do_not_activate_saving_and_are_logged_once(self):
+        self.policy.sample = Mock(side_effect=OSError("Counters unavailable"))
+        for self.now in (0, 100, 200):
+            self.policy.tick()
+        self.assertFalse(self.policy.active)
+        self.release.assert_not_called()
+        self.assertEqual(sum(event["event"] == "monitor_error" for event in self.events), 1)
+        self.policy.sample = lambda: self.metrics
+        self.policy.tick()
+        self.assertEqual(self.events[-1]["event"], "monitor_recovered")
+
+    def test_log_failure_does_not_block_saving_or_resuming(self):
+        self.policy.event_log = Mock(side_effect=OSError("Disk unavailable"))
+        self.values["resourceMode"] = "paused"
+        with patch("sys.stderr", new=io.StringIO()) as output:
+            self.policy.tick()
+            self.values["resourceMode"] = "off"
+            self.policy.tick()
+        self.release.assert_called_once()
+        self.resume.assert_called_once()
+        self.assertEqual(output.getvalue().count("Resource event logging failed"), 1)
+
+    def test_low_vram_can_trigger_without_an_external_application(self):
+        self.metrics = {"processes": {}, "gpu": {}, "freeVramMiB": [300]}
+        self.policy.tick()
+        self.assertFalse(self.policy.active)
+        self.now = 6
+        self.policy.tick()
+        start = next(event for event in self.events if event["event"] == "saving_started")
+        self.assertEqual(start["reason"], "memory")
+        self.assertEqual(start["source"], "sample")
+        self.assertEqual(start["trigger_processes"], [])
+        self.assertEqual(start["metrics"]["freeVramMiB"], [300])
 
     def test_sustained_gpu_load_yields_once_and_waits_for_application_exit(self):
         self.metrics = {"processes": {42: "game.exe"}, "gpu": {42: 90}}
@@ -113,6 +216,36 @@ class ResourcePolicyTests(unittest.TestCase):
         self.policy.tick()
         self.assertTrue(self.policy.active)
         self.now = 145
+        self.policy.tick()
+        self.assertFalse(self.policy.active)
+        self.resume.assert_called_once()
+
+    def test_resume_delay_can_change_while_waiting(self):
+        self.values["resourceMode"] = "paused"
+        self.policy.tick()
+        self.values["resourceMode"] = "automatic"
+        self.now = 10
+        self.policy.tick()
+        self.now = 14
+        self.policy.tick()
+        self.assertTrue(self.policy.active)
+        self.values["resourceResumeSeconds"] = 5
+        self.now = 15
+        self.policy.tick()
+        self.assertFalse(self.policy.active)
+        self.resume.assert_called_once()
+
+    def test_zero_resume_delay_waits_for_detected_application_exit(self):
+        self.values["resourceResumeSeconds"] = 0
+        self.metrics = {"processes": {42: "game.exe"}, "gpu": {42: 90}}
+        self.policy.tick()
+        self.now = 6
+        self.policy.tick()
+        self.metrics["gpu"] = {}
+        self.now = 100
+        self.policy.tick()
+        self.assertTrue(self.policy.active)
+        self.metrics["processes"] = {}
         self.policy.tick()
         self.assertFalse(self.policy.active)
         self.resume.assert_called_once()

@@ -50,7 +50,9 @@ export class AvatarLibraryUI {
           item.title,
           item.author &&
             (this.document.defaultView.HlasI18n?.t('Author:') || 'Author:') + ' ' + item.author,
-          'VRM ' + item.version,
+          item.system
+            ? this.document.defaultView.HlasI18n?.t('System avatar') || 'System avatar'
+            : 'VRM ' + item.version,
           item.size && (item.size / 1024 / 1024).toFixed(1) + ' MiB',
           item.license &&
             (this.document.defaultView.HlasI18n?.t('License:') || 'License:') + ' ' + item.license,

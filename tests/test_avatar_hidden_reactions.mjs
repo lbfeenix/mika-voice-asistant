@@ -11,7 +11,7 @@ const playback = source.slice(
 const context = vm.createContext({ assert });
 await vm.runInContext(
   `(async () => {
-    let visible = true, failed = false, resourceContextLost = false, enabled = true, played = 0, waited = 0;
+    let visible = true, failed = false, resourceContextLost = false, systemAvatar = false, enabled = true, played = 0, waited = 0;
     const document = { hidden: false, hasFocus: () => false };
     const window = {};
     const el = () => ({ checked: enabled });

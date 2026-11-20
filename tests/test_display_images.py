@@ -19,6 +19,26 @@ PNG = base64.b64decode(
 
 
 class DisplayImageTests(unittest.TestCase):
+    def test_fullscreen_mode_survives_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory)
+            store.patch_settings({"avatarDisplayMode": "fullscreen"})
+            self.assertEqual(
+                Store(directory).effective_settings()["avatarDisplayMode"], "fullscreen"
+            )
+
+    def test_legacy_jarvis_background_becomes_system_avatar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory)
+            values = json.loads(store.config_path.read_text(encoding="utf-8"))
+            values["values"].update(avatarDisplayMode="jarvis", avatarEnabled=False)
+            store.config_path.write_text(json.dumps(values), encoding="utf-8")
+            migrated = Store(directory).effective_settings()
+            self.assertEqual(migrated["avatarDisplayMode"], "transparent")
+            self.assertEqual(migrated["avatarModel"], "builtin-jarvis")
+            self.assertTrue(migrated["avatarEnabled"])
+            self.assertEqual(Store(directory).effective_settings(), migrated)
+
     def test_restart_backup_and_delete_preserve_display_mode(self):
         with tempfile.TemporaryDirectory() as directory:
             store = Store(directory)
@@ -61,6 +81,15 @@ class DisplayImageTests(unittest.TestCase):
                 )
 
             try:
+                with urlopen(base + "/jarvis-scene.js") as response:
+                    self.assertEqual(response.headers.get_content_type(), "text/javascript")
+                    self.assertIn(b"class JarvisScene", response.read())
+                with urlopen(base + "/jarvis-webgl.js") as response:
+                    self.assertEqual(response.headers.get_content_type(), "text/javascript")
+                    self.assertIn(b"class JarvisWebGL", response.read())
+                with urlopen(base + "/assets/jarvis/earth-coastlines.json") as response:
+                    self.assertEqual(response.headers.get_content_type(), "application/json")
+                    self.assertEqual(json.load(response)["type"], "MultiLineString")
                 with urlopen(base + "/assets/frames/catalog.json") as response:
                     self.assertEqual(json.load(response)["frames"][0]["id"], "01")
                 with urlopen(base + "/assets/frames/01/corner.png") as response:
@@ -70,6 +99,7 @@ class DisplayImageTests(unittest.TestCase):
                     "/assets/frames/../avatars/avatar.vrm",
                     "/assets/frames/README.md",
                     "/assets/frames/01/missing.png",
+                    "/assets/jarvis/README.cs.md",
                 ):
                     with self.assertRaises(HTTPError) as error:
                         urlopen(base + path)

@@ -2,13 +2,22 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Remaining implementation, validation, confirmed outcomes and deferred ideas; updated November 19, 2026.
+Remaining implementation, validation, confirmed outcomes and deferred ideas; updated November 20, 2026.
 Completed features and their controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks; ✔️ sections contain confirmed outcomes; ❌ sections contain deferred or rejected options. Recording a task does not authorize starting its implementation automatically.
 
 ## 💡 Current priority: everyday use, GUI, controls and settings
 
 User decision on November 19, 2026, after confirming the working desktop variant. Focus now on actual application use, fixes and refinement of the GUI, controls and especially the entire settings experience. Select concrete changes based on everyday experience. Leave further application expansion for a later phase; ideas recorded below do not authorize starting implementation.
+
+## 💡 Switchable assistant profiles: an idea to explore
+
+User idea from November 20, 2026; record for later exploration only, without implementation now. Allow switching between separate personalities: for example, Jarvis as a male technical expert remembering technical matters, and Mika as a female entertaining assistant for lighthearted conversations.
+
+- **Identity and behavior:** each profile has its own name, gender, personality, role and communication style.
+- **Settings:** switching profiles also switches LLM settings including instructions and parameters, voice, avatar settings and other related preferences. A profile is broader than avatar selection alone.
+- **Memory and history:** design separation of context, history and long-term memory so Jarvis follows technical topics and Mika her conversations. Shared information and rules for transferring it remain to be explored.
+- **Switching and persistence:** explore simple controls, behavior when switching during a conversation and the scope of shared versus profile-specific settings. Keep editable profile data outside application code; build on `.local/config.json` and `config.defaults.json` while preserving user edits and explicitly empty values.
 
 ## 💡 Google Calendar and Tasks: spoken reminders
 
@@ -19,6 +28,12 @@ Idea confirmed by the user on November 15, 2026; record only for now and defer i
 - Remind the user of incomplete tasks due today and overdue tasks. The public Tasks API currently exposes the due date without a specific time; verify this limitation again during implementation and offer a separate reminder time in Mika if needed. Leave voice creation and editing of events or tasks as a further, separately agreed enhancement.
 - The first version may require both a running backend and an open frontend. Once a Windows application exists, allow synchronization and reminders while minimized, potentially using a system tray icon and Windows notifications. Verify scheduling and speech playback with a hidden window; wrapping the website alone does not provide this behavior. Reminders while the computer is powered off are outside this proposal.
 - Protect authentication tokens locally and allow account disconnection. Store settings in `.local/config.json` with defaults in `config.defaults.json`; keep editable text and translations outside code and preserve custom and explicitly empty values.
+
+## 💡 Jarvis: further system-avatar development
+
+Intent confirmed by the user on November 20, 2026. [Jarvis](README.md#jarvis-system-avatar) is already an implemented system avatar: a complete spatial holographic scene with a planet, voice waves, cube ring, technical circles, points and glow. It replaces the VRM character, reacts separately to the microphone and Mika's voice, and supports rotation and zoom of the whole hologram.
+
+Continue gradually extending and refining it through everyday experience and agreement with the user, especially its visual appearance, audio reactions and interactions. Determine specific features, scope and priorities as development proceeds; this entry establishes no fixed enhancement list. Preserve clarity and switching between Jarvis and VRM avatars, and verify performance during ordinary voice operation.
 
 ## 💡 Camera: presence, greetings and visual analysis
 
@@ -131,6 +146,15 @@ Implemented features, individual movements and the in-place dance decision are d
 - Validate experimental motion-based BPM estimation against known original music tempos on more choreographies and improve coverage of irregular clips; tentative suggestions are not confirmed BPM values.
 - Implement native Linux capture through PulseAudio/PipeWire monitors; the provider registry is ready, but no working Linux source exists yet.
 - Extend shared-audio verification to more browser/device combinations. Existing user verification and Firefox limitations are documented in README.
+
+## 💡 Automatic camera movement during dancing
+
+Idea recorded on November 19, 2026; defer implementation for now. The user prefers automatically generated camera movement around the avatar over loading a camera animation for a specific choreography.
+
+- Design an optional dance camera with slow arcs around the avatar, gentle zooming and height changes, also usable during procedural dancing to live music.
+- Adapt movement and framing to avatar size; consider calm front and oblique views as the default rather than continuous 360° orbiting.
+- Build on the existing automatic full-body framing, yield control to the user on manual interaction, and smoothly restore the original view after dancing without overwriting saved camera settings.
+- Keep movement parameters in separate configuration data. Leave VMD camera animation import for specific routines as a possible later extension, outside the initial implementation.
 
 ## 💡 Extensions and refinement of spontaneous remarks
 

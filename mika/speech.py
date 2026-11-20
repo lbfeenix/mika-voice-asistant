@@ -12,6 +12,7 @@ import wave
 from mika.voice_library import VoiceLibrary
 from mika.voice_cache import VoiceCache
 from mika.tts_notation import normalize_notation
+from mika.tts_abbreviations import normalize_abbreviations
 
 VOICE_NAMES = {
     "cs_CZ-kasandra-medium": "Kasandra · female Czech voice",
@@ -126,6 +127,7 @@ def spoken_text(text, language="cs"):
     text = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s+|>(?!\s*=?\s*[+−-]?\d)\s*|[-*+]\s+)", "", text)
     text = re.sub(r"(?m)^\s*[-|: ]{3,}\s*$", "", text)
     text = re.sub(r"(\d)\s*\*(?=\s*[+−-]?\d)", r"\1 × ", text)
+    text = normalize_abbreviations(text, language)
     text = re.sub(r"[*_`|]", "", text)
     text = normalize_notation(text, language)
     text = EMOTICON.sub(" ", EMOJI.sub(" ", text))

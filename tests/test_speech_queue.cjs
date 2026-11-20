@@ -705,6 +705,18 @@ const stream = (turn, text, phase = 'answering') =>
   streamedPlayer.end();
   await settle();
   assert.equal(context.window.HlasSpeech.busy, false);
+  const replayClip = events.filter((event) => event.type === 'hlas:speech-clip').at(-1).detail;
+  assert.equal(replayClip.streaming, undefined, 'Replay uses the completed WAV for lip sync');
+  assert.equal(replayClip.url, el('speechPlayer').src);
+  assert.equal(await replayClip.blob.text(), 'streamed WAV');
+  assert.deepEqual(replayClip.cues, streamedPlayer.cues || []);
+  assert.equal(context.window.HlasSpeech.streamFrame(), null);
+  const callsBeforeReplay = calls.length;
+  await el('speechPlayer').play();
+  assert.equal(context.window.HlasSpeech.busy, true);
+  assert.equal(calls.length, callsBeforeReplay, 'Native replay does not synthesize again');
+  el('speechPlayer').end();
+  assert.equal(context.window.HlasSpeech.busy, false);
   fire('hlas:read-answer', { text: 'Cancel streamed speech.', messageKey: 'cancel-audio' });
   await settle();
   const cancelledStream = streamPlayers.at(-1);

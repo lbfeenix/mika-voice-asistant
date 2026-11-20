@@ -357,7 +357,7 @@ async function page(conversation = false, legacy = null) {
       ['export', '#recognitionComparison'],
       ['transcribe', '#recognitionComparison'],
       ['musicTempo', '#musicDiagnostics'],
-      ['avatarState', '#avatarStage'],
+      ['avatarState', '.companion-header .avatar-status-bubble'],
     ]) {
       assert.ok(
         document.getElementById(id).closest(parent),
@@ -550,10 +550,18 @@ async function page(conversation = false, legacy = null) {
   assert.equal(config.values.assistantGender, 'feminine');
   let interrupts = 0;
   cw.addEventListener('hlas:interrupt', () => interrupts++);
+  const microphoneIcon = ce('startConversation').querySelector('svg');
+  assert.ok(microphoneIcon);
   ce('startConversation').click();
   assert.equal(ce('continuousListen').checked, true);
+  assert.equal(ce('startConversation').getAttribute('aria-pressed'), 'true');
+  assert.equal(ce('startConversation').getAttribute('aria-label'), 'Turn listening off');
+  assert.equal(ce('startConversation').querySelector('svg'), microphoneIcon);
   ce('stopConversation').click();
   assert.equal(ce('continuousListen').checked, false);
+  assert.equal(ce('startConversation').getAttribute('aria-pressed'), 'false');
+  assert.equal(ce('startConversation').getAttribute('aria-label'), 'Turn listening on');
+  assert.equal(ce('startConversation').querySelector('svg'), microphoneIcon);
   assert.equal(interrupts, 1);
   rejectSave = true;
   el('device').value = 'cpu';

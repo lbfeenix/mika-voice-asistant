@@ -151,6 +151,21 @@ class XttsIntegration(unittest.TestCase):
             spoken = [item for item in requests if item["action"] in ("synthesize", "stream")]
             self.assertEqual([item["text"] for item in spoken[-2:]], [expected, expected])
 
+    def test_abbreviations_reach_full_and_streamed_xtts_in_the_voice_language(self):
+        for language, expected in (
+            ("cs", "dží pí jú: 24 gigabajtů"),
+            ("en", "jee pee you: 24 gigabytes"),
+        ):
+            voice = f"xtts:{language}:ana-florence"
+            self.speech.synthesize("GPU: 24 GB", voice)
+            list(self.speech.stream("GPU: 24 GB", voice))
+            requests = [
+                json.loads(line)
+                for line in (self.root / "mika/requests.jsonl").read_text().splitlines()
+            ]
+            spoken = [item for item in requests if item["action"] in ("synthesize", "stream")]
+            self.assertEqual([item["text"] for item in spoken[-2:]], [expected, expected])
+
     def test_switching_to_piper_releases_the_xtts_process(self):
         self.speech.prepare("xtts:cs:ana-florence")
         process = self.backend.process

@@ -26,8 +26,23 @@ def bundled_avatars():
         if not isinstance(entry, dict):
             raise ValueError("Invalid bundled avatar entry.")
         identifier, filename = entry.get("id"), entry.get("file")
+        if entry.get("renderer") == "jarvis":
+            if (
+                identifier != "builtin-jarvis"
+                or identifier in identifiers
+                or filename is not None
+                or any(
+                    not isinstance(entry.get(key), str) or not entry[key].strip()
+                    for key in ("name", "author", "version", "license")
+                )
+            ):
+                raise ValueError("Invalid bundled system avatar metadata.")
+            identifiers.add(identifier)
+            items.append({**entry, "builtin": True, "system": True, "url": ""})
+            continue
         if (
-            not isinstance(identifier, str)
+            entry.get("renderer") is not None
+            or not isinstance(identifier, str)
             or not re.fullmatch(r"builtin(?:-[a-z0-9][a-z0-9_-]{0,63})?", identifier)
             or identifier in identifiers
             or not isinstance(filename, str)
@@ -272,6 +287,8 @@ class AvatarLibrary:
         with self.store.lock, self.store.connection() as db:
             items = bundled_avatars()
             for item in items:
+                if item.get("system"):
+                    continue
                 try:
                     raw = (AVATAR_DIRECTORY / item["file"]).read_bytes()
                     length = struct.unpack_from("<I", raw, 12)[0]

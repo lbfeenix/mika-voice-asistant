@@ -234,6 +234,10 @@ for (const limit of [1024, 4096, 8192]) {
       'Fine shadow detail uses a smaller world-space offset',
     );
   }
+  detailed.setModel(null);
+  assert.equal(detailed.model, null);
+  assert.equal(detailed.bounds, null);
+  assert.equal(detailed.floor.visible, false, 'System avatars clear the previous model shadow');
   detailed.dispose();
 }
 console.log(

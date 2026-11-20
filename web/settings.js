@@ -304,6 +304,8 @@
       el(id + 'Value').textContent = Math.round(Number(el(id).value) * 100) + ' %';
     el('avatarCanvas').style.filter =
       `contrast(${Number(el('avatarColorContrast').value)}) saturate(${Number(el('avatarColorSaturation').value)})`;
+    el('avatarStage').style.setProperty('--avatar-contrast', el('avatarColorContrast').value);
+    el('avatarStage').style.setProperty('--avatar-saturation', el('avatarColorSaturation').value);
   }
   function updateVolumeOutputs() {
     for (const id of ['speechVolume', 'remarkVolume', 'reactionVolume']) {

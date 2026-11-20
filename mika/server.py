@@ -58,6 +58,7 @@ from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
 from mika.reminders import ReminderScheduler
 from mika.topics import TopicOrganizer
 from mika.resource_policy import ResourcePolicy
+from mika.resource_log import ResourceLog
 from mika.windows_resources import WindowsResources
 from mika.windows_notifications import WindowsNotifications, ReminderDelivery
 from mika.recognition_backend import RecognitionBackend
@@ -222,6 +223,7 @@ def start_resource_services(port):
         release_resources,
         resume_resources,
         options,
+        event_log=ResourceLog(ROOT / "logs" / "resource-saving.jsonl"),
     )
     RESOURCES.tick()
     RESOURCES.start()
@@ -1587,6 +1589,10 @@ class Handler(BaseHTTPRequestHandler):
             "/styles/desktop.css",
             "/desktop.js",
             "/display.js",
+            "/jarvis-scene.js",
+            "/jarvis-webgl.js",
+            "/jarvis.js",
+            "/assets/jarvis/earth-coastlines.json",
             "/i18n.js",
             "/locales/en.json",
             "/locales/cs.json",

@@ -180,6 +180,7 @@ async function release() {
   cancelAnimationFrame(animation);
   animation = null;
   updateMeter = null;
+  window.HlasJarvis?.detachMicrophone(stream);
   stream?.getTracks().forEach((t) => t.stop());
   if (context && context.state !== 'closed') await context.close();
   stream = context = source = analyser = recorder = sink = null;
@@ -216,6 +217,7 @@ async function connect() {
     recordedDevice = stream.getAudioTracks()[0].label;
     context = new AudioContext();
     await context.resume();
+    window.HlasJarvis?.attachMicrophone(context, stream);
     await context.audioWorklet.addModule('/recorder.js');
     source = context.createMediaStreamSource(stream);
     analyser = context.createAnalyser();

@@ -17,11 +17,12 @@
   const shell = document.createElement('div');
   shell.className = 'companion-shell';
   shell.innerHTML = `
-    <header class="companion-header"><a class="brand" href="/"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation">Turn listening on</button><button id="stopConversation" class="secondary">Stop all</button><button id="openSettings" class="secondary">Settings</button></nav></header>
+    <header class="companion-header"><a class="brand" href="/"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation" class="header-icon" title="Turn listening on" aria-label="Turn listening on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/><path class="microphone-slash" d="m3 3 18 18"/></svg></button><button id="stopConversation" class="secondary header-icon" title="Stop all" aria-label="Stop all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg></button><button id="openSettings" class="secondary header-icon" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-.5 2a8 8 0 0 0-2 1.2l-2-.6-2 3.4L4 10.5a8 8 0 0 0 0 3l-1.5 1.5 2 3.4 2-.6a8 8 0 0 0 2 1.2l.5 2h6l.5-2a8 8 0 0 0 2-1.2l2 .6 2-3.4-1.5-1.5a8 8 0 0 0 0-3L21.5 9l-2-3.4-2 .6a8 8 0 0 0-2-1.2L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></nav></header>
     <p id="conversationMusicStatus" class="hint music-toolbar-status" role="status" aria-live="polite" data-i18n-ignore hidden></p>
     <div class="companion-grid"><div id="companionVisual" class="companion-visual"></div><div id="companionChat" class="companion-chat"></div></div>
     <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>`;
   main.append(shell);
+  shell.querySelector('.companion-actions').prepend(el('microphoneIndicator'));
   window.HlasSettings?.updateBrand();
   const drawer = el('sharedSettings');
   drawer.append(el('settingsStatus'));
@@ -83,7 +84,6 @@
   );
   el('avatarView').after(animationControls.querySelector('#avatarResetPosition'));
   const display = document.querySelector('.display-panel');
-  display.classList.remove('card', 'settings-panel');
   avatarSection.append(avatarControls, display);
   drawer.append(avatarSection, animationSection);
   const settingsSections = [...drawer.querySelectorAll(':scope > details')];
@@ -159,7 +159,7 @@
   statusError.setAttribute('role', 'status');
   statusError.setAttribute('aria-live', 'polite');
   statusError.hidden = true;
-  el('avatarState').before(statusBubble);
+  shell.querySelector('.companion-header .brand').after(statusBubble);
   statusBubble.append(
     el('avatarState'),
     el('resourceBanner'),
@@ -169,7 +169,7 @@
   const chatToggle = document.createElement('button');
   chatToggle.id = 'toggleChat';
   chatToggle.type = 'button';
-  chatToggle.className = 'avatar-chat-toggle';
+  chatToggle.className = 'header-icon';
   chatToggle.innerHTML =
     '<svg class="chat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/><g fill="currentColor" stroke="none"><circle cx="8.5" cy="11.5" r="1"/><circle cx="12.5" cy="11.5" r="1"/><circle cx="16.5" cy="11.5" r="1"/></g></svg>';
   chatToggle.setAttribute('aria-label', 'Hide chat');
@@ -177,7 +177,7 @@
   chatToggle.setAttribute('aria-controls', 'companionChat');
   chatToggle.setAttribute('aria-expanded', 'true');
   chatToggle.setAttribute('aria-pressed', 'true');
-  el('avatarStage').append(chatToggle);
+  el('openSettings').before(chatToggle);
   let scrollBeforeHide = 0;
   function setChatVisible(visible) {
     const hidden = !visible;
@@ -390,7 +390,10 @@
       window.HlasI18n?.sourceText(el('listenStatus')) || el('listenStatus').textContent;
     const recognizing = listening && listenerText.includes('Recognizing');
     const capturing = listening && listenerText.includes('Speech detected');
-    el('startConversation').textContent = listening ? 'Turn listening off' : 'Turn listening on';
+    const listeningAction = listening ? 'Turn listening off' : 'Turn listening on';
+    const listeningLabel = window.HlasI18n?.t(listeningAction) || listeningAction;
+    el('startConversation').setAttribute('aria-label', listeningLabel);
+    el('startConversation').title = listeningLabel;
     el('startConversation').classList.toggle('secondary', !listening);
     el('startConversation').setAttribute('aria-pressed', String(listening));
     el('startConversation').disabled = el('continuousListen').disabled;
@@ -442,6 +445,7 @@
     speechBusy = event.detail.busy;
     refresh();
   });
+  window.addEventListener('hlas:ui-language', refresh);
   window.addEventListener('hlas:listener-start', refresh);
   window.addEventListener('hlas:listener-stop', refresh);
   const observer = new MutationObserver(refresh);

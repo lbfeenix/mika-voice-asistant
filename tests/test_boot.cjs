@@ -34,7 +34,7 @@ const document = {
   getElementById: (id) => elements[id],
 };
 const settle = async () => {
-  for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r));
+  for (let i = 0; i < 60; i++) await new Promise((r) => setImmediate(r));
 };
 (async () => {
   vm.runInNewContext(fs.readFileSync('web/boot.js', 'utf8'), {
@@ -50,6 +50,13 @@ const settle = async () => {
   );
   release();
   await settle();
+  const sceneIndex = scripts.findIndex((s) => s.src === '/jarvis-scene.js');
+  const gpuIndex = scripts.findIndex((s) => s.src === '/jarvis-webgl.js');
+  assert.ok(sceneIndex < gpuIndex && gpuIndex < scripts.findIndex((s) => s.src === '/jarvis.js'));
+  assert.ok(
+    sceneIndex >= 0 && sceneIndex < scripts.findIndex((s) => s.src === '/jarvis.js'),
+    'The 3D scene must load before the Jarvis avatar controller',
+  );
   assert.ok(
     scripts.findIndex((s) => s.src === '/settings.js') <
       scripts.findIndex((s) => s.src === '/listen.js'),

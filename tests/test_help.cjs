@@ -34,6 +34,23 @@ const settle = async () => {
     button.click();
     assert.equal(dialog.open, true);
     assert.equal(requests[0].path, '/README.cs.md');
+    const readmeTab = d.getElementById('helpReadmeTab'),
+      commandsTab = d.getElementById('helpCommandsTab'),
+      readmePanel = d.getElementById('helpReadmePanel'),
+      commandsPanel = d.getElementById('helpCommandsPanel');
+    assert.equal(readmePanel.hidden, false);
+    assert.equal(commandsPanel.hidden, true);
+    commandsTab.click();
+    assert.equal(readmePanel.hidden, true);
+    assert.equal(commandsPanel.hidden, false);
+    assert.equal(commandsTab.getAttribute('aria-selected'), 'true');
+    commandsTab.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    assert.equal(d.activeElement, readmeTab);
+    assert.equal(readmeTab.tabIndex, 0);
+    assert.equal(commandsTab.tabIndex, -1);
+    assert.equal(readmePanel.hidden, false);
+    assert.equal(commandsPanel.hidden, true);
+    assert.equal(requests.length, 1);
     w.HlasI18n.language = 'en';
     w.dispatchEvent(new w.Event('hlas:ui-language'));
     assert.equal(requests[1].path, '/README.md');
@@ -50,10 +67,16 @@ const settle = async () => {
     requests[0].resolve({ ok: true, text: async () => '## Stale content' });
     await settle();
     assert.equal(content.querySelector('h2').textContent, 'Starting the app');
+    commandsTab.click();
+    readmeTab.click();
+    assert.equal(content.querySelector('h2').textContent, 'Starting the app');
+    commandsTab.click();
     d.getElementById('closeHelp').click();
     assert.equal(dialog.open, false);
     assert.equal(d.activeElement, button);
     button.click();
+    assert.equal(readmePanel.hidden, false);
+    assert.equal(commandsPanel.hidden, true);
     requests[2].resolve({ ok: false });
     await settle();
     assert.match(d.getElementById('helpStatus').textContent, /could not be loaded/);

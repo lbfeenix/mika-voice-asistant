@@ -42,6 +42,8 @@ const el = (id) => document.getElementById(id),
   player = el('speechPlayer'),
   stage = el('avatarStage');
 let lighting, shadows, ground, groundUI, applyLighting;
+let systemAvatar = false;
+let graphicsPromise = null;
 let vrm,
   renderer,
   controls,
@@ -110,6 +112,7 @@ const status = (text, error = false) => {
 };
 const active = () =>
   el('avatarEnabled').checked &&
+  !systemAvatar &&
   visible &&
   !document.hidden &&
   !failed &&
@@ -253,6 +256,7 @@ window.HlasAvatarRemarks = {
     );
   },
   get initiativeBusy() {
+    if (systemAvatar) return false;
     if (!el('avatarEnabled').checked) return false;
     return (
       !vrm ||
@@ -658,7 +662,69 @@ function animate(now, dt) {
   if (el('avatarState').textContent !== translatedState)
     el('avatarState').textContent = translatedState;
 }
+function syncAvatarType() {
+  stage.dataset.avatarRenderer = systemAvatar ? 'jarvis' : 'vrm';
+  const badge = document.querySelector('.avatar-panel .badge');
+  if (badge) badge.textContent = systemAvatar ? 'Jarvis' : '3D · VRM';
+  el('avatarCanvas').hidden = systemAvatar || !el('avatarEnabled').checked;
+  el('jarvisAvatarHelp').hidden = !systemAvatar;
+  const idleLabel = systemAvatar ? 'Automatic planet rotation' : 'Idle body movement';
+  el('avatarIdleLabel').textContent = window.HlasI18n?.t(idleLabel) || idleLabel;
+  for (const id of [
+    'avatarView',
+    'avatarAutoMinDuration',
+    'avatarLightingStyle',
+    'avatarLightingBrightness',
+    'avatarShadows',
+    'avatarShadowContrast',
+    'avatarLookAt',
+    'avatarEmotions',
+    'avatarGround',
+    'avatarGroundColor',
+    'avatarGroundModel',
+    'avatarAnimationMenuButton',
+  ]) {
+    const node = el(id);
+    if (node) node.disabled = systemAvatar;
+  }
+  for (const button of document.querySelectorAll('#avatarAnimationMenu button'))
+    button.disabled = systemAvatar;
+  if (controls)
+    controls.enabled =
+      !systemAvatar && !(window.HlasDesktop?.companion && window.HlasDesktop.clickThrough);
+}
+async function ensureGraphics() {
+  graphicsPromise ||= initGraphics().catch((error) => {
+    graphicsPromise = null;
+    throw error;
+  });
+  return graphicsPromise;
+}
 async function loadModel(url, item) {
+  if (item.renderer === 'jarvis') {
+    await cameraState?.flush();
+    window.HlasAvatarReactions?.stop();
+    stateAnimation?.reset();
+    if (vrm) {
+      scene.remove(vrm.scene);
+      VRMUtils.deepDispose(vrm.scene);
+      vrm = null;
+    }
+    shadows?.setModel(null);
+    systemAvatar = true;
+    failed = false;
+    lastPick = '';
+    resourceSnapshot = null;
+    vrmaUI?.setReady(false);
+    window.HlasJarvis.setActive(true);
+    syncAvatarType();
+    el('avatarResetPosition').disabled = false;
+    for (const button of document.querySelectorAll('[data-avatar-action]')) button.disabled = true;
+    renderLoop.wake();
+    status('Jarvis is ready. Drag to rotate, scroll to zoom; Reset restores the view.');
+    return;
+  }
+  await ensureGraphics();
   resourceSnapshot = null;
   status('Loading avatar model…');
   let candidateScene = null;
@@ -739,6 +805,9 @@ async function loadModel(url, item) {
     ])
       el(id).disabled = false;
     for (const button of document.querySelectorAll('[data-avatar-action]')) button.disabled = false;
+    systemAvatar = false;
+    window.HlasJarvis.setActive(false);
+    syncAvatarType();
     manualUntil = 0;
     status('The avatar is ready. Try gestures, expressions or a voice sample.');
     renderLoop.wake();
@@ -753,105 +822,106 @@ async function loadModel(url, item) {
     throw error;
   }
 }
+async function initGraphics() {
+  renderer = new THREE.WebGLRenderer({
+    canvas: el('avatarCanvas'),
+    antialias: true,
+    alpha: true,
+  });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
+  lighting = new AvatarLighting(scene);
+  shadows = new AvatarShadows(scene, renderer, window.HlasSettings.get('avatarShadowQuality'));
+  ground = new AvatarGround(scene, window.HlasSettings.get('avatarGroundAppearance'));
+  const updateGround = () => {
+    ground.setMode(el('avatarGround').value);
+    const visible = ground.pedestal.visible || ground.floor.visible || ground.custom?.visible;
+    shadows.floor.visible = !!(!visible && shadows.enabled && shadows.key && shadows.bounds);
+    renderLoop.wake();
+  };
+  groundUI = new AvatarGroundUI({ document, fetch, ground, update: updateGround });
+  ground.setColor(el('avatarGroundColor').value);
+  applyLighting = () => {
+    lighting.apply(
+      window.HlasSettings.get('avatarLightingProfiles'),
+      el('avatarLightingStyle').value,
+      Number(el('avatarLightingBrightness').value),
+    );
+    const side = el('avatarShadows').value;
+    shadows.apply(lighting, side !== 'none', Number(el('avatarShadowContrast').value), side);
+    shadows.updateDirection(camera);
+    updateGround();
+  };
+  applyLighting();
+  el('avatarLightingStyle').addEventListener('change', applyLighting);
+  el('avatarShadows').addEventListener('change', applyLighting);
+  el('avatarLightingBrightness').addEventListener('input', () => {
+    lighting.setBrightness(Number(el('avatarLightingBrightness').value));
+    renderLoop.wake();
+  });
+  el('avatarShadowContrast').addEventListener('input', () => {
+    shadows.setStrength(Number(el('avatarShadowContrast').value));
+    renderLoop.wake();
+  });
+  const releaseShiftGuard = blockShiftLeftDrag(renderer.domElement);
+  window.addEventListener('beforeunload', releaseShiftGuard, { once: true });
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.enablePan = true;
+  controls.screenSpacePanning = true;
+  controls.maxPolarAngle = Math.PI * 0.72;
+  cameraState = new AvatarCamera({
+    camera,
+    controls,
+    view: () => (window.HlasDesktop?.companion ? 'body' : el('avatarView').value),
+    frame: frameCamera,
+    notify: (text, error) => window.HlasSettings?.notify(text, error),
+    persist: async (pose) => {
+      const response = await fetch('/api/avatars/view', {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Local-Token': window.HlasSettings.csrf,
+        },
+        body: JSON.stringify({ camera: pose }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error || 'Save failed.');
+    },
+  });
+  new ResizeObserver(resize).observe(stage);
+  new IntersectionObserver(
+    (entries) => {
+      visible = entries[0].isIntersecting;
+      renderLoop.wake();
+    },
+    { rootMargin: '0px' },
+  ).observe(stage);
+  renderLoop.start();
+  await groundUI.start();
+}
 async function init() {
-  let graphicsReady = false;
   try {
-    renderer = new THREE.WebGLRenderer({
-      canvas: el('avatarCanvas'),
-      antialias: true,
-      alpha: true,
-    });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(28, 1, 0.01, 30);
-    lighting = new AvatarLighting(scene);
-    shadows = new AvatarShadows(scene, renderer, window.HlasSettings.get('avatarShadowQuality'));
-    ground = new AvatarGround(scene, window.HlasSettings.get('avatarGroundAppearance'));
-    const updateGround = () => {
-      ground.setMode(el('avatarGround').value);
-      const visible = ground.pedestal.visible || ground.floor.visible || ground.custom?.visible;
-      shadows.floor.visible = !!(!visible && shadows.enabled && shadows.key && shadows.bounds);
-      renderLoop.wake();
-    };
-    groundUI = new AvatarGroundUI({ document, fetch, ground, update: updateGround });
-    ground.setColor(el('avatarGroundColor').value);
-    applyLighting = () => {
-      lighting.apply(
-        window.HlasSettings.get('avatarLightingProfiles'),
-        el('avatarLightingStyle').value,
-        Number(el('avatarLightingBrightness').value),
-      );
-      const side = el('avatarShadows').value;
-      shadows.apply(lighting, side !== 'none', Number(el('avatarShadowContrast').value), side);
-      shadows.updateDirection(camera);
-      updateGround();
-    };
-    applyLighting();
-    el('avatarLightingStyle').addEventListener('change', applyLighting);
-    el('avatarShadows').addEventListener('change', applyLighting);
-    el('avatarLightingBrightness').addEventListener('input', () => {
-      lighting.setBrightness(Number(el('avatarLightingBrightness').value));
-      renderLoop.wake();
-    });
-    el('avatarShadowContrast').addEventListener('input', () => {
-      shadows.setStrength(Number(el('avatarShadowContrast').value));
-      renderLoop.wake();
-    });
-    const releaseShiftGuard = blockShiftLeftDrag(renderer.domElement);
-    window.addEventListener('beforeunload', releaseShiftGuard, { once: true });
-    controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.enablePan = true;
-    controls.screenSpacePanning = true;
-    controls.maxPolarAngle = Math.PI * 0.72;
-    cameraState = new AvatarCamera({
-      camera,
-      controls,
-      view: () => (window.HlasDesktop?.companion ? 'body' : el('avatarView').value),
-      frame: frameCamera,
-      notify: (text, error) => window.HlasSettings?.notify(text, error),
-      persist: async (pose) => {
-        const response = await fetch('/api/avatars/view', {
-          method: 'POST',
-          keepalive: true,
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Local-Token': window.HlasSettings.csrf,
-          },
-          body: JSON.stringify({ camera: pose }),
-        });
-        const result = await response.json();
-        if (!response.ok) throw Error(result.error || 'Save failed.');
-      },
-    });
-    graphicsReady = true;
-    new ResizeObserver(resize).observe(stage);
-    new IntersectionObserver(
-      (entries) => {
-        visible = entries[0].isIntersecting;
-        renderLoop.wake();
-      },
-      { rootMargin: '0px' },
-    ).observe(stage);
-    renderLoop.start();
     await new AvatarLibraryUI({ document, fetch, loadModel }).start();
-    await groundUI.start();
   } catch (error) {
     failed = true;
     el('avatarState').textContent = 'Avatar is unavailable';
     status(
-      graphicsReady
-        ? `Could not load the avatar library or model: ${error.message} Check the server and reload the page. Voice remains available.`
-        : `Could not start 3D: ${error.message} Check browser hardware acceleration. Voice remains available.`,
+      `Could not load the avatar library or model: ${error.message} Check the server and reload the page. Voice remains available.`,
       true,
     );
   }
 }
+
 {
   const picker = new AvatarPicker();
   window.HlasAvatarDesktopHit = (x, y) =>
-    active() && vrm && picker.pick(x, y, el('avatarCanvas'), vrm, camera)?.part !== 'outside';
+    systemAvatar
+      ? window.HlasJarvis.hitTest(x, y)
+      : active() && vrm && picker.pick(x, y, el('avatarCanvas'), vrm, camera)?.part !== 'outside';
   const disposePicking = bindAvatarDoubleClick(el('avatarCanvas'), {
     window,
     pick: (x, y) =>
@@ -867,6 +937,18 @@ async function init() {
     },
   });
   window.addEventListener('beforeunload', disposePicking);
+  const disposeJarvisPicking = bindAvatarDoubleClick(el('jarvisAvatar'), {
+    window,
+    pick: (x, y) =>
+      systemAvatar && el('avatarEnabled').checked
+        ? { part: window.HlasJarvis.hitTest(x, y) ? 'any' : 'outside', label: 'Jarvis' }
+        : null,
+    show: (result) => {
+      if (result)
+        window.dispatchEvent(new CustomEvent('hlas:avatar-double-click', { detail: result }));
+    },
+  });
+  window.addEventListener('beforeunload', disposeJarvisPicking);
 }
 for (const button of document.querySelectorAll('[data-avatar-action]'))
   button.onclick = () => el(button.dataset.avatarAction).click();
@@ -874,12 +956,13 @@ el('avatarView').onchange = () => cameraState?.changeView();
 let desktopCompanion = false;
 window.addEventListener('hlas:desktop-mode', () => {
   const companion = !!window.HlasDesktop?.companion;
-  if (controls) controls.enabled = !(companion && window.HlasDesktop.clickThrough);
+  if (controls) controls.enabled = !systemAvatar && !(companion && window.HlasDesktop.clickThrough);
   if (companion !== desktopCompanion) cameraState?.changeView();
   desktopCompanion = companion;
   renderLoop.wake();
 });
-el('avatarResetPosition').onclick = () => cameraState?.reset();
+el('avatarResetPosition').onclick = () =>
+  systemAvatar ? window.HlasJarvis.reset() : cameraState?.reset();
 const manual = (kind, label) => {
   resourceSnapshot = null;
   window.HlasReactions?.cancel();
@@ -932,11 +1015,11 @@ el('avatarEnabled').onchange = () => {
     emojiPending = false;
     emojiMotion = false;
   }
-  el('avatarCanvas').hidden = !el('avatarEnabled').checked;
+  el('avatarCanvas').hidden = systemAvatar || !el('avatarEnabled').checked;
   el('avatarState').textContent = el('avatarEnabled').checked ? 'I am here' : 'Avatar is disabled';
   renderLoop.wake();
 };
-el('avatarCanvas').hidden = !el('avatarEnabled').checked;
+el('avatarCanvas').hidden = systemAvatar || !el('avatarEnabled').checked;
 el('avatarCanvas').addEventListener('webglcontextlost', (event) => {
   event.preventDefault();
   if (resourceContextLost) return;
@@ -1224,6 +1307,7 @@ const commandItems = () =>
     })) || [];
 async function playEventAnimations(ids, valid = () => true, options = {}) {
   if (!Array.isArray(ids)) throw Error('Event animations must be an array.');
+  if (systemAvatar) return true;
   for (let index = 0; index < ids.length; index++) {
     if (!valid()) return;
     if (!el('avatarEnabled').checked) return true;

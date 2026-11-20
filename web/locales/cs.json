@@ -1732,6 +1732,7 @@
   "Display": "Zobrazení",
   "Background": "Pozadí",
   "Transparent": "Transparentní",
+  "Full screen": "Celá obrazovka",
   "Gradient": "Gradient",
   "Image": "Obraz",
   "Background image": "Obrázek pozadí",
@@ -2116,6 +2117,8 @@
   "Pass clicks outside the character: on": "Propouštění kliknutí mimo postavičku: zapnuto",
   "Pass clicks outside the character: off": "Propouštění kliknutí mimo postavičku: vypnuto",
   "Automatic resource saving": "Automatická úspora prostředků",
+  "Quiet time before resuming (seconds)": "Doba klidu před obnovením (sekundy)",
+  "Decrease to resume sooner after load ends. Zero resumes at the next check. Detected games and GPU applications must exit first.": "Snížením se funkce obnoví dříve po skončení zátěže. Nula obnoví funkce při nejbližší kontrole. Rozpoznané hry a GPU aplikace se musí nejprve ukončit.",
   "Sustained load before saving (seconds)": "Doba trvání zátěže před úsporou (sekundy)",
   "External 3D GPU load (%)": "3D zátěž GPU jiné aplikace (%)",
   "Overall CPU load (%)": "Celková zátěž CPU (%)",
@@ -2123,5 +2126,10 @@
   "Increase to ignore longer CPU, GPU or low-VRAM spikes. Listed games and allocation failures bypass this delay.": "Zvýšením se ignorují delší špičky CPU, GPU nebo nedostatku VRAM. Zadané hry a selhání přidělení paměti toto čekání obcházejí.",
   "Increase to trigger less often. Once detected, the application keeps saving active until it exits.": "Zvýšením se úspora spouští méně často. Rozpoznaná aplikace udržuje úsporu aktivní až do svého ukončení.",
   "Increase to trigger less often. Applies only while another application is in the foreground.": "Zvýšením se úspora spouští méně často. Platí jen při jiné aplikaci v popředí.",
-  "Decrease to trigger less often. Saving starts below this NVIDIA VRAM reserve; zero disables this trigger.": "Snížením se úspora spouští méně často. Spustí se pod touto rezervou VRAM NVIDIA; nula tento spouštěč vypíná."
+  "Decrease to trigger less often. Saving starts below this NVIDIA VRAM reserve; zero disables this trigger.": "Snížením se úspora spouští méně často. Spustí se pod touto rezervou VRAM NVIDIA; nula tento spouštěč vypíná.",
+  "System avatar": "Systémový avatar",
+  "Jarvis avatar. Drag to rotate; scroll to zoom.": "Avatar Jarvis. Tažením otáčejte, kolečkem přibližujte.",
+  "Jarvis is ready. Drag to rotate, scroll to zoom; Reset restores the view.": "Jarvis je připraven. Tažením otáčejte, kolečkem přibližujte; Reset obnoví výchozí pohled.",
+  "Drag to rotate the hologram; Shift-drag to roll, scroll to zoom. Use arrow keys, +/- and Home when focused. Reset restores the view. Jarvis uses sound-reactive waves instead of skeletal animations. View adjustments last for this session.": "Tažením otáčejte hologramem, s klávesou Shift jej naklánějte do stran a kolečkem přibližujte. Po zaměření lze použít šipky, +/- a Home. Reset obnoví výchozí pohled. Jarvis používá vlny reagující na zvuk místo kosterních animací. Úpravy pohledu platí pro toto otevření aplikace.",
+  "Automatic planet rotation": "Automatické otáčení planety"
 }

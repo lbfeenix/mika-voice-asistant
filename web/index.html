@@ -199,42 +199,44 @@
       <p class="hint companion-wake">
         Recognize speech on your computer. Send a question to ChatGPT and continue the conversation.
       </p>
-      <details class="card settings-panel display-panel">
-        <summary>Display</summary>
+      <div class="display-panel">
         <label for="avatarDisplayMode">Background and border</label
         ><select id="avatarDisplayMode">
-          <option value="transparent">Transparent</option>
           <option value="application" selected>Application default</option>
+          <option value="fullscreen">Full screen</option>
           <option value="image">Image</option>
+          <option value="transparent">Transparent</option>
         </select>
-        <div id="displayImageFields" hidden>
-          <label for="avatarBackgroundImage">Background image</label
-          ><select id="avatarBackgroundImage">
-            <option value="">No image selected</option>
-          </select>
-          <label for="displayImageUpload">Upload images</label
-          ><input
-            id="displayImageUpload"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            multiple
-            disabled
-          />
-          <p class="hint">
-            PNG, JPG or WebP, up to 20 MiB per image. Images fill the view and may be cropped.
-          </p>
-          <button id="displayImageDelete" type="button" class="secondary" disabled>
-            Delete selected image
-          </button>
-          <p id="displayImageStatus" class="hint" role="status" aria-live="polite"></p>
+        <div id="displayPictureFields" class="recognition-tuning-group" hidden>
+          <div id="displayImageFields" hidden>
+            <label for="avatarBackgroundImage">Background image</label
+            ><select id="avatarBackgroundImage">
+              <option value="">No image selected</option>
+            </select>
+            <label for="displayImageUpload">Upload images</label
+            ><input
+              id="displayImageUpload"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              disabled
+            />
+            <p class="hint">
+              PNG, JPG or WebP, up to 20 MiB per image. Images fill the view and may be cropped.
+            </p>
+            <button id="displayImageDelete" type="button" class="secondary" disabled>
+              Delete selected image
+            </button>
+            <p id="displayImageStatus" class="hint" role="status" aria-live="polite"></p>
+          </div>
+          <div id="displayFrameFields" hidden>
+            <label for="avatarPictureFrame">Picture frame</label
+            ><select id="avatarPictureFrame">
+              <option value="">No frame</option>
+            </select>
+          </div>
         </div>
-        <div id="displayFrameFields" hidden>
-          <label for="avatarPictureFrame">Picture frame</label
-          ><select id="avatarPictureFrame">
-            <option value="">No frame</option>
-          </select>
-        </div>
-      </details>
+      </div>
       <details class="card settings-panel appearance-panel" aria-labelledby="appearanceHeading">
         <summary id="appearanceHeading">Appearance</summary>
         <div class="appearance-grid">
@@ -253,6 +255,7 @@
               <option value="violet">Purple</option>
               <option value="rose">Rose</option>
               <option value="amber">Amber</option>
+              <option value="jarvis" data-i18n-ignore>Jarvis</option>
             </select>
           </div>
         </div>
@@ -1671,6 +1674,11 @@ Konec</textarea>
                   hidden
                 ></p>
                 <p id="avatarModelInfo" class="hint"></p>
+                <p id="jarvisAvatarHelp" class="hint" hidden>
+                  Drag to rotate the hologram; Shift-drag to roll, scroll to zoom. Use arrow keys,
+                  +/- and Home when focused. Reset restores the view. Jarvis uses sound-reactive
+                  waves instead of skeletal animations. View adjustments last for this session.
+                </p>
                 <label for="avatarUpload">Add VRM avatars</label
                 ><input id="avatarUpload" type="file" accept=".vrm" multiple disabled />
                 <p id="avatarLibraryStatus" class="hint" role="status">Loading avatar library…</p>
@@ -1856,7 +1864,8 @@ Konec</textarea>
               >
               <div class="avatar-motion-controls">
                 <label class="checkbox"
-                  ><input type="checkbox" id="avatarIdle" checked /> Idle body movement</label
+                  ><input type="checkbox" id="avatarIdle" checked />
+                  <span id="avatarIdleLabel">Idle body movement</span></label
                 >
                 <label class="checkbox"
                   ><input type="checkbox" id="avatarLimitFps" checked /> Keep at most 30 FPS</label
