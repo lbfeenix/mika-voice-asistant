@@ -11,6 +11,15 @@ from mika.storage import Store, StorageError, recent_context, validated_settings
 
 
 class Persistence(unittest.TestCase):
+    def test_jarvis_motion_replies_persistence(self):
+        for key in ("jarvisMotionRepliesCs", "jarvisMotionRepliesEn"):
+            for text in ("First reply\nSecond reply", ""):
+                self.store.patch_settings({key: text})
+                self.assertEqual(Store(self.root).settings()["values"][key], text)
+            for invalid in (None, [], True, "x" * 40040):
+                with self.assertRaises(ValueError):
+                    validated_settings({key: invalid})
+
     def test_avatar_ground_persistence(self):
         for mode in ("none", "pedestal", "floor", "custom"):
             self.store.patch_settings({"avatarGround": mode})

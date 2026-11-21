@@ -73,9 +73,11 @@ const refresh = async () => {
   w.eval(fs.readFileSync('web/chat.js', 'utf8'));
   await settle();
   assert.ok(el('autoSendSTT').closest('#conversationSettings'));
-  const status = el('companionPhase').closest('.companion-status');
-  assert.ok(status.nextElementSibling.matches('.chat-library'));
-  assert.ok(status.contains(el('companionWake')));
+  assert.ok(el('companionPhase').closest('.brand'));
+  assert.equal(w.document.querySelector('.companion-status'), null);
+  const actions = el('chatMessages').querySelector('.chat-message-actions');
+  assert.ok(actions.querySelector('.answer-replay'));
+  assert.equal(actions.lastElementChild.classList.contains('message-copy'), true);
   el('chatMessages').querySelector('.answer-replay').click();
   await settle();
   const player = el('speechPlayer'),
@@ -145,10 +147,124 @@ const refresh = async () => {
   assert.equal(player.closest('.chat-message').dataset.messageKey, 'new');
   assert.equal(synthesized.at(-1), 'Nová hotová odpověď.');
   assert.ok(player.parentElement.contains(el('downloadSpeech')));
+  const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
+  w.HlasSettings.get = (key) => structuredClone(defaults[key]);
+  w.HlasSettings.notify = () => {};
+  w.eval(fs.readFileSync('web/expressions.js', 'utf8'));
+  const { mountReactions } = await import('../web/reactions.mjs');
+  const reactions = mountReactions(w.document, w);
+  assert.equal(reactions.match('zopakuj').event, 'repeat');
+  assert.ok(reactions.availableIds().includes('repeat'));
+  const repeatText = 'First 😀 complete sentence. Second 😢 complete sentence.';
+  const clips = [];
+  w.addEventListener('hlas:speech-clip', (event) => clips.push(event.detail));
+  w.dispatchEvent(
+    new w.CustomEvent('hlas:answer', { detail: { text: repeatText, messageKey: 'new' } }),
+  );
+  el('autoSpeak').checked = false;
+  const beforeRepeat = synthesized.length;
+  const ticket = reactions.request('repeat');
+  await ticket.done;
+  await settle();
+  assert.deepEqual(synthesized.slice(beforeRepeat), [
+    'First 😀 complete sentence.',
+    'Second 😢 complete sentence.',
+  ]);
+  assert.equal(clips.at(-1).cues[0].emotion, 'happy');
+  player.dispatchEvent(new w.Event('ended'));
+  await settle();
+  assert.equal(clips.at(-1).cues[0].emotion, 'sad', 'Later segments also restore facial cues');
+  assert.equal(player.closest('.chat-message').dataset.messageKey, 'new');
+  el('stopSpeech').click();
+  const beforeReaction = synthesized.length;
+  const definition = structuredClone(reactions.definition('repeat'));
+  definition.text = { cs: ['Repeating now.'], en: ['Repeating now.'] };
+  reactions.request('repeat', { definition });
+  await settle();
+  assert.deepEqual(synthesized.slice(beforeReaction), ['Repeating now.']);
+  player.dispatchEvent(new w.Event('ended'));
+  await settle();
+  assert.equal(synthesized.length, beforeReaction + 3, 'The reaction finishes before repetition');
+  assert.equal(clips.at(-1).cues[0].emotion, 'happy');
+  el('stopSpeech').click();
+  reactions.request('repeat', { definition });
+  await settle();
+  const beforeCancelled = synthesized.length;
+  reactions.cancel();
+  await settle();
+  assert.equal(synthesized.length, beforeCancelled, 'An interrupted repeat must not start later');
+  await reactions.execute('repeat', () => true);
+  await settle();
+  assert.equal(synthesized.length, beforeCancelled + 2, 'Local event execution can also repeat');
+  w.dispatchEvent(new w.CustomEvent('hlas:answer', { detail: { text: '', reset: true } }));
+  await assert.rejects(
+    w.HlasSpeech.repeatLastAnswer({ spoken: Promise.resolve(true), valid: () => true }),
+    /There is no response to repeat/,
+  );
+  const interruptions = [];
+  w.addEventListener('hlas:interrupt', (event) => interruptions.push(event));
+  assert.equal(reactions.match('nemluv').event, 'speech-stop');
+  el('autoSpeak').checked = true;
+  el('streamSpeech').checked = true;
+  const streamAnswer = (turn, text, phase = 'answering') => {
+    w.dispatchEvent(
+      new w.CustomEvent('hlas:answer-stream', {
+        detail: { turn, text, phase, own: true, messageKey: 'new' },
+      }),
+    );
+  };
+  streamAnswer(100, 'The response starts here. The');
+  await settle();
+  assert.equal(player.paused, false);
+  await reactions.request('speech-stop').done;
+  assert.equal(player.paused, true, 'The command stops current answer playback');
+  const mutedCount = synthesized.length;
+  const completeAnswer = 'The response starts here. The remaining text is complete.';
+  streamAnswer(100, completeAnswer);
+  streamAnswer(100, completeAnswer, 'done');
+  w.dispatchEvent(
+    new w.CustomEvent('hlas:answer', {
+      detail: { turn: 100, text: completeAnswer, auto: true, messageKey: 'new' },
+    }),
+  );
+  state = {
+    ...state,
+    turn: 100,
+    history: [{ role: 'assistant', content: completeAnswer }],
+    saved_messages: [{ role: 'assistant', turn_id: 'new', content: completeAnswer }],
+  };
+  await refresh();
+  assert.equal(synthesized.length, mutedCount, 'Later snapshots and completion stay silent');
+  assert.ok(el('chatMessages').textContent.includes(completeAnswer));
+  assert.equal(interruptions.length, 0, 'Silencing never interrupts LLM generation');
+  streamAnswer(101, 'The next answer is spoken. More');
+  await settle();
+  assert.equal(synthesized.at(-1), 'The next answer is spoken.');
+  assert.equal(player.paused, false, 'Future answers retain automatic speech');
+  el('stopSpeech').click();
+  streamAnswer(102, '');
+  await reactions.request('speech-stop').done;
+  const earlyMuteCount = synthesized.length;
+  streamAnswer(102, 'This sentence arrived after the command.', 'done');
+  await settle();
+  assert.equal(synthesized.length, earlyMuteCount, 'Muting before the first TTS segment works');
+  el('streamSpeech').checked = false;
+  streamAnswer(103, '');
+  await reactions.request('speech-stop').done;
+  w.dispatchEvent(
+    new w.CustomEvent('hlas:answer', {
+      detail: { turn: 103, text: completeAnswer, auto: true, messageKey: 'new' },
+    }),
+  );
+  await settle();
+  assert.equal(synthesized.length, earlyMuteCount, 'Whole-response TTS also stays suppressed');
+  el('chatMessages').querySelector('.answer-replay').click();
+  await settle();
+  assert.equal(synthesized.length, earlyMuteCount + 2, 'Manual replay still works after silencing');
   observer.disconnect();
   dom.window.close();
   console.log(
-    'OK: settings switches, merged status above library, answer-bound playback/replay and downloads, audio remains attached during streaming and view changes.',
+    'OK: settings switches, unified header status, answer-bound playback/replay and downloads, audio remains attached during streaming and view changes.',
   );
 })().catch((error) => {
   dom.window.close();

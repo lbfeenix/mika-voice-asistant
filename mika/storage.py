@@ -104,6 +104,8 @@ CHOICES = {
     "assistantGender": {"auto", "feminine", "masculine", "neutral"},
 }
 TEXTS = {
+    "jarvisMotionRepliesCs": 40039,
+    "jarvisMotionRepliesEn": 40039,
     "microphone": 256,
     "microphoneLabel": 256,
     "cameraDeviceLabel": 256,
@@ -352,6 +354,8 @@ def validated_settings(values):
                     and not (
                         key
                         in (
+                            "jarvisMotionRepliesCs",
+                            "jarvisMotionRepliesEn",
                             "profileAbout",
                             "profileInstructions",
                             "assistantPersona",
@@ -526,6 +530,7 @@ class Store(TopicStorage):
                 removed_auto_start = "autoStartConversation" in self.config["values"]
                 self.config["values"].pop("autoStartConversation", None)
                 migrated_jarvis = self.config["values"].get("avatarDisplayMode") == "jarvis"
+                migrated_question_event = self._migrate_question_input_event()
                 normalized = validated_settings(self.config["values"])
                 if migrated_jarvis:
                     self.config["values"] = normalized
@@ -541,7 +546,12 @@ class Store(TopicStorage):
                     "The .local/config.json file is corrupt or has an unsupported version. It was not overwritten."
                 ) from None
             migrated_camera_commands = self._migrate_camera_commands()
-            if removed_auto_start or migrated_camera_commands or migrated_jarvis:
+            if (
+                removed_auto_start
+                or migrated_camera_commands
+                or migrated_jarvis
+                or migrated_question_event
+            ):
                 self.config.update(revision=self.config["revision"] + 1, updated_at=now())
                 self._write_config(self.config)
         else:
@@ -652,6 +662,33 @@ class Store(TopicStorage):
     def settings(self):
         with self.lock:
             return json.loads(json.dumps(self.config))
+
+    def _migrate_question_input_event(self):
+        values = self.config["values"]
+        events = values.get("eventReactions", [])
+        if not isinstance(events, list):
+            return False
+        old, new = "question-end", "question-input-completed"
+        changed, renamed = False, False
+        for item in events:
+            if not isinstance(item, dict) or item.get("event") != old:
+                continue
+            item["event"] = new
+            changed = True
+            if item.get("id") == old and not any(
+                isinstance(other, dict) and other.get("id") == new for other in events
+            ):
+                item["id"] = new
+                renamed = True
+        states = values.get("companionStates", [])
+        if renamed and isinstance(states, list):
+            for state in states:
+                if not isinstance(state, dict):
+                    continue
+                for key in ("startEvents", "endEvents"):
+                    if isinstance(state.get(key), list):
+                        state[key] = [new if event == old else event for event in state[key]]
+        return changed
 
     def _migrate_camera_commands(self):
         values = self.config["values"]

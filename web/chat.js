@@ -306,16 +306,26 @@
       window.HlasI18n?.locale || (el('uiLanguage')?.value === 'en' ? 'en-US' : 'cs-CZ');
     const now = new Date(),
       day = (date) => [date.getFullYear(), date.getMonth(), date.getDate()].join('-');
-    const key = JSON.stringify([userName, assistantName, locale, day(now)]);
+    const key = JSON.stringify([
+      userName,
+      assistantName,
+      locale,
+      day(now),
+      chat.db_turn || chat.turn,
+      chat.first_token_seconds,
+      chat.total_seconds,
+    ]);
     if (!force && headerKey === key) return;
     headerKey = key;
     const translate = (text) => window.HlasI18n?.t(text) || text;
     for (const { node, role, partial, metadata } of messageHeaders) {
+      const identity = document.createElement('span');
       const sender = document.createElement('span');
       sender.className = 'chat-sender';
       sender.textContent =
         role === 'user' ? userName || translate('YOU') : assistantName || 'ChatGPT';
-      node.replaceChildren(sender);
+      identity.append(sender);
+      node.replaceChildren(identity);
       const date = metadata.created_at ? new Date(metadata.created_at) : null;
       if (date && Number.isFinite(date.getTime())) {
         const time = document.createElement('time');
@@ -336,14 +346,31 @@
               }) +
               ' ' +
               clock;
-        node.append(' — ', time);
+        identity.append(' — ', time);
       }
-      if (partial) node.append(' · ' + translate('RESPONDING'));
+      if (partial) identity.append(' · ' + translate('RESPONDING'));
       if (metadata.status && metadata.status !== 'complete')
-        node.append(' ' + translate('· INCOMPLETE'));
+        identity.append(' ' + translate('· INCOMPLETE'));
+      if (
+        role === 'assistant' &&
+        String(metadata.turn_id || metadata.messageKey) === String(chat.db_turn || chat.turn)
+      ) {
+        const timing = [];
+        if (chat.first_token_seconds != null)
+          timing.push(translate(`First text: ${chat.first_token_seconds} s`));
+        if (chat.total_seconds != null)
+          timing.push(translate(`Complete response: ${chat.total_seconds} s`));
+        if (timing.length) {
+          const details = document.createElement('span');
+          details.className = 'chat-message-timing';
+          details.textContent = timing.join(' · ');
+          node.append(details);
+        }
+      }
     }
   }
   function bubble(role, text, partial = false, sources = [], metadata = {}) {
+    const copyText = text;
     if (role === 'assistant')
       text = text.replace(
         /^(`{3,})file:([^\r\n]+)\r?\n[\s\S]*?(?:^\1[ \t]*\r?$|$(?![\s\S]))/gm,
@@ -416,6 +443,29 @@
       }
       article.append(list);
     }
+    const actions = document.createElement('div');
+    actions.className = 'chat-message-actions';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'text-button message-copy';
+    copy.title = 'Copy message';
+    copy.setAttribute('aria-label', 'Copy message');
+    copy.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg>';
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(copyText);
+        copy.title = 'Message copied';
+        copy.setAttribute('aria-label', 'Message copied');
+        copy.innerHTML =
+          '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m5 12 4 4L19 6"/></svg>';
+      } catch {
+        copy.title = 'Could not copy message. Try again.';
+        copy.setAttribute('aria-label', 'Could not copy message. Try again.');
+      }
+    };
+    actions.append(copy);
+    article.append(actions);
     return article;
   }
   function renderChat() {
@@ -555,10 +605,6 @@
     }
     if (ownReply && ['done', 'error', 'cancelled', 'cancelling'].includes(chat.phase))
       awaitingReply = false;
-    const timing = [];
-    if (chat.first_token_seconds != null) timing.push(`First text: ${chat.first_token_seconds} s`);
-    if (chat.total_seconds != null) timing.push(`Complete response: ${chat.total_seconds} s`);
-    el('chatTiming').textContent = timing.join(' · ');
     if (el('summaryWarning')) {
       el('summaryWarning').textContent = chat.summary_warning || '';
       el('summaryWarning').hidden = !chat.summary_warning;

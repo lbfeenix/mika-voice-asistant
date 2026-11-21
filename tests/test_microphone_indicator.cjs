@@ -24,7 +24,7 @@ const fire = (state, seconds = 0, alert) =>
   w.dispatchEvent(
     new w.CustomEvent('hlas:microphone-state', { detail: { state, seconds, limit: 55, alert } }),
   );
-const state = () => el('microphoneIndicator').dataset.state;
+const state = () => el('startConversation').dataset.state;
 const expire = () => {
   const pending = [...timers.values()];
   timers.clear();
@@ -35,13 +35,18 @@ const expire = () => {
   await w.HlasI18n.ready;
   w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
   w.eval(fs.readFileSync('web/microphone-indicator.js', 'utf8'));
-  const indicator = el('microphoneIndicator');
+  const indicator = el('startConversation');
   assert.equal(state(), 'off');
-  assert.equal(indicator.getAttribute('aria-label'), 'Naslouchání je vypnuté');
+  assert.equal(indicator.getAttribute('aria-label'), 'Zapnout naslouchání');
   assert.equal(indicator.tabIndex, 0, 'Indicator is keyboard focusable');
   assert.ok(indicator.closest('.companion-actions'));
   w.eval(fs.readFileSync('web/notifications.js', 'utf8'));
-  assert.equal(indicator.nextElementSibling.id, 'startConversation');
+  assert.equal(indicator.nextElementSibling.id, 'stopConversation');
+  assert.equal(
+    el('microphoneIndicator'),
+    null,
+    'The microphone control replaces the separate indicator',
+  );
   assert.equal(el('openNotifications').previousElementSibling.id, 'stopConversation');
   assert.equal(el('toggleChat').previousElementSibling.id, 'openNotifications');
   assert.equal(el('toggleChat').nextElementSibling.id, 'openSettings');
@@ -55,13 +60,13 @@ const expire = () => {
   );
   fire('standby');
   assert.equal(state(), 'standby');
-  assert.ok(indicator.title.includes('otázku s oslovením'));
+  assert.ok(el('microphoneTooltip').textContent.includes('otázku s oslovením'));
   fire('listening');
   assert.equal(state(), 'listening');
-  assert.ok(indicator.title.includes('Rozhovor je aktivní'));
+  assert.ok(el('microphoneTooltip').textContent.includes('Rozhovor je aktivní'));
   fire('recording', 23);
   assert.equal(state(), 'recording');
-  assert.ok(indicator.title.includes('23 / 55 s'));
+  assert.ok(el('microphoneTooltip').textContent.includes('23 / 55 s'));
   assert.equal(el('microphoneCountdown').hidden, true);
   fire('transcribing', 24);
   assert.equal(state(), 'transcribing');
@@ -73,11 +78,7 @@ const expire = () => {
   fire('transcribing', 49);
   assert.equal(state(), 'warning');
   assert.equal(el('microphoneCountdown').textContent, '6 s');
-  assert.equal(
-    indicator.querySelector('.microphone-dot').textContent,
-    '',
-    'Keep every state free of icons',
-  );
+  assert.ok(indicator.querySelector('svg rect'), 'The control uses a microphone icon');
   fire('transcribing', 55, 'limit');
   fire('listening');
   assert.equal(state(), 'limit', 'Limit remains visible after STT finishes');
@@ -97,12 +98,12 @@ const expire = () => {
   w.HlasI18n.setLanguage('en');
   fire('recording', 12);
   assert.equal(
-    indicator.getAttribute('aria-label'),
-    'Recording your question · Recorded 12 / 55 s',
+    el('microphoneTooltip').textContent,
+    'Turn listening on · Recording your question · Recorded 12 / 55 s',
   );
   w.HlasI18n.setLanguage('cs');
-  assert.ok(indicator.getAttribute('aria-label').includes('Nahrávám'));
-  assert.equal(el('microphoneTooltip').textContent, indicator.getAttribute('aria-label'));
+  assert.ok(el('microphoneTooltip').textContent.includes('Nahrávám'));
+  assert.equal(indicator.getAttribute('aria-describedby'), 'microphoneTooltip');
   // Verify header sizing and preserve the indicator's state colors.
   const style = w.document.createElement('style');
   style.textContent = fs.readFileSync('web/styles/style.css', 'utf8');
@@ -112,36 +113,42 @@ const expire = () => {
   assert.equal(w.getComputedStyle(el('toggleChat')).height, '42px');
   fire('off');
   assert.equal(
-    w.getComputedStyle(indicator.querySelector('.microphone-dot')).backgroundColor,
-    'rgb(105, 117, 134)',
+    w.getComputedStyle(indicator).getPropertyValue('--microphone-color').trim(),
+    '#697586',
   );
   const availability = (available) =>
     w.dispatchEvent(new w.CustomEvent('hlas:microphone-availability', { detail: { available } }));
   availability(false);
   assert.equal(state(), 'unavailable');
-  assert.equal(indicator.title, 'Není vybraný nebo k dispozici žádný mikrofon');
+  assert.ok(
+    el('microphoneTooltip').textContent.includes('Není vybraný nebo k dispozici žádný mikrofon'),
+  );
   assert.equal(
-    w.getComputedStyle(indicator.querySelector('.microphone-dot')).backgroundColor,
-    'rgb(0, 0, 0)',
+    w.getComputedStyle(indicator).getPropertyValue('--microphone-color').trim(),
+    '#b91c1c',
   );
   fire('off', 0, 'error');
-  assert.equal(state(), 'unavailable', 'An unavailable device stays black after a capture error');
+  assert.equal(
+    state(),
+    'unavailable',
+    'An unavailable device keeps its warning after a capture error',
+  );
   expire();
   availability(true);
   assert.equal(state(), 'off', 'Reconnecting a device restores the listening state');
   assert.equal(
-    w.getComputedStyle(indicator.querySelector('.microphone-dot')).backgroundColor,
-    'rgb(105, 117, 134)',
+    w.getComputedStyle(indicator).getPropertyValue('--microphone-color').trim(),
+    '#697586',
   );
   fire('standby');
   assert.equal(
-    w.getComputedStyle(indicator.querySelector('.microphone-dot')).backgroundColor,
-    'rgb(105, 117, 134)',
+    w.getComputedStyle(indicator).getPropertyValue('--microphone-color').trim(),
+    '#15803d',
   );
   fire('listening');
   assert.equal(
-    w.getComputedStyle(indicator.querySelector('.microphone-dot')).backgroundColor,
-    'rgb(21, 128, 61)',
+    w.getComputedStyle(indicator).getPropertyValue('--microphone-color').trim(),
+    '#15803d',
   );
   await new Promise((resolve) => setImmediate(resolve));
   dom.window.close();

@@ -90,7 +90,7 @@ export class AnimationAutomation {
         if (ok) this.notePlayed(item, now);
         else {
           this.origin = null;
-          if (['wake', 'stop', 'question-end'].includes(event) && this.allowed(event))
+          if (['wake', 'stop', 'question-input-completed'].includes(event) && this.allowed(event))
             this.fallback(event);
         }
       })

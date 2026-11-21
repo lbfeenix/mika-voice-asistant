@@ -2,13 +2,38 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam zbývající implementace, ověření, potvrzených výsledků a odložených námětů; aktualizováno 20. listopadu 2026.
+Seznam zbývající implementace, ověření, potvrzených výsledků a odložených námětů; aktualizováno 21. listopadu 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly, sekce ✔️ potvrzené výsledky a sekce ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
-## 💡 Aktuální priorita: reálné používání, GUI, ovládání a nastavení
+## 💡 Jazykový základ povelů a odpovědí
 
-Rozhodnutí uživatele z 19. listopadu 2026 po potvrzení funkční desktopové varianty. Nyní se zaměřit na reálné používání aplikace, opravy a doladění GUI, ovládání a především celého nastavení. Konkrétní úpravy vybírat podle zkušeností z běžného provozu. Další rozšiřování aplikace nechat až na pozdější fázi; níže evidované nápady nejsou zadáním k zahájení implementace.
+Upřesnění uživatele z 21. listopadu 2026: výchozím jazykem je angličtina. Čeština je však důležitá a musí zůstat plnohodnotně použitelná při ovládání i nastavování, protože uživatel angličtinu neovládá tak dobře. Záměrem je zadávat jednu zdrojovou variantu hlášky a ostatní připravovat podle jazyka a rodu asistenta i uživatele. Konkrétní lokální model zatím nebyl vybrán; nyní pouze zaznamenat návrh, neměnit nastavení ani zahajovat implementaci.
+
+- **Indikace nesouladu:** změna jazyka nebo pohlaví asistenta či uživatele nesmí automaticky spustit převod ani stahování. U příslušných ovládacích prvků zobrazit zvýraznění a srozumitelný text, že připravené hlášky neodpovídají aktuálnímu nastavení. Pokud uložená odpovídající varianta existuje, není převod nutný.
+- **Lokální převod:** zachovat co nejvíce místní provoz bez placených služeb. Rychlost není prioritou; uživatel akceptuje čekání. Prověřit převod na CPU, aby nebylo nutné zabírat VRAM hlasovým komponentám. Případné využití GPU omezit na dobu přípravy a model poté uvolnit.
+- **Ruční regenerování:** nabídnout tlačítko pro přegenerování hlášek s loading animací a stavem probíhající přípravy. Vycházet ze zachovaného originálu, rozlišovat rod mluvčího a adresáta, zachovat proměnné i ruční úpravy a převádět pouze potřebné chybějící či zastaralé varianty.
+- **Správa modelu:** převodní model mít jako volitelně stažitelnou komponentu, před stažením uvést velikost a umožnit jeho následné odstranění z disku. Odstranění nesmí smazat originály ani připravené hlášky; jejich běžné používání nesmí záviset na přítomnosti převodního modelu. Další převod po odstranění modelu bude vyžadovat jeho opětovné stažení. Minimalizovat dodatečné místo na disku a nutnost stahování.
+
+## 💡 Lokální LLM jako volitelná bezplatná alternativa k ChatGPT
+
+Námět uživatele z 21. listopadu 2026: pokud obecný lokální model vybraný pro přípravu hlášek zvládne rozumně odpovídat alespoň na základní otázky, nabídnout tentýž model také pro místní rozhovor jako volitelnou alternativu k ChatGPT bez poplatků za službu. Před rozhodnutím ověřit zejména češtinu, dodržování osobnosti a rodu postavy, návaznost rozhovoru a skutečné nároky na RAM, VRAM i dobu odpovědi. Kvalita ani vhodnost konkrétního modelu zatím nejsou potvrzené; nyní pouze evidovat, neimplementovat ani nestahovat model.
+
+- **Oddělený provoz:** příprava hlášek a běžný rozhovor mají samostatný životní cyklus. Model načtený jen pro přípravu po dokončení uvolnit; při výslovně zapnutém místním rozhovoru domyslet udržování v paměti a uvolňování podle dostupných prostředků. Zachovat nezávislost LLM, STT, TTS a avatara.
+- **Sdílená instalace:** pokud jeden model vyhoví oběma účelům, použít jednu instalaci bez duplicitního stahování a ukládání vah. Odstranění modelu zachová připravené hlášky, ale místní rozhovor s tímto modelem nebude dostupný do opětovné instalace; tento dopad jasně uvést při odstranění.
+- **Volba poskytovatele:** umožnit výslovný výběr ChatGPT nebo místního modelu; nepřepínat automaticky na externí službu. Schopnosti nástrojů a integrací ověřit samostatně, nepředpokládat jejich shodu s ChatGPT.
+- **Zábavní společník:** uživatel 21. listopadu 2026 potvrdil jako zamýšlený způsob použití Miku pouze pro zábavu a nenáročné povídání na dostatečně výkonném hardwaru. Ověřit krátké rozhovory, vtipkování, přirozenou češtinu, držení osobnosti a přijatelnou prodlevu. S místním STT a TTS má být tento režim použitelný bez cloudové služby; ChatGPT zůstává volitelnou možností pro náročnější použití. Základní animace, místní povely a připravené hlášky nadále fungují i bez LLM.
+
+## 💡 Diktovací režim: prioritní využití místního STT
+
+Záměr potvrzený uživatelem 20. listopadu 2026; realizovat co nejdříve jako první fázi před případným automatickým vkládáním do cílových aplikací. Nyní pouze zapsat do úkolů, implementaci tímto zápisem nezahajovat. Využít již fungující místní STT k diktování textu pro Codex, VS Code i libovolnou jinou aplikaci přes schránku.
+
+- **Kopírování:** samostatný hlasový povel „Miko, zkopíruj to“ nebo tlačítko **Kopírovat** zkopíruje celý aktuální obsah do schránky; diktovací režim pokračuje. Uživatel pak text vloží do libovolné aplikace. Ta stejná logika by se měla doplnit i do popup okna pro focení, fotka by se také dala zkopírovat do schránky.
+- **Ovládací povely:** rozpoznávat je jako samostatné promluvy a nevkládat je do diktátu; pouhý výskyt slov povelu uvnitř diktované věty nesmí spustit akci. Upravitelná znění povelů a překlady držet mimo aplikační kód.
+- **Předčítání:** samostatný povel „Miko, přečti mi to“ nebo tlačítko **Přečíst** přečte aktuální obsah pomocí TTS. Během čtení pozastavit diktování, aby se vlastní hlas Miky nezapisoval; po skončení jej obnovit. Diktování ani kopírování nesmí záviset na dostupnosti LLM nebo TTS.
+- **Uchování textu:** zachovat poslední diktát i po zavření popup okna a při dalším otevření nabídnout pokračování nebo nový diktát; ukončení nesmí text nechtěně smazat. Toto ale zatím nebudeme řešit, text se novým diktátem vymaže, tedy bez rozhodování v pokračování, ale časem to nějak řešit budeme tedy nechat zapsané.
+- **Ukončení:** samostatný povel „Konec diktátu“, tlačítko **Ukončit** nebo zavření popup okna ukončí diktovací režim a zavře okno.
+- **Zahájení a zápis:** povel „Miko, budu diktovat“ otevře popup podobný stávajícímu oknu pro focení, s upravitelným textovým polem. Následující rozpoznanou řeč průběžně připojovat do pole, neposílat ji do LLM ani automaticky nepředčítat. Umožnit ruční opravy, výběr a běžné kopírování textu.
 
 ## 💡 Přepínatelné profily asistentů: námět k domyšlení
 
@@ -18,6 +43,7 @@ Námět uživatele z 20. listopadu 2026; nyní pouze zaznamenat k pozdějšímu 
 - **Nastavení:** s profilem přepínat vlastní nastavení LLM včetně instrukcí a parametrů, hlas a nastavení avatara i další související volby. Profil je širší pojem než samotný výběr avatara.
 - **Paměť a historie:** navrhnout oddělení kontextu, historie a dlouhodobé paměti jednotlivých profilů, aby Jarvis navazoval na technická témata a Mika na své rozhovory. Případné sdílené informace a pravidla jejich předávání teprve domyslet.
 - **Přepínání a uložení:** domyslet jednoduché ovládání, chování při přepnutí během rozhovoru a rozsah společných oproti profilovým nastavením. Upravitelná data profilů držet mimo aplikační kód; navázat na `.local/config.json` a `config.defaults.json` se zachováním uživatelských úprav a explicitně prázdných hodnot.
+- **Sady hlášek:** dohoda z 21. listopadu 2026: profil odkazuje na samostatně uloženou sadu originálů a připravených jazykových a rodových variant. Různé osobnosti mohou mít jiné formulace i tón. Umožnit společný základ s vlastními odlišnostmi; běžná úprava jednoho profilu nesmí nechtěně změnit druhý. Přepnutí profilu pouze vybere uloženou odpovídající variantu, bez automatického převodu či stahování; chybějící varianty označí jako nesoulad. Nabídnout ruční přípravu pro všechny existující profily během jednoho načtení modelu. Rozsah společného či profilového nastavení jazyka a údajů uživatele zůstává k domyšlení.
 
 ## 💡 Google Kalendář a Úkoly: hlasová upozornění
 
@@ -34,6 +60,10 @@ Námět potvrzený uživatelem 15. listopadu 2026; nyní pouze evidovat, impleme
 Záměr potvrzený uživatelem 20. listopadu 2026. [Jarvis](README.cs.md#systémový-avatar-jarvis) je již implementovaný systémový avatar: celá prostorová holografická scéna s planetou, hlasovými vlnami, krychlovým prstencem, technickými kružnicemi, tečkami a září. Nahrazuje VRM postavu, reaguje samostatně na mikrofon a hlas Miky a podporuje otáčení a přiblížení celého hologramu.
 
 Dále jej postupně rozšiřovat a dolaďovat podle zkušeností z používání a domluvy s uživatelem, zejména jeho vizuální podobu, reakce na zvuk a interakce. Konkrétní nové funkce, jejich rozsah a prioritu určit průběžně; současný zápis nestanovuje pevný seznam rozšíření. Při rozvoji zachovat přehlednost, možnost přepínat mezi Jarvis a VRM avatary a ověřovat výkon při běžném hlasovém provozu.
+
+Námět uživatele z 20. listopadu 2026: časem doplnit na Zemi města, zajímavá místa či nadmořské výšky jako další datové vrstvy. Současná stažená mapa obsahuje pouze pobřeží, takže tyto údaje vyžadují samostatné zdroje. Způsob zobrazení a rozsah teprve navrhnout s ohledem na přehlednost a výkon. Zatím pouze zaznamenat do budoucích úkolů, neimplementovat.
+
+Námět uživatele z 20. listopadu 2026: při povelu k tanci podle hudby u Jarvise zapnout hudební vizualizaci jeho vln. Vlnění řídit skutečnou amplitudou a frekvenčním spektrem snímané hudby; hlasitost ovlivní velikost vln a frekvenční složky jejich tvar. Využít hudební vstup aplikace, aby vizualizace fungovala také při snímání systémového zvuku, nejen mikrofonu. Zatím pouze zaznamenat do budoucích úkolů, neimplementovat. Další náměty z této diskuse, například vlastní úklonu hologramu, do seznamu nepřidávat.
 
 ## 💡 Kamera: přítomnost, pozdravy a rozbor obrazu
 

@@ -2,13 +2,38 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Remaining implementation, validation, confirmed outcomes and deferred ideas; updated November 20, 2026.
+Remaining implementation, validation, confirmed outcomes and deferred ideas; updated November 21, 2026.
 Completed features and their controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks; ✔️ sections contain confirmed outcomes; ❌ sections contain deferred or rejected options. Recording a task does not authorize starting its implementation automatically.
 
-## 💡 Current priority: everyday use, GUI, controls and settings
+## 💡 Language foundation for commands and responses
 
-User decision on November 19, 2026, after confirming the working desktop variant. Focus now on actual application use, fixes and refinement of the GUI, controls and especially the entire settings experience. Select concrete changes based on everyday experience. Leave further application expansion for a later phase; ideas recorded below do not authorize starting implementation.
+User clarification on November 21, 2026: English is the default language. Czech remains important and must be fully usable for controls and configuration because the user is less fluent in English. The intent is to author one source version of a line and prepare the others according to language and the assistant's and user's gender. No specific local model has been selected; record the proposal only, without changing settings or starting implementation.
+
+- **Mismatch indication:** changing language or the assistant's or user's gender must not automatically start conversion or downloads. Highlight the relevant controls and explain clearly that prepared lines do not match current settings. If a matching saved variant exists, conversion is unnecessary.
+- **Local conversion:** preserve local operation without paid services as much as possible. Speed is not a priority; the user accepts waiting. Investigate CPU conversion to avoid taking VRAM from voice components. Limit any GPU use to preparation and release the model afterward.
+- **Manual regeneration:** offer a button to regenerate lines with a loading animation and preparation status. Work from the preserved original, distinguish speaker and addressee gender, preserve variables and manual edits, and convert only missing or outdated variants as needed.
+- **Model management:** make the conversion model an optional downloadable component, show its size before download and allow subsequent removal from disk. Removal must preserve originals and prepared lines; ordinary use must not depend on the conversion model being installed. Further conversion after removal requires downloading it again. Minimize additional disk space and downloads.
+
+## 💡 Local LLM as an optional free alternative to ChatGPT
+
+User idea from November 21, 2026: if the general local model selected for preparing lines can reasonably answer at least basic questions, offer the same model for local conversation as an optional alternative to ChatGPT without service charges. Before deciding, verify Czech, personality and character gender adherence, conversation continuity, and actual RAM, VRAM and response-time requirements. No specific model's quality or suitability is confirmed; record only, without implementing or downloading a model.
+
+- **Separate operation:** line preparation and ordinary conversation have separate lifecycles. Release a model loaded only for preparation afterward; for explicitly enabled local conversation, explore memory retention and release according to available resources. Preserve independence of the LLM, STT, TTS and avatar.
+- **Shared installation:** if one model suits both purposes, use one installation without duplicate downloads or weights. Removing the model preserves prepared lines, but local conversation with it remains unavailable until reinstallation; explain this impact clearly during removal.
+- **Provider selection:** allow explicit selection of ChatGPT or a local model; do not switch automatically to an external service. Verify tool and integration capabilities separately instead of assuming parity with ChatGPT.
+- **Entertainment companion:** on November 21, 2026, the user confirmed Mika's intended use solely for entertainment and light conversation on sufficiently powerful hardware. Verify short conversations, joking, natural Czech, personality consistency and acceptable latency. With local STT and TTS, this mode should work without a cloud service; ChatGPT remains optional for more demanding use. Basic animations, local commands and prepared lines continue working without an LLM.
+
+## 💡 Dictation mode: prioritize existing local STT
+
+Intent confirmed by the user on November 20, 2026; implement as soon as possible as a first phase before possible automatic insertion into target applications. Record in the task list now; this entry does not start implementation. Reuse working local STT to dictate text for Codex, VS Code or any other application through the clipboard.
+
+- **Copying:** a separate voice command “Miko, zkopíruj to” or **Copy** button copies all current content to the clipboard; dictation continues. The user can then paste it into any application. Add the same logic to the photo popup so a photo can also be copied to the clipboard.
+- **Control commands:** recognize them as separate utterances and exclude them from dictated text; merely mentioning command words inside a dictated sentence must not trigger an action. Keep editable phrases and translations outside application code.
+- **Reading aloud:** a separate “Miko, přečti mi to” command or **Read** button reads current content using TTS. Pause dictation during reading so Mika's voice is not transcribed, then resume. Dictation and copying must not depend on LLM or TTS availability.
+- **Text retention:** eventually preserve the last dictation after closing the popup and offer continuation or a new dictation on reopening; ending should not accidentally erase text. Defer this for now: a new dictation clears the text without a continuation decision. Keep future retention recorded for later design.
+- **Ending:** a separate “Konec diktátu” command, **End** button or closing the popup ends dictation mode and closes the window.
+- **Starting and writing:** “Miko, budu diktovat” opens a popup similar to the photo window, with an editable text field. Append subsequent recognized speech continuously without sending it to an LLM or reading it automatically. Allow manual corrections, selection and ordinary text copying.
 
 ## 💡 Switchable assistant profiles: an idea to explore
 
@@ -18,6 +43,7 @@ User idea from November 20, 2026; record for later exploration only, without imp
 - **Settings:** switching profiles also switches LLM settings including instructions and parameters, voice, avatar settings and other related preferences. A profile is broader than avatar selection alone.
 - **Memory and history:** design separation of context, history and long-term memory so Jarvis follows technical topics and Mika her conversations. Shared information and rules for transferring it remain to be explored.
 - **Switching and persistence:** explore simple controls, behavior when switching during a conversation and the scope of shared versus profile-specific settings. Keep editable profile data outside application code; build on `.local/config.json` and `config.defaults.json` while preserving user edits and explicitly empty values.
+- **Line sets:** agreement from November 21, 2026: a profile references a separately stored set of originals and prepared language and gender variants. Different personalities may use different wording and tone. Allow a shared foundation with individual differences; editing one profile must not accidentally change another. Switching profiles only selects a matching saved variant, without automatic conversion or downloads; mark missing variants as a mismatch. Offer manual preparation for all existing profiles during one model load. The scope of shared versus profile-specific language and user details remains to be explored.
 
 ## 💡 Google Calendar and Tasks: spoken reminders
 
@@ -34,6 +60,10 @@ Idea confirmed by the user on November 15, 2026; record only for now and defer i
 Intent confirmed by the user on November 20, 2026. [Jarvis](README.md#jarvis-system-avatar) is already an implemented system avatar: a complete spatial holographic scene with a planet, voice waves, cube ring, technical circles, points and glow. It replaces the VRM character, reacts separately to the microphone and Mika's voice, and supports rotation and zoom of the whole hologram.
 
 Continue gradually extending and refining it through everyday experience and agreement with the user, especially its visual appearance, audio reactions and interactions. Determine specific features, scope and priorities as development proceeds; this entry establishes no fixed enhancement list. Preserve clarity and switching between Jarvis and VRM avatars, and verify performance during ordinary voice operation.
+
+User idea from November 20, 2026: eventually add cities, places of interest or elevations on Earth as additional data layers. The downloaded map currently contains only coastlines, so these require separate sources. Design presentation and scope later with clarity and performance in mind. Record as future work only, without implementation.
+
+User idea from November 20, 2026: when commanding Jarvis to dance to music, enable music visualization through its waves. Drive them using the actual amplitude and frequency spectrum of captured music; volume affects wave size and frequency components their shape. Reuse the application's music input so visualization also works with system audio capture, not only a microphone. Record as future work only, without implementation. Do not add other ideas from this discussion, such as a custom hologram bow, to the list.
 
 ## 💡 Camera: presence, greetings and visual analysis
 

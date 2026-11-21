@@ -15,6 +15,61 @@ from mika.storage import Store
 
 
 class EventReactions(unittest.TestCase):
+    def test_voice_input_event_rename_preserves_settings_and_state_links(self):
+        output = Path(__file__).resolve().parents[1] / "test-output"
+        output.mkdir(exist_ok=True)
+        for identifier in ("question-end", "authored-question-event"):
+            with (
+                self.subTest(identifier=identifier),
+                tempfile.TemporaryDirectory(dir=output) as directory,
+            ):
+                store = Store(directory)
+                config = store.settings()
+                event = deepcopy(
+                    next(
+                        item
+                        for item in store.resolved_events()
+                        if item["event"] == "question-input-completed"
+                    )
+                )
+                event.update(id=identifier, event="question-end", enabled=False)
+                event["text"] = {"cs": [], "en": ["Voice input received."]}
+                event["phrases"] = {"cs": [], "en": []}
+                config["values"]["eventReactions"] = [event]
+                states = [
+                    {
+                        "id": "listening-state",
+                        "name": "Listening",
+                        "animation": "",
+                        "startEvents": [identifier],
+                        "endEvents": ["wake"],
+                        "disableRemarks": True,
+                        "disableIdle": False,
+                    },
+                    {
+                        "id": "waiting-state",
+                        "name": "Waiting",
+                        "animation": "",
+                        "startEvents": ["wake"],
+                        "endEvents": [identifier],
+                        "disableRemarks": False,
+                        "disableIdle": True,
+                    },
+                ]
+                config["values"]["companionStates"] = states
+                store.config_path.write_text(json.dumps(config), encoding="utf-8")
+                migrated = Store(directory)
+                expected_id = (
+                    "question-input-completed" if identifier == "question-end" else identifier
+                )
+                expected = {**event, "id": expected_id, "event": "question-input-completed"}
+                self.assertEqual(migrated.resolved_events(), [expected])
+                self.assertEqual(migrated.resolved_states()[0]["startEvents"], [expected_id])
+                self.assertEqual(migrated.resolved_states()[1]["endEvents"], [expected_id])
+                saved = migrated.config_path.read_bytes()
+                self.assertEqual(Store(directory).resolved_events(), [expected])
+                self.assertEqual(migrated.config_path.read_bytes(), saved)
+
     def test_saved_sound_assignment_survives_storage_and_can_be_cleared(self):
         output = Path(__file__).resolve().parents[1] / "test-output"
         output.mkdir(exist_ok=True)

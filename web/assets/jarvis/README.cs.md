@@ -9,4 +9,8 @@
 - Obsah: 134 linií, 2 797 bodů, přibližně 47,5 kB. Jde o pobřeží pevniny a ostrovů, bez státních hranic.
 - Úpravy: odstraněné vlastnosti jednotlivých prvků, zjednodušení metodou Ramer–Douglas–Peucker na jednotkové kouli s tolerancí tětivy 0,0035, zaokrouhlení souřadnic na tři desetinná místa a odstranění sousedních duplicit.
 
-Původní GeoJSON je uložený v ignorovaném adresáři `downloaded/Jarvis/ne_110m_coastline.geojson`. Do distribuované aplikace patří pouze zdejší připravený JSON, který nevyžaduje internet při běhu aplikace. Zjednodušení je určené pro malý dekorativní glóbus, nikoli pro přesnou kartografii.
+`earth-coastlines-detail.json` zachovává všech 5 128 bodů původních 134 linií bez geometrického zjednodušení; souřadnice jsou zaokrouhlené na pět desetinných míst. Má přibližně 106,6 kB a stejný zdroj i licenci. Vygeneruje jej `node scripts/prepare_jarvis_detail.cjs`, který před zpracováním ověří SHA-256 původního souboru.
+
+WebGL načte podrobnou mapu jednou při první inicializaci a uloží obě geometrie do samostatných statických GPU bufferů. Při průměru Země alespoň 240 fyzických pixelů přepne na podrobnou mapu; pod 200 pixely se vrátí k jednoduché. Rozhoduje skutečná velikost po přiblížení a hustota pixelů displeje. Přepnutí nepřepočítává body ani znovu nenahrává geometrii. Podrobný buffer přidává přibližně 312 KiB. Po obnovení grafického kontextu se obě geometrie znovu nahrají z již načtených dat. Canvas 2D podrobný soubor nenačítá a ponechává jednoduchou mapu; ta zůstává dostupná i při chybě načtení detailů.
+
+Původní GeoJSON je uložený v ignorovaném adresáři `downloaded/Jarvis/ne_110m_coastline.geojson`. Do distribuované aplikace patří pouze zdejší připravené JSON soubory, které nevyžadují internet při běhu aplikace. Mapy jsou určené pro dekorativní glóbus, nikoli pro přesnou kartografii.

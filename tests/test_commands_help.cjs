@@ -54,9 +54,11 @@ const { JSDOM, VirtualConsole } = require('jsdom');
       ],
     };
     w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
-    assert.match(el('commandsRows').textContent, /Ahoj Miko/);
-    assert.match(el('commandsRows').textContent, /Miko Ahoj/);
-    assert.match(el('commandsRows').textContent, /Miko, zapamatuj si …/);
+    const commandCells = () =>
+      [...el('commandsRows').querySelectorAll('tr')].map((row) => row.cells[0].textContent);
+    assert.ok(commandCells().some((text) => text.split('\n').includes('Ahoj')));
+    assert.ok(commandCells().some((text) => text.includes('zapamatuj si …')));
+    assert.doesNotMatch(commandCells().join('\n'), /Miko/);
     assert.match(el('commandsRows').textContent, /custom greeting/);
     assert.match(el('commandsRows').textContent, /First clip/);
     assert.match(el('commandsRows').textContent, /Second clip/);
@@ -69,8 +71,9 @@ const { JSDOM, VirtualConsole } = require('jsdom');
     el('assistantAddress').value = 'Amy';
     w.HlasI18n.language = 'en';
     w.dispatchEvent(new w.Event('hlas:communication-language'));
-    assert.match(el('commandsRows').textContent, /Amy, greet me/);
-    assert.match(el('commandsRows').textContent, /Amy, remember that …/);
+    assert.ok(commandCells().includes('greet me'));
+    assert.ok(commandCells().some((text) => text.includes('remember that …')));
+    assert.doesNotMatch(commandCells().join('\n'), /Amy/);
     events.definition('memory-save').phrases.en = [];
     w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
     assert.doesNotMatch(el('commandsRows').textContent, /remember that/);

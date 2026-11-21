@@ -91,6 +91,8 @@
     'musicDanceRhythm',
   ];
   const texts = [
+    'jarvisMotionRepliesCs',
+    'jarvisMotionRepliesEn',
     'avatarGroundColor',
     'resourceGames',
     'remarkQuietStart',
@@ -220,6 +222,8 @@
   ]);
   const applyTheme = () => window.HlasTheme?.apply(el('themeMode').value, el('themeColor').value);
   const limits = {
+    jarvisMotionRepliesCs: 40039,
+    jarvisMotionRepliesEn: 40039,
     resourceGames: 4000,
     staticLocation: 300,
     profileAbout: 2000,

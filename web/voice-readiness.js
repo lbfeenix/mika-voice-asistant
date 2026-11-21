@@ -17,10 +17,25 @@
     const banner = document.getElementById('voiceReadiness');
     if (!banner) return;
     const paused = window.HlasResources?.active;
-    const pending = [...states].filter(([kind, phase]) => messages[kind]?.[phase]);
+    const pending = [...states]
+      .filter(([kind, phase]) => messages[kind]?.[phase])
+      .sort(([left], [right]) => left.localeCompare(right));
     const t = (text) => window.HlasI18n?.t(text) || text;
     banner.hidden = paused || !pending.length;
     banner.textContent = pending.map(([kind, phase]) => t(messages[kind][phase])).join(' ');
+    const failed = pending.find(([, phase]) => phase === 'error');
+    const loading = pending.filter(([, phase]) => phase === 'loading');
+    banner.dataset.summary = failed
+      ? failed[0] === 'recognition'
+        ? 'Speech recognition unavailable'
+        : 'Voice unavailable'
+      : loading.length > 1
+        ? 'Preparing voice features…'
+        : loading.length
+          ? loading[0][0] === 'recognition'
+            ? 'Loading speech recognition…'
+            : 'Preparing speech'
+          : 'Speech recognition model is not downloaded';
     banner.dataset.loading = String(pending.some(([, phase]) => phase === 'loading'));
     banner.classList.toggle(
       'error',

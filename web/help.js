@@ -124,7 +124,6 @@
     if (!dialog.open || panel.hidden) return;
     const rows = el('commandsRows');
     rows.replaceChildren();
-    const address = el('assistantAddress')?.value.trim() || '';
     function row(commands, action, animations) {
       if (!commands.length) return;
       const tr = document.createElement('tr');
@@ -143,12 +142,9 @@
       )) {
         const phrases = item.phrases[el('communicationLanguage').value];
         row(
-          phrases.flatMap((phrase) =>
-            ['wake', 'stop'].includes(item.event)
-              ? [`${phrase} ${address}`, `${address} ${phrase}`]
-              : [
-                  `${address}, ${phrase}${['memory-save', 'memory-forget'].includes(item.event) ? ' …' : ''}`,
-                ],
+          phrases.map(
+            (phrase) =>
+              `${phrase}${['memory-save', 'memory-forget'].includes(item.event) ? ' …' : ''}`,
           ),
           window.HlasReactions.label(item),
           item.animations
@@ -169,9 +165,7 @@
         const definition = window.HlasReactions.definition(event);
         if (!definition) continue;
         const phrases = event === 'reminder-fired' ? [] : definition.phrases[language] || [];
-        const commands = phrases.length
-          ? phrases.map((phrase) => `${address}, ${phrase} …`)
-          : ['-'];
+        const commands = phrases.length ? phrases.map((phrase) => `${phrase} …`) : ['-'];
         const animations = (definition.animations || [])
           .map(
             (id) =>

@@ -357,7 +357,6 @@ async function page(conversation = false, legacy = null) {
       ['export', '#recognitionComparison'],
       ['transcribe', '#recognitionComparison'],
       ['musicTempo', '#musicDiagnostics'],
-      ['avatarState', '.companion-header .avatar-status-bubble'],
     ]) {
       assert.ok(
         document.getElementById(id).closest(parent),
@@ -432,10 +431,8 @@ async function page(conversation = false, legacy = null) {
   ce('openSettings').click();
   assert.equal(connection.hidden, false, 'Reopening preserves the selected section');
   ce('closeSettings').click();
-  assert.equal(
-    ce('companionWake').closest('.companion-status').nextElementSibling.className,
-    'chat-library',
-  );
+  assert.ok(ce('companionPhase').closest('.brand'));
+  assert.equal(cw.document.querySelector('.companion-status'), null);
   assert.equal(ce('chatStatus').hidden, true);
   assert.ok(ce('profileAbout').closest('#conversationSettings'));
   assert.ok(ce('browserLocation').closest('.profile-panel'));
@@ -459,12 +456,12 @@ async function page(conversation = false, legacy = null) {
   assert.equal(ce('avatarDiagnostics'), null, 'Avatar diagnostics has no settings section');
   assert.ok(
     ce('avatarState').classList.contains('avatar-state'),
-    'Avatar diagnostics keeps its overlay style',
+    'The avatar controller retains its status source',
   );
   assert.equal(
-    ce('avatarState').hidden,
-    false,
-    'Avatar diagnostics stays visible over the preview',
+    ce('avatarState').closest('#conversationStatusSources').hidden,
+    true,
+    'The old avatar bubble is hidden',
   );
   for (const id of [
     'avatarIdle',
@@ -671,6 +668,32 @@ async function page(conversation = false, legacy = null) {
   assert.equal(config.values.resourceMode, 'automatic');
   assert.equal(config.values.nativeReminders, true);
   const reopened = await page(true);
+  const jarvisFields = ['jarvisMotionRepliesCs', 'jarvisMotionRepliesEn'];
+  for (const id of jarvisFields) {
+    assert.equal(
+      re(id).closest('#jarvisSettingsFields').previousElementSibling.className,
+      'avatar-library',
+    );
+    assert.ok(re(id).closest('#avatarSettingsSection'));
+    re(id).value = 'First reply\nSecond reply';
+    re(id).dispatchEvent(new rw.Event('change'));
+  }
+  await rw.HlasSettings.beforeSend();
+  const jarvisReload = await page(true);
+  for (const id of jarvisFields) {
+    assert.equal(
+      jarvisReload.window.document.getElementById(id).value,
+      'First reply\nSecond reply',
+    );
+    re(id).value = '';
+    re(id).dispatchEvent(new rw.Event('change'));
+  }
+  await rw.HlasSettings.beforeSend();
+  const jarvisEmpty = await page(true);
+  for (const id of jarvisFields)
+    assert.equal(jarvisEmpty.window.document.getElementById(id).value, '');
+  jarvisReload.window.close();
+  jarvisEmpty.window.close();
   assert.equal(
     reopened.window.document.getElementById('resourceGames').value,
     'game.exe\nother.exe',

@@ -599,7 +599,7 @@ function animate(now, dt) {
   } else poseFrame.transition(motionSource, now / 1000);
   const conversational =
     (!!remarkGesture && gestures.current === remarkGesture) ||
-    ['speaking', 'thinking', 'wake', 'question-end', 'stop'].includes(
+    ['speaking', 'thinking', 'wake', 'question-input-completed', 'stop'].includes(
       importedMotion.playing ? importedOrigin : automation?.origin,
     );
   const animationDuration = !conversational
@@ -616,7 +616,7 @@ function animate(now, dt) {
     dance.enabled ||
     (importedMotion.playing && importedOrigin === 'idle') ||
     (!!window.HlasReactions?.activeEvent &&
-      !['speaking', 'thinking', 'wake', 'question-end', 'stop', 'idle'].includes(
+      !['speaking', 'thinking', 'wake', 'question-input-completed', 'stop', 'idle'].includes(
         window.HlasReactions.activeEvent,
       ));
   const answerActive =
@@ -664,6 +664,7 @@ function animate(now, dt) {
 }
 function syncAvatarType() {
   stage.dataset.avatarRenderer = systemAvatar ? 'jarvis' : 'vrm';
+  el('jarvisSettingsFields').hidden = !systemAvatar;
   const badge = document.querySelector('.avatar-panel .badge');
   if (badge) badge.textContent = systemAvatar ? 'Jarvis' : '3D · VRM';
   el('avatarCanvas').hidden = systemAvatar || !el('avatarEnabled').checked;

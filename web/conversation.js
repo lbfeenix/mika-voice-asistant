@@ -17,12 +17,25 @@
   const shell = document.createElement('div');
   shell.className = 'companion-shell';
   shell.innerHTML = `
-    <header class="companion-header"><a class="brand" href="/"><strong class="brand-name">Test</strong><span> / conversation</span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation" class="header-icon" title="Turn listening on" aria-label="Turn listening on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/><path class="microphone-slash" d="m3 3 18 18"/></svg></button><button id="stopConversation" class="secondary header-icon" title="Stop all" aria-label="Stop all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg></button><button id="openSettings" class="secondary header-icon" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-.5 2a8 8 0 0 0-2 1.2l-2-.6-2 3.4L4 10.5a8 8 0 0 0 0 3l-1.5 1.5 2 3.4 2-.6a8 8 0 0 0 2 1.2l.5 2h6l.5-2a8 8 0 0 0 2-1.2l2 .6 2-3.4-1.5-1.5a8 8 0 0 0 0-3L21.5 9l-2-3.4-2 .6a8 8 0 0 0-2-1.2L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></nav></header>
+    <header class="companion-header"><a class="brand" href="/"><strong class="brand-name">Test</strong><span aria-hidden="true"> / </span><span id="companionPhase" role="status" aria-live="polite" data-i18n-ignore></span><span id="companionTooltip" class="header-status-tooltip" role="tooltip" data-i18n-ignore></span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation" class="header-icon" aria-label="Turn listening on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/><path class="microphone-slash" d="m3 3 18 18"/></svg></button><button id="stopConversation" class="secondary header-icon" title="Stop all" aria-label="Stop all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg></button><button id="openSettings" class="secondary header-icon" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-.5 2a8 8 0 0 0-2 1.2l-2-.6-2 3.4L4 10.5a8 8 0 0 0 0 3l-1.5 1.5 2 3.4 2-.6a8 8 0 0 0 2 1.2l.5 2h6l.5-2a8 8 0 0 0 2-1.2l2 .6 2-3.4-1.5-1.5a8 8 0 0 0 0-3L21.5 9l-2-3.4-2 .6a8 8 0 0 0-2-1.2L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></nav></header>
     <p id="conversationMusicStatus" class="hint music-toolbar-status" role="status" aria-live="polite" data-i18n-ignore hidden></p>
     <div class="companion-grid"><div id="companionVisual" class="companion-visual"></div><div id="companionChat" class="companion-chat"></div></div>
     <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>`;
   main.append(shell);
-  shell.querySelector('.companion-actions').prepend(el('microphoneIndicator'));
+  const microphoneButton = el('startConversation');
+  microphoneButton.classList.add('microphone-indicator');
+  microphoneButton.setAttribute('data-i18n-ignore', '');
+  microphoneButton.setAttribute('aria-describedby', 'microphoneTooltip');
+  microphoneButton.insertAdjacentHTML(
+    'beforeend',
+    '<span class="microphone-warning" aria-hidden="true">!</span>',
+  );
+  microphoneButton.insertAdjacentHTML(
+    'beforeend',
+    '<span id="microphoneCountdown" class="microphone-countdown" aria-hidden="true" hidden></span><span id="microphoneTooltip" class="microphone-tooltip" role="tooltip"></span>',
+  );
+  const brand = shell.querySelector('.brand');
+  brand.setAttribute('aria-describedby', 'companionTooltip');
   window.HlasSettings?.updateBrand();
   const drawer = el('sharedSettings');
   drawer.append(el('settingsStatus'));
@@ -151,21 +164,17 @@
   }
   selectSettingsTab(0);
   el('companionVisual').append(document.querySelector('.avatar-panel'));
-  const statusBubble = document.createElement('div');
-  statusBubble.className = 'avatar-status-bubble';
-  const statusError = document.createElement('span');
-  statusError.id = 'conversationError';
-  statusError.className = 'error';
-  statusError.setAttribute('role', 'status');
-  statusError.setAttribute('aria-live', 'polite');
-  statusError.hidden = true;
-  shell.querySelector('.companion-header .brand').after(statusBubble);
-  statusBubble.append(
+  // Keep controller outputs connected without presenting duplicate status blocks.
+  const statusSources = document.createElement('div');
+  statusSources.id = 'conversationStatusSources';
+  statusSources.hidden = true;
+  statusSources.append(
     el('avatarState'),
     el('resourceBanner'),
     el('conversationMusicStatus'),
-    statusError,
+    el('voiceReadiness'),
   );
+  shell.append(statusSources);
   const chatToggle = document.createElement('button');
   chatToggle.id = 'toggleChat';
   chatToggle.type = 'button';
@@ -204,13 +213,6 @@
   const chat = document.querySelector('.conversation');
   chat.querySelector('.section-title').hidden = true;
   const player = el('speechPlayer');
-  const state = document.createElement('div');
-  state.className = 'companion-status';
-  state.setAttribute('role', 'status');
-  state.setAttribute('aria-live', 'polite');
-  state.innerHTML =
-    '<strong id="companionPhase"></strong><span id="companionDetail"></span><span id="companionWake" class="hint"></span>';
-  chat.insertBefore(state, chat.querySelector('.chat-library'));
   el('chatStatus').hidden = true;
   const audioHome = document.createElement('div');
   speech.append(audioHome);
@@ -234,7 +236,9 @@
               detail: { messageKey: article.dataset.messageKey, text: article._answerText },
             }),
           );
-        article.append(button);
+        const actions = article.querySelector('.chat-message-actions');
+        if (actions) actions.prepend(button);
+        else article.append(button);
       }
     }
     const target = messages.find((article) => article.dataset.messageKey === audioKey);
@@ -284,9 +288,7 @@
   el('autoSpeak').closest('label').lastChild.textContent = ' Read responses aloud';
   const welcome = el('planWelcome');
   const photoCamera = el('cameraPhotoDialog');
-  const voiceReadiness = el('voiceReadiness');
   main.replaceChildren(shell, welcome);
-  if (voiceReadiness) main.prepend(voiceReadiness);
   if (photoCamera) main.append(photoCamera);
   function setupSettingsDialog(dialog, openId, closeId) {
     const heading = dialog.querySelector('.settings-heading');
@@ -382,61 +384,93 @@
     }
   });
   let chatBusy = false,
-    speechBusy = false;
+    speechBusy = false,
+    microphone = { state: 'off', text: '' };
+  const t = (text) => window.HlasI18n?.t(text) || text;
+  const source = (id) => window.HlasI18n?.sourceText(el(id)) || el(id).textContent;
   function refresh() {
-    const listening = el('continuousListen').checked,
-      playing = !player.paused && !player.ended;
-    const listenerText =
-      window.HlasI18n?.sourceText(el('listenStatus')) || el('listenStatus').textContent;
-    const recognizing = listening && listenerText.includes('Recognizing');
-    const capturing = listening && listenerText.includes('Speech detected');
-    const listeningAction = listening ? 'Turn listening off' : 'Turn listening on';
-    const listeningLabel = window.HlasI18n?.t(listeningAction) || listeningAction;
-    el('startConversation').setAttribute('aria-label', listeningLabel);
-    el('startConversation').title = listeningLabel;
-    el('startConversation').classList.toggle('secondary', !listening);
-    el('startConversation').setAttribute('aria-pressed', String(listening));
-    el('startConversation').disabled = el('continuousListen').disabled;
-    el('companionPhase').textContent = playing
-      ? 'Speaking'
-      : chatBusy &&
-          (window.HlasI18n?.sourceText(el('chatStatus')) || el('chatStatus').textContent).includes(
-            'Searching the web',
-          )
-        ? 'Searching the web'
-        : speechBusy
-          ? 'Preparing speech'
-          : chatBusy
-            ? 'Thinking'
-            : recognizing
-              ? 'Transcribing'
-              : capturing
-                ? 'Listening'
-                : listening
-                  ? 'Waiting for address'
-                  : 'Ready';
-    const source = (id) => window.HlasI18n?.sourceText(el(id)) || el(id).textContent;
-    const errors = ['listenStatus', 'chatStatus', 'speechStatus', 'avatarStatus']
-      .filter((id) => el(id).classList.contains('error'))
-      .map(source)
-      .filter(Boolean);
-    const errorText = [...new Set(errors)].join(' · ');
-    if (statusError.textContent !== errorText) statusError.textContent = errorText;
-    statusError.hidden = !errorText;
-    const details = [listenerText, source('chatStatus')];
-    if (speechBusy || playing || el('speechStatus').classList.contains('error'))
-      details.push(source('speechStatus'));
-    el('companionDetail').textContent = [...new Set(details.filter(Boolean))].join(' · ');
-    const addressedPhrases = (id) =>
-      el(id)
-        .value.split(/\r?\n/)
-        .map((phrase) => phrase.trim())
-        .filter(Boolean)
-        .map((phrase) => `“${phrase} ${el('assistantAddress').value.trim()}”`)
-        .join(' / ');
-    el('companionWake').textContent =
-      `Start: ${addressedPhrases('wakePhrase')} · stop: ${addressedPhrases('stopPhrase')}`;
+    if (!shell.isConnected) return;
+    const listening = el('continuousListen').checked;
+    const playing = !player.paused && !player.ended;
+    microphoneButton.classList.toggle('secondary', !listening);
+    microphoneButton.setAttribute('aria-pressed', String(listening));
+    microphoneButton.setAttribute(
+      'aria-label',
+      t(listening ? 'Turn listening off' : 'Turn listening on'),
+    );
+    microphoneButton.disabled = el('continuousListen').disabled;
+    const failed = ['avatarStatus', 'chatStatus', 'listenStatus', 'speechStatus'].filter(
+      (id) => el(id).classList.contains('error') && source(id),
+    );
+    const errors = failed.map(source);
+    const avatarLoading = /^Loading (avatar model|local model)…$/.test(source('avatarStatus'));
+    const readiness = el('voiceReadiness');
+    const resource = el('resourceBanner');
+    const music = el('conversationMusicStatus');
+    const active = playing || speechBusy || chatBusy;
+    let phase = listening ? 'Listening is on' : 'Voice listening is off';
+    if (microphone.state === 'recording' || microphone.state === 'warning') phase = 'Listening';
+    if (microphone.state === 'transcribing') phase = 'Transcribing';
+    if (microphone.state === 'connecting') phase = 'Connecting microphone';
+    if (playing) phase = 'Speaking';
+    else if (speechBusy) phase = 'Preparing speech';
+    else if (chatBusy)
+      phase = source('chatStatus').includes('Searching the web') ? 'Searching the web' : 'Thinking';
+    else if (window.HlasResources?.active) phase = 'Resource saving is active';
+    else if (
+      errors.length ||
+      music.classList.contains('error') ||
+      resource.classList.contains('error') ||
+      readiness.classList.contains('error')
+    )
+      phase = errors.length
+        ? {
+            avatarStatus: 'Avatar is unavailable',
+            chatStatus: 'Reply failed',
+            listenStatus: 'Microphone error',
+            speechStatus: 'Voice unavailable',
+          }[failed[0]]
+        : music.classList.contains('error')
+          ? 'Music input unavailable'
+          : resource.classList.contains('error')
+            ? 'Resource monitoring is unavailable.'
+            : readiness.dataset.summary;
+    else if (!readiness.hidden) phase = readiness.dataset.summary;
+    else if (['error', 'limit', 'unavailable'].includes(microphone.state))
+      phase =
+        microphone.state === 'unavailable'
+          ? 'Microphone unavailable'
+          : microphone.state === 'limit'
+            ? 'Recording limit reached'
+            : 'Microphone error';
+    else if (avatarLoading) phase = 'Loading avatar…';
+    else if (!music.hidden && music.textContent) phase = music.textContent;
+    const details = [...errors];
+    if (avatarLoading) details.push(source('avatarStatus'));
+    if (!resource.hidden) details.push(source('resourceBanner'));
+    if (!readiness.hidden) details.push(readiness.textContent);
+    if (microphone.text) details.push(microphone.text);
+    if (active) details.push(source('chatStatus'));
+    if (speechBusy || playing) details.push(source('speechStatus'));
+    if (!music.hidden) details.push(music.textContent);
+    const text = t(phase || 'Ready');
+    if (el('companionPhase').textContent !== text) el('companionPhase').textContent = text;
+    const tooltip = [...new Set(details.filter(Boolean).map(t))].join(' · ') || text;
+    if (el('companionTooltip').textContent !== tooltip)
+      el('companionTooltip').textContent = tooltip;
+    brand.classList.toggle(
+      'status-error',
+      errors.length > 0 ||
+        music.classList.contains('error') ||
+        resource.classList.contains('error') ||
+        readiness.classList.contains('error') ||
+        ['error', 'limit', 'unavailable'].includes(microphone.state),
+    );
   }
+  window.addEventListener('hlas:microphone-indication', (event) => {
+    microphone = event.detail;
+    refresh();
+  });
   window.addEventListener('hlas:chat-state', (event) => {
     chatBusy = event.detail.busy;
     refresh();
@@ -449,16 +483,26 @@
   window.addEventListener('hlas:listener-start', refresh);
   window.addEventListener('hlas:listener-stop', refresh);
   const observer = new MutationObserver(refresh);
-  for (const id of ['listenStatus', 'speechStatus', 'chatStatus', 'avatarStatus'])
+  for (const id of [
+    'avatarStatus',
+    'chatStatus',
+    'conversationMusicStatus',
+    'listenStatus',
+    'resourceBanner',
+    'speechStatus',
+    'voiceReadiness',
+  ])
     observer.observe(el(id), {
       childList: true,
       characterData: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class'],
+      attributeFilter: ['class', 'hidden', 'data-summary'],
     });
   observer.observe(el('continuousListen'), { attributes: true, attributeFilter: ['disabled'] });
-  for (const id of ['assistantAddress', 'wakePhrase', 'stopPhrase'])
-    el(id).addEventListener('input', refresh);
+  el('continuousListen').addEventListener('change', refresh);
+  window.addEventListener('hlas:resource-state', refresh);
+  window.addEventListener('pagehide', () => observer.disconnect());
+  for (const name of ['ended', 'pause', 'playing']) player.addEventListener(name, refresh);
   refresh();
 })();

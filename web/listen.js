@@ -556,7 +556,7 @@
           return;
         }
         window.dispatchEvent(
-          new CustomEvent('hlas:avatar-cue', { detail: { kind: 'question-end' } }),
+          new CustomEvent('hlas:avatar-cue', { detail: { kind: 'question-input-completed' } }),
         );
         window.dispatchEvent(
           new CustomEvent('hlas:transcript', {
@@ -777,12 +777,15 @@
     const text = VoiceRouting.afterPrefix(event.detail.text || '', address);
     if (!text) return;
     const definition = window.HlasReactions?.match(text, { peek: true });
-    if (definition?.event !== 'actions-stop') return;
+    if (!['actions-stop', 'speech-stop'].includes(definition?.event)) return;
     event.preventDefault();
-    event.detail.status = 'Actions stopped. Music continues.';
+    event.detail.status =
+      definition.event === 'speech-stop'
+        ? 'Speech stopped. The response continues in chat.'
+        : 'Actions stopped. Music continues.';
     if (!event.detail.probe) {
       queuedSegment = null;
-      window.HlasReactions.request('actions-stop', { definition });
+      window.HlasReactions.request(definition.event, { definition });
     }
   }
   window.addEventListener('hlas:interrupt', (event) => {

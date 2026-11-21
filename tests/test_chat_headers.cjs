@@ -57,6 +57,33 @@ const headers = () => [...el('chatMessages').querySelectorAll('.chat-message-met
   el('assistantName').value = 'Mika';
   w.eval(fs.readFileSync('web/chat.js', 'utf8'));
   await settle();
+  const copied = [];
+  let rejectCopy = false;
+  Object.defineProperty(w.navigator, 'clipboard', {
+    value: {
+      async writeText(text) {
+        if (rejectCopy) throw Error('Clipboard denied');
+        copied.push(text);
+      },
+    },
+  });
+  const copyButtons = [...el('chatMessages').querySelectorAll('.message-copy')];
+  assert.equal(copyButtons.length, 2);
+  assert.equal(copyButtons[0].title, 'Zkopírovat zprávu');
+  for (const button of copyButtons) {
+    button.click();
+    await settle();
+    assert.equal(button.getAttribute('aria-label'), 'Zpráva zkopírována');
+  }
+  assert.deepEqual(copied, ['Question', 'Answer']);
+  rejectCopy = true;
+  copyButtons[1].click();
+  await settle();
+  assert.equal(copyButtons[1].title, 'Zprávu se nepodařilo zkopírovat. Zkuste to znovu.');
+  rejectCopy = false;
+  copyButtons[1].click();
+  await settle();
+  assert.equal(copied.at(-1), 'Answer');
   assert.equal(headers()[0].querySelector('.chat-sender').textContent, 'Anna');
   assert.equal(headers()[1].querySelector('.chat-sender').textContent, 'Mika');
   assert.equal(
@@ -110,6 +137,28 @@ const headers = () => [...el('chatMessages').querySelectorAll('.chat-message-met
   const stamp = headers()[1].querySelector('time').dateTime;
   assert.equal(headers()[0].querySelector('time').textContent, '09:05');
   assert.match(headers()[1].textContent, /RESPONDING/);
+  assert.equal(w.document.getElementById('chatTiming'), null);
+  state.first_token_seconds = 4.73;
+  await refresh();
+  assert.equal(
+    headers()[1].querySelector('.chat-message-timing').textContent,
+    'First text: 4.73 s',
+  );
+  assert.equal(headers()[0].querySelector('.chat-message-timing'), null);
+  state.total_seconds = 6.17;
+  await refresh();
+  assert.equal(
+    headers()[1].querySelector('.chat-message-timing').textContent,
+    'First text: 4.73 s · Complete response: 6.17 s',
+  );
+  w.HlasI18n.setLanguage('cs');
+  await settle();
+  assert.equal(
+    headers()[1].querySelector('.chat-message-timing').textContent,
+    'První text: 4.73 s · Celá odpověď: 6.17 s',
+  );
+  w.HlasI18n.setLanguage('en');
+  await settle();
   state.text += ' continues';
   await refresh();
   assert.equal(headers()[1].querySelector('time').dateTime, stamp);
@@ -131,6 +180,7 @@ const headers = () => [...el('chatMessages').querySelectorAll('.chat-message-met
     text: '',
   };
   await refresh();
+  assert.equal(headers()[0].querySelector('.chat-message-timing'), null);
   assert.equal(
     headers()[0].querySelector('time'),
     null,

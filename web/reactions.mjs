@@ -13,9 +13,11 @@ export const SYSTEM_EVENTS = {
   'actions-stop': 'Actions - stop',
   wake: 'Conversation - greet',
   stop: 'Conversation - say goodbye',
-  'question-end': 'Question - finish voice input',
+  'question-input-completed': 'Question - voice input completed',
   thinking: 'Response - wait',
   speaking: 'Response - speak',
+  'speech-stop': 'Response - stop speaking',
+  repeat: 'Response - repeat',
   idle: 'Activity - idle',
   'music-start': 'Music - start listening',
   'music-stop': 'Music - stop listening',
@@ -121,6 +123,29 @@ export function mountReactions(document, window) {
         })),
   });
   function options(event, provided = {}) {
+    const definition = provided.definition || library.find((item) => item.event === event);
+    let override = {};
+    if (
+      el('avatarStage')?.dataset.avatarRenderer === 'jarvis' &&
+      definition?.event === 'custom' &&
+      definition.animations?.length
+    ) {
+      const lines = (key) =>
+        (window.HlasSettings.get(key) ?? '')
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+      override = {
+        definition: {
+          ...definition,
+          text: {
+            cs: lines('jarvisMotionRepliesCs'),
+            en: lines('jarvisMotionRepliesEn'),
+          },
+          vocalReaction: '',
+        },
+      };
+    }
     return {
       action: (motion, valid) =>
         bridgeAction(motion, valid, {
@@ -130,9 +155,12 @@ export function mountReactions(document, window) {
       failureAction: (motion, valid) => bridgeAction(motion, valid, { origin: 'failure' }),
       stop,
       ...provided,
+      ...override,
     };
   }
   const operations = new Map();
+  operations.set('speech-stop', () => window.HlasSpeech.stopAnswer());
+  operations.set('repeat', (ticket) => window.HlasSpeech.repeatLastAnswer(ticket));
   for (const kind of ['wake', 'stop'])
     operations.set(kind, () =>
       window.dispatchEvent(
@@ -150,6 +178,10 @@ export function mountReactions(document, window) {
     },
     run: (event, provided) => runner.run(event, options(event, provided)),
     request: (event, provided = {}) => {
+      if (event === 'speech-stop') {
+        window.HlasSpeech.stopAnswer();
+        return runner.run(event, options(event, provided));
+      }
       if (event === 'actions-stop') {
         stoppingActions = true;
         try {
@@ -194,7 +226,10 @@ export function mountReactions(document, window) {
         throw Object.assign(Error('The local action was interrupted.'), { kind: 'rejection' });
       if (item.event === 'stop') window.dispatchEvent(new window.CustomEvent('hlas:speech-stop'));
       const operation = operations.get(item.event);
-      const result = operation ? await operation({ valid, done: Promise.resolve(true) }) : true;
+      const completed = Promise.resolve(true);
+      const result = operation
+        ? await operation({ valid, done: completed, spoken: completed })
+        : true;
       if (result === false)
         throw Object.assign(Error('The request was declined.'), { kind: 'rejection' });
       if (!valid())

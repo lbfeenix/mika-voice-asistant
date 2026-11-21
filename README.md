@@ -832,6 +832,8 @@ Enter executable names under **Games that should always take priority**, one per
 
 Saving stops listening, speech playback, music analysis and vocal preparation, interrupts Whisper and XTTS worker processes and releases voice models. The avatar deliberately loses its WebGL context when supported by the browser, releasing GPU textures and geometry too. Its CPU copy remains ready for restoration; this does not shut down Firefox or guarantee zero driver VRAM usage. The backend, saved data and scheduled reminders continue. Returning restores graphics and previously enabled listening; STT reloads and TTS loads on demand. An explicit **Stop all** during saving cancels automatic listening resumption.
 
+Whisper and XTTS worker processes on Windows are protected by separate Job Objects that automatically terminate them when the server exits. Protection is attached before worker code starts and covers descendants, including another Python process launched by a venv. If the server crashes or is forcibly terminated, Windows terminates these processes without application cleanup, preventing them from retaining voice models in VRAM. If protection cannot be attached, the worker terminates before loading a model and the request reports an error. This protection operates independently of resource saving; it does not terminate the browser or other applications or address graphics-driver faults. It takes effect after restarting the updated server.
+
 The temporary pre-saving state stays only in page memory; it is never written to configuration or browser storage and does not survive a page reload. Returning resumes previously running microphone or native music analysis and dancing according to the current selection. A hidden page defers music restoration until visible; shared audio requires clicking **Start music analysis** and confirming sharing again. A manually started repeated animation restarts with its normal fade-in. The camera stays in memory, and random animation and remark countdowns pause. Interrupted speech, recordings and one-shot gestures do not resume. Setting changes and explicit stops take precedence over the temporary state; **Stop all** also cancels music and manual animation restoration.
 
 **Deliver reminders through Windows notifications** (`nativeReminders`, disabled by default to retain voice delivery outside resource saving) delivers existing local reminders directly from the backend without an open page. This route is mandatory while saving resources. Notifications are silent, contain the reminder text and open the local app when clicked. The first notification creates a **Mika Local Assistant** Start menu shortcut. Windows accepting a notification marks the reminder completed in persistent storage; this is not confirmation that the user read it. A failed delivery stays pending and retries after 60 seconds. Errors appear in settings. **Test Windows notification** checks acceptance by Windows; banner visibility depends on notification permissions and Do Not Disturb. Allow Mika in Windows priority notifications if banners should appear during games. The server must remain running and the computer awake; this feature does not add an external calendar integration.
@@ -1922,26 +1924,34 @@ Typed commands do not use approximate STT-error matching.
 
 ### How speech is captured
 
-The dot in the avatar's upper-left corner stays visible when the right chat panel is hidden.
+Conversation status appears directly in the header beside the assistant's name, for example
+**Mika / Listening is on**, **Thinking…** or **Loading speech recognition…**.
+Hovering or focusing the link with the keyboard shows a tooltip with details, including
+concurrent model loading and error explanations. There is no separate center bubble,
+voice-model preparation overlay or long status block above the chat.
 
-| Dot appearance | State | Meaning |
+The microphone button in the header toggles listening and shows its current state.
+It remains available when the chat is hidden. Enabled listening is distinguished from
+actual speech capture and temporary pauses during a reply.
+
+| Microphone state | Button appearance | Meaning |
 | --- | --- | --- |
-| Gray | Off | A microphone is available; voice listening is completely off. |
-| Black | Microphone unavailable | No microphone is selected or available. The system default counts as a valid selection when an input device exists. |
-| Gray with a small green center | Standby | The microphone is on; waiting for an addressed question, such as “Miko, kolik je hodin?”, or a greeting. |
-| Green | Conversation active | Accepting speech without an address. |
-| Blue | Recording | Capturing the question, including pauses and continued speech. |
-| Green with a small blue center | Transcribing | STT is running while the microphone listens for continuation. |
-| Blue with a small orange center | Approaching the limit | From 45 seconds, shows seconds remaining before the shared 55-second recording limit. |
-| Orange | Connecting | The microphone is being connected. |
-| Orange | Paused | Capture is paused during the assistant's reply or the short interval after playback. |
-| Red for 5 seconds | Recording limit reached | The 55-second limit was reached; the question will not be sent automatically. |
-| Red for 5 seconds | Error | A microphone or transcription error occurred; see the status line for details. |
+| Conversation active | Green microphone fill | Accepting speech without an address. |
+| Approaching the limit | Orange pulsing fill and countdown | From 45 seconds, shows seconds remaining before the shared 55-second recording limit. |
+| Recording limit reached | Red fill and exclamation mark for 5 seconds | The 55-second limit was reached; the question will not be sent automatically. |
+| Error | Red fill and exclamation mark for 5 seconds | A microphone or transcription error occurred; see the tooltip for details. |
+| Microphone unavailable | Red highlight and exclamation mark | No microphone is selected or available. The system default counts as a valid selection when an input device exists. |
+| Recording | Blue pulsing fill | Capturing the question, including pauses and continued speech. |
+| Standby | Green microphone fill | The microphone is on; waiting for an addressed question or greeting. |
+| Paused | Orange microphone fill | Capture is paused during the assistant's reply or shortly after playback; listening remains enabled. |
+| Transcribing | Blue microphone fill | STT is running while the microphone listens for continuation. |
+| Connecting | Orange microphone fill | The microphone is being connected. |
+| Off | Gray crossed-out microphone | Voice listening is completely off. |
 
-The dot contains no icons and does not blink or pulse. In two-color states, a centered inner circle
-has half the outer diameter (11 px inside 22 px), so both colors remain visible at once.
-Hover or focus it for a description and recording time. The indicator describes
-continuous voice listening, independently of the avatar animation or chat panel visibility.
+The button tooltip describes its action, current state and, during recording, the recording duration.
+An exclamation mark and strikethrough supplement the colors. Pulsing respects the system's
+reduced-motion setting. While thinking or playing a reply, listening status remains readable
+on the microphone while the text beside the name describes the assistant's activity.
 
 After the configured pause (including the 1-second option), STT starts while the microphone continues
 buffering the same utterance. Sustained speech resuming before the transcript is committed invalidates
@@ -2255,6 +2265,12 @@ reliable transcript; buttons work independently of the microphone. Gesture contr
 
 ### Event reactions
 
+**Question - voice input completed** (`question-input-completed`) indicates that a recognized voice question is complete before its transcript is passed to chat. It is not a command to stop recording. The former `question-end` event is migrated automatically when saved settings load, including state references; assigned animations and custom changes are preserved.
+
+The **Answer - stop speaking** system event (default English command **stop speaking**, Czech **nemluv**) stops current reading and suppresses further automatic speech segments of the same reply. Text generation continues in chat; listening, music and dance mode remain enabled. The next reply is read according to settings again, and the silenced reply can be played or repeated manually. Configure the event like other system entries; enable it and set its phrases in an existing custom list. Its default reaction is silent.
+
+The **Answer - repeat** system event rereads the entire latest reply in the current chat, including expressions, lip movement and emoji reactions just as during ordinary reading. Default English commands are **repeat** and **repeat that** (Czech **zopakuj** and **zopakuj to**). Configure phrases, double-clicks and accompanying lines and animations like other system events. Any accompanying line finishes before the reply repeats. The event does not generate a new model reply. In an existing custom event list, the new system entry appears disabled; enable it and set its phrases as needed.
+
 **Settings → Event reactions** is a unified list with expandable details. System events have fixed functions and translated names. Custom events have editable names and execute no system operation. Each entry provides enablement, Czech and English trigger phrases and authored lines, animation assignments, random selection of one or sequential playback of all, timing, a repeat interval and optional double-click areas. Arrows reorder selected animations. A system function can have only one definition and a phrase cannot belong to two events.
 
 Czech and English phrases and responses have separate fields stacked vertically. Commands accept both languages regardless of the communication language; responses use only the communication language, without falling back to the other language when the list is empty. Phrases contain the command without the shared address: up to 10 phrases of 80 characters per language. There are up to 20 authored lines per language, spoken with the selected local TTS voice and response volume without an LLM. The communication language applies. Empty phrases disable voice activation; empty text keeps the event silent, and an empty animation list retains only speech or the system operation. For explicit commands, the repeat interval limits speech, never operation execution. A greeting followed by a question does not insert a separate spoken welcome.
@@ -2303,11 +2319,15 @@ Applications for managing and editing avatars include:
 
 ### Jarvis system avatar
 
+With Jarvis selected, **Settings → Avatar and its display** provides Czech and English movement-command responses in the block immediately after **Selected character**. Each nonempty line is a randomly selectable variant; the communication language is used without falling back to the other language when its field is empty. An empty field means silence. With Jarvis selected, these lines replace both the original reaction text and vocal sound for custom events with at least one assigned animation. Skeletal animations are skipped. System events and custom events without animations retain their ordinary reactions. Settings are stored in `.local/config.json`; distribution defaults are empty. Recognition and response selection run locally without an LLM.
+
 **Jarvis** is a system avatar under **Avatar → Selected avatar**. The hologram consists of Earth, spatial sound waves, a cube ring and light points distributed through a volume; it uses no VRM or skeleton. Each voice ring consists of three open, undulating bands with a fine mesh and depth even from the side. Speech produces short irregular ripples and local mesh tearing. Four thin technical circles, 2,600 light points concentrated near the voice rings and a subdued glow complete the scene; the glow slowly varies at rest and strengthens during speech. The whole scene shares spatial rotation and perspective projection. Cubes have shaded faces and glowing edges; the planet occludes distant parts of the hologram. Rendering prefers WebGL 2: particle motion, ring deformation, lighting and projection run in GPU shaders. Geometry uploads once, without textures or additional image buffers; at rest the CPU only passes animation parameters. If WebGL 2 is unavailable, the original Canvas 2D renderer is used. Selecting Jarvis does not load a human character. Outer waves react to an attached microphone (manual recording or continuous listening), inner waves to Mika's speech including streamed TTS. It does not activate the microphone itself. The planet rotates on all three axes, with bright front and subdued rear continent outlines over a fine wireframe. Bundled map data in `web/assets/jarvis/earth-coastlines.json` requires no internet.
+
+Zooming in or enlarging the window makes WebGL automatically switch to more detailed coastlines in `web/assets/jarvis/earth-coastlines-detail.json` (5,128 points instead of 2,797). Both geometries are prepared once; resizing only selects the GPU buffer. Switching accounts for display pixel density and uses separate thresholds for enabling and disabling detail to prevent flicker during small size changes. Canvas 2D retains the lightweight map.
 
 Drag to rotate the entire hologram, **Shift + drag** to roll it in the screen plane, and scroll to zoom. Automatic planet rotation pauses during interaction and smoothly resumes after a short delay. When focused, use arrows, **+/-** and **Home**. **Reset position** restores the view; adjustments last for the page session and survive avatar switching. The shared **Show avatar** choice also controls Jarvis. The hologram works in desktop companion mode; disable click-through to unlock mouse controls. Basic double-click reactions support Whole avatar and Outside avatar regions. Skeletal animations and body, lighting or ground settings do not apply to Jarvis; vocal reactions continue. Background and border are independent of avatar selection.
 
-Jarvis respects reduced motion and pauses rendering while hidden or saving resources. Hiding the avatar or switching avatars releases GPU geometry and shaders and shrinks the drawing buffer. Resource saving also deliberately releases the WebGL context where supported; the scene is restored on return. Base geometry including coastlines occupies approximately 1.9 MiB; the drawing buffer and driver consume additional memory according to window size and pixel density. Legacy Jarvis background settings migrate on load to the system avatar with display enabled and a transparent background. The Jarvis application palette remains separate.
+Jarvis respects reduced motion and pauses rendering while hidden or saving resources. Hiding the avatar or switching avatars releases GPU geometry and shaders and shrinks the drawing buffer. Resource saving also deliberately releases the WebGL context where supported; the scene is restored on return. Base geometry including both coastline detail levels occupies approximately 2.17 MiB; the drawing buffer and driver consume additional memory according to window size and pixel density. Legacy Jarvis background settings migrate on load to the system avatar with display enabled and a transparent background. The Jarvis application palette remains separate.
 
 Jarvis provides a working foundation for further system-avatar development. Its appearance, audio reactions and interactions will evolve through use and agreement with the user; specific enhancements and priorities remain undefined. Further development is tracked in [FUTURE_WORK.md](FUTURE_WORK.md). `web/jarvis-webgl.js` contains the GPU renderer and shaders, `web/jarvis-scene.js` the reference Canvas renderer and picking geometry, and `web/jarvis.js` audio inputs, controls and animation lifecycle. `node scripts/check_jarvis_webgl.cjs` checks actual shader compilation, comparison screenshots and context recovery, saving results to `test-output/jarvis-webgl/`. This Electron test does not replace total CPU measurements in Firefox.
 

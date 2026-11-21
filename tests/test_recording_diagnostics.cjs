@@ -143,7 +143,7 @@ w.fetch = async (path, options = {}) => {
   w.eval(fs.readFileSync('web/microphone-indicator.js', 'utf8'));
   w.eval(fs.readFileSync('web/app.js', 'utf8'));
   await new Promise((resolve) => setImmediate(resolve));
-  const microphoneState = () => el('microphoneIndicator').dataset.state;
+  const microphoneState = () => el('startConversation').dataset.state;
   assert.equal(microphoneState(), 'unavailable', 'No input devices means no microphone');
   availableDevices = [{ kind: 'audioinput', deviceId: 'test-mic', label: 'Test microphone' }];
   await deviceChange();

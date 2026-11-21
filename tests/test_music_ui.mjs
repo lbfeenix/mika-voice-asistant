@@ -476,10 +476,12 @@ for (const source of ['microphone', 'shared', 'windows-loopback']) {
   assert.equal(el('conversationMusicStatus').hidden, false);
   assert.match(el('conversationMusicStatus').textContent, /přístup|Přístup/);
   assert.equal(
-    el('conversationMusicStatus').closest('[hidden]'),
+    el('companionPhase').closest('[hidden]'),
     null,
     'Capture errors are visible without opening settings',
   );
+  assert.match(el('companionTooltip').textContent, /přístup|Přístup/);
+  assert.ok(el('companionPhase').closest('.status-error'));
   assert.equal(el('musicAnalysis').checked, false);
   input.start = async () => {
     input.running = true;

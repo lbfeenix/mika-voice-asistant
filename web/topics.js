@@ -38,14 +38,11 @@
   cleanup.className = 'message-delete-confirmation';
   cleanup.innerHTML = `<h2>Permanently clean deleted messages?</h2><p>This permanently removes all messages marked as deleted, their attachments and memories marked with them. It cannot be undone in the app or by restoring the deleted rows in the current database. Existing exports and backups are retained.</p><p id="cleanupMessageCount" data-i18n-ignore></p><p id="cleanupAttachmentCount" data-i18n-ignore></p><p id="cleanupMemoryCount" data-i18n-ignore></p><div class="speech-actions"><button id="confirmMessageCleanup" class="danger">Yes, permanently clean deleted messages</button><button id="cancelMessageCleanup" class="secondary">No, keep stored data</button></div>`;
   document.body.append(cleanup);
-  const toolbar = document.createElement('div');
-  toolbar.className = 'speech-actions';
   const openButton = document.createElement('button');
   openButton.type = 'button';
-  openButton.className = 'secondary';
+  openButton.className = 'secondary chat-topics-button';
   openButton.textContent = 'Topics and message history';
-  toolbar.append(openButton);
-  el('chatMessages').before(toolbar);
+  el('useTranscript').before(openButton);
   let working = false,
     busy = false,
     rows = [],

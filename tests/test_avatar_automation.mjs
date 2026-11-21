@@ -197,7 +197,7 @@ assert.equal(strengths.find((item) => item.kind === 'bow').defaults.intensity, 1
 console.log('OK: per-system intensity, distribution defaults and left/right wave mapping.');
 
 state.enabled = false;
-for (const event of ['idle', 'wake', 'question-end', 'stop', 'thinking', 'speaking']) {
+for (const event of ['idle', 'wake', 'question-input-completed', 'stop', 'thinking', 'speaking']) {
   assert.equal(scheduler.allowed(event), false, event + ' must obey the master switch');
   assert.equal(scheduler.trigger(event, 11000), false);
 }

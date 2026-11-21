@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from mika.xtts_backend import XttsBackend
 from mika.config_defaults import load_defaults, merge_defaults
 from mika.component_config import component_enabled
+from mika.process_tree import close_owned_process_tree, start_owned_process
 
 
 class RecognitionBackend:
@@ -58,7 +59,8 @@ class RecognitionBackend:
             if self.suspended:
                 raise RuntimeError("Speech recognition is paused to save resources.")
             if self.process is None or self.process.poll() is not None:
-                self.process = subprocess.Popen(
+                self.close()
+                self.process = start_owned_process(
                     [self.python_path(), "-u", "-m", "mika.recognition_worker"],
                     cwd=self.root,
                     stdin=subprocess.PIPE,
@@ -120,6 +122,7 @@ class RecognitionBackend:
             if self.process is process:
                 self.process = None
             if process is not None:
+                close_owned_process_tree(process)
                 try:
                     process.wait(timeout=5)
                 except subprocess.TimeoutExpired:

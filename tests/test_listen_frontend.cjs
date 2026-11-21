@@ -333,7 +333,7 @@ async function clip(text) {
   );
   assert.deepEqual(
     events.filter((e) => e.type === 'hlas:avatar-cue').map((e) => e.detail.kind),
-    ['wake', 'question-end'],
+    ['wake', 'question-input-completed'],
   );
   await clip('Konec Miko');
   assert.equal(
@@ -463,7 +463,7 @@ async function clip(text) {
       .filter((e) => e.type === 'hlas:avatar-cue')
       .slice(cueCount)
       .map((e) => e.detail.kind),
-    ['wake', 'question-end'],
+    ['wake', 'question-input-completed'],
   );
   const commands = [];
   const commandMatching = [];
@@ -644,13 +644,22 @@ async function clip(text) {
   el('listenTimeout').value = '20';
   el('continuousListen').checked = true;
   await el('continuousListen').onchange();
-  let actionStops = 0;
+  let actionStops = 0,
+    speechStops = 0;
   window.HlasReactions = {
     definition: () => null,
-    match: (text) => (text.toLowerCase() === 'stop' ? { event: 'actions-stop' } : null),
+    match: (text) =>
+      text.toLowerCase() === 'stop'
+        ? { event: 'actions-stop' }
+        : text.toLowerCase() === 'nemluv'
+          ? { event: 'speech-stop' }
+          : null,
     request: (event) => {
-      assert.equal(event, 'actions-stop');
-      actionStops++;
+      if (event === 'speech-stop') speechStops++;
+      else {
+        assert.equal(event, 'actions-stop');
+        actionStops++;
+      }
     },
   };
   const beforeActionStop = events.filter((event) => event.type === 'hlas:transcript').length;
@@ -661,6 +670,20 @@ async function clip(text) {
     beforeActionStop,
     'A stop command cannot become an LLM question',
   );
+  const beforeSpeechStop = transcriptBefore();
+  await clip('Miko, nemluv');
+  assert.equal(speechStops, 1, 'Silencing is handled locally before question interruption');
+  assert.equal(transcriptBefore(), beforeSpeechStop, 'Silencing never becomes an LLM question');
+  const typedSilence = new sandbox.CustomEvent('hlas:text-command', {
+    cancelable: true,
+    detail: { text: 'Miko, nemluv', probe: true },
+  });
+  window.dispatchEvent(typedSilence);
+  assert.equal(typedSilence.defaultPrevented, true);
+  assert.equal(speechStops, 1, 'Command probes cannot stop speech');
+  typedSilence.detail.probe = false;
+  window.dispatchEvent(typedSilence);
+  assert.equal(speechStops, 2, 'An addressed typed command can also silence speech');
   delete window.HlasReactions;
   const typed = (text) => {
     const event = new sandbox.CustomEvent('hlas:text-command', {

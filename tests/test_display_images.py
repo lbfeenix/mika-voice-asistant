@@ -89,7 +89,17 @@ class DisplayImageTests(unittest.TestCase):
                     self.assertIn(b"class JarvisWebGL", response.read())
                 with urlopen(base + "/assets/jarvis/earth-coastlines.json") as response:
                     self.assertEqual(response.headers.get_content_type(), "application/json")
-                    self.assertEqual(json.load(response)["type"], "MultiLineString")
+                    coastlines = json.load(response)
+                    self.assertEqual(coastlines["type"], "MultiLineString")
+                with urlopen(base + "/assets/jarvis/earth-coastlines-detail.json") as response:
+                    self.assertEqual(response.headers.get_content_type(), "application/json")
+                    detailed = json.load(response)
+                    self.assertEqual(detailed["type"], "MultiLineString")
+                    self.assertEqual(len(detailed["coordinates"]), len(coastlines["coordinates"]))
+                    self.assertGreater(
+                        sum(map(len, detailed["coordinates"])),
+                        sum(map(len, coastlines["coordinates"])),
+                    )
                 with urlopen(base + "/assets/frames/catalog.json") as response:
                     self.assertEqual(json.load(response)["frames"][0]["id"], "01")
                 with urlopen(base + "/assets/frames/01/corner.png") as response:

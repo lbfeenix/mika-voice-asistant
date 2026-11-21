@@ -1592,6 +1592,7 @@ class Handler(BaseHTTPRequestHandler):
             "/jarvis-scene.js",
             "/jarvis-webgl.js",
             "/jarvis.js",
+            "/assets/jarvis/earth-coastlines-detail.json",
             "/assets/jarvis/earth-coastlines.json",
             "/i18n.js",
             "/locales/en.json",

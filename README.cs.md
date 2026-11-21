@@ -829,6 +829,8 @@ Do **Hry, které mají vždy dostat přednost** lze zadat názvy `.exe`, každý
 
 Úspora zastaví naslouchání, hlasové přehrávání, hudební analýzu a přípravu zvukových projevů, přeruší pracovní procesy Whisperu a XTTS a uvolní hlasové modely. Avatar ztratí svůj WebGL kontext řízeně, pokud to prohlížeč podporuje, aby uvolnil také GPU textury a geometrii. CPU kopie postavy zůstává pro návrat; nejde o vypnutí celého Firefoxu ani záruku nulové spotřeby VRAM ovladače. Backend, uložená data a plánované připomínky pokračují. Po návratu se obnoví obraz a dříve zapnuté naslouchání; STT se znovu načte a TTS se načítá až při použití. Výslovné **Zastavit vše** během úspory zruší automatický návrat naslouchání.
 
+Pracovní procesy Whisperu a XTTS jsou ve Windows chráněny samostatnými Job Objects s automatickým ukončením při zániku serveru. Ochrana se připojuje před spuštěním kódu pracovního procesu; zahrnuje také jeho potomky, například další Python spuštěný prostředím venv. Při pádu nebo násilném ukončení serveru je Windows ukončí i bez provedení aplikačního úklidu, takže nemohou dál držet hlasové modely ve VRAM. Pokud ochranu nelze připojit, pracovní proces se ukončí ještě před načtením modelu a požadavek ohlásí chybu. Ochrana funguje nezávisle na úsporném režimu; neukončuje prohlížeč ani jiné aplikace a neřeší závady grafického ovladače. Aktivuje se po restartu aktualizovaného serveru.
+
 Dočasný stav před úsporou zůstává pouze v paměti stránky; nezapisuje se do konfigurace ani úložiště prohlížeče a nepřežije obnovení stránky. Po návratu se obnoví dříve běžící analýza hudby z mikrofonu nebo nativního zdroje a tanec podle aktuální volby. Skrytá stránka s obnovou hudby počká na zobrazení; sdílený zvuk vyžaduje kliknutí na **Spustit analýzu hudby** a nové potvrzení sdílení. Ručně spuštěná opakovaná animace začne znovu s plynulým náběhem. Kamera zůstává v paměti a odpočty náhodných animací a průpovídek se pozastaví. Rozmluvená odpověď, nahrávání ani jednorázové gesto se neobnovují. Změny nastavení a výslovné zastavení mají přednost před dočasným stavem; **Zastavit vše** zruší také návrat hudby a ruční animace.
 
 **Doručovat připomínky přes oznámení Windows** (`nativeReminders`, výchozí vypnuto; mimo úsporu se zachovává hlasové doručení) doručuje stávající místní připomínky přímo z backendu i bez otevřené stránky. V úsporném režimu je tento způsob vynucený. Oznámení jsou tichá, mají obsah připomínky a po kliknutí otevřou místní aplikaci. Při prvním oznámení vznikne zástupce **Mika Local Assistant** v nabídce Start. Přijetí oznámení Windows označí připomínku za dokončenou v uloženém seznamu; neznamená to potvrzení přečtení uživatelem. Při chybě zůstává čekající a pokus se opakuje za 60 sekund. Nedostupnost se zobrazí v nastavení. Tlačítko **Otestovat oznámení Windows** ověří příjem systémem; viditelnost banneru závisí na oprávněních a režimu Nerušit. Povol Miku v prioritních oznámeních Windows, pokud mají bannery procházet během hry. Server musí běžet a počítač nesmí být uspaný; funkce nepřidává propojení s externím kalendářem.
@@ -1924,26 +1926,34 @@ U psaného textu se nepoužívá přibližné porovnávání pro chyby STT.
 
 ### Jak se řeč zachytává
 
-Puntík v levém horním rohu avatara zůstává viditelný i při skrytém pravém panelu chatu.
+Stav rozhovoru se zobrazuje přímo v hlavičce vedle názvu asistenta, například
+**Mika / Naslouchání je zapnuté**, **Přemýšlím…** nebo **Načítám rozpoznávání řeči…**.
+Po najetí myší nebo zaměření odkazu klávesnicí se zobrazí tooltip s podrobnostmi včetně
+souběžného načítání modelů a vysvětlení chyb. Samostatná prostřední bublina, překryv při
+přípravě hlasových modelů ani dlouhý stavový blok nad chatem se nezobrazují.
 
-| Vzhled puntíku | Stav | Význam |
+Tlačítko mikrofonu v hlavičce zapíná a vypíná naslouchání a současně ukazuje jeho stav.
+Zůstává dostupné i při skrytém chatu. Zapnuté naslouchání se odlišuje od skutečného
+zachytávání řeči i dočasného pozastavení během odpovědi.
+
+| Stav mikrofonu | Vzhled tlačítka | Význam |
 | --- | --- | --- |
-| Šedý | Vypnuto | Mikrofon je dostupný; hlasové naslouchání je úplně vypnuté. |
-| Černý | Mikrofon není dostupný | Není vybraný nebo k dispozici žádný mikrofon. Systémový výchozí mikrofon se počítá jako platný výběr, pokud existuje vstupní zařízení. |
-| Šedý s malým zeleným středem | Pohotovost | Mikrofon je zapnutý; čeká na oslovenou otázku, například „Miko, kolik je hodin?“, nebo pozdrav. |
-| Zelený | Aktivní rozhovor | Přijímá řeč bez oslovení. |
-| Modrý | Nahrávání | Zachytává otázku včetně pauz a pokračování řeči. |
-| Zelený s malým modrým středem | Přepis | Probíhá STT a mikrofon naslouchá případnému pokračování. |
-| Modrý s malým oranžovým středem | Blíží se limit | Od 45 sekund ukazuje zbývající čas do společného limitu nahrávky 55 sekund. |
-| Oranžový | Připojování | Probíhá připojování mikrofonu. |
-| Oranžový | Pozastaveno | Zachytávání je pozastavené během odpovědi asistenta nebo krátce po doznění hlasu. |
-| Červený na 5 sekund | Dosažen limit nahrávky | Nahrávka dosáhla 55 sekund; otázka se automaticky neodešle. |
-| Červený na 5 sekund | Chyba | Nastala chyba mikrofonu nebo přepisu; podrobnosti jsou ve stavovém řádku. |
+| Aktivní rozhovor | Zelená výplň mikrofonu | Přijímá řeč bez oslovení. |
+| Blíží se limit | Oranžová pulzující výplň a odpočet | Od 45 sekund ukazuje zbývající čas do společného limitu nahrávky 55 sekund. |
+| Dosažen limit nahrávky | Červená výplň a vykřičník na 5 sekund | Nahrávka dosáhla 55 sekund; otázka se automaticky neodešle. |
+| Chyba | Červená výplň a vykřičník na 5 sekund | Nastala chyba mikrofonu nebo přepisu; podrobnosti jsou v tooltipu. |
+| Mikrofon není dostupný | Červené zvýraznění a vykřičník | Není vybraný nebo k dispozici žádný mikrofon. Systémový výchozí mikrofon se počítá jako platný výběr, pokud existuje vstupní zařízení. |
+| Nahrávání | Modrá pulzující výplň | Zachytává otázku včetně pauz a pokračování řeči. |
+| Pohotovost | Zelená výplň mikrofonu | Mikrofon je zapnutý; čeká na oslovenou otázku nebo pozdrav. |
+| Pozastaveno | Oranžová výplň mikrofonu | Zachytávání je pozastavené během odpovědi asistenta nebo krátce po doznění hlasu; naslouchání zůstává zapnuté. |
+| Přepis | Modrá výplň mikrofonu | Probíhá STT a mikrofon naslouchá případnému pokračování. |
+| Připojování | Oranžová výplň mikrofonu | Probíhá připojování mikrofonu. |
+| Vypnuto | Šedý přeškrtnutý mikrofon | Hlasové naslouchání je úplně vypnuté. |
 
-Uvnitř puntíku nejsou žádné ikony a indikátor nebliká ani nepulzuje. U dvoubarevných stavů
-má vystředěné vnitřní kolečko poloviční průměr (11 px uvnitř 22 px), takže jsou obě barvy vidět současně.
-Po najetí myší nebo zaměření klávesnicí se zobrazí popis a délka nahrávky. Indikátor popisuje průběžné
-hlasové naslouchání nezávisle na animaci avatara a viditelnosti panelu chatu.
+Tooltip tlačítka popisuje jeho akci, aktuální stav a během nahrávání také délku nahrávky.
+Vykřičník a přeškrtnutí doplňují barevnou indikaci. Pulzování respektuje systémové
+nastavení omezeného pohybu. Při přemýšlení nebo přehrávání odpovědi zůstává stav
+naslouchání čitelný na mikrofonu, zatímco text vedle názvu popisuje činnost asistenta.
 
 Po nastavené pauze (včetně volby 1 sekundy) začne STT a mikrofon dál ukládá zvuk stejné promluvy
 do bufferu. Pokud před potvrzením přepisu pokračuje souvislá řeč, původní výsledek se nepoužije.
@@ -2275,6 +2285,12 @@ nezávisle na mikrofonu. Ovládání gesty se nepoužívá.
 
 ### Reakce na události
 
+**Otázka - hlasový vstup dokončen** (`question-input-completed`) oznamuje dokončení rozpoznané hlasové otázky před předáním přepisu do chatu. Není to povel k ukončení nahrávání. Dřívější událost `question-end` se při načtení uloženého nastavení automaticky převede včetně vazeb stavů; přiřazené animace a vlastní úpravy zůstanou zachované.
+
+Systémová událost **Odpověď - nemluv** (výchozí povel **nemluv**, anglicky **stop speaking**) zastaví aktuální čtení a potlačí další automatické hlasové úseky téže odpovědi. Generování textu pokračuje do chatu; poslouchání, hudba a taneční režim zůstávají zapnuté. Další odpověď se opět čte podle nastavení a umlčenou odpověď lze ručně přehrát nebo zopakovat. Událost se nastavuje jako ostatní systémové položky; v již uloženém vlastním seznamu ji zapni a nastav jí fráze. Výchozí reakce je tichá.
+
+Systémová událost **Odpověď - zopakuj** znovu přečte celou poslední odpověď v aktuálním chatu, včetně mimiky, pohybů rtů a reakcí na emoji stejně jako při běžném čtení. Výchozí povely jsou **zopakuj** a **zopakuj to** (anglicky **repeat** a **repeat that**). Fráze, dvojklik i doprovodné repliky a animace nastavíš jako u ostatních systémových událostí. Případná doprovodná replika dohraje před opakováním odpovědi. Událost nevytváří novou odpověď modelu. V již uloženém vlastním seznamu událostí se nová systémová položka zobrazí vypnutá; zapni ji a nastav její fráze podle potřeby.
+
 **Nastavení → Reakce na události** je společný seznam s rozbalovacími detaily. Systémové události mají pevnou funkci a název z překladů. Vlastní události mají upravitelný název a neprovádějí systémovou operaci. U každé položky nastavíš zapnutí, české a anglické spouštěcí fráze a repliky, přiřazené animace, náhodný výběr jedné nebo postupné přehrání všech, časování, odstup opakování a případné oblasti dvojkliku. Pořadí vybraných animací mění šipky. Systémová funkce smí mít pouze jednu definici a stejná fráze nesmí patřit dvěma událostem.
 
 České a anglické fráze i odpovědi mají samostatná pole pod sebou. Příkazy přijímají oba jazyky bez ohledu na jazyk komunikace; odpovědi používají pouze jazyk komunikace, bez přechodu na druhý jazyk při prázdném seznamu. Fráze obsahují povel bez společného oslovení: nejvýše 10 frází do 80 znaků pro každý jazyk. Replik je nejvýše 20 pro každý jazyk a čtou se vybraným místním TTS hlasem s hlasitostí odpovědí bez LLM. Používá se jazyk komunikace. Prázdné fráze vypnou hlasovou aktivaci; prázdné texty ponechají událost tichou a prázdné animace ponechají jen hlas nebo systémovou operaci. Při výslovném povelu odstup omezuje řeč, nikoli provedení operace. Pozdrav spojený s otázkou nevkládá samostatnou uvítací repliku.
@@ -2325,11 +2341,15 @@ Sekce **Nastavení → Avatar** obsahuje společnou volbu **Pozadí a orámován
 
 ### Systémový avatar Jarvis
 
+Při vybraném avataru Jarvis lze v **Nastavení → Avatar a jeho zobrazení**, v bloku hned za **Vybranou postavou**, zadat odpovědi na pohybové příkazy zvlášť česky a anglicky. Každý neprázdný řádek představuje jednu náhodně vybíranou variantu; použije se jazyk komunikace bez přepnutí na druhý jazyk při prázdném poli. Prázdné pole znamená ticho. Je-li vybraný Jarvis, u vlastních událostí s alespoň jednou přiřazenou animací tyto texty nahrazují původní text i hlasový zvuk reakce. Kosterní animace se přeskočí. Systémové události a vlastní události bez animací používají své běžné reakce. Nastavení se ukládá do `.local/config.json`; distribuční výchozí hodnoty jsou prázdné. Rozpoznání a výběr odpovědi probíhají místně bez LLM.
+
 **Jarvis** je systémový avatar v nabídce **Avatar → Vybraný avatar**. Celý hologram tvoří planeta Země, prostorové zvukové vlny, prstenec z krychlí a světelné body rozmístěné v objemu; nepoužívá VRM ani kostru. Každý hlasový prstenec tvoří tři otevřené zvlněné pásy s jemnou sítí; mají hloubku i při pohledu z boku. Při řeči se objevují kratší nepravidelné vlnky a lokální trhání sítě. Scénu doplňují čtyři tenké technické kružnice, 2 600 světelných teček zahuštěných u hlasových prstenců a tlumená záře, která v klidu pomalu kolísá a při řeči zesílí. Celá scéna používá společné prostorové otáčení a perspektivní projekci. Krychle mají stínované stěny a svítící hrany; planeta zakrývá vzdálenější části hologramu. Vykreslování přednostně používá WebGL 2: pohyb částic, deformace prstenců, osvětlení a prostorová projekce se počítají v GPU shaderech. Geometrie se nahrává jednou, bez textur a dodatečných obrazových bufferů; při nečinnosti CPU předává pouze parametry animace. Není-li WebGL 2 dostupné, použije se původní Canvas 2D. Při jeho výběru se lidská postava nenačítá. Vnější vlny reagují na připojený mikrofon (ruční i průběžné naslouchání), vnitřní na přehrávaný hlas Miky včetně streamovaného TTS. Mikrofon sám nezapíná. Planeta se otáčí ve všech třech osách, s jasnými předními a tlumenými zadními obrysy kontinentů nad jemnou drátěnou sítí. Mapová data jsou přibalená v `web/assets/jarvis/earth-coastlines.json` a nevyžadují internet.
+
+Při přiblížení nebo zvětšení okna WebGL automaticky přepíná na podrobnější pobřeží v `web/assets/jarvis/earth-coastlines-detail.json` (5 128 bodů místo 2 797). Obě geometrie připraví jednou; při změně velikosti pouze vybere GPU buffer. Přepnutí zohledňuje hustotu pixelů displeje a má odstup mezi zapnutím a vypnutím detailů, aby mapa při drobných změnách velikosti neblikala. Canvas 2D zachovává úspornou mapu.
 
 Tažením myší otáčej celým hologramem, **Shift + tažení** jej otáčí v rovině obrazovky a kolečko mění jeho velikost. Automatické otáčení planety se při manipulaci pozastaví a po krátké prodlevě plynule pokračuje. Po zaměření avatara lze použít šipky, **+/-** a **Home**. **Reset pozice** obnoví pohled; úpravy se uchovávají po dobu otevření stránky a mezi přepnutími avatarů. Společná volba **Zobrazit avatara** ovládá také Jarvis. V režimu postavičky na ploše funguje i hologram; při proklikávání lze ovládání myší odemknout vypnutím proklikávání. Základní reakce na dvojklik podporují oblasti Celý avatar a Mimo avatara. Kosterní animace a nastavení těla, osvětlení či podstavce pro Jarvis neplatí; hlasové reakce pokračují. Pozadí a orámování jsou na volbě avatara nezávislé.
 
-Jarvis respektuje omezení pohybu a pozastaví vykreslování při skrytí či úsporném režimu. Při vypnutí zobrazení nebo přepnutí avatara uvolní GPU geometrii a shadery a zmenší kreslicí buffer. Úsporný režim navíc řízeně uvolní WebGL kontext, pokud to prohlížeč podporuje; po návratu se scéna obnoví. Základní geometrie včetně pobřeží má přibližně 1,9 MiB; další paměť spotřebují kreslicí buffer a ovladač podle velikosti okna a hustoty pixelů. Dosavadní nastavení pozadí Jarvis se při načtení převede na systémového avatara se zapnutým zobrazením a transparentním pozadím. Barevná varianta aplikace Jarvis zůstává samostatná.
+Jarvis respektuje omezení pohybu a pozastaví vykreslování při skrytí či úsporném režimu. Při vypnutí zobrazení nebo přepnutí avatara uvolní GPU geometrii a shadery a zmenší kreslicí buffer. Úsporný režim navíc řízeně uvolní WebGL kontext, pokud to prohlížeč podporuje; po návratu se scéna obnoví. Základní geometrie včetně obou podrobností pobřeží má přibližně 2,17 MiB; další paměť spotřebují kreslicí buffer a ovladač podle velikosti okna a hustoty pixelů. Dosavadní nastavení pozadí Jarvis se při načtení převede na systémového avatara se zapnutým zobrazením a transparentním pozadím. Barevná varianta aplikace Jarvis zůstává samostatná.
 
 Jarvis je funkční základ pro další rozšiřování systémového avatara. Jeho vzhled, reakce na zvuk a interakce budeme dále postupně rozvíjet podle používání a domluvy s uživatelem; konkrétní rozšíření a jejich priority zatím nejsou pevně stanovené. Záměr dalšího rozvoje je vedený ve [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md). GPU renderer a shadery obsahuje `web/jarvis-webgl.js`, referenční Canvas renderer a geometrii pro výběr myší `web/jarvis-scene.js`, zvukové vstupy, ovládání a běh animace `web/jarvis.js`. Skutečnou kompilaci shaderů, porovnávací snímky a obnovu kontextu ověřuje `node scripts/check_jarvis_webgl.cjs`; výsledky ukládá do `test-output/jarvis-webgl/`. Tento test používá Electron a nenahrazuje měření celkové spotřeby CPU ve Firefoxu.
 

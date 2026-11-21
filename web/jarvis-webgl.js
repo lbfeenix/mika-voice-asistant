@@ -19,6 +19,9 @@ uniform uint uSeed;
 out vec4 vColor;
 out vec3 vWorld;
 out vec2 vLocal;
+out vec2 vLine;
+flat out float vLineLength;
+flat out float vLineRadius;
 flat out int vKind;
 const float FOCAL = 2.4;
 const float TAU = 6.283185307179586;
@@ -153,6 +156,9 @@ vec2 project(vec3 point) {
 void main() {
   int kind=int(aStyle.x);
   vKind=kind;
+  vLine=vec2(0);
+  vLineLength=0.0;
+  vLineRadius=0.0;
   // Two triangles form each line, particle, cube face or glow quad.
   int corner=gl_VertexID;
   vec2 uv=corner==0 ? vec2(0,0) : corner==1 ? vec2(1,0) : corner==2 ? vec2(0,1)
@@ -185,7 +191,20 @@ void main() {
     vec2 normal=vec2(-direction.y,direction.x)/length;
     float width=aStyle.z==0.0 ? 1.0/uScale : aStyle.z;
     if (kind==5 && a.z<0.155*0.155/FOCAL) width=0.0015;
-    projected=mix(start,end,uv.x)+normal*(uv.y-0.5)*max(width,0.65/uScale);
+    width=max(width,0.65/uScale);
+    if (kind==4) width=min(width,0.85/uScale);
+    if (kind==5) {
+      // Keep coastlines thin at high zoom and close segment joints with round caps.
+      width=min(width,(a.z<0.155*0.155/FOCAL ? 0.85 : 1.75)/uScale);
+      float radius=width*0.5;
+      float padded=radius+1.0/uScale;
+      vec2 tangent=length>0.000001 ? direction/length : vec2(1,0);
+      normal=vec2(-tangent.y,tangent.x);
+      vLine=vec2(mix(-padded,length+padded,uv.x),(uv.y-0.5)*2.0*padded);
+      vLineLength=length;
+      vLineRadius=radius;
+      projected=start+tangent*vLine.x+normal*vLine.y;
+    } else projected=mix(start,end,uv.x)+normal*(uv.y-0.5)*width;
     vWorld=mix(a,b,uv.x);
     vColor=mix(colorA,colorB,uv.x);
   }
@@ -202,12 +221,21 @@ precision highp float;
 in vec4 vColor;
 in vec3 vWorld;
 in vec2 vLocal;
+in vec2 vLine;
+flat in float vLineLength;
+flat in float vLineRadius;
 flat in int vKind;
 uniform float uGlow;
 uniform float uVoice;
 out vec4 outColor;
 void main() {
   vec4 color=vColor;
+  if (vKind==5) {
+    vec2 nearest=vec2(clamp(vLine.x,0.0,vLineLength),0);
+    float distance=length(vLine-nearest)-vLineRadius;
+    float feather=max(fwidth(distance),0.0000001);
+    color.a*=1.0-smoothstep(-feather*0.5,feather*0.5,distance);
+  }
   if (vKind==9) {
     float d=length(vLocal);
     float first=0.065*uGlow+0.18*uVoice;
@@ -268,6 +296,8 @@ void main() {
       this.program = null;
       this.vao = null;
       this.coastlines = null;
+      this.detailedCoastlines = null;
+      this.detailedCoastActive = false;
       try {
         const compile = (type, source) => {
           const shader = gl.createShader(type);
@@ -465,19 +495,24 @@ void main() {
       this.setCoastlines(this.scene.coastlines);
     }
 
-    setCoastlines(lines) {
-      if (lines === this.coastlines) return;
-      if (this.coast) {
-        this.gl.deleteBuffer(this.coast.buffer);
-        this.batches.splice(this.batches.indexOf(this.coast), 1);
+    setCoastlines(lines, detailed = null) {
+      for (const [key, geometry, batchKey] of [
+        ['coastlines', lines, 'coast'],
+        ['detailedCoastlines', detailed, 'detailedCoast'],
+      ]) {
+        if (geometry === this[key]) continue;
+        if (this[batchKey]) {
+          this.gl.deleteBuffer(this[batchKey].buffer);
+          this.batches.splice(this.batches.indexOf(this[batchKey]), 1);
+        }
+        this[key] = geometry;
+        const values = [];
+        for (const line of geometry || []) {
+          for (let i = 1; i < line.length; i++)
+            values.push(...line[i - 1], 0, ...line[i], 0, 5, 1, 0.0034, 0, 156, 243, 255, 0);
+        }
+        this[batchKey] = geometry ? this.upload(values) : null;
       }
-      this.coastlines = lines;
-      const values = [];
-      for (const line of lines || []) {
-        for (let i = 1; i < line.length; i++)
-          values.push(...line[i - 1], 0, ...line[i], 0, 5, 1, 0.0034, 0, 156, 243, 255, 0);
-      }
-      this.coast = this.upload(values);
     }
 
     draw(batch) {
@@ -492,7 +527,19 @@ void main() {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, batch.count);
     }
 
-    render({ width, height, size, phase, spin, rotation, inputLevel, outputLevel, glow, voice }) {
+    render({
+      width,
+      height,
+      ratio = 1,
+      size,
+      phase,
+      spin,
+      rotation,
+      inputLevel,
+      outputLevel,
+      glow,
+      voice,
+    }) {
       const gl = this.gl,
         u = this.uniforms;
       gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
@@ -517,7 +564,12 @@ void main() {
       // Screen blending is commutative, so translucent light needs no CPU depth sort.
       gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.draw(this.planet);
-      this.draw(this.coast);
+      // Use physical pixels and hysteresis to avoid flickering near the detail threshold.
+      const planetDiameter = (0.31 * size * ratio) / Math.sqrt(1 - (0.155 / 2.4) ** 2);
+      this.detailedCoastActive = Boolean(
+        this.detailedCoast && planetDiameter >= (this.detailedCoastActive ? 200 : 240),
+      );
+      this.draw(this.detailedCoastActive ? this.detailedCoast : this.coast);
       this.draw(this.details);
       this.draw(this.edges);
       this.draw(this.rings[0][Number(inputLevel > 0.08)]);

@@ -5,6 +5,7 @@
   const preference = (key, fallback) => window.HlasSettings?.get?.(key) ?? fallback;
   let lastAnswer = '',
     lastAnswerKey = null,
+    activeAnswerTurn = null,
     session = null,
     generation = 0,
     retainedUrl = null,
@@ -673,6 +674,8 @@
   window.addEventListener('hlas:answer-stream', (event) => {
     if (window.HlasResources?.active) return;
     const { turn, messageKey, text, phase, own } = event.detail;
+    if (phase === 'idle') activeAnswerTurn = null;
+    else if (own) activeAnswerTurn = turn;
     if (['error', 'cancelling', 'cancelled', 'idle'].includes(phase)) {
       if (phase === 'idle') stop(false);
       else {
@@ -718,6 +721,7 @@
       lastAnswer &&
       el('autoSpeak').checked &&
       el('speechVoice').value &&
+      !suppressedTurns.has(event.detail.turn) &&
       !streamedTurns.has(event.detail.turn)
     )
       speak(lastAnswer, event.detail.turn, true, lastAnswerKey);
@@ -848,6 +852,26 @@
     return true;
   }
   window.HlasSpeech = {
+    stopAnswer() {
+      // Silence future snapshots too, even before the first sentence reaches TTS.
+      if (activeAnswerTurn !== null) suppressedTurns.add(activeAnswerTurn);
+      stop();
+      return true;
+    },
+    async repeatLastAnswer(ticket) {
+      const text = lastAnswer,
+        messageKey = lastAnswerKey;
+      if (!text.trim())
+        throw Object.assign(new Error('There is no response to repeat.'), { kind: 'rejection' });
+      if (!el('speechVoice').value || window.HlasResources?.active)
+        throw Object.assign(new Error('Select an available voice in settings first.'), {
+          kind: 'rejection',
+        });
+      // Finish the event's spoken reaction before starting the normal answer queue.
+      if (!(await ticket.spoken) || !ticket.valid()) return;
+      speak(text, null, false, messageKey);
+      return true;
+    },
     reloadVoices: loadVoices,
     previewVocalReaction,
     previewVocalReactionKind: (options) =>

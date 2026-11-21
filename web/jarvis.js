@@ -27,6 +27,8 @@
     lastHitFrame = -Infinity,
     earthLines = null,
     earthRequest = null,
+    earthDetailLines = null,
+    earthDetailRequest = null,
     microphone = null,
     input = null,
     clip = null,
@@ -50,8 +52,8 @@
   let glowIntensity = 1;
   const clamp = (value) => Math.max(0, Math.min(1, value));
 
-  function loadEarth() {
-    earthRequest ||= fetch('/assets/jarvis/earth-coastlines.json')
+  function readEarth(url) {
+    return fetch(url)
       .then((response) => {
         if (!response.ok) throw new Error('Could not load Jarvis coastline data.');
         return response.json();
@@ -76,19 +78,38 @@
           )
         )
           throw new Error('Invalid Jarvis coastline data.');
-        earthLines = data.coordinates.map((line) =>
+        return data.coordinates.map((line) =>
           line.map(([longitude, latitude]) => {
             const lon = (longitude * Math.PI) / 180,
               lat = (latitude * Math.PI) / 180;
             return [Math.cos(lat) * Math.sin(lon), -Math.sin(lat), Math.cos(lat) * Math.cos(lon)];
           }),
         );
-        scene.setCoastlines(earthLines);
-        gpu?.setCoastlines(earthLines);
+      });
+  }
+
+  function loadEarth() {
+    earthRequest ||= readEarth('/assets/jarvis/earth-coastlines.json')
+      .then((lines) => {
+        earthLines = lines;
+        scene.setCoastlines(lines);
+        gpu?.setCoastlines(lines, earthDetailLines);
       })
       .catch(() => {
         // Keep the original wire sphere available; retry on the next activation.
         earthRequest = null;
+      });
+  }
+
+  function loadEarthDetail() {
+    earthDetailRequest ||= readEarth('/assets/jarvis/earth-coastlines-detail.json')
+      .then((lines) => {
+        earthDetailLines = lines;
+        gpu?.setCoastlines(earthLines, lines);
+      })
+      .catch(() => {
+        // The small map remains usable; retry only when graphics are recreated.
+        earthDetailRequest = null;
       });
   }
 
@@ -268,6 +289,8 @@
     if (!gpu && !painter) {
       gpu = window.JarvisWebGL?.create(canvas, scene) || null;
       if (gpu) {
+        gpu.setCoastlines(earthLines, earthDetailLines);
+        loadEarthDetail();
         gpuContext = gpu.gl;
         contextControl = gpuContext.getExtension('WEBGL_lose_context');
       } else painter = canvas.getContext('2d');
@@ -403,7 +426,7 @@
       if (!interactive()) return;
       event.preventDefault();
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1);
-      zoom = Math.max(0.45, Math.min(2.5, zoom * Math.exp(-delta * 0.001)));
+      zoom = Math.max(0.45, Math.min(5, zoom * Math.exp(-delta * 0.001)));
       resumeAt = performance.now() + 1500;
     },
     { passive: false },
@@ -422,7 +445,7 @@
     else if (event.key === 'ArrowRight') rotation.y += 0.1;
     else if (event.key === 'ArrowUp') rotation.x -= 0.1;
     else if (event.key === 'ArrowDown') rotation.x += 0.1;
-    else zoom = Math.max(0.45, Math.min(2.5, zoom * (event.key === '-' ? 0.9 : 1.1)));
+    else zoom = Math.max(0.45, Math.min(5, zoom * (event.key === '-' ? 0.9 : 1.1)));
     resumeAt = performance.now() + 1500;
   });
   document.getElementById('avatarEnabled')?.addEventListener('change', () => {

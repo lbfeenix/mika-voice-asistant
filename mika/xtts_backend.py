@@ -13,6 +13,7 @@ import subprocess
 import threading
 from mika.xtts_resources import manifest
 from mika.component_config import component_enabled
+from mika.process_tree import close_owned_process_tree, start_owned_process
 
 MODEL_FILES = ("config.json", "vocab.json", "model.pth", "speakers_xtts.pth", "LICENSE.txt")
 MAX_REPLY_BYTES = 64 * 1024 * 1024
@@ -154,7 +155,7 @@ class XttsBackend:
             HF_HUB_DISABLE_TELEMETRY="1",
             DO_NOT_TRACK="1",
         )
-        self.process = subprocess.Popen(
+        self.process = start_owned_process(
             [
                 str(self.root / options["pythonPath"]),
                 "-m",
@@ -286,6 +287,8 @@ class XttsBackend:
 
     @staticmethod
     def _terminate(process):
+        if close_owned_process_tree(process):
+            return
         # Windows venv redirectors can spawn another Python process. Stop only
         # this worker's process tree so its child cannot retain CUDA memory.
         if os.name == "nt":
@@ -313,6 +316,7 @@ class XttsBackend:
             self.worker_key = None
             if process is None:
                 return
+            close_owned_process_tree(process)
             if process.poll() is None:
                 self._terminate(process)
                 try:

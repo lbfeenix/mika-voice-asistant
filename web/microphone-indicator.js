@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const indicator = document.getElementById('microphoneIndicator');
+  const indicator = document.getElementById('startConversation');
   if (!indicator) return;
   const countdown = document.getElementById('microphoneCountdown');
   const tooltip = document.getElementById('microphoneTooltip');
@@ -34,9 +34,15 @@
         ' · ' +
         t('Recorded {0} / {1} s').replace('{0}', current.seconds).replace('{1}', current.limit);
     indicator.dataset.state = state;
-    indicator.setAttribute('aria-label', text);
-    indicator.title = text;
-    tooltip.textContent = text;
+    const action = t(
+      document.getElementById('continuousListen').checked
+        ? 'Turn listening off'
+        : 'Turn listening on',
+    );
+    tooltip.textContent = action + ' · ' + text;
+    window.dispatchEvent(
+      new CustomEvent('hlas:microphone-indication', { detail: { state, text } }),
+    );
     countdown.hidden = !warning || !!alert;
     countdown.textContent = countdown.hidden
       ? ''
@@ -58,6 +64,9 @@
     render();
   });
   window.addEventListener('hlas:ui-language', render);
+  document.getElementById('continuousListen').addEventListener('change', render);
+  window.addEventListener('hlas:listener-start', render);
+  window.addEventListener('hlas:listener-stop', render);
   window.addEventListener('hlas:microphone-availability', (event) => {
     if (microphoneAvailable === event.detail.available) return;
     microphoneAvailable = event.detail.available;

@@ -34,6 +34,9 @@ class Element {
   append(...children) {
     this.childNodes.push(...children);
   }
+  setAttribute(name, value) {
+    this[name] = value;
+  }
   showModal() {
     this.open = true;
   }

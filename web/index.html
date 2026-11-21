@@ -71,14 +71,7 @@
       hidden
     ></div>
     <main inert>
-      <div
-        id="voiceReadiness"
-        class="voice-readiness"
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        hidden
-      ></div>
+      <div id="voiceReadiness" role="status" aria-live="polite" aria-atomic="true" hidden></div>
       <p id="resourceBanner" class="hint" role="status" hidden></p>
       <details class="card settings-panel resource-panel">
         <summary>Resource saving and notifications</summary>
@@ -1223,21 +1216,24 @@ Konec</textarea>
           placeholder="Type a question or insert the latest voice transcript."
         ></textarea>
         <div class="attachment-compose">
-          <label for="attachFiles">Attach an image or document</label
-          ><input
-            id="attachFiles"
-            type="file"
-            multiple
-            accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"
-          />
-          <button id="openPhotoCamera" type="button" class="secondary">Photo camera</button>
+          <label
+            for="attachFiles"
+            title="DOCX is read as text; use PDF for embedded images. Attachments are saved with the conversation and sent to the model."
+          >
+            <span>Attach an image or document</span>
+            <span id="attachmentLimits" class="hint"></span>
+          </label>
+          <div class="attachment-actions">
+            <input
+              id="attachFiles"
+              type="file"
+              multiple
+              accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"
+            />
+            <button id="openPhotoCamera" type="button" class="secondary">Photo camera</button>
+          </div>
           <p id="attachmentStatus" class="hint" role="status"></p>
           <div id="attachmentList"></div>
-          <p id="attachmentLimits" class="hint"></p>
-          <p class="hint">
-            DOCX is read as text; use PDF for embedded images. Attachments are saved with the
-            conversation and sent to the model.
-          </p>
         </div>
         <div class="chat-compose-actions">
           <button id="useTranscript" class="text-button" disabled>Use latest transcript ↑</button
@@ -1251,7 +1247,6 @@ Konec</textarea>
         <button id="clearVoiceQueue" class="text-button" hidden>
           Cancel queued voice questions
         </button>
-        <p class="hint" id="chatTiming"></p>
       </details>
       <details class="card speech-panel settings-panel" aria-label="Response voice (TTS)">
         <summary>Response voice (TTS) <span class="badge">LOCAL · NO FEES</span></summary>
@@ -1635,26 +1630,6 @@ Konec</textarea>
               id="avatarCanvas"
               aria-label="Animated 3D character. Drag with the mouse to orbit the view."
             ></canvas>
-            <div
-              id="microphoneIndicator"
-              class="microphone-indicator"
-              data-state="off"
-              data-i18n-ignore
-              tabindex="0"
-              role="img"
-              aria-label="Voice listening is off"
-            >
-              <span class="microphone-dot" aria-hidden="true"></span
-              ><span
-                id="microphoneCountdown"
-                class="microphone-countdown"
-                aria-hidden="true"
-                hidden
-              ></span
-              ><span id="microphoneTooltip" class="microphone-tooltip" aria-hidden="true"
-                >Voice listening is off</span
-              >
-            </div>
             <span id="avatarState" class="avatar-state">Loading avatar…</span>
           </div>
           <div class="avatar-controls">
@@ -1692,6 +1667,29 @@ Konec</textarea>
                   permitted to use; textures must be embedded. Avatars stay local and are not sent
                   to the LLM.
                 </p>
+              </div>
+              <div id="jarvisSettingsFields" class="recognition-tuning-group" hidden>
+                <p class="hint">
+                  <span
+                    >Custom events with animations use these replies while Jarvis is selected.</span
+                  >
+                  <span>One reply per line, randomly selected in the communication language.</span>
+                  <span>Leave empty for silence.</span>
+                </p>
+                <label for="jarvisMotionRepliesCs">Movement command replies — Czech</label>
+                <textarea
+                  id="jarvisMotionRepliesCs"
+                  rows="5"
+                  maxlength="40039"
+                  data-i18n-ignore
+                ></textarea>
+                <label for="jarvisMotionRepliesEn">Movement command replies — English</label>
+                <textarea
+                  id="jarvisMotionRepliesEn"
+                  rows="5"
+                  maxlength="40039"
+                  data-i18n-ignore
+                ></textarea>
               </div>
               <label for="avatarView">Framing</label
               ><select id="avatarView">

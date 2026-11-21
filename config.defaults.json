@@ -223,6 +223,8 @@
     "assistantName": "",
     "assistantRole": "",
     "assistantPersona": "",
+    "jarvisMotionRepliesCs": "",
+    "jarvisMotionRepliesEn": "",
     "listenThreshold": -42,
     "avatarIdleMin": 30,
     "avatarIdleMax": 90,
@@ -365,6 +367,40 @@
     "contextAttachmentTextChars": 100000,
     "companionStates": [],
     "eventReactions": [
+      {
+        "id": "speech-stop",
+        "event": "speech-stop",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": ["nemluv"],
+          "en": ["stop speaking"]
+        },
+        "text": { "cs": [], "en": [] },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "repeat",
+        "event": "repeat",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": ["zopakuj", "zopakuj to"],
+          "en": ["repeat", "repeat that"]
+        },
+        "text": { "cs": [], "en": [] },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
       {
         "id": "photo-open",
         "event": "photo-open",
@@ -617,8 +653,8 @@
         "clickParts": []
       },
       {
-        "id": "question-end",
-        "event": "question-end",
+        "id": "question-input-completed",
+        "event": "question-input-completed",
         "name": "",
         "enabled": true,
         "text": {
