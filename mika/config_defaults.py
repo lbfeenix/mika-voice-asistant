@@ -8,6 +8,7 @@ from pathlib import Path
 from mika.runtime_options import validate_runtime
 from mika.reaction_config import validate_reactions
 from mika.state_config import validate_states
+from mika.message_format import parse_message
 
 DEFAULTS_PATH = Path(__file__).resolve().parents[1] / "config.defaults.json"
 
@@ -91,15 +92,16 @@ def validate_remark_library(items):
             or set(texts) != {"cs", "en"}
             or any(
                 not isinstance(text, str)
-                or not text.strip()
                 or len(text) > 1000
                 or any(ord(char) < 32 for char in text)
                 for text in texts.values()
             )
         ):
             raise ValueError(
-                "Each remark needs nonempty cs and en texts of at most 1000 characters without control characters."
+                "Each remark needs cs and en texts of at most 1000 characters without control characters."
             )
+        for text in texts.values():
+            parse_message(text)
 
 
 def validate_recognition(options, partial=False):

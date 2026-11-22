@@ -209,6 +209,8 @@
       new CustomEvent('hlas:chat-state', {
         detail: {
           busy: pending,
+          photoCommandPending:
+            pending && !interruptionActive && !!window.HlasSettings?.get?.('localCommandsLLM'),
           localCommand: chat.response_kind === 'local-event',
           ready: enabled && !loadingModels && !changingAccount && !!el('chatModel').value,
         },
@@ -759,6 +761,7 @@
       el('sendQuestion').click();
   };
   async function submitQuestion(source = 'manual') {
+    window.dispatchEvent(new CustomEvent('hlas:new-question'));
     if (el('sendQuestion').disabled) return;
     const question = el('question').value.trim();
     const local = localCommand(question);

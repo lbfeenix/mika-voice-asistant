@@ -45,7 +45,7 @@ const settle = async () => {
   await settle();
   assert.deepEqual(
     scripts.map((s) => s.src),
-    ['/i18n.js', '/settings.js'],
+    ['/i18n.js', '/message-format.js', '/settings.js'],
     'No microphone/chat controller may start before restored settings',
   );
   release();

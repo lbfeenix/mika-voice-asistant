@@ -110,7 +110,9 @@ class VocalLibraryTests(unittest.TestCase):
             [item["id"] for item in self.library.catalog("voice-a")["clips"]], [self.male]
         )
         self.user({"assistantGender": "neutral"})
-        self.assertEqual(len(self.library.catalog("voice-a")["clips"]), 2)
+        self.assertEqual(
+            [item["id"] for item in self.library.catalog("voice-a")["clips"]], [self.female]
+        )
 
     def test_upload_downmixes_stereo_without_amplifying_it(self):
         identifier = self.library.upload(self.group, "stereo.wav", "feminine", wav(120, channels=2))

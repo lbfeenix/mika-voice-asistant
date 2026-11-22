@@ -187,6 +187,78 @@ function fixture(changes = {}) {
   api.cancel();
   dom.window.close();
 }
+{
+  const f = fixture(),
+    ticket = f.run({ duringCapture: true });
+  f.sounds[0].onEnd(new Error('Synthetic sound failure'));
+  await settle();
+  assert.equal(f.texts[0].duringCapture, true);
+  f.texts[0].onEnd(new Error('Synthetic text failure'));
+  await ticket.done;
+  await settle();
+  assert.equal(
+    f.runner.generation,
+    ticket.generation,
+    'Capture errors never launch an ordinary spoken failure reaction',
+  );
+}
+{
+  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8')),
+    w = dom.window,
+    d = w.document,
+    sounds = [],
+    texts = [];
+  const library = ['recording-warning', 'recording-limit'].map((event) => ({
+    ...structuredClone(definition),
+    id: event,
+    event,
+    name: '',
+    cooldown: 0,
+  }));
+  w.structuredClone = structuredClone;
+  w.HlasSettings = { get: () => library, notify() {} };
+  w.HlasListener = { recordingId: 'first', occupied: true, capturePlaybackAllowed: false };
+  w.HlasSpeech = {
+    previewVocalReactionKind(options) {
+      sounds.push(options);
+      return true;
+    },
+    previewRemark(options) {
+      texts.push(options);
+      return true;
+    },
+    stopRemark() {},
+  };
+  const api = mountReactions(d, w);
+  const warning = () =>
+    w.dispatchEvent(
+      new w.CustomEvent('hlas:recording-event', {
+        detail: { event: 'recording-warning', recording: true, id: 'first' },
+      }),
+    );
+  warning();
+  assert.equal(sounds.length, 0, 'Speaker warnings remain silent during capture');
+  w.HlasListener.capturePlaybackAllowed = true;
+  warning();
+  assert.equal(sounds.length, 1);
+  assert.equal(sounds[0].duringCapture, true, 'Warning audio preserves headphone capture');
+  sounds[0].onPlay();
+  sounds[0].onEnd();
+  await settle();
+  assert.equal(texts.length, 1);
+  assert.equal(texts[0].duringCapture, true, 'Warning text shares the same capture protection');
+  w.dispatchEvent(
+    new w.CustomEvent('hlas:recording-state', {
+      detail: { id: 'first', active: false },
+    }),
+  );
+  assert.equal(texts[0].canPlay(), false, 'A warning cannot start after recording ends');
+  w.HlasListener.recordingId = 'second';
+  warning();
+  assert.equal(sounds.length, 1, 'Events from older recordings cannot play');
+  api.cancel();
+  dom.window.close();
+}
 console.log(
   'OK: event sound/text ordering, animation timing, cancellation, cooldown, missing sounds and editable assignments.',
 );

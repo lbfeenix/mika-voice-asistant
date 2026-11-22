@@ -449,6 +449,7 @@ class ChatGPT:
         task_instructions=None,
         local_tools=None,
         max_output_tokens=None,
+        text_format=None,
     ):
         if cancel_event is not None and cancel_event.is_set():
             raise RequestCancelled("The response was interrupted.")
@@ -468,6 +469,13 @@ class ChatGPT:
             if type(max_output_tokens) is not int or not 1 <= max_output_tokens <= 32000:
                 raise ValueError("Invalid output token limit.")
             body["max_output_tokens"] = max_output_tokens
+        if text_format is not None:
+            if not isinstance(text_format, dict) or text_format.get("type") not in (
+                "json_schema",
+                "json_object",
+            ):
+                raise ValueError("Invalid structured response format.")
+            body["text"] = {"format": text_format}
         if task_instructions is not None:
             body["instructions"] = task_instructions
         elif not local_tools or not local_tools.tools:
@@ -547,6 +555,7 @@ class ChatGPT:
             body["input"] = list(body["input"])
             body["instructions"] += " " + local_tools.data["instructions"]
         buffered_tools = bool(home_client or local_tools and local_tools.tools)
+        buffered_output = buffered_tools or task_instructions is not None or text_format is not None
         calls_used = 0
         seen_call_ids = set()
         requested_final_text = False
@@ -606,14 +615,18 @@ class ChatGPT:
                     if kind in ("response.output_text.delta", "response.refusal.delta"):
                         delta = event.get("delta", "")
                         round_text += delta
-                        if not buffered_tools:
+                        if not buffered_output:
                             on_delta(delta)
                         else:
                             index = event.get("output_index", 0)
                             part = (index, event.get("content_index", 0))
                             home_text_parts[part] = home_text_parts.get(part, "") + delta
                             # Only an explicitly final message can bypass the tool-round buffer.
-                            if item_phases.get(index) == "final_answer" and not home_calls_pending:
+                            if (
+                                buffered_tools
+                                and item_phases.get(index) == "final_answer"
+                                and not home_calls_pending
+                            ):
                                 on_delta(delta)
                                 streamed_home_text += delta
                     elif kind in ("response.failed", "error"):
@@ -648,7 +661,7 @@ class ChatGPT:
             response_items = dict(enumerate(output)) if output else dict(streamed_items)
             if not output:
                 output = [streamed_items[index] for index in sorted(streamed_items)]
-            if buffered_tools:
+            if buffered_output:
                 # Keep commentary out of both speech and saved conversation context.
                 complete_parts = dict(home_text_parts)
                 complete_parts.update(finished_text)
@@ -670,7 +683,7 @@ class ChatGPT:
                     if item_phases.get(index) != "commentary"
                     and (not has_final or item_phases.get(index) == "final_answer")
                 )
-            if not round_text and not buffered_tools:
+            if not round_text and not buffered_output:
                 round_text = "".join(
                     part.get("text", "")
                     if part.get("type") == "output_text"
@@ -703,7 +716,7 @@ class ChatGPT:
                         # Synthesize from existing results without repeating any home action.
                         body["tool_choice"] = "none"
                     continue
-                if buffered_tools and text.strip():
+                if buffered_output and text.strip():
                     if not text.startswith(streamed_home_text):
                         raise ConnectionError("The final response changed after streaming began.")
                     remaining = text[len(streamed_home_text) :]

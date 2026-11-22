@@ -57,9 +57,8 @@ class VocalLibrary:
         return values
 
     def gender(self):
-        value = self.settings().get("assistantGender", "auto")
-        # Auto and neutral do not specify a binary source preference.
-        return value if value in ("feminine", "masculine") else ""
+        value = self.settings().get("assistantGender", "feminine")
+        return "masculine" if value == "masculine" else "feminine"
 
     def speed(self):
         return self.validate_speed(float(self.settings().get("speechSpeed", 1)))

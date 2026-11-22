@@ -47,8 +47,9 @@
     el('attachFiles').disabled = busy;
     window.dispatchEvent(new CustomEvent('hlas:attachments-change'));
   }
-  function addFiles(selected) {
-    if (busy) throw new Error('Wait for the current request before adding attachments.');
+  function addFiles(selected, localAction = false) {
+    if (busy && !localAction)
+      throw new Error('Wait for the current request before adding attachments.');
     const next = [...files, ...selected];
     if (
       next.length > preference('attachmentMaxFiles', 4) ||
@@ -87,6 +88,10 @@
   }
   window.HlasAttachments = {
     add: (file) => addFiles([file]),
+    addForLocalAction(file, valid) {
+      if (!valid()) throw new Error('The local action was interrupted.');
+      addFiles([file], true);
+    },
     hasFiles: () => files.length > 0,
     prepare: () => Promise.all(files.map(encoded)),
     clear() {

@@ -50,6 +50,20 @@
   }
   readRecent();
   const language = () => (el('communicationLanguage').value === 'en' ? 'en' : 'cs');
+  const format = (text) => window.HlasMessageFormat?.format(text) ?? text;
+  function editorLanguage() {
+    for (const [code, id] of [
+      ['cs', 'newRemarkCs'],
+      ['en', 'newRemarkEn'],
+    ]) {
+      el(id).hidden = code !== language();
+      el(id).previousElementSibling.hidden = code !== language();
+      el(id).required = false;
+      el(id).dispatchEvent(new Event('hlas:template-update'));
+    }
+  }
+  editorLanguage();
+  for (const id of ['newRemarkCs', 'newRemarkEn']) window.HlasMessageFormat?.bindEditor(el(id));
   const selected = () => library.find((item) => item.id === el('remarkChoice').value);
   const busy = (automatic = false) =>
     window.HlasResources?.active ||
@@ -129,14 +143,19 @@
         maxMinutes: Number(el('remarkIntervalMax').value) / 60,
         repeatMinutes: Number(el('remarkRepeatMinutes').value) / 60,
       },
-      library,
+      library.filter((item) => format(item.text[language()]).trim()),
     );
     if (item) preview(item, true);
     refresh();
   }
   function refresh() {
     el('previewRemark').disabled =
-      saving || !selected() || previewing || !!busy() || !el('speechVoice').value;
+      saving ||
+      !selected() ||
+      !format(selected()?.text[language()] || '').trim() ||
+      previewing ||
+      !!busy() ||
+      !el('speechVoice').value;
     el('removeRemark').disabled = saving || !selected();
     el('editRemark').disabled = saving || !selected();
     el('addRemark').disabled = saving || (!editingId && library.length >= 500);
@@ -162,7 +181,11 @@
       el('remarkAutomaticStatus').textContent = automaticText;
   }
   function show() {
-    el('remarkText').textContent = selected()?.text[language()] || '';
+    try {
+      el('remarkText').textContent = format(selected()?.text[language()] || '');
+    } catch (error) {
+      el('remarkText').textContent = error.message;
+    }
     refresh();
   }
   function populate() {
@@ -175,10 +198,10 @@
         .filter((item) => !mood || item.mood === mood)
         .sort(
           (a, b) =>
-            collator.compare(a.text[language()] || '', b.text[language()] || '') ||
+            collator.compare(format(a.text[language()] || ''), format(b.text[language()] || '')) ||
             a.id.localeCompare(b.id),
         )
-        .map((item) => new Option(item.text[language()], item.id)),
+        .map((item) => new Option(format(item.text[language()]), item.id)),
     );
     if ([...choice.options].some((option) => option.value === previous)) choice.value = previous;
     show();
@@ -192,6 +215,8 @@
     editingId = null;
     el('newRemarkCs').value = '';
     el('newRemarkEn').value = '';
+    for (const id of ['newRemarkCs', 'newRemarkEn'])
+      el(id).dispatchEvent(new Event('hlas:template-update'));
     el('addRemark').textContent = 'Add remark';
     el('cancelRemarkEdit').hidden = true;
     refresh();
@@ -215,7 +240,9 @@
     el('remarkEditor').open = true;
     el('addRemark').textContent = 'Save remark changes';
     el('cancelRemarkEdit').hidden = false;
-    el('newRemarkCs').focus();
+    for (const id of ['newRemarkCs', 'newRemarkEn'])
+      el(id).dispatchEvent(new Event('hlas:template-update'));
+    el(language() === 'cs' ? 'newRemarkCs' : 'newRemarkEn').focus();
   };
   el('cancelRemarkEdit').onclick = () => {
     if (!saving) cancelEdit();
@@ -249,9 +276,9 @@
     if (saving || (!editingId && library.length >= 500)) return;
     const cs = el('newRemarkCs'),
       en = el('newRemarkEn');
-    if (!cs.value.trim() || !en.value.trim()) {
-      status('Enter both Czech and English texts.', true);
-      (!cs.value.trim() ? cs : en).focus();
+    if (!cs.value.trim() && !en.value.trim()) {
+      status('Enter text in the current conversation language.', true);
+      (language() === 'cs' ? cs : en).focus();
       return;
     }
     if (!cs.reportValidity() || !en.reportValidity()) return;
@@ -289,7 +316,7 @@
       refresh();
       return;
     }
-    if (!item) return;
+    if (!item || !format(item.text[language()]).trim()) return;
     if (automatic && (!automaticEnvironment() || window.HlasAvatarRemarks?.prepare?.() === false))
       return;
     previewing = true;
@@ -297,7 +324,7 @@
     status('Preparing remark…');
     refresh();
     const accepted = window.HlasSpeech?.previewRemark({
-      text: item.text[language()],
+      text: format(item.text[language()]),
       emotion: item.emotion,
       canPlay: () => !automatic || (el('remarksAutomatic').checked && automaticEnvironment()),
       onPlay() {
@@ -397,8 +424,20 @@
   });
   window.addEventListener('hlas:communication-language', () => {
     stop();
+    editorLanguage();
     populate();
   });
+  window.addEventListener('hlas:texts-updated', () => {
+    stop();
+    library = window.HlasSettings.get('remarkLibrary');
+    cancelEdit();
+    populate();
+  });
+  for (const id of ['assistantGender', 'profileGender'])
+    el(id)?.addEventListener('change', () => {
+      stop();
+      populate();
+    });
   window.addEventListener('hlas:speech-state', refresh);
   window.addEventListener('hlas:microphone-state', refresh);
   el('speechVoice').addEventListener('change', refresh);

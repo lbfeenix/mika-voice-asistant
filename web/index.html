@@ -280,11 +280,32 @@
             </select>
           </div>
         </div>
-        <p class="hint">
+        <p class="hint" data-template-help>
           Interface and conversation languages are independent. The address and voice are saved per
-          conversation language; event phrases are shared across languages. For short commands,
+          conversation language; event phrases follow the conversation language. For short commands,
           selecting a language is more accurate than automatic detection.
         </p>
+        <p class="hint" data-template-help>
+          Edit texts in the conversation language. ICU templates select assistantGender and
+          userGender using female and male. The required other branch copies male. Identical forms
+          use plain text. Put each alternative on one line.
+        </p>
+        <p class="hint" data-template-help>
+          Regeneration sends saved texts to ChatGPT in batches of up to 25 texts and replaces texts
+          in the other languages, including manual edits. The current language stays unchanged.
+          Previous texts can be restored.
+        </p>
+        <div class="speech-actions">
+          <button id="regenerateLanguages" type="button">Regenerate other languages</button>
+          <button id="cancelLanguageGeneration" type="button" class="secondary" hidden>
+            Cancel generation
+          </button>
+          <button id="undoLanguageGeneration" type="button" class="secondary" disabled>
+            Restore previous texts
+          </button>
+        </div>
+        <progress id="languageGenerationProgress" hidden></progress>
+        <p id="languageGenerationStatus" class="hint" role="status" aria-live="polite"></p>
       </details>
       <div class="layout">
         <details class="card settings-panel microphone-panel">
@@ -990,10 +1011,8 @@ přestaň tančit</textarea>
             <div>
               <label for="profileGender">Gender / grammatical form of address</label
               ><select id="profileGender">
-                <option value="auto">Unspecified · follow the conversation</option>
                 <option value="masculine">Masculine forms</option>
                 <option value="feminine">Feminine grammatical form (user)</option>
-                <option value="neutral">Avoid gendered wording (user)</option>
               </select>
             </div>
             <div>
@@ -1149,10 +1168,8 @@ přestaň tančit</textarea>
             <div>
               <label for="assistantGender">How should the assistant refer to itself?</label
               ><select id="assistantGender">
-                <option value="auto">Based on role and conversation</option>
-                <option value="feminine">Feminine grammatical form (assistant)</option>
                 <option value="masculine">Masculine grammatical form</option>
-                <option value="neutral">Avoid gendered wording (assistant)</option>
+                <option value="feminine">Feminine grammatical form (assistant)</option>
               </select>
             </div>
           </div>
@@ -1361,6 +1378,47 @@ Konec</textarea>
       </details>
       <details class="card vocal-reactions-panel settings-panel">
         <summary>Saved vocal reactions</summary>
+        <details>
+          <summary>Conversation vocal reactions</summary>
+          <label for="recordingPlaybackMode">Sound during recording</label>
+          <select id="recordingPlaybackMode">
+            <option value="speakers">Speakers / unknown output — skip recording sounds</option>
+            <option value="headphones">Headphones — no sound leakage into the microphone</option>
+          </select>
+          <label><input id="waitingVocalEnabled" type="checkbox" /> Fill response waiting</label>
+          <label for="waitingVocalDelay">Waiting delay (seconds)</label>
+          <input id="waitingVocalDelay" type="number" min="0.5" max="3600" step="0.5" />
+          <span id="waitingVocalGroupLabel">Waiting sound groups</span>
+          <div
+            id="waitingVocalGroup"
+            class="event-animations"
+            role="group"
+            aria-labelledby="waitingVocalGroupLabel"
+          ></div>
+          <label
+            ><input id="monologueVocalEnabled" type="checkbox" /> Listener reactions during
+            monologues</label
+          >
+          <label for="monologueVocalDelay">Listener reaction delay (seconds)</label>
+          <input id="monologueVocalDelay" type="number" min="0.5" max="3600" step="0.5" />
+          <span id="monologueVocalGroupLabel">Listener sound groups</span>
+          <div
+            id="monologueVocalGroup"
+            class="event-animations"
+            role="group"
+            aria-labelledby="monologueVocalGroupLabel"
+          ></div>
+          <p class="hint">
+            Select any number of groups. Each reaction randomly chooses a group, then a recording
+            from that group. Leave all groups unchecked for silence.
+          </p>
+          <p class="hint">Random sounds may repeat. The delay starts again after each sound.</p>
+          <p class="hint">
+            Select headphones only when Mika cannot be heard by the microphone. Switch back before
+            using speakers. Recording sounds require headphones; speaker echo isolation is not
+            verified.
+          </p>
+        </details>
         <label for="reactionVolume">Voice reaction volume</label>
         <input
           id="reactionVolume"
@@ -1460,9 +1518,9 @@ Konec</textarea>
           <button id="newReaction" type="button" class="secondary">New event</button>
         </div>
         <div id="reactionItems" class="event-list"></div>
-        <p id="reactionStatus" class="hint" role="status" aria-live="polite">
-          Reactions use the conversation volume. Their phrases and response variants are shared
-          across conversation languages and are not translated automatically.
+        <p id="reactionStatus" class="hint" role="status" aria-live="polite" data-template-help>
+          Reactions use the conversation volume. Their phrases and response variants use the
+          conversation language. Regenerate other languages in Languages.
         </p>
       </details>
       <details class="card settings-panel reminders-panel" aria-label="Reminders">

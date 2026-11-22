@@ -28,7 +28,16 @@ class CameraPresenceTests(unittest.TestCase):
             )
             store = Store(directory)
             events = {item["event"]: item for item in store.resolved_events()}
-            self.assertEqual(set(events), {"photo-open", "photo-capture", "photo-cancel"})
+            self.assertEqual(
+                set(events),
+                {
+                    "photo-open",
+                    "photo-capture",
+                    "photo-cancel",
+                    "recording-warning",
+                    "recording-limit",
+                },
+            )
             self.assertEqual(
                 events["photo-open"]["phrases"]["cs"], self.legacy_commands()["open"]["cs"]
             )
@@ -161,11 +170,11 @@ class CameraPresenceTests(unittest.TestCase):
                 [
                     item
                     for item in restored.resolved_events()
-                    if not item["event"].startswith("photo-")
+                    if not item["event"].startswith(("photo-", "recording-"))
                 ],
                 authored,
             )
-            self.assertEqual(len(restored.resolved_events()), len(authored) + 3)
+            self.assertEqual(len(restored.resolved_events()), len(authored) + 5)
             self.assertEqual(restored.effective_settings()["cameraDevice"], "")
             self.assertNotIn("cameraCommands", restored.settings()["values"])
             store.patch_settings({"eventReactions": []})

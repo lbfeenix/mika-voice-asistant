@@ -14,12 +14,11 @@ def assistant_from_settings(values):
     ]:
         if values.get(key, "").strip():
             result[field] = values[key].strip()
-    gender = values.get("assistantGender", "auto")
-    if gender != "auto":
+    gender = values.get("assistantGender", "feminine")
+    if gender in ("feminine", "masculine"):
         result["self_expression"] = {
             "feminine": "Use feminine grammatical forms when speaking about yourself.",
             "masculine": "Use masculine grammatical forms when speaking about yourself.",
-            "neutral": "Avoid gendered grammatical forms when speaking about yourself.",
         }[gender]
     return result
 

@@ -291,6 +291,36 @@ async function clip(text) {
   );
   assert.equal(micState().state, 'recording');
   assert.equal(micState().seconds, 46);
+  assert.equal(window.HlasListener.capturePlaybackAllowed, false, 'Unknown outputs fail closed');
+  el('recordingPlaybackMode').value = 'headphones';
+  assert.equal(window.HlasListener.capturePlaybackAllowed, true);
+  const beforeCaptureReaction = worklet.commands.length;
+  const recordingId = window.HlasListener.recordingId;
+  fire('hlas:speech-state', { busy: true, reaction: true, duringCapture: true });
+  assert.equal(
+    worklet.commands.length,
+    beforeCaptureReaction,
+    'A headphone reaction never resets the recorder',
+  );
+  assert.equal(micState().state, 'recording');
+  assert.equal(micState().seconds, 46, 'A reaction preserves elapsed recording time');
+  assert.equal(window.HlasListener.recordingId, recordingId);
+  fire('hlas:speech-state', { busy: false, reaction: false, duringCapture: false });
+  assert.equal(
+    worklet.commands.length,
+    beforeCaptureReaction,
+    'No output cooldown interrupts capture afterwards',
+  );
+  el('recordingPlaybackMode').value = 'speakers';
+  const warnings = () =>
+    events.filter(
+      (e) => e.type === 'hlas:recording-event' && e.detail.event === 'recording-warning',
+    ).length;
+  assert.equal(warnings(), 1);
+  worklet.port.onmessage({ data: { type: 'speech-start', continuation: true } });
+  worklet.port.onmessage({ data: { type: 'level', db: -25, recordingSeconds: 48 } });
+  assert.equal(warnings(), 1, 'A continuation does not repeat the recording warning');
+
   await clip('Petře podej mi knihu.');
   assert.equal(micState().state, 'standby', 'Room speech does not open a conversation');
   assert.equal(
@@ -823,10 +853,16 @@ async function clip(text) {
   );
   assert.equal(events.filter((e) => e.type === 'hlas:listener-activity').at(-1).detail.busy, false);
   const limitBefore = transcriptBefore();
+  const limits = () =>
+    events.filter((e) => e.type === 'hlas:recording-event' && e.detail.event === 'recording-limit')
+      .length;
+  assert.equal(limits(), 0, 'Ordinary pauses never trigger the recording limit event');
+
   nextText = 'Miko incomplete long question';
   onset();
   snapshot(55, true);
   await drain();
+  assert.equal(limits(), 1, 'Actual limit termination emits one system event');
   assert.equal(
     transcriptBefore(),
     limitBefore,

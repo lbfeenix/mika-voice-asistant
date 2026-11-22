@@ -72,7 +72,11 @@ const settle = async () => {
   d.getElementById('chatModel').value = 'test';
   w.eval(source);
   assert(w.HlasMemory.isCommand('Miko, zapamatuj si, mám rád hudbu'));
+  assert(!w.HlasMemory.isCommand('Mika, remember that I like music'));
+  defaults.communicationLanguage = 'en';
   assert(w.HlasMemory.isCommand('Mika, remember that I like music'));
+  assert(!w.HlasMemory.isCommand('Miko, zapamatuj si, mám rád hudbu'));
+  defaults.communicationLanguage = 'cs';
   assert(!w.HlasMemory.isCommand('Explain remember that'));
   assert(!w.HlasMemory.isCommand('Miko nezapamatuj si text'));
   d.getElementById('refreshMemory').click();

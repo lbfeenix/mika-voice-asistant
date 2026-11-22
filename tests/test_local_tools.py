@@ -31,6 +31,20 @@ class LocalToolTests(unittest.TestCase):
             "arguments": json.dumps(args),
         }
 
+    def test_catalog_reads_only_the_current_language(self):
+        values = deepcopy(self.values)
+        values["communicationLanguage"] = "en"
+        for item in values["eventReactions"]:
+            item["phrases"]["en"] = []
+        self.assertEqual(LocalTools(values, self.memories, self.ids).events, {})
+        event = next(item for item in values["eventReactions"] if item["event"] == "dance-stop")
+        event["phrases"]["en"] = ["stop dancing"]
+        tools = LocalTools(values, self.memories, self.ids)
+        self.assertEqual(set(tools.events), {event["id"]})
+        catalog = next(tool for tool in tools.tools if tool["name"] == "run_local_event")
+        self.assertIn('"en": ["stop dancing"]', catalog["description"])
+        self.assertNotIn('"cs":', catalog["description"])
+
     def response(self, events, **options):
         data = "".join("data: " + json.dumps(event) + "\n\n" for event in events).encode()
         chunks = []
@@ -74,6 +88,37 @@ class LocalToolTests(unittest.TestCase):
         self.assertNotIn("forget_memory", tools.names)
         self.assertNotIn("I like astronomy", json.dumps(tools.tools))
         self.assertIn("save_memory", tools.names)
+
+    def test_event_metadata_controls_catalog_without_a_second_allowlist(self):
+        values = deepcopy(self.values)
+        for item in values["eventReactions"]:
+            item["enabled"] = True
+            item["phrases"]["cs"] = [item["event"]]
+        tools = LocalTools(values, self.memories, self.ids)
+        for event in (
+            "photo-open",
+            "photo-capture",
+            "photo-cancel",
+            "repeat",
+            "speech-stop",
+        ):
+            self.assertIn(event, tools.events)
+        for event in ("thinking", "error", "person-present", "reminder-fired"):
+            self.assertNotIn(event, tools.events)
+        photo = next(item for item in values["eventReactions"] if item["event"] == "photo-open")
+        photo.update(id="authored-camera", modelDescription="Open my camera preview")
+        ids = self.ids + [photo["id"]]
+        tools = LocalTools(values, self.memories, ids)
+        catalog = next(tool for tool in tools.tools if tool["name"] == "run_local_event")
+        self.assertIn("Open my camera preview", catalog["description"])
+        self.assertEqual(
+            tools.validate_call(self.call("run_local_event", event_id=photo["id"])).event,
+            "photo-open",
+        )
+        photo["modelCallable"] = False
+        self.assertNotIn(photo["id"], LocalTools(values, self.memories, ids).events)
+        photo["modelCallable"] = True
+        self.assertNotIn(photo["id"], LocalTools(values, self.memories, self.ids).events)
 
     def test_call_validation_rejects_unknown_targets_and_extra_arguments(self):
         for call in [
@@ -184,7 +229,7 @@ class LocalToolTests(unittest.TestCase):
             )
 
     def test_exact_forget_is_local_but_ambiguous_or_paraphrased_requests_are_not_guessed(self):
-        values = {**self.values, "assistantAddress": "Miko"}
+        values = {**self.values, "assistantAddress": "Miko", "communicationLanguage": "en"}
         self.assertEqual(
             forget_command("Miko, forget that I like astronomy", values, self.memories), "astronomy"
         )

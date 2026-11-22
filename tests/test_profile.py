@@ -40,7 +40,7 @@ class BasicProfile(unittest.TestCase):
             )
 
     def test_empty_and_invalid_profile(self):
-        self.assertEqual(profile_from_settings({}), {})
+        self.assertIn("masculine grammatical forms", profile_from_settings({})["user_gender"])
         self.assertEqual(profile_instructions({}), "")
         for values in [
             {"profileDisplayName": "x" * 81},

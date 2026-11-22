@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import unicodedata
+from mika.message_format import format_message
 
 
 RESOURCE = Path(__file__).resolve().parents[1] / "data" / "conversation_memory.json"
@@ -23,9 +24,10 @@ def memory_command(question, values, kind="memory-save"):
     """Match only an explicit prefix, optionally preceded by the configured address."""
     text = question.strip()
     addresses = [values.get("assistantAddress", "")]
-    addresses += [
-        p.get("assistantAddress", "") for p in values.get("languageProfiles", {}).values()
-    ]
+    language = values.get("communicationLanguage", "cs")
+    addresses.append(
+        values.get("languageProfiles", {}).get(language, {}).get("assistantAddress", "")
+    )
     for address in sorted(set(addresses), key=len, reverse=True):
         if address and normalized(text).startswith(normalized(address)):
             tail = text[len(address) :]
@@ -41,14 +43,16 @@ def memory_command(question, values, kind="memory-save"):
         None,
     )
     commands = event["phrases"] if event else {}
-    for phrases in commands.values():
-        for phrase in sorted(phrases, key=len, reverse=True):
-            if normalized(text).startswith(normalized(phrase)):
-                tail = text[len(phrase) :]
-                if tail and (tail[0].isspace() or tail[0] in ",:"):
-                    content = tail.lstrip(" ,:").strip()
-                    if content:
-                        return content
+    phrases = commands.get(language, [])
+    for phrase in sorted(
+        (format_message(phrase, values) for phrase in phrases), key=len, reverse=True
+    ):
+        if normalized(text).startswith(normalized(phrase)):
+            tail = text[len(phrase) :]
+            if tail and (tail[0].isspace() or tail[0] in ",:"):
+                content = tail.lstrip(" ,:").strip()
+                if content:
+                    return content
     return None
 
 

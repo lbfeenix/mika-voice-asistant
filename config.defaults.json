@@ -69,7 +69,13 @@
     "gpuPercent": 60,
     "cpuPercent": 85,
     "minFreeVramMiB": 768,
-    "ignoredProcesses": ["dwm.exe", "explorer.exe", "firefox.exe", "chrome.exe", "msedge.exe"]
+    "ignoredProcesses": [
+      "dwm.exe",
+      "explorer.exe",
+      "firefox.exe",
+      "chrome.exe",
+      "msedge.exe"
+    ]
   },
   "settings": {
     "cameraEnabled": false,
@@ -122,6 +128,13 @@
     "speechVolume": 100,
     "remarkVolume": 50,
     "reactionVolume": 65,
+    "waitingVocalEnabled": false,
+    "waitingVocalDelay": 2.5,
+    "waitingVocalGroup": [],
+    "monologueVocalEnabled": false,
+    "monologueVocalDelay": 15,
+    "monologueVocalGroup": [],
+    "recordingPlaybackMode": "speakers",
     "chatModel": "",
     "avatarView": "portrait",
     "avatarLightingStyle": "dimensional",
@@ -205,9 +218,9 @@
     "avatarAutoMinDuration": 4,
     "profileAddress": "auto",
     "profileResponseLength": "auto",
-    "profileGender": "auto",
+    "profileGender": "masculine",
     "profileAgeGroup": "auto",
-    "assistantGender": "auto",
+    "assistantGender": "feminine",
     "responseFormat": "markdown-extended",
     "sttStrictness": "strict",
     "themeMode": "dark",
@@ -375,14 +388,23 @@
         "animations": [],
         "selection": "random",
         "phrases": {
-          "cs": ["nemluv"],
-          "en": ["stop speaking"]
+          "cs": [
+            "nemluv"
+          ],
+          "en": [
+            "stop speaking"
+          ]
         },
-        "text": { "cs": [], "en": [] },
+        "text": {
+          "cs": [],
+          "en": []
+        },
         "vocalReaction": "",
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Stop reading the current answer aloud while keeping text generation running."
       },
       {
         "id": "repeat",
@@ -392,14 +414,25 @@
         "animations": [],
         "selection": "random",
         "phrases": {
-          "cs": ["zopakuj", "zopakuj to"],
-          "en": ["repeat", "repeat that"]
+          "cs": [
+            "zopakuj",
+            "zopakuj to"
+          ],
+          "en": [
+            "repeat",
+            "repeat that"
+          ]
         },
-        "text": { "cs": [], "en": [] },
+        "text": {
+          "cs": [],
+          "en": []
+        },
         "vocalReaction": "",
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Read the last assistant answer aloud again."
       },
       {
         "id": "photo-open",
@@ -409,8 +442,14 @@
         "animations": [],
         "selection": "random",
         "phrases": {
-          "cs": ["zapni fotoaparát", "otevři fotoaparát"],
-          "en": ["open photo camera", "open camera"]
+          "cs": [
+            "zapni fotoaparát",
+            "otevři fotoaparát"
+          ],
+          "en": [
+            "open photo camera",
+            "open camera"
+          ]
         },
         "text": {
           "cs": [],
@@ -419,7 +458,9 @@
         "vocalReaction": "",
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Open the photo camera preview so the user can take a picture. Do not take or send a photo yet."
       },
       {
         "id": "photo-capture",
@@ -429,8 +470,14 @@
         "animations": [],
         "selection": "random",
         "phrases": {
-          "cs": ["vyfoť to", "pořiď fotku"],
-          "en": ["take a photo", "take photo"]
+          "cs": [
+            "vyfoť to",
+            "pořiď fotku"
+          ],
+          "en": [
+            "take a photo",
+            "take photo"
+          ]
         },
         "text": {
           "cs": [],
@@ -439,7 +486,9 @@
         "vocalReaction": "",
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Take one photo from the open camera preview and attach it to the next message draft. Do not send it."
       },
       {
         "id": "photo-cancel",
@@ -449,8 +498,14 @@
         "animations": [],
         "selection": "random",
         "phrases": {
-          "cs": ["zruš focení", "zavři fotoaparát"],
-          "en": ["cancel photo", "close photo camera"]
+          "cs": [
+            "zruš focení",
+            "zavři fotoaparát"
+          ],
+          "en": [
+            "cancel photo",
+            "close photo camera"
+          ]
         },
         "text": {
           "cs": [],
@@ -459,7 +514,9 @@
         "vocalReaction": "",
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Close the photo camera preview without taking a picture."
       },
       {
         "id": "wake",
@@ -490,7 +547,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Start the addressed conversation and follow-up listening window."
       },
       {
         "id": "stop",
@@ -519,7 +578,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "End the conversation and stop reply speech."
       },
       {
         "id": "actions-stop",
@@ -542,7 +603,9 @@
         },
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Stop current local actions, queued speech and animations."
       },
       {
         "id": "dance-start",
@@ -569,7 +632,9 @@
         },
         "timing": "before",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Start avatar dancing and music analysis if needed."
       },
       {
         "id": "dance-stop",
@@ -596,7 +661,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Stop avatar dancing while keeping music analysis running."
       },
       {
         "id": "music-start",
@@ -623,7 +690,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Start local analysis of music audio."
       },
       {
         "id": "music-stop",
@@ -650,7 +719,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Stop music analysis and dancing."
       },
       {
         "id": "question-input-completed",
@@ -671,7 +742,9 @@
         },
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when voice input transcription finishes before submitting the question."
       },
       {
         "id": "thinking",
@@ -690,7 +763,9 @@
         },
         "timing": "together",
         "cooldown": 30,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play the waiting reaction while an answer is being generated."
       },
       {
         "id": "speaking",
@@ -709,7 +784,9 @@
         },
         "timing": "together",
         "cooldown": 30,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play the reaction associated with speaking an answer."
       },
       {
         "id": "idle",
@@ -728,7 +805,9 @@
         },
         "timing": "together",
         "cooldown": 30,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play a scheduled idle reaction."
       },
       {
         "id": "music-dance",
@@ -747,7 +826,9 @@
         },
         "timing": "together",
         "cooldown": 30,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play a scheduled dance animation while music is analyzed."
       },
       {
         "id": "error",
@@ -772,7 +853,9 @@
         },
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React to an application or request error."
       },
       {
         "id": "rejection",
@@ -797,7 +880,9 @@
         },
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when an application action is declined."
       },
       {
         "id": "command-wake",
@@ -828,7 +913,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-waveboth",
@@ -857,7 +944,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-question-end",
@@ -886,7 +975,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-nod",
@@ -915,7 +1006,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-shake",
@@ -944,7 +1037,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-think",
@@ -973,7 +1068,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-explain",
@@ -1002,7 +1099,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-explainleft",
@@ -1031,7 +1130,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-shrug",
@@ -1060,7 +1161,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-explainboth",
@@ -1089,7 +1192,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-bow",
@@ -1118,7 +1223,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-welcome",
@@ -1147,7 +1254,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-amused",
@@ -1176,7 +1285,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "command-curious",
@@ -1205,7 +1316,9 @@
         },
         "timing": "together",
         "cooldown": 5,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
       },
       {
         "id": "memory-save",
@@ -1235,7 +1348,9 @@
         },
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Save an explicitly requested memory."
       },
       {
         "id": "memory-forget",
@@ -1266,7 +1381,9 @@
         },
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Remove an explicitly selected saved memory."
       },
       {
         "id": "reminder-created",
@@ -1295,7 +1412,9 @@
         },
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React after a reminder has been created."
       },
       {
         "id": "reminder-cancelled",
@@ -1324,7 +1443,9 @@
         },
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React after a reminder has been cancelled."
       },
       {
         "id": "reminder-fired",
@@ -1347,7 +1468,9 @@
         },
         "timing": "together",
         "cooldown": 0,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Announce a reminder when its scheduled time arrives."
       },
       {
         "id": "person-present",
@@ -1356,12 +1479,20 @@
         "enabled": true,
         "animations": [],
         "selection": "random",
-        "phrases": { "cs": [], "en": [] },
-        "text": { "cs": [], "en": [] },
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
         "vocalReaction": "",
         "timing": "together",
         "cooldown": 60,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when camera presence detection reports a person."
       },
       {
         "id": "person-absent",
@@ -1370,12 +1501,64 @@
         "enabled": true,
         "animations": [],
         "selection": "random",
-        "phrases": { "cs": [], "en": [] },
-        "text": { "cs": [], "en": [] },
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
         "vocalReaction": "",
         "timing": "together",
         "cooldown": 60,
-        "clickParts": []
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when camera presence detection reports no person."
+      },
+      {
+        "id": "recording-warning",
+        "event": "recording-warning",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Warn that voice recording is approaching its time limit."
+      },
+      {
+        "id": "recording-limit",
+        "event": "recording-limit",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when voice recording reaches its time limit."
       }
     ],
     "remarkLibrary": [

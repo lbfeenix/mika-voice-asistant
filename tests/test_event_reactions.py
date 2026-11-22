@@ -15,6 +15,36 @@ from mika.storage import Store
 
 
 class EventReactions(unittest.TestCase):
+    def test_legacy_model_metadata_inherits_defaults_and_preserves_explicit_overrides(self):
+        output = Path(__file__).resolve().parents[1] / "test-output"
+        output.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=output) as directory:
+            store = Store(directory)
+            photo = deepcopy(
+                next(item for item in store.resolved_events() if item["event"] == "photo-open")
+            )
+            del photo["modelCallable"]
+            del photo["modelDescription"]
+            photo["id"] = "my-camera"
+            photo["text"] = {"cs": [], "en": []}
+            store.patch_settings({"eventReactions": [photo]})
+            resolved = Store(directory).resolved_events()[0]
+            self.assertTrue(resolved["modelCallable"])
+            self.assertIn("camera", resolved["modelDescription"])
+            self.assertEqual(resolved["text"], photo["text"])
+            resolved.update(modelCallable=False, modelDescription="")
+            store.patch_settings({"eventReactions": [resolved]})
+            self.assertEqual(Store(directory).resolved_events()[0], resolved)
+
+    def test_equivalent_phrases_within_one_event_are_not_ambiguous(self):
+        item = deepcopy(load_defaults()["settings"]["eventReactions"][0])
+        item["phrases"] = {"cs": ["ahoj", "AHOJ!", "ahoj"], "en": []}
+        validate_reactions([item])
+        other = deepcopy(item)
+        other.update(id="other-command", event="custom", name="Other command")
+        with self.assertRaisesRegex(ValueError, "already assigned"):
+            validate_reactions([item, other])
+
     def test_voice_input_event_rename_preserves_settings_and_state_links(self):
         output = Path(__file__).resolve().parents[1] / "test-output"
         output.mkdir(exist_ok=True)
@@ -63,11 +93,15 @@ class EventReactions(unittest.TestCase):
                     "question-input-completed" if identifier == "question-end" else identifier
                 )
                 expected = {**event, "id": expected_id, "event": "question-input-completed"}
-                self.assertEqual(migrated.resolved_events(), [expected])
+                self.assertEqual(migrated.resolved_events()[0], expected)
+                self.assertEqual(
+                    {item["event"] for item in migrated.resolved_events()[1:]},
+                    {"recording-warning", "recording-limit"},
+                )
                 self.assertEqual(migrated.resolved_states()[0]["startEvents"], [expected_id])
                 self.assertEqual(migrated.resolved_states()[1]["endEvents"], [expected_id])
                 saved = migrated.config_path.read_bytes()
-                self.assertEqual(Store(directory).resolved_events(), [expected])
+                self.assertEqual(Store(directory).resolved_events(), migrated.resolved_events())
                 self.assertEqual(migrated.config_path.read_bytes(), saved)
 
     def test_saved_sound_assignment_survives_storage_and_can_be_cleared(self):
@@ -78,10 +112,10 @@ class EventReactions(unittest.TestCase):
             event["vocalReaction"] = "laughter"
             store = Store(directory)
             store.patch_settings({"eventReactions": [event]})
-            self.assertEqual(Store(directory).resolved_events(), [event])
+            self.assertEqual(Store(directory).resolved_events()[0], event)
             event["vocalReaction"] = ""
             store.patch_settings({"eventReactions": [event]})
-            self.assertEqual(Store(directory).resolved_events(), [event])
+            self.assertEqual(Store(directory).resolved_events()[0], event)
 
     def test_large_authored_library_can_be_saved_over_http(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -132,6 +166,9 @@ class EventReactions(unittest.TestCase):
             {"cooldown": 3601},
             {"event": []},
             {"enabled": 1},
+            {"modelCallable": 1},
+            {"modelDescription": "bad\ntext"},
+            {"modelDescription": "x" * 1001},
             {"animations": ["../file"]},
             {"name": "Editable system name"},
             {"text": {"cs": ["a\nb"], "en": []}},

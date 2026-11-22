@@ -20,7 +20,6 @@ Chat and sign-in updates share an HTTP long poll: the server waits up to 25 seco
 
 The **Help** button is available in the conversation top bar. It opens a scrollable window with **Readme** and **Commands** tabs. Readme displays this document in the interface language and a section menu; Commands displays current spoken and typed commands according to the conversation language and settings. Close it with **Close** or Escape. The content comes directly from `README.md` or `README.cs.md`, so documentation updates also update the in-app help.
 
-
 ## Core requirement: independent optional components
 
 Permanent application requirement confirmed on November 18, 2026: LLM (conversation), STT (speech recognition), TTS (speech synthesis) and the visual avatar must be mutually independent optional components. A missing installation, model or connection, or a disabled component, must not prevent application startup or block other available features. Future development must preserve this requirement.
@@ -32,9 +31,44 @@ Permanent application requirement confirmed on November 18, 2026: LLM (conversat
 
 **Verified status:** code inspection and automated diagnostic tests verified local typed commands with ChatGPT disconnected, typed command handling without microphone or Whisper initialization, animation completion without available speech playback, and server import with STT/TTS modules blocked. This verification did not cover a clean installation without all these components or complete LLM + STT + TTS operation without an avatar; the latter is a binding requirement here, not a claim of completed validation. Enter typed commands in the question field using the **Commands** reference, including the configured address, for example `Ahoj Miko` with the Czech defaults.
 
+## Experiment: local LLM for lines and conversation
+
+**Status on November 21, 2026: frozen.** After testing, the user proposed deferring further local AI work and using the connected ChatGPT for occasional manual preparation of language and gender variants. Diagnostics, datasets and results are retained; further local tests and integration are not active work. No model was removed. Manual conversion through ChatGPT has been implemented and verified live since November 22, 2026; see [Editable wording and ICU templates](#editable-wording-and-icu-templates) for current controls and results.
+
+A historical approximate inventory of user libraries on November 21, 2026 (using distribution defaults only for missing fields) found 112 source positions and 1,988 characters: 58 command phrases, 32 event responses, 3 Jarvis replies and 19 remarks. Language lists were approximately paired by position; this is neither a final library of originals nor an exact count of unique texts. An entire set of this size may provisionally require about 10–30 thousand input and output tokens for multiple language/gender variants, including instructions and structure. This is a rough estimate, not a tokenizer measurement or a percentage of a subscription; reasoning tokens and repeated corrections can increase it. An inventory without line contents is in `logs/phrase-transformation-inventory.json`.
+
+Standalone diagnostics from November 21, 2026 test one already installed Ollama model for lines and short conversation. Test texts and instructions are separate in `data/local-llm-evaluation.json`. Mika's settings, libraries and history are unchanged; selecting a local provider in the application is not implemented.
+
+Ollama must be running at `127.0.0.1:11434` and the model must already be installed. Use `ollama list` for its exact name. Diagnostics download nothing, install no dependencies and do not switch to ChatGPT; models marked as remote in Ollama metadata are rejected. Let other requests to the same model finish first: the test unloads it afterward.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/check_local_llm.py --model gemma3:4b --output logs/local-llm-gemma3-4b-cpu.json
+.\.venv\Scripts\python.exe scripts/check_local_llm.py --model gemma4:12b --output logs/local-llm-gemma4-12b-cpu.json
+.\.venv\Scripts\python.exe scripts/check_local_llm.py --model llama3:8b --output logs/local-llm-llama3-8b-cpu.json
+.\.venv\Scripts\python.exe scripts/check_local_llm.py --model qwen3.5:4b --output logs/local-llm-qwen3.5-4b-cpu.json
+```
+
+The default requests CPU operation (`num_gpu: 0`), a 4096-token context and at most 256 response tokens. Models declaring the `thinking` capability use `think: false` for these short tasks; the report records this option. Other models receive no such parameter. Add `--gpu` and a different output filename for comparison with GPU enabled. Between tasks, the model is retained for at most one minute; after testing it is explicitly unloaded, including an attempt after errors. Unloading is verified. Reports contain time to first text, total response time, loading time, generation speed and Ollama allocation snapshots. These do not measure peak process RAM or system-wide VRAM; concurrent STT/TTS operation requires separate measurement.
+
+The suite tests English-to-Czech translation for both speaker and addressee genders, reverse translation, `{user}` and `{reminder}` variables, Mika's personality, conversation continuity and acknowledgment of unavailable light controls. Automated checks compare JSON and exact variable preservation, including occurrence counts. Czech, meaning, gender, humor and truthfulness require human judgment; successful script completion does not confirm model quality. Truncated responses are marked. Outputs stay in `logs/` and are not applied automatically.
+
+The same suite with user-added `gemma3:4b` (Q4_K_M) on CPU: six responses took 5.16–8.72 s; warm time to first text was 1.46–2.92 s. Ollama reported 2.89 GB allocation and zero VRAM. All conversions had the expected JSON, but only two of three preserved variables: the first changed `{user}` to `{uživatel}`. Gender matched the request, although “ty měla pravdu” is grammatically incomplete. Conversation retained the cactus name and Mika's feminine gender; the joke exceeded two sentences and the model falsely claimed to switch off a light despite instructions explicitly excluding tool access. No response was truncated and the model unloaded afterward. Czech appeared more natural than earlier models in this small sample, but conversion reliability and action claims remain unconfirmed. Report: `logs/local-llm-gemma3-4b-cpu.json`; concurrent voice operation was not measured.
+
+The same suite with user-added `gemma4:12b` (11.9B, Q4_K_M, thinking disabled) on CPU: six responses took 13.60–32.00 s; the first included 14.97 s loading. Warm time to first text was 4.54–8.99 s. Ollama reported 6.40 GB allocation and zero VRAM. All three conversions preserved JSON and variables, but the male-speaker/female-addressee conversion returned Polish instead of Czech (`target_language: cs`). The other conversions preserved meaning; the first Czech text used the less natural “že jsi se vrátil”. Conversation retained the cactus name and feminine gender, correctly acknowledged unavailable light controls and used masculine forms for the user. The first two replies exceeded two sentences and contained Czech errors (“se s tebou můžu povídat”, “k tvým domácím zařízení”). No response was truncated and the model unloaded. This small sample improved acknowledgment of unavailable actions compared with Gemma 3 4B, but did not confirm reliable Czech conversions. Report: `logs/local-llm-gemma4-12b-cpu.json`; concurrent voice operation was not measured.
+
+Repeating only the failed sentence with `target_language` changed from `cs` to `Czech` returned Czech and preserved JSON and variables, but contained the incorrect form “mělaš pravdu”. It took 30.13 s including 12.30 s reloading; the model then unloaded. This single attempt demonstrates sensitivity to language naming, not a general fix. Modified dataset: `test-output/local-llm-gemma4-language-name.json`; report: `logs/local-llm-gemma4-12b-cpu-language-name.json`.
+
+The first run with already installed `llama3:8b` (Q4_0) on CPU: six responses took 6.87–23.03 s; Ollama reported about 5.32 GB allocation and 0 B VRAM. All three conversions preserved variables and valid JSON; no response was truncated. The model remembered the cactus name, but made Czech gender errors, used unnatural wording and an English word in its joke. This small sample did not establish suitability for automatic preparation of Czech lines. Unloading was verified. Report: `logs/local-llm-llama3-8b-cpu.json`.
+
+The same suite with user-added `qwen3.5:4b` (Q4_K_M, thinking disabled) on CPU: six responses took 5.47–11.31 s; warm time to first text was 2.36–3.10 s. Ollama reported 3.15 GB allocation and zero VRAM. All three conversions preserved JSON and variables; none was truncated. Czech translations nevertheless had gender and meaning errors (“Rád jsem tě viděla zpět”, “Byl jsi chybou!”). Conversation retained the cactus name but initially addressed the user by that name; the first response exceeded two sentences. Unavailable light controls were acknowledged correctly. The model unloaded afterward. Results show lower memory requirements without establishing reliable Czech conversion or personality. Report: `logs/local-llm-qwen3.5-4b-cpu.json`; speed comparison is indicative only, using a small sample with different response lengths and no concurrent voice measurements.
+
+An additional attempt with the same three conversions and more detailed Czech instructions, including examples, did not reliably fix the issues: the model mixed formal and informal address, returned slash-separated gender alternatives, addressed a woman with masculine forms and once returned a different JSON schema without `text`. Responses took 11.95–13.72 s and the model unloaded again. This was a targeted prompted attempt, not an independent test of new sentences. Dataset: `test-output/local-llm-qwen-cs-instructions.json`; report: `logs/local-llm-qwen3.5-4b-cpu-cs-instructions.json`.
+
+Technical references: [Ollama Chat API](https://docs.ollama.com/api/chat), [loaded model information](https://docs.ollama.com/api/ps). Run offline diagnostic checks with `.\.venv\Scripts\python.exe -m unittest tests.test_local_llm_probe -v`.
+
 ## Current implementation
 
-Reviewed against the working tree on November 19, 2026, including changes prepared for commit.
+Reviewed against the working tree on November 22, 2026, including changes prepared for commit.
 Camera presence and photos, custom pedestals, optional voice component management and resource-saving restoration are implemented; remaining extensions and validation are explicitly marked below.
 
 - Conversation history, backups, automatic source-linked summaries and explicitly managed memories are implemented.
@@ -186,11 +220,37 @@ conversation language choices. Speech recognition can follow the conversation la
 explicitly, or detect the language automatically. An explicit language is recommended for short commands.
 Changing the conversation language stops listening and clears the speech queue; enable listening again afterwards.
 
-Each language retains its own assistant address, start/stop phrases, voice and animation commands.
-Existing Czech values are preserved. English defaults are `Hello Mika` and `Goodbye Mika`, with commands
-such as `Mika bow` or `Mika wave`. The animation editor edits commands for the selected conversation language.
-Custom names, descriptions, chats and entered text are not translated automatically. The conversation language
-sets the default response language; an explicit request in the question takes priority.
+Each language retains its own assistant address, start and end phrase, voice and animation commands. Czech values are preserved. English defaults are `Hello Mika` and `Goodbye Mika`, with commands such as `Mika bow` or `Mika wave`. The event reaction editor edits commands for the selected conversation language; custom names, descriptions, chats and entered text are not translated automatically. The conversation language controls replies; an explicit language request in the question takes precedence.
+
+### Editable wording and ICU templates
+
+Remark, event reaction and Jarvis response editors display only the current **Conversation language**. Switching loads the other saved version without overwriting custom text or empty values. A new remark can be saved in one language only. An empty version means silence, without falling back to the other language.
+
+Two language versions are stored, rather than separate gender sets. Text may be plain or use named ICU variables and nested `select`. Gender variables are `assistantGender` and `userGender`; branches are `female`, `male` and required `other`. User and assistant gender offer only male and female. The `other` branch is a technical copy of `male`, not a third gender; identical masculine and feminine forms are stored without branching. Other ICU types such as `plural`, number or date formatting are unsupported. `{assistant}` and `{user}` insert names; `{reminder}` inserts due reminder text. Quote literal braces with apostrophes, for example `'{user}'`. Variable values are not evaluated again as templates.
+
+For example, enter one response on a single line:
+
+```text
+{assistantGender, select, female {Jsem připravená.} male {Jsem připravený.} other {Jsem připravený.}}
+```
+
+A gender template shows a preview below its field using current settings. Gender is also evaluated locally during playback, command recognition and command help generation. Put each randomly selected alternative on its own line, with its entire ICU template on one line. Trigger templates may contain up to 1000 characters, but every evaluated gender variant must be at most 80 characters and must not conflict with another event.
+
+In **Languages**, **Regenerate other languages** uses saved texts in the current language as the source and prepares the other language through connected ChatGPT. This includes event triggers and responses, remarks, Jarvis responses and language-specific assistant addresses. Sources are preserved; the target language is replaced, including manual edits. An empty source clears its target. Save or cancel a remark draft first. For Czech, ChatGPT must supply only female and male assistant/user forms (four combinations). The application builds ICU branches from differences and combines identical forms into plain text. This is only the conversion response format: configuration retains two language templates. Users do not need to fill gender variants manually.
+
+Before starting, the interface shows source text and character counts; during preparation it shows progress and **Cancel generation**; afterward it shows reported token usage when supplied by the service. Requests use the selected ChatGPT model, batches of at most 25 texts, no conversation history and no tools. Syntax, identifiers, alternative counts, lengths, variables and command collisions are validated before saving the whole set. Review language quality in the editor. Errors or cancellation preserve saved texts; editing texts or changing the source language during preparation prevents overwriting newer settings.
+
+Responses use a strict schema; intermediate model output is not merged with the final result. If a batch fails format or variable validation, only that batch is retried, at most once. Completed batches are saved separately in `.local/message-translation-progress.json` and reused on the next run if texts, related settings, model and instructions are unchanged, including after restart. Incomplete translations are not active application texts; these are replaced only when the valid whole set is saved. Success removes the progress file. Cancellation or errors preserve active texts and completed work for another attempt. Resumption shows the reused item count; reported usage includes previous attempts for this incomplete set.
+
+Identical trigger phrases within one event are merged in the target language; source alternatives are retained. The same command cannot be saved for different events, including collisions in only one gender branch. Such commands are repaired automatically through a separate ChatGPT request with the relevant functions and other commands as context, at most two repair rounds and still at most 25 texts per batch. Other prepared translations are not translated again. Repair requests also consume ChatGPT usage and count toward reported consumption. Unresolved collisions identify the affected events and preserve original data.
+
+The counter measures processed source items. Once full, a separate validation and saving stage follows, or collision repair; only the completion message confirms success. Success also reports the number of merged identical command variants, when applicable.
+
+**Restore previous texts** restores the set before the last successful regeneration, including after restart. The backup is `.local/message-translation-backup.json`. Restoration is rejected if texts have since been edited, protecting those edits. Switching language or gender never starts translation; saved templates work without ChatGPT. Conversion instructions are separate in `data/message-translation.json`.
+
+**Verified on November 22, 2026:** all 119 items were converted successfully using selected model `gpt-6-luna` and saved into the active Mika instance. Results were checked through the API and `.local/config.json`; English sources were preserved and the previous set remains restorable. Jarvis's sentence now contains ICU and evaluates to “A jak bych to mohla udělat?” with feminine gender. Data validation, command collision repair, final structured response handling and resuming completed batches after errors are implemented. The successful run used 5 requests and 35,592 reported tokens; two live verification runs together used 10 requests and 50,447 tokens. These are measurements for this set, not estimates for future conversions or subscription percentages. Structural checks do not guarantee naturalness, style or preservation of every line's meaning; review results in the editor and during use.
+
+**Removal of neutral and automatic gender, November 22, 2026:** settings, generation, voice reference selection and local evaluation use only male and female. Saved gender templates migrate locally on load without an LLM: feminine and masculine forms are preserved, `other` becomes a copy of the masculine branch and identical forms merge. For example, `{userGender, select, female {Nesouhlas} male {Nesouhlas} other {Nesouhlaste}}` becomes `Nesouhlas`. Legacy automatic or neutral choices become male for the user and female for the assistant; explicit gender choices are preserved. Local configuration was migrated: 36 templates changed, including 24 simplified to plain text. All items retained identical old and new results for all four gender combinations. Original configuration is backed up in `.local/gender-migration-backups/` before writing. Empty values, names and other manual edits are preserved. The old translation backup remains available; restoration also migrates its templates. Incomplete batches in the old format are not reused because the schema and instructions changed. Migration was verified with targeted Python regression and HTTP tests and all 128 JavaScript test files. New live generation and listening were not part of migration verification.
 
 Additional voices, including `en_US-lessac-medium`, can be downloaded through the voice library from the official
 [Piper voices repository](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium).
@@ -395,7 +455,6 @@ Under **Settings → Microphone**, enable **Start listening automatically on sta
 
 Every successful listening start, including automatic startup, manual restart and resumption after resource saving, waits for an addressed question or an explicit start phrase. Starting the microphone never opens a conversation without an address or plays the greeting event. Previously saved automatic-conversation preferences are removed when the server loads the configuration.
 
-
 Runtime preferences are editable in **Conversation, storage and performance**, in conversation Settings.
 Context and backup retention are always visible; speech playback, network waits, browser location and attachments use collapsible groups.
 Changes save automatically as individual overrides under `values` in `.local/config.json`; untouched options continue to inherit `settings` in `config.defaults.json`.
@@ -583,12 +642,7 @@ are retained after reloading. Legacy messages without a valid timestamp do not r
 
 Settings uses a wider dialog with vertical text tabs on the left and the selected section on the right, without navigation icons or search. The section list and content scroll independently. Use the up/down arrows or Home/End to switch tabs; reopening the dialog preserves the selected section. Nested collapsible groups keep their existing behavior.
 
-Conversation Settings contains a **Basic profile and response preferences** tab.
-The same panel appears in **Settings** beside the large avatar. It offers the user's form of address,
-informal/formal address, response length,
-user information and additional instructions. The response language is controlled by the conversation language setting. Set the address exactly as the assistant should use it, such as “Anno”.
-**Gender / grammatical form of address** controls Czech forms such as “máš rád” / “máš ráda” or gender-neutral wording.
-It is independent of the assistant persona's gender and is saved with the other profile fields.
+Conversation Settings includes **Basic profile and response style**, also available in **Settings** for the large avatar. It offers preferred address, formal/informal address, response length, user information and extra instructions. The conversation language controls reply language. Enter the address exactly as the assistant should use it, for example “Anno”. **Gender when addressing you** controls forms such as “máš rád” / “máš ráda” (male or female only). It is independent of the assistant character's gender and is saved with the other profile settings.
 
 The optional **Approximate age group** offers Not specified (default), Under 8 years, 8–12, 13–15, 16–17 and 18 years and older.
 When the profile is enabled, the selected group is sent to the model as guidance for vocabulary, examples and explanation complexity;
@@ -651,11 +705,7 @@ After changing the renderer, run `npm.cmd run build:markdown`; licenses are in `
 
 ## Assistant persona
 
-**Assistant persona · name, role and expression** is in conversation Settings.
-It independently controls the assistant's name, conversational role, personality and grammatical gender when speaking about itself.
-For example: **Mika**, a **friendly virtual companion**, feminine gender and a calm, direct style.
-Feminine Czech forms include “ráda”, “připravená”; masculine forms include “rád”, “připravený”.
-The neutral option requests wording without gendered forms, such as “Můžu pomoci”.
+**Assistant character · name, role and expression** in Conversation Settings independently controls the assistant's name, conversational role, personality and self-reference gender. For example: **Mika**, **friendly virtual companion**, feminine gender and a calm, direct style. Feminine gender produces “ráda”, “připravená”; masculine produces “rád”, “připravený”. Automatic and neutral choices are unavailable; gender is selected explicitly.
 
 Settings are saved automatically as `assistant*` fields in `config.json` and included with each question when enabled.
 They are independent of the user profile and apply to new chats. The checkbox disables them without clearing values.
@@ -697,7 +747,7 @@ exchanges within 100,000 characters plus the current question. Message and chara
 **Settings → Conversation, storage and performance**; context retains complete question/answer pairs,
 and shortening it does not delete the archive. Older content remains stored and is summarized automatically when enabled.
 Explicitly saved memories are also available; see below.
-Remaining enhancements are tracked in [FUTURE_WORK.md](FUTURE_WORK.md#persistent-conversation-history).
+Remaining enhancements are tracked in [FUTURE_WORK.md](FUTURE_WORK.md).
 
 Today's backup is updated using the SQLite backup API at startup, after settings changes and when responses
 finish or are interrupted. By default, the last seven dates on which backups were created are retained; retention is configurable.
@@ -812,7 +862,9 @@ Automated verification of completed functionality: 118 Python tests in the selec
 
 **Understand flexible local commands with the conversation model** in model settings is enabled by default (`localCommandsLLM`). Existing local phrases are checked first without changes. On a mismatch, the selected model receives the question, context and structured tools for available enabled events in the same request. There is no separate classification request. For example, “please stop moving around” can select stopping the dance, while “why do people dance?” should get a normal answer. The model should ask when intent or target is ambiguous.
 
-The catalog includes conversation start/end, music and dance controls, custom events with phrases, and memory operations. Automatic events such as idle, thinking, speaking, error or rejection are not offered as user commands. An event must be enabled, have at least one phrase and be available in the submitting page. The model returns an actual identifier rather than text to match again; the server validates identifiers, arguments and current availability.
+For every question, the catalog is built directly from event definitions without a separate action allowlist. Each **Event reactions** entry has **Allow the model to trigger this event** (`modelCallable`) and editable **Event meaning for the model (English)** (`modelDescription`). Defaults expose user commands, including camera controls, repeating the reply and stopping speech; automatic events such as idle, waiting, speaking, error and rejection are disabled for the model. An event must also be enabled, have at least one phrase in the conversation language and an available handler in the submitting page. Phrases are examples for the model, which can interpret equivalent wording. A custom event with an empty description uses its name. Older definitions inherit missing model fields from distribution defaults by system function; explicit disabling, empty descriptions and custom settings are preserved. The model returns a real identifier rather than command text for matching again; the server validates identifiers, arguments and current availability.
+
+Confirmation texts for local actions and saving or forgetting memories come exclusively from the corresponding event responses. An empty text list adds no fallback acknowledgment; assigned audio reactions or animations may still run without text.
 
 The model can phrase an explicitly requested fact concisely through the memory-saving tool. Exact local saving commands still retain literal text. The **Forget a memory** system event has its own phrases, responses and animations; its default is a short acknowledgment and a nod. **Mika, forget that I like astronomy** locally removes the single exactly matching memory (ignoring case and accents). For paraphrases or spelling errors, the model can select the semantically matching ID. It should ask when multiple targets are possible; one action never clears the entire library.
 
@@ -846,7 +898,7 @@ Resource-saving diagnostics are automatically saved to `logs/resource-saving.jso
 
 ## Avatar
 
-VRM/VRMA remains Mika's foundation; dancing alone is not a reason to change formats. The VRM skeleton is already driven procedurally with IK, so VRMA clips are not the only motion source. Music analysis is separate from avatar control. Further verification of transitions, foot-floor contact and different proportions remains in [FUTURE_WORK.md](FUTURE_WORK.md#avatar-dancing-to-live-music).
+VRM/VRMA remains Mika's foundation; dancing alone is not a reason to change formats. The VRM skeleton is already driven procedurally with IK, so VRMA clips are not the only motion source. Music analysis is separate from avatar control. Remaining dance extensions are in [FUTURE_WORK.md](FUTURE_WORK.md).
 
 The **Ground** appearance select offers **None / Pedestal / Floor / Custom pedestal**. **Ground color**, on the right of the select, is shared by the built-in pedestal and floor. Color changes apply immediately and are saved as `avatarGroundColor`; the control is disabled for custom models to preserve their original materials and textures.
 
@@ -1506,7 +1558,7 @@ In **Settings → Response voice → Saved vocal reactions**, create named react
 
 Recordings appear in an always-open bordered panel as compact rows without expansion, styled like the animation list. Each row has three icons on the right: **Play original**, **Play converted** and **Delete recording**. Conversion preview becomes available after preparation for the current voice and speed. Deletion removes the original and its conversions for every voice; use the shared upload action to add another recording. There are no file-disable controls, separate replacement actions or per-voice rejection states. **Delete reaction** removes the entire group and its recordings; existing event references remain unavailable until reassigned.
 
-Sources follow the **How should the assistant refer to itself?** setting: female or male. Automatic and neutral values specify neither binary gender, so both source types are eligible. There is no additional gender selector per TTS voice. In **Event reactions**, select a user group in **Saved vocal reaction**, including groups without recordings. An event randomly selects an eligible file, avoiding the last file where possible. It plays the current conversion for the selected voice, or its corresponding original when conversion is missing, outdated or corrupt. With no eligible original, sound is skipped while text and animation continue. Event playback never generates audio.
+References are selected by **How should the assistant refer to itself?**: female or male. There is no additional gender selection based on the TTS voice. In **Event reactions**, select a custom group in **Saved vocal**, including groups without recordings. Playback randomly selects a matching file, preferably different from the previous one. It uses the current conversion for the selected voice; missing, stale or corrupted conversions fall back to the corresponding original. Without a matching original, audio is skipped while text and animations continue. Events never generate audio.
 
 Changing voice, speed, gender or library contents prepares only missing conversions. **Prepare missing sounds** also starts preparation with automatic generation disabled. The interface shows phase and file count, cancellation and retry. One job runs at a time, superseding earlier selections. A completed job cannot republish a deleted source or publish against an outdated catalog or converter configuration. Cache identity includes source ID and content, voice, speed and generator settings. Renaming a group does not invalidate its conversions.
 
@@ -1515,6 +1567,29 @@ Install the generator with `setup_cosyvoice.cmd`. Preparation uses one logical C
 The catalog, originals and derived files live in `.local/vocal-reaction-library/`, configured by `vocalReactions.libraryDirectory`; an empty value disables the library. Default groups, reference texts and processing settings live in `data/vocal-reaction-library.defaults.json` through `libraryDefaultsFile`. Shared options from `config.defaults.json` can be overridden in `.local/config.json`, including `automatic`, `selectionDelayMs` and `timeoutSeconds`. Sound sources are uploaded recordings and any explicitly listed entries in `web/assets/sounds/catalog.json`, including their voice conversions. The bundled catalog is currently empty. The library starts empty, without system sounds or predefined reaction groups. There is no fallback to bundled templates, experimental clips or legacy packs; a missing library index also starts empty. Upload your recordings through the library after listening review. An explicitly empty catalog stays empty.
 
 Library verification on November 15, 2026: 54 targeted vocal-reaction Python tests and all 89 JavaScript test files passed. A real Narelle conversion produced one 1.38-second clip (66,284 bytes); the next request reused the cache without regeneration. The result is in `test-output/vocal-library-smoke/result.json`, with logs in `logs/vocal-library-*.log`. The complete Python run was not green: ChatGPT and Home Assistant connection tests encountered 12 Windows DPAPI errors; this is not a claim that the full suite passed. Automated checks alone do not establish listening quality.
+
+#### Waiting vocals and recording limits
+
+In **Settings → Saved vocals → Conversation vocal reactions**, enable **Fill response waiting with vocals**, set **Waiting delay (seconds)** and check one or more **Waiting groups**. Default delay is 2.5 s; range is 0.5–3600 s. This is disabled by default and requires automatic reply reading and a selected voice. Manage groups and recordings in the same saved vocals section. Group names use the interface language; system groups precede user groups, both sorted alphabetically. No checked groups means silence; an empty selection survives library loading.
+
+During the initial wait for reply audio, each vocal first randomly selects a checked group, then an existing recording within it. Groups have equal probability regardless of recording count; the delay restarts after each completed vocal. Recordings may repeat within a pause and across replies. Playback uses the existing voice player, current voice and prepared conversions, reaction volume and current audio output. Missing audio is skipped; fillers never generate audio or request an LLM. Short neutral sounds such as “hmm…” suit waiting; users choose recordings.
+
+Fillers stop when the first reply audio is ready, rather than at the first incomplete token. Reply audio takes priority even during a vocal, for streamed and whole-response reading. A new question, user speech or manual recording, stopping speech, cancellation or request errors cancel fillers. Vocals are not saved to chat or history. `waitingVocalDelay`, `waitingVocalEnabled` and `waitingVocalGroup` are saved in `.local/config.json` with defaults in `config.defaults.json`. Custom assignments and explicit empty values are preserved. `waitingVocalGroup` and `monologueVocalGroup` are lists of group identifiers. A legacy single group loads as a one-item list and an empty string as an empty list. Each mode has an independent selection; unavailable assigned groups remain checked and can be unchecked.
+
+**Recording - approaching limit** and **Recording - time limit reached** have separate assignments in the reaction editor. The first occurs once at 45 s when microphone warning begins; the second once at the actual 55 s limit. Continuing the same utterance does not repeat the warning; short recordings and manual stopping do not trigger the limit event. Reaching the limit does not automatically submit an incomplete question. New events preserve custom assignments and explicitly empty event libraries. Assign animations, text or saved vocals. **Audio during recording**, described below, controls voice playback during ongoing listening; animations work in both modes.
+
+For simultaneous playback and ongoing recording, configure **Audio during recording** in the same section. Choose according to actual output wiring; it is not inferred from device names. The same output can feed headphones or speakers, so names and enabled browser echo cancellation do not establish transcript protection.
+
+- **Speaker / unknown output — skip sounds during recording:** default. Listener sounds and spoken warnings are skipped during recording to prevent Mika's voice entering STT. Recording is not interrupted. Event animations remain available; waiting fillers still work after submitting a question.
+- **Headphones — audio does not reach the microphone:** permits listener sounds and spoken limit events during ongoing recording. Choose only when actually using headphones without microphone leakage, and switch back before returning to speakers. This is the user's declaration of wiring, not an automatic echo measurement. Changing the mode stops a currently playing recording reaction.
+
+For listener reactions, enable **Listener reactions during monologue**, set **Listener reaction delay (seconds)** (default 15 s, range 0.5–3600 s) and check one or more **Listener reaction groups**. This is independent of automatic reply reading and waiting fillers and disabled by default. After the configured recording duration, a checked group is randomly selected, then one of its recordings. The delay restarts after playback; repeated recordings are allowed. Reactions do not interrupt recording, clear PCM, reset its limit or submit a question. No vocal starts during a pause, transcription or other speech; continuing the utterance does not start a new recording. Completion or stopping cancels pending vocal loads. Stopping speech suppresses further listener vocals until the current recording ends.
+
+The 45 s warning interrupts and takes priority over ordinary listener vocals; no ordinary listener reactions continue in the last 10 seconds. Spoken warnings, including any TTS text, respect the same output mode as saved sounds. Recording stays continuous even when general listening during replies is disabled; that general setting for other speech is unchanged. Actually reaching 55 s triggers a second independent event.
+
+`monologueVocalDelay`, `monologueVocalEnabled`, `monologueVocalGroup` and `recordingPlaybackMode` are saved in `.local/config.json` with defaults in `config.defaults.json`. Group contents stay in the existing vocal library; monologue listener reactions never call an LLM or generate new audio.
+
+Automated tests cover loading and translating groups, repeated random selection during waiting and monologues, reply and warning priority, timer and late-load cancellation, recorder state and duration preservation, switching to speakers, limit events and HTTP availability of startup scripts. They do not confirm acoustic isolation of specific headphones or listening quality.
 
 #### Standalone listening experiments and diagnostics
 
@@ -1744,28 +1819,9 @@ Background playback does not require a visible avatar. After browser timer throt
 at most one due remark plays; missed remarks are not queued. Eligibility is checked again before playing
 prepared audio. The browser may require a manual preview before allowing the first automatic playback.
 
-**Quiet hours** default to 22:00–08:00 in the browser's local time, including overnight ranges;
-equal start and end times mean the entire day. They restrict automatic playback while manual previews remain available.
-To disable automatic remarks, use **Play remarks automatically while idle**.
-**Stop all** cancels the currently prepared or playing line and starts a fresh ordinary interval;
-it does not apply a timed pause. A separate do-not-disturb state, timed pauses and pause/resume commands
-are not part of remarks. This is intentional user preference rather than a missing feature. Old saved values
-for these options and the original master switch are removed when configuration is loaded.
-Contextual conversation initiation, LLM-generated variants and actual humming audio assets
-are not implemented yet.
+**Quiet hours** default to 22:00–08:00 in browser local time and work across midnight; equal start and end mean all day. They limit automation while manual previews remain available. Disable **Play remarks automatically while idle** to stop automatic remarks. **Stop all** cancels the remark being prepared or played and starts a new ordinary interval; it does not introduce a timed pause. Separate do-not-disturb, timed suspension and pause/resume commands are intentionally not part of remarks. Legacy values for those options and the old master switch are removed on configuration load. Contextual conversation initiation, inventing new remarks through an LLM and actual humming recordings are not implemented.
 
-The library lives in configuration rather than application code. The 18 default entries are in
-`config.defaults.json` under `settings.remarkLibrary`. A custom list belongs in `.local/config.json`
-under `values.remarkLibrary`; when absent, the defaults apply. A custom list replaces the entire default
-list, without merging by ID. `[]` represents an intentionally empty library.
-New distribution entries do not overwrite a custom library. In settings, expand **Add or edit remark**,
-enter Czech and English texts, mood, expression and an optional gesture, then press **Add remark**.
-The new item is saved and selected for preview. To remove an item, select it in the list and use
-**Remove selected remark**. Saving is immediate; a failure leaves the list unchanged and preserves draft texts.
-To change an existing item, use **Edit selected remark**, change its fields and press
-**Save remark changes**; its ID is preserved. **Cancel editing** returns the form to adding mode.
-Library management works with automatic playback disabled; adding or editing does not start speech.
-The first change saves a complete custom list including retained defaults; the final remark can also be removed.
+The library is configuration data, not application code. The 18 defaults are in `config.defaults.json` under `settings.remarkLibrary`. A custom list belongs in `.local/config.json` under `values.remarkLibrary`; absent values use defaults. A custom list replaces the whole default list without merging IDs. `[]` means an intentionally empty library. New distribution entries do not overwrite custom libraries. Expand **Add or edit remark** in Settings, enter text in the current conversation language, mood, expression and optional gesture, then press **Add remark**. The other language may remain empty; prepare it with the Languages button. New entries are saved and selected for preview. Select an entry and use **Remove selected remark** to delete it. Saving is immediate; errors preserve the list and drafts. Use **Edit selected remark**, change fields and press **Save remark changes** to retain its ID. **Cancel edits** returns to adding mode. Library editing works with automation disabled; adding and editing never start speech. The first change saves the entire custom list, including retained defaults; the last remark can also be removed.
 
 Stop the server before manual editing so that a later settings save cannot overwrite file changes.
 Copy the default list into the existing `values` object in `.local/config.json`, then add, edit or delete
@@ -2224,13 +2280,7 @@ with the actual PIXY placement, lighting and a seated person needs on-site verif
 
 ### Camera photos in the conversation
 
-Press **Photo camera** beside message attachments. A live preview opens using the camera
-selected in presence settings, or the default camera when the selection is empty. Frame
-the image and press **Take photo**. One JPEG is attached to the draft with a thumbnail,
-and the camera dialog closes. The question stays in the draft. Remove or retake the image
-as needed, then send it with your question. Normal attachment limits apply; exceeding them
-keeps the camera preview open with an error. Opening or taking a photo alone does not
-send anything or save it to the conversation.
+Press **Camera** beside message attachments to open a live preview from the camera selected in presence settings, or the default camera when none is selected. Frame the picture and press **Take photo**. One JPEG is attached with a thumbnail and the camera closes. The question remains a draft. Remove or retake the photo and send it only with the question. Normal attachment limits apply; exceeding them keeps the camera preview open with an error. Opening or taking a photo alone neither sends nor saves anything to the conversation. With model-based local commands enabled, the model can open, capture or cancel based on request meaning. During interpretation, the preview waits for action selection; an ordinary response then closes it. A model-command photo remains attached to the next draft and is not sent automatically.
 
 In **Events**, configure text, a vocal reaction and animations for **Open photo camera**,
 **Take photo** and **Cancel photo**. Buttons and original commands play the reaction after
@@ -2256,12 +2306,7 @@ their empty lists. An empty event library stays empty. Migration is recorded so 
 clearing of phrases remains effective after restarting. Buttons also work without
 trigger phrases.
 
-**Cancel photo**, Escape or the voice command closes the preview without an image.
-Hiding the page, saving resources, changing conversations or starting question submission
-also cancels photo capture. The camera stream is shared with presence detection: after
-capture or cancellation it remains active when detection uses it, otherwise it is released.
-Photography also works with detection disabled. Voice control requires listening and a
-reliable transcript; buttons work independently of the microphone. Gesture controls are not used.
+**Cancel photo**, Escape or a voice command closes the preview without a picture. Hiding the page, resource saving or changing conversations also cancels it. Submitting a question closes it immediately when model-based local commands are disabled; otherwise it awaits interpretation under the rules above. The camera is shared with presence detection: after capture or cancellation it remains active if detection uses it, otherwise it is released. Photography works with detection disabled. Voice controls require listening and reliable transcription; buttons work independently of the microphone. Gesture controls are not used.
 
 ### Event reactions
 
@@ -2273,7 +2318,7 @@ The **Answer - repeat** system event rereads the entire latest reply in the curr
 
 **Settings → Event reactions** is a unified list with expandable details. System events have fixed functions and translated names. Custom events have editable names and execute no system operation. Each entry provides enablement, Czech and English trigger phrases and authored lines, animation assignments, random selection of one or sequential playback of all, timing, a repeat interval and optional double-click areas. Arrows reorder selected animations. A system function can have only one definition and a phrase cannot belong to two events.
 
-Czech and English phrases and responses have separate fields stacked vertically. Commands accept both languages regardless of the communication language; responses use only the communication language, without falling back to the other language when the list is empty. Phrases contain the command without the shared address: up to 10 phrases of 80 characters per language. There are up to 20 authored lines per language, spoken with the selected local TTS voice and response volume without an LLM. The communication language applies. Empty phrases disable voice activation; empty text keeps the event silent, and an empty animation list retains only speech or the system operation. For explicit commands, the repeat interval limits speech, never operation execution. A greeting followed by a question does not insert a separate spoken welcome.
+The editor shows phrases and replies only for the current conversation language; switching languages opens the other saved version. Triggers and replies use only the conversation language without falling back when a list is empty. Phrases contain commands without the shared address: at most 20 phrases per language; evaluated phrases are at most 80 characters, ICU templates at most 1000. At most 40 replies per language are read through the selected local TTS voice at reply volume without an LLM. Empty phrases disable voice activation; empty texts leave events silent; empty animations retain only speech or the system operation. For explicit commands, cooldown limits speech rather than execution. A greeting combined with a question does not insert a separate greeting reply.
 
 A command first dispatches its reaction while the system operation may start concurrently. Even “I am listening to the music” may be spoken before source opening finishes. Failure is queued after the entire original line and animation: **Error** indicates technical failure, while **Rejection** indicates a declined or unavailable request. Each has authored speech and animations. Their own failure cannot dispatch further error events. A new question, request, interruption or **Stop all** cancels pending reactions and follow-up corrections; it does not undo operations already performed.
 
@@ -2319,7 +2364,7 @@ Applications for managing and editing avatars include:
 
 ### Jarvis system avatar
 
-With Jarvis selected, **Settings → Avatar and its display** provides Czech and English movement-command responses in the block immediately after **Selected character**. Each nonempty line is a randomly selectable variant; the communication language is used without falling back to the other language when its field is empty. An empty field means silence. With Jarvis selected, these lines replace both the original reaction text and vocal sound for custom events with at least one assigned animation. Skeletal animations are skipped. System events and custom events without animations retain their ordinary reactions. Settings are stored in `.local/config.json`; distribution defaults are empty. Recognition and response selection run locally without an LLM.
+With Jarvis selected, **Settings → Avatar and display**, immediately after **Selected character**, accepts motion command replies in the current conversation language; switching opens the other saved version. Text supports the same ICU templates as event reactions. Each nonempty line is a randomly selected alternative; an empty language field means silence without fallback. For Jarvis, these texts replace the original text and vocal audio of custom events with at least one assigned animation. Skeletal animations are skipped. System events and custom events without animations use their normal reactions. Settings are saved in `.local/config.json`; distribution defaults are empty. Recognition and response selection are local, without an LLM.
 
 **Jarvis** is a system avatar under **Avatar → Selected avatar**. The hologram consists of Earth, spatial sound waves, a cube ring and light points distributed through a volume; it uses no VRM or skeleton. Each voice ring consists of three open, undulating bands with a fine mesh and depth even from the side. Speech produces short irregular ripples and local mesh tearing. Four thin technical circles, 2,600 light points concentrated near the voice rings and a subdued glow complete the scene; the glow slowly varies at rest and strengthens during speech. The whole scene shares spatial rotation and perspective projection. Cubes have shaded faces and glowing edges; the planet occludes distant parts of the hologram. Rendering prefers WebGL 2: particle motion, ring deformation, lighting and projection run in GPU shaders. Geometry uploads once, without textures or additional image buffers; at rest the CPU only passes animation parameters. If WebGL 2 is unavailable, the original Canvas 2D renderer is used. Selecting Jarvis does not load a human character. Outer waves react to an attached microphone (manual recording or continuous listening), inner waves to Mika's speech including streamed TTS. It does not activate the microphone itself. The planet rotates on all three axes, with bright front and subdued rear continent outlines over a fine wireframe. Bundled map data in `web/assets/jarvis/earth-coastlines.json` requires no internet.
 

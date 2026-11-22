@@ -29,6 +29,8 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
       }));
   let session = null,
     busy = false,
+    deferredClose = false,
+    modelPhoto = false,
     capturing = false,
     message = '',
     conversation = el('conversationPicker')?.value || '';
@@ -37,7 +39,9 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
       .filter((item) => item.enabled && Object.values(events).includes(item.event))
       .map((item) => ({
         definition: item,
-        phrases: item.phrases[el('communicationLanguage').value] || [],
+        phrases: (item.phrases[el('communicationLanguage').value] || []).map(
+          (text) => window.HlasMessageFormat?.format(text) ?? text,
+        ),
         label: window.HlasReactions.label(item),
       }));
   function render() {
@@ -71,8 +75,10 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
     if (previous && notifyCancellation) window.HlasReactions?.run(events.cancel);
     return !!previous;
   }
-  async function open() {
-    if (busy) throw new Error('Wait for the current request before taking a photo.');
+  async function open(ticket) {
+    if (busy && !ticket?.modelAction)
+      throw new Error('Wait for the current request before taking a photo.');
+    if (ticket?.modelAction) modelPhoto = true;
     if (document.hidden || window.HlasResources?.active)
       throw new Error('Photo capture is unavailable while the page is hidden or saving resources.');
     if (session) return;
@@ -129,9 +135,11 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
       throw error;
     }
   }
-  async function capture() {
+  async function capture(ticket) {
     if (!session?.lease) throw new Error('Open the photo camera and wait for its preview first.');
-    if (busy) throw new Error('Wait for the current request before taking a photo.');
+    if (busy && !ticket?.modelAction)
+      throw new Error('Wait for the current request before taking a photo.');
+    if (ticket?.modelAction) modelPhoto = true;
     if (capturing) return;
     const current = session;
     const track = current.lease.stream.getVideoTracks()[0];
@@ -148,9 +156,11 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
     render();
     try {
       const blob = await snapshot(video);
-      if (session !== current || busy) return;
+      if (session !== current || (busy && !ticket?.modelAction)) return;
       const name = 'camera-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
-      window.HlasAttachments.add(new window.File([blob], name, { type: 'image/jpeg' }));
+      const file = new window.File([blob], name, { type: 'image/jpeg' });
+      if (ticket?.modelAction) window.HlasAttachments.addForLocalAction(file, ticket.valid);
+      else window.HlasAttachments.add(file);
       close('', false);
       el('attachmentStatus').textContent = t(
         'Photo attached. Add your question and send when ready.',
@@ -179,7 +189,7 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
   // Explicit cancellation already has a reaction owner in perform() or request().
   const operations = { open, capture, cancel: () => close('', false) };
   for (const [action, event] of Object.entries(events))
-    window.HlasReactions?.registerOperation?.(event, () => operations[action]());
+    window.HlasReactions?.registerOperation?.(event, (ticket) => operations[action](ticket));
   el('openPhotoCamera').addEventListener('click', () => void perform('open'));
   el('takeCameraPhoto').addEventListener('click', () => void perform('capture'));
   el('cancelCameraPhoto').addEventListener('click', () => void perform('cancel'));
@@ -208,8 +218,16 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
   });
   window.addEventListener('hlas:chat-state', (event) => {
     busy = !!event.detail.busy;
-    if (busy) close();
-    else render();
+    if (busy && event.detail.photoCommandPending) {
+      deferredClose = true;
+    } else if (busy || (deferredClose && !modelPhoto)) {
+      close();
+    }
+    if (!busy) {
+      deferredClose = false;
+      modelPhoto = false;
+    }
+    render();
   });
   window.addEventListener('hlas:chat-view', (event) => {
     if (!event.detail.id) return;

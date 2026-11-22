@@ -22,6 +22,8 @@
     }
   });
   const checks = [
+    'waitingVocalEnabled',
+    'monologueVocalEnabled',
     'cameraEnabled',
     'nativeReminders',
     'chatVisible',
@@ -55,6 +57,7 @@
     'assistantEnabled',
   ];
   const selects = [
+    'recordingPlaybackMode',
     'cameraDevice',
     'resourceMode',
     'avatarPictureFrame',
@@ -108,6 +111,8 @@
     'assistantPersona',
   ];
   const numberLimits = {
+    waitingVocalDelay: [0.5, 3600, false],
+    monologueVocalDelay: [0.5, 3600, false],
     avatarGroundScale: [0.05, 10, false],
     avatarGroundRotation: [-180, 180, false],
     avatarGroundOffset: [-2, 2, false],
@@ -409,6 +414,14 @@
     const node = el(id);
     if (!node) continue;
     const save = (event) => {
+      if (['jarvisMotionRepliesCs', 'jarvisMotionRepliesEn'].includes(id)) {
+        try {
+          for (const line of node.value.split(/\r?\n/u)) window.HlasMessageFormat?.parse(line);
+        } catch (error) {
+          note(error.message, true);
+          return;
+        }
+      }
       if (numbers.includes(id) && node.value === '') return;
       const value = checks.includes(id)
         ? node.checked
@@ -528,6 +541,25 @@
   }
   window.addEventListener('pagehide', flush);
   const api = {
+    async reloadTexts() {
+      await api.beforeSend();
+      const config = await request('/api/settings');
+      for (const key of [
+        'eventReactions',
+        'jarvisMotionRepliesCs',
+        'jarvisMotionRepliesEn',
+        'languageProfiles',
+        'remarkLibrary',
+      ]) {
+        values[key] = config.values?.[key] ?? config.defaults[key];
+        if (key === 'eventReactions') values[key] = config.eventDefinitions ?? values[key];
+        if (el(key)) el(key).value = values[key];
+      }
+      const profile = values.languageProfiles[values.communicationLanguage];
+      values.assistantAddress = profile.assistantAddress;
+      el('assistantAddress').value = profile.assistantAddress;
+      window.dispatchEvent(new CustomEvent('hlas:texts-updated'));
+    },
     get: (id) => (mediaIds.has(id) ? (resolvedMedia.get(id) ?? '') : values[id]),
     get speechRecognition() {
       return recognition;
@@ -545,6 +577,21 @@
     },
     has: (id) => explicit.has(id),
     flush,
+    setVocalGroups(id, groups) {
+      if (
+        !loaded ||
+        !['waitingVocalGroup', 'monologueVocalGroup'].includes(id) ||
+        !Array.isArray(groups) ||
+        groups.length > 200 ||
+        new Set(groups).size !== groups.length ||
+        groups.some((group) => typeof group !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(group))
+      )
+        throw new Error('Invalid vocal reaction groups.');
+      values[id] = [...groups];
+      explicit.add(id);
+      outbox[id] = values[id];
+      return flush();
+    },
     setChatVisible(visible) {
       if (!loaded || typeof visible !== 'boolean') return;
       values.chatVisible = visible;
@@ -1188,6 +1235,10 @@
         values[id] = value;
         explicit.add(id);
       }
+    for (const id of ['waitingVocalGroup', 'monologueVocalGroup']) {
+      const saved = config.values?.[id] ?? defaults[id];
+      values[id] = Array.isArray(saved) ? [...saved] : saved ? [saved] : [];
+    }
     for (const id of mediaIds)
       values[id + 'Label'] = config.values?.[id + 'Label'] ?? defaults[id + 'Label'];
     if (

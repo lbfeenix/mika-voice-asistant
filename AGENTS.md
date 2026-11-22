@@ -14,6 +14,11 @@
 - Při každé změně seznamu budoucích úkolů aktualizuj pouze českou verzi `FUTURE_WORK.cs.md`, anglickou verzi `FUTURE_WORK.md` aktualizuj podle české verze pouze před každým commitem.
 - Před commitem aktualizuj anglickou jazykovou verzi souborů `README.md` a `FUTURE_WORK.md` aby byla s českou verzí obsahově shodná včetně tabulek, řazení, stavu úkolů, rozhodnutí a odložení implementace.
 
+## Evidence budoucích úkolů
+
+- Do `FUTURE_WORK.cs.md` ani TODO seznamů nezapisuj potřebu uživatelského, ručního, vizuálního či poslechového ověření již hotové práce. Uživatel funkce průběžně kontroluje při používání a nalezené chyby sám hlásí; hotovou práci neponechávej mezi otevřenými úkoly jen kvůli této kontrole.
+- Eviduj konkrétní zbývající implementaci, nahlášené chyby a dohodnutá rozšíření. Technické ověření potřebné k návrhu nové funkce nebo přípravě dosud nedokončené distribuce může být součástí příslušného úkolu.
+
 ## Language of code
 
 - Communicate with the user in Czech.

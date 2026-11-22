@@ -76,11 +76,13 @@
           busy: busy || !player.paused,
           remark: session?.kind === 'remark' && !session.reaction,
           reaction: !!session?.reaction,
+          duringCapture: !!session?.duringCapture,
         },
       }),
     );
   }
   function stop(showMessage = true) {
+    if (showMessage) window.dispatchEvent(new CustomEvent('hlas:waiting-vocal-stop'));
     const old = sessions.splice(0);
     for (const s of old)
       if (s.kind === 'remark') s.onEnd?.(s.error || (s.reaction ? { cancelled: true } : undefined));
@@ -108,9 +110,18 @@
     if (showMessage) status('Speech and the remaining queue have been stopped.');
     buttons();
   }
-  function begin(kind, turn = null, messageKey = null, reaction = false) {
+  function begin(
+    kind,
+    turn = null,
+    messageKey = null,
+    reaction = false,
+    filler = false,
+    duringCapture = false,
+  ) {
     const s = {
       kind,
+      filler,
+      duringCapture,
       turn,
       messageKey,
       reaction,
@@ -135,7 +146,8 @@
       urls: new Set(),
       controller: new AbortController(),
     };
-    sessions.push(s);
+    if (filler) sessions.unshift(s);
+    else sessions.push(s);
     session = sessions[0];
     if (session === s) {
       el('speechMetrics').textContent = '';
@@ -146,11 +158,17 @@
   }
   function fail(s, error) {
     if (!valid(s)) return;
+    if (!s.filler && !s.duringCapture)
+      window.dispatchEvent(new CustomEvent('hlas:waiting-vocal-stop'));
     s.error = error;
     discard(s);
-    status(error.message || 'Unable to prepare speech.', true);
+    if (!s.filler && !s.duringCapture) status(error.message || 'Unable to prepare speech.', true);
   }
   function discard(s) {
+    if (s.filler) {
+      stopWaitingVocal();
+      return;
+    }
     if (s === session) {
       stop(false);
       return;
@@ -340,8 +358,13 @@
   }
   function playNext(s) {
     if (!valid(s) || s !== session || s.current || !s.ready.length) return;
-    if (s.kind === 'remark' && s.canPlay && !s.canPlay()) {
+    if (s.duringCapture && !window.HlasListener?.capturePlaybackAllowed) {
       stop(false);
+      return;
+    }
+    if (s.kind === 'remark' && s.canPlay && !s.canPlay()) {
+      if (s.filler) stopWaitingVocal();
+      else stop(false);
       return;
     }
     const item = s.ready.shift();
@@ -467,6 +490,8 @@
             if (valid(s)) {
               s.text.shift();
               s.ready.push(item);
+              // Audio, rather than the first token, ends the initial waiting gap.
+              if (session?.filler) stopWaitingVocal();
               playNext(session);
             }
           };
@@ -489,7 +514,7 @@
   }
   function speak(text, turn = null, automatic = false, messageKey = null, segment = true) {
     if (window.HlasResources?.active) return;
-    if (automatic && session?.kind === 'remark') stop(false);
+    if (automatic && session?.kind === 'remark' && !session.filler) stop(false);
     if (!automatic) stop(false);
     const s = begin('single', turn, messageKey);
     s.text.push(...(segment ? s.parser.push(text, true) : [text]));
@@ -677,6 +702,7 @@
     if (phase === 'idle') activeAnswerTurn = null;
     else if (own) activeAnswerTurn = turn;
     if (['error', 'cancelling', 'cancelled', 'idle'].includes(phase)) {
+      stopWaitingVocal();
       if (phase === 'idle') stop(false);
       else {
         const failed = sessions.find((s) => s.turn === turn && s.kind === 'stream');
@@ -693,7 +719,7 @@
     )
       return;
     if (!text && phase !== 'done') return;
-    if (session?.kind === 'remark') stop(false);
+    if (session?.kind === 'remark' && !session.filler) stop(false);
     let s = sessions.find((candidate) => candidate.turn === turn && candidate.kind === 'stream');
     if (!s) {
       if (streamedTurns.has(turn)) return;
@@ -760,17 +786,34 @@
     }
     if (retainedUrl) URL.revokeObjectURL(retainedUrl);
   });
+  function stopWaitingVocal() {
+    const s = session;
+    if (!s?.filler) return;
+    s.controller.abort();
+    s.output?.stop();
+    for (const item of [...s.ready, s.current].filter(Boolean)) item.stream?.stop();
+    player.pause();
+    s.ready.length = 0;
+    s.current = null;
+    s.producing = false;
+    finish(s);
+  }
   function previewVocalReaction(clip) {
     if (window.HlasResources?.active) return false;
+    if (clip?.duringCapture && !window.HlasListener?.capturePlaybackAllowed) return false;
     if (clip?.reaction && session?.kind === 'remark' && !session.reaction) stop(false);
     if (
-      session ||
+      (session &&
+        !(
+          clip?.filler &&
+          sessions.every((s) => s.kind !== 'remark' && !s.current && !s.ready.length && !s.played)
+        )) ||
       !player.paused ||
       (!clip?.voice && !clip?.originalPreview) ||
       clip.voice !== el('speechVoice').value
     )
       return false;
-    const s = begin('remark', null, null, true);
+    const s = begin('remark', null, null, true, !!clip.filler, !!clip.duringCapture);
     s.savedReaction = true;
     s.audioStreaming = false;
     s.producing = true;
@@ -799,7 +842,7 @@
           }
           const key = s.voice + '\0' + clip.kind,
             alternatives = choices.filter((item) => item.id !== lastVocal.get(key));
-          const pool = alternatives.length ? alternatives : choices;
+          const pool = clip.allowRepeats ? choices : alternatives.length ? alternatives : choices;
           identifier = pool[Math.floor(Math.random() * pool.length)].id;
           lastVocal.set(key, identifier);
         }
@@ -853,6 +896,7 @@
   }
   window.HlasSpeech = {
     stopAnswer() {
+      window.dispatchEvent(new CustomEvent('hlas:waiting-vocal-stop'));
       // Silence future snapshots too, even before the first sentence reaches TTS.
       if (activeAnswerTurn !== null) suppressedTurns.add(activeAnswerTurn);
       stop();
@@ -873,6 +917,17 @@
       return true;
     },
     reloadVoices: loadVoices,
+    stopCaptureReaction() {
+      if (session?.duringCapture) stop(false);
+    },
+    stopWaitingVocal,
+    get waitingVocalAvailable() {
+      return (
+        !window.HlasResources?.active &&
+        player.paused &&
+        sessions.every((s) => s.kind !== 'remark' && !s.current && !s.ready.length && !s.played)
+      );
+    },
     previewVocalReaction,
     previewVocalReactionKind: (options) =>
       previewVocalReaction({ ...options, voice: el('speechVoice').value, reaction: true }),
@@ -882,11 +937,20 @@
     streamFrame() {
       return session?.current?.stream?.frame() || null;
     },
-    previewRemark({ text, emotion, onPlay, onEnd, canPlay, reaction = false }) {
+    previewRemark({
+      text,
+      emotion,
+      onPlay,
+      onEnd,
+      canPlay,
+      reaction = false,
+      duringCapture = false,
+    }) {
       if (window.HlasResources?.active) return false;
+      if (duringCapture && !window.HlasListener?.capturePlaybackAllowed) return false;
       if (reaction && session?.kind === 'remark' && !session.reaction) stop(false);
       if (session || !player.paused || !el('speechVoice').value) return false;
-      const s = begin('remark', null, null, reaction);
+      const s = begin('remark', null, null, reaction, false, duringCapture);
       s.cues = emotion ? [{ emotion, at: 0 }] : [];
       s.onPlay = onPlay;
       s.onEnd = onEnd;

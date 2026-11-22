@@ -131,7 +131,7 @@ class Segmenter extends AudioWorkletProcessor {
           this.quiet = 0;
           if (this.snapshot !== null && !this.continued) {
             this.continued = true;
-            this.port.postMessage({ type: 'speech-start' });
+            this.port.postMessage({ type: 'speech-start', continuation: true });
           }
         }
       } else this.candidate = 0;

@@ -16,9 +16,10 @@
       const settings = window.HlasSettings;
       if (!settings) return false;
       let text = question.trim();
+      const language = settings.get('communicationLanguage') || 'cs';
       const addresses = [
         settings.get('assistantAddress'),
-        ...Object.values(settings.get('languageProfiles') || {}).map((p) => p.assistantAddress),
+        settings.get('languageProfiles')?.[language]?.assistantAddress,
       ]
         .filter(Boolean)
         .sort((a, b) => b.length - a.length);
@@ -31,15 +32,9 @@
       const memory = events?.filter(
         (item) => ['memory-save', 'memory-forget'].includes(item.event) && item.enabled,
       );
-      const commands = events
-        ? Object.fromEntries(
-            (memory || []).flatMap((item, index) =>
-              Object.entries(item.phrases).map(([code, phrases]) => [code + index, phrases]),
-            ),
-          )
-        : {};
-      return Object.values(commands)
-        .flat()
+      return (memory || [])
+        .flatMap((item) => item.phrases[language] || [])
+        .map((phrase) => window.HlasMessageFormat?.format(phrase) ?? phrase)
         .some(
           (phrase) =>
             norm(text).startsWith(norm(phrase)) &&

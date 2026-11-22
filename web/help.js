@@ -140,7 +140,9 @@
           item.enabled &&
           !['reminder-created', 'reminder-cancelled', 'reminder-fired'].includes(item.event),
       )) {
-        const phrases = item.phrases[el('communicationLanguage').value];
+        const phrases = item.phrases[el('communicationLanguage').value].map(
+          (text) => window.HlasMessageFormat?.format(text) ?? text,
+        );
         row(
           phrases.map(
             (phrase) =>
@@ -164,7 +166,12 @@
       ]) {
         const definition = window.HlasReactions.definition(event);
         if (!definition) continue;
-        const phrases = event === 'reminder-fired' ? [] : definition.phrases[language] || [];
+        const phrases =
+          event === 'reminder-fired'
+            ? []
+            : (definition.phrases[language] || []).map(
+                (text) => window.HlasMessageFormat?.format(text) ?? text,
+              );
         const commands = phrases.length ? phrases.map((phrase) => `${phrase} …`) : ['-'];
         const animations = (definition.animations || [])
           .map(

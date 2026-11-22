@@ -12,6 +12,7 @@ from mika.reaction_config import validate_reactions
 from mika.state_config import validate_states, bundled_states
 from mika.camera_config import validate_camera_commands
 from contextlib import contextmanager
+from copy import deepcopy
 from datetime import datetime, timezone
 import json
 import math
@@ -25,6 +26,9 @@ from mika.file_storage import DiskFiles, backup_files
 from mika.runtime_options import RUNTIME_OPTIONS, validate_runtime, public_runtime_options
 from mika.topic_storage import TopicStorage, initialize as initialize_topics
 from mika.notifications import NotificationHistory
+from mika.message_format import parse_message
+from mika.gender_migration import normalize_gender_settings
+from mika.file_storage import atomic_bytes
 
 
 class StorageError(RuntimeError):
@@ -32,6 +36,8 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {
+    "waitingVocalEnabled",
+    "monologueVocalEnabled",
     "cameraEnabled",
     "nativeReminders",
     "chatVisible",
@@ -64,6 +70,7 @@ CHECKS = {
     "topicsEnabled",
 }
 CHOICES = {
+    "recordingPlaybackMode": {"headphones", "speakers"},
     "resourceMode": {"off", "automatic", "paused"},
     "avatarDisplayMode": {"transparent", "application", "fullscreen", "image"},
     "avatarShadows": {"none", "left", "right"},
@@ -99,9 +106,9 @@ CHOICES = {
     "avatarView": {"portrait", "body", "free", "auto"},
     "profileAddress": {"auto", "informal", "formal"},
     "profileResponseLength": {"auto", "brief", "detailed"},
-    "profileGender": {"auto", "masculine", "feminine", "neutral"},
+    "profileGender": {"masculine", "feminine"},
     "profileAgeGroup": {"auto", "under8", "8-12", "13-15", "16-17", "18plus"},
-    "assistantGender": {"auto", "feminine", "masculine", "neutral"},
+    "assistantGender": {"feminine", "masculine"},
 }
 TEXTS = {
     "jarvisMotionRepliesCs": 40039,
@@ -267,6 +274,20 @@ def validated_settings(values):
             valid = type(value) in (int, float) and math.isfinite(value) and 0.25 <= value <= 2
         elif key == "avatarShadowContrast":
             valid = type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1
+        elif key in {"waitingVocalDelay", "monologueVocalDelay"}:
+            valid = type(value) in (int, float) and math.isfinite(value) and 0.5 <= value <= 3600
+        elif key in {"waitingVocalGroup", "monologueVocalGroup"}:
+            if isinstance(value, str):
+                value = [value] if value else []
+            valid = (
+                isinstance(value, list)
+                and len(value) <= 200
+                and all(
+                    isinstance(item, str) and re.fullmatch(r"[a-z0-9_-]{1,80}", item)
+                    for item in value
+                )
+                and len(set(value)) == len(value)
+            )
         elif key in {"speechVolume", "remarkVolume", "reactionVolume"}:
             valid = type(value) is int and 0 <= value <= 100
         elif key == "speechRecognition":
@@ -368,6 +389,9 @@ def validated_settings(values):
             )
             if key == "assistantAddress":
                 valid = valid and bool(value.strip())
+            if valid and key in ("jarvisMotionRepliesCs", "jarvisMotionRepliesEn"):
+                for line in value.splitlines():
+                    parse_message(line)
         elif key in ("musicTempoHold", "musicTempoFade", "musicDanceAttack", "musicDanceRelease"):
             lower, upper = {
                 "musicTempoHold": (0, 60),
@@ -392,7 +416,7 @@ def validated_settings(values):
         if not valid:
             raise ValueError("Invalid setting value: " + key)
         result[key] = value
-    return result
+    return normalize_gender_settings(result)
 
 
 def now():
@@ -452,6 +476,10 @@ class Store(TopicStorage):
                     "speechVolume",
                     "remarkVolume",
                     "reactionVolume",
+                    "waitingVocalDelay",
+                    "waitingVocalGroup",
+                    "monologueVocalDelay",
+                    "monologueVocalGroup",
                     "avatarAutoMinDuration",
                 }
             )
@@ -527,11 +555,22 @@ class Store(TopicStorage):
                     raise ValueError()
                 if not isinstance(self.config["values"], dict):
                     raise ValueError()
+                original_config = deepcopy(self.config)
+                migrated_values = normalize_gender_settings(
+                    self.config["values"], legacy_choices=True
+                )
+                migrated_genders = migrated_values != self.config["values"]
+                self.config["values"] = migrated_values
                 removed_auto_start = "autoStartConversation" in self.config["values"]
                 self.config["values"].pop("autoStartConversation", None)
                 migrated_jarvis = self.config["values"].get("avatarDisplayMode") == "jarvis"
                 migrated_question_event = self._migrate_question_input_event()
                 normalized = validated_settings(self.config["values"])
+                migrated_vocal_groups = False
+                for key in ("waitingVocalGroup", "monologueVocalGroup"):
+                    if key in self.config["values"] and isinstance(self.config["values"][key], str):
+                        self.config["values"][key] = normalized[key]
+                        migrated_vocal_groups = True
                 if migrated_jarvis:
                     self.config["values"] = normalized
                 validate_runtime(merge_defaults(self.defaults["settings"], normalized))
@@ -551,7 +590,17 @@ class Store(TopicStorage):
                 or migrated_camera_commands
                 or migrated_jarvis
                 or migrated_question_event
+                or migrated_genders
+                or migrated_vocal_groups
             ):
+                if migrated_genders:
+                    backup = (
+                        self.directory / "gender-migration-backups" / (uuid.uuid4().hex + ".json")
+                    )
+                    atomic_bytes(
+                        backup,
+                        json.dumps(original_config, ensure_ascii=False, indent=2).encode("utf-8"),
+                    )
                 self.config.update(revision=self.config["revision"] + 1, updated_at=now())
                 self._write_config(self.config)
         else:
@@ -723,9 +772,29 @@ class Store(TopicStorage):
 
     def resolved_events(self):
         values = self.settings()["values"]
-        return json.loads(
-            json.dumps(values.get("eventReactions", self.defaults["settings"]["eventReactions"]))
-        )
+        items = deepcopy(values.get("eventReactions", self.defaults["settings"]["eventReactions"]))
+        if not items:
+            return items
+        templates = {item["event"]: item for item in self.defaults["settings"]["eventReactions"]}
+        for item in items:
+            template = templates.get(item["event"], {})
+            item.setdefault(
+                "modelCallable", template.get("modelCallable", item["event"] == "custom")
+            )
+            item.setdefault("modelDescription", template.get("modelDescription", ""))
+        existing = {item["event"] for item in items}
+        identifiers = {item["id"] for item in items}
+        for default in self.defaults["settings"]["eventReactions"]:
+            if (
+                default["event"] in {"recording-warning", "recording-limit"}
+                and default["event"] not in existing
+            ):
+                item = deepcopy(default)
+                while item["id"] in identifiers:
+                    item["id"] += "-system"
+                identifiers.add(item["id"])
+                items.append(item)
+        return items
 
     def shared_defaults(self):
         defaults = dict(self.defaults["settings"])

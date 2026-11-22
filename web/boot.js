@@ -17,6 +17,7 @@
   try {
     await script('/i18n.js');
     await window.HlasI18n?.ready;
+    await script('/message-format.js');
     await script('/settings.js');
     await window.HlasSettings.ready;
     await script('/resources.js');
@@ -45,6 +46,7 @@
       'speech',
       'voice-library',
       'vocal-reactions',
+      'conversation-vocals',
       'remarks-scheduler',
       'remarks',
       'memory',
@@ -56,6 +58,7 @@
     await script('/emoji-editor.js', true);
     await script('/vocal-library.js', true);
     await script('/reactions.mjs', true);
+    await script('/message-translation.js');
     await script('/states.mjs', true);
     await script('/camera-presence.mjs', true);
     await script('/camera-photo.mjs', true);

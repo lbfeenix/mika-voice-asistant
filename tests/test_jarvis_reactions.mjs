@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import { mountReactions } from '../web/reactions.mjs';
 
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'));
+const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), { runScripts: 'outside-only' });
 const w = dom.window;
 const d = w.document;
 const values = structuredClone(defaults);
@@ -18,6 +18,7 @@ let callback;
 const spoken = [];
 let vocalSounds = 0;
 w.HlasSettings = { get: (key) => values[key] };
+w.eval(fs.readFileSync('web/message-format.js', 'utf8'));
 w.HlasSpeech = {
   previewRemark(options) {
     callback = options;
@@ -63,6 +64,22 @@ assert.equal(vocalSounds, 0, 'An empty language stays silent without a fallback'
 values.jarvisMotionRepliesCs = 'Updated reply';
 d.getElementById('communicationLanguage').value = 'cs';
 assert.equal(await run(definition), 'Updated reply', 'Changes apply to the next request');
+values.assistantGender = 'feminine';
+values.jarvisMotionRepliesCs =
+  '{assistantGender, select, female {Ready as a woman.} male {Ready as a man.} other {Ready.}}';
+assert.equal(await run(definition), 'Ready as a woman.');
+const completion = new w.CustomEvent('hlas:local-event-completed', {
+  detail: { event: 'custom', id: custom.id, text: 'An already formatted response.' },
+});
+w.dispatchEvent(completion);
+assert.equal(
+  callback.text,
+  'Ready as a woman.',
+  'Jarvis overrides always evaluate their own templates',
+);
+callback.onPlay();
+callback.onEnd();
+await completion.detail.processed;
 assert.equal(
   await run({ ...definition, animations: [], vocalReaction: '' }),
   'Original reply',

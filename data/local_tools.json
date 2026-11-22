@@ -5,24 +5,5 @@
   "forget_description": "Remove exactly one saved memory explicitly identified by the user. Match meaning and spelling variants against this catalog. If more than one entry could be intended, ask which; never guess or remove all entries.",
   "reminder_create_description": "Create one local reminder explicitly requested by the user. Resolve relative times from the current client clock in the conversation. Return due_at as an ISO 8601 timestamp with timezone. Ask for clarification if the time is ambiguous.",
   "reminder_list_description": "List pending reminders when the user asks what reminders are scheduled.",
-  "reminder_cancel_description": "Cancel exactly one pending reminder explicitly identified by the user. Match the user's wording against the supplied reminder catalog. Ask if more than one reminder could match.",
-  "events": {
-    "wake": "Start the addressed conversation and follow-up listening window.",
-    "stop": "End the conversation and stop reply speech.",
-    "music-start": "Start local analysis of music audio.",
-    "music-stop": "Stop music analysis and dancing.",
-    "dance-start": "Start avatar dancing and music analysis if needed.",
-    "dance-stop": "Stop avatar dancing while keeping music analysis running.",
-    "custom": "Run the authored custom event response and assigned animation.",
-    "memory-save": "Save an explicitly requested memory.",
-    "memory-forget": "Remove an explicitly selected saved memory."
-  },
-  "acknowledgment": {
-    "cs": "Požadavek byl proveden.",
-    "en": "The request was completed."
-  },
-  "forgotten": {
-    "cs": "Vzpomínka byla odstraněna.",
-    "en": "The saved memory was removed."
-  }
+  "reminder_cancel_description": "Cancel exactly one pending reminder explicitly identified by the user. Match the user's wording against the supplied reminder catalog. Ask if more than one reminder could match."
 }

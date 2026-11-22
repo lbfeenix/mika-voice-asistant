@@ -28,14 +28,14 @@ class AssistantPersona(unittest.TestCase):
             self.assertEqual(assistant_from_settings(reopened.settings()["values"]), {})
             self.assertEqual(reopened.settings()["values"]["assistantName"], "Mika")
             reopened.patch_settings(
-                {"assistantEnabled": True, "assistantName": "", "assistantGender": "neutral"}
+                {"assistantEnabled": True, "assistantName": "", "assistantGender": "masculine"}
             )
             updated = assistant_from_settings(reopened.settings()["values"])
             self.assertNotIn("name", updated)
-            self.assertIn("Avoid gendered grammatical forms", updated["self_expression"])
+            self.assertIn("masculine grammatical forms", updated["self_expression"])
 
     def test_empty_and_invalid(self):
-        self.assertEqual(assistant_from_settings({}), {})
+        self.assertIn("feminine grammatical forms", assistant_from_settings({})["self_expression"])
         self.assertEqual(assistant_instructions({}), "")
         for values in [
             {"assistantGender": "bad"},

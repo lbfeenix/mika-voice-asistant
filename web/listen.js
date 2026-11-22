@@ -126,6 +126,9 @@
     }
     updateReferenceStatus();
   }
+  let recordingWarning = false,
+    recordingLimit = false,
+    recordingSequence = 0;
   let recordingSeconds = 0,
     lastIndicator = '';
   const settings = [
@@ -140,6 +143,12 @@
   const interruptEnabled = () => duplex() && el('interruptOnQuestion').checked;
   let remarkBusy = false,
     remarkCooldownUntil = 0;
+  const capturePlaybackAllowed = () =>
+    enabled &&
+    !starting &&
+    !!stream &&
+    el('recordingPlaybackMode')?.value === 'headphones' &&
+    !window.HlasResources?.active;
   const outputBlocked = () =>
     remarkBusy ||
     Date.now() < remarkCooldownUntil ||
@@ -168,6 +177,17 @@
       lastIndicator = key;
       window.dispatchEvent(new CustomEvent('hlas:microphone-state', { detail }));
     }
+    window.dispatchEvent(
+      new CustomEvent('hlas:recording-state', {
+        detail: {
+          id: `${run}:${recordingSequence}`,
+          active: enabled && capturing && !recordingLimit && !outputBlocked(),
+          seconds: recordingSeconds,
+          warning: recordingWarning,
+          limited: recordingLimit,
+        },
+      }),
+    );
   }
   function updateActivity() {
     const busy = capturing || localPending;
@@ -202,7 +222,7 @@
     return ['reminder-created', 'reminder-cancelled'].some((kind) => {
       const definition = window.HlasReactions?.definition(kind);
       return (definition?.phrases?.[language] || []).some((phrase) => {
-        const prefix = words(phrase);
+        const prefix = words(window.HlasMessageFormat?.format(phrase) ?? phrase);
         return (
           prefix.length > 0 &&
           prefix.length <= spoken.length &&
@@ -370,7 +390,7 @@
         for (const phrase of window.HlasReactions?.definition(kind)?.phrases?.[
           el('communicationLanguage').value
         ] || [])
-          vocabulary.detail.phrases.push(phrase);
+          vocabulary.detail.phrases.push(window.HlasMessageFormat?.format(phrase) ?? phrase);
       const phrases = [];
       let hintLength = 0;
       for (const phrase of [
@@ -718,6 +738,23 @@
             el('listenLevel').textContent = `Microphone: ${Math.round(data.db)} dBFS`;
           });
           recordingSeconds = data.recordingSeconds || 0;
+          if (
+            (capturing || localPending) &&
+            recordingSeconds >= 45 &&
+            !recordingWarning &&
+            !recordingLimit
+          ) {
+            recordingWarning = true;
+            window.dispatchEvent(
+              new CustomEvent('hlas:recording-event', {
+                detail: {
+                  event: 'recording-warning',
+                  recording: true,
+                  id: `${run}:${recordingSequence}`,
+                },
+              }),
+            );
+          }
           updateIndicator();
         } else if (data.type === 'finalized' && finalization?.id === data.id) {
           if (data.valid) recordingSeconds = 0;
@@ -726,12 +763,32 @@
           pending.resolve(data.valid);
         } else if (data.type === 'speech-start' && lastGate === true && !outputBlocked()) {
           queuedSegment = null;
+          if (!data.continuation) {
+            recordingSequence++;
+            recordingWarning = false;
+            recordingLimit = false;
+          }
+          window.dispatchEvent(
+            new CustomEvent('hlas:user-speech-start', {
+              detail: { continuation: !!data.continuation },
+            }),
+          );
           capturing = true;
           router.pause(Date.now());
           status('Speech detected — waiting for a pause…');
         } else if (data.type === 'segment') {
           capturing = false;
-          if (data.limit) {
+          if (data.limit && !recordingLimit) {
+            recordingLimit = true;
+            window.dispatchEvent(
+              new CustomEvent('hlas:recording-event', {
+                detail: {
+                  event: 'recording-limit',
+                  recording: false,
+                  id: `${run}:${recordingSequence}`,
+                },
+              }),
+            );
             recordingSeconds = 55;
             updateIndicator('limit');
           }
@@ -960,6 +1017,10 @@
     gate();
   };
   el('interruptOnQuestion').onchange = () => gate();
+  el('recordingPlaybackMode')?.addEventListener?.('change', () => {
+    window.HlasSpeech?.stopCaptureReaction();
+    gate();
+  });
   el('listenThreshold').oninput = () =>
     (el('listenThresholdValue').textContent = `${el('listenThreshold').value} dBFS`);
   window.addEventListener('hlas:chat-state', (event) => {
@@ -967,12 +1028,13 @@
     gate();
   });
   window.addEventListener('hlas:speech-state', (event) => {
+    const duringCapture = event.detail.duringCapture && capturePlaybackAllowed();
     if (remarkBusy && !event.detail.remark)
       remarkCooldownUntil = Date.now() + Math.max(650, tuning().outputCooldownMs ?? 650);
-    remarkBusy = !!event.detail.remark;
-    if (speechBusy && !event.detail.busy)
+    remarkBusy = !!event.detail.remark && !duringCapture;
+    if (speechBusy && (!event.detail.busy || duringCapture))
       cooldownUntil = Date.now() + (tuning().outputCooldownMs ?? 650);
-    speechBusy = event.detail.busy;
+    speechBusy = event.detail.busy && !duringCapture;
     gate();
   });
   window.addEventListener('beforeunload', () => {
@@ -980,6 +1042,15 @@
     stream?.getTracks().forEach((track) => track.stop());
   });
   window.HlasListener = {
+    get capturePlaybackAllowed() {
+      return capturePlaybackAllowed();
+    },
+    get recordingId() {
+      return `${run}:${recordingSequence}`;
+    },
+    get capturing() {
+      return starting || capturing || localPending;
+    },
     get conversationActive() {
       return !!(router && router.deadline > (router.pausedAt ?? Date.now()));
     },

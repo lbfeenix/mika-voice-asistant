@@ -46,6 +46,7 @@ function fixture(options = {}) {
     },
   });
   w.HlasSettings = {
+    defaults,
     get: (key) => values[key],
     speechRecognition: {},
     notify: (...args) => notices.push(args),
@@ -100,6 +101,93 @@ function fixture(options = {}) {
       return stops;
     },
   };
+}
+{
+  const f = fixture({ reactions: true });
+  const state = (busy, photoCommandPending = busy) => {
+    f.w.HlasAttachments.setBusy(busy);
+    f.w.dispatchEvent(
+      new f.w.CustomEvent('hlas:chat-state', { detail: { busy, photoCommandPending } }),
+    );
+  };
+  const execute = (event, valid = () => true) =>
+    f.w.HlasReactions.execute(f.w.HlasReactions.definition(event).id, valid);
+  const row = f.el('reactionItems').querySelector('[data-event-id="photo-open"]');
+  const callable = row.querySelector('[data-field="modelCallable"]');
+  const description = row.querySelector('[data-field="modelDescription"]');
+  assert.equal(callable.checked, true);
+  assert.match(description.value, /camera preview/);
+  description.value = 'Open the camera for a portrait';
+  callable.checked = false;
+  callable.dispatchEvent(new f.w.Event('change', { bubbles: true }));
+  await settle();
+  assert.equal(f.w.HlasReactions.definition('photo-open').modelCallable, false);
+  assert.equal(f.w.HlasReactions.availableIds().includes('photo-open'), false);
+  assert.equal(
+    f.w.HlasReactions.definition('photo-open').modelDescription,
+    'Open the camera for a portrait',
+  );
+  callable.checked = true;
+  callable.dispatchEvent(new f.w.Event('change', { bubbles: true }));
+  await settle();
+  state(true);
+  await execute('photo-open');
+  state(true);
+  assert.equal(f.api.active, true, 'Model opening survives repeated pending-state updates');
+  state(false);
+  assert.equal(f.api.active, true, 'The preview remains open after the command completes');
+  state(true);
+  assert.equal(f.api.active, true, 'The preview waits for semantic photo command selection');
+  assert.throws(
+    () => f.w.HlasAttachments.add(new f.w.File(['x'], 'manual.jpg', { type: 'image/jpeg' })),
+    /current request/,
+  );
+  await execute('photo-capture');
+  state(false);
+  assert.equal(f.api.active, false);
+  assert.equal((await f.w.HlasAttachments.prepare()).length, 1);
+  f.w.HlasAttachments.clear();
+  state(true);
+  await execute('photo-open');
+  state(false);
+  state(true);
+  await execute('photo-cancel');
+  state(false);
+  assert.equal(f.api.active, false);
+  assert.equal(f.w.HlasAttachments.hasFiles(), false);
+  await f.api.open();
+  state(true);
+  state(false);
+  assert.equal(f.api.active, false, 'An ordinary model answer closes the deferred preview');
+  f.dom.window.close();
+}
+{
+  let finishSnapshot;
+  const f = fixture({
+    reactions: true,
+    encode: () =>
+      new Promise((resolve) => {
+        finishSnapshot = resolve;
+      }),
+  });
+  await f.api.open();
+  f.w.HlasAttachments.setBusy(true);
+  f.w.dispatchEvent(
+    new f.w.CustomEvent('hlas:chat-state', {
+      detail: { busy: true, photoCommandPending: true },
+    }),
+  );
+  let valid = true;
+  const capture = f.w.HlasReactions.execute('photo-capture', () => valid);
+  valid = false;
+  finishSnapshot(new f.w.Blob(['cancelled-image'], { type: 'image/jpeg' }));
+  await assert.rejects(capture, /interrupted/);
+  assert.equal(
+    f.w.HlasAttachments.hasFiles(),
+    false,
+    'An interrupted model capture cannot attach a photo',
+  );
+  f.dom.window.close();
 }
 {
   const f = fixture();

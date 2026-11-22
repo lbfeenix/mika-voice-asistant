@@ -1304,7 +1304,12 @@ const commandItems = () =>
     .map((item) => ({
       ...item,
       name: window.HlasReactions.label(item),
-      rules: { commands: item.phrases[el('communicationLanguage').value], events: [] },
+      rules: {
+        commands: item.phrases[el('communicationLanguage').value].map(
+          (text) => window.HlasMessageFormat?.format(text) ?? text,
+        ),
+        events: [],
+      },
     })) || [];
 async function playEventAnimations(ids, valid = () => true, options = {}) {
   if (!Array.isArray(ids)) throw Error('Event animations must be an array.');

@@ -146,6 +146,7 @@ class HttpBoundary(unittest.TestCase):
             ("/boot.js", "text/javascript"),
             ("/library.js", "text/javascript"),
             ("/conversation.js", "text/javascript"),
+            ("/conversation-vocals.js", "text/javascript"),
             ("/remarks.js", "text/javascript"),
             ("/microphone-indicator.js", "text/javascript"),
             ("/theme.js", "text/javascript"),
@@ -391,7 +392,7 @@ class ChatHttpFlow(unittest.TestCase):
         state = self.wait()
         self.assertEqual(state["phase"], "done")
         self.assertEqual(state["reaction"]["text"], "")
-        self.assertTrue(state["saved_messages"][-1]["content"])
+        self.assertEqual(state["saved_messages"][-1]["content"], "")
 
     def test_model_memory_save_and_semantic_forget_share_the_normal_request(self):
         ids = [item["id"] for item in server.DATA.effective_settings()["eventReactions"]]
@@ -432,6 +433,7 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(self.fake.answer.call_count, 2)
 
     def test_exact_forget_does_not_call_model(self):
+        server.DATA.patch_settings({"communicationLanguage": "en", "assistantAddress": "Mika"})
         server.DATA.save_memory(None, "I like astronomy")
         self.post("/api/chat/send", {"question": "Mika, forget that I like astronomy", "model": ""})
         state = self.wait()
@@ -616,7 +618,15 @@ class ChatHttpFlow(unittest.TestCase):
     def test_complete_reply_and_followup_history(self):
         seen_history = []
 
-        def answer(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
+        def answer(
+            model,
+            history,
+            on_delta,
+            cancel_event=None,
+            profile=None,
+            persona=None,
+            local_tools=None,
+        ):
             self.assertEqual(local_tools.names, {"create_reminder", "list_reminders"})
             seen_history.append([dict(item) for item in history])
             on_delta("Dobrý ")
@@ -644,7 +654,15 @@ class ChatHttpFlow(unittest.TestCase):
     def test_failed_reply_is_not_committed(self):
         from mika.chatgpt import ConnectionError
 
-        def fail(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
+        def fail(
+            model,
+            history,
+            on_delta,
+            cancel_event=None,
+            profile=None,
+            persona=None,
+            local_tools=None,
+        ):
             on_delta("Nedokončený text")
             raise ConnectionError("Interrupted connection")
 
@@ -669,6 +687,7 @@ class ChatHttpFlow(unittest.TestCase):
             on_web=None,
             location=None,
             profile=None,
+            persona=None,
             local_tools=None,
         ):
             calls.append(history)
@@ -796,6 +815,7 @@ class ChatHttpFlow(unittest.TestCase):
             cancel_event=None,
             client_clock=None,
             profile=None,
+            persona=None,
             local_tools=None,
         ):
             received.append((history, client_clock))
@@ -888,8 +908,16 @@ class ChatHttpFlow(unittest.TestCase):
             seen,
             [
                 (
-                    {"address": "Anno", "form_of_address": "informal", "language": "Czech"},
-                    {"name": "Mika"},
+                    {
+                        "address": "Anno",
+                        "form_of_address": "informal",
+                        "language": "Czech",
+                        "user_gender": "Use masculine grammatical forms when addressing the user.",
+                    },
+                    {
+                        "name": "Mika",
+                        "self_expression": "Use feminine grammatical forms when speaking about yourself.",
+                    },
                 )
             ]
             * 2,
@@ -897,7 +925,16 @@ class ChatHttpFlow(unittest.TestCase):
         self.post("/api/settings", {"values": {"profileEnabled": False}})
         self.post("/api/chat/send", {"question": "Bez profilu", "model": "test-model"})
         self.assertEqual(self.wait()["phase"], "done")
-        self.assertEqual(seen[-1], ({"language": "Czech"}, {"name": "Mika"}))
+        self.assertEqual(
+            seen[-1],
+            (
+                {"language": "Czech"},
+                {
+                    "name": "Mika",
+                    "self_expression": "Use feminine grammatical forms when speaking about yourself.",
+                },
+            ),
+        )
         self.post("/api/settings", {"values": {"assistantEnabled": False}})
         self.post("/api/chat/send", {"question": "Bez postavy", "model": "test-model"})
         self.assertEqual(self.wait()["phase"], "done")
@@ -907,7 +944,13 @@ class ChatHttpFlow(unittest.TestCase):
         started = threading.Event()
 
         def interrupted(
-            model, history, on_delta, cancel_event=None, profile=None, local_tools=None
+            model,
+            history,
+            on_delta,
+            cancel_event=None,
+            profile=None,
+            persona=None,
+            local_tools=None,
         ):
             on_delta("Část původní odpovědi")
             started.set()
@@ -932,7 +975,15 @@ class ChatHttpFlow(unittest.TestCase):
                 break
             time.sleep(0.01)
 
-        def reply(model, history, on_delta, cancel_event=None, profile=None, local_tools=None):
+        def reply(
+            model,
+            history,
+            on_delta,
+            cancel_event=None,
+            profile=None,
+            persona=None,
+            local_tools=None,
+        ):
             self.assertFalse(cancel_event.is_set())
             on_delta("Nová odpověď")
             return "Nová odpověď", None

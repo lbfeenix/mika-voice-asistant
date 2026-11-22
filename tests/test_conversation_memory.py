@@ -47,9 +47,12 @@ class ConversationMemory(unittest.TestCase):
             "zapamatuj si mám rád hudbu",
         ):
             self.assertEqual(remember_command(question, values), "mám rád hudbu")
+        self.assertIsNone(remember_command("Mika, remember that I like music", values))
+        values["communicationLanguage"] = "en"
         self.assertEqual(
             remember_command("Mika, remember that I like music", values), "I like music"
         )
+        values["communicationLanguage"] = "cs"
         for question in (
             "Explain remember that",
             "Nezapamatuj si text",
@@ -62,6 +65,7 @@ class ConversationMemory(unittest.TestCase):
         memory["phrases"] = {"cs": [], "en": []}
         self.assertIsNone(remember_command("zapamatuj si text", values))
         memory["phrases"] = {"en": ["keep this"]}
+        values["communicationLanguage"] = "en"
         self.assertEqual(remember_command("keep this: Custom fact", values), "Custom fact")
 
     def test_memory_and_acknowledgment_commit_together(self):

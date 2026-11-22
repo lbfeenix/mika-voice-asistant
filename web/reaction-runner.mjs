@@ -9,8 +9,19 @@ export class ReactionRunner {
     onState = () => {},
     onError = () => {},
     onEvent = () => {},
+    format = (text) => text,
   }) {
-    Object.assign(this, { items, language, speech, random, now, onState, onError, onEvent });
+    Object.assign(this, {
+      items,
+      language,
+      speech,
+      random,
+      now,
+      onState,
+      onError,
+      onEvent,
+      format,
+    });
     this.current = null;
     this.motionState = null;
     this.generation = 0;
@@ -37,7 +48,12 @@ export class ReactionRunner {
     return this.items().find((item) => item.event === event);
   }
   report(ticket, kind, error) {
-    if (!ticket || ticket.preview || ['error', 'rejection'].includes(ticket.event)) {
+    if (
+      !ticket ||
+      ticket.preview ||
+      ticket.duringCapture ||
+      ['error', 'rejection'].includes(ticket.event)
+    ) {
       if (error) this.onError(error);
       return;
     }
@@ -74,6 +90,8 @@ export class ReactionRunner {
       preview = false,
       definition,
       requireSpeech = false,
+      literalText = false,
+      duringCapture = false,
     } = {},
   ) {
     this.cancel();
@@ -100,6 +118,7 @@ export class ReactionRunner {
       failureAction,
       stop,
       failure: false,
+      duringCapture,
     };
     const state = { event, started: false, speech: false, stop, resolve, motionResolve };
     this.current = state;
@@ -155,7 +174,16 @@ export class ReactionRunner {
         this.report(ticket, error.kind === 'rejection' ? 'rejection' : 'error', error);
       }
     };
-    const variants = (item?.text?.[this.language()] || []).filter((text) => text.trim());
+    let variants;
+    try {
+      variants = (item?.text?.[this.language()] || [])
+        .map((text) => (literalText ? text : this.format(text)))
+        .filter((text) => text.trim());
+    } catch (error) {
+      finish(false);
+      this.onError(error);
+      return ticket;
+    }
     const available = variants.filter((text) => text !== this.lastText.get(item?.id));
     const pool = available.length ? available : variants;
     const text = pool[Math.min(pool.length - 1, Math.floor(this.random() * pool.length))];
@@ -210,6 +238,7 @@ export class ReactionRunner {
         const accepted = this.speech()?.previewRemark({
           text,
           reaction: true,
+          duringCapture,
           canPlay: alive,
           onPlay: () => started(true),
           onEnd: complete,
@@ -218,6 +247,7 @@ export class ReactionRunner {
       };
       const accepted = this.speech()?.previewVocalReactionKind?.({
         kind: item.vocalReaction,
+        duringCapture,
         canPlay: alive,
         onPlay: () => started(false),
         onEnd: (error) => {
@@ -241,6 +271,7 @@ export class ReactionRunner {
     const accepted = this.speech()?.previewRemark({
       text,
       reaction: true,
+      duringCapture,
       canPlay: alive,
       onPlay: () => {
         if (!alive() || played) return;

@@ -5,6 +5,8 @@ import { AnimationCommands } from './avatar-commands.mjs';
 import { AnimationClicks } from './avatar-clicks.mjs';
 
 export const SYSTEM_EVENTS = {
+  'recording-warning': 'Recording - approaching limit',
+  'recording-limit': 'Recording - time limit reached',
   'photo-open': 'Photo - open camera',
   'photo-capture': 'Photo - take',
   'photo-cancel': 'Photo - cancel',
@@ -45,6 +47,8 @@ const emptyEvent = (id) => ({
   event: 'custom',
   name: '',
   enabled: true,
+  modelCallable: true,
+  modelDescription: '',
   animations: [],
   selection: 'random',
   phrases: { cs: [], en: [] },
@@ -64,6 +68,7 @@ export function mountReactions(document, window) {
     saveQueue = Promise.resolve();
   const t = (text) => window.HlasI18n?.t(text) || text,
     language = () => el('communicationLanguage').value;
+  const format = (text, arguments_) => window.HlasMessageFormat?.format(text, arguments_) ?? text;
   const label = (item) => (item.event === 'custom' ? item.name : t(SYSTEM_EVENTS[item.event]));
   const animations = () => window.HlasAvatarReactions?.items() || [];
   const status = (text, error = false) => {
@@ -77,6 +82,7 @@ export function mountReactions(document, window) {
   const runner = new ReactionRunner({
     items: () => library,
     language,
+    format,
     onEvent: (id) => window.HlasStates?.event(id),
     speech: () => window.HlasSpeech,
     onState: (busy) =>
@@ -100,7 +106,7 @@ export function mountReactions(document, window) {
         )
         .map((item) => ({
           ...item,
-          rules: { commands: [...item.phrases.cs, ...item.phrases.en] },
+          rules: { commands: item.phrases[language()].map((text) => format(text)) },
         })),
   });
   const clicks = new AnimationClicks({
@@ -136,6 +142,7 @@ export function mountReactions(document, window) {
           .map((line) => line.trim())
           .filter(Boolean);
       override = {
+        literalText: false,
         definition: {
           ...definition,
           text: {
@@ -170,6 +177,15 @@ export function mountReactions(document, window) {
   for (const kind of ['reminder-created', 'reminder-cancelled', 'reminder-fired'])
     operations.set(kind, () => true);
   const api = {
+    async flush() {
+      for (const editor of editors.values()) {
+        if (editor.timer != null) editor.schedule(true);
+      }
+      const saved = await saveQueue;
+      if (saved === false) throw Error('Save valid reactions before generating languages.');
+      if (newEntry) throw Error('Save valid reactions before generating languages.');
+      if (saving) throw Error('Wait for the reactions to finish saving.');
+    },
     registerOperation(event, operation) {
       operations.set(event, operation);
       return () => {
@@ -208,7 +224,8 @@ export function mountReactions(document, window) {
         .filter(
           (item) =>
             item.enabled &&
-            Object.values(item.phrases).some((phrases) => phrases.length) &&
+            (item.modelCallable ?? item.event === 'custom') &&
+            item.phrases[language()].length &&
             (item.event === 'custom' ||
               ['memory-save', 'memory-forget'].includes(item.event) ||
               operations.has(item.event)),
@@ -228,7 +245,7 @@ export function mountReactions(document, window) {
       const operation = operations.get(item.event);
       const completed = Promise.resolve(true);
       const result = operation
-        ? await operation({ valid, done: completed, spoken: completed })
+        ? await operation({ valid, done: completed, spoken: completed, modelAction: true })
         : true;
       if (result === false)
         throw Object.assign(Error('The request was declined.'), { kind: 'rejection' });
@@ -283,6 +300,21 @@ export function mountReactions(document, window) {
     },
   };
   window.HlasReactions = api;
+  window.addEventListener('hlas:recording-event', (event) => {
+    const recordingId = event.detail.id;
+    const duringCapture = !!window.HlasListener?.capturePlaybackAllowed;
+    api.run(event.detail.event, {
+      duringCapture,
+      silent: !duringCapture && (event.detail.recording || !!window.HlasListener?.occupied),
+      valid: () => !recordingId || window.HlasListener?.recordingId === recordingId,
+    });
+  });
+  el('recordingPlaybackMode')?.addEventListener('change', () => {
+    if (['recording-warning', 'recording-limit'].includes(api.activeEvent)) api.cancel();
+  });
+  window.addEventListener('hlas:recording-state', ({ detail }) => {
+    if (api.activeEvent === 'recording-warning' && !detail.active) api.cancel();
+  });
   const completed = (event) => {
     const definition = event.detail.id
       ? library.find((item) => item.id === event.detail.id && item.event === event.detail.event)
@@ -296,15 +328,16 @@ export function mountReactions(document, window) {
         ? variants.length
           ? variants.map((value) =>
               value.includes('{reminder}')
-                ? value.replaceAll('{reminder}', text)
-                : `${text}. ${value}`,
+                ? format(value, { reminder: text })
+                : `${text}. ${format(value)}`,
             )
           : [text]
         : text
           ? [text]
-          : variants;
+          : variants.map((value) => format(value));
     const ticket = api.run(definition.event, {
       requireSpeech: event.detail.event === 'reminder-fired',
+      literalText: true,
       definition: { ...definition, text: { cs: [], en: [], [code]: response } },
     });
     event.detail.processed = ticket.spoken;
@@ -329,6 +362,7 @@ export function mountReactions(document, window) {
     'hlas:transcript',
   ])
     window.addEventListener(name, api.cancel);
+  // Microphone activity is unconfirmed; accepted questions and commands cancel reactions above.
   window.addEventListener('hlas:speech-state', (event) => {
     if (event.detail.busy && !event.detail.reaction && api.activeEvent === 'idle') api.cancel();
   });
@@ -339,7 +373,7 @@ export function mountReactions(document, window) {
     for (const [event, field] of Object.entries(PHRASE_FIELDS)) {
       const item = api.definition(event);
       el(field).value = item?.enabled
-        ? [...new Set([...item.phrases.cs, ...item.phrases.en])].join('\n')
+        ? [...new Set(item.phrases[language()].map((text) => format(text)))].join('\n')
         : '';
     }
     window.dispatchEvent(new window.Event('hlas:local-commands-changed'));
@@ -348,8 +382,36 @@ export function mountReactions(document, window) {
   window.addEventListener('hlas:communication-language', () => {
     api.cancel();
     syncPhrases();
+    updateEditorLanguage();
   });
+  for (const id of [
+    'assistantGender',
+    'profileGender',
+    'assistantName',
+    'profileName',
+    'profileDisplayName',
+  ])
+    el(id)?.addEventListener('change', () => {
+      api.cancel();
+      syncPhrases();
+    });
   const editors = new Map();
+  function updateEditorLanguage() {
+    for (const node of el('reactionItems').querySelectorAll(
+      '[data-field^="phrases-"], [data-field^="text-"]',
+    )) {
+      node.parentElement.hidden = !node.dataset.field.endsWith('-' + language());
+    }
+  }
+  window.addEventListener('hlas:texts-updated', () => {
+    library = structuredClone(window.HlasSettings.get('eventReactions'));
+    for (const editor of editors.values()) window.clearTimeout(editor.timer);
+    editors.clear();
+    el('reactionItems').replaceChildren();
+    api.cancel();
+    syncPhrases();
+    render();
+  });
   function refreshVocal(editor, selected = editor.vocal.value) {
     const language = el('uiLanguage')?.value || 'en',
       kinds = new Map();
@@ -459,6 +521,7 @@ export function mountReactions(document, window) {
     }
   }
   const variants = (node, count, max) => {
+    if (!node.checkValidity()) throw Error(node.validationMessage);
     const lines = node.value
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -506,7 +569,16 @@ export function mountReactions(document, window) {
       .map((event) => {
         let id = event;
         while (library.some((item) => item.id === id)) id = 'system-' + id;
-        return { ...emptyEvent(id), event, enabled: false };
+        const template = window.HlasSettings.defaults?.eventReactions?.find(
+          (item) => item.event === event,
+        );
+        return {
+          ...emptyEvent(id),
+          event,
+          enabled: false,
+          modelCallable: template?.modelCallable ?? false,
+          modelDescription: template?.modelDescription ?? '',
+        };
       });
     for (const item of sortLibraryItems(
       [...(newEntry ? [newEntry] : []), ...library, ...missing],
@@ -596,11 +668,32 @@ export function mountReactions(document, window) {
       name.maxLength = 160;
       name.parentElement.hidden = item.event !== 'custom';
       name.dataset.field = 'name';
+      const modelCallable = field(
+        'Allow model to trigger this event',
+        document.createElement('input'),
+      );
+      modelCallable.type = 'checkbox';
+      modelCallable.checked = item.modelCallable ?? item.event === 'custom';
+      modelCallable.dataset.field = 'modelCallable';
+      modelCallable.parentElement.className = 'checkbox';
+      modelCallable.parentElement.prepend(modelCallable);
+      const modelDescription = field(
+        'Event meaning for the model',
+        document.createElement('input'),
+      );
+      modelDescription.value = item.modelDescription ?? '';
+      modelDescription.maxLength = 1000;
+      modelDescription.dataset.field = 'modelDescription';
       system.onchange = () => {
         name.parentElement.hidden = system.value !== 'custom';
         name.value =
           system.value === 'custom' ? item.name || t('New event') : t(SYSTEM_EVENTS[system.value]);
         reminderHint.hidden = system.value !== 'reminder-fired';
+        const template = window.HlasSettings.defaults?.eventReactions?.find(
+          (item) => item.event === system.value,
+        );
+        modelCallable.checked = template?.modelCallable ?? system.value === 'custom';
+        modelDescription.value = template?.modelDescription ?? '';
       };
       const motion = document.createElement('fieldset');
       motion.className = 'event-animations';
@@ -632,9 +725,11 @@ export function mountReactions(document, window) {
         );
         phrases[code].value = item.phrases[code].join('\n');
         phrases[code].rows = 2;
-        phrases[code].maxLength = 1619;
+        phrases[code].maxLength = 20019;
         phrases[code].dataset.field = 'phrases-' + code;
         phrases[code].dataset.i18nIgnore = '';
+        phrases[code].parentElement.hidden = code !== language();
+        window.HlasMessageFormat?.bindEditor(phrases[code]);
       }
       for (const [code, label] of [
         ['cs', 'Czech'],
@@ -649,6 +744,8 @@ export function mountReactions(document, window) {
         texts[code].maxLength = 40039;
         texts[code].dataset.field = 'text-' + code;
         texts[code].dataset.i18nIgnore = '';
+        texts[code].parentElement.hidden = code !== language();
+        window.HlasMessageFormat?.bindEditor(texts[code]);
       }
       const reminderHint = document.createElement('p');
       reminderHint.className = 'hint';
@@ -756,9 +853,11 @@ export function mountReactions(document, window) {
           event: system.value,
           name: system.value === 'custom' ? name.value.trim() : '',
           enabled: enabled.checked,
+          modelCallable: modelCallable.checked,
+          modelDescription: modelDescription.value.trim(),
           animations: selectedAnimations(editor),
           selection: selection.value,
-          phrases: { cs: variants(phrases.cs, 20, 80), en: variants(phrases.en, 20, 80) },
+          phrases: { cs: variants(phrases.cs, 20, 1000), en: variants(phrases.en, 20, 1000) },
           text: { cs: variants(texts.cs, 40, 1000), en: variants(texts.en, 40, 1000) },
           vocalReaction: vocal.value,
           timing: timing.value,

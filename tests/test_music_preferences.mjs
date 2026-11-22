@@ -108,6 +108,7 @@ async function page(device = null, { blocked = false, conversation = false } = {
   first.change('musicDanceIntensity', '1.5');
   first.change('musicDanceRhythm', 'half');
   first.change('musicBpmTolerance', '15');
+  first.change('communicationLanguage', 'en');
   const events = first.w.HlasReactions.library;
   const phrases = {
     'music-start': ['analyze music', 'listen to music'],

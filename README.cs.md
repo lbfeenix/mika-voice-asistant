@@ -32,9 +32,123 @@ Trvalý požadavek aplikace, potvrzený 18. listopadu 2026: LLM (rozhovor), STT 
 
 **Ověřený stav:** kontrola kódu a automatické diagnostické testy ověřily místní psané povely při odpojeném ChatGPT, zpracování psaných povelů bez inicializace mikrofonu a Whisperu, dokončení animace bez dostupného hlasového přehrávání a import serveru při zablokovaných modulech STT/TTS. Čistá instalace bez všech těchto komponent ani úplný provoz LLM + STT + TTS bez avatara zatím nebyly tímto ověřením pokryty; druhá varianta je zde závazným požadavkem, nikoli tvrzením o dokončeném ověření. Psané povely zadávej do pole otázky podle přehledu **Povely**, včetně nastaveného oslovení, například `Ahoj Miko`.
 
+## Experiment: místní LLM pro hlášky a rozhovor
+
+**Stav k 21. listopadu 2026: zakonzervováno.** Po testech uživatel navrhl další práci
+na lokální AI odložit a pro občasnou ruční přípravu jazykových a rodových variant
+zatím využít připojený ChatGPT. Diagnostika, datová sada a výsledky zůstávají zachované;
+další místní testy ani integrace nyní nejsou aktivní prací. Žádný model nebyl odstraněn.
+Ruční převod přes ChatGPT je od 22. listopadu 2026 implementovaný a živě ověřený;
+aktuální ovládání a výsledky popisuje sekce
+[Upravitelná znění a ICU šablony](#upravitelná-znění-a-icu-šablony).
+
+Historický orientační soupis uživatelských knihoven z 21. listopadu 2026
+(s distribučními hodnotami pouze u chybějících polí) našel 112 zdrojových pozic a 1 988 znaků: 58 povelových frází,
+32 odpovědí událostí, 3 repliky Jarvise a 19 průpovídek. Jazykové seznamy byly pouze
+přibližně spárované podle pozice; nejde o finální knihovnu originálů ani přesný počet
+unikátních textů. Pro plánování celé takové sady lze předběžně rezervovat přibližně
+10–30 tisíc vstupních a výstupních tokenů pro více jazykových/rodových variant včetně
+instrukcí a struktury. Jde o hrubý odhad, nikoli měření tokenizérem nebo odhad procenta
+předplatného; uvažovací tokeny a opakované opravy jej mohou zvýšit. Přehled bez obsahu
+hlášek je v `logs/phrase-transformation-inventory.json`.
+
+Samostatná diagnostika z 21. listopadu 2026 zkouší jeden již nainstalovaný model Ollama
+pro hlášky i krátký rozhovor. Testovací texty a instrukce jsou oddělené v
+`data/local-llm-evaluation.json`. Nastavení, knihovny a historie Miky se nemění;
+volba místního poskytovatele v aplikaci zatím není implementovaná.
+
+Ollama musí být spuštěná na `127.0.0.1:11434` a model už musí být nainstalovaný.
+Přesný název zjistíš pomocí `ollama list`. Diagnostika nic nestahuje, neinstaluje závislosti
+a nepřepíná na ChatGPT; odmítá modely označené jako vzdálené v metadatech Ollama.
+Před měřením nech ostatní požadavky na tentýž model doběhnout: test ho po skončení uvolňuje.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/check_local_llm.py --model gemma3:4b --output logs/local-llm-gemma3-4b-cpu.json
+.\.venv\Scripts\python.exe scripts/check_local_llm.py --model gemma4:12b --output logs/local-llm-gemma4-12b-cpu.json
+.\.venv\Scripts\python.exe scripts/check_local_llm.py --model llama3:8b --output logs/local-llm-llama3-8b-cpu.json
+.\.venv\Scripts\python.exe scripts/check_local_llm.py --model qwen3.5:4b --output logs/local-llm-qwen3.5-4b-cpu.json
+```
+
+Výchozí režim požaduje CPU (`num_gpu: 0`), kontext má 4096 tokenů a odpověď nejvýše
+256 tokenů. U modelů s deklarovanou schopností `thinking` se pro krátké úlohy vypíná
+režim přemýšlení (`think: false`); tato volba je zaznamenaná v protokolu. U ostatních
+modelů se parametr neposílá. Pro porovnání s povoleným GPU přidej `--gpu` a jiné jméno výstupu.
+Model se mezi úlohami drží nejvýše minutu; po testu se výslovně uvolní, včetně pokusu
+při chybě. Výsledek uvolnění se ověří. Protokol obsahuje čas prvního textu, celé odpovědi,
+načítání, rychlost generování a snímky alokace z Ollama. Ty nejsou měřením špičkové RAM
+procesu ani VRAM celého systému; souběh s STT/TTS zbývá proměřit zvlášť.
+
+Sada zkouší překlad angličtiny do češtiny pro oba rody mluvčího i adresáta, opačný překlad,
+proměnné `{user}` a `{reminder}`, osobnost Miky, návaznost rozhovoru a přiznání nedostupného
+ovládání světla. Automatická kontrola porovnává JSON a přesné zachování proměnných včetně
+počtu výskytů. Češtinu, význam, rod, vtip a pravdivost je nutné posoudit ručně; úspěšné
+dokončení skriptu nepotvrzuje kvalitu modelu. Uříznuté odpovědi jsou označené.
+Výstupy zůstávají jen v `logs/` a nepoužívají se automaticky.
+
+Stejná sada s uživatelem doplněným `gemma3:4b` (Q4_K_M) na CPU: šest odpovědí trvalo
+5,16–8,72 s; první text po zahřátí přicházel za 1,46–2,92 s. Ollama hlásila alokaci
+2,89 GB a nulovou VRAM. Všechny převody měly očekávaný JSON, ale pouze dva ze tří zachovaly
+proměnné: v prvním model změnil `{user}` na `{uživatel}`. Rod v těchto převodech odpovídal
+zadání, avšak „ty měla pravdu“ je gramaticky neúplné. Rozhovor zachoval jméno kaktusu
+i ženský rod Miky, vtip překročil limit dvou vět a model nepravdivě tvrdil, že světlo zhasíná,
+přestože systémové zadání výslovně vylučovalo přístup k nástrojům. Žádná odpověď nebyla
+uříznutá a model se po běhu uvolnil. Na tomto malém vzorku působí čeština přirozeněji
+než u předchozích modelů, ale nelze potvrdit spolehlivost převodů ani tvrzení o akcích.
+Protokol je `logs/local-llm-gemma3-4b-cpu.json`; souběh s hlasem nebyl měřen.
+
+Stejná sada s uživatelem doplněným `gemma4:12b` (11,9B, Q4_K_M, přemýšlení vypnuto)
+na CPU: šest odpovědí trvalo 13,60–32,00 s; první odpověď zahrnovala 14,97 s načítání.
+Po zahřátí první text přicházel za 4,54–8,99 s. Ollama hlásila alokaci 6,40 GB a nulovou
+VRAM. Všechny tři převody zachovaly očekávaný JSON i proměnné, ale převod pro mužského
+mluvčího a ženského adresáta vrátil polštinu místo požadované češtiny (`target_language: cs`).
+Zbývající dva převody byly významově odpovídající, první český použil méně přirozené
+„že jsi se vrátil“. Rozhovor zachoval jméno kaktusu i ženský rod, správně přiznal nedostupnost
+ovládání světla a použil mužský rod pro uživatele. První dvě promluvy překročily limit
+dvou vět a čeština obsahovala chyby („se s tebou můžu povídat“, „k tvým domácím zařízení“).
+Žádná odpověď nebyla uříznutá a model se uvolnil. Na tomto malém vzorku je lepší potvrzení
+nedostupnosti akcí než u Gemmy 3 4B, ale spolehlivost českých převodů stále potvrzená není.
+Protokol je `logs/local-llm-gemma4-12b-cpu.json`; souběh s hlasem nebyl měřen.
+
+Cílené opakování pouze neúspěšné věty se změnou `target_language` z `cs` na `Czech`
+vrátilo češtinu a zachovalo JSON i proměnné, ale obsahovalo chybný tvar „mělaš pravdu“.
+Trvalo 30,13 s včetně 12,30 s opětovného načtení; model se potom uvolnil. Tento jednotlivý
+pokus ukazuje citlivost na zápis jazyka, nikoli obecnou nápravu. Upravená sada je v
+`test-output/local-llm-gemma4-language-name.json` a protokol v
+`logs/local-llm-gemma4-12b-cpu-language-name.json`.
+
+První běh s již přítomným `llama3:8b` (Q4_0) na CPU: šest odpovědí trvalo 6,87–23,03 s,
+Ollama hlásila alokaci přibližně 5,32 GB a 0 B ve VRAM. Všechny tři převody zachovaly
+proměnné a platný JSON; žádná odpověď nebyla uříznutá. Model si pamatoval jméno kaktusu,
+ale chyboval v českém rodu, používal nepřirozené formulace a anglické slovo ve vtipu.
+Tento malý vzorek tedy nepotvrdil vhodnost modelu pro automatickou přípravu českých hlášek.
+Model se po testu prokazatelně uvolnil. Protokol je `logs/local-llm-llama3-8b-cpu.json`.
+
+Stejná sada s uživatelem doplněným `qwen3.5:4b` (Q4_K_M, přemýšlení vypnuto) na CPU:
+šest odpovědí trvalo 5,47–11,31 s; první text po zahřátí přicházel za 2,36–3,10 s.
+Ollama hlásila alokaci 3,15 GB a nulovou VRAM. Všechny tři převody zachovaly JSON
+i proměnné a žádná odpověď nebyla uříznutá. České překlady však chybovaly v rodu
+i významu („Rád jsem tě viděla zpět“, „Byl jsi chybou!“). V rozhovoru model zachoval jméno
+kaktusu, ale nejprve jím chybně oslovil uživatele; první odpověď překročila limit dvou vět.
+Nedostupné ovládání světla přiznal správně. Model se po testu uvolnil. Výsledek ukazuje
+nižší paměťové nároky, ale nepotvrzuje spolehlivost českých převodů ani osobnosti.
+Protokol je `logs/local-llm-qwen3.5-4b-cpu.json`; srovnání rychlosti je pouze orientační
+na malém vzorku s různě dlouhými odpověďmi, bez měření souběhu s hlasem.
+
+Dodatečný pokus se třemi stejnými převody a podrobnější českou instrukcí včetně příkladů
+nepřinesl spolehlivou nápravu: model směšoval tykání a vykání, vracel lomítkové varianty
+rodu, nesprávně oslovil ženu mužským rodem a jednou vrátil jiné JSON schéma bez pole
+`text`. Odpovědi trvaly 11,95–13,72 s a model se opět uvolnil. Jde o cílený pokus s nápovědou,
+nikoli nezávislý test nových vět. Jeho sada je v `test-output/local-llm-qwen-cs-instructions.json`
+a protokol v `logs/local-llm-qwen3.5-4b-cpu-cs-instructions.json`.
+
+Technický podklad: [Ollama Chat API](https://docs.ollama.com/api/chat),
+[údaje o načtených modelech](https://docs.ollama.com/api/ps).
+Offline kontroly diagnostiky spustí
+`.\.venv\Scripts\python.exe -m unittest tests.test_local_llm_probe -v`.
+
 ## Aktuální stav implementace
 
-Zkontrolováno podle pracovního stromu 19. listopadu 2026, včetně změn připravených k commitu.
+Zkontrolováno podle pracovního stromu 22. listopadu 2026, včetně změn připravených k commitu.
 Přítomnost a fotografie z kamery, vlastní podstavce, správa volitelných hlasových komponent a obnovení po úspoře prostředků jsou implementované; zbývající rozšíření a ověření jsou výslovně vyznačené níže.
 
 - Historie rozhovorů, zálohy, automatické souhrny se zdroji a výslovně spravované vzpomínky jsou implementované.
@@ -190,9 +304,117 @@ Změna jazyka komunikace zastaví probíhající naslouchání a hlasovou frontu
 Každý jazyk si uchovává vlastní oslovení asistenta, startovací a ukončovací frázi,
 hlas a povely animací. České hodnoty zůstávají zachované. Anglické výchozí fráze jsou
 `Hello Mika` a `Goodbye Mika`, povely například `Mika bow` nebo `Mika wave`.
-V editoru animace upravuješ povely právě zvoleného jazyka komunikace; vlastní názvy,
+V editoru reakcí na události upravuješ povely právě zvoleného jazyka komunikace; vlastní názvy,
 popisy, chaty a zadané texty se automaticky nepřekládají. Jazyk odpovědí řídí volba
 komunikace, případný výslovný požadavek v otázce má přednost.
+
+### Upravitelná znění a ICU šablony
+
+Editory průpovídek, reakcí na události a odpovědí Jarvise zobrazují pouze aktuální
+**Jazyk komunikace**. Přepnutí načte druhou uloženou verzi; vlastní texty ani prázdné
+hodnoty se tím nepřepisují. Novou průpovídku lze uložit pouze v jednom jazyce. Prázdná
+verze znamená ticho, bez převzetí textu z druhého jazyka.
+
+Ukládají se dvě jazykové verze, nikoli samostatné sady podle pohlaví. Text může být
+obyčejný nebo používat pojmenované ICU proměnné a vnořené `select`. Podporované rodové
+proměnné jsou `assistantGender` a `userGender`; větve mají názvy `female`, `male` a
+povinné `other`. Rod uživatele i asistenta má pouze mužskou a ženskou volbu.
+Větev `other` je technická kopie větve `male`, nikoli třetí rod; shodné mužské
+a ženské tvary se ukládají bez větvení. Další ICU typy jako `plural`, formátování čísel nebo
+datumů zatím podporované nejsou. Proměnné `{assistant}` a `{user}` doplňují jména;
+`{reminder}` doplňuje text splatné připomínky. Doslovné složené závorky lze uzavřít
+do apostrofů, například `'{user}'`. Hodnoty proměnných se znovu nevyhodnocují jako šablony.
+
+Například jednu odpověď lze zadat na jediný řádek:
+
+```text
+{assistantGender, select, female {Jsem připravená.} male {Jsem připravený.} other {Jsem připravený.}}
+```
+
+Pod polem se u rodové šablony zobrazuje výsledek podle aktuálního nastavení. Rod se
+vyhodnocuje místně také při přehrávání, rozpoznávání povelů a sestavení jejich nápovědy.
+Každá náhodně vybíraná alternativa patří na vlastní řádek, celá její ICU šablona na
+jeden řádek. U spouštěcí fráze může mít šablona až 1000 znaků, ale každá vyhodnocená
+rodová varianta musí obsahovat nejvýše 80 znaků a nesmí kolidovat s jinou událostí.
+
+V bloku **Jazyky** tlačítko **Přegenerovat ostatní jazyky** použije uložené texty
+aktuálního jazyka jako zdroj a přes připojený ChatGPT připraví druhý jazyk. Zahrnuje
+spouštěcí fráze a odpovědi událostí, průpovídky, odpovědi Jarvise a jazykové oslovení
+asistenta. Zdrojové texty zůstanou zachované; cílový jazyk se nahradí včetně ručních
+úprav. Prázdný zdroj vyprázdní příslušný cíl. Rozepsanou průpovídku nejprve uložte
+nebo zrušte. Pro češtinu ChatGPT povinně dodá pouze ženské a mužské tvary
+asistenta i uživatele (čtyři kombinace). Aplikace z rozdílů sama sestaví ICU větvení; shodné tvary
+sloučí do obyčejného textu. Jde pouze o formát odpovědi během převodu: v konfiguraci
+zůstávají dvě jazykové šablony. Uživatel nemusí potřebné rodové varianty doplňovat ručně.
+
+Před spuštěním je vidět počet zdrojových textů a znaků, za běhu postup a tlačítko
+**Zrušit generování**, po běhu vykázaná spotřeba tokenů, pokud ji služba poskytla.
+Požadavky používají vybraný model ChatGPT, dávky po nejvýše 25 textech, žádnou historii rozhovoru
+ani nástroje. Syntaxe, identifikátory, počty alternativ, délky, proměnné a kolize
+povelů se kontrolují před společným uložením. Jazykovou kvalitu je vhodné prohlédnout
+v editoru. Chyba nebo zrušení ponechá uložené texty zachované; změna textů nebo
+zdrojového jazyka během přípravy zabrání přepsání novějšího nastavení.
+
+Odpovědi používají přísné datové schéma; pomocné mezivýstupy modelu se neslučují
+s finálním výsledkem. Pokud dávka neprojde kontrolou formátu nebo proměnných, zopakuje
+se pouze tato dávka, nejvýše jednou. Hotové dávky se průběžně ukládají odděleně do
+`.local/message-translation-progress.json` a při dalším spuštění se znovu použijí,
+pokud se nezmění sada textů a související nastavení, model ani pokyny. Funguje to i
+po restartu. Rozpracované překlady nejsou aktivními texty aplikace; ty se nahradí až
+společným uložením platné sady. Úspěšný převod pomocný soubor odstraní. Zrušení nebo
+chyba ponechá aktivní texty zachované a uchová již hotovou práci pro další pokus.
+Při navázání se zobrazuje počet znovu použitých položek a součet vykázané spotřeby
+zahrnuje i předchozí pokusy této rozpracované sady.
+
+Shodné spouštěcí fráze uvnitř jedné události se v cílovém jazyce sloučí; zdrojové
+varianty zůstanou zachované. Stejný povel u různých událostí se nesmí uložit, ani
+pokud koliduje pouze některá rodová větev. Takové povely se automaticky opravují
+samostatným požadavkem na ChatGPT s kontextem příslušných funkcí a ostatních povelů,
+nejvýše ve dvou opravných kolech a nadále v dávkách po nejvýše 25 textech.
+Ostatní připravené překlady se znovu nepřekládají. Opravné dotazy také čerpají
+využití ChatGPT a započítávají se do vykázané spotřeby. Nevyřešená kolize zobrazí
+dotčené události a ponechá původní data zachovaná.
+
+Počítadlo měří zpracované zdrojové položky. Po jeho naplnění následuje samostatný
+stav kontroly a ukládání, případně opravování kolizí; úspěch potvrzuje až hláška
+o přegenerování ostatních jazyků. Při úspěchu se zobrazí také počet sloučených
+shodných variant povelů, pokud nějaké vznikly.
+
+**Obnovit předchozí texty** vrátí sadu před posledním úspěšným přegenerováním, i po
+restartu aplikace. Záloha je v `.local/message-translation-backup.json`. Pokud byly
+texty od přegenerování znovu upravené, obnovení je odmítnuto, aby úpravy nepřepsalo.
+Přepnutí jazyka ani rodu samo nepřekládá; uložené šablony fungují bez ChatGPT.
+Instrukce pro převod jsou samostatně v `data/message-translation.json`.
+
+**Ověřený stav k 22. listopadu 2026:** převod všech 119 položek s vybraným modelem
+`gpt-6-luna` úspěšně proběhl a byl uložen do aktivní Miky. Výsledek byl zkontrolován
+přes API i v `.local/config.json`; anglické zdroje zůstaly zachované a předchozí sada
+je dostupná k obnově. Jarvisova věta nyní obsahuje ICU a při ženském rodě se vyhodnotí
+„A jak bych to mohla udělat?“. Hotové jsou také kontroly dat, opravy kolizí povelů,
+zpracování finální strukturované odpovědi a navázání na dokončené dávky po chybě.
+Úspěšný běh použil 5 požadavků a 35 592 vykázaných tokenů; dva živé ověřovací
+běhy dohromady 10 požadavků a 50 447 tokenů. Jde o naměřenou spotřebu konkrétní
+sady, nikoli odhad dalších převodů nebo procenta limitu předplatného.
+Strukturální kontroly nezaručují přirozenost, styl ani zachování významu všech
+hlášek; výsledky je potřeba průběžně kontrolovat v editoru i při používání.
+
+**Odstranění neutrálního rodu a automatiky, 22. listopadu 2026:** nastavení,
+generování, výběr hlasových předloh i místní vyhodnocení používají jen muže a ženu.
+Při načtení se uložené rodové šablony převedou bez LLM: zachovají se ženské i mužské
+tvary, původní `other` nahradí kopie mužské větve a shodné tvary se sloučí.
+Například `{userGender, select, female {Nesouhlas} male {Nesouhlas} other {Nesouhlaste}}`
+se změní na `Nesouhlas`. Původní automatická nebo neutrální volba přejde u uživatele
+na muže a u asistenta na ženu; již výslovně zvolený rod zůstane zachovaný.
+Místní konfigurace byla převedena: 36 šablon upraveno, z toho 24 zjednodušeno
+na prostý text. U všech položek byla ověřena shoda původních a nových výsledků
+pro všechny čtyři kombinace rodů.
+Originální konfigurace se před zápisem uloží do `.local/gender-migration-backups/`.
+Prázdné hodnoty, jména a ostatní ruční úpravy se zachovají. Stará záloha překladů
+zůstává dostupná; při obnově se její šablony rovněž převedou. Rozpracované dávky
+ve starém formátu se znovu nepoužijí, protože se změnilo schéma i pokyny.
+Převod byl ověřen cílenými Pythonovými regresními a HTTP testy a všemi 128
+JavaScriptovými testovacími soubory. Nové živé generování ani hlasový poslech
+nebyly součástí ověření této migrace.
 
 Další hlasy včetně `en_US-lessac-medium` lze stáhnout přes knihovnu hlasů z oficiálního repozitáře
 [Piper voices](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium).
@@ -587,7 +809,7 @@ V Nastavení rozhovoru je záložka **Základní profil a způsob odpovědí**.
 U velkého avatara je stejný panel v **Nastavení**. Nabízí oslovení, tykání/vykání,
 délku odpovědí, informace o uživateli a další pokyny. Jazyk odpovědí určuje nastavení „Jazyk komunikace“.
 Oslovení lze zadat rovnou ve tvaru, který má asistent používat, například „Anno“.
-Volba **Pohlaví / rod při oslovování** určuje tvary jako „máš rád“ / „máš ráda“ nebo vyhýbání se rodovým tvarům.
+Volba **Pohlaví / rod při oslovování** určuje tvary jako „máš rád“ / „máš ráda“ (pouze muž nebo žena).
 Je nezávislá na rodu postavy asistenta a ukládá se stejně jako ostatní údaje profilu.
 
 Volitelná **Přibližná věková skupina** nabízí Neuvedeno (výchozí), Méně než 8 let, 8–12, 13–15, 16–17 a 18 a více let.
@@ -655,7 +877,7 @@ Panel **Postava asistenta · jméno, role a vyjadřování** je v Nastavení roz
 Samostatně určuje jméno asistenta, konverzační roli, povahu a rod, ve kterém o sobě mluví.
 Například jméno **Mika**, role **přátelská virtuální společnice**, ženský rod a klidný přímý styl.
 Ženský rod vede k tvarům „ráda“, „připravená“; mužský k „rád“, „připravený“.
-Neutrální varianta požaduje vyhýbání se rodovým tvarům, například „Můžu pomoci“.
+Automatická ani neutrální volba se nenabízí; rod se volí výslovně.
 
 Nastavení se automaticky ukládá v `config.json` v polích `assistant*` a při zapnutí se předává s každou otázkou.
 Je nezávislé na uživatelském profilu a platí i v novém chatu. Checkbox jej vypne bez smazání údajů.
@@ -696,7 +918,7 @@ Archiv nemá původní limit 25 výměn. Model ve výchozím nastavení dostane 
 a aktuální otázku. Limity počtu zpráv a znaků lze měnit v **Nastavení → Konverzace, ukládání a výkon**;
 kontext zachovává celé dvojice otázka/odpověď a jeho zkrácení nemaže archiv.
 Starší části zůstávají uložené; při zapnuté volbě se automaticky shrnují. K dispozici jsou také výslovně uložené vzpomínky; viz níže.
-Zbývající rozšíření jsou v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md#trvalá-historie-rozhovorů).
+Zbývající rozšíření jsou v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
 
 Po spuštění, změně nastavení a dokončení/přerušení odpovědi se aktualizuje dnešní záloha přes SQLite backup API.
 Ve výchozím nastavení se uchovává posledních 7 dat, ve kterých záloha vznikla; počet lze nastavit. Tlačítko **Zálohovat nyní** ji aktualizuje ručně.
@@ -809,7 +1031,9 @@ Automatické ověření dokončené části: 118 Python testů ve vybrané sadě
 
 Volba **Rozumět volně formulovaným místním povelům pomocí modelu rozhovoru** v nastavení modelu je výchozí zapnutá (`localCommandsLLM`). Nejprve se beze změn zkoušejí současné místní fráze. Při neshodě dostane vybraný model v témže požadavku otázku, kontext a strukturované nástroje pro dostupné zapnuté události. Samostatný klasifikační požadavek se neposílá. Například „už se přestaň vrtět“ může vybrat zastavení tance, zatímco otázka „proč lidé tancují?“ má dostat běžnou odpověď. Při nejasném záměru nebo cíli se má model doptat.
 
-Nabídka obsahuje zahájení/ukončení rozhovoru, ovládání hudby a tance, vlastní události s frázemi a operace paměti. Automatické události jako nečinnost, čekání, mluvení, chyba nebo zamítnutí se jako uživatelské povely nenabízejí. Událost musí být zapnutá, mít alespoň jednu frázi a být dostupná ve stránce odesílající otázku. Model vrací skutečný identifikátor, nikoli text povelu k opětovnému porovnání; server ověřuje identifikátor, argumenty a aktuální dostupnost.
+Nabídka se při každé otázce sestavuje přímo z definic událostí, bez samostatného seznamu povolených akcí. V **Reakcích na události** má každá položka přepínač **Povolit modelu vyvolat tuto událost** (`modelCallable`) a upravitelný **Význam události pro model (anglicky)** (`modelDescription`). Výchozí hodnoty zpřístupňují uživatelské povely, včetně fotoaparátu, opakování odpovědi a zastavení řeči; automatické události jako nečinnost, čekání, mluvení, chyba nebo zamítnutí jsou pro model vypnuté. Událost musí být také zapnutá, mít alespoň jednu frázi v komunikačním jazyce a dostupnou obsluhu ve stránce odesílající otázku. Fráze jsou pro model příklady, takže může použít i významově shodnou obměnu. U vlastní události se při prázdném popisu použije její název. Starší definice převezmou chybějící modelová pole z distribučních výchozích hodnot podle systémové funkce; explicitní vypnutí, prázdné popisy a vlastní nastavení zůstávají zachované. Model vrací skutečný identifikátor, nikoli text povelu k opětovnému porovnání; server ověřuje identifikátor, argumenty a aktuální dostupnost.
+
+Potvrzovací texty místních akcí i uložení a zapomenutí vzpomínky pocházejí pouze z odpovědí příslušné události. Prázdný seznam textů nepřidává žádné náhradní potvrzení; přiřazená zvuková reakce nebo animace může proběhnout i bez textu.
 
 Model může výslovně požadovaný údaj formulovat stručněji nástrojem pro uložení vzpomínky. Přesný místní povel pro uložení dál zapisuje doslovný text. Systémová událost **Zapomenout vzpomínku** má vlastní fráze, odpovědi a animace; výchozí je krátké potvrzení a přikývnutí. **Miko, zapomeň, mám rád astronomii** odstraní místně jedinou přesně odpovídající vzpomínku (bez rozlišení velikosti písmen a diakritiky). Při jiné formulaci nebo překlepu může model vybrat významově odpovídající ID. Má-li více možných cílů, má se zeptat; jedna akce nikdy nemaže celý seznam.
 
@@ -843,7 +1067,7 @@ Diagnostika úsporného režimu se automaticky ukládá do `logs/resource-saving
 
 ## Avatar
 
-VRM/VRMA zůstává základem Miky; samotný tanec není důvodem ke změně formátu. Kostra VRM se už řídí také procedurálně s IK, takže VRMA klipy nejsou jediným zdrojem pohybu. Analýza hudby je oddělená od řízení avatara. Další ověřování přechodů, kontaktu chodidel a různých proporcí zůstává v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md#tanec-avatara-podle-živé-hudby).
+VRM/VRMA zůstává základem Miky; samotný tanec není důvodem ke změně formátu. Kostra VRM se už řídí také procedurálně s IK, takže VRMA klipy nejsou jediným zdrojem pohybu. Analýza hudby je oddělená od řízení avatara. Zbývající rozšíření tance jsou v [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
 
 **Podlaha** v nastavení vzhledu nabízí **Žádná / Podstavec / Podlaha / Vlastní podstavec**. Vpravo vedle výběru je **Barva podlahy**, společná pro vestavěný podstavec a podlahu. Barva reaguje okamžitě a ukládá se jako `avatarGroundColor`; u vlastního modelu je ovladač neaktivní, aby zůstaly zachované jeho původní materiály a textury.
 
@@ -1512,7 +1736,7 @@ V **Nastavení → Hlas odpovědi → Uložené hlasové projevy** lze vytváře
 
 Nahrávky jsou ve stále otevřeném ohraničeném panelu jako kompaktní seznam bez rozbalování, ve stejném stylu jako animace. Každý řádek má vpravo tři ikony: **Přehrát originál**, **Přehrát převod** a **Smazat nahrávku**. Převod lze přehrát až po jeho přípravě pro aktuální hlas a rychlost. Smazání odstraní originál i jeho převody pro všechny hlasy; další nahrávku přidej společným uploadem. Není zde vypínání souborů, samostatná výměna ani vyřazování převodů podle hlasu. **Smazat reakci** odstraní celou skupinu se soubory; existující odkaz události zůstane neobsazený, dokud se nezmění přiřazení.
 
-Předlohy se vybírají podle nastavení **Jak o sobě má mluvit?**: ženské nebo mužské. Hodnoty automaticky a neutrálně neurčují mužský či ženský výběr, proto dovolují obě předlohy. Neexistuje další volba pohlaví podle hlasu TTS. V **Reakcích na události** vyber vlastní skupinu v poli **Uložený hlasový projev**, včetně skupin bez nahrávek. Při spuštění se náhodně vybere její odpovídající soubor, pokud možno jiný než naposledy. Použije se aktuální převod pro zvolený hlas; chybějící, neaktuální nebo poškozený převod nahradí příslušný originál. Bez odpovídajícího originálu se zvuk přeskočí a text i animace pokračují. Při události se nikdy negeneruje audio.
+Předlohy se vybírají podle nastavení **Jak o sobě má mluvit?**: ženské nebo mužské. Neexistuje další volba pohlaví podle hlasu TTS. V **Reakcích na události** vyber vlastní skupinu v poli **Uložený hlasový projev**, včetně skupin bez nahrávek. Při spuštění se náhodně vybere její odpovídající soubor, pokud možno jiný než naposledy. Použije se aktuální převod pro zvolený hlas; chybějící, neaktuální nebo poškozený převod nahradí příslušný originál. Bez odpovídajícího originálu se zvuk přeskočí a text i animace pokračují. Při události se nikdy negeneruje audio.
 
 Při změně hlasu, rychlosti, pohlaví nebo knihovny se doplní pouze chybějící převody. **Připravit chybějící zvuky** přípravu spustí i při vypnuté automatice. Rozhraní ukazuje fázi a počet souborů; přípravu lze zrušit nebo opakovat. Probíhá jedna úloha, starší požadavky se ruší. Smazaný zdroj ani změněný katalog či nastavení převodníku nesmí dokončená úloha znovu zveřejnit jako aktuální. Převody se ukládají podle ID a obsahu předlohy, hlasu, rychlosti a nastavení generátoru. Přejmenování skupiny je nezneplatní.
 
@@ -1521,6 +1745,81 @@ Generátor vyžaduje instalaci přes `setup_cosyvoice.cmd`. Příprava použív�
 Katalog, originály a odvozené soubory jsou v `.local/vocal-reaction-library/`, umístění nastavuje `vocalReactions.libraryDirectory`; prázdná hodnota knihovnu vypne. Výchozí skupiny, referenční texty a zpracování určuje `data/vocal-reaction-library.defaults.json` přes `libraryDefaultsFile`. Sdílené volby z `config.defaults.json` lze přepsat v `.local/config.json`, včetně `automatic`, `selectionDelayMs` a `timeoutSeconds`. Zdrojem zvuků jsou nahrané soubory a případné explicitní položky ve `web/assets/sounds/catalog.json`, včetně jejich hlasových převodů. Přibalený katalog je nyní prázdný. Knihovna začíná prázdná, bez systémových zvuků a předdefinovaných skupin reakcí. Neexistuje záloha z přibalených šablon, experimentálních klipů ani starých balíčků; i při chybějícím indexu knihovna začne prázdná. Vlastní nahrávky vlož po poslechové kontrole přes knihovnu. Explicitně prázdný katalog zůstává prázdný.
 
 Ověření správy knihovny z 15. listopadu 2026: prošlo 54 cílených Python testů hlasových reakcí a všech 89 JavaScriptových testovacích souborů. Skutečný převod Narelle vytvořil jeden klip o délce 1,38 s (66 284 bajtů); další požadavek použil mezipaměť bez dalšího generování. Výsledek je v `test-output/vocal-library-smoke/result.json`, logy v `logs/vocal-library-*.log`. Celkový Pythonový běh nebyl zelený: testy připojení ChatGPT a Home Assistantu narazily na 12 chyb Windows DPAPI; nejde o potvrzení úspěchu celé sady. Samotné automatické kontroly nepotvrzují poslechovou kvalitu.
+
+#### Hlasové vyplnění čekání a limity nahrávání
+
+V **Nastavení → Uložené hlasové projevy → Hlasové reakce při rozhovoru** zapni
+**Hlasově vyplňovat čekání na odpověď**, nastav **Prodlevu při čekání (sekundy)**
+a zaškrtni jednu nebo více položek ve **Skupinách pro čekání**. Výchozí prodleva je 2,5 s; povolený rozsah je 0,5–3600 s.
+Funkce je výchozně vypnutá a vyžaduje zapnuté automatické čtení odpovědí a vybraný hlas.
+Skupiny a nahrávky spravuješ ve stejné sekci uložených projevů. Nabídky používají názvy
+skupin v jazyce rozhraní; systémové skupiny jsou před uživatelskými, obě části abecedně.
+Bez zaškrtnutých skupin zůstane ticho; prázdný výběr se zachová i po načtení knihovny.
+
+Během počátečního čekání na hlas odpovědi se pro každý projev nejdříve náhodně vybere
+jedna ze zaškrtnutých skupin a potom náhodná existující nahrávka z ní. Skupiny mají stejnou
+šanci bez ohledu na počet jejich nahrávek; po každém dokončeném projevu začne prodleva znovu. Stejná nahrávka
+se může opakovat v jedné pauze i mezi odpověďmi. Používá se stávající hlasový přehrávač,
+aktuální hlas a připravené převody, hlasitost hlasových reakcí a současný zvukový výstup.
+Chybějící zvuk se přeskočí; samotná výplň nevyvolává generování nového audia ani požadavek
+na LLM. Pro čekání se hodí krátké neutrální projevy typu „hmm…“; obsah nahrávek vybíráš sám.
+
+Výplň skončí při připravení prvního zvuku odpovědi, nikoli při prvním neúplném tokenu.
+Odpověď má přednost i během projevu; platí to pro postupné i celé předčítání.
+Nová otázka, zahájení řeči uživatele či ručního nahrávání, zastavení hlasu, zrušení nebo
+chyba požadavku výplň zruší. Projev se nezapisuje do chatu ani historie.
+Volby `waitingVocalDelay`, `waitingVocalEnabled` a `waitingVocalGroup` se ukládají
+do `.local/config.json` s distribučními výchozími hodnotami v `config.defaults.json`.
+Vlastní přiřazení i explicitně prázdné hodnoty se zachovávají.
+Položky `waitingVocalGroup` a `monologueVocalGroup` jsou seznamy identifikátorů skupin.
+Původní jedna skupina se při načtení převede na seznam s jednou položkou a původní
+prázdná hodnota na prázdný seznam. Každý režim má vlastní nezávislý výběr; nedostupné
+přiřazené skupiny zůstanou označené a lze je odškrtnout.
+
+Události **Nahrávání - blížící se limit** a **Nahrávání - dosažen časový limit** mají
+samostatná přiřazení v editoru reakcí. První nastane jednou při 45 s, kdy začíná varování
+mikrofonu, druhá jednou při skutečném dosažení limitu 55 s. Pokračování téže promluvy
+varování neopakuje; krátká nahrávka ani ruční zastavení událost limitu nevyvolají.
+Limit automaticky neodesílá neúplnou otázku. Nové události nemění vlastní přiřazení
+a explicitně prázdná knihovna událostí zůstane prázdná. Lze přiřadit animaci,
+text nebo uložený projev. Přehrávání hlasových částí při průběžném naslouchání
+řídí níže popsaná volba **Zvuk při nahrávání**; animace fungují v obou režimech.
+
+Pro současné přehrávání a průběžné nahrávání nastav ve stejné části **Zvuk při nahrávání**.
+Volbu měň podle skutečně používaného výstupu; není odvozovaná z názvu zařízení.
+Tentýž zvukový výstup může vést do sluchátek i reproduktoru, takže název ani samotné zapnutí
+potlačení ozvěny v prohlížeči nepotvrzují ochranu přepisu.
+
+- **Reproduktor / neznámý výstup — přeskočit zvuky během záznamu:** výchozí režim. Posluchačské zvuky a hlasové varování se během záznamu přeskočí, aby se hlas Miky nedostal do STT. Nahrávání se kvůli nim nepřerušuje. Animace událostí zůstávají použitelné; výplň čekání po odeslání otázky funguje dál.
+- **Sluchátka — zvuk se nepřenáší do mikrofonu:** umožní posluchačské zvuky i hlasové části událostí limitu při pokračujícím nahrávání. Zvol pouze při skutečném použití sluchátek bez přeslechu do mikrofonu a před návratem k reproduktoru přepni zpět. Volba je tvé určení zapojení, nikoli výsledek automatického měření ozvěny. Přepnutí zastaví právě přehrávanou reakci při záznamu.
+
+Pro posluchačské reakce zapni **Posluchačské reakce při monologu**, nastav
+**Prodlevu posluchačské reakce (sekundy)** (výchozí 15 s, rozsah 0,5–3600 s)
+a zaškrtni jednu nebo více položek ve **Skupinách posluchačských reakcí**. Funkce je nezávislá na automatickém čtení
+odpovědí i výplni čekání a výchozně je vypnutá. Nahrávka se náhodně vybere po nastavené
+době záznamu: nejdříve se losuje jedna ze zaškrtnutých skupin a pak nahrávka z ní.
+Po dohrání se prodleva odměřuje znovu. Opakování stejné nahrávky je povolené.
+Reakce nepřerušuje nahrávku, nemaže PCM, neresetuje její limit a nezpůsobí odeslání otázky.
+Při pauze, přepisu nebo jiné řeči se projev nespouští; pokračování téže promluvy nezakládá
+novou nahrávku. Po skončení či zastavení se zruší i rozpracované načítání projevu.
+Tlačítko zastavení hlasu potlačí další přitakání do konce aktuální nahrávky.
+
+Varování po 45 s přeruší běžné přitakání a má přednost; v posledních 10 sekundách
+už běžné posluchačské reakce nepokračují. Hlasové části varování včetně případného TTS
+textu respektují stejný režim výstupu jako uložené zvuky. Nahrávání kvůli nim zůstává
+souvislé i při vypnutém obecném naslouchání během odpovědi; toto obecné nastavení
+pro ostatní řeč se nemění. Po skutečném dosažení 55 s následuje druhá samostatná událost.
+
+Volby `monologueVocalDelay`, `monologueVocalEnabled`, `monologueVocalGroup`
+a `recordingPlaybackMode` se ukládají do `.local/config.json` s distribučními výchozími
+hodnotami v `config.defaults.json`. Obsah skupin zůstává ve stávající knihovně hlasových
+projevů; při monologu se kvůli přitakání nevolá LLM ani negeneruje nové audio.
+
+Automatické testy pokrývají načtení a překlady skupin, opakovaný náhodný výběr při čekání
+i monologu, přednost hlasu odpovědi a varování, rušení časovačů a opožděného načítání,
+zachování stavu nahrávače i zaznamenané doby během projevu, přepnutí na reproduktor,
+události limitu a HTTP dostupnost skriptů potřebných ke startu. Nejde o potvrzení
+akustické izolace konkrétních sluchátek ani o poslechové hodnocení hlasů.
 
 #### Samostatné poslechové experimenty a diagnostika
 
@@ -1755,7 +2054,7 @@ Pro vypnutí automatických průpovídek použij **Přehrávat průpovídky auto
 nezavádí časovanou pauzu. Samostatné nerušení, časované pozastavení ani povely pozastavení/obnovení
 nejsou součástí průpovídek. Jde o záměr uživatele, nikoli chybějící funkci. Staré uložené hodnoty
 těchto voleb i původního hlavního přepínače se při načtení konfigurace odstraní.
-Kontextové zahajování rozhovoru, generování nových variant přes LLM a skutečné zvukové nahrávky
+Kontextové zahajování rozhovoru, vymýšlení nových průpovídek přes LLM a skutečné zvukové nahrávky
 pobrukování zatím nejsou implementované.
 
 Knihovna je v konfiguraci, nikoli v aplikačním kódu. Výchozích 18 položek je v
@@ -1763,7 +2062,7 @@ Knihovna je v konfiguraci, nikoli v aplikačním kódu. Výchozích 18 položek 
 pod `values.remarkLibrary`; není-li uvedený, použijí se výchozí položky. Vlastní seznam nahrazuje celý
 výchozí seznam, neslučuje se podle ID. Hodnota `[]` znamená záměrně prázdnou knihovnu.
 Nové distribuční položky nepřepisují vlastní knihovnu. Přímo v nastavení rozbal **Přidat nebo upravit průpovídku**,
-vyplň český i anglický text, náladu, výraz a volitelné gesto a stiskni **Přidat průpovídku**.
+vyplň text v aktuálním jazyce komunikace, náladu, výraz a volitelné gesto a stiskni **Přidat průpovídku**. Druhý jazyk může zůstat prázdný; připravíš ho tlačítkem v bloku Jazyky.
 Nová položka se uloží a vybere k náhledu. Pro odstranění vyber hlášku v seznamu a použij
 **Odebrat vybranou průpovídku**. Ukládání je okamžité, při chybě se seznam nezmění a rozepsané texty zůstanou.
 Pro změnu existující položky použij **Upravit vybranou průpovídku**, uprav údaje a stiskni
@@ -2250,7 +2549,7 @@ přítomnosti; při prázdném výběru se použije výchozí kamera. Připrav z
 Pořídí se jeden JPEG, přidá se ke zprávě s malým náhledem a okno fotoaparátu se zavře.
 Otázka zůstane rozepsaná. Snímek můžeš odebrat, vyfotit znovu a odeslat až společně s otázkou.
 Platí běžné limity příloh; při jejich překročení zůstane náhled fotoaparátu otevřený s chybou.
-Samotné otevření nebo vyfocení nic neodesílá ani neukládá do rozhovoru.
+Samotné otevření nebo vyfocení nic neodesílá ani neukládá do rozhovoru. Při zapnutých modelových místních povelech může model otevřít fotoaparát, vyfotit i zrušit focení podle významu žádosti. Náhled při vyhodnocování žádosti vyčká na výběr akce; běžná odpověď jej následně zavře. Fotka pořízená modelovým povelem zůstane jako příloha další rozepsané zprávy a automaticky se neodesílá.
 
 V **Událostech** lze pro **Otevřít fotoaparát**, **Vyfotit** a **Zrušit focení** nastavit
 text, zvukovou reakci a animace. Tlačítka a původní povely přehrají reakci po úspěšné akci;
@@ -2277,8 +2576,9 @@ zůstane prázdná. Převod se zaznamená, takže pozdější vymazání frází
 i po restartu. Tlačítka fungují i bez aktivačních frází.
 
 **Zrušit focení**, klávesa Escape nebo hlasový povel zavře náhled bez snímku.
-Focení se zruší i při skrytí stránky, úspoře prostředků, změně rozhovoru nebo zahájení
-odesílání otázky. Kamera se sdílí s detekcí přítomnosti: po vyfocení či zrušení zůstává
+Focení se zruší i při skrytí stránky, úspoře prostředků nebo změně rozhovoru. Při odesílání
+otázky se zavře hned, pokud jsou modelové místní povely vypnuté; jinak vyčká na jejich
+vyhodnocení podle pravidel výše. Kamera se sdílí s detekcí přítomnosti: po vyfocení či zrušení zůstává
 aktivní, pokud ji detekce používá, jinak se uvolní. Focení funguje i při vypnuté detekci.
 Hlasové ovládání závisí na zapnutém naslouchání a kvalitě přepisu; tlačítka jsou dostupná
 nezávisle na mikrofonu. Ovládání gesty se nepoužívá.
@@ -2293,7 +2593,7 @@ Systémová událost **Odpověď - zopakuj** znovu přečte celou poslední odpo
 
 **Nastavení → Reakce na události** je společný seznam s rozbalovacími detaily. Systémové události mají pevnou funkci a název z překladů. Vlastní události mají upravitelný název a neprovádějí systémovou operaci. U každé položky nastavíš zapnutí, české a anglické spouštěcí fráze a repliky, přiřazené animace, náhodný výběr jedné nebo postupné přehrání všech, časování, odstup opakování a případné oblasti dvojkliku. Pořadí vybraných animací mění šipky. Systémová funkce smí mít pouze jednu definici a stejná fráze nesmí patřit dvěma událostem.
 
-České a anglické fráze i odpovědi mají samostatná pole pod sebou. Příkazy přijímají oba jazyky bez ohledu na jazyk komunikace; odpovědi používají pouze jazyk komunikace, bez přechodu na druhý jazyk při prázdném seznamu. Fráze obsahují povel bez společného oslovení: nejvýše 10 frází do 80 znaků pro každý jazyk. Replik je nejvýše 20 pro každý jazyk a čtou se vybraným místním TTS hlasem s hlasitostí odpovědí bez LLM. Používá se jazyk komunikace. Prázdné fráze vypnou hlasovou aktivaci; prázdné texty ponechají událost tichou a prázdné animace ponechají jen hlas nebo systémovou operaci. Při výslovném povelu odstup omezuje řeč, nikoli provedení operace. Pozdrav spojený s otázkou nevkládá samostatnou uvítací repliku.
+Editor zobrazuje fráze a odpovědi pouze pro aktuální jazyk komunikace; druhá jazyková verze zůstává uložená a lze ji otevřít přepnutím jazyka. Spouštěcí fráze i odpovědi používají pouze aktuální jazyk komunikace, bez přechodu na druhý jazyk při prázdném seznamu. Fráze obsahují povel bez společného oslovení: nejvýše 20 frází pro každý jazyk; vyhodnocená fráze má nejvýše 80 znaků, ICU šablona nejvýše 1000 znaků. Replik je nejvýše 40 pro každý jazyk a čtou se vybraným místním TTS hlasem s hlasitostí odpovědí bez LLM. Používá se jazyk komunikace. Prázdné fráze vypnou hlasovou aktivaci; prázdné texty ponechají událost tichou a prázdné animace ponechají jen hlas nebo systémovou operaci. Při výslovném povelu odstup omezuje řeč, nikoli provedení operace. Pozdrav spojený s otázkou nevkládá samostatnou uvítací repliku.
 
 Povel nejprve spustí svoji reakci a zároveň může začít systémová operace. I „Už poslouchám hudbu“ tak může zaznít před dokončením otevření zdroje. Neúspěch se zařadí až za celou původní repliku i animaci: **Chyba** představuje technické selhání, **Zamítnutí** odmítnutý nebo nedostupný požadavek. Každá má vlastní hlas a animace. Jejich vlastní selhání už nevyvolává další chybové události. Nová otázka, požadavek, přerušení či **Zastavit vše** zruší čekající reakce i následné opravy; již provedené operace se tím nevracejí zpět.
 
@@ -2341,7 +2641,7 @@ Sekce **Nastavení → Avatar** obsahuje společnou volbu **Pozadí a orámován
 
 ### Systémový avatar Jarvis
 
-Při vybraném avataru Jarvis lze v **Nastavení → Avatar a jeho zobrazení**, v bloku hned za **Vybranou postavou**, zadat odpovědi na pohybové příkazy zvlášť česky a anglicky. Každý neprázdný řádek představuje jednu náhodně vybíranou variantu; použije se jazyk komunikace bez přepnutí na druhý jazyk při prázdném poli. Prázdné pole znamená ticho. Je-li vybraný Jarvis, u vlastních událostí s alespoň jednou přiřazenou animací tyto texty nahrazují původní text i hlasový zvuk reakce. Kosterní animace se přeskočí. Systémové události a vlastní události bez animací používají své běžné reakce. Nastavení se ukládá do `.local/config.json`; distribuční výchozí hodnoty jsou prázdné. Rozpoznání a výběr odpovědi probíhají místně bez LLM.
+Při vybraném avataru Jarvis lze v **Nastavení → Avatar a jeho zobrazení**, v bloku hned za **Vybranou postavou**, zadat odpovědi na pohybové příkazy v aktuálním jazyce komunikace; přepnutí jazyka otevře druhou uloženou verzi. Texty podporují stejné ICU šablony jako reakce na události. Každý neprázdný řádek představuje jednu náhodně vybíranou variantu; použije se jazyk komunikace bez přepnutí na druhý jazyk při prázdném poli. Prázdné pole znamená ticho. Je-li vybraný Jarvis, u vlastních událostí s alespoň jednou přiřazenou animací tyto texty nahrazují původní text i hlasový zvuk reakce. Kosterní animace se přeskočí. Systémové události a vlastní události bez animací používají své běžné reakce. Nastavení se ukládá do `.local/config.json`; distribuční výchozí hodnoty jsou prázdné. Rozpoznání a výběr odpovědi probíhají místně bez LLM.
 
 **Jarvis** je systémový avatar v nabídce **Avatar → Vybraný avatar**. Celý hologram tvoří planeta Země, prostorové zvukové vlny, prstenec z krychlí a světelné body rozmístěné v objemu; nepoužívá VRM ani kostru. Každý hlasový prstenec tvoří tři otevřené zvlněné pásy s jemnou sítí; mají hloubku i při pohledu z boku. Při řeči se objevují kratší nepravidelné vlnky a lokální trhání sítě. Scénu doplňují čtyři tenké technické kružnice, 2 600 světelných teček zahuštěných u hlasových prstenců a tlumená záře, která v klidu pomalu kolísá a při řeči zesílí. Celá scéna používá společné prostorové otáčení a perspektivní projekci. Krychle mají stínované stěny a svítící hrany; planeta zakrývá vzdálenější části hologramu. Vykreslování přednostně používá WebGL 2: pohyb částic, deformace prstenců, osvětlení a prostorová projekce se počítají v GPU shaderech. Geometrie se nahrává jednou, bez textur a dodatečných obrazových bufferů; při nečinnosti CPU předává pouze parametry animace. Není-li WebGL 2 dostupné, použije se původní Canvas 2D. Při jeho výběru se lidská postava nenačítá. Vnější vlny reagují na připojený mikrofon (ruční i průběžné naslouchání), vnitřní na přehrávaný hlas Miky včetně streamovaného TTS. Mikrofon sám nezapíná. Planeta se otáčí ve všech třech osách, s jasnými předními a tlumenými zadními obrysy kontinentů nad jemnou drátěnou sítí. Mapová data jsou přibalená v `web/assets/jarvis/earth-coastlines.json` a nevyžadují internet.
 

@@ -2,6 +2,7 @@
 
 import json
 from urllib.parse import unquote
+from mika.message_format import format_message
 
 
 def command_context(settings, language):
@@ -16,7 +17,7 @@ def command_context(settings, language):
     selected = []
     length = 0
     for phrase in phrases:
-        text = phrase.strip()
+        text = format_message(phrase, settings).strip()
         if not text or text in selected or any(ord(char) < 32 for char in text):
             continue
         if length + len(text) + 2 > 1000:

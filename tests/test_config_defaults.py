@@ -12,6 +12,48 @@ from mika.animation_library import AnimationLibrary
 
 
 class DistributionDefaults(unittest.TestCase):
+    def test_conversation_vocals_preserve_empty_groups_and_validate_delays(self):
+        store = self.store()
+        self.assertEqual(store.effective_settings()["recordingPlaybackMode"], "speakers")
+        values = {
+            "waitingVocalEnabled": True,
+            "waitingVocalDelay": 3.5,
+            "waitingVocalGroup": [],
+            "monologueVocalEnabled": False,
+            "monologueVocalDelay": 15,
+            "monologueVocalGroup": ["custom-group", "another-group"],
+            "recordingPlaybackMode": "headphones",
+        }
+        store.patch_settings(values)
+        restored = self.store().effective_settings()
+        for key, value in values.items():
+            self.assertEqual(restored[key], value)
+        for value in ("automatic", "", True, None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                store.patch_settings({"recordingPlaybackMode": value})
+        for key in ("waitingVocalDelay", "monologueVocalDelay"):
+            for value in (0, -1, 3601, True, float("nan"), "2"):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    store.patch_settings({key: value})
+
+    def test_vocal_group_arrays_and_legacy_selection_migration(self):
+        store = self.store()
+        config = json.loads(store.config_path.read_text(encoding="utf-8"))
+        config["values"].update({"waitingVocalGroup": "saved-group", "monologueVocalGroup": ""})
+        store.config_path.write_text(json.dumps(config), encoding="utf-8")
+        migrated = self.store()
+        self.assertEqual(migrated.effective_settings()["waitingVocalGroup"], ["saved-group"])
+        self.assertEqual(migrated.effective_settings()["monologueVocalGroup"], [])
+        saved = migrated.config_path.read_bytes()
+        self.store()
+        self.assertEqual(migrated.config_path.read_bytes(), saved)
+        for key in ("waitingVocalGroup", "monologueVocalGroup"):
+            for value in ([""], ["same", "same"], [None], [["nested"]], ["../invalid"], True):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    migrated.patch_settings({key: value})
+            migrated.patch_settings({key: []})
+            self.assertEqual(self.store().effective_settings()[key], [])
+
     def test_media_selections_and_names_persist_with_explicit_defaults(self):
         store = self.store()
         selections = {
@@ -225,7 +267,15 @@ class DistributionDefaults(unittest.TestCase):
             [item, item],
             [{**item, "id": "../invalid"}],
             [{**item, "text": {"cs": "Missing translation."}}],
-            [{**item, "text": {"cs": "", "en": "Empty translation."}}],
+            [
+                {
+                    **item,
+                    "text": {
+                        "cs": "{assistantGender, select, female {Unclosed}",
+                        "en": "Invalid template.",
+                    },
+                }
+            ],
             [{**item, "gesture": "unknown"}],
             [{**item, "emotion": {}}],
             [{**item, "mood": "unknown"}],

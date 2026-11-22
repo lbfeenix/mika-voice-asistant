@@ -226,11 +226,12 @@ const settle = async () => {
       originalGreeting.phrases[language],
     );
   }
-  assert.ok(
+  assert.equal(
     api.match(originalGreeting.phrases.en[0]),
-    'English commands work with Czech communication',
+    null,
+    'Only current-language commands are active',
   );
-  assert.ok(el('wakePhrase').value.includes(originalGreeting.phrases.en[0]));
+  assert.ok(!el('wakePhrase').value.includes(originalGreeting.phrases.en[0]));
   const fields = [...row().querySelectorAll('textarea')].map((node) => node.dataset.field);
   assert.deepEqual(fields, ['phrases-cs', 'phrases-en', 'text-cs', 'text-en']);
   row().querySelector('[data-field=text-en]').value = 'English greeting';
@@ -245,13 +246,15 @@ const settle = async () => {
   assert.equal(stored.find((item) => item.event === 'wake').text.cs[0], 'Custom greeting');
   assert.deepEqual(stored.find((item) => item.event === 'wake').text.en, ['English greeting']);
   assert.deepEqual(stored.find((item) => item.event === 'wake').phrases.en, ['hello there']);
-  assert.ok(api.match('hello there'));
+  assert.equal(api.match('hello there'), null);
   api.run('wake');
   assert.equal(callbacks.text, 'Custom greeting');
   callbacks.onPlay();
   callbacks.onEnd();
   assert.equal(motions.length, 1);
   el('communicationLanguage').value = 'en';
+  w.dispatchEvent(new w.Event('hlas:communication-language'));
+  assert.ok(api.match('hello there'));
   api.run('wake', { preview: true });
   assert.equal(callbacks.text, 'English greeting');
   callbacks.onEnd();
@@ -584,6 +587,51 @@ for (const initial of [
 console.log(
   'OK: unified event list, custom commands, animation ownership, operation errors/rejections after speech and cancellation.',
 );
+
+{
+  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+      url: 'http://localhost:8765',
+    }),
+    w = dom.window,
+    d = w.document;
+  w.HlasSettings = { get: (key) => structuredClone(defaults[key]), notify() {} };
+  const api = mountReactions(d, w);
+  for (const event of ['custom', 'idle', 'music-dance']) {
+    for (const interruption of ['hlas:interrupt', 'hlas:transcript']) {
+      let finishMotion,
+        stops = 0;
+      const ticket = api.run(event, {
+        definition: {
+          id: 'noise-regression',
+          event,
+          enabled: true,
+          animations: ['dance'],
+          text: { cs: [], en: [] },
+        },
+        action: () => new Promise((resolve) => (finishMotion = resolve)),
+        stop: () => stops++,
+      });
+      for (const continuation of [false, true]) {
+        w.dispatchEvent(new w.CustomEvent('hlas:user-speech-start', { detail: { continuation } }));
+        w.dispatchEvent(new w.CustomEvent('hlas:listener-activity', { detail: { busy: true } }));
+        await settle();
+        assert.equal(stops, 0, `${event}: unconfirmed microphone sound preserves motion`);
+        assert.equal(ticket.valid(), true, `${event}: sound keeps the animation valid`);
+        assert.equal(api.activeEvent, event);
+      }
+      w.dispatchEvent(new w.CustomEvent('hlas:listener-activity', { detail: { busy: false } }));
+      w.dispatchEvent(
+        new w.CustomEvent(interruption, { detail: { source: 'listener', text: 'Question' } }),
+      );
+      assert.equal(stops, 1, `${event}: accepted interaction still stops motion`);
+      assert.equal(ticket.valid(), false);
+      assert.equal(await ticket.done, false);
+      finishMotion(true);
+      await settle();
+    }
+  }
+  dom.window.close();
+}
 
 {
   const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {

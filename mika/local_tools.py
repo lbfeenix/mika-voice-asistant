@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import json
 from pathlib import Path
+from mika.message_format import format_message
 
 
 RESOURCE = Path(__file__).resolve().parents[1] / "data" / "local_tools.json"
@@ -26,13 +27,20 @@ class LocalAction:
 class LocalTools:
     def __init__(self, values, memories, available_ids, reminders=()):
         self.data = resources()
+        language = values.get("communicationLanguage", "cs")
         self.events = {
             item["id"]: item
-            for item in values["eventReactions"]
+            for item in sorted(
+                values["eventReactions"],
+                key=lambda item: (
+                    item["event"] == "custom",
+                    (item["name"] or item.get("modelDescription", "") or item["event"]).casefold(),
+                ),
+            )
             if item["enabled"]
-            and any(item["phrases"].values())
+            and item["phrases"].get(language)
             and item["id"] in available_ids
-            and item["event"] in self.data["events"]
+            and item.get("modelCallable", item["event"] == "custom")
         }
         self.memories = {item["id"]: item for item in memories} if values["memoryEnabled"] else {}
         self.reminders = {item["id"]: item for item in reminders if item["status"] == "pending"}
@@ -46,10 +54,12 @@ class LocalTools:
             catalog = [
                 {
                     "id": item["id"],
-                    "meaning": item["name"]
-                    if item["event"] == "custom"
-                    else self.data["events"][item["event"]],
-                    "phrases": {code: phrases[:3] for code, phrases in item["phrases"].items()},
+                    "meaning": item.get("modelDescription", "") or item["name"],
+                    "phrases": {
+                        language: [
+                            format_message(text, values) for text in item["phrases"][language][:3]
+                        ]
+                    },
                 }
                 for item in ordinary
             ]

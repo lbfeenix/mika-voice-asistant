@@ -20,12 +20,11 @@ def profile_from_settings(values):
         result["form_of_address"] = (
             "informal" if values["profileAddress"] == "informal" else "formal"
         )
-    if values.get("profileGender", "auto") != "auto":
+    if values.get("profileGender", "masculine") in ("feminine", "masculine"):
         result["user_gender"] = {
             "masculine": "Use masculine grammatical forms when addressing the user.",
             "feminine": "Use feminine grammatical forms when addressing the user.",
-            "neutral": "Avoid gendered grammatical forms when addressing the user.",
-        }[values["profileGender"]]
+        }[values.get("profileGender", "masculine")]
     if values.get("profileResponseLength", "auto") != "auto":
         result["response_length"] = (
             "brief, suitable for listening"

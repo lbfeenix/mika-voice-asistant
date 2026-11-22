@@ -34,9 +34,8 @@ from mika.conversation_memory import (
     memory_command,
     memory_context,
     update_summary,
-    resources as memory_resources,
 )
-from mika.local_tools import LocalAction, LocalTools, resources as local_resources
+from mika.local_tools import LocalAction, LocalTools
 from mika.profile_context import profile_from_settings
 from mika.assistant_context import assistant_from_settings
 from mika.time_context import validate_clock
@@ -64,6 +63,8 @@ from mika.windows_notifications import WindowsNotifications, ReminderDelivery
 from mika.recognition_backend import RecognitionBackend
 from mika.components import Components, ComponentBusy
 from mika.config_defaults import merge_defaults
+from mika.message_format import format_message
+from mika.message_translation import MessageTranslation
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
@@ -94,6 +95,8 @@ VOCAL_PREPARATION_LOCK = threading.Lock()
 AUTH = None
 AUTH_INIT_LOCK = threading.Lock()
 CHAT_LOCK = threading.Lock()
+MESSAGE_TRANSLATION = None
+MESSAGE_TRANSLATION_LOCK = threading.Lock()
 CHAT_STATE_LOCK = threading.Lock()
 CHAT_CANCEL = threading.Event()
 LOCAL_ACTIONS = {}
@@ -369,6 +372,14 @@ def reset_chat():
     load_conversation(data_store().new_conversation())
 
 
+def message_translation():
+    global MESSAGE_TRANSLATION
+    with MESSAGE_TRANSLATION_LOCK:
+        if MESSAGE_TRANSLATION is None:
+            MESSAGE_TRANSLATION = MessageTranslation(data_store(), auth(), CHAT_LOCK)
+        return MESSAGE_TRANSLATION
+
+
 def prepare_home_connection(force=False):
     values = data_store().effective_settings()
     HOME_CONNECTION.prepare(
@@ -489,6 +500,7 @@ def answer(
             else None
         )
         action = None
+        model_action = False
         if memory_text or forget_id:
             kind = "memory-save" if memory_text else "memory-forget"
             definition = next(
@@ -590,6 +602,7 @@ def answer(
             )
             if isinstance(text, LocalAction):
                 action = text
+                model_action = True
         reaction = None
         if action:
             current = data_store().effective_settings()
@@ -600,7 +613,15 @@ def answer(
                     if item["id"] == action.event_id
                     and item["event"] == action.event
                     and item["enabled"]
-                    and (action.event.startswith("reminder-") or any(item["phrases"].values()))
+                    and (
+                        action.event.startswith("reminder-")
+                        or not model_action
+                        or item.get("modelCallable", item["event"] == "custom")
+                    )
+                    and (
+                        action.event.startswith("reminder-")
+                        or item["phrases"][current["communicationLanguage"]]
+                    )
                 ),
                 None,
             )
@@ -644,18 +665,9 @@ def answer(
             elif action.event not in ("memory-save", "memory-forget"):
                 wait_browser_action(action, identifier, values["chatTimeoutSeconds"])
             variants = definition["text"][values["communicationLanguage"]] if definition else []
-            reaction_text = secrets.choice(variants) if variants else ""
-            fallback = (
-                memory_resources()["saved"][values["communicationLanguage"]].format(
-                    content=action.memory_text
-                )
-                if action.event == "memory-save"
-                else local_resources()[
-                    "forgotten" if action.event == "memory-forget" else "acknowledgment"
-                ][values["communicationLanguage"]]
-            )
+            reaction_text = format_message(secrets.choice(variants), values) if variants else ""
             if action.event != "reminder-list":
-                text = reaction_text or fallback
+                text = reaction_text
             memory_text, forget_id = action.memory_text, action.memory_id
             if action.event != "reminder-list":
                 reaction = {"event": action.event, "id": action.event_id, "text": reaction_text}
@@ -1314,6 +1326,9 @@ class Handler(BaseHTTPRequestHandler):
                     },
                 )
             return
+        if route == "/api/settings/translation":
+            self.reply(200, message_translation().status())
+            return
         if route == "/api/app":
             try:
                 connection = auth().public_status()
@@ -1563,6 +1578,7 @@ class Handler(BaseHTTPRequestHandler):
             "/",
             "/app.js",
             "/chat.js",
+            "/conversation-vocals.js",
             "/speech.js",
             "/voice-readiness.js",
             "/vocal-reactions.js",
@@ -1573,6 +1589,8 @@ class Handler(BaseHTTPRequestHandler):
             "/voice-library.js",
             "/speech-chunks.js",
             "/listen.js",
+            "/message-format.js",
+            "/message-translation.js",
             "/microphone-indicator.js",
             "/voice-routing.js",
             "/styles/style.css",
@@ -2190,6 +2208,19 @@ class Handler(BaseHTTPRequestHandler):
                     if route == "/api/settings"
                     else 160_000
                 )
+                if route == "/api/settings/translation":
+                    service = message_translation()
+                    action = data.get("action", "start")
+                    if action == "start":
+                        result = service.start(data.get("source"), data.get("model"))
+                    elif action == "cancel":
+                        result = service.cancel()
+                    elif action == "undo":
+                        result = service.undo()
+                    else:
+                        raise ValueError("Unknown translation action.")
+                    self.reply(200, result)
+                    return
                 if route == "/api/settings":
                     result = data_store().patch_settings(data.get("values"))
                     if RESOURCES is not None:
@@ -2299,7 +2330,8 @@ class Handler(BaseHTTPRequestHandler):
                                 item["id"] == pending["event_id"]
                                 and item["event"] == pending["event"]
                                 and item["enabled"]
-                                and any(item["phrases"].values())
+                                and item.get("modelCallable", item["event"] == "custom")
+                                and item["phrases"][values["communicationLanguage"]]
                                 for item in values["eventReactions"]
                             ):
                                 state["result"] = {
