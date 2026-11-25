@@ -342,6 +342,33 @@ async function clip(text) {
   );
   assert.equal(diagnosticReports.at(-1).outcome, 'ignore');
   assert.equal(diagnosticReports.at(-1).capture.threshold, -42);
+  const toolTranscripts = [];
+  window.HlasWorkPopup = {
+    active: 'dictation',
+    revision: 7,
+    routeTranscript(text, revision) {
+      toolTranscripts.push({ text, revision });
+      return true;
+    },
+  };
+  fire('hlas:chat-state', { busy: true });
+  await clip('This is an unaddressed dictation for another application.');
+  assert.equal(toolTranscripts.at(-1).revision, 7);
+  assert.match(toolTranscripts.at(-1).text, /unaddressed dictation/);
+  assert.equal(
+    events.filter((e) => e.type === 'hlas:transcript').length,
+    0,
+    'Dictation bypasses chat even while a model request is running',
+  );
+  assert.equal(diagnosticReports.at(-1).outcome, 'tool');
+  fire('hlas:work-state');
+  assert.equal(
+    worklet.commands.at(-2).value,
+    false,
+    'Switching tools resets the current audio segment',
+  );
+  window.HlasWorkPopup = null;
+  fire('hlas:chat-state', { busy: false });
   await clip('Ahoj Miko, kolik je hodin?');
   assert.equal(
     micState().state,

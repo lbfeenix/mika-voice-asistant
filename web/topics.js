@@ -42,7 +42,7 @@
   openButton.type = 'button';
   openButton.className = 'secondary chat-topics-button';
   openButton.textContent = 'Topics and message history';
-  el('useTranscript').before(openButton);
+  el('supplementMenu').before(openButton);
   let working = false,
     busy = false,
     rows = [],
@@ -480,7 +480,7 @@
     el(id).onclick = () => {
       const warning =
         mode === 'all'
-          ? 'Recompute automatic assignments across the entire saved history? This can use many ChatGPT requests over multiple days. Manual assignments and exclusions are preserved. Continue?'
+          ? 'Recompute automatic assignments across the entire saved history? This can use many model requests over multiple days. Manual assignments and exclusions are preserved. Continue?'
           : 'Organize unassigned saved messages, including old history? This uses additional AI requests. Explicit exclusions are preserved. Continue?';
       if (confirm(t(warning))) mutate('/api/chat/topics/recompute', { mode, confirmed: true });
     };

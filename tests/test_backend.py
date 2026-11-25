@@ -2,6 +2,7 @@
 
 import io
 import base64
+from contextlib import contextmanager
 import json
 import re
 import threading
@@ -15,6 +16,7 @@ from urllib.request import Request, urlopen
 import wave
 
 from mika import server
+from tests.test_home_assistant import McpFixture
 
 
 def silence(seconds=1):
@@ -284,6 +286,163 @@ class ChatHttpFlow(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             urlopen(Request(self.url + "/api/app", headers={"Host": "attacker.example"}))
         self.assertEqual(error.exception.code, 403)
+
+    def test_ollama_and_chatgpt_continue_the_same_conversation(self):
+        local = Mock()
+        local.catalog = [
+            {"id": "model:latest", "name": "model:latest", "vision": False, "cloud": False}
+        ]
+        local.answer.return_value = ("Local answer.", None)
+        local.supports_home_tools.return_value = False
+        self.fake.answer.return_value = ("Cloud answer.", None)
+        identifier = server.DATA.active()
+        with (
+            patch.object(server, "OLLAMA", local),
+            patch.object(
+                server.HOME_SETTINGS, "snapshot", side_effect=ValueError("Unreadable")
+            ) as home,
+        ):
+            status, _ = self.post(
+                "/api/chat/send",
+                {"provider": "ollama", "model": "model:latest", "question": "Local question."},
+            )
+            self.assertEqual(status, 202)
+            self.assertEqual(self.wait()["phase"], "done")
+            self.fake.answer.assert_not_called()
+            home.assert_not_called()
+        status, _ = self.post("/api/chat/send", {"model": "test-model", "question": "Continue."})
+        self.assertEqual(status, 202)
+        self.assertEqual(self.wait()["phase"], "done")
+        self.assertEqual(
+            [item["content"] for item in self.fake.answer.call_args.args[1]],
+            ["Local question.", "Local answer.", "Continue."],
+        )
+        self.assertEqual(server.DATA.active(), identifier)
+        self.assertEqual(
+            [item["model"] for item in server.DATA.messages(identifier)],
+            ["ollama:model:latest", "ollama:model:latest", "test-model", "test-model"],
+        )
+
+    def test_provider_model_catalogs_remain_independent(self):
+        local = Mock()
+        local.catalog = [{"id": "local-model", "name": "Local"}]
+        original_chatgpt_catalog = list(self.fake.catalog)
+        with patch.object(server, "OLLAMA", local):
+            self.assertIs(server.model_provider("ollama"), local)
+            self.assertEqual(server.model_provider("ollama").catalog, local.catalog)
+            self.assertEqual(self.fake.catalog, original_chatgpt_catalog)
+            self.assertIs(server.model_provider("chatgpt"), self.fake)
+            self.assertEqual(self.fake.catalog[0]["id"], "test-model")
+
+    def test_ollama_routes_home_tools_and_mika_events_in_normal_chat(self):
+        fixture = server.ThreadingHTTPServer(("127.0.0.1", 0), McpFixture)
+        fixture.received = []
+        fixture.sse = True
+        fixture.fail = False
+        threading.Thread(target=fixture.serve_forever, daemon=True).start()
+        self.addCleanup(fixture.server_close)
+        self.addCleanup(fixture.shutdown)
+        settings = {
+            "enabled": True,
+            "url": f"http://127.0.0.1:{fixture.server_port}",
+            "token": "synthetic-secret",
+            "timeoutSeconds": server.DATA.effective_settings()["homeTimeoutSeconds"],
+        }
+        cache = server.AssistConnectionCache()
+        self.addCleanup(cache.close)
+        cache.prepare(settings)
+        deadline = time.monotonic() + 2
+        while cache.pending and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertIsNotNone(cache.entry)
+
+        @contextmanager
+        def model_response(path, body=None, *_args, **_options):
+            if path == "tags":
+                events = [{"models": [{"name": "local"}]}]
+            elif path == "show":
+                events = [{"capabilities": ["completion", "tools"]}]
+            elif "arguments" in body.get("format", {}).get("properties", {}):
+                self.assertNotIn(settings["token"], json.dumps(body))
+                self.assertIs(body["think"], False)
+                self.assertEqual(body["options"]["num_gpu"], 0)
+                names = body["format"]["properties"]["name"]["enum"]
+                self.assertIn("home_assistant_HassTurnOn", names)
+                self.assertIn("run_local_event", names)
+                self.assertEqual(server.CHAT["ollama_progress"]["tools"], names[1:])
+                question = body["messages"][-1]["content"]
+                if question in (
+                    "Could you lower your head as a greeting?",
+                    "Miko, ukloň se",
+                    "Miko, můžeš se prosím ukloňit",
+                ):
+                    name, arguments = "run_local_event", {"event_id": "command-bow"}
+                elif question == "How about moving to some music?":
+                    name, arguments = "run_local_event", {"event_id": "dance-start"}
+                else:
+                    name, arguments = "home_assistant_HassTurnOn", {"name": "Kitchen"}
+                decision = {"name": name, "arguments": arguments}
+                events = [{"message": {"content": json.dumps(decision)}}, {"done": True}]
+            else:
+                self.assertNotIn(settings["token"], json.dumps(body))
+                self.assertIs(body["think"], False)
+                self.assertEqual(body["options"]["num_gpu"], 0)
+                self.assertEqual(
+                    server.CHAT["ollama_progress"]["message"], "Waiting for Ollama to send data…"
+                )
+                last = body["messages"][-1]
+                names = [item["function"]["name"] for item in body["tools"]]
+                self.assertIn("home_assistant_HassTurnOn", names)
+                self.assertIn("run_local_event", names)
+                self.assertEqual(server.CHAT["ollama_progress"]["tools"], sorted(names))
+                self.assertEqual(last["role"], "tool")
+                self.assertEqual(
+                    server.CHAT["ollama_progress"]["selected_tools"],
+                    ["home_assistant_HassTurnOn"],
+                )
+                self.assertEqual(last["tool_name"], "home_assistant_HassTurnOn")
+                self.assertIn("success", last["content"])
+                events = [{"message": {"content": "The kitchen light is on."}}, {"done": True}]
+            yield io.BytesIO(b"".join(json.dumps(event).encode() + b"\n" for event in events))
+
+        client = server.Ollama()
+        with (
+            patch.object(server, "OLLAMA", client),
+            patch.object(server, "HOME_CONNECTION", cache),
+            patch.object(server.HOME_SETTINGS, "snapshot", return_value=settings),
+            patch("mika.ollama.response", model_response),
+        ):
+            client.models()
+            request = {
+                "provider": "ollama",
+                "model": "local",
+                "local_event_ids": ["command-bow", "dance-start"],
+            }
+            self.post("/api/chat/send", {**request, "question": "Switch on the kitchen light."})
+            state = self.wait()
+            self.assertEqual(state["phase"], "done", state["message"])
+            self.assertIsNone(state["ollama_progress"])
+            self.assertEqual(state["history"][-1]["content"], "The kitchen light is on.")
+            for event_id, question in (
+                ("command-bow", "Could you lower your head as a greeting?"),
+                ("command-bow", "Miko, ukloň se"),
+                ("command-bow", "Miko, můžeš se prosím ukloňit"),
+                ("dance-start", "How about moving to some music?"),
+            ):
+                with self.subTest(event=event_id):
+                    self.post("/api/chat/send", {**request, "question": question})
+                    pending = self.pending_local_action()
+                    _, claimed = self.post("/api/chat/local-action/claim", pending)
+                    self.assertEqual(claimed["event_id"], event_id)
+                    self.post("/api/chat/local-action/complete", {**pending, "ok": True})
+                    state = self.wait()
+                    self.assertEqual(state["phase"], "done", state["message"])
+                    self.assertEqual(state["reaction"]["id"], event_id)
+        self.assertEqual(
+            [body["params"] for _, body in fixture.received if body["method"] == "tools/call"],
+            [{"name": "HassTurnOn", "arguments": {"name": "Kitchen"}}],
+        )
+        self.fake.answer.assert_not_called()
 
     def test_configured_context_and_network_timeout_reach_answer(self):
         server.DATA.patch_settings({"contextMaxMessages": 0, "chatTimeoutSeconds": 45})

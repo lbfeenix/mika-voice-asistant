@@ -1,4 +1,4 @@
-"""Explicit, transactional preparation of language templates through the connected ChatGPT."""
+"""Explicit, transactional preparation of language templates through the selected model."""
 
 from copy import deepcopy
 import hashlib
@@ -9,7 +9,7 @@ import threading
 from mika.chatgpt import RequestCancelled, write_atomic
 from mika.message_format import message_arguments, normalize_gender_template
 from mika.gender_migration import normalize_gender_settings
-from mika.reaction_config import phrase_forms, phrase_key
+from mika.reaction_config import commands_overlap, phrase_forms, phrase_key
 
 
 BATCH_SIZE = 25
@@ -281,21 +281,25 @@ def phrase_conflicts(items, language):
             keys = [("template", phrase_key(phrase))]
             keys.extend((index, text) for index, text in enumerate(phrase_forms(phrase)))
             for key in keys:
-                previous = owners.get(key)
-                if previous is not None and previous != item["id"]:
-                    signature = (previous, item["id"], key[1])
+                previous = owners.setdefault(key, [])
+                for owner, event in previous:
+                    if owner == item["id"] or not commands_overlap(event, item["event"]):
+                        continue
+                    signature = (owner, item["id"], key[1])
                     if signature not in seen:
                         seen.add(signature)
-                        conflicts.append({"eventIds": [previous, item["id"]], "phrase": key[1]})
-                else:
-                    owners[key] = item["id"]
+                        conflicts.append({"eventIds": [owner, item["id"]], "phrase": key[1]})
+                if (item["id"], item["event"]) not in previous:
+                    previous.append((item["id"], item["event"]))
     return conflicts
 
 
 class MessageTranslation:
-    def __init__(self, store, connection, chat_lock):
+    def __init__(self, store, default_connection, chat_lock):
         self.store = store
-        self.connection = connection
+        self.default_connection = default_connection
+        self.job_connection = None
+        self.job_provider = "chatgpt"
         self.chat_lock = chat_lock
         self.lock = threading.RLock()
         self.cancel_event = threading.Event()
@@ -311,18 +315,19 @@ class MessageTranslation:
                 "formatVersion": TRANSLATION_FORMAT_VERSION,
             }
 
-    def start(self, source, model):
+    def start(self, source, model, connection=None, provider="chatgpt"):
         if not isinstance(source, str) or source not in LANGUAGES:
             raise ValueError("Select a supported source language.")
         with self.lock:
             if self.state["phase"] == "running" or not self.chat_lock.acquire(blocking=False):
-                raise ValueError("Wait for the current ChatGPT task to finish first.")
+                raise ValueError("Wait for the current AI task to finish first.")
             try:
                 values = self.store.effective_settings()
                 if values["communicationLanguage"] != source:
                     raise ValueError("The source language changed. Try again.")
-                if model not in [item["id"] for item in self.connection.catalog]:
-                    raise ValueError("Select an available ChatGPT model first.")
+                connection = connection if connection is not None else self.default_connection()
+                if model not in [item["id"] for item in connection.catalog]:
+                    raise ValueError("Select an available AI model first.")
                 snapshot = text_settings(values)
                 entries = [
                     entry
@@ -334,6 +339,8 @@ class MessageTranslation:
                     for text in entry["value"]:
                         message_arguments(text)
                 self.cancel_event = threading.Event()
+                self.job_connection = connection
+                self.job_provider = provider
                 self.state = {
                     "phase": "running",
                     "completed": 0,
@@ -383,7 +390,7 @@ class MessageTranslation:
             for attempt in range(MAX_BATCH_ATTEMPTS):
                 if self.cancel_event.is_set():
                     raise RequestCancelled("Translation cancelled.")
-                answer, usage = self.connection.answer(
+                answer, usage = self.job_connection.answer(
                     model,
                     [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
                     lambda delta: None,
@@ -466,6 +473,8 @@ class MessageTranslation:
             saved = json.loads(self.progress_path.read_text(encoding="utf-8"))
             if not isinstance(saved, dict):
                 return {}, []
+            if saved.get("provider", "chatgpt") != self.job_provider:
+                return {}, []
             if any(
                 saved.get(key) != value
                 for key, value in {
@@ -503,6 +512,7 @@ class MessageTranslation:
                     "version": TRANSLATION_FORMAT_VERSION,
                     "source": source,
                     "model": model,
+                    "provider": self.job_provider,
                     "snapshot": snapshot,
                     "results": results,
                     "instructionsHash": hashlib.sha256(

@@ -15,6 +15,48 @@ from mika.storage import Store
 
 
 class EventReactions(unittest.TestCase):
+    def test_tool_phrase_collisions_respect_context_and_shared_commands(self):
+        from mika.message_translation import phrase_conflicts
+
+        templates = {item["event"]: item for item in load_defaults()["settings"]["eventReactions"]}
+        photo = deepcopy(templates["photo-capture"])
+        dictation = deepcopy(templates["dictation-pause"])
+        shared = deepcopy(templates["work-copy"])
+        for item in (photo, dictation, shared):
+            item["phrases"] = {"cs": ["proveď akci"], "en": []}
+        validate_reactions([photo, dictation])
+        self.assertEqual(phrase_conflicts([photo, dictation], "cs"), [])
+        with self.assertRaisesRegex(ValueError, "already assigned"):
+            validate_reactions([photo, dictation, shared])
+        self.assertTrue(phrase_conflicts([photo, dictation, shared], "cs"))
+
+    def test_work_tool_defaults_preserve_existing_and_explicit_empty_events(self):
+        output = Path(__file__).resolve().parents[1] / "test-output"
+        output.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=output) as directory:
+            store = Store(directory)
+            existing = deepcopy(
+                next(item for item in store.resolved_events() if item["event"] == "photo-open")
+            )
+            existing["phrases"] = {"cs": ["moje kamera"], "en": []}
+            store.patch_settings({"eventReactions": [existing]})
+            resolved = store.resolved_events()
+            self.assertEqual(resolved[0], existing)
+            self.assertTrue(any(item["event"] == "work-copy" for item in resolved))
+            copy = next(item for item in resolved if item["event"] == "work-copy")
+            copy["phrases"] = {"cs": [], "en": []}
+            store.patch_settings({"eventReactions": resolved})
+            self.assertEqual(
+                next(
+                    item
+                    for item in Store(directory).resolved_events()
+                    if item["event"] == "work-copy"
+                )["phrases"],
+                {"cs": [], "en": []},
+            )
+            store.patch_settings({"eventReactions": []})
+            self.assertEqual(Store(directory).resolved_events(), [])
+
     def test_legacy_model_metadata_inherits_defaults_and_preserves_explicit_overrides(self):
         output = Path(__file__).resolve().parents[1] / "test-output"
         output.mkdir(exist_ok=True)
@@ -96,7 +138,23 @@ class EventReactions(unittest.TestCase):
                 self.assertEqual(migrated.resolved_events()[0], expected)
                 self.assertEqual(
                     {item["event"] for item in migrated.resolved_events()[1:]},
-                    {"recording-warning", "recording-limit"},
+                    {
+                        "recording-warning",
+                        "recording-limit",
+                        "codex-limit",
+                        "photo-retake",
+                        "dictation-close",
+                        "dictation-new",
+                        "dictation-open",
+                        "dictation-pause",
+                        "dictation-read",
+                        "dictation-resume",
+                        "work-attach",
+                        "work-close",
+                        "work-copy",
+                        "work-help",
+                        "work-undo",
+                    },
                 )
                 self.assertEqual(migrated.resolved_states()[0]["startEvents"], [expected_id])
                 self.assertEqual(migrated.resolved_states()[1]["endEvents"], [expected_id])

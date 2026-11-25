@@ -1,4 +1,4 @@
-# Mika · voice · avatar: speech recognition, ChatGPT and spoken responses
+# Mika · voice · avatar: speech recognition, Ollama, ChatGPT and spoken responses
 
 **English** | [Čeština](README.cs.md)
 
@@ -8,17 +8,86 @@ preparation finishes; errors remain visible. The interface stays usable during p
 but wait before giving voice commands or expecting spoken reactions. Recognition is prepared
 when connecting the microphone or starting listening; the reply voice on page load and voice changes.
 
+If the browser blocks autoplay when the page opens, the top bar displays “Audio needs a click”
+and the **Enable audio** button. Clicking it plays the queued greeting or answer from the beginning
+without submitting a question. A greeting animation configured with speech starts when audio begins.
+Allow autoplay for Mika's local address in your browser to hear audio as soon as the page opens.
+
 Tests are in [`tests/`](tests/README.md). Run all Python tests with
 `.\.venv\Scripts\python.exe -m unittest discover -s tests -t .` and JavaScript tests with `npm run test:js`.
 
 A local web app for Windows and NVIDIA GPUs. Speech recognition works without an account or API key.
-Optional conversations use official Sign in with ChatGPT and the available limits of the connected subscription.
-Recorded microphone audio stays local. **Send question** sends the question text and selected conversation context to OpenAI, including enabled summaries and memories; attachments and enabled tools can supply additional data as described below.
+Conversation and language template regeneration use the provider and model selected in Settings.
+ChatGPT uses Sign in with ChatGPT and the connected subscription's limits. Ollama runs separately
+on your computer. Recorded microphone audio stays local.
 The recognizer downloads the selected model's weights from Hugging Face on first use.
 
 Chat and sign-in updates share an HTTP long poll: the server waits up to 25 seconds for a change. Unchanged chat history is omitted on timeout. Reminder events use a separate long poll with the same wait limit and include the current reminder list. Failed connections retry after five seconds; unacknowledged due reminders remain available for playback retries. WebSockets are not required.
 
 The **Help** button is available in the conversation top bar. It opens a scrollable window with **Readme** and **Commands** tabs. Readme displays this document in the interface language and a section menu; Commands displays current spoken and typed commands according to the conversation language and settings. Close it with **Close** or Escape. The content comes directly from `README.md` or `README.cs.md`, so documentation updates also update the in-app help.
+
+## Selecting a provider and model
+
+In **Settings → AI model and chat (LLM)**, choose **Ollama** or **ChatGPT**, then select a model.
+For **Ollama**, Mika loads conversation models from the running service at `127.0.0.1:11434`.
+Click **Refresh models** after installing or removing a model. A cloud icon identifies any cloud
+models offered by Ollama. Each provider remembers its model selection. ChatGPT is the default provider.
+
+Mika sends `think: false` with every Ollama request. Set **Ollama GPU layers** under **AI model and chat (LLM)**.
+The default `0` runs local models on the CPU, `-1` lets Ollama choose, and positive values limit the
+number of GPU layers. Mika requests thinking off for translations, summaries and rounds after tool calls
+as well. For models where thinking cannot be disabled, Ollama uses its lowest available level. Ollama Cloud
+determines the hardware for cloud models.
+
+While a response is being generated, the chat temporarily displays request progress and any Ollama
+`thinking` output. **Ollama tools** shows the tools offered to the model and the tools it requested.
+This status clears on completion, error or cancellation. When Home Assistant tools are available to a
+local Ollama model, the model first receives the current tool catalog and a short context. It returns
+a structured selection with the first tool and its arguments or an empty selection. Mika validates it
+before execution. Ordinary conversation uses the available history. When selecting a reaction, the
+model distinguishes a configured one-off action from a continuous mode such as dancing to music.
+Generic Home Assistant power commands require a device name, or a room or floor with one device type.
+
+Changing models continues the same saved conversation. The selected model receives the question
+and available context according to the configured limits, including any enabled memories and profile.
+Mika shows a context-sharing notice before switching to the cloud. If a provider is unavailable,
+Mika displays an error and waits for the user to choose.
+
+Exact local commands and voice features work independently of the provider. Flexible local commands
+require a model that supports tools. Ollama accepts documents processed as text and images when the
+model supports vision. ChatGPT supports web search and direct PDF attachments. Home Assistant works
+with ChatGPT or a local Ollama model that supports tools.
+
+**Save detailed LLM request logs** is off by default. Enabling it appends full questions, context,
+attachments, instructions, tool calls, tool results and answers to `logs/llm-requests.jsonl`.
+The log can contain sensitive data and survives turning the option off.
+
+## Monitoring Codex limits
+
+In **Codex usage monitoring**, you can track the five-hour and weekly limits. The remaining credit
+balance appears below them when Codex provides it. Mika uses the installed Codex CLI and its signed-in
+account. This account and its limits can differ from those for chat in Mika. The panel covers Codex
+limits and is disabled by default.
+
+The monitor runs one hidden `codex app-server --stdio` child process, initializes its JSON-RPC
+connection and only reads account information and `account/rateLimits/read`. It refreshes on
+`account/rateLimits/updated` notifications and polls about every 60 seconds. Monitoring runs no AI
+tasks, signs in no new account, stores no tokens and leaves Codex processes and settings in VS Code
+alone. The monitor reconnects automatically after disconnection and shuts down its child process
+when disabled or when the server stops.
+
+Each limit warns separately when remaining capacity falls **below 20%**, **below 10%**, and to **0%**.
+If several thresholds are crossed at once, only the most severe warning plays. Threshold history
+survives restarts in `.local/codex-limit-alerts.json`, which contains account fingerprints, reset
+times and reached thresholds. A fresh server response confirms a new window. Unknown, incomplete or
+expired data appear unavailable and do not trigger warnings.
+
+**Limit warning text** edits the same conversation-language reaction as **Codex - usage limit warning**
+in the event editor. Manual language regeneration can include this text. Monitoring itself generates no
+translations. The template accepts `{limit}`, `{remaining}` and `{reset}` and standard ICU gender
+variants. Warnings use standard event playback with the assigned animations and voice. The process
+continues monitoring when the interface is closed and queued reactions play when it reconnects.
+An explicitly empty event library stays empty.
 
 ## Core requirement: independent optional components
 
@@ -33,11 +102,12 @@ Permanent application requirement confirmed on November 18, 2026: LLM (conversat
 
 ## Experiment: local LLM for lines and conversation
 
-**Status on November 21, 2026: frozen.** After testing, the user proposed deferring further local AI work and using the connected ChatGPT for occasional manual preparation of language and gender variants. Diagnostics, datasets and results are retained; further local tests and integration are not active work. No model was removed. Manual conversion through ChatGPT has been implemented and verified live since November 22, 2026; see [Editable wording and ICU templates](#editable-wording-and-icu-templates) for current controls and results.
+The following are the original standalone diagnostic results from November 21, 2026.
+See [Selecting a provider and model](#selecting-a-provider-and-model) for the current Ollama integration.
 
 A historical approximate inventory of user libraries on November 21, 2026 (using distribution defaults only for missing fields) found 112 source positions and 1,988 characters: 58 command phrases, 32 event responses, 3 Jarvis replies and 19 remarks. Language lists were approximately paired by position; this is neither a final library of originals nor an exact count of unique texts. An entire set of this size may provisionally require about 10–30 thousand input and output tokens for multiple language/gender variants, including instructions and structure. This is a rough estimate, not a tokenizer measurement or a percentage of a subscription; reasoning tokens and repeated corrections can increase it. An inventory without line contents is in `logs/phrase-transformation-inventory.json`.
 
-Standalone diagnostics from November 21, 2026 test one already installed Ollama model for lines and short conversation. Test texts and instructions are separate in `data/local-llm-evaluation.json`. Mika's settings, libraries and history are unchanged; selecting a local provider in the application is not implemented.
+Standalone diagnostics from November 21, 2026 test one already installed Ollama model for lines and short conversation. Test texts and instructions are separate in `data/local-llm-evaluation.json`. Standalone diagnostics leave Mika's settings, libraries and history unchanged.
 
 Ollama must be running at `127.0.0.1:11434` and the model must already be installed. Use `ollama list` for its exact name. Diagnostics download nothing, install no dependencies and do not switch to ChatGPT; models marked as remote in Ollama metadata are rejected. Let other requests to the same model finish first: the test unloads it afterward.
 
@@ -68,8 +138,7 @@ Technical references: [Ollama Chat API](https://docs.ollama.com/api/chat), [load
 
 ## Current implementation
 
-Reviewed against the working tree on November 22, 2026, including changes prepared for commit.
-Camera presence and photos, custom pedestals, optional voice component management and resource-saving restoration are implemented; remaining extensions and validation are explicitly marked below.
+Status on November 25, 2026. Mika supports conversation through ChatGPT or Ollama, a shared work window for dictation and photos, and optional Codex limit monitoring. Presence detection, custom pedestals, optional voice component management and restoration after resource saving are also available.
 
 - Conversation history, backups, automatic source-linked summaries and explicitly managed memories are implemented.
 - Topics, background batch classification and summaries with auxiliary request limits, paginated history and manual bulk management are implemented.
@@ -80,7 +149,7 @@ Camera presence and photos, custom pedestals, optional voice component managemen
 - Piper and XTTS voice selection, model downloads, streaming speech and separate Czech/English listening-test resources are available.
 - The vocal reaction library provides collapsible named groups, batch upload, original/conversion previews, deletion and event assignments. Source selection follows Mika's gender; missing conversions use the original.
 
-Implementation and automated coverage do not establish real-world speech recognition, model interpretation or visual quality; remaining evaluation is tracked in [FUTURE_WORK.md](FUTURE_WORK.md).
+Remaining implementation, reported bugs and agreed extensions are tracked in [FUTURE_WORK.md](FUTURE_WORK.md).
 
 ## Archived experiment: bidirectional ChatGPT bridge
 
@@ -236,17 +305,17 @@ For example, enter one response on a single line:
 
 A gender template shows a preview below its field using current settings. Gender is also evaluated locally during playback, command recognition and command help generation. Put each randomly selected alternative on its own line, with its entire ICU template on one line. Trigger templates may contain up to 1000 characters, but every evaluated gender variant must be at most 80 characters and must not conflict with another event.
 
-In **Languages**, **Regenerate other languages** uses saved texts in the current language as the source and prepares the other language through connected ChatGPT. This includes event triggers and responses, remarks, Jarvis responses and language-specific assistant addresses. Sources are preserved; the target language is replaced, including manual edits. An empty source clears its target. Save or cancel a remark draft first. For Czech, ChatGPT must supply only female and male assistant/user forms (four combinations). The application builds ICU branches from differences and combines identical forms into plain text. This is only the conversion response format: configuration retains two language templates. Users do not need to fill gender variants manually.
+In **Languages**, **Regenerate other languages** uses saved texts in the current language as the source and prepares the other language using the selected model. This includes event triggers and responses, remarks, Jarvis responses and language-specific assistant addresses. Sources are preserved; the target language is replaced, including manual edits. An empty source clears its target. Save or cancel a remark draft first. For Czech, the model supplies only female and male assistant/user forms (four combinations). The application builds ICU branches from differences and combines identical forms into plain text. This is only the conversion response format: configuration retains two language templates. Users do not need to fill gender variants manually.
 
-Before starting, the interface shows source text and character counts; during preparation it shows progress and **Cancel generation**; afterward it shows reported token usage when supplied by the service. Requests use the selected ChatGPT model, batches of at most 25 texts, no conversation history and no tools. Syntax, identifiers, alternative counts, lengths, variables and command collisions are validated before saving the whole set. Review language quality in the editor. Errors or cancellation preserve saved texts; editing texts or changing the source language during preparation prevents overwriting newer settings.
+Before starting, the interface shows source text and character counts; during preparation it shows progress and **Cancel generation**; afterward it shows reported token usage when supplied by the service. Requests use the same selected model as conversation, batches of at most 25 texts, no conversation history and no tools. Syntax, identifiers, alternative counts, lengths, variables and command collisions are validated before saving the whole set. Review language quality in the editor. Errors or cancellation preserve saved texts; editing texts or changing the source language during preparation prevents overwriting newer settings.
 
 Responses use a strict schema; intermediate model output is not merged with the final result. If a batch fails format or variable validation, only that batch is retried, at most once. Completed batches are saved separately in `.local/message-translation-progress.json` and reused on the next run if texts, related settings, model and instructions are unchanged, including after restart. Incomplete translations are not active application texts; these are replaced only when the valid whole set is saved. Success removes the progress file. Cancellation or errors preserve active texts and completed work for another attempt. Resumption shows the reused item count; reported usage includes previous attempts for this incomplete set.
 
-Identical trigger phrases within one event are merged in the target language; source alternatives are retained. The same command cannot be saved for different events, including collisions in only one gender branch. Such commands are repaired automatically through a separate ChatGPT request with the relevant functions and other commands as context, at most two repair rounds and still at most 25 texts per batch. Other prepared translations are not translated again. Repair requests also consume ChatGPT usage and count toward reported consumption. Unresolved collisions identify the affected events and preserve original data.
+Identical trigger phrases within one event are merged in the target language; source alternatives are retained. The same command cannot be saved for different events, including collisions in only one gender branch. Such commands are repaired automatically through a separate request to the selected model with the relevant functions and other commands as context, at most two repair rounds and still at most 25 texts per batch. Other prepared translations are not translated again. Repair requests count toward reported usage. Unresolved collisions identify the affected events and preserve original data.
 
 The counter measures processed source items. Once full, a separate validation and saving stage follows, or collision repair; only the completion message confirms success. Success also reports the number of merged identical command variants, when applicable.
 
-**Restore previous texts** restores the set before the last successful regeneration, including after restart. The backup is `.local/message-translation-backup.json`. Restoration is rejected if texts have since been edited, protecting those edits. Switching language or gender never starts translation; saved templates work without ChatGPT. Conversion instructions are separate in `data/message-translation.json`.
+**Restore previous texts** restores the set before the last successful regeneration, including after restart. The backup is `.local/message-translation-backup.json`. Restoration is rejected if texts have since been edited, protecting those edits. Switching language or gender never starts translation; saved templates work without the model. Conversion instructions are separate in `data/message-translation.json`.
 
 **Verified on November 22, 2026:** all 119 items were converted successfully using selected model `gpt-6-luna` and saved into the active Mika instance. Results were checked through the API and `.local/config.json`; English sources were preserved and the previous set remains restorable. Jarvis's sentence now contains ICU and evaluates to “A jak bych to mohla udělat?” with feminine gender. Data validation, command collision repair, final structured response handling and resuming completed batches after errors are implemented. The successful run used 5 requests and 35,592 reported tokens; two live verification runs together used 10 requests and 50,447 tokens. These are measurements for this set, not estimates for future conversions or subscription percentages. Structural checks do not guarantee naturalness, style or preservation of every line's meaning; review results in the editor and during use.
 
@@ -320,8 +389,10 @@ Live verification on November 7, 2026 with `gpt-6.1-sol`: all three checks passe
 Mika includes a local Streamable HTTP MCP client. The model chooses home tools during ordinary typed or
 voice conversations; no special phrase or home mode is required. General questions can be answered without
 tools. This does not require a ChatGPT plugin, public HA address, OpenAI tunnel, or separate OpenAI API key.
-The Mika computer must reach HA over LAN or Tailscale. Recognition and speech synthesis remain local;
-tool definitions, arguments, and returned home data are processed by OpenAI when the integration is enabled.
+The computer running Mika must reach HA over LAN or Tailscale. Speech recognition and synthesis remain local.
+With ChatGPT, OpenAI processes tool definitions, arguments and returned home data. With a local Ollama
+model, these data are processed locally. Both use the same connection in **Home Assistant** settings.
+For Ollama, choose a local model whose `ollama show <model>` lists the `tools` capability.
 
 1. Enable the official **Model Context Protocol** integration in HA and expose the intended devices to Assist.
 2. In your HA user profile, create a **long-lived access token** for a user with access to those devices.
@@ -356,18 +427,23 @@ five-second retry backoff; a subsequent question starts another background attem
 the cached session. A failed turn discards its session without replaying any device action. Saving or testing the
 connection forces a fresh background discovery. Device states and tool results are never cached.
 
-With home tools available, text explicitly labelled `final_answer` by the model streams immediately,
+With ChatGPT and home tools available, text explicitly labelled `final_answer` by the model streams immediately,
 unless that model round has already requested a home tool. Intermediate `commentary` messages are hidden
 and excluded from the saved answer. Tool-round text remains buffered until the tools finish and the model
 produces its final response. Models that omit message phases keep the buffered behavior. Cancellation and
 terminal-success checks still apply; a home call arriving after streamed final text is rejected without execution.
 
 Read-only lookup errors are returned to the model so it can explain a missing entity or correct a filter;
-errors from device-changing tools still stop the answer without retrying. Completed message items and final
-text events are also accepted when text deltas are absent. An empty model answer permits one bounded
+errors from device-changing tools still stop the answer without retrying. ChatGPT also accepts completed message items and final
+text events when text deltas are absent. An empty ChatGPT answer permits one bounded
 continuation; after a home tool has run, that continuation disables tools and only composes the final reply.
 
-Explicit final-answer streaming follows the phase rules above; other text waits for a completed round without tool calls. Tool preambles are not spoken as completed actions. Tool exchanges and reasoning remain within the current answer; saved history contains the final answer. Follow-ups use that conversation text and can query current home state again.
+A local Ollama model with tool support first selects a tool from the combined catalog of Home Assistant
+and available Mika actions. For selection, it receives the current question and a short context. For
+lights in a room, it sets `area` to the base form of the room name and `domain` to `light`.
+With tools available, Ollama passes text on after a completed round without tool calls. Tool preambles
+are not spoken as completed actions. Tool exchanges and reasoning remain within the current answer.
+Saved history contains the final answer. Follow-ups use that text and can query current home state again.
 
 Verification: `python -m unittest tests.test_home_assistant -v` and `node tests/test_home_assistant_ui.cjs`.
 Automated tests use a local simulated MCP server; a real HA connection still needs the user's address/token.
@@ -486,7 +562,7 @@ Restart the server and reload the page once after upgrading. Subsequent UI chang
 Context includes complete question/answer pairs; setting either history limit to zero sends only the current question. This does not delete the archive.
 Lowering backup retention removes older backup dates during the next successful backup, including the backup triggered by saving settings.
 Speech buffers include the current clip in the total and only waiting clips in the per-answer count. Existing PCM is not modified when changing these options.
-Chat timeout is a network-read timeout, not a deadline for the entire streamed answer. Home Assistant actions are not retried after a timeout.
+Chat timeout limits the time without incoming data. A response can take longer while data keep arriving. If Ollama sends no data within that time, Mika closes the connection and cancels the pending request. Home Assistant actions are not retried after a timeout.
 Location settings apply to browser requests; location permission is still required and coordinates are not persisted.
 Attachment per-file limits must fit in per-question limits, which must fit in context limits; the same validation runs in the UI and on the server.
 Context attachment budgets include files from retained older messages. Lower the history window or start another conversation if old files exceed them.
@@ -610,8 +686,8 @@ if the original exchange is still in context. By default, attachments in one con
 Backups include attachments. Deleting messages or a conversation is soft deletion and retains attachments; their live files are removed only by separately confirmed permanent cleanup. Older backups remain.
 JSON/Markdown exports include metadata and names, not binary content; full restoration requires the backup and its `objects` folder.
 
-Selected files are sent to OpenAI with the question. Image/PDF support also depends on the selected model;
-provider errors appear in the conversation. No additional paid conversion or OCR service is used.
+Attachments are processed according to the capabilities of the selected provider and model.
+ChatGPT supports direct PDF attachments. Provider errors appear in the conversation. No additional paid conversion or OCR service is used.
 The database uses the current version 3 schema. Older database schemas are not converted automatically.
 
 Verification: `python -m unittest tests.test_time_attachments tests.test_backend`; `node tests/test_attachments.cjs`.
@@ -662,7 +738,7 @@ not answers already generated.
 Clearing a field removes it from the active profile. Older answers and backups are not deleted;
 information mentioned earlier in the current chat may remain in its history.
 The profile is not automatically imported from ordinary ChatGPT or filled by automatic guesses. It is separate from the explicitly saved memories described below.
-When enabled, entered details are sent to OpenAI with each question.
+When enabled, the selected model receives the entered details with each question.
 
 The expandable **Bring selected preferences from ChatGPT** section prepares a prompt using the enabled
 assistant persona's name, role and personality; with the persona disabled, the prompt is generic.
@@ -809,7 +885,7 @@ Entries retain creation/update dates and a source conversation link and message 
 Soft-deleting the source chat retains its memories and marks their source as deleted; links are physically removed only during permanent cleanup. Unsaved edits survive a failed save.
 A local full-text index retrieves at most 20 candidates plus the three most recently updated memories. Selection among these uses shared words with accents removed,
 up to 12 entries and 8,000 characters; this is simple matching without embeddings or synonym recognition.
-When enabled, selected facts are sent to OpenAI. Disabling memories does not filter the same facts out of original messages or the current conversation summary. They are supplied as reference data;
+When enabled, the conversation model receives selected facts. Disabling memories does not filter the same facts out of original messages or the current conversation summary. They are supplied as reference data;
 the current question and profile take precedence. When model commands are enabled, validated tools additionally support explicit saving and forgetting, as described below.
 
 Memories and summaries are stored in SQLite and included in normal backups and restoration.
@@ -828,7 +904,7 @@ Validation: `python -m unittest tests.test_conversation_memory tests.test_backen
 
 Checkboxes select up to 500 messages across pages; Shift-click selects a range on the current page. Checked topics are the targets of bulk actions. Create a topic from the selection, rename, close, reopen or merge topics. **Resume this topic** prioritizes its context without forcing diversions into it; continuation can be cleared. Manual assignments are marked and protected; releasing them returns links to automatic management. Removal creates a prohibition against automatic reassignment. **Allow automatic assignment again** removes that prohibition for checked topics and also clears global exclusion of messages. The last bulk change can be undone if organization has not changed the data since.
 
-**Automatically organize messages into topics** defaults to enabled, initially for new messages only. One occasional request to the same selected ChatGPT conversation model classifies messages and summarizes topics, without another local LLM or action tools. Defaults: batches of 12 messages, publishing a topic after 4 related messages, at most 8 attempts per UTC day and at least 600 seconds between calls. Individual user and assistant messages count. Configure these under **Topic organization**; zero daily requests stops organization calls. Auxiliary calls also consume ChatGPT usage; their separate request-count tracking does not precisely measure credits.
+**Automatically organize messages into topics** defaults to enabled, initially for new messages only. One occasional request to the same selected conversation model classifies messages and summarizes topics without action tools. Defaults: batches of 12 messages, publishing a topic after 4 related messages, at most 8 attempts per UTC day and at least 600 seconds between calls. Individual user and assistant messages count. Configure these under **Topic organization**; zero daily requests stops organization calls. When using ChatGPT, auxiliary requests count toward service usage. The separate request count does not give an exact credit balance.
 
 Disabling automation retains data and manual controls. Recomputing unassigned messages or the entire history, including old messages, requires confirmation, preserves manual interventions and runs in stoppable batches with progress; it resumes after restart. It remains available with automation off. Limits and intervals include manual recomputation and failed attempts and survive restart. Ordinary answers do not wait for organization.
 
@@ -860,7 +936,7 @@ Automated verification of completed functionality: 118 Python tests in the selec
 
 ### Flexible local commands through the model
 
-**Understand flexible local commands with the conversation model** in model settings is enabled by default (`localCommandsLLM`). Existing local phrases are checked first without changes. On a mismatch, the selected model receives the question, context and structured tools for available enabled events in the same request. There is no separate classification request. For example, “please stop moving around” can select stopping the dance, while “why do people dance?” should get a normal answer. The model should ask when intent or target is ambiguous.
+**Understand flexible local commands with the conversation model** in model settings is enabled by default (`localCommandsLLM`). Existing local phrases are checked first without changes. On a mismatch, the selected model receives the question, context and structured tools for available enabled events. If a local Ollama model also has access to Home Assistant, it selects the first tool from the combined catalog in a separate step. For example, “please stop moving around” can select stopping the dance, while “why do people dance?” should get a normal answer. The model should ask when intent or target is ambiguous.
 
 For every question, the catalog is built directly from event definitions without a separate action allowlist. Each **Event reactions** entry has **Allow the model to trigger this event** (`modelCallable`) and editable **Event meaning for the model (English)** (`modelDescription`). Defaults expose user commands, including camera controls, repeating the reply and stopping speech; automatic events such as idle, waiting, speaking, error and rejection are disabled for the model. An event must also be enabled, have at least one phrase in the conversation language and an available handler in the submitting page. Phrases are examples for the model, which can interpret equivalent wording. A custom event with an empty description uses its name. Older definitions inherit missing model fields from distribution defaults by system function; explicit disabling, empty descriptions and custom settings are preserved. The model returns a real identifier rather than command text for matching again; the server validates identifiers, arguments and current availability.
 
@@ -1042,7 +1118,7 @@ Resting arms and wave verification on the bundled rig: `node tests/test_avatar_p
 
 Implemented in the conversation: local music analysis from three sources (microphone, shared audio and Windows WASAPI),
 procedural dancing with leg IK and uploaded dance clips selected by BPM. Four intensity levels,
-two movement rhythms, configurable response timing and shared BPM tolerance are available, with persistent preferences.
+three movement rhythms, configurable response timing and shared BPM tolerance are available, with persistent preferences.
 Analysis requires no STT, LLM, cloud audio uploads or permanent audio storage. Capture always starts explicitly.
 
 **Settings → Music analysis** provides audio-source and output settings, optional avatar movement, intensity and rhythm controls, and collapsible live **Music diagnostics**.
@@ -1080,6 +1156,16 @@ Music analysis does not start voice recognition; detailed diagnostics are in **S
 To try motion, enable **Let the avatar move to the music** and watch the conversation avatar after closing Settings.
 Choose **Gentle**, **Normal**, **Lively** or **Very lively** intensity (0.5×, 1×, 1.5×, 2×).
 Under **Dance rhythm**, choose **Every other beat (slower)** for the existing style or **Every beat** for double movement speed.
+**Automatic** uses every beat in energetic passages with a clear beat. It considers every other beat
+when the music calms down or the beat becomes unclear, using it more often and for longer in the latter
+case. It compares energy with earlier input, so lower recording volume alone does not slow the dance.
+It considers changes every eight beats on the movement grid. When a beat is detected, slower stretches
+last at most eight beats. A sustained calm passage without clear beats can stay slow indefinitely to
+avoid repeatedly switching speeds. Without returning beats, a switch requires smoothed energy to rise
+by at least 50% from the start of the slower stretch and stay there for at least 1.5 seconds. Brief
+peaks and small fluctuations are ignored. At least sixteen regular beats, or eight without a clear beat,
+must pass before another slowdown. Clear beats immediately restore full speed while preserving movement
+phase. Automatic changes wait for fresh input and for any higher-priority action to finish.
 **Every beat** is the default; an explicitly saved slower choice is preserved. Switching rhythm preserves the current movement phase and keeps audio capture running;
 it does not change the detected BPM. Rhythm and intensity can be changed independently during the test.
 Movement permission, intensity and rhythm are saved with the server settings. Music source and native audio output
@@ -1111,7 +1197,7 @@ Movement control and composition are also implemented:
 
 - Four data-defined motifs (groove, arms, shoulders, heels) alternate after four left/right pairs, with short sequence variants and smooth transitions.
 - Range responds to energy, frequency bands, intensity and tempo confidence. Calmer passages mainly reduce heel raises and knee dips, while energetic passages restore them; this does not identify verses or choruses.
-- Two rhythm modes and four intensities can change during playback. Tempo memory bridges uncertainty and silent musical breaks using the configured hold and fade; stopping capture or losing fresh input releases the dance. Continuous energy modulation can provide BPM without detected attacks, but does not establish beat phase by itself.
+- Three rhythm modes and four intensities can change during playback. Tempo memory bridges uncertainty and silent musical breaks using the configured hold and fade; stopping capture or losing fresh input releases the dance. Continuous energy modulation can provide BPM without detected attacks, but does not establish beat phase by itself.
 - Two-bone leg IK preserves bone lengths and floor contact; characters without usable toe bones do not raise their heels.
 - Uploaded dance clips are selected by BPM, scheduled on an estimated beat, adjusted to the tempo and blended directly with the default dance. Custom clips offer experimental local motion-based BPM estimation with explicit application of the result.
 - Microphone, shared-audio and Windows output capture, local voice/text commands, diagnostics and persistent dance preferences are implemented; conditions and controls are described above and below.
@@ -1181,6 +1267,15 @@ Lost/stale input or stopping capture also clears the memory. A newly confirmed t
 A fresh reliable estimate (at least 60%) uses a faster, still blended startup.
 Startup is smoothed according to the configured attack time. Uncertain/remembered estimates retain the gentler startup.
 The following shared **Music analysis** values save automatically and apply without restarting capture:
+
+**Random dance turning** slowly turns the whole avatar, including its feet and uploaded dance clips,
+up to 30° either side of its starting direction. It alternates sides with random endpoints of 5–30°,
+takes 10–18 seconds per turn at full strength and holds for 1–5 seconds at each endpoint. It eases in
+and out. Turning slows with the strength and tempo of the actual dance movement. During very slight
+movement or slow passages, it holds the current angle and resumes smoothly when movement increases.
+Disabling the option, ending the dance or starting a higher-priority action smoothly restores the
+forward direction. Hiding or replacing the avatar resets it. The checkbox is off by default and saves
+automatically.
 
 Animation source changes crossfade from the last visible pose over 1 second, including lost BPM, silence and interruptions. Imported clips fade in and out over up to 1 second (less for short or faster clips); manual stop takes 1 second. Repeated clips share one fade envelope across the entire series: each ramp is one quarter of the series duration, bounded to 0.5–1 second and at most half the series duration. A 0.77-second clip repeated twice therefore uses 0.5-second ramps. Music dance clips use this envelope to crossfade directly with the continuously running procedural dance, including legs and hips, without passing through idle or restarting the dance attack after the clip ends. Built-in gestures use 0.5 or 1 second envelopes. Camera transitions remain 2 seconds. Saved dance timing overrides are preserved.
 
@@ -1872,12 +1967,17 @@ WER is an approximate word error rate: it ignores case and punctuation but treat
 
 ## What is not implemented yet
 
-ChatGPT text streams in and can be read locally. Voice mode splits utterances by pauses rather than grammatical
+Model responses stream in as text and can be read locally. Voice mode splits utterances by pauses rather than grammatical
 sentence completeness. The avatar is connected; automatic long-term memory and importing ordinary ChatGPT chats remain deferred.
 Faster-whisper is a Whisper implementation; changing implementation alone does not guarantee more accurate recognition.
 Parakeet may be added as another recognizer if needed; it is not part of this prototype.
 
 ## Privacy and configuration
+
+The selected provider receives the question and available context according to your settings.
+Context can include history, summaries, memories, profile data, attachments and data from enabled
+tools. ChatGPT processes this data at OpenAI, local Ollama models process it on the computer, and
+cloud models process it through Ollama Cloud.
 
 Microphone pipeline: Web Audio AudioWorklet → mono PCM WAV at 16 kHz.
 Recordings stay in browser memory and, during transcription, in the local Python server's memory.
@@ -1927,7 +2027,7 @@ After updating, restart the server and reload with Ctrl+F5. No additional instal
 Enable each automation separately:
 
 - **Automatically transcribe manual recordings when finished** applies to manually started recordings.
-- Automatic sending of new transcribed questions sends them without a click and uses subscription limits.
+- **Automatically send new transcribed questions** sends new questions to the selected model without a click. With ChatGPT, this uses the subscription limits.
 - Automatic reading of new answers from this tab prepares and plays speech.
 - **Continuous listening with addressed questions and an open conversation** keeps the microphone open and processes speech segments locally.
 
@@ -2009,6 +2109,19 @@ An exclamation mark and strikethrough supplement the colors. Pulsing respects th
 reduced-motion setting. While thinking or playing a reply, listening status remains readable
 on the microphone while the text beside the name describes the assistant's activity.
 
+The speaker button between the microphone and **Stop all** temporarily mutes all Mika playback,
+including speech, sound reactions, spontaneous remarks and previews.
+
+| Audio state | Button appearance | Meaning |
+| --- | --- | --- |
+| Preparing TTS | Orange speaker | The voice model is preparing and the button remains available. |
+| Sound on | Green speaker | Mika audio is enabled and nothing is playing. |
+| Playing | Blue speaker | Mika is playing speech or another sound. |
+| Sound off | Gray crossed-out speaker | Mika playback is muted. Unmuting preserves the volume. |
+
+Playback continues silently while muted, so elapsed audio does not replay.
+Mute lasts until sound is restored or the page is reloaded.
+
 After the configured pause (including the 1-second option), STT starts while the microphone continues
 buffering the same utterance. Sustained speech resuming before the transcript is committed invalidates
 that result. After the next pause, the complete accumulated audio is transcribed again; this can repeat.
@@ -2037,7 +2150,7 @@ It is not a cough detector or a ban on the word “konec”; confidently recogni
 The API returns the selected mode as `quality_level`. Manual comparison transcription remains unfiltered.
 
 - No cloud recognizer or separate neural wake-word detector is used. Local Whisper transcribes short segments
-  even while waiting for the address. Unaddressed speech outside an open conversation is not passed to OpenAI.
+  even while waiting for the address. Unaddressed speech outside an open conversation is not passed to the model.
 - The browser detects speech by signal level and splits it after a pause. Up to 0.5 s before detected onset
   is retained. Subsequent transcription uses faster-whisper's Silero VAD.
 - Lower the threshold (e.g. -48 dBFS) if quiet speech is missed; raise it if noise triggers too often.
@@ -2278,35 +2391,77 @@ After fixing denied permission or a disconnected camera, use **Retry camera**.
 Concurrent access by another application depends on the camera driver. Practical accuracy
 with the actual PIXY placement, lighting and a seated person needs on-site verification.
 
-### Camera photos in the conversation
+### Supplement: shared dictation and camera window
 
-Press **Camera** beside message attachments to open a live preview from the camera selected in presence settings, or the default camera when none is selected. Frame the picture and press **Take photo**. One JPEG is attached with a thumbnail and the camera closes. The question remains a draft. Remove or retake the photo and send it only with the question. Normal attachment limits apply; exceeding them keeps the camera preview open with an error. Opening or taking a photo alone neither sends nor saves anything to the conversation. With model-based local commands enabled, the model can open, capture or cancel based on request meaning. During interpretation, the preview waits for action selection; an ordinary response then closes it. A model-command photo remains attached to the next draft and is not sent automatically.
+Next to **Topics and message history**, the **Supplement ▾** menu offers **Dictation** and
+**Photo camera**. Both open the same work window. Use **Tool** or the appropriate voice command
+to switch tools. An in-progress dictation and captured photo are retained while the window stays
+open. Future tools can use the shared controls and add their own actions.
 
-In **Events**, configure text, a vocal reaction and animations for **Open photo camera**,
-**Take photo** and **Cancel photo**. Buttons and original commands play the reaction after
-the action succeeds. Automatic closure without a photo also triggers **Cancel photo** once,
-so states linked to that event can end. Successful capture triggers only **Take photo**.
-Missing system events appear disabled in older settings and are saved only when edited;
-existing reactions are preserved.
+**Dictation** uses local STT. Recognized speech is appended to an editable text field with no
+LLM submission or automatic reading. You can edit and select text normally. **Pause dictation**
+pauses transcription while allowing commands to resume it. **New dictation** clears the text.
+**Undo last change** restores the text before the last recognized segment, manual edit or clear.
+**Read text** uses available TTS. Dictation stops recording text during readback and then restores
+its previous state. Dictation and copying work without TTS. Without STT, you can edit text manually
+and use buttons. To dictate by voice, turn on listening with the microphone button in the top bar.
 
-With listening enabled, use the local commands **“Mika, open photo camera”**,
-**“Mika, take a photo”** and **“Mika, cancel photo”**. During an active conversation, the
-address may be omitted under the normal listening rules. Addressed text commands also
-work without a language model request. The configured address and communication language
-apply; exact phrases appear in **Commands** and below the preview. Czech and English
-phrases are editable in **Event reactions** under **Open photo camera**, **Take photo**
-and **Cancel photo**. Their `phrases.cs` and `phrases.en` lists in `eventReactions`
-are the sole command source; an empty list disables the corresponding voice phrases.
-Defaults live in `config.defaults.json`, and user reactions in `.local/config.json`.
-The first startup after updating also migrates previously used default commands
-when `values.cameraCommands` is absent. Missing camera events and empty phrases are
-filled in a nonempty library; existing nonempty phrases and other event settings take
-precedence. Custom `values.cameraCommands` are removed after migration, preserving
-their empty lists. An empty event library stays empty. Migration is recorded so later
-clearing of phrases remains effective after restarting. Buttons also work without
-trigger phrases.
+**Photo camera** opens a live preview from the camera selected in presence settings. An empty
+selection uses the default camera. **Take photo** captures a JPEG and displays the result. The window
+stays open and the photo awaits an explicit attachment or send action. **Retake photo** restores the
+live preview and retains the previous photo until another is taken or the window is closed. The camera
+is released after capture, switching tools or closing unless presence detection is using it.
+Photos work with presence detection disabled.
 
-**Cancel photo**, Escape or a voice command closes the preview without a picture. Hiding the page, resource saving or changing conversations also cancels it. Submitting a question closes it immediately when model-based local commands are disabled; otherwise it awaits interpretation under the rules above. The camera is shared with presence detection: after capture or cancellation it remains active if detection uses it, otherwise it is released. Photography works with detection disabled. Voice controls require listening and reliable transcription; buttons work independently of the microphone. Gesture controls are not used.
+The controls and their default commands use the configured address and conversation language.
+
+| Action | Command | Result |
+| --- | --- | --- |
+| Copy | “Mika, copy this” | Copies the entire dictation as text or the completed photo as a PNG image. |
+| Resume dictation | “Mika, resume dictation” | Resumes appending recognized speech. |
+| Commands | “Mika, show tool commands” | Shows the current tool's configured commands. |
+| Pause dictation | “Mika, pause dictation” | Stops appending text while keeping controls available. |
+| Read text | “Mika, read this to me” | Reads the current dictation aloud. |
+| Retake photo | “Mika, retake the photo” | Returns to the live preview. |
+| Add to message | “Mika, add this to the message” | Appends dictation to the draft question or adds the photo to attachments. |
+| Undo last change | “Mika, undo the last change” | Reverses the last dictation change. |
+| Take photo | “Mika, take a photo” | Takes a photo without attaching or sending it. |
+| New dictation | “Mika, start a new dictation” | Clears the text and can be undone. |
+| Start dictation | “Mika, start dictation” | Opens or switches to dictation. |
+| Open camera | “Mika, open camera” | Opens or switches to the photo camera. |
+| Close window | “Mika, close the window” | Ends the activity and closes the shared window. |
+
+**Copy** and **Add to message** leave the window open. Review the draft, then send it with the
+usual button. Capture a photo before copying it. Attachment limits apply and a completed photo
+stays available if attachment fails. When clipboard access fails, text is selected for manual copying
+and photo copying displays an error. The web version uses browser clipboard permission. The desktop
+version uses Electron's native clipboard, so copying works while another application is active.
+
+Edit the wording and translations of commands under **Event reactions** in the **Dictation**,
+**Photo** and **Tools** groups. The `phrases.cs` and `phrases.en` lists are the only source of voice
+phrases. An empty list disables voice activation and buttons remain available. Defaults are in
+`config.defaults.json` and custom values in `.local/config.json`. Older nonempty libraries gain the new
+system commands while preserving edits and explicitly empty lists. An intentionally empty event
+library stays empty. The editor rejects collisions between phrases available in the same context.
+Different tools can share their own phrases. The **Commands** reference and in-window help reflect
+the current values.
+
+In dictation, speak commands as separate utterances with the assistant address. Command words inside
+a sentence are transcribed as text. A separate addressed phrase runs the command and is omitted
+from the text. Other dictation utterances stay in the text field and bypass chat and model-based local
+commands. Switching or closing discards pending audio and prevents a late result from entering
+another tool. Addressed typed commands work without STT.
+
+The existing editable **“Mika, cancel photo”** closes the camera and **“Mika, end dictation”** ends
+dictation. **Close window** or Escape closes either tool without copying or attaching anything.
+The window also closes when the page is hidden, resource saving starts or the conversation changes.
+Closing discards the working content and the next opening starts empty. Long-term dictation retention
+remains future work. Attached files and text already added to the draft remain in the message.
+
+You can still configure reactions and animations for individual actions under **Events**. Opening,
+capturing and canceling are separate actions. Model-based local commands can open the camera,
+take a picture or close the window. Taking a picture leaves it in the window until you attach it.
+
 
 ### Event reactions
 
@@ -2316,7 +2471,7 @@ The **Answer - stop speaking** system event (default English command **stop spea
 
 The **Answer - repeat** system event rereads the entire latest reply in the current chat, including expressions, lip movement and emoji reactions just as during ordinary reading. Default English commands are **repeat** and **repeat that** (Czech **zopakuj** and **zopakuj to**). Configure phrases, double-clicks and accompanying lines and animations like other system events. Any accompanying line finishes before the reply repeats. The event does not generate a new model reply. In an existing custom event list, the new system entry appears disabled; enable it and set its phrases as needed.
 
-**Settings → Event reactions** is a unified list with expandable details. System events have fixed functions and translated names. Custom events have editable names and execute no system operation. Each entry provides enablement, Czech and English trigger phrases and authored lines, animation assignments, random selection of one or sequential playback of all, timing, a repeat interval and optional double-click areas. Arrows reorder selected animations. A system function can have only one definition and a phrase cannot belong to two events.
+**Settings → Event reactions** is a unified list with expandable details. System events have fixed functions and translated names. Custom events have editable names and execute no system operation. Each entry provides enablement, Czech and English trigger phrases and authored lines, animation assignments, random selection of one or sequential playback of all, timing, a repeat interval and optional double-click areas. Arrows reorder selected animations. A system function can have only one definition and a phrase cannot belong to two events available in the same context.
 
 The editor shows phrases and replies only for the current conversation language; switching languages opens the other saved version. Triggers and replies use only the conversation language without falling back when a list is empty. Phrases contain commands without the shared address: at most 20 phrases per language; evaluated phrases are at most 80 characters, ICU templates at most 1000. At most 40 replies per language are read through the selected local TTS voice at reply volume without an LLM. Empty phrases disable voice activation; empty texts leave events silent; empty animations retain only speech or the system operation. For explicit commands, cooldown limits speech rather than execution. A greeting combined with a question does not insert a separate greeting reply.
 

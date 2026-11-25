@@ -12,13 +12,14 @@ from pathlib import Path
 import tempfile
 import time
 import threading
+import socket
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
-from mika.chatgpt import ChatGPT, ConnectionError, ISSUER, RESOURCE, PLAN_SCOPE
+from mika.chatgpt import ChatGPT, ConnectionError, ISSUER, RESOURCE, PLAN_SCOPE, sse_events
 
 
 @unittest.skipUnless(os.name == "nt", "Windows DPAPI storage")
@@ -258,6 +259,16 @@ class ConnectionTests(unittest.TestCase):
         ):
             self.auth.answer("test-model", history, lambda _: cancel.set(), cancel_event=cancel)
         self.assertTrue(stream.closed)
+
+    def test_stream_read_error_preserves_safe_failure_detail(self):
+        class BrokenStream(io.BytesIO):
+            def __iter__(self):
+                yield b'data: {"type":"response.output_text.delta","delta":"Partial"}\n\n'
+                raise socket.timeout("synthetic timeout")
+
+        with self.assertRaisesRegex(ConnectionError, "timed out|timeout") as error:
+            list(sse_events(BrokenStream()))
+        self.assertIsInstance(error.exception.__cause__, socket.timeout)
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
   const dance = el('musicDance'),
     danceIntensity = el('musicDanceIntensity');
   const danceRhythm = el('musicDanceRhythm');
+  const danceRandomTurning = el('musicDanceRandomTurning');
   const timingFields = {
     hold: 'musicTempoHold',
     fade: 'musicTempoFade',
@@ -87,6 +88,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
           dance: dance.checked,
           intensity: Number(danceIntensity.value),
           rhythm: danceRhythm.value,
+          randomTurning: !!danceRandomTurning?.checked,
           timing,
         },
       }),
@@ -471,6 +473,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
   dance.addEventListener('change', publishState);
   danceIntensity.addEventListener('change', publishState);
   danceRhythm.addEventListener('change', publishState);
+  danceRandomTurning?.addEventListener('change', publishState);
   for (const id of Object.values(timingFields)) {
     el(id).addEventListener('input', timingChange);
     el(id).addEventListener('change', timingChange);
@@ -500,6 +503,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     dance.removeEventListener('change', publishState);
     danceIntensity.removeEventListener('change', publishState);
     danceRhythm.removeEventListener('change', publishState);
+    danceRandomTurning?.removeEventListener('change', publishState);
     for (const id of Object.values(timingFields)) {
       el(id).removeEventListener('input', timingChange);
       el(id).removeEventListener('change', timingChange);

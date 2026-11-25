@@ -31,6 +31,7 @@
     'vad',
     'autoTranscribe',
     'autoSendSTT',
+    'codexLimitsEnabled',
     'listenWhileSpeaking',
     'interruptOnQuestion',
     'autoSpeak',
@@ -47,7 +48,9 @@
     'avatarEmotions',
     'avatarRandomIdle',
     'musicDance',
+    'musicDanceRandomTurning',
     'webSearch',
+    'llmRequestLogging',
     'browserLocation',
     'summaryEnabled',
     'memoryEnabled',
@@ -74,6 +77,8 @@
     'speechVoice',
     'speechSpeed',
     'chatModel',
+    'llmProvider',
+    'ollamaModel',
     'avatarShadows',
     'avatarGround',
     'avatarGroundModel',
@@ -137,6 +142,7 @@
     musicTempoFade: [0.1, 30, false],
     musicDanceAttack: [0.1, 5, false],
     musicDanceRelease: [0.1, 60, false],
+    ollamaNumGpu: [-1, 9999, true],
   };
   const remarkTimings = new Set(['remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes']);
   const fromInput = (id) => Number(el(id).value) / (remarkTimings.has(id) ? 60 : 1);
@@ -535,6 +541,7 @@
         'musicTempoFade',
         'musicDanceAttack',
         'musicDanceRelease',
+        'ollamaNumGpu',
       ].includes(id)
     )
       node.addEventListener('input', save);

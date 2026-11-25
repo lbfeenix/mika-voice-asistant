@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('MikaDesktop', {
+  writeClipboard: (payload) => ipcRenderer.invoke('mika:clipboard-write', payload),
   command: (name) => ipcRenderer.invoke('mika:desktop-command', name),
   hit: (interactive) => ipcRenderer.send('mika:desktop-hit', interactive === true),
   resize: (edge) => ipcRenderer.send('mika:desktop-resize', edge),

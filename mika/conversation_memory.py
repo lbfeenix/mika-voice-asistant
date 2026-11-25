@@ -109,7 +109,18 @@ def memory_context(items, question):
     return result
 
 
-def update_summary(store, identifier, model, client, values, cancel_event, *, rebuild=False):
+def update_summary(
+    store,
+    identifier,
+    model,
+    client,
+    values,
+    cancel_event,
+    *,
+    rebuild=False,
+    on_progress=None,
+    on_llm_log=None,
+):
     """Summarize only completed exchanges outside the current recent window."""
     from mika.storage import recent_context
     from mika.chatgpt import RequestCancelled
@@ -132,6 +143,11 @@ def update_summary(store, identifier, model, client, values, cancel_event, *, re
         pending = pending[:32]
     content = previous["content"] if previous else ""
     prompts = resources()
+    progress_options = {}
+    if on_progress:
+        progress_options["on_progress"] = on_progress
+    if on_llm_log:
+        progress_options["on_llm_log"] = on_llm_log
     # Commit only after every chunk succeeds; rebuilding preserves the old summary on error.
     for offset in range(0, len(pending), 8):
         batch = pending[offset : offset + 8]
@@ -171,6 +187,7 @@ def update_summary(store, identifier, model, client, values, cancel_event, *, re
                 cancel_event=cancel_event,
                 task_instructions=prompts["summary_instructions"],
                 network_timeout=values["chatTimeoutSeconds"],
+                **progress_options,
             )
             if not isinstance(content, str) or not content.strip() or len(content) > 6000:
                 raise ValueError("The generated summary was empty or exceeded 6,000 characters.")

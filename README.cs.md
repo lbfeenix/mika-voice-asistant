@@ -1,4 +1,4 @@
-# Mika · voice · avatar: přepis řeči, ChatGPT a mluvené odpovědi
+# Mika · voice · avatar: přepis řeči, Ollama, ChatGPT a mluvené odpovědi
 
 [English](README.md) | **Čeština**
 
@@ -8,18 +8,94 @@ případná chyba zůstane viditelná. Rozhraní je během přípravy použiteln
 povely a mluvenými reakcemi je vhodné počkat. Rozpoznávání se připravuje při připojení
 mikrofonu nebo spuštění poslechu; hlas pro odpovědi při načtení stránky a změně hlasu.
 
+Pokud prohlížeč po otevření stránky zablokuje automatické přehrávání zvuku, horní lišta
+zobrazí „Zvuk čeká na kliknutí“ a tlačítko **Zapnout zvuk**. Kliknutí přehraje čekající
+pozdrav či odpověď od začátku, bez odesílání otázky. Uvítací animace nastavená společně
+s řečí začne až při spuštění zvuku. Pro přehrávání ihned po otevření stránky musí být
+v prohlížeči pro místní adresu Miky povolené automatické přehrávání zvuku.
+
 Testy jsou ve složce [`tests/`](tests/README.cs.md). Všechny Python testy spustí
 `.\.venv\Scripts\python.exe -m unittest discover -s tests -t .`, JavaScriptové `npm run test:js`.
 
 Lokální web pro Windows a NVIDIA GPU. Rozpoznávání řeči funguje bez účtu a API klíče.
-Volitelný rozhovor používá oficiální Sign in with ChatGPT a dostupné limity připojeného předplatného.
-Nahraný zvuk mikrofonu zůstává místní. Tlačítko **Odeslat otázku** pošle do OpenAI text otázky a vybraný kontext rozhovoru včetně zapnutých souhrnů a vzpomínek; přílohy a zapnuté nástroje mohou přidat další údaje, jak je popsáno níže.
+Rozhovor i přegenerování jazykových šablon používají poskytovatele a model zvolený v nastavení.
+ChatGPT využívá Sign in with ChatGPT a limity připojeného předplatného. Ollama běží samostatně
+na počítači. Nahraný zvuk mikrofonu zůstává místní.
 První použití rozpoznávače stahuje váhy vybraného modelu z Hugging Face.
 
 Změny chatu a přihlášení sdílejí HTTP long polling: server čeká na změnu nejvýše 25 sekund. Při vypršení čekání neposílá nezměněnou historii chatu. Události připomínek používají samostatný long polling se stejnou délkou čekání a obsahují aktuální seznam připomínek. Po výpadku spojení se pokus opakuje za pět sekund; nepotvrzené splatné připomínky zůstávají dostupné pro další pokusy o přehrání. WebSockety nejsou potřeba.
 
 Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno se záložkami **Readme** a **Povely**. Readme zobrazuje tento dokument v jazyce rozhraní a nabídku kapitol; Povely zobrazují aktuální hlasové a psané příkazy podle jazyka rozhovoru a nastavení. Zavřete ho tlačítkem **Zavřít** nebo klávesou Escape. Obsah se načítá přímo z `README.md` nebo `README.cs.md`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
 
+
+## Výběr poskytovatele a modelu
+
+V **Nastavení → AI model a chat (LLM)** zvol **Ollama** nebo **ChatGPT** a potom konkrétní model.
+V **Ollamě** Mika načítá konverzační modely ze spuštěné služby na `127.0.0.1:11434`.
+Po instalaci nebo odebrání modelu klikni na **Obnovit modely**. Pokud Ollama nabízí i cloudové
+modely, seznam je označí ikonou cloudu. Volby pro každého poskytovatele se pamatují samostatně.
+ChatGPT je výchozí poskytovatel.
+
+Mika posílá Ollamě u každého požadavku `think: false`. Počet vrstev GPU nastavíš v **Nastavení → AI model a chat (LLM)**; výchozí hodnota `0` vynutí CPU, `-1` nechá výběr na Ollamě a kladná hodnota omezí počet vrstev na GPU.
+Výchozí nastavení spouští místní modely na CPU. O vypnutí přemýšlení Mika žádá i u
+překladů, souhrnů a navazujících kol po volání nástroje. U modelů bez možnosti vypnutí použije
+Ollama nejnižší dostupnou úroveň přemýšlení. Hardware cloudových modelů určuje Ollama Cloud.
+V chatu se při generování zobrazí dočasný stav požadavku a případný výstup `thinking`
+z Ollamy. Položka **Nástroje Ollamy** ukazuje nástroje nabídnuté modelu a nástroje,
+které si vyžádal. Po dokončení, chybě nebo přerušení stav zmizí.
+Pokud má místní model Ollama k dispozici nástroje Home Assistanta, nejprve dostane aktuální
+nabídku a krátký kontext. Model ve strukturovaném výstupu vybere první nástroj s argumenty
+nebo vrátí prázdný výběr. Mika výsledek ověří před provedením. Běžná konverzační odpověď
+používá dostupnou historii.
+Při výběru reakce model rozlišuje jednorázovou nakonfigurovanou akci a průběžný režim,
+například tanec do rytmu hudby. U obecných příkazů Home Assistantu pro zapnutí a vypnutí
+Mika vyžaduje název zařízení, případně místnost nebo patro spolu s jedním typem zařízení.
+
+Přepnutí modelu pokračuje ve stejném uloženém rozhovoru. Použitý model dostane otázku a
+dostupný kontext podle nastavených limitů včetně případných povolených vzpomínek a profilu.
+Před přechodem do cloudu Mika upozorní na předání kontextu. Při nedostupnosti poskytovatele
+zobrazí chybu a počká na výběr uživatele.
+
+Přesné místní povely a hlasové funkce jsou na poskytovateli nezávislé. Volné formulace
+místních povelů vyžadují podporu nástrojů v modelu. Ollama přijímá dokumenty zpracované
+jako text a u modelů s podporou obrazu také obrázky. Webové vyhledávání a přímé přílohy
+PDF jsou dostupné u ChatGPT. Home Assistant lze ovládat přes ChatGPT nebo přes místní model
+Ollamy s podporou volání nástrojů.
+
+Volba **Ukládat podrobné záznamy požadavků LLM** je výchozím stavem vypnutá. Při zapnutí
+se do `logs/llm-requests.jsonl` přidávají celé otázky, kontext, přílohy, instrukce, volání
+a výsledky nástrojů i odpovědi. Protokol může obsahovat citlivé údaje a vypnutí jej nesmaže.
+
+## Monitorování limitů Codexu
+
+V nastavení **Monitorování využití Codexu** lze zapnout sledování
+pětihodinového a týdenního limitu. Pod limity se zobrazuje zůstatek kreditů, pokud ho
+Codex poskytne. Mika používá již nainstalovaný Codex CLI a účet
+přihlášený v něm; tento účet i jeho limity se mohou lišit od připojení rozhovoru Miky.
+Nejde o univerzální přehled všech limitů ChatGPT. Funkce je ve výchozím stavu vypnutá.
+
+Monitor drží jeden vlastní skrytý proces `codex app-server --stdio`, inicializuje
+JSON-RPC spojení a pouze čte účet a `account/rateLimits/read`. Na oznámení
+`account/rateLimits/updated` reaguje novým načtením a stav kontroluje také přibližně
+každých 60 sekund. Nespouští AI úlohy, nepřihlašuje nový účet, neukládá tokeny
+a nemění procesy ani nastavení Codexu ve VS Code. Po výpadku spojení se automaticky
+připojí znovu; při vypnutí funkce nebo ukončení serveru svůj proces ukončí.
+
+Každý limit samostatně upozorní při zbývající kapacitě **pod 20 %**, **pod 10 %**
+a při **0 %**. Při přeskočení více hranic přijde jen nejzávažnější aktuální upozornění.
+Evidence hranic pro účty a období přežívá restart v `.local/codex-limit-alerts.json`;
+obsahuje pouze otisky účtů, časy obnovy a dosažené hranice. Nové období potvrdí
+čerstvá odpověď serveru, samotné uplynutí času nestačí. Neznámá, neúplná nebo prošlá
+data jsou označena jako nedostupná a nevytvářejí falešné upozornění.
+
+Pole **Text upozornění na limit** upravuje tutéž reakci jako událost
+**Codex – upozornění na vyčerpání limitu** v editoru událostí, v jazyce rozhovoru.
+Text lze zahrnout do běžného ručního generování jazyků; samotné monitorování
+žádné překlady negeneruje. Šablona podporuje `{limit}`, `{remaining}` a `{reset}`,
+případně běžné rodové ICU varianty. Upozornění používá standardní přehrávání reakcí
+včetně přiřazených animací a hlasu. Bez otevřeného rozhraní proces dál sleduje limity;
+čekající reakce se přehrají po připojení rozhraní. Záměrně prázdná knihovna událostí
+zůstává prázdná.
 
 ## Zásadní požadavek: nezávislé volitelné komponenty
 
@@ -34,13 +110,8 @@ Trvalý požadavek aplikace, potvrzený 18. listopadu 2026: LLM (rozhovor), STT 
 
 ## Experiment: místní LLM pro hlášky a rozhovor
 
-**Stav k 21. listopadu 2026: zakonzervováno.** Po testech uživatel navrhl další práci
-na lokální AI odložit a pro občasnou ruční přípravu jazykových a rodových variant
-zatím využít připojený ChatGPT. Diagnostika, datová sada a výsledky zůstávají zachované;
-další místní testy ani integrace nyní nejsou aktivní prací. Žádný model nebyl odstraněn.
-Ruční převod přes ChatGPT je od 22. listopadu 2026 implementovaný a živě ověřený;
-aktuální ovládání a výsledky popisuje sekce
-[Upravitelná znění a ICU šablony](#upravitelná-znění-a-icu-šablony).
+Následují původní výsledky samostatné diagnostiky z 21. listopadu 2026.
+Aktuální integraci Ollamy v aplikaci popisuje [Výběr poskytovatele a modelu](#výběr-poskytovatele-a-modelu).
 
 Historický orientační soupis uživatelských knihoven z 21. listopadu 2026
 (s distribučními hodnotami pouze u chybějících polí) našel 112 zdrojových pozic a 1 988 znaků: 58 povelových frází,
@@ -54,8 +125,7 @@ hlášek je v `logs/phrase-transformation-inventory.json`.
 
 Samostatná diagnostika z 21. listopadu 2026 zkouší jeden již nainstalovaný model Ollama
 pro hlášky i krátký rozhovor. Testovací texty a instrukce jsou oddělené v
-`data/local-llm-evaluation.json`. Nastavení, knihovny a historie Miky se nemění;
-volba místního poskytovatele v aplikaci zatím není implementovaná.
+`data/local-llm-evaluation.json`. Samostatná diagnostika nemění nastavení, knihovny ani historii Miky.
 
 Ollama musí být spuštěná na `127.0.0.1:11434` a model už musí být nainstalovaný.
 Přesný název zjistíš pomocí `ollama list`. Diagnostika nic nestahuje, neinstaluje závislosti
@@ -148,8 +218,7 @@ Offline kontroly diagnostiky spustí
 
 ## Aktuální stav implementace
 
-Zkontrolováno podle pracovního stromu 22. listopadu 2026, včetně změn připravených k commitu.
-Přítomnost a fotografie z kamery, vlastní podstavce, správa volitelných hlasových komponent a obnovení po úspoře prostředků jsou implementované; zbývající rozšíření a ověření jsou výslovně vyznačené níže.
+Stav k 25. listopadu 2026. Mika podporuje rozhovor přes ChatGPT nebo Ollamu, společné pracovní okno pro diktování a focení a volitelné monitorování limitů Codexu. K dispozici je také detekce přítomnosti, správa vlastních podstavců a volitelných hlasových komponent a obnovení po úspoře prostředků.
 
 - Historie rozhovorů, zálohy, automatické souhrny se zdroji a výslovně spravované vzpomínky jsou implementované.
 - Témata, dávkové třídění a souhrny na pozadí s limity pomocných dotazů, stránkovaná historie a ruční hromadná správa jsou implementované.
@@ -160,7 +229,7 @@ Přítomnost a fotografie z kamery, vlastní podstavce, správa volitelných hla
 - Dostupný je výběr hlasů Piper a XTTS, stahování modelů, průběžná řeč a oddělené české/anglické prostředky poslechových testů.
 - Knihovna hlasových reakcí má sbalovací pojmenované skupiny, hromadný upload, náhled originálu a převodu, mazání a přiřazení událostem. Výběr respektuje pohlaví Miky a při chybějícím převodu použije originál.
 
-Implementace a automatické testy nepotvrzují kvalitu skutečného rozpoznávání řeči, interpretace modelem ani vzhledu; zbývající vyhodnocení eviduje [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
+Zbývající implementaci, nahlášené chyby a dohodnutá rozšíření eviduje [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md).
 
 ## Zakonzervovaný experiment: obousměrné propojení s ChatGPT
 
@@ -338,18 +407,18 @@ jeden řádek. U spouštěcí fráze může mít šablona až 1000 znaků, ale k
 rodová varianta musí obsahovat nejvýše 80 znaků a nesmí kolidovat s jinou událostí.
 
 V bloku **Jazyky** tlačítko **Přegenerovat ostatní jazyky** použije uložené texty
-aktuálního jazyka jako zdroj a přes připojený ChatGPT připraví druhý jazyk. Zahrnuje
+aktuálního jazyka jako zdroj a vybraným modelem připraví druhý jazyk. Zahrnuje
 spouštěcí fráze a odpovědi událostí, průpovídky, odpovědi Jarvise a jazykové oslovení
 asistenta. Zdrojové texty zůstanou zachované; cílový jazyk se nahradí včetně ručních
 úprav. Prázdný zdroj vyprázdní příslušný cíl. Rozepsanou průpovídku nejprve uložte
-nebo zrušte. Pro češtinu ChatGPT povinně dodá pouze ženské a mužské tvary
+nebo zrušte. Pro češtinu model dodá pouze ženské a mužské tvary
 asistenta i uživatele (čtyři kombinace). Aplikace z rozdílů sama sestaví ICU větvení; shodné tvary
 sloučí do obyčejného textu. Jde pouze o formát odpovědi během převodu: v konfiguraci
 zůstávají dvě jazykové šablony. Uživatel nemusí potřebné rodové varianty doplňovat ručně.
 
 Před spuštěním je vidět počet zdrojových textů a znaků, za běhu postup a tlačítko
 **Zrušit generování**, po běhu vykázaná spotřeba tokenů, pokud ji služba poskytla.
-Požadavky používají vybraný model ChatGPT, dávky po nejvýše 25 textech, žádnou historii rozhovoru
+Požadavky používají stejný vybraný model jako rozhovor, dávky po nejvýše 25 textech, žádnou historii rozhovoru
 ani nástroje. Syntaxe, identifikátory, počty alternativ, délky, proměnné a kolize
 povelů se kontrolují před společným uložením. Jazykovou kvalitu je vhodné prohlédnout
 v editoru. Chyba nebo zrušení ponechá uložené texty zachované; změna textů nebo
@@ -369,10 +438,10 @@ zahrnuje i předchozí pokusy této rozpracované sady.
 Shodné spouštěcí fráze uvnitř jedné události se v cílovém jazyce sloučí; zdrojové
 varianty zůstanou zachované. Stejný povel u různých událostí se nesmí uložit, ani
 pokud koliduje pouze některá rodová větev. Takové povely se automaticky opravují
-samostatným požadavkem na ChatGPT s kontextem příslušných funkcí a ostatních povelů,
+samostatným požadavkem na vybraný model s kontextem příslušných funkcí a ostatních povelů,
 nejvýše ve dvou opravných kolech a nadále v dávkách po nejvýše 25 textech.
-Ostatní připravené překlady se znovu nepřekládají. Opravné dotazy také čerpají
-využití ChatGPT a započítávají se do vykázané spotřeby. Nevyřešená kolize zobrazí
+Ostatní připravené překlady se znovu nepřekládají. Opravné dotazy se započítávají
+do vykázané spotřeby. Nevyřešená kolize zobrazí
 dotčené události a ponechá původní data zachovaná.
 
 Počítadlo měří zpracované zdrojové položky. Po jeho naplnění následuje samostatný
@@ -383,7 +452,7 @@ shodných variant povelů, pokud nějaké vznikly.
 **Obnovit předchozí texty** vrátí sadu před posledním úspěšným přegenerováním, i po
 restartu aplikace. Záloha je v `.local/message-translation-backup.json`. Pokud byly
 texty od přegenerování znovu upravené, obnovení je odmítnuto, aby úpravy nepřepsalo.
-Přepnutí jazyka ani rodu samo nepřekládá; uložené šablony fungují bez ChatGPT.
+Přepnutí jazyka ani rodu samo nepřekládá; uložené šablony fungují bez modelu.
 Instrukce pro převod jsou samostatně v `data/message-translation.json`.
 
 **Ověřený stav k 22. listopadu 2026:** převod všech 119 položek s vybraným modelem
@@ -486,8 +555,10 @@ Testy bez sítě: `python -m unittest tests.test_local_tools_probe -v`.
 Mika obsahuje místního MCP klienta pro Streamable HTTP. Model vybírá domácí nástroje při běžném psaném
 i hlasovém rozhovoru; zvláštní fráze ani domácí režim nejsou potřeba. Obecné otázky může zodpovědět bez
 nástrojů. Není potřeba plugin ChatGPT, veřejná adresa HA, tunel OpenAI ani samostatný API klíč OpenAI.
-Počítač s Mikou musí dosáhnout na HA po LAN nebo přes Tailscale. Rozpoznávání i syntéza řeči zůstávají místní;
-definice nástrojů, argumenty a vrácené údaje domácnosti zpracovává při zapnuté integraci OpenAI.
+Počítač s Mikou musí dosáhnout na HA po LAN nebo přes Tailscale. Rozpoznávání i syntéza řeči zůstávají místní.
+U ChatGPT zpracovává definice nástrojů, argumenty a vrácené údaje domácnosti OpenAI. U místního modelu
+Ollamy se tato data zpracovávají místně. V obou případech se používá stejné připojení v nastavení
+**Home Assistant**. V Ollamě vyber místní model, u kterého `ollama show <model>` uvádí schopnost `tools`.
 
 1. V HA zapni oficiální integraci **Model Context Protocol** a zpřístupni požadovaná zařízení pro Assist.
 2. V uživatelském profilu HA vytvoř **dlouhodobý přístupový token** uživatele s přístupem k těmto zařízením.
@@ -523,7 +594,7 @@ pokusem pětisekundová prodleva; další otázka spustí nový pokus na pozadí
 Neúspěšný požadavek zahodí svou relaci bez opakování akce zařízení. Uložení nebo ověření připojení vynutí nové
 načtení nástrojů na pozadí. Stavy zařízení ani výsledky nástrojů se do mezipaměti neukládají.
 
-Při dostupných domácích nástrojích se text, který model výslovně označí jako `final_answer`, předává průběžně,
+U ChatGPT se při dostupných domácích nástrojích text, který model výslovně označí jako `final_answer`, předává průběžně,
 pokud dané kolo modelu již nepožádalo o domácí nástroj. Průběžné zprávy `commentary` se nezobrazují
 ani neukládají do výsledné odpovědi. Text kola s nástroji zůstává zadržený, dokud nástroje neskončí a model
 nevytvoří finální odpověď. U modelů bez označení fáze zprávy zůstává původní zadržování textu. Přerušení a
@@ -531,10 +602,16 @@ kontrola úspěšného dokončení nadále platí; domácí volání příchozí
 
 Chyby čtecích dotazů se vracejí modelu, aby mohl vysvětlit chybějící entitu nebo opravit filtr;
 chyby nástrojů měnících zařízení nadále ukončí odpověď bez opakování. Pokud chybí průběžné textové úseky,
-přijímají se i dokončené položky zpráv a koncové textové události. Prázdná odpověď modelu dovoluje jedno omezené
+u ChatGPT se přijímají i dokončené položky zpráv a koncové textové události. Prázdná odpověď ChatGPT dovoluje jedno omezené
 pokračování; po provedení domácího nástroje toto pokračování zakáže nástroje a pouze sestaví konečnou odpověď.
 
-Výslovně konečná odpověď se streamuje podle pravidel fází výše; ostatní text čeká na dokončené kolo bez volání nástrojů. Průvodní text nástroje se nepřečte jako dokončená akce. Výměny nástrojů a uvažování zůstávají pouze v rámci aktuální odpovědi; do historie se ukládá konečná odpověď. Navazující otázky využívají tento text rozhovoru a mohou znovu zjistit aktuální stav domácnosti.
+Místní model Ollama s podporou nástrojů nejdřív vybere první nástroj ze společné nabídky
+Home Assistanta a dostupných akcí Miky. Pro výběr dostane aktuální otázku a krátký kontext.
+U světel v místnosti vyplní název místnosti v základním tvaru do `area` a typ `light` do `domain`.
+Ollama při dostupných nástrojích předává text až po dokončení kola bez volání nástrojů.
+Průvodní text nástroje se nepřečte jako dokončená akce. Výměny nástrojů a uvažování zůstávají pouze
+v rámci aktuální odpovědi a do historie se ukládá konečná odpověď. Navazující otázky využívají tento
+text rozhovoru a mohou znovu zjistit aktuální stav domácnosti.
 
 Ověření: `python -m unittest tests.test_home_assistant -v` a `node tests/test_home_assistant_ui.cjs`.
 Automatické testy používají místní simulovaný MCP server; skutečné připojení k HA ještě vyžaduje adresu/token uživatele.
@@ -650,7 +727,7 @@ Po aktualizaci jednou restartujte server a obnovte stránku. Další změny v ro
 Kontext obsahuje celé dvojice otázka/odpověď; nula u kteréhokoli limitu historie odešle jen aktuální otázku. Archiv se tím nemaže.
 Snížení počtu záloh odstraní starší data záloh při příští úspěšné záloze, včetně zálohy vyvolané uložením nastavení.
 Celková zásoba hlasu zahrnuje i právě přehrávaný úsek, počet na odpověď jen čekající úseky. Změna těchto voleb neupravuje existující PCM.
-Čekání chatu je limit jednotlivého čtení ze sítě, nikoli celé průběžně přijímané odpovědi. Akce Home Assistant se po vypršení čekání neopakují.
+Čekání chatu omezuje dobu bez příchozích dat. Dokud data průběžně přicházejí, odpověď může trvat déle. Pokud Ollama v nastaveném čase nepošle data, Mika zavře spojení a zruší rozpracovaný požadavek. Akce Home Assistant se po vypršení čekání neopakují.
 Nastavení polohy platí pro požadavky prohlížeče; nadále vyžaduje oprávnění k poloze a souřadnice se neukládají.
 Limity příloh na soubor se musí vejít do limitů na otázku a ty do limitů kontextu; stejná validace běží v rozhraní i na serveru.
 Rozpočet příloh v kontextu zahrnuje i soubory starších ponechaných zpráv. Při překročení zkraťte historii nebo začněte další konverzaci.
@@ -773,8 +850,8 @@ pokud je původní výměna stále v používaném kontextu. Pro přílohy v jed
 Přílohy jsou součástí zálohování. Smazání zpráv nebo rozhovoru je pouze měkké a přílohy zachová; jejich živé soubory odstraní až samostatně potvrzené trvalé vyčištění. Starší zálohy zůstávají.
 Export JSON/Markdown uvádí metadata a názvy příloh, ne jejich binární obsah; pro úplnou obnovu použij zálohu včetně složky `objects`.
 
-Vybrané soubory se při odeslání předají OpenAI. Podpora obrazu/PDF závisí i na zvoleném modelu;
-chyba poskytovatele se zobrazí v rozhovoru. Není používán další placený převodní ani OCR servis.
+Vybrané soubory se při odeslání zpracují podle schopností vybraného poskytovatele a modelu.
+Přímé přílohy PDF podporuje ChatGPT. Chyba poskytovatele se zobrazí v rozhovoru. Není používán další placený převodní ani OCR servis.
 Databáze používá aktuální schéma verze 3. Starší databázová schémata se automaticky nepřevádějí.
 
 Ověření: `python -m unittest tests.test_time_attachments tests.test_backend`; `node tests/test_attachments.cjs`.
@@ -830,7 +907,7 @@ Checkbox **Používat profil v rozhovoru** umožňuje předávání vypnout bez 
 Vymazání pole se uloží jako odstranění daného údaje z aktuálního profilu. Starší textové odpovědi a zálohy
 se tím nemažou a informace již zmíněná v daném chatu může být stále v jeho historii.
 Profil se nepřebírá automaticky z běžného ChatGPT a nevyplňuje se automatickými odhady. Je oddělený od výslovně uložených vzpomínek popsaných níže.
-Při zapnutí se vyplněné údaje posílají do OpenAI spolu s každou otázkou.
+Při zapnutí dostává vybraný model vyplněné údaje spolu s každou otázkou.
 
 Rozbalovací sekce **Převzít vybrané preference z ChatGPT** připraví zadání podle jména, role a povahy
 zapnuté postavy asistenta; při vypnuté postavě je zadání obecné. Jazyk zadání určuje **Jazyk komunikace**.
@@ -978,7 +1055,7 @@ Zachovává datum vzniku a úpravy i odkaz na zdrojový rozhovor a číslo zprá
 Měkké smazání zdrojového chatu vzpomínku ponechá a označí její zdroj jako smazaný; vazby se fyzicky odstraní až při trvalém vyčištění. Rozepsané úpravy se při chybě zápisu zachovají.
 Pro otázku místní fulltextový index dohledá nejvýše 20 kandidátů a tři nejnovější vzpomínky. Z nich se vybírá podle společných slov bez diakritiky,
 nejvýše 12 položek a 8 000 znaků; jde o jednoduchý výběr bez embeddingů a rozpoznávání synonym.
-Při zapnutém používání se vybrané údaje posílají do OpenAI. Vypnutí vzpomínek nefiltruje stejné údaje z původních zpráv ani souhrnu aktuálního rozhovoru. Model je dostává jako referenční data;
+Při zapnutém používání dostává vybrané údaje model rozhovoru. Vypnutí vzpomínek nefiltruje stejné údaje z původních zpráv ani souhrnu aktuálního rozhovoru. Model je dostává jako referenční data;
 aktuální otázka a profil mají přednost. Při zapnutých modelových povelech jsou navíc dostupné ověřované nástroje pro výslovné uložení a zapomenutí, viz níže.
 
 Vzpomínky a souhrny se ukládají v SQLite a zahrnují do běžných záloh a obnovy.
@@ -997,7 +1074,7 @@ Ověření: `python -m unittest tests.test_conversation_memory tests.test_backen
 
 Checkboxy vybírají nejvýše 500 zpráv i napříč stránkami, Shift-klik blok na aktuální stránce. Zaškrtnutá témata jsou cílem hromadných akcí. Lze vytvořit téma z výběru, přejmenovat, uzavřít, znovu otevřít a sloučit témata. **Navázat na toto téma** upřednostní jeho kontext bez vynucení zařazení odboček; návaznost lze zrušit. Ruční přiřazení jsou označená a chráněná; odvolání vrací vazbu do automatické správy. Odebrání vytváří zákaz automatického návratu do tématu. **Znovu povolit automatické zařazení** tento zákaz ruší u zaškrtnutých témat a také ruší celkové vyloučení zpráv. Poslední hromadnou úpravu lze vrátit, pokud organizace mezitím nezměnila data.
 
-**Automaticky zařazovat zprávy do témat** je výchozí zapnuté, při zavedení pouze pro nové zprávy. Jeden občasný dotaz na stejný vybraný model ChatGPT jako rozhovor třídí zprávy a shrnuje témata, bez dalšího lokálního LLM a akčních nástrojů. Výchozí hodnoty: dávka 12 zpráv, zveřejnění tématu po 4 souvisejících zprávách, nejvýše 8 pokusů za den UTC a odstup alespoň 600 sekund. Počítají se jednotlivé zprávy uživatele i asistenta. Nastavení je v **Organizaci témat**; nula denních dotazů zastaví organizační volání. Pomocné dotazy také čerpají využití ChatGPT; jejich samostatná evidence počtů není přesným údajem o kreditech.
+**Automaticky zařazovat zprávy do témat** je výchozí zapnuté, při zavedení pouze pro nové zprávy. Jeden občasný dotaz na stejný vybraný model jako rozhovor třídí zprávy a shrnuje témata bez akčních nástrojů. Výchozí hodnoty: dávka 12 zpráv, zveřejnění tématu po 4 souvisejících zprávách, nejvýše 8 pokusů za den UTC a odstup alespoň 600 sekund. Počítají se jednotlivé zprávy uživatele i asistenta. Nastavení je v **Organizaci témat**; nula denních dotazů zastaví organizační volání. Při použití ChatGPT se i pomocné dotazy započítávají do využití služby. Samostatná evidence počtů neposkytuje přesný údaj o kreditech.
 
 Vypnutí automatiky ponechá data a ruční správu. Přepočet nezařazených i celé historie včetně starých zpráv vyžaduje potvrzení, zachovává ruční zásahy a běží po dávkách s průběhem a zastavením; pokračuje po restartu. Je dostupný i s vypnutou automatikou. Limity a odstup zahrnují také ruční přepočty a neúspěšné pokusy a přežijí restart. Běžná odpověď na organizaci nečeká.
 
@@ -1029,7 +1106,7 @@ Automatické ověření dokončené části: 118 Python testů ve vybrané sadě
 
 ### Volně formulované místní povely přes model
 
-Volba **Rozumět volně formulovaným místním povelům pomocí modelu rozhovoru** v nastavení modelu je výchozí zapnutá (`localCommandsLLM`). Nejprve se beze změn zkoušejí současné místní fráze. Při neshodě dostane vybraný model v témže požadavku otázku, kontext a strukturované nástroje pro dostupné zapnuté události. Samostatný klasifikační požadavek se neposílá. Například „už se přestaň vrtět“ může vybrat zastavení tance, zatímco otázka „proč lidé tancují?“ má dostat běžnou odpověď. Při nejasném záměru nebo cíli se má model doptat.
+Volba **Rozumět volně formulovaným místním povelům pomocí modelu rozhovoru** v nastavení modelu je výchozí zapnutá (`localCommandsLLM`). Nejprve se zkoušejí současné místní fráze. Při neshodě dostane vybraný model otázku, kontext a strukturované nástroje pro dostupné zapnuté události. Pokud má místní model Ollama přístup i k Home Assistantu, probíhá první výběr ze společné nabídky v samostatném kroku. Například „už se přestaň vrtět“ může vybrat zastavení tance, zatímco otázka „proč lidé tancují?“ má dostat běžnou odpověď. Při nejasném záměru nebo cíli se má model doptat.
 
 Nabídka se při každé otázce sestavuje přímo z definic událostí, bez samostatného seznamu povolených akcí. V **Reakcích na události** má každá položka přepínač **Povolit modelu vyvolat tuto událost** (`modelCallable`) a upravitelný **Význam události pro model (anglicky)** (`modelDescription`). Výchozí hodnoty zpřístupňují uživatelské povely, včetně fotoaparátu, opakování odpovědi a zastavení řeči; automatické události jako nečinnost, čekání, mluvení, chyba nebo zamítnutí jsou pro model vypnuté. Událost musí být také zapnutá, mít alespoň jednu frázi v komunikačním jazyce a dostupnou obsluhu ve stránce odesílající otázku. Fráze jsou pro model příklady, takže může použít i významově shodnou obměnu. U vlastní události se při prázdném popisu použije její název. Starší definice převezmou chybějící modelová pole z distribučních výchozích hodnot podle systémové funkce; explicitní vypnutí, prázdné popisy a vlastní nastavení zůstávají zachované. Model vrací skutečný identifikátor, nikoli text povelu k opětovnému porovnání; server ověřuje identifikátor, argumenty a aktuální dostupnost.
 
@@ -1213,7 +1290,7 @@ Ověření klidových paží a zamávání na kostře dodaného modelu: `node te
 
 Implementováno v rozhovoru: místní analýza hudby ze tří zdrojů (mikrofon, sdílený zvuk a Windows WASAPI),
 procedurální tanec s IK nohou a nahrané taneční klipy vybírané podle BPM. K dispozici jsou čtyři intenzity,
-dva rytmy pohybu, nastavitelné časování odezvy a společná tolerance BPM; volby se ukládají.
+tři režimy rytmu pohybu, nastavitelné časování odezvy a společná tolerance BPM; volby se ukládají.
 Analýza nevyžaduje STT, LLM, odesílání audia do cloudu ani jeho trvalé ukládání. Zachytávání se vždy spouští výslovně.
 
 **Nastavení → Analýza hudby** nabízí volby zdroje a výstupu zvuku, pohybu avatara, intenzity a rytmu a rozbalovací živou **Diagnostiku hudby**.
@@ -1251,6 +1328,7 @@ Analýza hudby nespouští rozpoznávání řeči; podrobná diagnostika je v **
 Pro vyzkoušení pohybu zapni **Pohyb avatara podle hudby** a po zavření Nastavení sleduj avatara v rozhovoru.
 Vyber intenzitu **Jemná**, **Normální**, **Výrazná** nebo **Velmi výrazná** (0,5×, 1×, 1,5×, 2×).
 V části **Rytmus tance** vyber **Na každý druhý beat (pomaleji)** pro dosavadní styl nebo **Na každý beat** pro dvojnásobnou rychlost pohybu.
+**Automaticky** používá v energických pasážích s jasným beatem vždy každý beat; náhoda zde pomalejší rytmus nezapne. Každý druhý beat se vybírá pouze při zklidnění hudby nebo v pasážích bez jasných beatů, kde se používá častěji a déle. Energii porovnává s předchozím průběhem, takže samotná nižší hlasitost nahrávky neznamená pomalý tanec. Volbu zvažuje po osmi beatech průběžné pohybové mřížky; pomalejší úsek při rozpoznaném rytmu trvá nejvýše osm beatů. V souvislé klidné pasáži bez jasných beatů se každý druhý beat podrží bez časového omezení, aby se rychlosti opakovaně nestřídaly. Změnu bez návratu beatů vyvolá až alespoň 50% nárůst vyhlazené energie oproti začátku pomalejšího úseku, který přetrvá nejméně 1,5 sekundy; drobné kolísání a krátké špičky se ignorují. Před dalším zpomalením následuje nejméně šestnáct beatů běžného tance, bez jasného beatu osm. Návrat výrazných beatů pomalejší režim ukončí ihned, bez čekání na konec úseku; fáze pohybu zůstává plynulá. Bez čerstvého vstupu a při přednostní akci se nové změny nevybírají.
 Výchozí je **Na každý beat**; výslovně uložená pomalejší volba zůstane zachována. Přepnutí rytmu zachovává aktuální fázi pohybu a nechává zachytávání zvuku běžet;
 nemění odhadované BPM. Rytmus i intenzitu lze při testu měnit nezávisle.
 Povolení pohybu, intenzita a rytmus se ukládají do nastavení serveru. Zdroj hudby a nativní zvukový výstup
@@ -1282,7 +1360,7 @@ Hotové je také řízení a skládání pohybů:
 
 - Čtyři datově definované motivy (pohupování, paže, ramena, paty) se střídají po čtyřech levopravých párech, s variantami krátkých sekvencí a plynulými přechody.
 - Rozsah reaguje na energii, frekvenční pásma, intenzitu a důvěru v tempo. Klidnější pasáže tlumí hlavně paty a podřepy, energičtější je znovu rozvíjejí; nejde o rozpoznávání slok nebo refrénů.
-- Dva rytmické režimy a čtyři intenzity lze měnit za běhu. Paměť tempa překlene nejistotu a tiché hudební přestávky podle nastaveného podržení a zeslabování; zastavení zachytávání nebo ztráta čerstvého vstupu tanec ukončí. Průběžný odhad z kolísání energie může dodat BPM i bez detekovaných nástupů, ale sám neurčuje fázi beatu.
+- Tři rytmické režimy a čtyři intenzity lze měnit za běhu. Paměť tempa překlene nejistotu a tiché hudební přestávky podle nastaveného podržení a zeslabování; zastavení zachytávání nebo ztráta čerstvého vstupu tanec ukončí. Průběžný odhad z kolísání energie může dodat BPM i bez detekovaných nástupů, ale sám neurčuje fázi beatu.
 - Dvoukostní IK nohou zachovává délky kostí a kontakt s podlahou; u postav bez použitelných špiček se paty nezvedají.
 - Nahrané taneční klipy se vybírají podle BPM, časují na odhadovaný beat, přizpůsobují rychlost tempu a prolínají přímo s běžným tancem. U vlastních klipů je dostupný experimentální lokální odhad BPM z pohybu s ručním převzetím výsledku.
 - Zachytávání z mikrofonu, sdíleného zvuku nebo výstupu Windows, místní hlasové/textové povely, diagnostika a ukládání tanečních voleb jsou implementované; podmínky a ovládání jsou popsané výše a níže.
@@ -1352,6 +1430,8 @@ Paměť vymaže také ztracený/zastaralý vstup nebo zastavení zachytávání.
 Čerstvý spolehlivý odhad (alespoň 60 %) využívá rychlejší, stále plynulý náběh.
 Rozběh se vyhlazuje podle nastaveného času náběhu. Nejisté/zapamatované odhady zachovávají jemnější rozběh.
 Následující společné hodnoty v **Analýze hudby** se ukládají automaticky a platí bez restartu zachytávání:
+
+Volba **Náhodné otáčení při tanci** pomalu natáčí celého avatara včetně chodidel a nahraných tanečních klipů nejvýše o 30° na každou stranu vůči výchozímu směru. Body obratu se střídají mezi stranami v náhodném rozsahu 5–30°, přesun při plné síle trvá 10–18 sekund a výdrž v bodě obratu 1–5 sekund. Pohyb má pozvolný rozjezd i zastavení. Rychlost otáčení klesá se silou skutečného tanečního pohybu a jeho tempem; při nepatrném tanci nebo pomalých pasážích se natočení podrží bez dalšího otáčení či návratu dopředu. Při zesílení tance plynule pokračuje z téhož místa. Při vypnutí volby, skončení tance nebo přednostní akci se natočení plynule vrací dopředu; skrytí nebo výměna avatara je vynuluje. Checkbox je výchozí vypnutý a jeho stav se ukládá automaticky.
 
 Změny zdroje animace se prolínají z poslední zobrazené pózy po dobu 1 sekundy, včetně ztráty BPM, ticha a přerušení. Importované klipy mají náběh a doběh nejvýše 1 sekundu (méně u krátkých nebo zrychlených klipů); ruční zastavení trvá 1 sekundu. Opakované klipy mají jednu společnou obálku přes celou sérii: každý náběh/doběh trvá čtvrtinu délky série, omezenou na 0,5–1 sekundu a nejvýše polovinu délky série. Klip dlouhý 0,77 sekundy přehrávaný dvakrát má tedy náběh i doběh 0,5 sekundy. Hudební taneční klipy se touto obálkou prolínají přímo s průběžně běžícím procedurálním tancem, včetně nohou a pánve: bez mezikroku přes idle pózu a bez nového náběhu tance po skončení klipu. Vestavěná gesta mají obálky 0,5 nebo 1 sekundu. Přechody kamery zůstávají 2 sekundy. Uložené uživatelské časování tance se zachovává.
 
@@ -2119,11 +2199,15 @@ WER je orientační slovní chybovost; ignoruje interpunkci a velikost písmen, 
 
 ## Co zatím neobsahuje
 
-Textová odpověď ChatGPT se přijímá streamovaně a lze ji lokálně přečíst. Hlasový režim ukončuje úseky podle pauz, ne podle gramatické úplnosti vět. Avatar už je připojený; dlouhodobá automatická paměť a import běžných chatů z ChatGPT zatím zbývají.
+Textová odpověď modelu se přijímá streamovaně a lze ji lokálně přečíst. Hlasový režim ukončuje úseky podle pauz, ne podle gramatické úplnosti vět. Avatar už je připojený; dlouhodobá automatická paměť a import běžných chatů z ChatGPT zatím zbývají.
 Faster-whisper je implementace Whisperu; sama výměna implementace nezaručuje přesnější přepis.
 Parakeet přidáme jako další rozpoznávač, pokud bude třeba; tento prototyp jej zatím neobsahuje.
 
 ## Soukromí a nastavení
+
+Vybraný poskytovatel dostává text otázky a dostupný kontext podle nastavení. Kontext může
+obsahovat historii, souhrn, vzpomínky, profil, přílohy a data zapnutých nástrojů. ChatGPT tato
+data zpracovává u OpenAI, místní modely Ollamy na počítači a cloudové modely ve službě Ollama Cloud.
 
 Mikrofon: Web Audio AudioWorklet → mono PCM WAV 16 kHz. Nahrávka žije v paměti prohlížeče a během přepisu také lokálního Python serveru.
 Do souboru se zvuk nebo výsledky přepisů zapíšou jen při ručním Uložit WAV / JSON. Výsledky porovnání se po obnovení stránky ztratí.
@@ -2169,7 +2253,7 @@ Po aktualizaci restartuj server a obnov stránku Ctrl+F5. Nic dalšího se neins
 Automatizace se zapíná samostatně:
 
 - Blok 02: **Ruční nahrávku po ukončení automaticky přepsat** — pro ručně zahájené nahrávání.
-- Blok 04: **Automaticky odesílat nové otázky z přepisu do ChatGPT** — odesílá nové otázky bez kliknutí, čerpá tarif.
+- Blok 04: **Automaticky odesílat nové otázky z přepisu** — předává nové otázky vybranému modelu bez kliknutí. Při použití ChatGPT se čerpá tarif.
 - Blok 05: **Automaticky číst nové odpovědi odeslané z této karty** — připraví a přehraje hlas.
 - Blok 01: **Trvalé naslouchání s oslovenými otázkami a otevřeným rozhovorem** — mikrofon zůstane otevřený a lokálně se zpracovávají úseky řeči.
 
@@ -2254,6 +2338,19 @@ Vykřičník a přeškrtnutí doplňují barevnou indikaci. Pulzování respektu
 nastavení omezeného pohybu. Při přemýšlení nebo přehrávání odpovědi zůstává stav
 naslouchání čitelný na mikrofonu, zatímco text vedle názvu popisuje činnost asistenta.
 
+Tlačítko reproduktoru mezi mikrofonem a tlačítkem **Zastavit vše** dočasně ztlumí
+veškeré přehrávání v Mice, včetně hlasu, zvukových reakcí, průpovídek a náhledů.
+
+| Stav zvuku | Vzhled tlačítka | Význam |
+| --- | --- | --- |
+| Příprava TTS | Oranžový reproduktor | Hlasový model se připravuje; tlačítko zůstává dostupné. |
+| Zvuk zapnutý | Zelený reproduktor | Zvuk Miky je povolený a nic se právě nepřehrává. |
+| Přehrávání | Modrý reproduktor | Mika právě přehrává hlas nebo jiný zvuk. |
+| Zvuk vypnutý | Šedý přeškrtnutý reproduktor | Přehrávání Miky je ztlumené; po zapnutí pokračuje se zachovanou hlasitostí. |
+
+Přehrávání během ztlumení běží potichu dál, takže se již uběhlá část neopakuje.
+Ztlumení platí do opětovného zapnutí zvuku nebo načtení stránky.
+
 Po nastavené pauze (včetně volby 1 sekundy) začne STT a mikrofon dál ukládá zvuk stejné promluvy
 do bufferu. Pokud před potvrzením přepisu pokračuje souvislá řeč, původní výsledek se nepoužije.
 Po další pauze se znovu přepíše celé dosud nasbírané audio; postup se může opakovat.
@@ -2283,7 +2380,7 @@ Nejde o detektor kašle ani o zákaz slova „konec“; spolehlivě rozpoznaná 
 Ve výsledku API je zvolený režim jako `quality_level`. Ruční srovnávací přepis zůstává bez filtrace.
 
 - Není použit cloudový rozpoznávač ani samostatný neuronový detektor wake wordu.
-  Krátké úseky se přepisují lokálním Whisperem i během čekání na oslovení. Mimo otevřený rozhovor se do OpenAI bez oslovení nepředávají.
+  Krátké úseky se přepisují lokálním Whisperem i během čekání na oslovení. Mimo otevřený rozhovor se bez oslovení nepředávají modelu.
 - V prohlížeči se řeč zachytí podle úrovně signálu a rozdělí po nastavené pauze.
   Zachová se až 0,5 s zvuku před rozpoznaným začátkem. Následný přepis používá Silero VAD z faster-whisper.
 - Při vynechávání tichého hlasu sniž práh (např. -48 dBFS). Při častém spouštění hlukem jej zvyš.
@@ -2542,46 +2639,82 @@ Při zamítnutí oprávnění či odpojení kamery použij po nápravě **Zkusit
 Souběžný přístup jiné aplikace závisí na ovladači kamery. Praktickou spolehlivost
 s konkrétním umístěním PIXY, osvětlením a sedícím člověkem je potřeba ověřit na místě.
 
-### Fotografie z kamery do rozhovoru
+### Doplnit: společné okno pro diktování a fotoaparát
 
-U příloh zprávy stiskni **Fotoaparát**. Otevře se živý náhled z kamery vybrané v nastavení
-přítomnosti; při prázdném výběru se použije výchozí kamera. Připrav záběr a stiskni **Vyfotit**.
-Pořídí se jeden JPEG, přidá se ke zprávě s malým náhledem a okno fotoaparátu se zavře.
-Otázka zůstane rozepsaná. Snímek můžeš odebrat, vyfotit znovu a odeslat až společně s otázkou.
-Platí běžné limity příloh; při jejich překročení zůstane náhled fotoaparátu otevřený s chybou.
-Samotné otevření nebo vyfocení nic neodesílá ani neukládá do rozhovoru. Při zapnutých modelových místních povelech může model otevřít fotoaparát, vyfotit i zrušit focení podle významu žádosti. Náhled při vyhodnocování žádosti vyčká na výběr akce; běžná odpověď jej následně zavře. Fotka pořízená modelovým povelem zůstane jako příloha další rozepsané zprávy a automaticky se neodesílá.
+Vedle tlačítka **Témata a historie zpráv** je nabídka **Doplnit ▾** s položkami
+**Diktování** a **Fotoaparát**. Obě otevírají stejné pracovní okno. Výběrem **Nástroj**
+nebo příslušným hlasovým povelem lze mezi nástroji přepínat; dokud je okno otevřené,
+zachová se rozepsaný diktát i hotová fotografie. Nové nástroje mohou převzít stejné
+společné ovládání a přidat vlastní akce.
 
-V **Událostech** lze pro **Otevřít fotoaparát**, **Vyfotit** a **Zrušit focení** nastavit
-text, zvukovou reakci a animace. Tlačítka a původní povely přehrají reakci po úspěšné akci;
-automatické zavření bez fotky také jednou spustí **Zrušit focení**, aby se mohly ukončit
-stavy navázané na tuto událost. Úspěšné vyfocení spustí pouze **Vyfotit**.
-Chybějící systémové události se ve
-starším nastavení zobrazí vypnuté a uloží se až po úpravě; stávající reakce zůstanou zachované.
+**Diktování** používá místní STT. Rozpoznanou řeč připojuje do upravitelného textového
+pole, neposílá ji do LLM a automaticky ji nepředčítá. Ruční opravy a běžný výběr textu
+zůstávají dostupné. **Pozastavit diktování** zastaví zápis, ale ponechá hlasové povely
+pro pokračování. **Nový diktát** vyprázdní text; **Vrátit poslední změnu** vrátí poslední
+rozpoznaný úsek, ruční změnu nebo vyprázdnění. **Přečíst text** využije dostupné TTS;
+během předčítání se řeč nezapisuje a po skončení se obnoví předchozí stav diktování.
+Bez TTS funguje diktování i kopírování, bez STT lze text upravovat ručně a používat tlačítka.
+Pro hlasové diktování zapni naslouchání tlačítkem mikrofonu v horní liště.
 
-Při zapnutém naslouchání lze použít místní povely **„Miko, zapni fotoaparát“**,
-**„Miko, vyfoť to“** a **„Miko, zruš focení“**. V aktivním rozhovoru lze podle běžných
-pravidel naslouchání vynechat oslovení. Povely fungují i jako oslovené textové příkazy,
-bez požadavku na jazykový model. Použije se nastavené oslovení a komunikační jazyk;
-konkrétní fráze najdeš v přehledu **Povely** i pod náhledem. Přesné české a anglické
-fráze upravíš v **Reakce na události** u událostí **Otevřít fotoaparát**, **Vyfotit**
-a **Zrušit focení**. Jejich seznamy `phrases.cs` a `phrases.en` v `eventReactions`
-jsou jediným zdrojem povelů; prázdný seznam vypne příslušné hlasové fráze.
-Výchozí hodnoty jsou v `config.defaults.json`, vlastní reakce v `.local/config.json`.
-Při prvním spuštění po aktualizaci se převedou i dříve používané výchozí povely,
-pokud v konfiguraci chybí `values.cameraCommands`. Do neprázdné knihovny se doplní
-chybějící události fotoaparátu a jejich prázdné fráze; již vyplněné fráze a ostatní
-nastavení událostí mají přednost. Vlastní `values.cameraCommands` se při převodu
-odstraní, včetně zachování jejich prázdných seznamů. Prázdná knihovna událostí
-zůstane prázdná. Převod se zaznamená, takže pozdější vymazání frází zůstane platné
-i po restartu. Tlačítka fungují i bez aktivačních frází.
+**Fotoaparát** otevře živý náhled z kamery vybrané v nastavení přítomnosti; při prázdném
+výběru použije výchozí kameru. **Vyfotit** pořídí JPEG a zobrazí hotový snímek. Okno
+zůstane otevřené a fotografie se zatím nepřikládá ani neodesílá. **Přefotit** obnoví živý
+náhled; původní fotografie zůstane zachovaná do pořízení nové nebo zavření okna. Kamera
+se po pořízení snímku, přepnutí nástroje nebo zavření uvolní, pokud ji nepotřebuje detekce
+přítomnosti. Focení funguje i při vypnuté detekci.
 
-**Zrušit focení**, klávesa Escape nebo hlasový povel zavře náhled bez snímku.
-Focení se zruší i při skrytí stránky, úspoře prostředků nebo změně rozhovoru. Při odesílání
-otázky se zavře hned, pokud jsou modelové místní povely vypnuté; jinak vyčká na jejich
-vyhodnocení podle pravidel výše. Kamera se sdílí s detekcí přítomnosti: po vyfocení či zrušení zůstává
-aktivní, pokud ji detekce používá, jinak se uvolní. Focení funguje i při vypnuté detekci.
-Hlasové ovládání závisí na zapnutém naslouchání a kvalitě přepisu; tlačítka jsou dostupná
-nezávisle na mikrofonu. Ovládání gesty se nepoužívá.
+Společná tlačítka a výchozí povely (použije se nastavené oslovení a komunikační jazyk):
+
+| Akce | Povel | Výsledek |
+| --- | --- | --- |
+| Kopírovat | „Miko, zkopíruj to“ | Celý diktát jako text nebo hotová fotografie jako obrázek PNG do schránky. |
+| Pokračovat v diktování | „Miko, pokračuj v diktování“ | Obnovení zápisu do diktátu. |
+| Povely | „Miko, jaké jsou tady povely“ | Přehled upravených povelů pro aktuální nástroj. |
+| Pozastavit diktování | „Miko, pozastav diktování“ | Zastavení zápisu při zachování ovládacích povelů. |
+| Přečíst text | „Miko, přečti mi to“ | Předčítání aktuálního diktátu. |
+| Přefotit | „Miko, vyfotím to znovu“ | Návrat k živému náhledu. |
+| Přiložit ke zprávě | „Miko, přilož to ke zprávě“ | Diktát se přidá za rozepsanou otázku, fotka mezi přílohy. |
+| Vrátit poslední změnu | „Miko, vrať poslední změnu“ | Vrácení poslední změny diktátu. |
+| Vyfotit | „Miko, vyfoť to“ | Pořízení snímku bez přiložení nebo odeslání. |
+| Začít nový diktát | „Miko, začni nový diktát“ | Vyprázdnění textu; lze vrátit poslední změnu. |
+| Zahájit diktování | „Miko, budu diktovat“ | Otevření nebo přepnutí na diktování. |
+| Zapnout fotoaparát | „Miko, zapni fotoaparát“ | Otevření nebo přepnutí na fotoaparát. |
+| Zavřít okno | „Miko, zavři okno“ | Ukončení činnosti a zavření společného okna. |
+
+**Kopírovat** a **Přiložit ke zprávě** ponechají okno otevřené. Nic se automaticky
+neodesílá; zprávu odešli běžným tlačítkem až po kontrole. V živém náhledu není kopírování
+dostupné, nejprve pořiď snímek. Pro přílohy platí nastavené limity; při chybě zůstane hotová
+fotografie dostupná. Při nepřístupné schránce se text označí k ručnímu kopírování;
+u obrázku se zobrazí chyba. Ve webové verzi kopírování závisí na oprávnění prohlížeče ke schránce.
+Desktopová verze používá nativní schránku Electronu, takže kopírování funguje i při
+aktivní jiné aplikaci.
+
+Znění a překlady všech povelů jsou upravitelné v **Reakce na události** u skupin
+**Diktování**, **Foto** a **Nástroje**. Jejich `phrases.cs` a `phrases.en` jsou jediným
+zdrojem hlasových frází; prázdný seznam vypne fráze, nikoli tlačítka. Výchozí hodnoty
+jsou v `config.defaults.json`, vlastní hodnoty v `.local/config.json`. Starší neprázdná
+knihovna dostane nové systémové povely, existující úpravy a explicitně prázdné seznamy
+zůstávají zachované; záměrně prázdná celá knihovna se nedoplňuje. Editor odmítne kolizi
+frází dostupných ve stejném kontextu; odlišné nástroje mohou sdílet vlastní fráze.
+Přehled **Povely** i nápověda v pracovním okně vycházejí z aktuálních hodnot.
+
+Při diktování vyslovuj povely jako samostatné promluvy s oslovením. Pouhý výskyt slov
+povelu uvnitř věty se zapíše jako text. Samostatná oslovená fráze se provede a do textu
+nevloží. Ostatní promluvy se v diktování neposílají do chatu ani do modelových místních
+povelů. Při přepnutí nebo zavření se rozpracovaný audio úsek zahodí; opožděný výsledek
+nesmí vstoupit do jiného nástroje. Psané oslovené příkazy fungují i bez STT.
+
+Dosavadní **„Miko, zruš focení“** zůstává upravitelným ukončením fotoaparátu;
+**„Miko, konec diktátu“** ukončí diktování. Společné **Zavřít okno** nebo Escape zavře
+kterýkoli nástroj bez automatického kopírování či přiložení. Okno se zavře také při
+skrytí stránky, úspoře prostředků nebo změně rozhovoru. Po zavření se pracovní obsah
+zahodí a nové otevření začíná prázdné; dlouhodobé uchování diktátů zůstává budoucím
+rozšířením. Již přiložené soubory a text vložený do otázky zavření nemaže.
+
+V **Událostech** lze u jednotlivých akcí nadále nastavit reakce a animace. Otevření,
+vyfocení i zrušení jsou samostatné akce; modelové místní povely mohou otevřít fotoaparát,
+pořídit snímek nebo okno zavřít, ale samotné vyfocení již nic nepřikládá.
+
 
 ### Reakce na události
 
@@ -2591,7 +2724,7 @@ Systémová událost **Odpověď - nemluv** (výchozí povel **nemluv**, anglick
 
 Systémová událost **Odpověď - zopakuj** znovu přečte celou poslední odpověď v aktuálním chatu, včetně mimiky, pohybů rtů a reakcí na emoji stejně jako při běžném čtení. Výchozí povely jsou **zopakuj** a **zopakuj to** (anglicky **repeat** a **repeat that**). Fráze, dvojklik i doprovodné repliky a animace nastavíš jako u ostatních systémových událostí. Případná doprovodná replika dohraje před opakováním odpovědi. Událost nevytváří novou odpověď modelu. V již uloženém vlastním seznamu událostí se nová systémová položka zobrazí vypnutá; zapni ji a nastav její fráze podle potřeby.
 
-**Nastavení → Reakce na události** je společný seznam s rozbalovacími detaily. Systémové události mají pevnou funkci a název z překladů. Vlastní události mají upravitelný název a neprovádějí systémovou operaci. U každé položky nastavíš zapnutí, české a anglické spouštěcí fráze a repliky, přiřazené animace, náhodný výběr jedné nebo postupné přehrání všech, časování, odstup opakování a případné oblasti dvojkliku. Pořadí vybraných animací mění šipky. Systémová funkce smí mít pouze jednu definici a stejná fráze nesmí patřit dvěma událostem.
+**Nastavení → Reakce na události** je společný seznam s rozbalovacími detaily. Systémové události mají pevnou funkci a název z překladů. Vlastní události mají upravitelný název a neprovádějí systémovou operaci. U každé položky nastavíš zapnutí, české a anglické spouštěcí fráze a repliky, přiřazené animace, náhodný výběr jedné nebo postupné přehrání všech, časování, odstup opakování a případné oblasti dvojkliku. Pořadí vybraných animací mění šipky. Systémová funkce smí mít pouze jednu definici a stejná fráze nesmí patřit dvěma událostem dostupným ve stejném kontextu.
 
 Editor zobrazuje fráze a odpovědi pouze pro aktuální jazyk komunikace; druhá jazyková verze zůstává uložená a lze ji otevřít přepnutím jazyka. Spouštěcí fráze i odpovědi používají pouze aktuální jazyk komunikace, bez přechodu na druhý jazyk při prázdném seznamu. Fráze obsahují povel bez společného oslovení: nejvýše 20 frází pro každý jazyk; vyhodnocená fráze má nejvýše 80 znaků, ICU šablona nejvýše 1000 znaků. Replik je nejvýše 40 pro každý jazyk a čtou se vybraným místním TTS hlasem s hlasitostí odpovědí bez LLM. Používá se jazyk komunikace. Prázdné fráze vypnou hlasovou aktivaci; prázdné texty ponechají událost tichou a prázdné animace ponechají jen hlas nebo systémovou operaci. Při výslovném povelu odstup omezuje řeč, nikoli provedení operace. Pozdrav spojený s otázkou nevkládá samostatnou uvítací repliku.
 

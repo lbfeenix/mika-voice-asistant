@@ -19,6 +19,8 @@ from urllib.parse import parse_qs, urlparse, quote, unquote
 import wave
 import webbrowser
 from mika.chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancelled
+from mika.llm_diagnostics import create_logger as create_llm_logger
+from mika.ollama import Ollama
 from mika.speech import Speech, SpeechBusy
 from mika.xtts_backend import XttsBackend
 from mika.voice_library import VoiceLibraryBusy
@@ -65,10 +67,12 @@ from mika.components import Components, ComponentBusy
 from mika.config_defaults import merge_defaults
 from mika.message_format import format_message
 from mika.message_translation import MessageTranslation
+from mika.codex_limits import CodexLimitMonitor
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
 HOME_CONNECTION = AssistConnectionCache()
+OLLAMA = Ollama()
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 DLL_HANDLES = []
@@ -114,6 +118,17 @@ RECOGNITION_DIAGNOSTICS = RecognitionDiagnostics(ROOT)
 RECOGNITION_REFERENCES = RecognitionReferenceStore(ROOT / ".local" / "recognition-references")
 COMPONENTS = None
 COMPONENTS_LOCK = threading.Lock()
+CODEX_LIMITS = None
+CODEX_LIMITS_LOCK = threading.Lock()
+
+
+def codex_limit_monitor():
+    global CODEX_LIMITS
+    with CODEX_LIMITS_LOCK:
+        if CODEX_LIMITS is None:
+            CODEX_LIMITS = CodexLimitMonitor(ROOT / ".local")
+        CODEX_LIMITS.configure(data_store().effective_settings()["codexLimitsEnabled"])
+        return CODEX_LIMITS
 
 
 @contextmanager
@@ -244,7 +259,9 @@ def topic_organizer():
         if TOPICS is None or TOPICS.store is not store:
             if TOPICS is not None:
                 TOPICS.stop()
-            TOPICS = TopicOrganizer(store, auth, lambda: CHAT_LOCK.locked() or resources_active())
+            TOPICS = TopicOrganizer(
+                store, auth, lambda: CHAT_LOCK.locked() or resources_active(), ollama=OLLAMA
+            )
         return TOPICS
 
 
@@ -342,6 +359,7 @@ def load_conversation(identifier):
             conversation_id=identifier,
             message="",
             summary_warning="",
+            ollama_progress=None,
             response_kind=None,
             reaction=None,
             pending_local_action=None,
@@ -368,6 +386,14 @@ def auth():
     return AUTH
 
 
+def model_provider(provider):
+    if provider == "chatgpt":
+        return auth()
+    if provider == "ollama":
+        return OLLAMA
+    raise ValueError("Unknown AI provider.")
+
+
 def reset_chat():
     load_conversation(data_store().new_conversation())
 
@@ -376,7 +402,7 @@ def message_translation():
     global MESSAGE_TRANSLATION
     with MESSAGE_TRANSLATION_LOCK:
         if MESSAGE_TRANSLATION is None:
-            MESSAGE_TRANSLATION = MessageTranslation(data_store(), auth(), CHAT_LOCK)
+            MESSAGE_TRANSLATION = MessageTranslation(data_store(), auth, CHAT_LOCK)
         return MESSAGE_TRANSLATION
 
 
@@ -426,13 +452,20 @@ def wait_browser_action(action, identifier, timeout):
 
 
 def answer(
-    question, model, web_search=False, location=None, client_clock=None, local_event_ids=None
+    question,
+    model,
+    web_search=False,
+    location=None,
+    client_clock=None,
+    local_event_ids=None,
+    provider="chatgpt",
 ):
     started = time.perf_counter()
     first_token = None
     checkpoint_at = 0
     sources = []
     db_turn = None
+    llm_log = None
     home_client = None
     home_entry = None
     home_failed = True
@@ -491,8 +524,29 @@ def answer(
                     )
                 CHAT["sources"] = list(sources)
 
+        def ollama_update(message, thinking="", *, tools=None, selected_tools=None, summary=False):
+            with CHAT_STATE_LOCK:
+                if CHAT_CANCEL.is_set():
+                    raise RequestCancelled("The response was interrupted.")
+                previous = CHAT["ollama_progress"] or {}
+                if previous.get("summary") != summary:
+                    previous = {}
+                selections = previous.get("selected_tools", [])
+                if selected_tools:
+                    selections = sorted(set(selections).union(selected_tools))
+                CHAT["ollama_progress"] = {
+                    "message": message,
+                    "thinking": (previous.get("thinking", "") + thinking)[-8000:],
+                    "summary": summary,
+                    "tools": previous.get("tools") if tools is None else tools,
+                    "selected_tools": selections,
+                }
+
         # Display-only source metadata must not become extra API input fields.
         values = data_store().effective_settings()
+        llm_log = create_llm_logger(
+            values["llmRequestLogging"], provider, model, identifier, db_turn
+        )
         memory_text = remember_command(question, values) if not attached else None
         forget_id = (
             forget_command(question, values, data_store().memories())
@@ -517,7 +571,23 @@ def answer(
         prompt_history = (
             model_input(context, data_store().attachment, limits=values) if not action else []
         )
-        options = {"web_search": True, "on_web": web_update} if web_search else {}
+        client = model_provider(provider) if not action else None
+        options = (
+            {"web_search": True, "on_web": web_update}
+            if web_search and provider == "chatgpt"
+            else {}
+        )
+        summary_progress = {}
+        if llm_log:
+            summary_progress["on_llm_log"] = llm_log
+        if provider == "ollama":
+            options["on_progress"] = ollama_update
+            options["num_gpu"] = values["ollamaNumGpu"]
+
+            def summary_update(message, thinking="", **details):
+                ollama_update(message, thinking, summary=True, **details)
+
+            summary_progress["on_progress"] = summary_update
         reference = {}
         if not action:
             if values["localCommandsLLM"]:
@@ -535,15 +605,25 @@ def answer(
             if values["summaryEnabled"] and not values["topicsEnabled"]:
                 try:
                     summary = update_summary(
-                        data_store(), identifier, model, auth(), values, CHAT_CANCEL
+                        data_store(),
+                        identifier,
+                        model,
+                        client,
+                        values,
+                        CHAT_CANCEL,
+                        **summary_progress,
                     )
                     if summary:
                         reference["summary"] = summary
+                    if llm_log:
+                        llm_log("summary_result", {"summary": summary})
                     with CHAT_STATE_LOCK:
                         CHAT["summary_warning"] = ""
                 except RequestCancelled:
                     raise
                 except Exception:
+                    if llm_log:
+                        llm_log("summary_error", {"error": "Summary generation failed."})
                     with CHAT_STATE_LOCK:
                         CHAT["summary_warning"] = (
                             "Summary update failed. The response uses recent messages and available saved context."
@@ -574,9 +654,15 @@ def answer(
             options["location"] = location
         if values["chatTimeoutSeconds"] != 120:
             options["network_timeout"] = values["chatTimeoutSeconds"]
-        home = {**HOME_SETTINGS.snapshot(), "timeoutSeconds": values["homeTimeoutSeconds"]}
-        home_entry = HOME_CONNECTION.acquire(home, CHAT_CANCEL) if not action else None
-        if home["enabled"] and not action:
+        if not action and (provider == "chatgpt" or client.supports_home_tools(model)):
+            try:
+                home = {**HOME_SETTINGS.snapshot(), "timeoutSeconds": values["homeTimeoutSeconds"]}
+            except ChatGPTError:
+                options["home_unavailable"] = True
+            else:
+                home_entry = HOME_CONNECTION.acquire(home, CHAT_CANCEL)
+                if home["enabled"] and not home_entry:
+                    options["home_unavailable"] = True
             if home_entry:
                 home_client = home_entry["client"]
                 options.update(home_client=home_client, home_tools=home_entry["tools"])
@@ -586,8 +672,6 @@ def answer(
                         CHAT["message"] = message
 
                 options["on_home"] = home_update
-            else:
-                options["home_unavailable"] = True
         profile = profile_from_settings(values)
         if profile:
             options["profile"] = profile
@@ -597,9 +681,13 @@ def answer(
         if client_clock:
             options["client_clock"] = client_clock
         if not action:
-            text, _usage = auth().answer(
+            if llm_log:
+                options["on_llm_log"] = llm_log
+            text, _usage = client.answer(
                 model, prompt_history, delta, cancel_event=CHAT_CANCEL, **options
             )
+            if llm_log:
+                llm_log("turn_result", {"result": text})
             if isinstance(text, LocalAction):
                 action = text
                 model_action = True
@@ -725,11 +813,17 @@ def answer(
                 question="",
                 message="Response complete.",
                 reaction=reaction,
+                ollama_progress=None,
                 total_seconds=round(time.perf_counter() - started, 2),
             )
             if saved_after is not None:
                 CHAT["saved_messages"] = saved_after
     except Exception as exc:
+        if llm_log:
+            llm_log(
+                "turn_error",
+                {"error_type": type(exc).__name__, "error": str(exc)[:1000]},
+            )
         message = (
             str(exc)
             if isinstance(exc, (ChatGPTError, StorageError, ValueError))
@@ -746,6 +840,7 @@ def answer(
             except StorageError as storage_error:
                 message = str(storage_error)
         with CHAT_STATE_LOCK:
+            CHAT["ollama_progress"] = None
             if CHAT_CANCEL.is_set():
                 CHAT.update(
                     phase="cancelled",
@@ -1069,6 +1164,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == "/api/codex-limits/events":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            waiting = parse_qs(urlparse(self.path).query).get("wait") == ["1"]
+            self.reply(200, codex_limit_monitor().snapshot(wait=25 if waiting else 0))
+            return
         if route == "/api/recognition/reference":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -1413,8 +1515,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(400, {"error": "Could not export conversation."})
         elif route == "/api/chat/models":
             try:
-                self.reply(200, {"models": auth().models()})
-            except ChatGPTError as exc:
+                provider = parse_qs(urlparse(self.path).query).get("provider", ["chatgpt"])[0]
+                self.reply(200, {"models": model_provider(provider).models()})
+            except (ChatGPTError, ValueError) as exc:
                 self.reply(400, {"error": str(exc)})
             except Exception:
                 self.reply(502, {"error": "Could not load model list."})
@@ -1487,11 +1590,14 @@ class Handler(BaseHTTPRequestHandler):
                     404, {"error": "Camera detection is unavailable. Run npm run setup:camera."}
                 )
         elif route in (
+            "/codex-limits.mjs",
             "/confirm-deletion.mjs",
             "/library-order.mjs",
             "/camera-presence.mjs",
             "/camera-stream.mjs",
             "/camera-photo.mjs",
+            "/dictation.mjs",
+            "/work-popup.mjs",
             "/camera-state.mjs",
             "/avatar-clicks.mjs",
             "/reactions.mjs",
@@ -2212,7 +2318,12 @@ class Handler(BaseHTTPRequestHandler):
                     service = message_translation()
                     action = data.get("action", "start")
                     if action == "start":
-                        result = service.start(data.get("source"), data.get("model"))
+                        provider = data.get("provider", values["llmProvider"])
+                        args = (data.get("source"), data.get("model"))
+                        if provider == "chatgpt":
+                            result = service.start(*args)
+                        else:
+                            result = service.start(*args, model_provider(provider), provider)
                     elif action == "cancel":
                         result = service.cancel()
                     elif action == "undo":
@@ -2223,6 +2334,8 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 if route == "/api/settings":
                     result = data_store().patch_settings(data.get("values"))
+                    if "codexLimitsEnabled" in data.get("values", {}):
+                        codex_limit_monitor()
                     if RESOURCES is not None:
                         RESOURCES.wake.set()
                     if TOPICS is not None:
@@ -2385,7 +2498,8 @@ class Handler(BaseHTTPRequestHandler):
                             self.reply(200, {"ok": True})
                         else:
                             model = data.get("model")
-                            if model not in [m["id"] for m in auth().catalog]:
+                            client = model_provider(data.get("provider", values["llmProvider"]))
+                            if model not in [m["id"] for m in client.catalog]:
                                 raise ValueError("Load and select a model first.")
                             if not values["summaryEnabled"]:
                                 raise ValueError("Enable conversation summaries first.")
@@ -2393,7 +2507,7 @@ class Handler(BaseHTTPRequestHandler):
                                 data_store(),
                                 data.get("id"),
                                 model,
-                                auth(),
+                                client,
                                 values,
                                 threading.Event(),
                                 rebuild=True,
@@ -2407,7 +2521,9 @@ class Handler(BaseHTTPRequestHandler):
                         if CHAT["phase"] in ("answering", "cancelling"):
                             CHAT_CANCEL.set()
                             CHAT.update(
-                                phase="cancelling", message="Interrupting previous response…"
+                                phase="cancelling",
+                                message="Interrupting previous response…",
+                                ollama_progress=None,
                             )
                         phase = CHAT["phase"]
                     self.reply(200, {"phase": phase})
@@ -2416,6 +2532,7 @@ class Handler(BaseHTTPRequestHandler):
                     ensure_chat()
                     question = data.get("question", "")
                     model = data.get("model", "")
+                    provider = data.get("provider", values["llmProvider"])
                     web_search = data.get("web_search", False)
                     location = validate_location(data.get("location"))
                     client_clock = validate_clock(data.get("client_clock"))
@@ -2445,17 +2562,29 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Invalid local event capabilities.")
                     if memory_text and len(memory_text) > 1000:
                         raise ValueError("A memory must contain 1 to 1,000 characters.")
-                    if (
-                        not memory_text
-                        and not forget_id
-                        and (
-                            not isinstance(model, str)
-                            or model not in [item["id"] for item in auth().catalog]
+                    stored_model = "local-memory"
+                    if not memory_text and not forget_id:
+                        client = model_provider(provider)
+                        selected = next(
+                            (item for item in client.catalog if item["id"] == model), None
                         )
-                    ):
-                        raise ValueError("Load and select a model first.")
-                    if not memory_text and not forget_id and auth().public_status().get("pending"):
-                        raise ValueError("Complete or cancel sign-in first.")
+                        if selected is None:
+                            raise ValueError("Load and select a model first.")
+                        stored_model = model
+                        if provider == "chatgpt":
+                            if client.public_status().get("pending"):
+                                raise ValueError("Complete or cancel sign-in first.")
+                        else:
+                            if any(
+                                item["kind"] != "text"
+                                and (item["kind"] != "image" or not selected["vision"])
+                                for item in attachments
+                            ):
+                                raise ValueError(
+                                    "This Ollama model does not support the selected attachments."
+                                )
+                            prefix = "ollama-cloud:" if selected["cloud"] else "ollama:"
+                            stored_model = prefix + selected["name"]
                     if not CHAT_LOCK.acquire(blocking=False):
                         self.reply(409, {"error": "A response is already in progress."})
                         return
@@ -2471,7 +2600,7 @@ class Handler(BaseHTTPRequestHandler):
                         db_turn = data_store().begin_turn(
                             identifier,
                             question.strip(),
-                            "local-memory" if memory_text or forget_id else model,
+                            stored_model,
                             attachments,
                         )
                         turn_messages = [
@@ -2492,7 +2621,7 @@ class Handler(BaseHTTPRequestHandler):
                             phase="answering",
                             question=question.strip(),
                             text="",
-                            model=model,
+                            model=stored_model,
                             saved_messages=saved,
                             db_turn=db_turn,
                             pending_attachments=pending,
@@ -2501,6 +2630,7 @@ class Handler(BaseHTTPRequestHandler):
                             sources=[],
                             web_state="",
                             summary_warning="",
+                            ollama_progress=None,
                             response_kind="memory-save"
                             if memory_text
                             else "memory-forget"
@@ -2524,6 +2654,7 @@ class Handler(BaseHTTPRequestHandler):
                             location,
                             client_clock,
                             local_event_ids,
+                            provider,
                         ),
                         daemon=True,
                     ).start()
@@ -2667,6 +2798,7 @@ if __name__ == "__main__":
     args.port = server.server_port
     try:
         reminder_scheduler()
+        codex_limit_monitor()
         start_resource_services(args.port)
         ensure_chat()
         topic_organizer().start()
@@ -2696,6 +2828,8 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        if CODEX_LIMITS is not None:
+            CODEX_LIMITS.close()
         if COMPONENTS is not None:
             COMPONENTS.close()
         if NATIVE_REMINDERS is not None:

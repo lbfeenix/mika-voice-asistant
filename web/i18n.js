@@ -30,7 +30,7 @@
   const records = new WeakMap(),
     attributes = new WeakMap();
   const ignored =
-    'script,style,input,textarea,code,pre,.chat-content,.chat-sender,.chat-message-time,.transcript,#sampleText,.brand-name,.source-links a,.message-attachments a,.attachment-compose a,#avatarModel option:not([value=""]),#avatarModelInfo,#conversationPicker option:not([value=""]),#accountPicker option:not([value=""]),#chatModel option:not([value=""]),#vrmaItems summary,[data-i18n-ignore]';
+    'script,style,input,textarea,code,pre,.chat-content,.chat-sender,.chat-message-time,.transcript,#sampleText,.brand-name,.source-links a,.message-attachments a,.attachment-compose a,#avatarModel option:not([value=""]),#avatarModelInfo,#conversationPicker option:not([value=""]),#accountPicker option:not([value=""]),#chatModel option:not([value=""]),#ollamaModel option:not([value=""]),#vrmaItems summary,[data-i18n-ignore]';
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // English keys are shared by every locale. The Czech value index also
   // resolves existing DOM/server messages without making them catalog keys.

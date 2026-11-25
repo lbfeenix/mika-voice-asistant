@@ -97,6 +97,7 @@
     "vad": false,
     "autoTranscribe": false,
     "autoSendSTT": false,
+    "codexLimitsEnabled": false,
     "autoStartListening": false,
     "chatVisible": true,
     "listenWhileSpeaking": false,
@@ -136,6 +137,10 @@
     "monologueVocalGroup": [],
     "recordingPlaybackMode": "speakers",
     "chatModel": "",
+    "llmProvider": "chatgpt",
+    "ollamaModel": "",
+    "ollamaNumGpu": 0,
+    "llmRequestLogging": false,
     "avatarView": "portrait",
     "avatarLightingStyle": "dimensional",
     "avatarGround": "none",
@@ -227,6 +232,7 @@
     "themeColor": "green",
     "musicDanceIntensity": "1",
     "musicDanceRhythm": "every",
+    "musicDanceRandomTurning": false,
     "assistantAddress": "Miko",
     "staticLocation": "",
     "profileDisplayName": "",
@@ -488,7 +494,7 @@
         "cooldown": 0,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": "Take one photo from the open camera preview and attach it to the next message draft. Do not send it."
+        "modelDescription": "Take one photo from the open camera preview and show the result. Do not attach or send it."
       },
       {
         "id": "photo-cancel",
@@ -1517,6 +1523,31 @@
         "modelDescription": "React when camera presence detection reports no person."
       },
       {
+        "id": "codex-limit",
+        "event": "codex-limit",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Pozor, {limit} Codexu má zbývající kapacitu {remaining} procent. Obnoví se {reset}."
+          ],
+          "en": [
+            "Warning, the Codex {limit} has {remaining} percent remaining. It resets at {reset}."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Warn when a Codex subscription quota is running low or exhausted."
+      },
+      {
         "id": "recording-warning",
         "event": "recording-warning",
         "name": "",
@@ -1559,6 +1590,318 @@
         "clickParts": [],
         "modelCallable": false,
         "modelDescription": "React when voice recording reaches its time limit."
+      },
+      {
+        "id": "work-attach",
+        "event": "work-attach",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přilož to ke zprávě"
+          ],
+          "en": [
+            "add this to the message"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "work-close",
+        "event": "work-close",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zavři okno"
+          ],
+          "en": [
+            "close the window"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "work-copy",
+        "event": "work-copy",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zkopíruj to"
+          ],
+          "en": [
+            "copy this"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "work-help",
+        "event": "work-help",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "jaké jsou tady povely"
+          ],
+          "en": [
+            "show tool commands"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "work-undo",
+        "event": "work-undo",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vrať poslední změnu"
+          ],
+          "en": [
+            "undo the last change"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-open",
+        "event": "dictation-open",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "budu diktovat"
+          ],
+          "en": [
+            "start dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-close",
+        "event": "dictation-close",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "konec diktátu"
+          ],
+          "en": [
+            "end dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-new",
+        "event": "dictation-new",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "začni nový diktát"
+          ],
+          "en": [
+            "start a new dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-pause",
+        "event": "dictation-pause",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pozastav diktování"
+          ],
+          "en": [
+            "pause dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-read",
+        "event": "dictation-read",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přečti mi to"
+          ],
+          "en": [
+            "read this to me"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-resume",
+        "event": "dictation-resume",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pokračuj v diktování"
+          ],
+          "en": [
+            "resume dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "photo-retake",
+        "event": "photo-retake",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vyfotím to znovu"
+          ],
+          "en": [
+            "retake the photo"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
       }
     ],
     "remarkLibrary": [

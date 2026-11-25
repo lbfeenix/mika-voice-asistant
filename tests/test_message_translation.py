@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from mika.message_translation import (
+    BATCH_SIZE,
     MessageTranslation,
     compile_gender_forms,
     decode_translation,
@@ -83,6 +84,14 @@ class MessageTranslationTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.store = Store(self.temporary.name)
         events = deepcopy(self.store.effective_settings()["eventReactions"][:1])
+        for template in self.store.effective_settings()["eventReactions"]:
+            if (
+                template["event"].startswith(("work-", "dictation-"))
+                or template["event"] == "photo-retake"
+            ):
+                item = deepcopy(template)
+                item.update(enabled=False, phrases={"cs": [], "en": []}, text={"cs": [], "en": []})
+                events.append(item)
         events[0]["phrases"] = {"cs": ["ahoj"], "en": ["hello"]}
         events[0]["text"] = {"cs": ["Vítej, {user}."], "en": ["Welcome, {user}."]}
         self.store.patch_settings(
@@ -96,7 +105,7 @@ class MessageTranslationTests(unittest.TestCase):
         )
         self.connection = FakeConnection()
         self.chat_lock = threading.Lock()
-        self.service = MessageTranslation(self.store, self.connection, self.chat_lock)
+        self.service = MessageTranslation(self.store, lambda: self.connection, self.chat_lock)
 
     def finish(self, timeout=5):
         deadline = time.monotonic() + timeout
@@ -127,7 +136,9 @@ class MessageTranslationTests(unittest.TestCase):
             self.assertEqual(options["max_output_tokens"], 16000)
             self.assertNotIn("local_tools", options)
             self.assertIn("ICU MessageFormat", options["task_instructions"])
-        restored = MessageTranslation(Store(self.temporary.name), self.connection, self.chat_lock)
+        restored = MessageTranslation(
+            Store(self.temporary.name), lambda: self.connection, self.chat_lock
+        )
         self.assertTrue(restored.status()["canUndo"])
         restored.undo()
         self.assertEqual(text_settings(restored.store.effective_settings()), before)
@@ -162,13 +173,16 @@ class MessageTranslationTests(unittest.TestCase):
         self.assertTrue(self.service.progress_path.exists())
         self.assertEqual(len(self.connection.calls), 3)
         connection = FakeConnection()
-        self.service = MessageTranslation(Store(self.temporary.name), connection, self.chat_lock)
+        self.service = MessageTranslation(
+            Store(self.temporary.name), lambda: connection, self.chat_lock
+        )
         self.service.start("en", "test-model")
         state = self.finish()
         self.assertEqual(state["phase"], "completed", state)
         self.assertEqual(state["resumedItems"], 25)
-        self.assertEqual(len(connection.calls), 1)
-        self.assertEqual(len(state["usage"]), 4)
+        remaining_batches = (state["total"] - state["resumedItems"] + BATCH_SIZE - 1) // BATCH_SIZE
+        self.assertEqual(len(connection.calls), remaining_batches)
+        self.assertEqual(len(state["usage"]), 3 + remaining_batches)
         self.assertFalse(self.service.progress_path.exists())
 
     def test_changed_source_does_not_reuse_stale_partial_translations(self):
@@ -216,7 +230,9 @@ class MessageTranslationTests(unittest.TestCase):
             self.service.start("en", "test-model")
             state = self.finish()
         self.assertEqual(state["phase"], "completed", state)
-        self.assertEqual(len(self.connection.calls), 2)
+        self.assertEqual(
+            len(self.connection.calls), (state["total"] + BATCH_SIZE - 1) // BATCH_SIZE + 1
+        )
         self.assertIn("validationError", json.loads(self.connection.calls[1][1][0]["content"]))
 
     def add_other_command(self):
@@ -290,7 +306,9 @@ class MessageTranslationTests(unittest.TestCase):
         self.assertEqual(state["phase"], "completed", state)
         self.assertEqual(state["repairRounds"], 1)
         self.assertEqual(state["conflicts"], [])
-        self.assertEqual(len(self.connection.calls), 2)
+        self.assertEqual(
+            len(self.connection.calls), (state["total"] + BATCH_SIZE - 1) // BATCH_SIZE + 1
+        )
         saved = self.store.effective_settings()
         self.assertEqual(saved["jarvisMotionRepliesCs"], saved["jarvisMotionRepliesEn"])
         self.assertEqual(saved["eventReactions"][0]["phrases"]["cs"], events[0]["phrases"]["en"])
@@ -309,7 +327,9 @@ class MessageTranslationTests(unittest.TestCase):
         state = self.finish()
         self.assertEqual(state["phase"], "error")
         self.assertEqual(state["repairRounds"], 2)
-        self.assertEqual(len(self.connection.calls), 3)
+        self.assertEqual(
+            len(self.connection.calls), (state["total"] + BATCH_SIZE - 1) // BATCH_SIZE + 2
+        )
         self.assertEqual(
             state["conflicts"][0]["eventIds"],
             sorted([self.store.effective_settings()["eventReactions"][0]["id"], "other-command"]),
@@ -432,6 +452,21 @@ class MessageTranslationTests(unittest.TestCase):
                     ]
                 },
             )
+
+    def test_local_translation_does_not_open_the_chatgpt_connection(self):
+        from mika import server
+
+        with (
+            patch.object(server, "DATA", self.store),
+            patch.object(server, "MESSAGE_TRANSLATION", None),
+            patch.object(server, "CHAT_LOCK", self.chat_lock),
+            patch.object(server, "auth", side_effect=ValueError("Unreadable connection")) as auth,
+        ):
+            self.service = server.message_translation()
+            self.assertEqual(self.service.status()["phase"], "idle")
+            self.service.start("en", "test-model", self.connection, "ollama")
+            self.assertEqual(self.finish()["phase"], "completed")
+            auth.assert_not_called()
 
     def test_http_routes_require_token_and_share_background_job(self):
         from mika import server

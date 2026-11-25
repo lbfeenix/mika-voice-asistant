@@ -3,6 +3,8 @@ import { musicTiming } from './music-timing.mjs';
 import { MusicChoreography } from './music-choreography.mjs';
 import { MusicDancePhrasing } from './music-dance-phrasing.mjs';
 import { MusicDanceStyle } from './music-dance-style.mjs';
+import { MusicDanceRhythm } from './music-dance-rhythm.mjs';
+import { MusicDanceTurn } from './music-dance-turn.mjs';
 import catalog from './dance-motifs.json' with { type: 'json' };
 import { Quaternion, Vector3 } from 'three';
 const clamp = (value, min = 0, max = 1) => Math.max(min, Math.min(max, value));
@@ -10,13 +12,16 @@ const TAU = Math.PI * 2;
 
 // Renderer-independent music parameters; a separate rig adapter solves the legs.
 export class MusicDance {
-  constructor({ choreography } = {}) {
+  constructor({ choreography, random = Math.random } = {}) {
+    this.automaticRhythm = new MusicDanceRhythm(random);
     this.style = new MusicDanceStyle((choreography === undefined ? catalog : choreography)?.styles);
     this.choreography = new MusicChoreography(choreography);
     this.phrasing = new MusicDancePhrasing(
       choreography === undefined ? undefined : (choreography?.phrasing ?? {}),
     );
     this.running = false;
+    this.turn = new MusicDanceTurn();
+    this.randomTurning = false;
     this.enabled = false;
     this.intensity = 1;
     this.rhythm = 'every';
@@ -45,8 +50,16 @@ export class MusicDance {
     this.pairMotion = null;
     this.motionCycle = 0;
   }
-  configure({ running = false, dance = false, intensity = 1, rhythm = 'every', timing = {} } = {}) {
+  configure({
+    running = false,
+    dance = false,
+    intensity = 1,
+    rhythm = 'every',
+    randomTurning = false,
+    timing = {},
+  } = {}) {
     this.running = !!running;
+    this.randomTurning = !!randomTurning;
     const enabled = !!running && !!dance;
     if (!enabled && this.enabled) {
       this.features = null;
@@ -62,9 +75,14 @@ export class MusicDance {
     }
     this.enabled = enabled;
     this.intensity = Number.isFinite(Number(intensity)) ? clamp(Number(intensity), 0.25, 2) : 1;
-    this.rhythm = rhythm === 'half' ? 'half' : 'every';
+    const nextRhythm = ['auto', 'half'].includes(rhythm) ? rhythm : 'every';
+    if (!enabled || nextRhythm !== this.rhythm) this.automaticRhythm.reset();
+    this.rhythm = nextRhythm;
     this.timing = musicTiming(timing);
     this.tempoMemory.configure(this.timing);
+  }
+  get effectiveRhythm() {
+    return this.rhythm === 'auto' ? this.automaticRhythm.rhythm : this.rhythm;
   }
   receive(features, now) {
     if (!this.enabled || !features || !Number.isFinite(now) || !Number.isFinite(features.energy))
@@ -79,6 +97,8 @@ export class MusicDance {
     if (features.onset) this.lastOnset = now;
   }
   pause() {
+    this.automaticRhythm.reset();
+    this.turn.reset();
     this.style.suspend();
     this.weight = 0;
     this.lastTime = null;
@@ -96,6 +116,8 @@ export class MusicDance {
   sample(now, { blocked = false, available = true } = {}) {
     const elapsed = this.lastTime === null ? 1 / 60 : Math.max(0, now - this.lastTime);
     if (elapsed > 0.25) {
+      this.automaticRhythm.reset();
+      this.turn.reset();
       this.weight = 0;
       this.confidence = 0;
       this.drop = 0;
@@ -196,7 +218,16 @@ export class MusicDance {
     this.cycle += correction;
     advance += correction;
     this.cycle = (this.cycle + TAU * 4) % (TAU * 4);
-    const rate = this.rhythm === 'every' ? 2 : 1;
+    if (this.rhythm === 'auto')
+      this.automaticRhythm.sample(
+        dt,
+        advance,
+        this.features?.energy,
+        target > 0 && fresh,
+        (this.cycle / TAU) % 1,
+        { clearBeat },
+      );
+    const rate = this.effectiveRhythm === 'every' ? 2 : 1;
     // Integrate a separate movement phase: switching style changes speed while
     // retaining the current pose and the source BPM/beat phase.
     this.motionCycle += advance * rate;
@@ -225,6 +256,7 @@ export class MusicDance {
     // Priority actions receive their own pose immediately. The avatar's common
     // quaternion blend handles the transition from the previously rendered pose.
     if (blocked || !available || this.weight < 0.001) {
+      const heading = this.turn.sample(dt, false);
       this.drop = 0;
       this.dropVelocity = 0;
       this.palmRoll = 0;
@@ -233,7 +265,7 @@ export class MusicDance {
       this.pairMotion = null;
       this.choreography.reset();
       this.phrasing.reset();
-      return { rotations: null, weight: 0, reason };
+      return { rotations: null, weight: 0, reason, heading };
     }
     const bodyPhase = this.motionCycle / 4;
     // Match the torso/head pulse to the squat cadence. Using the full movement
@@ -275,6 +307,9 @@ export class MusicDance {
           : this.intensity * 4 - 3;
     const intensityGain = movementIntensity / this.intensity;
     const bodyAmount = this.weight * Math.sqrt(energy) * movementIntensity * confidenceGain;
+    const turnStrength =
+      clamp((bodyAmount - 0.25) / 0.25) * clamp((movementBpm * (rate / 2) - 60) / 30);
+    const heading = this.turn.sample(dt, this.randomTurning && target > 0, turnStrength);
     const amount = bodyAmount * 1.5,
       accent = pair.accent * pulse;
     const motif = this.choreography.sample(
@@ -385,6 +420,7 @@ export class MusicDance {
     this.dropVelocity = (this.dropVelocity - omega * step) * decay;
     return {
       rotations,
+      heading,
       weight: this.weight,
       rate,
       motif: motif.id,

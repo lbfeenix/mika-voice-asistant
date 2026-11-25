@@ -8,6 +8,7 @@ const settle = async () => {
 
 (async () => {
   const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+    pretendToBeVisual: true,
     url: 'http://localhost:8765',
     runScripts: 'outside-only',
   });
@@ -22,11 +23,22 @@ const settle = async () => {
     banner.closest('#conversationStatusSources').hidden,
     'Readiness has no separate visible overlay',
   );
-  w.eval(fs.readFileSync('web/voice-readiness.js', 'utf8'));
-  const readiness = w.HlasVoiceReadiness;
   const phase = () => w.document.getElementById('companionPhase').textContent;
   const tooltip = () => w.document.getElementById('companionTooltip').textContent;
   const event = (name, detail) => w.dispatchEvent(new w.CustomEvent(name, { detail }));
+  const speaker = w.document.getElementById('toggleMikaSound');
+  const players = ['speechPlayer', 'playback'].map((id) => w.document.getElementById(id));
+  const media = new w.EventTarget();
+  media.enumerateDevices = async () => [{ kind: 'audioinput' }];
+  Object.defineProperty(w.navigator, 'mediaDevices', { value: media });
+  Object.defineProperty(players[0], 'paused', { value: true, writable: true });
+  w.eval(fs.readFileSync('web/voice-readiness.js', 'utf8'));
+  const readiness = w.HlasVoiceReadiness;
+  assert.equal(speaker.previousElementSibling.id, 'startConversation');
+  assert.equal(speaker.nextElementSibling.id, 'stopConversation');
+  assert.equal(speaker.dataset.state, 'preparing');
+  assert.equal(speaker.disabled, false, 'The speaker control remains usable while TTS prepares');
+  assert.ok(players.every((player) => !player.muted));
   readiness.set('speech', 'loading');
   readiness.set('recognition', 'loading');
   await settle();
@@ -41,6 +53,32 @@ const settle = async () => {
   assert.equal(phase(), 'Načítám rozpoznávání řeči…');
   assert.equal(banner.hidden, false, 'Recognition must finish independently of speech');
   assert.doesNotMatch(banner.textContent, /Připravuje se hlas/);
+  assert.equal(speaker.dataset.state, 'on', 'Speaker readiness depends only on speech');
+  assert.equal(speaker.disabled, false);
+  players[0].paused = false;
+  players[0].dispatchEvent(new w.Event('playing'));
+  assert.equal(speaker.dataset.state, 'speaking', 'Playback uses the microphone blue state');
+  players[0].volume = 0.35;
+  players[1].muted = true;
+  speaker.click();
+  assert.equal(speaker.dataset.state, 'muted', 'Mute stays visible during playback');
+  assert.equal(speaker.getAttribute('aria-pressed'), 'true');
+  assert.equal(speaker.title, 'Zapnout zvuk');
+  assert.ok(players.every((player) => player.muted && !player.controls));
+  media.dispatchEvent(new w.Event('devicechange'));
+  await settle();
+  assert.equal(speaker.dataset.state, 'muted');
+  assert.equal(speaker.disabled, false, 'A hidden audio output never disables the speaker control');
+  speaker.click();
+  assert.equal(speaker.dataset.state, 'speaking');
+  players[0].paused = true;
+  players[0].dispatchEvent(new w.Event('pause'));
+  assert.equal(speaker.dataset.state, 'on');
+  assert.equal(speaker.getAttribute('aria-pressed'), 'false');
+  assert.equal(players[0].muted, false);
+  assert.equal(players[0].volume, 0.35);
+  assert.equal(players[1].muted, true, 'Restores the independent mute setting of the player');
+  assert.ok(players.every((player) => player.controls));
   readiness.set('recognition', 'error');
   await settle();
   assert.equal(phase(), 'Rozpoznávání řeči není dostupné');
@@ -48,6 +86,16 @@ const settle = async () => {
   assert.equal(banner.dataset.loading, 'false');
   readiness.set('recognition', 'ready');
   assert.equal(banner.hidden, true);
+  event('hlas:speech-state', { busy: true, blocked: true });
+  assert.equal(phase(), 'Zvuk čeká na kliknutí');
+  assert.equal(w.document.getElementById('enableSpeechAudio').hidden, false);
+  let audioUnlocks = 0;
+  w.HlasAudioStream = { unlock: () => audioUnlocks++ };
+  w.document.getElementById('enableSpeechAudio').click();
+  assert.equal(audioUnlocks, 1);
+  event('hlas:speech-state', { busy: true, blocked: false });
+  assert.equal(w.document.getElementById('enableSpeechAudio').hidden, true);
+  event('hlas:speech-state', { busy: false });
   readiness.set('speech', 'loading');
   w.HlasResources.active = true;
   w.dispatchEvent(new w.CustomEvent('hlas:resource-state'));
@@ -131,7 +179,7 @@ const settle = async () => {
   assert.equal(banner.hidden, false, 'A failed status request must not leave an endless spinner');
   dom.window.close();
   console.log(
-    'OK: unified header, microphone actions, concurrent readiness, reply priority, missing models and errors.',
+    'OK: microphone and speaker controls, concurrent readiness, reply priority and errors.',
   );
 })().catch((error) => {
   console.error(error);

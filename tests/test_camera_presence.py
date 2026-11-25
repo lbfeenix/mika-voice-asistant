@@ -12,6 +12,28 @@ from mika.storage import Store, validated_settings
 from mika.camera_config import validate_camera_commands
 
 
+ADDED_SYSTEM_EVENTS = {
+    "codex-limit",
+    "dictation-close",
+    "dictation-new",
+    "dictation-open",
+    "dictation-pause",
+    "dictation-read",
+    "dictation-resume",
+    "photo-cancel",
+    "photo-capture",
+    "photo-open",
+    "photo-retake",
+    "recording-limit",
+    "recording-warning",
+    "work-attach",
+    "work-close",
+    "work-copy",
+    "work-help",
+    "work-undo",
+}
+
+
 class CameraPresenceTests(unittest.TestCase):
     def test_default_commands_migrate_into_an_existing_partial_library_once(self):
         output = Path(__file__).resolve().parents[1] / "test-output"
@@ -28,22 +50,15 @@ class CameraPresenceTests(unittest.TestCase):
             )
             store = Store(directory)
             events = {item["event"]: item for item in store.resolved_events()}
-            self.assertEqual(
-                set(events),
-                {
-                    "photo-open",
-                    "photo-capture",
-                    "photo-cancel",
-                    "recording-warning",
-                    "recording-limit",
-                },
-            )
+            self.assertEqual(set(events), ADDED_SYSTEM_EVENTS)
             self.assertEqual(
                 events["photo-open"]["phrases"]["cs"], self.legacy_commands()["open"]["cs"]
             )
             self.assertEqual(events["photo-open"]["phrases"]["en"], ["start my camera"])
             self.assertEqual(events["photo-open"]["text"], opening["text"])
             self.assertEqual(events["photo-capture"]["phrases"], self.legacy_commands()["capture"])
+            retake = next(item for item in defaults if item["event"] == "photo-retake")
+            self.assertEqual(events["photo-retake"]["phrases"], retake["phrases"])
             for item in events.values():
                 item["phrases"] = {"cs": [], "en": []}
             cleared = list(events.values())
@@ -68,7 +83,7 @@ class CameraPresenceTests(unittest.TestCase):
         return {
             item["event"].removeprefix("photo-"): deepcopy(item["phrases"])
             for item in load_defaults()["settings"]["eventReactions"]
-            if item["event"].startswith("photo-")
+            if item["event"] in {"photo-open", "photo-capture", "photo-cancel"}
         }
 
     def test_legacy_commands_migrate_once_and_preserve_event_edits(self):
@@ -86,7 +101,7 @@ class CameraPresenceTests(unittest.TestCase):
                 if authored:
                     events = deepcopy(load_defaults()["settings"]["eventReactions"])
                     for item in events:
-                        if item["event"].startswith("photo-"):
+                        if item["event"] in {"photo-open", "photo-capture", "photo-cancel"}:
                             item["phrases"] = {"cs": [], "en": []}
                         if item["event"] == "photo-cancel":
                             item["phrases"]["en"] = ["dismiss my camera"]
@@ -166,15 +181,9 @@ class CameraPresenceTests(unittest.TestCase):
                 }
             )
             restored = Store(directory)
-            self.assertEqual(
-                [
-                    item
-                    for item in restored.resolved_events()
-                    if not item["event"].startswith(("photo-", "recording-"))
-                ],
-                authored,
-            )
-            self.assertEqual(len(restored.resolved_events()), len(authored) + 5)
+            events = {item["event"]: item for item in restored.resolved_events()}
+            self.assertEqual(events.pop(authored[0]["event"]), authored[0])
+            self.assertEqual(set(events), ADDED_SYSTEM_EVENTS)
             self.assertEqual(restored.effective_settings()["cameraDevice"], "")
             self.assertNotIn("cameraCommands", restored.settings()["values"])
             store.patch_settings({"eventReactions": []})

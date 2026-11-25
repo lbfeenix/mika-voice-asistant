@@ -657,6 +657,10 @@ async function page(conversation = false, legacy = null) {
   const rw = resources.window,
     re = (id) => rw.document.getElementById(id);
   assert.ok(re('resourceMode').closest('#conversationSettings'));
+  const codexPanel = re('codexLimitsEnabled').closest('details');
+  assert.equal(codexPanel.classList.contains('codex-monitoring-panel'), true);
+  assert.equal(codexPanel.parentElement.className, 'settings-content');
+  assert.equal(re('llmProvider').closest('details').classList.contains('connection-panel'), true);
   re('resourceMode').value = 'automatic';
   re('resourceMode').dispatchEvent(new rw.Event('change'));
   re('resourceGames').value = 'game.exe\nother.exe';
@@ -702,6 +706,64 @@ async function page(conversation = false, legacy = null) {
   re('resourceGames').dispatchEvent(new rw.Event('change'));
   await rw.HlasSettings.beforeSend();
   assert.equal(config.values.resourceGames, '', 'An explicit empty game list is retained');
+  const settingsFetch = rw.fetch;
+  rw.fetch = async (path, options) => {
+    let payload;
+    if (path === '/api/app')
+      payload = {
+        csrf: 'test',
+        auth: { connected: false },
+        chat: { phase: 'idle', conversation_id: 'shared-chat', history: [] },
+      };
+    else if (path === '/api/chat/models?provider=ollama')
+      payload = {
+        models: [
+          { id: 'cloud://beta:latest', name: 'beta:latest', cloud: true },
+          { id: 'alpha:latest', name: 'alpha:latest', tools: true },
+          { id: 'gamma:latest', name: 'gamma:latest', tools: false },
+        ],
+      };
+    else if (path === '/api/chat/updates') return new Promise(() => {});
+    else return settingsFetch(path, options);
+    return { ok: true, json: async () => payload };
+  };
+  rw.eval(fs.readFileSync('web/chat.js', 'utf8'));
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const change = (id, value) => {
+    re(id).value = value;
+    re(id).dispatchEvent(new rw.Event('change', { bubbles: true }));
+  };
+  await tick();
+  change('llmProvider', 'ollama');
+  await tick();
+  assert.equal(re('chatgptSettings').hidden, true);
+  assert.equal(re('ollamaModelPicker').hidden, false);
+  assert.deepEqual(
+    [...re('ollamaModel').options].map((option) => option.text),
+    ['Select an Ollama model', '🖥 alpha:latest', '🖥 gamma:latest', '☁ beta:latest'],
+  );
+  assert.equal(rw.HlasLLM.ready(), false, 'Ollama requires an explicit model choice');
+  assert.equal(re('ollamaToolsWarning').hidden, true);
+  change('ollamaModel', 'gamma:latest');
+  assert.equal(re('ollamaToolsWarning').hidden, false);
+  assert.equal(rw.HlasLLM.ready(), true, 'A model without tools still works for conversation');
+  change('ollamaModel', 'alpha:latest');
+  assert.equal(re('ollamaToolsWarning').hidden, true);
+  assert.deepEqual({ ...rw.HlasLLM.requestModel() }, { provider: 'ollama', model: 'alpha:latest' });
+  assert.equal(rw.HlasLLM.ready(), true, 'Ollama is ready without a connected ChatGPT account');
+  let warnings = 0;
+  rw.confirm = () => {
+    warnings++;
+    return false;
+  };
+  change('ollamaModel', 'cloud://beta:latest');
+  assert.equal(re('ollamaModel').value, 'alpha:latest');
+  change('llmProvider', 'chatgpt');
+  assert.equal(re('llmProvider').value, 'ollama');
+  assert.equal(warnings, 2);
+  await rw.HlasSettings.beforeSend();
+  assert.equal(config.values.llmProvider, 'ollama');
+  assert.equal(config.values.ollamaModel, 'alpha:latest');
   resources.window.close();
   reopened.window.close();
   for (const dom of [lab, companion, corrupt]) dom.window.close();

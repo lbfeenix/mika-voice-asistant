@@ -5,6 +5,8 @@ const {
   Menu,
   Tray,
   nativeImage,
+  clipboard,
+  ClipboardItem,
   screen,
   shell,
   dialog,
@@ -20,6 +22,7 @@ const {
   permissionAllowed,
 } = require('./policy.cjs');
 const { EDGES, chromeHit, resizeBounds } = require('./resize.cjs');
+const { registerClipboard } = require('./clipboard.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const profile = path.join(root, '.local/desktop-profile');
@@ -183,6 +186,7 @@ async function start() {
   });
   const contents = window.webContents;
   const trusted = (event) => trustedSender(event, contents, appURL);
+  registerClipboard(ipcMain, trusted, { clipboard, ClipboardItem, nativeImage });
   ipcMain.handle('mika:desktop-state', (event) => (trusted(event) ? state() : null));
   ipcMain.handle('mika:desktop-command', (event, name) => {
     if (!trusted(event)) throw Error('Untrusted desktop command.');

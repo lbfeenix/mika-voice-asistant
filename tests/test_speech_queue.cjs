@@ -80,6 +80,7 @@ let resolveSettings,
   deferPrepare = false,
   resolvePrepare;
 let finishAudioStream;
+let blockStreamPlayback = false;
 const streamPlayers = [];
 const { consume } = require('../web/speech-stream.js');
 class StreamPlayback {
@@ -91,10 +92,12 @@ class StreamPlayback {
   append() {
     this.samples += 2400;
   }
-  start(player, onEnd) {
+  start(player, onEnd, onBlocked, output, onPlay = () => {}) {
     this.started = true;
     this.onEnd = onEnd;
-    player.play();
+    this.play = () => player.play().then(onPlay);
+    if (blockStreamPlayback) onBlocked();
+    else this.play();
   }
   pause() {}
   resume() {}
@@ -723,6 +726,36 @@ const stream = (turn, text, phase = 'answering') =>
   fire('hlas:speech-stop');
   await settle();
   assert.equal(cancelledStream.closed, true);
+  blockStreamPlayback = true;
+  let greetingStarted = 0;
+  context.window.HlasSpeech.previewRemark({
+    text: 'Hello',
+    reaction: true,
+    onPlay: () => greetingStarted++,
+  });
+  await settle();
+  const greetingStream = streamPlayers.at(-1);
+  assert.equal(greetingStarted, 0, 'The greeting animation waits for actual audio playback');
+  assert.equal(
+    events.filter((event) => event.type === 'hlas:speech-state').at(-1).detail.blocked,
+    true,
+  );
+  finishAudioStream();
+  await settle();
+  await greetingStream.play();
+  assert.equal(greetingStarted, 1);
+  assert.equal(
+    events.filter((event) => event.type === 'hlas:speech-state').at(-1).detail.blocked,
+    false,
+  );
+  greetingStream.end();
+  await settle();
+  blockStreamPlayback = false;
+  assert.equal(
+    context.window.HlasSpeech.busy,
+    false,
+    'The welcome no longer blocks automatic remarks',
+  );
   el('speechVoice').value = 'test-voice';
   const streamsBeforePiper = streamPlayers.length;
   fire('hlas:read-answer', { text: 'Piper stays on WAV.', messageKey: 'piper-wav' });
@@ -782,6 +815,18 @@ const stream = (turn, text, phase = 'answering') =>
     0.45,
     'Event reactions retain their own volume when replacing a remark',
   );
+  fire('hlas:speech-stop');
+  const readinessBeforeReload = readinessStates.at(-1);
+  const catalogReload = context.window.HlasSpeech.reloadVoices();
+  assert.equal(context.window.HlasSpeech.previewRemark({ text: 'A startup greeting.' }), true);
+  await catalogReload;
+  await settle();
+  assert.deepEqual(
+    readinessStates.at(-1),
+    readinessBeforeReload,
+    'Refreshing the catalog during a greeting must not leave a stale voice preparation notice',
+  );
+  assert.match(el('speechStatus').textContent, /Playing/);
   fire('hlas:speech-stop');
   console.log(
     'OK: early playback, ordered bounded prefetch, cancellation, stale rejection, busy retry and facial cues in normal/emoji-only clips.',

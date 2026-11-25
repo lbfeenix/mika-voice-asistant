@@ -120,10 +120,74 @@
   panel.innerHTML =
     '<p class="hint">Available commands follow the current conversation language and settings. Enable listening and say the full phrase shown below. Shared animation commands choose one animation at random, avoiding the previous one when possible. Music commands take priority over animation commands.</p><p class="hint">Automatic start and stop animations depend on automatic animation settings, cooldowns and avatar activity. Dance animations depend on the detected tempo; otherwise the avatar uses rhythmic movement.</p><div class="commands-table-scroll"><table class="commands-table"><thead><tr><th scope="col">Voice command</th><th scope="col">Action</th><th scope="col">Assigned animations</th></tr></thead><tbody id="commandsRows" data-i18n-ignore></tbody></table></div><p id="commandsStatus" class="hint" role="status" data-i18n-ignore></p>';
   dialog.append(panel);
+  let sortColumn = -1;
+  let sortDirection = 0;
+  let originalRows = [];
+
+  const sortLabels = ['Voice command', 'Action', 'Assigned animations'];
+  const headers = [...panel.querySelectorAll('th')];
+
+  function updateSortHeaders() {
+    headers.forEach((header, index) => {
+      const direction = index === sortColumn ? sortDirection : 0;
+      header.setAttribute(
+        'aria-sort',
+        direction === 1 ? 'ascending' : direction === -1 ? 'descending' : 'none',
+      );
+      header.tabIndex = 0;
+      header.title = t(sortLabels[index]);
+    });
+  }
+
+  function sortRows() {
+    const rows = [...el('commandsRows').rows];
+    if (sortDirection === 0 || sortColumn < 0) {
+      rows.forEach((row, index) => el('commandsRows').append(originalRows[index] || row));
+      return;
+    }
+    rows.sort((a, b) => {
+      const aValue = a.cells[sortColumn].textContent.split('\n')[0].trim();
+      const bValue = b.cells[sortColumn].textContent.split('\n')[0].trim();
+      return (
+        aValue.localeCompare(bValue, window.HlasI18n?.language || undefined, {
+          sensitivity: 'base',
+        }) * sortDirection
+      );
+    });
+    rows.forEach((row) => el('commandsRows').append(row));
+  }
+
+  function toggleSort(index) {
+    if (sortColumn !== index) {
+      sortColumn = index;
+      sortDirection = 1;
+    } else if (sortDirection === 1) {
+      sortDirection = -1;
+    } else {
+      sortColumn = -1;
+      sortDirection = 0;
+    }
+    updateSortHeaders();
+    sortRows();
+  }
+
+  headers.forEach((header, index) => {
+    header.tabIndex = 0;
+    header.style.cursor = 'pointer';
+    header.addEventListener('click', () => toggleSort(index));
+    header.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      toggleSort(index);
+    });
+  });
+  updateSortHeaders();
+
   function render() {
     if (!dialog.open || panel.hidden) return;
     const rows = el('commandsRows');
     rows.replaceChildren();
+    originalRows = [];
     function row(commands, action, animations) {
       if (!commands.length) return;
       const tr = document.createElement('tr');
@@ -133,6 +197,7 @@
         tr.append(td);
       }
       rows.append(tr);
+      originalRows.push(tr);
     }
     if (window.HlasReactions) {
       for (const item of window.HlasReactions.library.filter(
@@ -187,6 +252,7 @@
         );
       }
       el('commandsStatus').textContent = '';
+      sortRows();
       return;
     }
     el('commandsStatus').textContent = t(

@@ -5,6 +5,7 @@
   const LIMIT = 64 * 1024 * 1024;
   const END_SILENCE_SECONDS = 0.125;
   let context = null;
+  const pendingPlayback = new Set();
   function audioContext() {
     const Constructor = root.AudioContext || root.webkitAudioContext;
     if (!Constructor) throw new Error('This browser does not support streamed audio playback.');
@@ -18,7 +19,9 @@
           .catch(() => {});
       } catch {}
     }
+    for (const playback of pendingPlayback) playback.play();
   }
+  root.addEventListener?.('click', unlock);
   root.addEventListener?.('pointerdown', unlock);
   root.addEventListener?.('keydown', unlock);
   function pcm(bytes) {
@@ -51,6 +54,11 @@
     constructor() {
       this.context = audioContext();
       this.destination = this.context.createMediaStreamDestination();
+      // Prime the media stream without consuming speech while its player starts.
+      this.silence = this.context.createConstantSource();
+      this.silence.offset.value = 0;
+      this.silence.connect(this.destination);
+      this.silence.start();
     }
     attach(player) {
       this.player = player;
@@ -65,6 +73,8 @@
         this.player.srcObject = null;
       }
       for (const track of this.destination.stream.getTracks()) track.stop();
+      this.silence.stop();
+      this.silence.disconnect();
       this.destination.disconnect?.();
     }
   }
@@ -94,40 +104,65 @@
       const record = { ...part, bytes, offset: this.samples / part.rate };
       this.samples += part.data.length / 2;
       this.records.push(record);
-      if (this.started) this.schedule(record);
+      if (this.scheduling) this.schedule(record);
     }
-    start(player, onEnd, onBlocked, output = null) {
+    start(player, onEnd, onBlocked, output = null, onPlay = () => {}) {
       if (this.closed || this.started) return;
       this.started = true;
       this.player = player;
       this.onEnd = onEnd;
       this.onBlocked = onBlocked;
+      this.onPlay = onPlay;
       this.ownsOutput = !output;
       this.output = output || new Output();
       this.output.attach(player);
       this.context = this.output.context;
       this.destination = this.output.destination;
+      pendingPlayback.add(this);
+      this.play();
+      this.unlockTimer = setTimeout(() => {
+        if (!this.closed && this.context.state === 'suspended') {
+          this.blocked();
+        }
+      }, 250);
+      this.checkEnd();
+    }
+    blocked() {
+      if (this.closed || this.scheduling || this.waitingForGesture) return;
+      this.waitingForGesture = true;
+      this.onBlocked();
+    }
+    play() {
+      if (this.closed || this.scheduling) return;
+      this.resume();
+      this.player
+        .play()
+        .then(() => {
+          this.mediaReady = true;
+          this.schedulePending();
+        })
+        .catch(() => {
+          this.blocked();
+        });
+    }
+    schedulePending() {
+      if (
+        this.closed ||
+        this.scheduling ||
+        !this.mediaReady ||
+        this.player.paused ||
+        this.context.state !== 'running'
+      )
+        return;
+      // The media element and AudioContext must both be ready before consuming PCM.
+      // Otherwise the first buffers can finish silently while play() is still pending.
+      this.scheduling = true;
+      pendingPlayback.delete(this);
+      clearTimeout(this.unlockTimer);
       this.next = this.context.currentTime + 0.08;
       for (const record of this.records) this.schedule(record);
       this.scheduleEndSilence();
-      this.resume();
-      player
-        .play()
-        .then(() => {
-          if (!this.closed && this.context.state === 'suspended') {
-            player.pause();
-            onBlocked();
-          }
-        })
-        .catch(() => {
-          if (!this.closed) onBlocked();
-        });
-      this.unlockTimer = setTimeout(() => {
-        if (!this.closed && this.context.state === 'suspended') {
-          player.pause();
-          onBlocked();
-        }
-      }, 250);
+      this.onPlay();
       this.checkEnd();
     }
     schedule(record) {
@@ -152,8 +187,15 @@
     pause() {
       if (this.started && !this.closed) this.context.suspend().catch(() => {});
     }
-    resume() {
-      if (this.started && !this.closed) this.context.resume().catch(() => this.onBlocked?.());
+    resume(playing = false) {
+      if (playing) this.mediaReady = true;
+      if (this.started && !this.closed)
+        this.context
+          .resume()
+          .then(() => this.schedulePending())
+          .catch(() => {
+            this.blocked();
+          });
     }
     complete() {
       this.done = true;
@@ -161,7 +203,7 @@
       this.checkEnd();
     }
     scheduleEndSilence() {
-      if (!this.started || !this.done || this.closed || this.endSilence || !this.rate) return;
+      if (!this.scheduling || !this.done || this.closed || this.endSilence || !this.rate) return;
       this.endSilence = true;
       // Keep the shared output running briefly after the final block of each sentence.
       // Never insert this silence between technical blocks within a streamed sentence.
@@ -171,7 +213,7 @@
       });
     }
     checkEnd() {
-      if (this.started && this.done && !this.closed && !this.sources.size) {
+      if (this.scheduling && this.done && !this.closed && !this.sources.size) {
         this.stop();
         this.onEnd?.();
       }
@@ -179,6 +221,7 @@
     stop() {
       if (this.closed) return;
       this.closed = true;
+      pendingPlayback.delete(this);
       clearTimeout(this.unlockTimer);
       for (const source of this.sources) {
         source.onended = null;
@@ -272,6 +315,6 @@
       reader.releaseLock();
     }
   }
-  root.HlasAudioStream = { Output, Playback, consume, pcm };
+  root.HlasAudioStream = { Output, Playback, consume, pcm, unlock };
   if (typeof module !== 'undefined') module.exports = root.HlasAudioStream;
 })(typeof window === 'undefined' ? globalThis : window);

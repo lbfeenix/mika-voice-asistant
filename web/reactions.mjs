@@ -5,6 +5,20 @@ import { AnimationCommands } from './avatar-commands.mjs';
 import { AnimationClicks } from './avatar-clicks.mjs';
 
 export const SYSTEM_EVENTS = {
+  'work-attach': 'Tools - add to message',
+  'work-close': 'Tools - close window',
+  'work-copy': 'Tools - copy',
+  'work-help': 'Tools - commands',
+  'work-undo': 'Tools - undo last change',
+  'dictation-open': 'Dictation - open',
+  'dictation-close': 'Dictation - close',
+  'dictation-new': 'Dictation - new',
+  'dictation-pause': 'Dictation - pause',
+  'dictation-read': 'Dictation - read',
+  'dictation-resume': 'Dictation - resume',
+  'photo-retake': 'Photo - retake',
+
+  'codex-limit': 'Codex - usage limit warning',
   'recording-warning': 'Recording - approaching limit',
   'recording-limit': 'Recording - time limit reached',
   'photo-open': 'Photo - open camera',
@@ -96,6 +110,7 @@ export function mountReactions(document, window) {
         .filter(
           (item) =>
             item.enabled &&
+            window.HlasWorkPopup?.commandAvailable(item.event) !== false &&
             ![
               'memory-save',
               'memory-forget',
@@ -177,6 +192,16 @@ export function mountReactions(document, window) {
   for (const kind of ['reminder-created', 'reminder-cancelled', 'reminder-fired'])
     operations.set(kind, () => true);
   const api = {
+    async setCodexLimitText(text, code) {
+      await api.flush();
+      return save(() => {
+        const next = structuredClone(library),
+          item = next.find((entry) => entry.event === 'codex-limit');
+        if (!item) throw Error('The Codex warning event is unavailable.');
+        item.text[code] = text ? [text] : [];
+        return next;
+      });
+    },
     async flush() {
       for (const editor of editors.values()) {
         if (editor.timer != null) editor.schedule(true);
@@ -224,6 +249,7 @@ export function mountReactions(document, window) {
         .filter(
           (item) =>
             item.enabled &&
+            window.HlasWorkPopup?.commandAvailable(item.event) !== false &&
             (item.modelCallable ?? item.event === 'custom') &&
             item.phrases[language()].length &&
             (item.event === 'custom' ||
@@ -247,10 +273,10 @@ export function mountReactions(document, window) {
       const result = operation
         ? await operation({ valid, done: completed, spoken: completed, modelAction: true })
         : true;
-      if (result === false)
-        throw Object.assign(Error('The request was declined.'), { kind: 'rejection' });
       if (!valid())
         throw Object.assign(Error('The local action was interrupted.'), { kind: 'rejection' });
+      if (result === false)
+        throw Object.assign(Error('The request was declined.'), { kind: 'rejection' });
       return true;
     },
     match: (text, provided) => commands.match(text, provided),
@@ -544,6 +570,7 @@ export function mountReactions(document, window) {
         if (newEntry && library.some((item) => item.id === newEntry.id)) newEntry = null;
         syncPhrases();
         window.dispatchEvent(new window.Event('hlas:animation-rules'));
+        window.dispatchEvent(new window.Event('hlas:reactions-saved'));
         status('Reactions saved.');
         render();
         return true;

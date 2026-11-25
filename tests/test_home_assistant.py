@@ -133,6 +133,43 @@ class TransportTests(unittest.TestCase):
         self.assertNotIn("synthetic-secret", str(error.exception))
         self.assertEqual(len(self.server.received), before + 1)
 
+    def test_room_power_command_requires_a_narrow_target_before_mcp(self):
+        tool = {
+            "name": "intent__HassTurnOn",
+            "description": "Turn on exposed devices.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "area": {"type": "string"},
+                    "domain": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+        }
+        with patch(f"{__name__}.TOOL", tool):
+            namespace = self.client.discover()[0]
+        self.assertIn('["light"] as domain', namespace["tools"][0]["description"])
+        with patch.object(self.client, "rpc", return_value={}) as rpc:
+            for arguments in (
+                {"area": "Office"},
+                {"area": "Office", "name": "lights in Office"},
+                {"area": "Office", "domain": []},
+                {"area": "Office", "domain": ["light", "switch"]},
+                {"domain": ["light"]},
+            ):
+                call = {**CALL, "name": tool["name"], "arguments": json.dumps(arguments)}
+                with (
+                    self.subTest(arguments=arguments),
+                    self.assertRaisesRegex(ConnectionError, "one device domain"),
+                ):
+                    self.client.execute(call)
+            rpc.assert_not_called()
+            arguments = {"area": "Office", "domain": ["light"]}
+            self.client.execute({**CALL, "name": tool["name"], "arguments": json.dumps(arguments)})
+            rpc.assert_called_once_with(
+                "tools/call", {"name": tool["name"], "arguments": arguments}
+            )
+
     def test_cancellation_prevents_action(self):
         self.client.discover()
         self.client.cancel_event = threading.Event()

@@ -6,9 +6,10 @@ import threading
 
 
 class TopicOrganizer:
-    def __init__(self, store, client, foreground_busy=lambda: False):
+    def __init__(self, store, client, foreground_busy=lambda: False, ollama=None):
         self.store = store
         self.client = client
+        self.ollama = ollama
         self.foreground_busy = foreground_busy
         self.lock = threading.RLock()
         self.cancel = threading.Event()
@@ -96,13 +97,14 @@ class TopicOrganizer:
             if not job and snapshot["pending"] < values["topicBatchMessages"]:
                 self.message = "Waiting for a larger message batch."
                 return False
-            model = values["chatModel"]
+            use_ollama = values.get("llmProvider") == "ollama"
+            model = values["ollamaModel" if use_ollama else "chatModel"]
             if not model:
                 self.message = "Select a conversation model to organize topics."
                 return False
             # The same provider and selected model handle both conversation and organization.
-            client = self.client()
-            if model not in [m["id"] for m in client.catalog]:
+            client = self.ollama if use_ollama else self.client()
+            if client is None or model not in [m["id"] for m in client.catalog]:
                 self.message = "Load the selected conversation model before organizing topics."
                 return False
             call, reason = self.store.reserve_topic_call(

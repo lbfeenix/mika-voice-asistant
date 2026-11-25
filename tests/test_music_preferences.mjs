@@ -101,6 +101,19 @@ async function page(device = null, { blocked = false, conversation = false } = {
   const first = await page();
   assert.equal(first.el('musicDanceRhythm').value, 'every', 'Fresh settings default to every beat');
   assert.equal(first.input.calls.length, 0);
+  first.change('musicDanceRhythm', 'auto');
+  await settle();
+  const automaticReload = await page();
+  assert.equal(automaticReload.el('musicDanceRhythm').value, 'auto');
+  assert.equal(automaticReload.input.calls.length, 0);
+  automaticReload.close();
+  assert.equal(first.el('musicDanceRandomTurning').checked, false);
+  let randomTurning;
+  first.w.addEventListener('hlas:music-state', (event) => {
+    randomTurning = event.detail.randomTurning;
+  });
+  first.change('musicDanceRandomTurning', true);
+  assert.equal(randomTurning, true, 'Turning changes reach the running avatar immediately');
   first.change('musicSource', 'windows-loopback');
   await settle();
   first.change('musicOutput', 'speakers');
@@ -136,6 +149,7 @@ async function page(device = null, { blocked = false, conversation = false } = {
   await first.w.HlasSettings.flush();
   assert.equal(latestTiming.release, 10, 'Typing a stop time updates the dance before blur');
   assert.equal(values.musicDance, true);
+  assert.equal(values.musicDanceRandomTurning, true);
   assert.equal(values.musicDanceIntensity, '1.5');
   assert.equal(values.musicDanceRhythm, 'half');
   assert.equal(values.musicBpmTolerance, 15);
@@ -162,6 +176,10 @@ async function page(device = null, { blocked = false, conversation = false } = {
   assert.equal(reloaded.el('musicSource').value, 'windows-loopback');
   assert.equal(reloaded.el('musicOutput').value, 'speakers');
   assert.equal(reloaded.el('musicDance').checked, true);
+  assert.equal(reloaded.el('musicDanceRandomTurning').checked, true);
+  reloaded.change('musicDanceRandomTurning', false);
+  await reloaded.w.HlasSettings.flush();
+  assert.equal(values.musicDanceRandomTurning, false, 'Explicit opt-out is preserved');
   assert.equal(reloaded.el('musicDanceIntensity').value, '1.5');
   assert.equal(
     reloaded.el('musicDanceRhythm').value,

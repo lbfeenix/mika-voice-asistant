@@ -190,7 +190,8 @@
         </p>
       </details>
       <p class="hint companion-wake">
-        Recognize speech on your computer. Send a question to ChatGPT and continue the conversation.
+        Recognize speech on your computer. Send a question to the selected model and continue the
+        conversation.
       </p>
       <div class="display-panel">
         <label for="avatarDisplayMode">Background and border</label
@@ -291,9 +292,9 @@
           use plain text. Put each alternative on one line.
         </p>
         <p class="hint" data-template-help>
-          Regeneration sends saved texts to ChatGPT in batches of up to 25 texts and replaces texts
-          in the other languages, including manual edits. The current language stays unchanged.
-          Previous texts can be restored.
+          Regeneration sends saved texts to the selected model in batches of up to 25 texts and
+          replaces texts in the other languages, including manual edits. The current language stays
+          unchanged. Previous texts can be restored.
         </p>
         <div class="speech-actions">
           <button id="regenerateLanguages" type="button">Regenerate other languages</button>
@@ -444,8 +445,8 @@
             <p id="listenLevel" class="hint">Voice-mode microphone is off.</p>
             <p class="hint">
               Speech segments are transcribed locally. Addressed questions and all speech in an open
-              conversation are accepted. Automatic sending controls submission to ChatGPT. Without
-              headset mode, listening pauses during AI responses and speech.
+              conversation are accepted. Automatic sending controls submission to the selected
+              model. Without headset mode, listening pauses during AI responses and speech.
             </p>
           </div>
           <div id="microphoneProcessingFields" class="microphone-processing"></div>
@@ -625,9 +626,14 @@ přestaň tančit</textarea>
         </select>
         <label for="musicDanceRhythm">Dance rhythm</label>
         <select id="musicDanceRhythm">
-          <option value="half">Every other beat (slower)</option>
+          <option value="auto">Automatic</option>
           <option value="every" selected>Every beat</option>
+          <option value="half">Every other beat (slower)</option>
         </select>
+        <label class="checkbox"
+          ><input id="musicDanceRandomTurning" type="checkbox" /> Random dance turning</label
+        >
+        <p class="hint">Random turns and pauses, up to 30° to either side.</p>
         <label for="musicBpmTolerance">Dance animation BPM tolerance (± %)</label>
         <input id="musicBpmTolerance" type="number" min="0" max="50" step="1" value="10" required />
         <p class="hint">
@@ -744,8 +750,8 @@ přestaň tančit</textarea>
           </p>
         </details>
       </details>
-      <details class="card settings-panel conversation" aria-label="ChatGPT conversation">
-        <summary>ChatGPT response</summary>
+      <details class="card settings-panel conversation" aria-label="AI conversation">
+        <summary>AI response</summary>
         <div class="section-title">
           <a
             href="https://chatgpt.com/#settings/Usage"
@@ -847,8 +853,8 @@ přestaň tančit</textarea>
             >
             <p class="hint">
               Memories are saved only by an explicit remember command or in this editor. Relevant
-              entries and recent memories are sent to OpenAI when enabled. Disabling use retains
-              saved entries.
+              entries and recent memories are sent to the selected model when enabled. Disabling use
+              retains saved entries.
             </p>
             <p class="hint">
               Say “Mika, remember that I prefer short answers”. Only the text after the command is
@@ -874,63 +880,124 @@ přestaň tančit</textarea>
             <p id="memoryStatus" class="hint" role="status" aria-live="polite"></p>
           </fieldset>
         </details>
+        <details class="settings-panel codex-monitoring-panel">
+          <summary>Codex usage monitoring</summary>
+          <fieldset class="codex-limits-panel">
+            <label class="checkbox">
+              <input id="codexLimitsEnabled" type="checkbox" /> Monitor Codex subscription limits
+            </label>
+            <p class="hint">
+              Uses the account already signed in to Codex CLI. These are Codex limits; Mika's
+              connected account and other ChatGPT limits may differ. Monitoring runs no AI tasks.
+            </p>
+            <label for="codexLimitText">Limit warning text</label>
+            <input id="codexLimitText" type="text" maxlength="1000" data-i18n-ignore />
+            <p class="hint">
+              Edits the Codex warning event in the conversation language. Language generation
+              includes this text with other event replies. Use {limit}, {remaining} and {reset} for
+              the limit name, remaining percent and reset time.
+            </p>
+            <p id="codexLimitSaveStatus" class="hint" role="status"></p>
+            <p id="codexLimitStatus" class="hint" role="status">Monitoring is disabled.</p>
+            <div id="codexLimitWindows" class="hint" aria-live="polite"></div>
+          </fieldset>
+        </details>
         <details class="settings-panel connection-panel">
-          <summary>AI model and chat</summary>
-          <div class="account-panel">
-            <div class="account-info">
-              <strong id="accountStatus">Loading connection…</strong>
-              <p class="hint" id="accountNote">
-                Signing in uses the available limits of your ChatGPT subscription.
-              </p>
-            </div>
-            <div class="account-actions">
-              <select id="accountPicker" aria-label="ChatGPT connection">
-                <option value="">Connect another account / workspace</option></select
-              ><button id="chatLogin" class="chatgpt-login" data-oai-siwc-button>
-                Continue with ChatGPT</button
-              ><button id="cancelLogin" class="text-button" hidden>Cancel sign-in</button
-              ><button id="chatLogout" class="text-button" hidden>Sign out</button>
-            </div>
-          </div>
-          <p class="hint">
-            Submitting sends OpenAI the question, relevant history, attachments, enabled profile,
-            local time and optional location. Audio is not sent. This connection does not import
-            your ChatGPT conversations or memories.
-          </p>
+          <summary>AI model and chat (LLM)</summary>
+          <label for="llmProvider">AI provider</label>
+          <select id="llmProvider">
+            <option value="ollama">Ollama</option>
+            <option value="chatgpt" selected>ChatGPT</option>
+          </select>
           <div class="chat-settings">
-            <div>
-              <label for="chatModel">Model available to your account</label
-              ><select id="chatModel" disabled>
+            <div id="chatgptModelPicker">
+              <label for="chatModel">Model available to your account</label>
+              <select id="chatModel" disabled>
                 <option value="">Connect ChatGPT first</option>
               </select>
             </div>
-            <button id="reloadModels" class="secondary" disabled>Refresh models</button
-            ><button id="newChat" class="secondary" disabled>New conversation</button>
+            <div id="ollamaModelPicker" hidden>
+              <label for="ollamaModel">Ollama model</label>
+              <select id="ollamaModel" disabled>
+                <option value="">Select an Ollama model</option>
+              </select>
+              <p id="ollamaModelInfo" class="hint" role="status" hidden></p>
+              <p id="ollamaToolsWarning" class="hint" role="status" hidden>
+                This model does not support tool calling.
+                <span>Home Assistant control and flexible Mika commands are unavailable.</span>
+              </p>
+            </div>
+            <div id="ollamaGpuSettings" hidden>
+              <label for="ollamaNumGpu">Ollama GPU layers</label>
+              <input id="ollamaNumGpu" type="number" min="-1" max="9999" step="1" value="0" />
+              <p class="hint">
+                Use 0 for CPU only, -1 to let Ollama choose, or a positive value to limit GPU
+                layers.
+              </p>
+            </div>
+            <button id="reloadModels" class="secondary" disabled>Refresh models</button>
+            <button id="newChat" class="secondary" disabled>New conversation</button>
+          </div>
+          <p id="llmModelStatus" class="hint" role="status" hidden></p>
+          <div id="chatgptSettings">
+            <div class="account-panel">
+              <div class="account-info">
+                <strong id="accountStatus">Loading connection…</strong>
+                <p class="hint" id="accountNote">
+                  Signing in uses the available limits of your ChatGPT subscription.
+                </p>
+              </div>
+              <div class="account-actions">
+                <select id="accountPicker" aria-label="ChatGPT connection">
+                  <option value="">Connect another account / workspace</option></select
+                ><button id="chatLogin" class="chatgpt-login" data-oai-siwc-button>
+                  Continue with ChatGPT</button
+                ><button id="cancelLogin" class="text-button" hidden>Cancel sign-in</button
+                ><button id="chatLogout" class="text-button" hidden>Sign out</button>
+              </div>
+            </div>
+            <p class="hint">
+              Submitting sends OpenAI the question, relevant history, attachments, enabled profile,
+              local time and optional location. Audio is not sent. This connection does not import
+              your ChatGPT conversations or memories.
+            </p>
+            <label class="checkbox"
+              ><input id="webSearch" type="checkbox" checked /> Allow web search for current
+              information</label
+            >
           </div>
           <label class="checkbox"
-            ><input id="autoSendSTT" type="checkbox" /> Automatically send new transcribed questions
-            to ChatGPT</label
+            ><input id="llmRequestLogging" type="checkbox" /> Save detailed LLM request logs</label
           >
           <p class="hint">
-            When enabled, new questions are sent automatically and count against subscription
-            limits. Repeating a test of the same manual recording does not send it again.
+            Logs include full questions, conversation context, attachments, instructions, tool
+            calls, tool results and answers. They may contain sensitive data. Logging is off by
+            default. Entries are appended to logs/llm-requests.jsonl and are not removed when
+            logging is turned off.
+          </p>
+          <p id="ollamaSettings" class="hint" hidden>
+            Start Ollama to list its installed models. To use Home Assistant or flexible Mika
+            commands, choose a local model that supports tool calling.
           </p>
           <label class="checkbox"
-            ><input id="localCommandsLLM" type="checkbox" checked /> Understand flexible local
-            commands with the conversation model</label
+            ><input id="autoSendSTT" type="checkbox" /> Automatically send new transcribed
+            questions</label
           >
-          <p class="hint">
-            Exact local phrases still run immediately. Other questions include enabled commands in
-            the same model request. When saved memories are enabled, their catalog can also be sent
-            to identify a memory to forget.
-          </p>
-          <label class="checkbox"
-            ><input id="webSearch" type="checkbox" checked /> Allow web search for current
-            information</label
-          >
+          <p class="hint">Repeating a test of the same manual recording does not send it again.</p>
+          <div id="modelCommandsSettings">
+            <label class="checkbox"
+              ><input id="localCommandsLLM" type="checkbox" checked /> Understand flexible local
+              commands with the conversation model</label
+            >
+            <p class="hint">
+              Exact local phrases still run immediately. Other questions include enabled commands in
+              the same model request. When saved memories are enabled, their catalog can also be
+              sent to identify a memory to forget.
+            </p>
+          </div>
         </details>
         <div id="chatMessages" class="chat-messages" aria-label="Conversation history">
-          <p class="empty">After signing in, send your first question by typing or speaking.</p>
+          <p class="empty">Select a model and send your first question by typing or speaking.</p>
         </div>
         <details class="home-assistant-panel">
           <summary>Home Assistant</summary>
@@ -1124,7 +1191,7 @@ přestaň tančit</textarea>
             </ol>
             <p class="hint">
               Only the text you put into the profile is retained here. When the profile is enabled,
-              it is sent to OpenAI with each question and included in local backups.
+              it is sent to the selected model with each question and included in local backups.
             </p>
           </details>
           <div class="location-settings">
@@ -1144,14 +1211,14 @@ přestaň tančit</textarea>
             </div>
             <p class="hint">
               The default location is used when browser location is off or unavailable. Location is
-              sent to OpenAI with the question; coordinates are not saved in settings.
+              sent to the selected model with the question; coordinates are not saved in settings.
             </p>
             <p id="locationStatus" class="hint" role="status" hidden></p>
           </div>
           <p class="hint">
-            The profile is saved automatically on the server and, when enabled, sent to OpenAI with
-            each question. It also applies to new conversations. Clearing a field removes it from
-            the profile; older messages stay unchanged.
+            The profile is saved automatically on the server and, when enabled, sent to the selected
+            model with each question. It also applies to new conversations. Clearing a field removes
+            it from the profile; older messages stay unchanged.
           </p>
         </details>
         <details class="assistant-panel profile-panel">
@@ -1225,6 +1292,10 @@ Konec</textarea>
             are configured separately.
           </p>
         </details>
+        <p id="cloudChatNotice" class="hint" hidden>
+          Cloud models receive your question and relevant context from this conversation, including
+          messages written with a local model.
+        </p>
         <label for="question">Your question</label
         ><textarea
           id="question"
@@ -1237,7 +1308,7 @@ Konec</textarea>
             for="attachFiles"
             title="DOCX is read as text; use PDF for embedded images. Attachments are saved with the conversation and sent to the model."
           >
-            <span>Attach an image or document</span>
+            <span id="attachFilesLabel">Attach an image or document</span>
             <span id="attachmentLimits" class="hint"></span>
           </label>
           <div class="attachment-actions">
@@ -1247,18 +1318,28 @@ Konec</textarea>
               multiple
               accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"
             />
-            <button id="openPhotoCamera" type="button" class="secondary">Photo camera</button>
           </div>
           <p id="attachmentStatus" class="hint" role="status"></p>
           <div id="attachmentList"></div>
         </div>
         <div class="chat-compose-actions">
+          <details id="supplementMenu" class="supplement-menu">
+            <summary class="secondary">
+              <span>Supplement</span><span aria-hidden="true">▾</span>
+            </summary>
+            <div class="supplement-options">
+              <button id="openDictation" type="button" class="secondary" data-work-open="dictation">
+                Dictation
+              </button>
+              <button id="openPhotoCamera" type="button" class="secondary" data-work-open="photo">
+                Photo camera
+              </button>
+            </div>
+          </details>
           <button id="useTranscript" class="text-button" disabled>Use latest transcript ↑</button
           ><button id="sendQuestion" disabled>Send question ↗</button>
         </div>
-        <div id="chatStatus" role="status" aria-live="polite">
-          The connection requires sign-in and permission to use subscription limits.
-        </div>
+        <div id="chatStatus" role="status" aria-live="polite">Select an AI provider and model.</div>
         <p id="summaryWarning" class="hint error" role="status" hidden></p>
         <p id="voiceQueueStatus" class="hint" role="status" aria-live="polite"></p>
         <button id="clearVoiceQueue" class="text-button" hidden>
@@ -1470,20 +1551,59 @@ Konec</textarea>
         class="camera-photo-dialog"
         aria-labelledby="cameraPhotoHeading"
       >
-        <h2 id="cameraPhotoHeading">Photo camera</h2>
-        <video
-          id="cameraPhotoVideo"
-          autoplay
-          muted
-          playsinline
-          aria-label="Live photo preview"
-        ></video>
-        <p id="cameraPhotoStatus" class="hint" role="status" aria-live="polite"></p>
+        <header class="work-heading">
+          <h2 id="cameraPhotoHeading">Supplement</h2>
+          <button id="work-close" type="button" class="secondary">Close window</button>
+        </header>
+        <label for="workTool">Tool</label>
+        <select id="workTool"></select>
+        <p id="workState" class="hint" role="status" data-i18n-ignore></p>
+        <section id="cameraPhotoPanel" hidden>
+          <video
+            id="cameraPhotoVideo"
+            autoplay
+            muted
+            playsinline
+            aria-label="Live photo preview"
+          ></video>
+          <img id="cameraPhotoResult" alt="Captured photo" hidden />
+          <div class="speech-actions">
+            <button id="retakeCameraPhoto" type="button" class="secondary" hidden>
+              Retake photo
+            </button>
+            <button id="takeCameraPhoto" type="button" disabled>Take photo</button>
+          </div>
+        </section>
+        <section id="dictationPanel" hidden>
+          <p id="dictationListeningHint" class="hint" data-i18n-ignore></p>
+          <label for="dictationText">Dictated text</label>
+          <textarea id="dictationText" rows="10" data-i18n-ignore></textarea>
+          <div class="speech-actions">
+            <button id="dictationNew" type="button" class="secondary">New dictation</button>
+            <button id="dictationPause" type="button" class="secondary">Pause dictation</button>
+            <button id="dictationRead" type="button" class="secondary">Read text</button>
+            <button id="dictationResume" type="button" class="secondary" hidden>
+              Resume dictation
+            </button>
+          </div>
+        </section>
+        <p
+          id="cameraPhotoStatus"
+          class="hint"
+          role="status"
+          aria-live="polite"
+          data-i18n-ignore
+        ></p>
         <div class="speech-actions">
-          <button id="takeCameraPhoto" type="button" disabled>Take photo</button>
-          <button id="cancelCameraPhoto" type="button" class="secondary">Cancel photo</button>
+          <button id="work-attach" type="button" class="secondary">Add to message</button>
+          <button id="work-copy" type="button" class="secondary">Copy</button>
+          <button id="work-help" type="button" class="secondary">Commands</button>
+          <button id="work-undo" type="button" class="secondary">Undo last change</button>
         </div>
-        <p class="hint">You can also use voice commands while listening is on.</p>
+        <p id="workHint" class="hint" data-i18n-ignore>
+          Tool commands require a separate utterance with the assistant address. Copying and adding
+          to a message keep this window open. Nothing is sent automatically.
+        </p>
         <p id="cameraPhotoCommands" class="hint" data-i18n-ignore></p>
       </dialog>
       <dialog id="planWelcome">
@@ -2165,8 +2285,8 @@ Konec</textarea>
       </details>
       <footer>
         <span
-          >Speech recognition and animations run locally. Submitted text is processed by
-          OpenAI.</span
+          >Speech recognition and animations run locally. Submitted text is processed by the
+          selected model.</span
         ><span>Voice · conversation · character</span>
       </footer>
     </main>

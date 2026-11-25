@@ -54,10 +54,32 @@ const tick = async () => {
       revision: 'one',
       csrf: 'token',
       auth: { connected: false, accounts: [] },
-      chat,
+      chat: {
+        ...chat,
+        phase: 'answering',
+        question: 'Hello',
+        ollama_progress: {
+          message: 'Ollama returned thinking output…',
+          thinking: '<img src=x>',
+          summary: false,
+          tools: ['run_local_event'],
+          selected_tools: ['run_local_event'],
+        },
+      },
     }),
   });
   await settle();
+  const holder = w.document.getElementById('chatMessages');
+  assert.equal(holder.querySelector('.ollama-progress .chat-content').textContent, '<img src=x>');
+  assert.equal(holder.querySelector('img'), null);
+  assert.match(
+    holder.querySelector('.ollama-progress details').textContent,
+    /Tools sent: run_local_event/,
+  );
+  assert.match(
+    holder.querySelector('.ollama-progress details').textContent,
+    /Tools selected: run_local_event/,
+  );
   await tick();
   assert.equal(calls.at(-1), '/api/chat/updates?revision=one');
   assert.equal(
@@ -67,6 +89,18 @@ const tick = async () => {
   );
   pending.resolve({ ok: true, json: async () => ({ revision: 'one' }) });
   await settle();
+  await tick();
+  pending.resolve({
+    ok: true,
+    json: async () => ({
+      revision: 'two',
+      csrf: 'token',
+      auth: { connected: false, accounts: [] },
+      chat: { ...chat, phase: 'error', question: 'Hello', message: 'Ollama timeout' },
+    }),
+  });
+  await settle();
+  assert.equal(holder.querySelector('.ollama-progress'), null);
   await tick();
   const signal = pending.signal;
   w.dispatchEvent(new w.Event('focus'));

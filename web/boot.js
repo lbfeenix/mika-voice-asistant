@@ -58,6 +58,7 @@
     await script('/emoji-editor.js', true);
     await script('/vocal-library.js', true);
     await script('/reactions.mjs', true);
+    await script('/codex-limits.mjs', true);
     await script('/message-translation.js');
     await script('/states.mjs', true);
     await script('/camera-presence.mjs', true);

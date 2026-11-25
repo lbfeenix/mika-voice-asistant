@@ -1,5 +1,15 @@
 # Projektové pokyny
 
+## Zachování uživatelských změn
+
+- Změny provedené uživatelem považuj za záměrné. Před úpravou zkontroluj aktuální obsah a existující změny v dotčených souborech. Pokud nevíš, kdo změnu provedl, zachovej ji stejně jako uživatelskou změnu.
+- Na existující změny navazuj a zachovej je i v souborech, které sám upravuješ. Uživatelskou změnu přepiš nebo vrať pouze na výslovný pokyn uživatele. Pokud je pro splnění úkolu nutné do ní zasáhnout a pokyn není jasný, popiš konkrétní střet a nejprve se zeptej.
+
+## Spouštění testů
+
+- Po změně spusť testy relevantní pro upravenou část projektu, i když jde o drobnou změnu.
+- Všechny testy spusť před každým commitem nebo na výslovné vyžádání uživatele.
+
 ## Log files
 
 - Store saved test output and diagnostic logs in `logs/` under the project root, never directly in the root directory.

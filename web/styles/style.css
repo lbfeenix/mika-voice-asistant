@@ -514,6 +514,9 @@ footer {
 .chat-settings button {
   margin-bottom: 1px;
 }
+#ollamaToolsWarning {
+  color: var(--error);
+}
 .chat-messages {
   max-height: 560px;
   overflow-y: auto;
@@ -553,7 +556,7 @@ footer {
   margin-top: 14px;
 }
 .chat-topics-button {
-  margin-right: auto;
+  margin-right: 0;
 }
 #chatStatus {
   margin-top: 20px;
@@ -1264,9 +1267,50 @@ dialog p {
   flex: 1;
   min-width: 0;
 }
-#openPhotoCamera {
+.supplement-menu {
+  position: relative;
   flex-shrink: 0;
-  margin-left: auto;
+  margin-right: auto;
+}
+.supplement-menu > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  list-style: none;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.supplement-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.supplement-options {
+  position: fixed;
+  left: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 160px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 6px 18px #0004;
+}
+.supplement-options button {
+  text-align: left;
+  margin: 0;
+}
+.work-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .camera-photo-dialog {
   width: min(720px, calc(100vw - 32px));
@@ -1275,13 +1319,24 @@ dialog p {
   overflow: auto;
   box-sizing: border-box;
 }
-#cameraPhotoVideo {
+#cameraPhotoVideo,
+#cameraPhotoResult {
   display: block;
   width: 100%;
   max-height: 55dvh;
   object-fit: contain;
   background: #111;
   border-radius: 8px;
+}
+#cameraPhotoVideo[hidden],
+#cameraPhotoResult[hidden] {
+  display: none;
+}
+#dictationText {
+  box-sizing: border-box;
+  min-height: 220px;
+  resize: vertical;
+  width: 100%;
 }
 .message-attachments {
   display: flex;
@@ -1564,6 +1619,11 @@ dialog p {
   margin-left: auto;
   padding: 4px;
 }
+.reply-failure {
+  color: var(--error);
+  font-size: 11px;
+  align-self: center;
+}
 .message-copy svg {
   width: 16px;
   height: 16px;
@@ -1657,6 +1717,7 @@ body.avatar-focus {
 }
 
 .avatar-animations,
+.codex-limits-panel,
 .memory-settings-box {
   min-width: 0;
   margin: 20px 0 12px;
@@ -1665,12 +1726,14 @@ body.avatar-focus {
   border-radius: 10px;
 }
 .avatar-animations legend,
+.codex-limits-panel legend,
 .memory-settings-box > legend {
   padding: 0 6px;
   font-size: 14px;
   color: var(--text);
 }
 .avatar-animations > label:first-of-type,
+.codex-limits-panel > label:first-of-type,
 .memory-settings-box > label:first-of-type {
   margin-top: 0;
 }
@@ -2226,7 +2289,7 @@ label[hidden] {
   --microphone-color: #2563eb;
 }
 #startConversation:is([data-state='connecting'], [data-state='paused'], [data-state='warning']) {
-  --microphone-color: #c2410c;
+  --microphone-color: #c2700c;
 }
 #startConversation:is([data-state='error'], [data-state='limit'], [data-state='unavailable']) {
   --microphone-color: #b91c1c;
@@ -2343,6 +2406,25 @@ label[hidden] {
   pointer-events: none;
 }
 #startConversation[aria-pressed='true'] .microphone-slash {
+  display: none;
+}
+#toggleMikaSound {
+  --speaker-color: #c2700c;
+  color: var(--speaker-color);
+}
+#toggleMikaSound[data-state='on'] {
+  --speaker-color: #15803d;
+}
+#toggleMikaSound:is([data-state='speaking'], [data-state='sound']) {
+  --speaker-color: #2563eb;
+}
+#toggleMikaSound[data-state='muted'] {
+  --speaker-color: #697586;
+}
+#toggleMikaSound:is([data-state='error'], [data-state='unavailable']) {
+  --speaker-color: #b91c1c;
+}
+#toggleMikaSound:not([data-state='muted']) .speaker-slash {
   display: none;
 }
 .music-toolbar-status {
@@ -2818,7 +2900,9 @@ label[hidden] {
 }
 
 /* Share the editor appearance across sections while keeping list rows compact. */
-details:not(.card):not(:where(.vrma-rules, .event-rules, #summarySources > details)) {
+details:not(.card):not(
+    :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
+  ) {
   box-sizing: border-box;
   min-width: 0;
   border: 1px solid var(--line);
@@ -2826,24 +2910,33 @@ details:not(.card):not(:where(.vrma-rules, .event-rules, #summarySources > detai
   padding: 14px 16px;
   margin: 14px 0 0;
 }
-details:not(.card):not(:where(.vrma-rules, .event-rules, #summarySources > details)) > summary {
+details:not(.card):not(
+    :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
+  )
+  > summary {
   cursor: pointer;
   color: var(--accent);
   font-size: 13px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-details:not(.card):not(:where(.vrma-rules, .event-rules, #summarySources > details))
+details:not(.card):not(
+    :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
+  )
   > summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
-details:not(.card):not(:where(.vrma-rules, .event-rules, #summarySources > details))[open]
+details:not(.card):not(
+    :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
+  )[open]
   > summary {
   margin-bottom: 14px;
 }
 @media (max-width: 600px) {
-  details:not(.card):not(:where(.vrma-rules, .event-rules, #summarySources > details)) {
+  details:not(.card):not(
+      :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
+    ) {
     padding: 12px;
   }
 }

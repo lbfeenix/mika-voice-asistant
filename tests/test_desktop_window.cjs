@@ -103,6 +103,7 @@ const resize = require('../scripts/desktop/resize.cjs');
           readOptions: () => JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).desktop,
         };
       if (name === './resize.cjs') return resize;
+      if (name === './clipboard.cjs') return require('../scripts/desktop/clipboard.cjs');
       if (name === 'node:fs')
         return {
           ...fs,

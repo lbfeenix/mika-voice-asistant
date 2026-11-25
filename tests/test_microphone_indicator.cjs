@@ -41,7 +41,8 @@ const expire = () => {
   assert.equal(indicator.tabIndex, 0, 'Indicator is keyboard focusable');
   assert.ok(indicator.closest('.companion-actions'));
   w.eval(fs.readFileSync('web/notifications.js', 'utf8'));
-  assert.equal(indicator.nextElementSibling.id, 'stopConversation');
+  assert.equal(indicator.nextElementSibling.id, 'toggleMikaSound');
+  assert.equal(el('toggleMikaSound').nextElementSibling.id, 'stopConversation');
   assert.equal(
     el('microphoneIndicator'),
     null,

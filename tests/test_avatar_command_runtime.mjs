@@ -4,6 +4,7 @@ import { AvatarGaze } from '../web/avatar-gaze.mjs';
 import { AvatarPoseFrame } from '../web/avatar-pose.mjs';
 import { AvatarRenderLoop } from '../web/avatar-render-loop.mjs';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { AvatarGestures, gestureDuration } from '../web/avatar-gestures.mjs';
@@ -29,6 +30,7 @@ const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
 const w = dom.window;
 Object.assign(w, { AvatarPoseFrame, AvatarRenderLoop });
 Object.assign(w, {
+  THREE,
   MusicAnimations,
   MusicLegs,
   MusicDance,

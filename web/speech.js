@@ -14,6 +14,7 @@
   const voicePreparations = new Map();
   const lastVocal = new Map();
   let playbackKind = 'single';
+  let playbackBlocked = false;
   function updateVolumes() {
     for (const key of ['speechVolume', 'remarkVolume', 'reactionVolume']) {
       const node = el(key),
@@ -74,6 +75,7 @@
       new CustomEvent('hlas:speech-state', {
         detail: {
           busy: busy || !player.paused,
+          blocked: playbackBlocked,
           remark: session?.kind === 'remark' && !session.reaction,
           reaction: !!session?.reaction,
           duringCapture: !!session?.duringCapture,
@@ -95,6 +97,7 @@
     for (const s of old) s.output?.stop();
     generation++;
     session = null;
+    playbackBlocked = false;
     player.pause();
     player.removeAttribute('src');
     player.load();
@@ -369,6 +372,7 @@
     }
     const item = s.ready.shift();
     s.current = item;
+    playbackBlocked = false;
     window.dispatchEvent(
       new CustomEvent('hlas:speech-target', {
         detail: { messageKey: s.messageKey, active: s.kind !== 'remark' },
@@ -410,12 +414,21 @@
           buttons();
         },
         () => {
-          if (valid(s) && s.current === item)
-            status('Audio is ready. Click ▶ in the player to continue the queue.');
+          if (valid(s) && s.current === item) {
+            playbackBlocked = true;
+            status('The browser blocked audio. Click Enable audio to play the queued speech.');
+            buttons();
+          }
         },
         s.output,
+        () => {
+          if (!valid(s) || s.current !== item) return;
+          playbackBlocked = false;
+          status('Playing response.');
+          if (s.kind === 'remark') s.onPlay?.();
+          buttons();
+        },
       );
-      if (s.kind === 'remark') s.onPlay?.();
       buttons();
       return;
     }
@@ -586,7 +599,6 @@
     }
   }
   async function loadVoices(persistFallback = false) {
-    if (!session) window.HlasVoiceReadiness?.set('speech', 'loading');
     const previous = el('speechVoice').value;
     try {
       await window.HlasSettings?.ready;
@@ -606,7 +618,8 @@
         el('speechVoice').dispatchEvent(new Event('change'));
       if (!(el('speechVoice').options || el('speechVoice').childNodes || []).length)
         throw new Error('No voices are available for this conversation language.');
-      status('Choose a voice and play a sample.');
+      if (!session && !voicePreparations.has(el('speechVoice').value))
+        status('Choose a voice and play a sample.');
       if (el('speechVoice').value) prepareVoice();
       else window.HlasVoiceReadiness?.set('speech', 'unavailable');
       window.dispatchEvent(new CustomEvent('hlas:voice-list'));
@@ -667,7 +680,7 @@
   });
   el('speechVoice').addEventListener('change', prepareVoice);
   player.addEventListener('playing', () => {
-    session?.current?.stream?.resume();
+    session?.current?.stream?.resume(true);
     buttons();
   });
   player.addEventListener('pause', () => {

@@ -399,6 +399,10 @@ for (const source of ['microphone', 'shared', 'windows-loopback']) {
   el('musicDanceRhythm').value = 'half';
   el('musicDanceRhythm').dispatchEvent(new w.Event('change'));
   assert.equal(states.at(-1).rhythm, 'half');
+  el('musicDanceRhythm').value = 'auto';
+  el('musicDanceRhythm').dispatchEvent(new w.Event('change'));
+  assert.equal(states.at(-1).rhythm, 'auto');
+  assert.equal(input.calls.length, 1, 'Automatic rhythm keeps the existing capture');
   el('musicDance').checked = false;
   el('musicDance').dispatchEvent(new w.Event('change'));
   assert.equal(el('musicDance').checked, false);

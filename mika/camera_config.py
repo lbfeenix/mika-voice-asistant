@@ -3,8 +3,11 @@
 from mika.reaction_config import phrase_key
 
 
+LEGACY_CAMERA_ACTIONS = {"open", "capture", "cancel"}
+
+
 def validate_camera_commands(commands):
-    if not isinstance(commands, dict) or set(commands) != {"open", "capture", "cancel"}:
+    if not isinstance(commands, dict) or set(commands) != LEGACY_CAMERA_ACTIONS:
         raise ValueError("Camera commands must define open, capture and cancel.")
     seen = {"cs": set(), "en": set()}
     for translations in commands.values():

@@ -29,6 +29,7 @@
     clock = null,
     cooldownUntil = 0;
   let queuedSegment = null,
+    speechWorkRevision,
     finalization = null;
   let referenceAudio = null,
     lastReferenceStatus = '',
@@ -150,9 +151,11 @@
     el('recordingPlaybackMode')?.value === 'headphones' &&
     !window.HlasResources?.active;
   const outputBlocked = () =>
+    (window.HlasWorkPopup?.active === 'dictation' && speechBusy) ||
     remarkBusy ||
     Date.now() < remarkCooldownUntil ||
-    (!duplex() && (chatBusy || speechBusy || Date.now() < cooldownUntil));
+    (!duplex() &&
+      ((chatBusy && !window.HlasWorkPopup?.active) || speechBusy || Date.now() < cooldownUntil));
   let activityBusy = false,
     lastCommandStatus = '';
   function updateIndicator(alert) {
@@ -319,6 +322,7 @@
     return { blob: makeWav(result.getChannelData(0)), duration: length / rate };
   }
   async function segment(data) {
+    const workRevision = data.workRevision ?? window.HlasWorkPopup?.revision ?? 0;
     if (!enabled || outputBlocked() || lastGate !== true) return;
     if (localPending) {
       queuedSegment = data;
@@ -464,6 +468,11 @@
         status(waitingText());
         return;
       }
+      if (window.HlasWorkPopup?.routeTranscript(result.text, workRevision)) {
+        outcome = 'tool';
+        status(waitingText());
+        return;
+      }
       router.resume(Date.now());
       const stopCommand = new CustomEvent('hlas:actions-command', {
         cancelable: true,
@@ -594,11 +603,11 @@
             ? t('Reminder command sent for processing.')
             : el('autoSendSTT').checked
               ? 'Voice question queued for sending.'
-              : 'The question is in the ChatGPT field. Automatic sending is off.',
+              : 'The question is ready in the chat. Automatic sending is off.',
         );
       } else
         status(
-          `Unaddressed speech was not sent to ChatGPT. Waiting for a question beginning with “${router.address}”.`,
+          `Unaddressed speech was not sent. Waiting for a question beginning with “${router.address}”.`,
         );
     } catch (error) {
       outcome = error.name === 'AbortError' ? 'stopped' : 'error';
@@ -762,6 +771,7 @@
           finalization = null;
           pending.resolve(data.valid);
         } else if (data.type === 'speech-start' && lastGate === true && !outputBlocked()) {
+          speechWorkRevision = window.HlasWorkPopup?.revision ?? 0;
           queuedSegment = null;
           if (!data.continuation) {
             recordingSequence++;
@@ -792,7 +802,7 @@
             recordingSeconds = 55;
             updateIndicator('limit');
           }
-          segment(data);
+          segment({ ...data, workRevision: speechWorkRevision });
         }
       };
       node.port.postMessage({
@@ -1026,6 +1036,19 @@
   window.addEventListener('hlas:chat-state', (event) => {
     chatBusy = event.detail.busy;
     gate();
+  });
+  window.addEventListener('hlas:work-state', () => {
+    queuedSegment = null;
+    finalization?.resolve(false);
+    finalization = null;
+    capturing = false;
+    recordingSeconds = 0;
+    if (node) {
+      // Reset the current audio segment before routing speech to another tool.
+      node.port.postMessage({ type: 'enable', value: false });
+      lastGate = false;
+      gate();
+    }
   });
   window.addEventListener('hlas:speech-state', (event) => {
     const duringCapture = event.detail.duringCapture && capturePlaybackAllowed();

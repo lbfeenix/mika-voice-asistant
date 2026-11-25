@@ -148,10 +148,12 @@
       checkDrafts();
       await window.HlasReactions?.flush();
       await settings.beforeSend();
-      const source = el('communicationLanguage').value,
-        model = el('chatModel').value;
+      if (window.HlasLLM && !window.HlasLLM.ready())
+        throw new Error('Select an available AI model first.');
+      const source = el('communicationLanguage').value;
+      const selection = window.HlasLLM?.requestModel() || { model: el('chatModel').value };
       running = true;
-      await display(await request({ action: 'start', source, model }));
+      await display(await request({ action: 'start', source, ...selection }));
     } catch (error) {
       note(error.message, true);
       if (running || refreshing) schedule();

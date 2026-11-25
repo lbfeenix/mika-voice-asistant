@@ -11,6 +11,15 @@ class AudioContext {
   createMediaStreamDestination() {
     return { stream: { getTracks: () => [{ stop() {} }] } };
   }
+  createConstantSource() {
+    return {
+      offset: { value: 1 },
+      connect() {},
+      disconnect() {},
+      start() {},
+      stop() {},
+    };
+  }
   createBuffer(channels, length, rate) {
     const data = new Float32Array(length);
     return { duration: length / rate, getChannelData: () => data };
@@ -37,7 +46,7 @@ class AudioContext {
   }
 }
 globalThis.AudioContext = AudioContext;
-const { Output, Playback, consume, pcm } = require('../web/speech-stream.js');
+const { Output, Playback, consume, pcm, unlock } = require('../web/speech-stream.js');
 function wav(samples = 2400) {
   const bytes = new Uint8Array(44 + samples * 2),
     view = new DataView(bytes.buffer),
@@ -82,6 +91,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
     () => assert.fail('Unexpected autoplay failure'),
   );
   playback.append(packet);
+  await settle();
   const context = contexts[0];
   assert.equal(context.created.length, 2);
   assert.equal(
@@ -139,6 +149,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
     () => {},
     output,
   );
+  await settle();
   const sharedStream = player.srcObject;
   first.context.created.at(-2).onended();
   first.context.created.at(-1).onended();
@@ -157,12 +168,129 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
     () => {},
     output,
   );
+  await settle();
   assert.equal(player.srcObject, sharedStream, 'Reuse one output stream across speech segments');
   second.context.created.at(-2).onended();
   second.context.created.at(-1).onended();
   output.stop();
   assert.equal(player.srcObject, null);
   assert.equal(player.paused, true);
+
+  let allowPlayback;
+  const delayedPlayer = {
+    ...player,
+    play() {
+      this.paused = false;
+      return new Promise((resolve) => {
+        allowPlayback = resolve;
+      });
+    },
+  };
+  const delayed = new Playback();
+  delayed.append(packet);
+  let delayedEnded = 0;
+  delayed.start(
+    delayedPlayer,
+    () => delayedEnded++,
+    () => {},
+  );
+  const delayedContext = delayed.context;
+  const beforeDelayed = delayedContext.created.length;
+  await settle();
+  delayed.append(packet);
+  delayed.complete();
+  delayedContext.currentTime += 60;
+  assert.equal(delayedContext.created.length, beforeDelayed, 'Retain PCM while play is pending');
+  assert.equal(delayedEnded, 0, 'Network completion must not finish unplayed speech');
+  allowPlayback();
+  await settle();
+  const delayedSources = delayedContext.created.slice(beforeDelayed);
+  assert.equal(delayedSources.length, 3, 'Play all buffered audio and the final silence');
+  assert.equal(delayedSources[0].time, delayedContext.currentTime + 0.08);
+  assert.equal(delayedSources[1].time, delayedSources[0].time + 0.1);
+  delayedSources.forEach((source) => source.onended());
+  assert.equal(delayedEnded, 1);
+
+  let allowAudio = false,
+    startedAudio = 0;
+  const blockedPlayer = {
+    ...player,
+    async play() {
+      if (!allowAudio) throw new Error('Autoplay blocked');
+      this.paused = false;
+    },
+  };
+  const blocked = new Playback();
+  blocked.append(packet);
+  let blockedCount = 0;
+  blocked.start(
+    blockedPlayer,
+    () => {},
+    () => blockedCount++,
+    null,
+    () => startedAudio++,
+  );
+  blocked.complete();
+  const beforeBlocked = blocked.context.created.length;
+  await settle();
+  assert.equal(blockedCount, 1);
+  assert.equal(startedAudio, 0, 'Do not start a greeting animation while audio is blocked');
+  assert.equal(blocked.context.created.length, beforeBlocked, 'Blocked playback consumes no PCM');
+  blocked.context.currentTime += 30;
+  allowAudio = true;
+  unlock();
+  await settle();
+  assert.equal(startedAudio, 1, 'A click resumes the queued greeting without a question');
+  unlock();
+  await settle();
+  assert.equal(startedAudio, 1, 'Repeated clicks do not restart speech or its animation');
+  assert.equal(blocked.context.created[beforeBlocked].time, blocked.context.currentTime + 0.08);
+  blocked.stop();
+
+  const suspended = new Playback();
+  suspended.append(packet);
+  const suspendedContext = contexts[0];
+  const normalResume = suspendedContext.resume;
+  suspendedContext.state = 'suspended';
+  suspendedContext.resume = () => new Promise(() => {});
+  const beforeSuspended = suspendedContext.created.length;
+  suspended.start(
+    player,
+    () => {},
+    () => {},
+  );
+  suspended.complete();
+  await settle();
+  assert.equal(
+    suspendedContext.created.length,
+    beforeSuspended,
+    'Wait for the AudioContext even after the media element accepts play',
+  );
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(
+    player.paused,
+    false,
+    'Do not cancel a slow AudioContext resume by pausing its player',
+  );
+  suspendedContext.resume = normalResume;
+  suspended.resume(true);
+  await settle();
+  assert.equal(suspendedContext.created.length, beforeSuspended + 2);
+  suspended.stop();
+
+  const stopped = new Playback();
+  delayedPlayer.paused = true;
+  stopped.append(packet);
+  stopped.start(
+    delayedPlayer,
+    () => assert.fail('Stopped playback ended'),
+    () => {},
+  );
+  const beforeStopped = stopped.context.created.length;
+  stopped.stop();
+  allowPlayback();
+  await settle();
+  assert.equal(stopped.context.created.length, beforeStopped, 'Ignore late playback after stop');
 
   assert.throws(() => new Playback().append({ wav: btoa('invalid') }), /invalid audio/);
   let controller;

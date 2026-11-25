@@ -54,7 +54,7 @@
       busy ||
       working ||
       !el('summaryEnabled').checked ||
-      !el('chatModel').value ||
+      !(window.HlasLLM?.ready() ?? el('chatModel').value) ||
       !el('conversationPicker').value;
     el('previousMemories').disabled = busy || working || memoryOffset === 0;
     el('nextMemories').disabled = busy || working || !moreMemories;
@@ -251,6 +251,7 @@
       el('newMemory').value = '';
   };
   el('rebuildSummary').onclick = async () => {
+    if (window.HlasLLM?.cloudModel() && !window.HlasLLM.confirmCloud()) return;
     working = true;
     controls();
     note('Rebuilding the summary…');
@@ -258,7 +259,7 @@
       await window.HlasSettings.beforeSend();
       await api('/api/chat/summary/rebuild', {
         id: el('conversationPicker').value,
-        model: el('chatModel').value,
+        ...(window.HlasLLM?.requestModel() || { model: el('chatModel').value }),
       });
       await refresh();
     } catch (error) {

@@ -17,6 +17,18 @@ from mika.chatgpt import ConnectionError, RequestCancelled, protect, write_atomi
 
 MAX_BYTES = 1_000_000
 NAMESPACE = "home_assistant"
+POWER_TOOLS = {
+    "HassTurnOff",
+    "HassTurnOn",
+    "intent__HassTurnOff",
+    "intent__HassTurnOn",
+}
+POWER_SCOPE = (
+    ' For lights in a room, provide the room as area and ["light"] as domain. '
+    "For other groups, provide the area or floor and exactly one device domain. "
+    "Omit name for a group. Use name only for a single named device. "
+    "Never infer that all device domains in an area are requested."
+)
 
 
 def endpoint(value):
@@ -298,7 +310,8 @@ class AssistClient:
                             if tool.get("annotations", {}).get("readOnlyHint") is True
                             else ""
                         )
-                        + tool.get("description", "")[:8000],
+                        + tool.get("description", "")[:8000]
+                        + (POWER_SCOPE if name in POWER_TOOLS else ""),
                         "parameters": deepcopy(tool["inputSchema"]),
                         "strict": False,
                     }
@@ -322,6 +335,26 @@ class AssistClient:
             raise ConnectionError(
                 "The home tool arguments did not match its schema; the action was not sent."
             ) from None
+        if call["name"] in POWER_TOOLS:
+            name = arguments.get("name")
+            domains = arguments.get("domain")
+            location = arguments.get("area") or arguments.get("floor")
+            if isinstance(domains, str):
+                domains = [domains]
+            named_device = isinstance(name, str) and bool(name.strip())
+            single_domain = (
+                isinstance(domains, list)
+                and len(domains) == 1
+                and isinstance(domains[0], str)
+                and bool(domains[0].strip())
+            )
+            scoped_group = single_domain and isinstance(location, str) and bool(location.strip())
+            if ((domains is not None or location) and not single_domain) or not (
+                named_device or scoped_group
+            ):
+                raise ConnectionError(
+                    "The power command needs a device name or an area or floor with one device domain."
+                )
         return arguments
 
     def execute(self, call):

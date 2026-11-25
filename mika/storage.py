@@ -10,7 +10,7 @@ from mika.config_defaults import (
 from mika.resource_policy import RESOURCE_THRESHOLDS
 from mika.reaction_config import validate_reactions
 from mika.state_config import validate_states, bundled_states
-from mika.camera_config import validate_camera_commands
+from mika.camera_config import LEGACY_CAMERA_ACTIONS, validate_camera_commands
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -45,6 +45,7 @@ CHECKS = {
     "vad",
     "autoTranscribe",
     "autoSendSTT",
+    "codexLimitsEnabled",
     "listenWhileSpeaking",
     "interruptOnQuestion",
     "autoSpeak",
@@ -61,7 +62,9 @@ CHECKS = {
     "avatarEmotions",
     "avatarRandomIdle",
     "musicDance",
+    "musicDanceRandomTurning",
     "webSearch",
+    "llmRequestLogging",
     "profileEnabled",
     "assistantEnabled",
     "summaryEnabled",
@@ -70,6 +73,7 @@ CHECKS = {
     "topicsEnabled",
 }
 CHOICES = {
+    "llmProvider": {"chatgpt", "ollama"},
     "recordingPlaybackMode": {"headphones", "speakers"},
     "resourceMode": {"off", "automatic", "paused"},
     "avatarDisplayMode": {"transparent", "application", "fullscreen", "image"},
@@ -81,7 +85,7 @@ CHOICES = {
     "model": {"turbo", "large-v3"},
     "device": {"cuda", "cpu"},
     "musicDanceIntensity": {"0.5", "1", "1.5", "2"},
-    "musicDanceRhythm": {"half", "every"},
+    "musicDanceRhythm": {"auto", "half", "every"},
     "themeMode": {"dark", "light"},
     "themeColor": {"green", "blue", "violet", "rose", "amber", "jarvis"},
     "sttStrictness": {"relaxed", "normal", "strict", "very-strict"},
@@ -126,6 +130,7 @@ TEXTS = {
     "assistantAddress": 80,
     "staticLocation": 300,
     "chatModel": 256,
+    "ollamaModel": 264,
     "speechVoice": 256,
     "profileDisplayName": 80,
     "profileName": 80,
@@ -405,6 +410,8 @@ def validated_settings(values):
             valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
         elif key == "musicBpmTolerance":
             valid = type(value) is int and 0 <= value <= 50
+        elif key == "ollamaNumGpu":
+            valid = type(value) is int and -1 <= value <= 9999
         elif key == "avatarAutoMinDuration":
             valid = type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 3600
         elif key in ("avatarIdleMin", "avatarIdleMax"):
@@ -452,6 +459,7 @@ class Store(TopicStorage):
                     "avatarIdleMin",
                     "avatarIdleMax",
                     "listenThreshold",
+                    "ollamaNumGpu",
                 }
             )
             expected |= (
@@ -744,7 +752,8 @@ class Store(TopicStorage):
         if self.config.get("cameraCommandEventsVersion") == 1 and "cameraCommands" not in values:
             return False
         defaults = self.defaults["settings"]["eventReactions"]
-        templates = {item["event"]: item for item in defaults if item["event"].startswith("photo-")}
+        legacy_events = {f"photo-{action}" for action in LEGACY_CAMERA_ACTIONS}
+        templates = {item["event"]: item for item in defaults if item["event"] in legacy_events}
         commands = values.pop(
             "cameraCommands",
             {event.removeprefix("photo-"): item["phrases"] for event, item in templates.items()},
@@ -761,7 +770,7 @@ class Store(TopicStorage):
                     events.append(item)
         for item in events:
             action = item["event"].removeprefix("photo-")
-            if action in commands and item["event"].startswith("photo-"):
+            if item["event"] in legacy_events:
                 # Existing authored phrases take precedence over the legacy command lists.
                 for language, phrases in commands[action].items():
                     if not item["phrases"][language] or "eventReactions" not in values:
@@ -782,13 +791,19 @@ class Store(TopicStorage):
                 "modelCallable", template.get("modelCallable", item["event"] == "custom")
             )
             item.setdefault("modelDescription", template.get("modelDescription", ""))
+            if item["event"] == "photo-capture" and item["modelDescription"] == (
+                "Take one photo from the open camera preview and attach it to the next message draft. "
+                "Do not send it."
+            ):
+                item["modelDescription"] = template.get("modelDescription", "")
         existing = {item["event"] for item in items}
         identifiers = {item["id"] for item in items}
         for default in self.defaults["settings"]["eventReactions"]:
             if (
-                default["event"] in {"recording-warning", "recording-limit"}
-                and default["event"] not in existing
-            ):
+                default["event"]
+                in {"recording-warning", "recording-limit", "codex-limit", "photo-retake"}
+                or default["event"].startswith(("work-", "dictation-"))
+            ) and default["event"] not in existing:
                 item = deepcopy(default)
                 while item["id"] in identifiers:
                     item["id"] += "-system"

@@ -2,20 +2,17 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Remaining implementation, confirmed outcomes and deferred ideas; updated November 22, 2026.
+Remaining implementation, confirmed outcomes and deferred ideas; updated November 25, 2026.
 Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks; ✔️ sections contain confirmed outcomes; ❌ sections contain deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
-## 💡 Dictation mode: prioritize existing local STT
+## 💡 Retain dictation between work window sessions
 
-Intent confirmed by the user on November 20, 2026; implement as soon as possible as a first phase before possible automatic insertion into target applications. Record in the task list now; this entry does not start implementation. Reuse working local STT to dictate text for Codex, VS Code or any other application through the clipboard.
+This extends the original November 20, 2026 proposal. The shared window, dictation, photo capture
+and copying are implemented. The remaining work is to retain content after closing the window.
 
-- **Copying:** a separate voice command “Miko, zkopíruj to” or **Copy** button copies all current content to the clipboard; dictation continues. The user can then paste it into any application. Add the same logic to the photo popup so a photo can also be copied to the clipboard.
-- **Control commands:** recognize them as separate utterances and exclude them from dictated text; merely mentioning command words inside a dictated sentence must not trigger an action. Keep editable phrases and translations outside application code.
-- **Reading aloud:** a separate “Miko, přečti mi to” command or **Read** button reads current content using TTS. Pause dictation during reading so Mika's voice is not transcribed, then resume. Dictation and copying must not depend on LLM or TTS availability.
-- **Text retention:** eventually preserve the last dictation after closing the popup and offer continuation or a new dictation on reopening; ending should not accidentally erase text. Defer this for now: a new dictation clears the text without a continuation decision. Keep future retention recorded for later design.
-- **Ending:** a separate “Konec diktátu” command, **End** button or closing the popup ends dictation mode and closes the window.
-- **Starting and writing:** “Miko, budu diktovat” opens a popup similar to the photo window, with an editable text field. Append subsequent recognized speech continuously without sending it to an LLM or reading it automatically. Allow manual corrections, selection and ordinary text copying.
+- Design a retention period and explicit deletion for saved text. The agreed first version starts empty each time the window opens and keeps text when switching tools inside it.
+- Preserve the last dictation after the work window closes and offer to resume it or start a new one.
 
 ## 💡 Switchable assistant profiles: an idea to explore
 
@@ -54,7 +51,7 @@ Ideas confirmed by the user on November 13, 2026. The user has an EMEET PIXY Dua
 The first part is implemented: optional local MediaPipe/EfficientDet detection in a browser worker, camera selection, preview, configurable delays and confidence threshold, and `person-present` / `person-absent` system events in the reaction editor. Missing images mean unknown status; hiding the page and resource saving release the camera. Assignments default to silence and existing user lists are preserved. On November 18, 2026, the user verified departures and arrivals with PIXY, including poor conditions. Users can assign automatic greetings to presence events.
 
 - Later use presence to time ordinary reminders and Mika's initiative appropriately. Handle time-critical reminders separately and allow users to control unsolicited address.
-- Photos are implemented: a button or local voice command opens a live preview; another captures a JPEG and closes it. The photo is attached to the draft with a thumbnail and sent only with the question; capture can be cancelled. The camera is shared with presence detection and released after capture when detection is disabled. Consider adding short video. Before designing video, verify service/model support, limits and possible frame selection; do not promise direct video analysis without verification.
+- Photos are implemented. A button or local voice command opens the live preview. Another captures a JPEG and displays it. You can copy the photo or attach it to the draft and send it with the question. Capture can be canceled. The camera is shared with presence detection and released after capture when detection is disabled. Consider adding short video. Before designing it, verify service and model support, limits and possible frame selection. Direct video analysis would require separate confirmation.
 - Investigate PTZ interfaces, tracking state and person position; do not infer access to internal detections or two separate image inputs from the Dual-Camera label.
 - Process basic presence locally without saving video, separately from explicit media capture and submission for analysis. Distinguish person visible, nobody visible and camera unavailable/off; missing images do not prove departure, nor does absence from the frame prove absence from the computer.
 - On November 17, 2026, the user approved photo preview with button and voice controls; this is implemented. Gesture controls are rejected, see the separate ❌ section. Avatar eye/head tracking must account for PTZ movement: a person centered in a tracked image does not reveal room direction without camera orientation.
@@ -172,6 +169,27 @@ Idea recorded on November 19, 2026; defer implementation for now. The user prefe
 - For musical humming, consider separate short character audio assets; do not permanently retain generated replies or audio history.
 - Require appropriate data sources for factual remarks, such as weather.
 
+## 💡 Web search for local LLMs
+
+Connect web search to local models through Mika. Pass results to the model as context and show
+sources with the answer. The search option will depend on the connected provider's capabilities.
+
+## ✔️ Shared work window for dictation and photos
+
+Implemented on November 24, 2026 according to the design approved by the user. **Supplement ▾**
+beside **Topics and message history** opens dictation or the camera in the same window. Both
+tools share copying, adding to a message, help and closing. Dictation also supports pausing, resuming,
+reading aloud and undoing the last change. A captured photo appears without attaching it or closing
+the window. Switching tools keeps their contents while the window stays open. Commands and
+translations are editable in the existing event editor. Future tools can add their own content and
+capabilities. See [README.md](README.md#supplement-shared-dictation-and-camera-window) for controls.
+
+## ✔️ Monitoring Codex limits
+
+Optional monitoring reads the five-hour and weekly limits from the signed-in Codex CLI. It shows
+available credits and warns below 20%, below 10% and at 0%. See [README](README.md#monitoring-codex-limits)
+for settings and voice reactions.
+
 ## ✔️ Language templates and conversation vocal reactions
 
 Completed November 22, 2026: editable ICU templates, explicit second-language preparation through ChatGPT with undo and batch resumption, migration to male and female gender, waiting fillers and monologue listener vocals including recording limit events. Model-based local commands use configurable event definitions and include the camera. [README.md](README.md) describes controls and limits; completed features are not open tasks.
@@ -186,24 +204,23 @@ The user confirmed that the result works as expected; the variant remains the ba
 - Shared permission checks expose named microphones, cameras and audio outputs. An isolated real Electron test verified synthetic microphone and camera streams; a separate read-only inventory found 8 microphone inputs, 2 cameras and 10 outputs. This does not test actual recording or photography.
 - Extensions and distribution remain in the open distributable Windows application and desktop character section. This is not a completed installer or clean-computer verification. README describes the working variant's controls.
 
-## ❌ Local LLM: frozen experiment and deferred ChatGPT alternative
+## ✔️ Ollama for conversation and translation
 
-**Decision after November 21, 2026 tests:** defer further local LLM testing and integration. Preserve the script, datasets and results; do not remove models. ChatGPT already supports occasional manual line preparation; see [README: Editable wording and ICU templates](README.md#editable-wording-and-icu-templates). The following results and requirements remain background for a possible return, not an active implementation plan.
+Mika offers Ollama and ChatGPT as providers for the shared model selection used by conversation and
+language template regeneration. Earlier local diagnostics are in
+[README](README.md#experiment-local-llm-for-lines-and-conversation). Web search with a local model is
+a separate task.
 
-**Follow-up request on November 21, 2026:** explicitly requested isolated diagnostics began using the shared script described in README, superseding the earlier implementation prohibition for this test. Three Czech utterances verified history transfer including the cactus name but exposed unnatural Czech and inconsistent feminine gender. Six replies including conversions took 6.87–23.03 s each on CPU; the model unloaded afterward. No model was downloaded. This does not establish application integration or conversational quality. Model comparisons, peak RAM/VRAM, voice concurrency measurements and explicit provider selection remain outstanding. A follow-up CPU test of user-added `qwen3.5:4b` with thinking disabled took 5.47–11.31 s per reply at 3.15 GB reported allocation and zero VRAM. The model remembered the cactus but confused its name with the user's and inconsistently followed response length; it acknowledged unavailable light control. It unloaded afterward. Quality remains unconfirmed.
+## ✔️ Automatic rhythm and turning while dancing
 
-The same CPU test of `gemma3:4b` took 5.16–8.72 s per reply at 2.89 GB reported allocation and zero VRAM. It retained context and feminine gender but exceeded response length and falsely claimed to turn off a light without a tool. It unloaded afterward. More natural Czech in a small sample does not establish reliability; before integration, verify action claims and distinguish confirmed execution from model text.
+Automatic rhythm uses every beat in energetic passages and can slow down in calmer ones. Optional
+turning smoothly changes the direction of the whole avatar in response to movement tempo and strength.
+See [README](README.md#avatar-dancing-to-live-music) for controls and rules.
 
-The same CPU test of `gemma4:12b` with thinking disabled took 13.60–32.00 s per reply; the first included 14.97 s loading. Ollama reported 6.40 GB allocation and zero VRAM. It retained context and genders and correctly acknowledged unavailable light control. The first two replies exceeded two sentences and Czech contained grammar errors. The model unloaded. This small sample indicates partial behavioral improvement at higher cost, not confirmed overall quality. Voice concurrency remains unmeasured.
+## ✔️ Audio controls
 
-User idea from November 21, 2026: if the general local model selected for preparing lines can reasonably answer basic questions, offer it for local conversation as an optional ChatGPT alternative without service charges. Before deciding, verify Czech, personality/gender adherence, continuity and actual RAM, VRAM and response-time requirements. No model's quality or suitability is confirmed; record only, without implementing or downloading a model.
-
-- **Local line preparation:** if revisited, verify CPU conversion to avoid occupying voice component VRAM; speed is not a priority. Restrict GPU use to preparation and unload afterward. Preserve variables, originals and manual edits and validate language quality.
-- **Separate operation:** line preparation and ordinary conversation have separate lifecycles. Release models loaded only for preparation; for explicitly enabled local conversation, design retention and release according to available resources. Preserve independent LLM, STT, TTS and avatar.
-- **Shared installation:** if one model suits both purposes, use one installation without duplicate downloads or weights. Removing it preserves prepared lines but disables local conversation until reinstallation; explain this impact during removal.
-- **Model management:** offer a future conversion model as an optional component with download size and removal controls. Removal preserves originals and prepared lines; ordinary use must not require the model. New local preparation after removal requires downloading again.
-- **Provider selection:** explicitly select ChatGPT or a local model; never switch to an external service automatically. Verify tool and integration capabilities separately rather than assuming ChatGPT parity.
-- **Entertainment companion:** on November 21, 2026, the user confirmed intended use solely for entertainment and light conversation on sufficiently powerful hardware. Verify short conversations, jokes, natural Czech, personality consistency and acceptable latency. With local STT/TTS this should work without cloud services; ChatGPT remains optional for demanding use. Basic animations, local commands and prepared lines continue without an LLM.
+A dedicated button mutes all Mika playback on the current page. When the browser blocks autoplay,
+**Enable audio** makes the queued greeting or answer available for playback.
 
 ## ❌ Desktop window and icon awareness: idea for a later return
 
@@ -245,12 +262,10 @@ Expanded following discussion with the user on November 10, 2026. Two types of 3
 
 ## ❌ Other LLM providers
 
-Support for additional providers remains deferred.
+Support for providers beyond ChatGPT and Ollama remains deferred.
 
-- Support providers besides ChatGPT and local models, for example through Ollama.
-- Separate the LLM provider from STT, TTS, history and memory so it can be replaced without rewriting the app.
-- Handle model selection, streaming, cancellation and providers' different context capabilities.
-- Define history/memory sharing between providers and clearly show where text is sent.
+- Integrate another provider within the agreed scope. Determine which of its models support streaming,
+  cancellation, context and tools, and explain where text is sent.
 - Preserve the user's budget preference: no additional subscription, preferably free and local;
   any spending should stay within about USD 15 once unless the user approves a different budget.
 

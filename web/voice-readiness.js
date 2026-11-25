@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const states = new Map();
+  const setSpeakerVoicePhase = initSpeaker();
   const messages = {
     recognition: {
       loading: 'Loading speech recognition… Please wait before giving a voice command.',
@@ -46,6 +47,7 @@
     set(kind, phase) {
       states.set(kind, phase);
       render();
+      if (kind === 'speech') setSpeakerVoicePhase?.(phase);
     },
   };
   window.addEventListener('hlas:ui-language', render);
@@ -53,4 +55,73 @@
     if (window.HlasResources?.active) states.clear();
     render();
   });
+
+  function initSpeaker() {
+    const button = document.getElementById('toggleMikaSound');
+    if (!button) return;
+    // WAVs, streamed XTTS and saved vocal sounds all use speechPlayer.
+    const players = ['speechPlayer', 'playback'].map((id) => document.getElementById(id));
+    const savedPlayerStates = new Map();
+    let voicePhase = 'loading',
+      voicePrepared = false,
+      muted = false,
+      playing = false;
+
+    function render() {
+      const preparing = !voicePrepared;
+      button.dataset.state = muted
+        ? 'muted'
+        : preparing
+          ? 'preparing'
+          : playing
+            ? 'speaking'
+            : 'on';
+      button.setAttribute('aria-pressed', String(muted));
+      const label = muted
+        ? 'Unmute sound'
+        : preparing
+          ? voicePhase === 'loading'
+            ? 'Preparing the voice'
+            : 'Voice unavailable'
+          : 'Mute sound';
+      const t = (text) => window.HlasI18n?.t(text) || text;
+      button.setAttribute('aria-label', t(label));
+      button.title = t(label);
+    }
+
+    function updatePlayback() {
+      playing = players.some((player) => !player.paused && !player.ended);
+      render();
+    }
+
+    for (const player of players)
+      for (const event of ['playing', 'pause', 'ended', 'emptied', 'error'])
+        player.addEventListener(event, updatePlayback);
+
+    button.addEventListener('click', () => {
+      muted = !muted;
+      for (const player of players) {
+        if (muted) {
+          savedPlayerStates.set(player, { muted: player.muted, controls: player.controls });
+          player.muted = true;
+          // Native controls include an independent mute switch.
+          player.controls = false;
+        } else {
+          const state = savedPlayerStates.get(player);
+          player.muted = state.muted;
+          player.controls = state.controls;
+          savedPlayerStates.delete(player);
+        }
+      }
+      render();
+    });
+    window.addEventListener('hlas:ui-language', render);
+    // The browser's default output is usable even when it hides output devices.
+    render();
+    return (phase) => {
+      voicePhase = phase;
+      if (phase === 'ready') voicePrepared = true;
+      render();
+    };
+  }
 })();

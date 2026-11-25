@@ -84,6 +84,7 @@ let vrmaUI,
   automation,
   lastPick = '';
 const dance = new MusicDance();
+const musicTurnRoot = new THREE.Group();
 const musicLegs = new MusicLegs();
 const releaseMusic = bindMusicDance(window, dance, gestureTime, () => {
   if (dance.running) automation?.activity();
@@ -389,6 +390,7 @@ function animate(now, dt) {
   if (!active() || !vrm) {
     musicAnimations?.cancel();
     dance.pause();
+    musicTurnRoot.rotation.y = 0;
     musicStatus(
       !dance.enabled
         ? 'Music movement is off.'
@@ -439,6 +441,10 @@ function animate(now, dt) {
       manualAudioBusy ||
       vrmaUI?.busy,
   });
+  if (musicTurnRoot.rotation.y !== music.heading) {
+    musicTurnRoot.rotation.y = music.heading;
+    musicTurnRoot.updateWorldMatrix(true, true);
+  }
   poseFrame.capture();
   const target = streamed
     ? window.AvatarLipSync.sample(streamed.clip, streamed.time, streamed.playing)
@@ -707,7 +713,7 @@ async function loadModel(url, item) {
     window.HlasAvatarReactions?.stop();
     stateAnimation?.reset();
     if (vrm) {
-      scene.remove(vrm.scene);
+      vrm.scene.removeFromParent();
       VRMUtils.deepDispose(vrm.scene);
       vrm = null;
     }
@@ -756,13 +762,15 @@ async function loadModel(url, item) {
     await cameraState.flush();
     cameraState.prepareSwitch();
     const old = vrm;
-    if (old) scene.remove(old.scene);
+    if (old) old.scene.removeFromParent();
     stateAnimation?.reset();
     vrm = candidate;
     lastPick = '';
     gaze.reset();
     dance.pause();
-    scene.add(vrm.scene);
+    musicTurnRoot.rotation.y = 0;
+    scene.add(musicTurnRoot);
+    musicTurnRoot.add(vrm.scene);
     candidateScene = null;
     shadows.setModel(vrm.scene);
     ground.setHeight(height);
@@ -1099,7 +1107,8 @@ vrmaUI = new VRMAUI({
     if (options.origin === 'music') {
       const tempo = dance.tempoMemory.read(now),
         phase = ((tempo.phase % 1) + 1) % 1;
-      rate = (tempo.bpm / options.item.rules.danceBpm) * (dance.rhythm === 'half' ? 0.5 : 1);
+      rate =
+        (tempo.bpm / options.item.rules.danceBpm) * (dance.effectiveRhythm === 'half' ? 0.5 : 1);
       if (Number.isFinite(phase) && phase > 0.04) start += ((1 - phase) * 60) / tempo.bpm;
     }
     importedMotion.play(
@@ -1247,7 +1256,7 @@ musicAnimations = new MusicAnimations({
         (importedMotion.playing && importedOrigin !== 'music') ||
         !!document.activeElement?.closest('.vrma-rules'),
       playing: importedMotion.playing && importedOrigin === 'music',
-      rhythm: dance.rhythm,
+      rhythm: dance.effectiveRhythm,
       tolerance: toleranceValue,
       min: Number(el('avatarIdleMin').value),
       max: Number(el('avatarIdleMax').value),
@@ -1293,6 +1302,7 @@ const commandItems = () =>
     .filter(
       (item) =>
         item.enabled &&
+        window.HlasWorkPopup?.commandAvailable(item.event) !== false &&
         ![
           'memory-save',
           'memory-forget',

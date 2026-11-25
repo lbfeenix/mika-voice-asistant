@@ -1,12 +1,27 @@
 (() => {
   'use strict';
   const el = (id) => document.getElementById(id),
-    allowed = /\.(png|jpe?g|webp|pdf|docx|txt|md|csv|json)$/i;
+    allowed = /\.(png|jpe?g|webp|pdf|docx|txt|md|csv|json)$/i,
+    image = /\.(png|jpe?g|webp)$/i;
   const preference = (key, fallback) => window.HlasSettings?.get?.(key) ?? fallback;
   let files = [],
     busy = false,
     lastConversation;
   const previews = new Map();
+  function updateModel() {
+    const ollama = window.HlasLLM?.provider() === 'ollama';
+    const vision = window.HlasLLM?.vision();
+    const label = el('attachFilesLabel');
+    const text = ollama && !vision ? 'Attach a document' : 'Attach an image or document';
+    if (label && label.dataset.labelKey !== text) {
+      label.dataset.labelKey = text;
+      label.textContent = text;
+    }
+    el('attachFiles').accept =
+      (vision || !ollama ? '.png,.jpg,.jpeg,.webp,' : '') +
+      (!ollama ? '.pdf,' : '') +
+      '.docx,.txt,.md,.csv,.json';
+  }
   function release(file) {
     if (previews.has(file)) URL.revokeObjectURL(previews.get(file));
     previews.delete(file);
@@ -50,6 +65,13 @@
   function addFiles(selected, localAction = false) {
     if (busy && !localAction)
       throw new Error('Wait for the current request before adding attachments.');
+    if (
+      window.HlasLLM?.provider() === 'ollama' &&
+      selected.some(
+        (file) => /\.pdf$/i.test(file.name) || (image.test(file.name) && !window.HlasLLM.vision()),
+      )
+    )
+      throw new Error('This Ollama model does not support the selected attachments.');
     const next = [...files, ...selected];
     if (
       next.length > preference('attachmentMaxFiles', 4) ||
@@ -87,6 +109,7 @@
     });
   }
   window.HlasAttachments = {
+    updateModel,
     add: (file) => addFiles([file]),
     addForLocalAction(file, valid) {
       if (!valid()) throw new Error('The local action was interrupted.');

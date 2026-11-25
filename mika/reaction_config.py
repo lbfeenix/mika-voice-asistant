@@ -5,6 +5,19 @@ import unicodedata
 from mika.message_format import format_message, parse_message
 
 EVENTS = {
+    "work-attach",
+    "work-close",
+    "work-copy",
+    "work-help",
+    "work-undo",
+    "dictation-open",
+    "dictation-close",
+    "dictation-new",
+    "dictation-pause",
+    "dictation-read",
+    "dictation-resume",
+    "photo-retake",
+    "codex-limit",
     "recording-limit",
     "recording-warning",
     "photo-open",
@@ -53,6 +66,28 @@ def phrase_forms(phrase):
         for assistant in ("feminine", "masculine")
         for user in ("feminine", "masculine")
     )
+
+
+def command_context(event):
+    """Return the tool scope; an empty scope can coexist with every tool."""
+    if event in {"photo-cancel", "photo-capture", "photo-retake"}:
+        return "photo"
+    if event.startswith("dictation-") and event != "dictation-open":
+        return "dictation"
+    return ""
+
+
+def commands_overlap(first, second):
+    left, right = command_context(first), command_context(second)
+    return not left or not right or left == right
+
+
+def register_phrase(triggers, key, identifier, event):
+    owners = triggers.setdefault(key, [])
+    if any(owner != identifier and commands_overlap(event, scope) for owner, scope in owners):
+        raise ValueError("A trigger phrase is already assigned to another event in this context.")
+    if (identifier, event) not in owners:
+        owners.append((identifier, event))
 
 
 def validate_reactions(items):
@@ -180,9 +215,7 @@ def validate_event(item, identifiers, triggers):
                     if not normalized:
                         raise ValueError("Event phrases must contain words.")
                     key = ("phrase", language, normalized)
-                    if key in triggers and triggers[key] != identifier:
-                        raise ValueError("A trigger phrase is already assigned to another event.")
-                    triggers[key] = identifier
+                    register_phrase(triggers, key, identifier, event)
                     for assistant_gender in ("feminine", "masculine"):
                         for user_gender in ("feminine", "masculine"):
                             rendered = format_message(
@@ -203,8 +236,4 @@ def validate_event(item, identifiers, triggers):
                                 user_gender,
                                 phrase_key(rendered),
                             )
-                            if rendered_key in triggers and triggers[rendered_key] != identifier:
-                                raise ValueError(
-                                    "A rendered trigger phrase is already assigned to another event."
-                                )
-                            triggers[rendered_key] = identifier
+                            register_phrase(triggers, rendered_key, identifier, event)

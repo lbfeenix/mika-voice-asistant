@@ -34,7 +34,23 @@
     'beforeend',
     '<span id="microphoneCountdown" class="microphone-countdown" aria-hidden="true" hidden></span><span id="microphoneTooltip" class="microphone-tooltip" role="tooltip"></span>',
   );
+  microphoneButton.insertAdjacentHTML(
+    'afterend',
+    `<button id="toggleMikaSound" type="button" class="secondary header-icon" data-state="preparing" data-i18n-ignore aria-label="Preparing the voice" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 9h4l5-4v14l-5-4H3z"/>
+        <path class="speaker-waves" d="M16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+        <path class="speaker-slash" d="m3 3 18 18"/>
+      </svg>
+    </button>`,
+  );
   const brand = shell.querySelector('.brand');
+  const audioButton = document.createElement('button');
+  audioButton.id = 'enableSpeechAudio';
+  audioButton.className = 'secondary';
+  audioButton.hidden = true;
+  audioButton.onclick = () => window.HlasAudioStream?.unlock();
+  shell.querySelector('.companion-actions').prepend(audioButton);
   brand.setAttribute('aria-describedby', 'companionTooltip');
   window.HlasSettings?.updateBrand();
   const drawer = el('sharedSettings');
@@ -62,8 +78,9 @@
   drawer.append(
     document.querySelector('.recognition-settings'),
     document.querySelector('.connection-panel'),
+    document.querySelector('.codex-monitoring-panel'),
   );
-  document.querySelector('.connection-panel').append(document.querySelector('.manage-usage'));
+  el('chatgptSettings').append(document.querySelector('.manage-usage'));
   drawer.append(
     document.querySelector('.memory-panel'),
     document.querySelector('.home-assistant-panel'),
@@ -385,6 +402,7 @@
   });
   let chatBusy = false,
     speechBusy = false,
+    audioBlocked = false,
     microphone = { state: 'off', text: '' };
   const t = (text) => window.HlasI18n?.t(text) || text;
   const source = (id) => window.HlasI18n?.sourceText(el(id)) || el(id).textContent;
@@ -392,6 +410,8 @@
     if (!shell.isConnected) return;
     const listening = el('continuousListen').checked;
     const playing = !player.paused && !player.ended;
+    audioButton.hidden = !audioBlocked;
+    audioButton.textContent = t('Enable audio');
     microphoneButton.classList.toggle('secondary', !listening);
     microphoneButton.setAttribute('aria-pressed', String(listening));
     microphoneButton.setAttribute(
@@ -412,7 +432,8 @@
     if (microphone.state === 'recording' || microphone.state === 'warning') phase = 'Listening';
     if (microphone.state === 'transcribing') phase = 'Transcribing';
     if (microphone.state === 'connecting') phase = 'Connecting microphone';
-    if (playing) phase = 'Speaking';
+    if (audioBlocked) phase = 'Audio needs a click';
+    else if (playing) phase = 'Speaking';
     else if (speechBusy) phase = 'Preparing speech';
     else if (chatBusy)
       phase = source('chatStatus').includes('Searching the web') ? 'Searching the web' : 'Thinking';
@@ -477,6 +498,7 @@
   });
   window.addEventListener('hlas:speech-state', (event) => {
     speechBusy = event.detail.busy;
+    audioBlocked = !!event.detail.blocked;
     refresh();
   });
   window.addEventListener('hlas:ui-language', refresh);

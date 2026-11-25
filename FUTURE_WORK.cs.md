@@ -2,20 +2,17 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam zbývající implementace, potvrzených výsledků a odložených námětů; aktualizováno 22. listopadu 2026.
+Seznam zbývající implementace, potvrzených výsledků a odložených námětů; aktualizováno 25. listopadu 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly, sekce ✔️ potvrzené výsledky a sekce ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
-## 💡 Diktovací režim: prioritní využití místního STT
+## 💡 Uchování diktátů mezi otevřeními pracovního okna
 
-Záměr potvrzený uživatelem 20. listopadu 2026; realizovat co nejdříve jako první fázi před případným automatickým vkládáním do cílových aplikací. Nyní pouze zapsat do úkolů, implementaci tímto zápisem nezahajovat. Využít již fungující místní STT k diktování textu pro Codex, VS Code i libovolnou jinou aplikaci přes schránku.
+Navazující rozšíření původního záměru z 20. listopadu 2026. Společné okno, diktování,
+focení a kopírování jsou implementované; zde zbývá pouze uchování obsahu po zavření.
 
-- **Kopírování:** samostatný hlasový povel „Miko, zkopíruj to“ nebo tlačítko **Kopírovat** zkopíruje celý aktuální obsah do schránky; diktovací režim pokračuje. Uživatel pak text vloží do libovolné aplikace. Ta stejná logika by se měla doplnit i do popup okna pro focení, fotka by se také dala zkopírovat do schránky.
-- **Ovládací povely:** rozpoznávat je jako samostatné promluvy a nevkládat je do diktátu; pouhý výskyt slov povelu uvnitř diktované věty nesmí spustit akci. Upravitelná znění povelů a překlady držet mimo aplikační kód.
-- **Předčítání:** samostatný povel „Miko, přečti mi to“ nebo tlačítko **Přečíst** přečte aktuální obsah pomocí TTS. Během čtení pozastavit diktování, aby se vlastní hlas Miky nezapisoval; po skončení jej obnovit. Diktování ani kopírování nesmí záviset na dostupnosti LLM nebo TTS.
-- **Uchování textu:** zachovat poslední diktát i po zavření popup okna a při dalším otevření nabídnout pokračování nebo nový diktát; ukončení nesmí text nechtěně smazat. Toto ale zatím nebudeme řešit, text se novým diktátem vymaže, tedy bez rozhodování v pokračování, ale časem to nějak řešit budeme tedy nechat zapsané.
-- **Ukončení:** samostatný povel „Konec diktátu“, tlačítko **Ukončit** nebo zavření popup okna ukončí diktovací režim a zavře okno.
-- **Zahájení a zápis:** povel „Miko, budu diktovat“ otevře popup podobný stávajícímu oknu pro focení, s upravitelným textovým polem. Následující rozpoznanou řeč průběžně připojovat do pole, neposílat ji do LLM ani automaticky nepředčítat. Umožnit ruční opravy, výběr a běžné kopírování textu.
+- Navrhnout dobu uchování a výslovné odstranění uloženého textu. Nynější dohodnutá první verze začíná při novém otevření prázdná; přepnutí nástroje uvnitř otevřeného okna text zachovává.
+- Zachovat poslední diktát i po zavření pracovního okna a nabídnout pokračování nebo nový diktát.
 
 ## 💡 Přepínatelné profily asistentů: námět k domyšlení
 
@@ -54,7 +51,7 @@ Náměty potvrzené uživatelem 13. listopadu 2026. Uživatel má EMEET PIXY Dua
 První část je implementovaná: volitelná místní detekce MediaPipe/EfficientDet v pracovním vlákně prohlížeče, výběr kamery, náhled, nastavitelné prodlevy a práh jistoty, systémové události `person-present` a `person-absent` v editoru reakcí. Nedostupný obraz znamená neznámý stav; skrytí stránky a úspora prostředků uvolňují kameru. Přiřazení jsou ve výchozím stavu tichá a existující uživatelské seznamy se nemění. Uživatel 18. listopadu 2026 prakticky ověřil detekci odchodu i příchodu s PIXY a potvrdil funkčnost i za špatných podmínek. Automatické pozdravy si uživatel může přiřadit k události přítomnosti.
 
 - Přítomnost později využít k vhodnému načasování běžných připomínek a vlastní iniciativy Miky. Pravidla pro časově důležité připomínky řešit zvlášť; umožnit nastavit, zda Mika smí sama oslovovat.
-- Fotografie jsou implementované: tlačítko nebo místní hlasový povel otevře živý náhled, další tlačítko či povel pořídí JPEG a zavře náhled. Snímek se přiloží k rozepsané zprávě s náhledem a odešle se až s otázkou; focení lze zrušit. Kamera se sdílí s detekcí přítomnosti a při vypnuté detekci se po focení uvolní. Případně doplnit krátké video. Před návrhem videa ověřit podporu zvolené služby/modelu, limity a případný výběr snímků; neslibovat přímý rozbor videa bez ověření.
+- Fotografie jsou implementované: tlačítko nebo místní hlasový povel otevře živý náhled, další tlačítko či povel pořídí JPEG a zobrazí hotový snímek. Ten lze samostatně zkopírovat nebo přiložit k rozepsané zprávě a odešle se až s otázkou; focení lze zrušit. Kamera se sdílí s detekcí přítomnosti a při vypnuté detekci se po focení uvolní. Případně doplnit krátké video. Před návrhem videa ověřit podporu zvolené služby/modelu, limity a případný výběr snímků; neslibovat přímý rozbor videa bez ověření.
 - Prozkoumat dostupnost rozhraní pro PTZ, stav sledování a polohu člověka; nepředpokládat přístup k interním detekcím ani dva samostatné obrazové vstupy jen podle označení Dual-Camera.
 - Základní přítomnost zpracovávat místně bez ukládání videa; oddělit ji od výslovného pořízení a odeslání média k rozboru. Rozlišovat stavy „člověk viditelný“, „nikdo není vidět“ a „kamera nedostupná/vypnutá“; chybějící obraz není důkazem odchodu ani nepřítomnost v záběru důkazem nepřítomnosti u počítače.
 - Uživatel 17. listopadu 2026 schválil focení s náhledem ovládané tlačítky i hlasem; tato část je implementovaná. Ovládání gesty je zavržené, viz samostatná sekce ❌. Případné sledování uživatele očima a hlavou avatara vyžaduje zohlednit pohyb PTZ: člověk uprostřed sledovaného obrazu neprozrazuje směr v místnosti bez znalosti natočení kamery.
@@ -176,6 +173,29 @@ Námět zaznamenaný 19. listopadu 2026; implementaci nyní odložit. Uživatel 
 - Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prostředky postavy; nezavádět trvalé ukládání generovaných odpovědí ani audiohistorii.
 - Případné faktické hlášky (například o počasí) podmínit odpovídajícím zdrojem dat.
 
+## 💡 Webové vyhledávání pro místní LLM
+
+Připojit webové vyhledávání k místním modelům přes Miku. Výsledky předat modelu jako
+kontext a použité zdroje zobrazit u odpovědi. Volba vyhledávání bude dostupná podle
+schopností připojeného poskytovatele.
+
+## ✔️ Společné pracovní okno: diktování a fotoaparát
+
+Implementováno 24. listopadu 2026 podle schváleného návrhu uživatele. Nabídka **Doplnit ▾**
+vedle **Témata a historie zpráv** otevírá diktování nebo fotoaparát ve společném okně.
+Nástroje sdílejí kopírování, přiložení ke zprávě, nápovědu a zavření; diktování navíc
+podporuje pozastavení, pokračování, předčítání a vrácení poslední změny. Po vyfocení se
+zobrazí hotový snímek bez automatického přiložení a zavření. Přepínání zachovává pracovní
+obsah po dobu otevření okna. Povely a překlady jsou upravitelné ve stávajícím editoru
+událostí; budoucí nástroje mohou doplnit vlastní obsah a schopnosti. Aktuální ovládání
+popisuje [README.cs.md](README.cs.md#doplnit-společné-okno-pro-diktování-a-fotoaparát).
+
+## ✔️ Monitorování limitů Codexu
+
+Volitelné monitorování čte pětihodinový a týdenní limit z již přihlášeného Codex CLI.
+Zobrazuje dostupné kredity a upozorňuje při poklesu pod 20 %, pod 10 % a na 0 %.
+Nastavení a hlasové reakce popisuje [README](README.cs.md#monitorování-limitů-codexu).
+
 ## ✔️ Jazykové šablony a hlasové reakce při rozhovoru
 
 Dokončeno 22. listopadu 2026: upravitelné ICU šablony, výslovná příprava druhého jazyka přes ChatGPT s obnovou a navázáním dávek, migrace na mužský a ženský rod, hlasové vyplnění čekání a posluchačské reakce při monologu včetně událostí limitu nahrávání. Modelové místní povely používají nastavitelné definice událostí a zahrnují fotoaparát. Ovládání a omezení popisuje [README.cs.md](README.cs.md); hotové funkce nejsou otevřenými úkoly.
@@ -190,48 +210,23 @@ Uživatel potvrdil, že výsledek funguje podle očekávání; varianta zůstáv
 - Opravená společná kontrola oprávnění zpřístupňuje pojmenované mikrofony, kamery a zvukové výstupy. Izolovaný test ve skutečném Electronu ověřil umělé mikrofonní a kamerové streamy; samostatné načtení skutečných zařízení bez záznamu našlo 8 mikrofonních vstupů, 2 kamery a 10 zvukových výstupů. Tato diagnostika není zkouškou skutečného nahrávání či focení.
 - Rozšíření a distribuce zůstávají v otevřené sekci „Distribuovatelná Windows aplikace a postavička na ploše“. Nejde o dokončený instalátor ani ověření čistého počítače. Ovládání funkční varianty popisuje README.
 
-## ❌ Lokální LLM: zakonzervovaný experiment a odložená alternativa k ChatGPT
+## ✔️ Ollama pro rozhovor a překlady
 
-**Rozhodnutí po testech z 21. listopadu 2026:** další testování a integraci místních LLM
-zatím odložit. Zachovat skript, datové sady a výsledky; modely neodstraňovat. Pro občasnou
-ruční přípravu hlášek již slouží ChatGPT; ovládání a ověřený stav popisuje
-[README: Upravitelná znění a ICU šablony](README.cs.md#upravitelná-znění-a-icu-šablony).
-Následující výsledky a požadavky zůstávají podkladem pro případný návrat, nikoli aktivním
-plánem další implementace.
+Mika nabízí Ollamu a ChatGPT jako poskytovatele společné volby modelu pro rozhovor
+a přegenerování jazykových šablon. Dřívější výsledky lokální diagnostiky jsou v
+[README](README.cs.md#experiment-místní-llm-pro-hlášky-a-rozhovor). Webové vyhledávání
+s místním modelem je samostatný úkol.
 
-**Navazující zadání z 21. listopadu 2026:** zahájena výslovně požadovaná izolovaná
-diagnostika skriptem `scripts/check_local_llm.py` popsaným v README; původní zákaz implementace se tím pro tento
-test nahrazuje. Tři české promluvy ověřily přenos historie včetně jména kaktusu, ale odhalily
-nepřirozenou češtinu a nedodržení ženského rodu. Šest odpovědí včetně převodů trvalo na CPU
-6,87–23,03 s každá; model byl po běhu uvolněn. Nový model se nestahoval. Zatím nejde
-o integraci do aplikace ani potvrzení konverzační kvality. Zbývá porovnání modelů,
-měření skutečné špičkové RAM/VRAM a souběhu s hlasem a explicitní výběr poskytovatele.
-Navazující test uživatelem doplněného `qwen3.5:4b` na CPU s vypnutým přemýšlením trval
-5,47–11,31 s na odpověď při hlášené alokaci 3,15 GB a nulové VRAM. Model si pamatoval
-kaktus, ale spletl jeho jméno se jménem uživatele a nedodržel vždy délku odpovědi;
-nedostupnost ovládání světla přiznal. Po běhu byl uvolněn. Kvalita zůstává k ověření.
+## ✔️ Automatický rytmus a otáčení při tanci
 
-Navazující stejný test `gemma3:4b` na CPU trval 5,16–8,72 s na odpověď při hlášené
-alokaci 2,89 GB a nulové VRAM. Model zachoval kontext i ženský rod, ale překročil délku
-odpovědi a nepravdivě tvrdil, že zhasíná světlo bez nástroje. Po běhu byl uvolněn.
-Přirozenější čeština na malém vzorku nepotvrzuje spolehlivost; před integrací ověřit
-pravdivost tvrzení o akcích a oddělit potvrzení provedení od pouhého textu modelu.
+Automatický rytmus používá každý beat v energických pasážích a dovoluje zpomalení v klidnějších částech.
+Volitelné natáčení mění směr celého avatara plynule a reaguje na tempo a sílu pohybu.
+Ovládání a pravidla popisuje [README](README.cs.md#tanec-avatara-podle-živé-hudby).
 
-Stejný CPU test `gemma4:12b` s vypnutým přemýšlením trval 13,60–32,00 s na odpověď;
-první požadavek zahrnoval 14,97 s načítání. Ollama hlásila alokaci 6,40 GB a nulovou VRAM.
-Model zachoval kontext i rody a správně přiznal nedostupné ovládání světla. První dvě
-promluvy překročily dvě věty a čeština obsahovala gramatické chyby. Po testu byl uvolněn;
-na malém vzorku jde o částečné zlepšení chování při vyšších nárocích, nikoli potvrzení
-celkové kvality. Souběh s hlasem zůstává nezměřený.
+## ✔️ Ovládání zvuku
 
-Námět uživatele z 21. listopadu 2026: pokud obecný lokální model vybraný pro přípravu hlášek zvládne rozumně odpovídat alespoň na základní otázky, nabídnout tentýž model také pro místní rozhovor jako volitelnou alternativu k ChatGPT bez poplatků za službu. Před rozhodnutím ověřit zejména češtinu, dodržování osobnosti a rodu postavy, návaznost rozhovoru a skutečné nároky na RAM, VRAM i dobu odpovědi. Kvalita ani vhodnost konkrétního modelu zatím nejsou potvrzené; nyní pouze evidovat, neimplementovat ani nestahovat model.
-
-- **Místní příprava hlášek:** při případném návratu ověřit převod na CPU, aby nezabíral VRAM hlasovým komponentám; rychlost není prioritou. Případné využití GPU omezit na dobu přípravy a model potom uvolnit. Zachovat ochranu proměnných, originálů a ručních úprav i kontrolu jazykové kvality.
-- **Oddělený provoz:** příprava hlášek a běžný rozhovor mají samostatný životní cyklus. Model načtený jen pro přípravu po dokončení uvolnit; při výslovně zapnutém místním rozhovoru domyslet udržování v paměti a uvolňování podle dostupných prostředků. Zachovat nezávislost LLM, STT, TTS a avatara.
-- **Sdílená instalace:** pokud jeden model vyhoví oběma účelům, použít jednu instalaci bez duplicitního stahování a ukládání vah. Odstranění modelu zachová připravené hlášky, ale místní rozhovor s tímto modelem nebude dostupný do opětovné instalace; tento dopad jasně uvést při odstranění.
-- **Správa modelu:** případný převodní model nabídnout jako volitelnou komponentu s velikostí před stažením a možností odstranění. Odstranění zachová originály i připravené hlášky; jejich běžné používání nesmí vyžadovat přítomnost modelu. Nová místní příprava po odstranění vyžaduje opětovné stažení.
-- **Volba poskytovatele:** umožnit výslovný výběr ChatGPT nebo místního modelu; nepřepínat automaticky na externí službu. Schopnosti nástrojů a integrací ověřit samostatně, nepředpokládat jejich shodu s ChatGPT.
-- **Zábavní společník:** uživatel 21. listopadu 2026 potvrdil jako zamýšlený způsob použití Miku pouze pro zábavu a nenáročné povídání na dostatečně výkonném hardwaru. Ověřit krátké rozhovory, vtipkování, přirozenou češtinu, držení osobnosti a přijatelnou prodlevu. S místním STT a TTS má být tento režim použitelný bez cloudové služby; ChatGPT zůstává volitelnou možností pro náročnější použití. Základní animace, místní povely a připravené hlášky nadále fungují i bez LLM.
+Samostatné tlačítko ztlumí veškeré přehrávání Miky pro aktuální stránku. Při zablokovaném
+automatickém přehrávání tlačítko **Zapnout zvuk** zpřístupní čekající pozdrav nebo odpověď.
 
 ## ❌ Vnímání oken a ikon na ploše: námět k pozdějšímu návratu
 
@@ -280,12 +275,10 @@ Rozpracováno po diskusi s uživatelem 10. listopadu 2026. Uvažované jsou dva 
 
 ## ❌ Podpora jiných LLM
 
-Podpora dalších poskytovatelů zůstává odložená.
+Podpora poskytovatelů nad rámec ChatGPT a Ollamy zůstává odložená.
 
-- Umožnit kromě ChatGPT použít jiné poskytovatele i lokální modely, například přes Ollama.
-- Oddělit poskytovatele LLM od STT, TTS, historie a paměti tak, aby šel vyměnit bez přepisování celé aplikace.
-- Vyřešit výběr modelu, streamování, přerušování a rozdílné možnosti kontextu jednotlivých poskytovatelů.
-- Určit pravidla pro sdílení historie a paměti mezi poskytovateli a srozumitelně zobrazovat, kam se text odesílá.
+- Dalšího poskytovatele připojit podle domluveného rozsahu. Pro jeho modely určit
+  dostupnost streamování, přerušování, kontextu a nástrojů a popsat, kam se text odesílá.
 - Zachovat rozpočtovou preferenci uživatele: bez dalšího předplatného, přednostně zdarma a lokálně;
   případné výdaje nejvýše přibližně 15 USD jednorázově bez nového souhlasu s jiným rozpočtem.
 

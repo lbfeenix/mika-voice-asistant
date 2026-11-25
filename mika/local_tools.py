@@ -54,7 +54,15 @@ class LocalTools:
             catalog = [
                 {
                     "id": item["id"],
+                    "kind": (
+                        "configured reaction" if item["event"] == "custom" else "system action"
+                    ),
                     "meaning": item.get("modelDescription", "") or item["name"],
+                    **(
+                        {"effect": effect}
+                        if (effect := self.data["system_event_effects"].get(item["event"]))
+                        else {}
+                    ),
                     "phrases": {
                         language: [
                             format_message(text, values) for text in item["phrases"][language][:3]

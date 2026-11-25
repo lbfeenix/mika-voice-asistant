@@ -1,14 +1,13 @@
 import { cameraStreams } from './camera-stream.mjs';
-import { commandText } from './avatar-commands.mjs';
+import { mountWorkPopup } from './work-popup.mjs';
+import { mountDictation } from './dictation.mjs';
 
-export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
+export function mountPhotoCamera(document, window, { acquire, encode, clipboardImage } = {}) {
   const el = (id) => document.getElementById(id);
-  const dialog = el('cameraPhotoDialog');
-  if (!dialog) return;
+  const popup = mountWorkPopup(document, window);
+  if (!popup) return;
+  mountDictation(document, window, popup);
   const video = el('cameraPhotoVideo');
-  const t = (message) => window.HlasI18n?.t(message) || message;
-  const settings = (key) => window.HlasSettings?.get(key);
-  const events = { open: 'photo-open', capture: 'photo-capture', cancel: 'photo-cancel' };
   const getStream = acquire || ((device) => cameraStreams(window).acquire(device));
   const snapshot =
     encode ||
@@ -19,49 +18,18 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
         canvas.height = video.videoHeight;
         canvas.getContext('2d').drawImage(video, 0, 0);
         canvas.toBlob(
-          (blob) => {
-            if (blob) resolve(blob);
-            else reject(new Error('The camera image could not be captured.'));
-          },
+          (blob) =>
+            blob ? resolve(blob) : reject(Error('The camera image could not be captured.')),
           'image/jpeg',
           0.9,
         );
       }));
   let session = null,
-    busy = false,
-    deferredClose = false,
-    modelPhoto = false,
+    result = null,
+    resultUrl = '',
     capturing = false,
-    message = '',
-    conversation = el('conversationPicker')?.value || '';
-  const catalog = () =>
-    (window.HlasReactions?.library || [])
-      .filter((item) => item.enabled && Object.values(events).includes(item.event))
-      .map((item) => ({
-        definition: item,
-        phrases: (item.phrases[el('communicationLanguage').value] || []).map(
-          (text) => window.HlasMessageFormat?.format(text) ?? text,
-        ),
-        label: window.HlasReactions.label(item),
-      }));
-  function render() {
-    el('openPhotoCamera').disabled = busy || !!window.HlasResources?.active;
-    el('takeCameraPhoto').disabled =
-      busy ||
-      capturing ||
-      !session?.lease ||
-      video.readyState < 2 ||
-      !video.videoWidth ||
-      !video.videoHeight;
-    el('cameraPhotoStatus').textContent = t(message);
-    const address = el('assistantAddress')?.value.trim() || '';
-    const examples = catalog()
-      .filter((item) => item.phrases.length)
-      .map((item) => `${address}, ${item.phrases[0]}`)
-      .join(' · ');
-    el('cameraPhotoCommands').textContent = examples;
-  }
-  function close(status = '', notifyCancellation = true) {
+    preview = false;
+  function release() {
     const previous = session;
     session = null;
     capturing = false;
@@ -69,49 +37,56 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
     previous?.lease?.release();
     video.pause();
     video.srcObject = null;
-    if (dialog.open) dialog.close();
-    message = status;
-    render();
-    if (previous && notifyCancellation) window.HlasReactions?.run(events.cancel);
-    return !!previous;
   }
-  async function open(ticket) {
-    if (busy && !ticket?.modelAction)
-      throw new Error('Wait for the current request before taking a photo.');
-    if (ticket?.modelAction) modelPhoto = true;
-    if (document.hidden || window.HlasResources?.active)
-      throw new Error('Photo capture is unavailable while the page is hidden or saving resources.');
+  function clearResult() {
+    if (resultUrl) window.URL.revokeObjectURL(resultUrl);
+    resultUrl = '';
+    result = null;
+    el('cameraPhotoResult').removeAttribute('src');
+  }
+  function render() {
+    const active = popup.active === 'photo';
+    video.hidden = !active || !preview;
+    el('cameraPhotoResult').hidden = !active || preview || !result;
+    el('takeCameraPhoto').hidden = !preview;
+    el('takeCameraPhoto').disabled =
+      capturing ||
+      !session?.lease ||
+      video.readyState < 2 ||
+      !video.videoWidth ||
+      !video.videoHeight;
+    el('retakeCameraPhoto').hidden = !result || preview;
+  }
+  async function startPreview() {
     if (session) return;
-    const current = { conversation };
+    if (popup.active !== 'photo') throw Error('Open the photo camera first.');
+    preview = true;
+    const current = {};
     session = current;
-    message = 'Opening photo camera…';
+    popup.status('Opening photo camera…');
     try {
-      dialog.showModal();
-      render();
-      const lease = await getStream(settings('cameraDevice') || '');
+      const lease = await getStream(window.HlasSettings?.get('cameraDevice') || '');
       if (session !== current) {
         lease.release();
         return;
       }
       current.lease = lease;
-      const track = lease.stream.getVideoTracks()[0];
-      track.addEventListener('ended', () => {
-        if (session === current) {
-          close();
-          window.HlasSettings?.notify('The camera is unavailable. Try opening it again.', true);
-        }
+      lease.stream.getVideoTracks()[0].addEventListener('ended', () => {
+        if (session !== current) return;
+        popup.close();
+        popup.status('The camera is unavailable. Try opening it again.');
       });
       video.muted = true;
       video.playsInline = true;
       video.srcObject = lease.stream;
-      let previewTimer;
+      let timeout;
       try {
         await new Promise((resolve, reject) => {
-          current.cancelPreview = () => reject(new Error('Photo camera was closed.'));
-          previewTimer = window.setTimeout(
+          current.cancelPreview = () => reject(Error('Photo camera was closed.'));
+          timeout = window.setTimeout(
             () =>
               reject(
-                new Error(
+                Error(
                   'The camera did not provide a live image. Check the selected camera and try again.',
                 ),
               ),
@@ -120,29 +95,22 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
           Promise.resolve(video.play()).then(resolve, reject);
         });
       } finally {
-        window.clearTimeout(previewTimer);
+        window.clearTimeout(timeout);
         delete current.cancelPreview;
       }
-      if (session !== current) return;
-      message = 'Frame your photo, then choose Take photo. Nothing is sent yet.';
-      render();
-      return true;
+      if (session === current)
+        popup.status('Frame your photo, then choose Take photo. Nothing is sent yet.');
     } catch (error) {
       if (session !== current) return;
-      close();
+      release();
       if (error.name === 'NotAllowedError')
-        throw new Error('Camera permission was denied. Allow access and try again.');
+        throw Error('Camera permission was denied. Allow access and try again.');
       throw error;
     }
   }
-  async function capture(ticket) {
-    if (!session?.lease) throw new Error('Open the photo camera and wait for its preview first.');
-    if (busy && !ticket?.modelAction)
-      throw new Error('Wait for the current request before taking a photo.');
-    if (ticket?.modelAction) modelPhoto = true;
-    if (capturing) return;
-    const current = session;
-    const track = current.lease.stream.getVideoTracks()[0];
+  async function capture(ticket = {}) {
+    if (!session?.lease) throw Error('Open the photo camera and wait for its preview first.');
+    const track = session.lease.stream.getVideoTracks()[0];
     if (
       video.readyState < 2 ||
       !video.videoWidth ||
@@ -150,112 +118,125 @@ export function mountPhotoCamera(document, window, { acquire, encode } = {}) {
       track.readyState !== 'live' ||
       track.muted
     )
-      throw new Error('Wait for a live camera image before taking the photo.');
+      throw Error('Wait for a live camera image before taking the photo.');
+    if (capturing) return;
+    const current = session;
     capturing = true;
-    message = 'Taking photo…';
-    render();
+    popup.status('Taking photo…');
     try {
       const blob = await snapshot(video);
-      if (session !== current || (busy && !ticket?.modelAction)) return;
-      const name = 'camera-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg';
-      const file = new window.File([blob], name, { type: 'image/jpeg' });
-      if (ticket?.modelAction) window.HlasAttachments.addForLocalAction(file, ticket.valid);
-      else window.HlasAttachments.add(file);
-      close('', false);
-      el('attachmentStatus').textContent = t(
-        'Photo attached. Add your question and send when ready.',
+      if (session !== current || (ticket.valid && !ticket.valid())) return false;
+      clearResult();
+      result = new window.File(
+        [blob],
+        'camera-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg',
+        { type: 'image/jpeg' },
       );
-      el('question').focus();
-      return true;
-    } catch (error) {
-      if (session === current) throw error;
+      resultUrl = window.URL.createObjectURL(result);
+      el('cameraPhotoResult').src = resultUrl;
+      release();
+      preview = false;
+      popup.status('Photo ready. Copy it or add it to your message. Nothing was sent.');
     } finally {
-      if (session === current) {
-        capturing = false;
-        render();
+      if (session === current) capturing = false;
+      popup.render();
+    }
+  }
+  const tool = {
+    label: 'Photo camera',
+    panel: 'cameraPhotoPanel',
+    closeEvent: 'photo-cancel',
+    events: {
+      'photo-open': { open: true },
+      'photo-capture': { action: 'capture' },
+      'photo-cancel': { action: 'close' },
+      'photo-retake': { action: 'retake' },
+    },
+    state: () => (preview ? 'Live photo preview' : 'Captured photo'),
+    available(action) {
+      if (action === 'capture') return !!session?.lease && !capturing && video.readyState >= 2;
+      if (['copy', 'attach'].includes(action)) return !!result && !preview;
+      if (action === 'retake') return !!result && !preview;
+      return true;
+    },
+    activate() {
+      if (result) {
+        preview = false;
+        return;
       }
-    }
-  }
-  async function perform(action) {
-    try {
-      const completed = await operations[action]();
-      if (completed) window.HlasReactions?.run(events[action]);
-    } catch (error) {
-      message = error.message || 'Photo capture failed.';
-      render();
-      if (!dialog.open) window.HlasSettings?.notify(message, true);
-    }
-  }
-  // Explicit cancellation already has a reaction owner in perform() or request().
-  const operations = { open, capture, cancel: () => close('', false) };
-  for (const [action, event] of Object.entries(events))
-    window.HlasReactions?.registerOperation?.(event, (ticket) => operations[action](ticket));
-  el('openPhotoCamera').addEventListener('click', () => void perform('open'));
-  el('takeCameraPhoto').addEventListener('click', () => void perform('capture'));
-  el('cancelCameraPhoto').addEventListener('click', () => void perform('cancel'));
-  dialog.addEventListener('cancel', (event) => {
-    event.preventDefault();
-    void perform('cancel');
-  });
-  dialog.addEventListener('close', () => {
-    if (session) close();
-  });
-  video.addEventListener('loadeddata', render);
-  el('cameraDevice')?.addEventListener('change', () => close());
-  window.addEventListener('hlas:camera-command', (event) => {
-    const text = commandText(event.detail.text);
-    const command = catalog().find((item) =>
-      item.phrases.some((phrase) => commandText(phrase) === text),
-    );
-    if (!command) return;
-    event.preventDefault();
-    event.detail.status = t(command.label);
-    if (!event.detail.probe)
-      window.HlasReactions.request(command.definition.event, { definition: command.definition });
-  });
-  window.addEventListener('hlas:animation-vocabulary', (event) => {
-    event.detail.phrases.push(...catalog().flatMap((item) => item.phrases));
-  });
-  window.addEventListener('hlas:chat-state', (event) => {
-    busy = !!event.detail.busy;
-    if (busy && event.detail.photoCommandPending) {
-      deferredClose = true;
-    } else if (busy || (deferredClose && !modelPhoto)) {
-      close();
-    }
-    if (!busy) {
-      deferredClose = false;
-      modelPhoto = false;
-    }
-    render();
-  });
-  window.addEventListener('hlas:chat-view', (event) => {
-    if (!event.detail.id) return;
-    if (session && session.conversation && event.detail.id !== session.conversation) close();
-    conversation = event.detail.id;
-    if (session) session.conversation = conversation;
-  });
-  const suspend = () => {
-    if (document.hidden || window.HlasResources?.active) close();
-    render();
-  };
-  document.addEventListener('visibilitychange', suspend);
-  window.addEventListener('hlas:resource-state', suspend);
-  window.addEventListener('pagehide', () => close());
-  window.addEventListener('hlas:ui-language', render);
-  window.addEventListener('hlas:communication-language', render);
-  window.addEventListener('hlas:event-phrases', render);
-  const api = {
-    open,
+      return startPreview();
+    },
+    deactivate: release,
+    reset() {
+      release();
+      clearResult();
+      preview = false;
+    },
     capture,
-    cancel: close,
-    catalog,
+    retake: startPreview,
+    close: () => popup.close(false),
+    async attach(ticket = {}) {
+      if (ticket.modelAction) window.HlasAttachments.addForLocalAction(result, ticket.valid);
+      else window.HlasAttachments.add(result);
+      popup.status('Photo attached. Add your question and send when ready.');
+    },
+    async copy() {
+      try {
+        const blob = clipboardImage
+          ? await clipboardImage(result)
+          : await new Promise((resolve, reject) => {
+              const image = el('cameraPhotoResult');
+              const canvas = document.createElement('canvas');
+              canvas.width = image.naturalWidth;
+              canvas.height = image.naturalHeight;
+              if (!canvas.width || !canvas.height) {
+                reject(Error('Wait for the captured image to load.'));
+                return;
+              }
+              canvas.getContext('2d').drawImage(image, 0, 0);
+              canvas.toBlob(
+                (png) => (png ? resolve(png) : reject(Error('Could not prepare the image.'))),
+                'image/png',
+              );
+            });
+        if (window.MikaDesktop?.writeClipboard)
+          await window.MikaDesktop.writeClipboard({
+            type: 'image/png',
+            data: new window.Uint8Array(await blob.arrayBuffer()),
+          });
+        else
+          await window.navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+      } catch {
+        throw Error('Could not copy the image. Check clipboard permission and try again.');
+      }
+      popup.status('Copied to clipboard.');
+    },
+    render,
+  };
+  popup.register('photo', tool);
+  el('takeCameraPhoto').addEventListener('click', () => void popup.perform('photo-capture'));
+  el('retakeCameraPhoto').addEventListener('click', () => void popup.perform('photo-retake'));
+  video.addEventListener('loadeddata', () => popup.render());
+  el('cameraDevice')?.addEventListener('change', () => {
+    if (popup.active === 'photo' && preview) {
+      release();
+      void startPreview().catch((error) => popup.status(error.message));
+    }
+  });
+  const api = {
+    open: (ticket) => popup.open('photo', ticket),
+    capture,
+    cancel: () => popup.close(),
+    catalog: popup.catalog,
     get active() {
-      return !!session;
+      return popup.active === 'photo';
+    },
+    get result() {
+      return result;
     },
   };
   window.HlasPhotoCamera = api;
-  render();
+  popup.render();
   window.dispatchEvent(new window.Event('hlas:local-commands-changed'));
   return api;
 }

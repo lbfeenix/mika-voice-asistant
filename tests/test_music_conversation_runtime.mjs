@@ -114,7 +114,8 @@ let source = fs
 source = source.replace(
   'vrmaUI.start();\nwindow.HlasAvatarReady = init();',
   `window.testReady=vrmaUI.start().then(()=>{
-  vrm=window.testRig;scene=vrm.scene;camera=new THREE.PerspectiveCamera();camera.position.set(0,1.5,3);
+  vrm=window.testRig;scene=new THREE.Scene();scene.add(musicTurnRoot);musicTurnRoot.add(vrm.scene);
+  camera=new THREE.PerspectiveCamera();camera.position.set(0,1.5,3);
   renderer={render(){},setSize(){},renderLists:{dispose(){}},shadowMap:{},extensions:{has(){return false;}}};controls={update(){}};
   cameraState={requestReframe(){window.testReframeRequests=(window.testReframeRequests||0)+1;},updateAutomatic(now,activity){window.testFraming=activity;}};
   Object.assign(bones,Object.fromEntries(Object.entries(vrm.humanoid.normalizedHumanBones).map(([name,{node}])=>[name,node])));
@@ -236,6 +237,24 @@ assert.ok(
   Math.abs(rig.humanoid.getNormalizedBoneNode('leftHand').rotation.x) > 0.1,
   'The actual wrist receives the dance pose',
 );
+el('musicDanceRandomTurning').checked = true;
+el('musicDanceRandomTurning').dispatchEvent(new w.Event('change'));
+let maxHeading = 0;
+for (let frame = 0; frame < 1200; frame++) {
+  frames(1);
+  maxHeading = Math.max(maxHeading, Math.abs(w.testMusic.heading));
+  assert.equal(
+    rig.scene.parent.rotation.y,
+    w.testMusic.heading,
+    'The whole model receives the heading without accumulating rotation',
+  );
+}
+assert.ok(maxHeading > 0.05 && maxHeading <= Math.PI / 6);
+el('musicDanceRandomTurning').checked = false;
+el('musicDanceRandomTurning').dispatchEvent(new w.Event('change'));
+frames(480);
+assert.equal(rig.scene.parent.rotation.y, 0, 'Turning releases while the dance continues');
+assert.ok(w.testMusic.rotations);
 for (const name of ['hlas:chat-state', 'hlas:speech-state', 'hlas:manual-audio-state']) {
   event(name, { busy: true });
   frames(2);

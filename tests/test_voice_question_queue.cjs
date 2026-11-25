@@ -168,7 +168,8 @@ function question(text, id) {
     'Discard queued actions from before the error',
   );
   assert.equal(sends().length, failedSends, 'Never retry the failed command or old queued actions');
-  assert.ok(el('chatStatus').textContent.includes('Home Assistant'));
+  const failure = el('chatMessages').querySelector('.reply-failure');
+  assert.match(failure?.textContent ?? '', /Home Assistant reported a tool error/);
   fire('hlas:speech-state', { busy: true });
   question('Fresh question after the tool error', 'after-home-error');
   await wait();

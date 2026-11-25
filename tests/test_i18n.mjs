@@ -66,6 +66,14 @@ const change = async (id, value) => {
   await w.HlasSettings.flush();
   await settle();
 };
+assert.equal(
+  el('musicDanceRandomTurning').parentElement.textContent.trim(),
+  'Náhodné otáčení při tanci',
+);
+assert.equal(
+  el('musicDanceRandomTurning').parentElement.nextElementSibling.textContent.trim(),
+  cs['Random turns and pauses, up to 30° to either side.'],
+);
 assert.equal(el('vrmaUpload').accept, '.vrma,.vroidpose');
 assert.equal(
   d.querySelector('label[for="vrmaUpload"]').textContent.trim(),
@@ -77,9 +85,11 @@ el('speechVoice').replaceChildren(
 );
 w.HlasSettings.restoreSelect('speechVoice');
 assert.equal(w.HlasI18n.t('Languages'), 'Jazyky');
+assert.match(el('ollamaToolsWarning').textContent, /Tento model nepodporuje volání nástrojů/);
+assert.match(el('ollamaToolsWarning').textContent, /Ovládání Home Assistantu a volně formulované/);
 for (const [selector, title] of [
   ['.recognition-settings', 'Přepis řeči na text (STT)'],
-  ['.connection-panel', 'AI model a chat'],
+  ['.connection-panel', 'AI model a chat (LLM)'],
   ['.speech-panel', 'Hlas odpovědi (TTS)'],
 ]) {
   assert.ok(d.querySelector(selector + '>summary').textContent.startsWith(title));
@@ -117,9 +127,11 @@ await change('uiLanguage', 'en');
 assert.equal(w.HlasI18n.t('Načtení / stažení:'), 'Loading / download:');
 assert.equal(d.documentElement.lang, 'en');
 assert.equal(el('languageHeading').textContent, 'Languages');
+assert.match(el('ollamaToolsWarning').textContent, /This model does not support tool calling/);
+assert.match(el('ollamaToolsWarning').textContent, /Home Assistant control and flexible Mika/);
 for (const [selector, title] of [
   ['.recognition-settings', 'Speech to text (STT)'],
-  ['.connection-panel', 'AI model and chat'],
+  ['.connection-panel', 'AI model and chat (LLM)'],
   ['.speech-panel', 'Response voice (TTS)'],
 ]) {
   assert.ok(d.querySelector(selector + '>summary').textContent.startsWith(title));

@@ -193,6 +193,7 @@ class Persistence(unittest.TestCase):
     def test_music_preferences_survive_restart(self):
         values = {
             "musicDance": True,
+            "musicDanceRandomTurning": True,
             "musicDanceIntensity": "2",
             "musicDanceRhythm": "every",
             "musicBpmTolerance": 15,
@@ -205,8 +206,11 @@ class Persistence(unittest.TestCase):
         self.assertEqual(Store(self.root).settings()["values"], values)
         self.store.patch_settings({"musicDanceRhythm": "half", "musicDance": False})
         self.assertEqual(Store(self.root).settings()["values"]["musicDanceRhythm"], "half")
+        self.store.patch_settings({"musicDanceRhythm": "auto"})
+        self.assertEqual(Store(self.root).settings()["values"]["musicDanceRhythm"], "auto")
         for invalid in (
             {"musicDance": "true"},
+            {"musicDanceRandomTurning": "true"},
             {"musicDanceIntensity": "9"},
             {"musicDanceRhythm": "bad"},
             {"musicSource": "microphone"},
