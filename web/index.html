@@ -73,7 +73,7 @@
     <main inert>
       <div id="voiceReadiness" role="status" aria-live="polite" aria-atomic="true" hidden></div>
       <p id="resourceBanner" class="hint" role="status" hidden></p>
-      <details class="card settings-panel resource-panel">
+      <details id="resourceSettings" class="card settings-panel">
         <summary>Resource saving and notifications</summary>
         <label for="resourceMode">Yield resources to other applications</label>
         <select id="resourceMode">
@@ -112,7 +112,127 @@
         <p id="resourceStatus" class="hint" role="status"></p>
       </details>
       <p id="settingsStatus" class="hint" role="alert" hidden></p>
-      <details id="componentPanel" class="card settings-panel component-panel">
+      <details id="integrationsSettings" class="card settings-panel">
+        <summary>Integrations</summary>
+        <details id="codexMonitoringSettings" class="settings-panel settings-disclosure">
+          <summary>Codex usage monitoring</summary>
+          <label class="checkbox">
+            <input id="codexLimitsEnabled" type="checkbox" /> Monitor Codex subscription limits
+          </label>
+          <p class="hint">
+            Uses the account already signed in to Codex CLI. These are Codex limits; Mika's
+            connected account and other ChatGPT limits may differ. Monitoring runs no AI tasks.
+          </p>
+          <label for="codexLimitText">Limit warning text</label>
+          <input id="codexLimitText" type="text" maxlength="1000" data-i18n-ignore />
+          <p class="hint">
+            Edits the Codex warning event in the conversation language. Language generation includes
+            this text with other event replies. Use {limit}, {remaining} and {reset} for the limit
+            name, remaining percent and reset time.
+          </p>
+          <p id="codexLimitSaveStatus" class="hint" role="status"></p>
+          <p id="codexLimitStatus" class="hint" role="status">Monitoring is disabled.</p>
+          <div id="codexLimitWindows" class="hint" aria-live="polite"></div>
+        </details>
+        <details id="googleAgendaSettings" class="settings-panel settings-disclosure">
+          <summary>Google Calendar and Tasks</summary>
+          <p class="hint">
+            Create a Desktop app client in Google Personal Mode and download its JSON file.
+          </p>
+          <p>
+            <a
+              href="https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp%2Ctasksmcp&amp;clientType=desktop&amp;isAgent=true"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Open Google Personal Mode</a
+            >
+          </p>
+          <label for="googleClientFile">Google OAuth client JSON</label>
+          <input id="googleClientFile" type="file" accept=".json,application/json" disabled />
+          <label for="googleSyncInterval">Calendar refresh interval</label>
+          <select id="googleSyncInterval" disabled>
+            <option value="30">30 seconds</option>
+            <option value="60" selected>1 minute</option>
+            <option value="300">5 minutes</option>
+            <option value="600">10 minutes</option>
+            <option value="1800">30 minutes</option>
+            <option value="3600">60 minutes</option>
+          </select>
+          <div class="button-row">
+            <button id="googleConnect" type="button" class="secondary" disabled>
+              Connect Google account
+            </button>
+            <a id="googleAuthorization" target="_blank" rel="noopener noreferrer" hidden>
+              Sign in with Google
+            </a>
+            <button id="googleCancel" type="button" class="text-button" hidden>
+              Cancel Google sign-in
+            </button>
+            <button id="googleSources" type="button" class="secondary" hidden>
+              Check Google access
+            </button>
+            <button id="googleDisconnect" type="button" class="text-button" hidden>
+              Disconnect Google account
+            </button>
+          </div>
+          <p id="googleStatus" class="hint" role="status"></p>
+          <div id="googleSourceLists" class="hint" hidden>
+            <p>Choose which calendars and task lists Mika should use.</p>
+            <p>Calendars</p>
+            <ul id="googleCalendars"></ul>
+            <p>Task lists</p>
+            <ul id="googleTaskLists"></ul>
+            <button id="googleSaveSources" type="button" class="secondary" disabled>
+              Save Google sources
+            </button>
+          </div>
+          <details id="googleUpcomingPanel" class="settings-panel settings-disclosure" hidden>
+            <summary>Upcoming Google events</summary>
+            <p class="hint">Selected calendars, next 29 days.</p>
+            <p id="googleUpcomingStatus" class="hint" role="status"></p>
+            <ul id="googleUpcomingItems"></ul>
+          </details>
+        </details>
+        <details id="homeAssistantSettings" class="settings-panel settings-disclosure">
+          <summary>Home Assistant</summary>
+          <p class="hint">
+            Connect over your local network or Tailscale. No ChatGPT plugin or public address is
+            required.
+          </p>
+          <label for="homeUrl">Home Assistant address</label
+          ><input
+            id="homeUrl"
+            type="url"
+            maxlength="2048"
+            placeholder="http://homeassistant.local:8123"
+            autocomplete="off"
+          />
+          <label for="homeToken">Home Assistant long-lived access token</label
+          ><input id="homeToken" type="password" maxlength="8192" autocomplete="new-password" />
+          <p class="hint">
+            Create a token in your Home Assistant user profile. A blank field keeps the saved token.
+            The token is encrypted for this Windows user and is not included in backups.
+          </p>
+          <label class="checkbox"
+            ><input id="homeEnabled" type="checkbox" /> Enable Home Assistant tools in
+            conversations</label
+          >
+          <p class="hint">
+            Only devices exposed to Assist are available. Device commands can execute immediately.
+            Questions and tool results are processed by OpenAI. Stop cannot undo an action already
+            sent.
+          </p>
+          <div class="button-row">
+            <button id="homeSave" type="button" class="secondary" disabled>Save connection</button
+            ><button id="homeTest" type="button" class="secondary" disabled>Test connection</button
+            ><button id="homeDelete" type="button" class="text-button" disabled>
+              Remove connection
+            </button>
+          </div>
+          <p id="homeStatus" class="hint" role="status">Loading Home Assistant connection…</p>
+        </details>
+      </details>
+      <details id="componentPanel" class="card settings-panel">
         <summary>Optional voice components</summary>
         <p class="hint">Piper and saved vocal sounds work without these components.</p>
         <p class="hint">
@@ -139,12 +259,12 @@
           hidden
           aria-label="Component installation progress"
         ></progress>
-        <details id="componentLogDetails" hidden>
+        <details id="componentLogDetails" class="settings-disclosure" hidden>
           <summary>Installation log</summary>
           <pre id="componentLog" class="component-log"></pre>
         </details>
       </details>
-      <details class="card settings-panel camera-panel">
+      <details id="cameraSettings" class="card settings-panel">
         <summary>Camera presence</summary>
         <label class="checkbox"
           ><input id="cameraEnabled" type="checkbox" /> Detect people locally</label
@@ -193,7 +313,7 @@
         Recognize speech on your computer. Send a question to the selected model and continue the
         conversation.
       </p>
-      <div class="display-panel">
+      <div id="displaySettings">
         <label for="avatarDisplayMode">Background and border</label
         ><select id="avatarDisplayMode">
           <option value="application" selected>Application default</option>
@@ -201,7 +321,7 @@
           <option value="image">Image</option>
           <option value="transparent">Transparent</option>
         </select>
-        <div id="displayPictureFields" class="recognition-tuning-group" hidden>
+        <div id="displayPictureFields" class="form-group" hidden>
           <div id="displayImageFields" hidden>
             <label for="avatarBackgroundImage">Background image</label
             ><select id="avatarBackgroundImage">
@@ -231,7 +351,11 @@
           </div>
         </div>
       </div>
-      <details class="card settings-panel appearance-panel" aria-labelledby="appearanceHeading">
+      <details
+        id="appearanceSettings"
+        class="card settings-panel"
+        aria-labelledby="appearanceHeading"
+      >
         <summary id="appearanceHeading">Appearance</summary>
         <div class="appearance-grid">
           <div>
@@ -254,7 +378,7 @@
           </div>
         </div>
       </details>
-      <details class="card settings-panel language-panel" aria-labelledby="languageHeading">
+      <details id="languageSettings" class="card settings-panel" aria-labelledby="languageHeading">
         <summary id="languageHeading">Languages</summary>
         <div class="appearance-grid">
           <div>
@@ -296,7 +420,7 @@
           replaces texts in the other languages, including manual edits. The current language stays
           unchanged. Previous texts can be restored.
         </p>
-        <div class="speech-actions">
+        <div class="button-row">
           <button id="regenerateLanguages" type="button">Regenerate other languages</button>
           <button id="cancelLanguageGeneration" type="button" class="secondary" hidden>
             Cancel generation
@@ -309,7 +433,7 @@
         <p id="languageGenerationStatus" class="hint" role="status" aria-live="polite"></p>
       </details>
       <div class="layout">
-        <details class="card settings-panel microphone-panel">
+        <details id="microphoneSettings" class="card settings-panel">
           <summary>Microphone</summary>
           <label class="checkbox"
             ><input id="autoStartListening" type="checkbox" /> Start listening automatically on
@@ -327,7 +451,7 @@
             If microphone names are missing, load microphones and allow access in the browser. The
             microphone is briefly opened to load device names, then released.
           </p>
-          <details id="recordingTest" class="diagnostic-panel">
+          <details id="recordingTest" class="settings-disclosure">
             <summary>Test recording</summary>
             <button id="connect" class="secondary">Connect microphone</button>
             <p id="recordingStatus" class="hint" role="status" aria-live="polite">
@@ -451,7 +575,7 @@
           </div>
           <div id="microphoneProcessingFields" class="microphone-processing"></div>
         </details>
-        <details class="card settings-panel recognition-settings">
+        <details id="recognitionSettings" class="card settings-panel">
           <summary>Speech to text (STT)</summary>
           <label for="model">Recognition model</label
           ><select id="model">
@@ -468,7 +592,7 @@
             Applies to manual transcription tests. Automatic listening has a separate Silero VAD
             setting below.
           </p>
-          <details id="recognitionComparison" class="diagnostic-panel">
+          <details id="recognitionComparison" class="settings-disclosure">
             <summary>Transcription test and comparison</summary>
             <p class="hint">
               Create a recording under Microphone → Test recording. Turn listening off, then
@@ -700,7 +824,7 @@ přestaň tančit</textarea>
           Uploaded dance animations use the idle animation interval from Avatar settings and each
           clip's minimum repeat interval. Between clips, the avatar uses procedural music movement.
         </p>
-        <details id="musicDiagnostics" class="diagnostic-panel">
+        <details id="musicDiagnostics" class="settings-disclosure">
           <summary>Music diagnostics</summary>
           <dl class="music-readings">
             <div>
@@ -761,13 +885,13 @@ přestaň tančit</textarea>
             >Manage usage ↗</a
           >
         </div>
-        <details class="chat-library">
+        <details class="chat-library settings-disclosure">
           <summary>Saved conversations</summary>
           <label for="conversationPicker">Conversation on this server</label
           ><select id="conversationPicker">
             <option value="">Loading conversations…</option>
           </select>
-          <div class="speech-actions" id="libraryActions">
+          <div class="button-row" id="libraryActions">
             <button id="openConversation" class="secondary" disabled>Open</button
             ><button id="deleteConversation" class="secondary" disabled>Delete</button>
           </div>
@@ -790,14 +914,14 @@ přestaň tančit</textarea>
             Conversations are saved on this computer.
           </p>
         </details>
-        <details id="conversationMemory" class="memory-panel settings-panel">
+        <details id="conversationMemory" class="settings-panel settings-disclosure">
           <summary>Conversation summaries and memories</summary>
           <button id="refreshMemory" type="button" class="secondary">
             Refresh summaries and memories
           </button>
           <fieldset
             id="conversationSummaryBox"
-            class="memory-settings-box"
+            class="form-fieldset"
             aria-labelledby="conversationSummaryHeading"
           >
             <legend id="conversationSummaryHeading">
@@ -817,14 +941,14 @@ přestaň tančit</textarea>
             <button id="rebuildSummary" type="button" class="secondary">
               Rebuild summary with selected model
             </button>
-            <details>
+            <details class="settings-disclosure">
               <summary>Original summary messages</summary>
               <div id="summarySources" data-i18n-ignore></div>
             </details>
           </fieldset>
           <fieldset
             id="topicHistoryBox"
-            class="memory-settings-box"
+            class="form-fieldset"
             aria-labelledby="topicHistoryHeading"
           >
             <legend id="topicHistoryHeading">Topics and message history</legend>
@@ -843,7 +967,7 @@ přestaň tančit</textarea>
           </fieldset>
           <fieldset
             id="savedMemoriesBox"
-            class="memory-settings-box"
+            class="form-fieldset"
             aria-labelledby="savedMemoriesHeading"
           >
             <legend id="savedMemoriesHeading">Saved memories</legend>
@@ -867,7 +991,7 @@ přestaň tančit</textarea>
             </p>
             <label for="memorySearch">Search saved memories</label
             ><input id="memorySearch" maxlength="300" />
-            <div class="speech-actions">
+            <div class="button-row">
               <button id="searchMemories" type="button" class="secondary">Search memories</button
               ><button id="previousMemories" type="button" class="secondary">
                 Previous memories</button
@@ -880,29 +1004,7 @@ přestaň tančit</textarea>
             <p id="memoryStatus" class="hint" role="status" aria-live="polite"></p>
           </fieldset>
         </details>
-        <details class="settings-panel codex-monitoring-panel">
-          <summary>Codex usage monitoring</summary>
-          <fieldset class="codex-limits-panel">
-            <label class="checkbox">
-              <input id="codexLimitsEnabled" type="checkbox" /> Monitor Codex subscription limits
-            </label>
-            <p class="hint">
-              Uses the account already signed in to Codex CLI. These are Codex limits; Mika's
-              connected account and other ChatGPT limits may differ. Monitoring runs no AI tasks.
-            </p>
-            <label for="codexLimitText">Limit warning text</label>
-            <input id="codexLimitText" type="text" maxlength="1000" data-i18n-ignore />
-            <p class="hint">
-              Edits the Codex warning event in the conversation language. Language generation
-              includes this text with other event replies. Use {limit}, {remaining} and {reset} for
-              the limit name, remaining percent and reset time.
-            </p>
-            <p id="codexLimitSaveStatus" class="hint" role="status"></p>
-            <p id="codexLimitStatus" class="hint" role="status">Monitoring is disabled.</p>
-            <div id="codexLimitWindows" class="hint" aria-live="polite"></div>
-          </fieldset>
-        </details>
-        <details class="settings-panel connection-panel">
+        <details id="connectionSettings" class="settings-panel settings-disclosure">
           <summary>AI model and chat (LLM)</summary>
           <label for="llmProvider">AI provider</label>
           <select id="llmProvider">
@@ -979,6 +1081,48 @@ přestaň tančit</textarea>
             Start Ollama to list its installed models. To use Home Assistant or flexible Mika
             commands, choose a local model that supports tool calling.
           </p>
+          <fieldset id="ollamaWebSettings" class="form-fieldset form-group" hidden>
+            <legend class="form-legend-medium">Web search</legend>
+            <label for="ollamaWebProvider">Search provider</label>
+            <select id="ollamaWebProvider" disabled>
+              <option value="ddgs">DDGS</option>
+              <option value="none" selected>None (disabled)</option>
+              <option value="ollama">Ollama Web Search</option>
+            </select>
+            <div id="ddgsWebOptions" hidden>
+              <label for="ddgsWebRegion">Search region</label>
+              <select id="ddgsWebRegion" disabled>
+                <option value="auto">Automatic (conversation language)</option>
+                <option value="cz-cs">Czechia</option>
+                <option value="wt-wt">Worldwide</option>
+              </select>
+              <p class="hint">DDGS selects a search engine automatically. No API key is needed.</p>
+            </div>
+            <div id="ollamaWebOptions" hidden>
+              <label for="ollamaWebKey">Ollama API key</label>
+              <input
+                id="ollamaWebKey"
+                type="password"
+                autocomplete="new-password"
+                maxlength="4096"
+                disabled
+              />
+              <p class="hint">Ollama Web Search may require usage credits or a subscription.</p>
+            </div>
+            <div class="button-row">
+              <button id="ollamaWebSave" class="secondary" type="button" disabled>
+                Save web search settings
+              </button>
+              <button id="ollamaWebRemove" class="text-button" type="button" disabled hidden>
+                Remove Ollama API key
+              </button>
+            </div>
+            <p class="hint">
+              Web search sends the search query to the selected service. Choose a local model with
+              tool support.
+            </p>
+            <p id="ollamaWebStatus" class="hint" role="status"></p>
+          </fieldset>
           <label class="checkbox"
             ><input id="autoSendSTT" type="checkbox" /> Automatically send new transcribed
             questions</label
@@ -999,45 +1143,7 @@ přestaň tančit</textarea>
         <div id="chatMessages" class="chat-messages" aria-label="Conversation history">
           <p class="empty">Select a model and send your first question by typing or speaking.</p>
         </div>
-        <details class="home-assistant-panel">
-          <summary>Home Assistant</summary>
-          <p class="hint">
-            Connect over your local network or Tailscale. No ChatGPT plugin or public address is
-            required.
-          </p>
-          <label for="homeUrl">Home Assistant address</label
-          ><input
-            id="homeUrl"
-            type="url"
-            maxlength="2048"
-            placeholder="http://homeassistant.local:8123"
-            autocomplete="off"
-          />
-          <label for="homeToken">Home Assistant long-lived access token</label
-          ><input id="homeToken" type="password" maxlength="8192" autocomplete="new-password" />
-          <p class="hint">
-            Create a token in your Home Assistant user profile. A blank field keeps the saved token.
-            The token is encrypted for this Windows user and is not included in backups.
-          </p>
-          <label class="checkbox"
-            ><input id="homeEnabled" type="checkbox" /> Enable Home Assistant tools in
-            conversations</label
-          >
-          <p class="hint">
-            Only devices exposed to Assist are available. Device commands can execute immediately.
-            Questions and tool results are processed by OpenAI. Stop cannot undo an action already
-            sent.
-          </p>
-          <div class="speech-actions">
-            <button id="homeSave" type="button" class="secondary" disabled>Save connection</button
-            ><button id="homeTest" type="button" class="secondary" disabled>Test connection</button
-            ><button id="homeDelete" type="button" class="text-button" disabled>
-              Remove connection
-            </button>
-          </div>
-          <p id="homeStatus" class="hint" role="status">Loading Home Assistant connection…</p>
-        </details>
-        <details class="profile-panel">
+        <details id="profileSettings" class="settings-disclosure">
           <summary>Basic profile and response preferences</summary>
           <label class="checkbox"
             ><input id="profileEnabled" type="checkbox" checked /> Use profile in
@@ -1126,7 +1232,7 @@ přestaň tančit</textarea>
             maxlength="3000"
             placeholder="E.g. use plain language and explain technical procedures step by step."
           ></textarea>
-          <details id="profileTransfer" class="recognition-tuning-group">
+          <details id="profileTransfer" class="settings-disclosure">
             <summary>Bring selected preferences from ChatGPT</summary>
             <p class="hint">
               The prompt follows the enabled assistant persona. Only its name, role and personality
@@ -1194,7 +1300,7 @@ přestaň tančit</textarea>
               it is sent to the selected model with each question and included in local backups.
             </p>
           </details>
-          <div class="location-settings">
+          <div id="locationSettings">
             <div class="location-row">
               <label class="checkbox"
                 ><input id="browserLocation" type="checkbox" /> Use current browser location</label
@@ -1221,7 +1327,7 @@ přestaň tančit</textarea>
             it from the profile; older messages stay unchanged.
           </p>
         </details>
-        <details class="assistant-panel profile-panel">
+        <details id="assistantSettings" class="settings-disclosure">
           <summary>Assistant persona</summary>
           <label class="checkbox"
             ><input id="assistantEnabled" type="checkbox" checked /> Use custom assistant
@@ -1346,7 +1452,11 @@ Konec</textarea>
           Cancel queued voice questions
         </button>
       </details>
-      <details class="card speech-panel settings-panel" aria-label="Response voice (TTS)">
+      <details
+        id="speechSettings"
+        class="card speech-panel settings-panel"
+        aria-label="Response voice (TTS)"
+      >
         <summary>Response voice (TTS) <span class="badge">LOCAL · NO FEES</span></summary>
         <div class="speech-settings">
           <div>
@@ -1433,7 +1543,7 @@ Konec</textarea>
           streaming are independent. Stopping speech also clears the queue. WAV download saves the
           current segment.
         </p>
-        <details id="speechTest" class="diagnostic-panel">
+        <details id="speechTest" class="settings-disclosure">
           <summary>Voice test</summary>
           <label for="speechTestText">Custom test text</label>
           <textarea id="speechTestText" rows="4" aria-describedby="speechTestTextHelp"></textarea>
@@ -1441,7 +1551,7 @@ Konec</textarea>
             Play sample reads your text using the selected voice and speed. Leave empty to use the
             default sample in the conversation language.
           </p>
-          <div class="speech-actions">
+          <div class="button-row">
             <button id="voiceSample" class="secondary" disabled>Play sample</button
             ><button id="readAnswer" disabled>Read latest response</button
             ><button id="stopSpeech" class="secondary" disabled>Stop speech</button>
@@ -1457,9 +1567,9 @@ Konec</textarea>
           </p>
         </details>
       </details>
-      <details class="card vocal-reactions-panel settings-panel">
+      <details id="vocalReactionSettings" class="card settings-panel">
         <summary>Saved vocal reactions</summary>
-        <details>
+        <details class="settings-disclosure">
           <summary>Conversation vocal reactions</summary>
           <label for="recordingPlaybackMode">Sound during recording</label>
           <select id="recordingPlaybackMode">
@@ -1521,7 +1631,7 @@ Konec</textarea>
             Create a reaction and upload female or male recordings. Mika's gender selects the
             sources. Missing conversions use the original recording.
           </p>
-          <div class="speech-actions">
+          <div class="button-row">
             <input
               id="vocalLibraryName"
               maxlength="80"
@@ -1538,7 +1648,7 @@ Konec</textarea>
         </div>
         <p id="vocalReactionStatus" class="hint" role="status">Loading saved vocal reactions…</p>
         <progress id="vocalReactionProgress" max="1" value="0" hidden></progress>
-        <div class="speech-actions">
+        <div class="button-row">
           <button id="vocalReactionCancel" type="button" class="secondary" hidden>
             Cancel sound preparation</button
           ><button id="vocalReactionRetry" type="button" class="secondary" hidden>
@@ -1551,7 +1661,7 @@ Konec</textarea>
         class="camera-photo-dialog"
         aria-labelledby="cameraPhotoHeading"
       >
-        <header class="work-heading">
+        <header class="work-heading" data-dialog-handle title="Drag the header to move this window">
           <h2 id="cameraPhotoHeading">Supplement</h2>
           <button id="work-close" type="button" class="secondary">Close window</button>
         </header>
@@ -1567,7 +1677,7 @@ Konec</textarea>
             aria-label="Live photo preview"
           ></video>
           <img id="cameraPhotoResult" alt="Captured photo" hidden />
-          <div class="speech-actions">
+          <div class="button-row">
             <button id="retakeCameraPhoto" type="button" class="secondary" hidden>
               Retake photo
             </button>
@@ -1578,7 +1688,7 @@ Konec</textarea>
           <p id="dictationListeningHint" class="hint" data-i18n-ignore></p>
           <label for="dictationText">Dictated text</label>
           <textarea id="dictationText" rows="10" data-i18n-ignore></textarea>
-          <div class="speech-actions">
+          <div class="button-row">
             <button id="dictationNew" type="button" class="secondary">New dictation</button>
             <button id="dictationPause" type="button" class="secondary">Pause dictation</button>
             <button id="dictationRead" type="button" class="secondary">Read text</button>
@@ -1594,7 +1704,7 @@ Konec</textarea>
           aria-live="polite"
           data-i18n-ignore
         ></p>
-        <div class="speech-actions">
+        <div class="button-row">
           <button id="work-attach" type="button" class="secondary">Add to message</button>
           <button id="work-copy" type="button" class="secondary">Copy</button>
           <button id="work-help" type="button" class="secondary">Commands</button>
@@ -1614,7 +1724,7 @@ Konec</textarea>
         </p>
         <button id="welcomeOk">Understood</button>
       </dialog>
-      <details class="card settings-panel states-panel" aria-label="States">
+      <details id="stateSettings" class="card settings-panel" aria-label="States">
         <summary>States</summary>
         <p class="hint">
           States persist until an ending event or another state starts. Temporary reactions return
@@ -1628,7 +1738,7 @@ Konec</textarea>
         <div id="stateItems" class="event-list"></div>
         <p id="stateStatus" class="hint" role="status" aria-live="polite"></p>
       </details>
-      <details class="card settings-panel reactions-panel" aria-label="Event reactions">
+      <details id="reactionSettings" class="card settings-panel" aria-label="Event reactions">
         <summary>Event reactions</summary>
         <p class="hint">
           Configure trigger phrases, animations and spoken responses for each event. System event
@@ -1643,13 +1753,13 @@ Konec</textarea>
           conversation language. Regenerate other languages in Languages.
         </p>
       </details>
-      <details class="card settings-panel reminders-panel" aria-label="Reminders">
+      <details id="reminderSettings" class="card settings-panel" aria-label="Reminders">
         <summary>Reminders</summary>
         <p class="hint">
           Mika stores reminders locally and checks due times while its backend is running. A due
           reminder is spoken while this page is open.
         </p>
-        <div class="recognition-tuning-grid">
+        <div class="form-grid">
           <div>
             <label for="reminderText">Reminder</label
             ><input id="reminderText" type="text" maxlength="1000" />
@@ -1663,7 +1773,7 @@ Konec</textarea>
         <div id="reminderItems" class="event-list"></div>
         <p id="reminderStatus" class="hint" role="status" aria-live="polite"></p>
       </details>
-      <details class="card settings-panel remarks-panel" aria-label="Spontaneous remarks">
+      <details id="remarksSettings" class="card settings-panel" aria-label="Spontaneous remarks">
         <summary>Spontaneous remarks</summary>
         <label for="remarkVolume">Remark volume</label>
         <input
@@ -1686,7 +1796,7 @@ Konec</textarea>
           Automatic playback is off by default. Switching apps or tabs, clicking and typing do not
           reset the interval or stop playback.
         </p>
-        <div class="recognition-tuning-grid">
+        <div class="form-grid">
           <div>
             <label for="remarkIntervalMin">Minimum interval (seconds)</label
             ><input id="remarkIntervalMin" type="number" min="1" max="86400" step="1" />
@@ -1703,7 +1813,7 @@ Konec</textarea>
         <label class="checkbox"
           ><input id="remarkQuietHours" type="checkbox" checked /> Respect quiet hours</label
         >
-        <div class="recognition-tuning-grid">
+        <div class="form-grid">
           <div>
             <label for="remarkQuietStart">Quiet hours start</label
             ><input id="remarkQuietStart" type="time" />
@@ -1718,13 +1828,13 @@ Konec</textarea>
           end times mean all day. Missed remarks are skipped.
         </p>
         <p id="remarkAutomaticStatus" class="hint" role="status" aria-live="polite"></p>
-        <details id="remarkEditor" class="recognition-tuning-group">
+        <details id="remarkEditor" class="settings-disclosure">
           <summary>Add or edit remark</summary>
           <label for="newRemarkCs">Czech text</label
           ><textarea id="newRemarkCs" rows="2" maxlength="1000" required></textarea>
           <label for="newRemarkEn">English text</label
           ><textarea id="newRemarkEn" rows="2" maxlength="1000" required></textarea>
-          <div class="recognition-tuning-grid">
+          <div class="form-grid">
             <div>
               <label for="newRemarkMood">Remark mood</label
               ><select id="newRemarkMood">
@@ -1787,7 +1897,7 @@ Konec</textarea>
           ><input id="remarkGestures" type="checkbox" checked /> Accompany remarks with
           gestures</label
         >
-        <div class="speech-actions">
+        <div class="button-row">
           <button id="previewRemark" type="button" disabled>Preview remark</button
           ><button id="randomRemark" type="button" class="secondary">Choose another remark</button
           ><button id="stopRemark" type="button" class="secondary" disabled>Stop remark</button>
@@ -1835,7 +1945,7 @@ Konec</textarea>
                 <label for="avatarUpload">Add VRM avatars</label
                 ><input id="avatarUpload" type="file" accept=".vrm" multiple disabled />
                 <p id="avatarLibraryStatus" class="hint" role="status">Loading avatar library…</p>
-                <div class="speech-actions">
+                <div class="button-row">
                   <button id="avatarDelete" class="secondary" disabled>
                     Delete selected avatar
                   </button>
@@ -1846,7 +1956,7 @@ Konec</textarea>
                   to the LLM.
                 </p>
               </div>
-              <div id="jarvisSettingsFields" class="recognition-tuning-group" hidden>
+              <div id="jarvisSettingsFields" class="form-group" hidden>
                 <p class="hint">
                   <span
                     >Custom events with animations use these replies while Jarvis is selected.</span
@@ -1905,7 +2015,7 @@ Konec</textarea>
               </p>
               <label for="avatarLightingStyle">Lighting style</label
               ><select id="avatarLightingStyle"></select>
-              <div class="recognition-tuning-grid avatar-color-controls">
+              <div class="form-grid avatar-color-controls">
                 <div>
                   <label for="avatarLightingBrightness">Lighting brightness</label>
                   <input
@@ -2038,7 +2148,7 @@ Konec</textarea>
               <label class="checkbox"
                 ><input type="checkbox" id="avatarEnabled" checked /> Show avatar</label
               >
-              <div class="avatar-motion-controls">
+              <div id="avatarMotionSettings">
                 <label class="checkbox"
                   ><input type="checkbox" id="avatarIdle" checked />
                   <span id="avatarIdleLabel">Idle body movement</span></label
@@ -2059,7 +2169,7 @@ Konec</textarea>
                   response emoji</label
                 >
               </div>
-              <details id="emojiMappingEditor" class="recognition-tuning-group">
+              <details id="emojiMappingEditor" class="settings-disclosure">
                 <summary>Response emoji mappings</summary>
                 <p class="hint">
                   Assign space-separated emoji or emoticons to a face and an optional animation.
@@ -2070,7 +2180,7 @@ Konec</textarea>
                 <p id="emojiMappingStatus" role="status"></p>
               </details>
               <p id="avatarStatus" class="hint" role="status">Loading local model…</p>
-              <div class="music-avatar-controls">
+              <div id="musicAvatarSettings">
                 <p id="avatarMusicStatus" class="hint" role="status">Music movement is off.</p>
               </div>
               <p class="hint">
@@ -2091,9 +2201,9 @@ Konec</textarea>
                 >.
               </p>
             </div>
-            <fieldset class="avatar-animations">
+            <fieldset id="avatarAnimationLibrary" class="form-fieldset">
               <legend>Animation library · VRMA</legend>
-              <div class="speech-actions">
+              <div class="button-row">
                 <button id="avatarResetPosition" type="button" class="secondary" disabled>
                   Reset position</button
                 ><button type="button" class="secondary" data-avatar-action="avatarReset" disabled>

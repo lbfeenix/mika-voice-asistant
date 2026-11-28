@@ -1,0 +1,132 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { JSDOM } = require('jsdom');
+
+const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  url: 'http://127.0.0.1:8765',
+  runScripts: 'outside-only',
+});
+const window = dom.window;
+const el = (id) => window.document.getElementById(id);
+let status = { configured: false, connected: false, pending: false };
+let selection = { connectionId: 'test-connection-id', calendarIds: [], taskListIds: ['inbox'] };
+let poll;
+let syncSeconds = 60;
+let eventReads = 0;
+window.setTimeout = (callback) => {
+  poll = callback;
+};
+window.fetch = async (url, options) => {
+  if (options.method === 'POST') assert.equal(options.headers['X-Local-Token'], 'local-token');
+  let result;
+  switch (url.split('/').at(-1)) {
+    case 'client':
+      assert.equal(JSON.parse(options.body).installed.client_secret, 'test-secret');
+      status = { ...status, configured: true };
+      break;
+    case 'connect':
+      status = { ...status, pending: true };
+      result = { ...status, authorizationUrl: 'https://accounts.google.com/example' };
+      break;
+    case 'sources':
+      result = {
+        calendars: [
+          { id: 'z', summary: 'zebra' },
+          { id: 'calendar', summary: '<b>calendar</b>' },
+        ],
+        taskLists: [{ id: 'inbox', title: 'Inbox' }],
+        selection,
+      };
+      break;
+    case 'selection':
+      selection = JSON.parse(options.body);
+      result = selection;
+      break;
+    case 'disconnect':
+      status = { ...status, connected: false };
+      break;
+    case 'google-agenda':
+      result = { ...status, syncSeconds, csrf: 'local-token' };
+      break;
+    case 'interval':
+      syncSeconds = JSON.parse(options.body).syncSeconds;
+      result = { syncSeconds };
+      break;
+    case 'events':
+      eventReads++;
+      assert.match(JSON.parse(options.body).today, /^\d{4}-\d{2}-\d{2}$/);
+      result = {
+        hasCalendars: true,
+        unavailable: 0,
+        events: [
+          { title: '<b>Meeting</b>', start: '2026-11-28T13:00:00+01:00', allDay: false },
+          { title: 'Holiday', start: '2026-11-27', allDay: true },
+        ],
+      };
+      break;
+    default:
+      throw new Error(`Unexpected request ${url}`);
+  }
+  return { ok: true, json: async () => result || status };
+};
+
+(async () => {
+  window.eval(fs.readFileSync('web/google-agenda.js', 'utf8'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(el('googleConnect').disabled, true);
+  const interval = el('googleSyncInterval');
+  assert.deepEqual(
+    [...interval.options].map((option) => Number(option.value)),
+    [30, 60, 300, 600, 1800, 3600],
+  );
+  interval.value = '300';
+  await interval.onchange();
+  assert.equal(syncSeconds, 300);
+  const file = el('googleClientFile');
+  Object.defineProperty(file, 'files', {
+    value: [{ size: 65, text: async () => '{"installed":{"client_secret":"test-secret"}}' }],
+  });
+  await file.onchange();
+  assert.equal(el('googleConnect').disabled, false);
+  await el('googleConnect').onclick();
+  assert.equal(el('googleAuthorization').hidden, false);
+  assert.equal(el('googleAuthorization').href, 'https://accounts.google.com/example');
+  status = { ...status, connected: true, pending: false };
+  await poll();
+  assert.equal(el('googleAuthorization').hidden, true);
+  await el('googleSources').onclick();
+  assert.equal(el('googleCalendars').firstChild.textContent, '<b>calendar</b>');
+  assert.equal(el('googleCalendars').querySelector('b'), null);
+  assert.equal(el('googleTaskLists').querySelector('input').checked, true);
+  const calendar = el('googleCalendars').querySelector('input');
+  calendar.checked = true;
+  calendar.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(el('googleSaveSources').disabled, false);
+  await el('googleSaveSources').onclick();
+  assert.deepEqual(selection.calendarIds, ['calendar']);
+  assert.deepEqual(selection.taskListIds, ['inbox']);
+  assert.equal(el('googleSaveSources').disabled, true);
+  const upcoming = el('googleUpcomingPanel');
+  assert.equal(upcoming.hidden, false);
+  assert.equal(eventReads, 0);
+  upcoming.open = true;
+  upcoming.dispatchEvent(new window.Event('toggle'));
+  await new Promise((resolve) => setImmediate(resolve));
+  const events = el('googleUpcomingItems');
+  assert.equal(events.children.length, 2);
+  assert.match(events.firstChild.textContent, /All day.*Holiday/);
+  assert.match(events.lastChild.textContent, /<b>Meeting<\/b>/);
+  assert.equal(events.querySelector('b'), null);
+  assert.equal(window.localStorage.length, 0);
+  await el('googleDisconnect').onclick();
+  assert.equal(el('googleSourceLists').hidden, true);
+  assert.equal(el('googleCalendars').childElementCount, 0);
+  assert.equal(upcoming.hidden, true);
+  assert.equal(events.childElementCount, 0);
+  console.log('Google Calendar and Tasks settings UI passed.');
+})()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => dom.window.close());

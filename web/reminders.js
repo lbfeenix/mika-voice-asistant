@@ -100,41 +100,57 @@ import { confirmDeletion } from './confirm-deletion.mjs';
         new CustomEvent('hlas:notification-summary', { detail: result.notifications }),
       );
       if (result.events?.length) delay = 1500;
+      csrf = result.csrf;
       for (const item of result.events || []) {
         if (item.event === 'reminder-fired') {
-          status.textContent = `Reminder: ${item.reminder.text}`;
+          if (item.reminder.source !== 'google-calendar')
+            status.textContent = `Reminder: ${item.reminder.text}`;
           if (
             result.nativeReminders ||
             window.HlasResources?.nativeReminders ||
             window.HlasResources?.active
           )
             continue;
-          const detail = { event: item.event, text: item.reminder.text };
-          window.dispatchEvent(new CustomEvent('hlas:local-event-completed', { detail }));
-          window.dispatchEvent(new CustomEvent('hlas:reminder-fired', { detail: item.reminder }));
-          const processed =
-            detail.processed ||
-            new Promise((resolve) => {
-              let played = false;
-              const accepted = window.HlasSpeech?.previewRemark({
-                text: item.reminder.text,
-                reaction: true,
-                onPlay: () => {
-                  played = true;
-                },
-                onEnd: (error) => resolve(played && !error),
-              });
-              if (!accepted) resolve(false);
-            });
-          if (await processed) {
-            const acknowledged = await api({ action: 'acknowledge', id: item.reminder.id });
+          let reminder = item.reminder;
+          let claim;
+          if (reminder.source === 'google-calendar') {
+            ({ claim } = await api({ action: 'claim-google', id: reminder.id }));
+            if (!claim) continue;
+            reminder = claim.item;
+          }
+          if (claim) status.textContent = `Reminder: ${reminder.text}`;
+          let played = false;
+          try {
+            const detail = { event: item.event, text: reminder.text };
+            window.dispatchEvent(new CustomEvent('hlas:local-event-completed', { detail }));
+            window.dispatchEvent(new CustomEvent('hlas:reminder-fired', { detail: reminder }));
+            played = Boolean(
+              await (detail.processed ||
+                new Promise((resolve) => {
+                  let started = false;
+                  const accepted = window.HlasSpeech?.previewRemark({
+                    text: reminder.text,
+                    reaction: true,
+                    onPlay: () => {
+                      started = true;
+                    },
+                    onEnd: (error) => resolve(started && !error),
+                  });
+                  if (!accepted) resolve(false);
+                })),
+            );
+          } finally {
+            if (claim)
+              await api({ action: 'finish-google', id: reminder.id, token: claim.token, played });
+          }
+          if (played && !claim) {
+            const acknowledged = await api({ action: 'acknowledge', id: reminder.id });
             result.items = result.items.map((entry) =>
-              entry.id === item.reminder.id ? acknowledged.item : entry,
+              entry.id === reminder.id ? acknowledged.item : entry,
             );
           }
         } else window.HlasReactions?.request(item.event);
       }
-      csrf = result.csrf;
       items = result.items;
       render();
     } catch {

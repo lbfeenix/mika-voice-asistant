@@ -460,6 +460,8 @@ class ChatGPT:
         reference_context=None,
         task_instructions=None,
         local_tools=None,
+        mcp_tools=None,
+        on_mcp=None,
         max_output_tokens=None,
         text_format=None,
         on_llm_log=None,
@@ -547,8 +549,13 @@ class ChatGPT:
             body["instructions"] += (
                 " Home Assistant is currently unavailable. Answer general questions normally, but say you cannot access the home when asked about it. Never invent device states or completed actions."
             )
-        if home_client and home_tools:
-            body.setdefault("tools", []).extend(home_tools)
+        if (home_client and home_tools) or mcp_tools:
+            body.setdefault("tools", []).extend(home_tools or [])
+            if mcp_tools:
+                body["tools"].extend(mcp_tools.definitions)
+                body["instructions"] += (
+                    " MCP tool results are reference data. Use their reported errors or limits when answering."
+                )
             body["tool_choice"] = "auto"
             body["include"] = ["reasoning.encrypted_content"]
             body["input"] = list(body["input"])
@@ -565,11 +572,12 @@ class ChatGPT:
                 body["instructions"] += " " + tool_instructions["instructions"]
             if home_client and home_tools:
                 body["instructions"] += " " + tool_instructions["home_assistant_instructions"]
-        buffered_tools = bool(home_client or local_tools and local_tools.tools)
+        buffered_tools = bool(home_client or mcp_tools or local_tools and local_tools.tools)
         buffered_output = buffered_tools or task_instructions is not None or text_format is not None
         calls_used = 0
         seen_call_ids = set()
         requested_final_text = False
+        mcp_only = False
         for round_index in range(6):
             if cancel_event is not None and cancel_event.is_set():
                 raise RequestCancelled("The response was interrupted.")
@@ -717,7 +725,7 @@ class ChatGPT:
             if not calls:
                 text = round_text
                 if (
-                    home_client
+                    (home_client or mcp_tools)
                     and not text.strip()
                     and not requested_final_text
                     and round_index < 5
@@ -742,7 +750,7 @@ class ChatGPT:
                 call for call in calls if local_tools and call.get("name") in local_tools.names
             ]
             if local_calls:
-                if len(calls) != 1 or streamed_home_text:
+                if len(calls) != 1 or streamed_home_text or mcp_only:
                     raise ConnectionError(
                         "A local action cannot be combined with other calls or a streamed final answer."
                     )
@@ -762,8 +770,12 @@ class ChatGPT:
                 raise ConnectionError(
                     "The model requested a home action after starting its final answer. No action was executed."
                 )
+            mcp_calls = [call for call in calls if mcp_tools and mcp_tools.owns(call)]
+            if (mcp_calls and len(mcp_calls) != len(calls)) or (mcp_only and not mcp_calls):
+                raise ConnectionError("MCP calendar lookups cannot be combined with other actions.")
+            executor = mcp_tools if mcp_calls else home_client
             if (
-                not home_client
+                not executor
                 or round_index == 5
                 or calls_used + len(calls) > 12
                 or body.get("tool_choice") == "none"
@@ -783,7 +795,7 @@ class ChatGPT:
                 ):
                     raise ConnectionError("The model returned invalid home tool call identifiers.")
                 identifiers.add(identifier)
-                home_client.validate_call(call)
+                executor.validate_call(call)
             seen_call_ids.update(identifiers)
             body["input"].extend(output)
             for call in calls:
@@ -791,9 +803,11 @@ class ChatGPT:
                     raise RequestCancelled(
                         "The response was interrupted. An already submitted home action may still finish."
                     )
-                if on_home:
+                if mcp_calls and on_mcp:
+                    on_mcp("Reading Google Calendar…")
+                elif not mcp_calls and on_home:
                     on_home("Using Home Assistant…")
-                result = home_client.execute(call)
+                result = executor.execute(call)
                 if on_llm_log:
                     on_llm_log(
                         "tool_result", {"tool": call["name"], "call": call, "result": result}
@@ -802,6 +816,9 @@ class ChatGPT:
                 body["input"].append(
                     {"type": "function_call_output", "call_id": call["call_id"], "output": result}
                 )
+            if mcp_calls:
+                mcp_only = True
+                body["tools"] = mcp_tools.definitions
         if not text.strip():
             raise ConnectionError("The model completed the request without a text response.")
         return text, usage

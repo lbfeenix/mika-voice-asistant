@@ -78,6 +78,34 @@ class HttpBoundary(unittest.TestCase):
         with urlopen(self.url + "/api/status") as response:
             self.assertEqual(json.load(response)["phase"], "idle")
 
+    def test_mcp_discovery_requires_local_authorization(self):
+        path = self.url + "/mcp"
+        request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        credentials = {
+            "Authorization": f"Bearer {server.APP_TOKEN}",
+            "Content-Type": "application/json",
+        }
+        for headers, status in (({}, 401), ({**credentials, "Origin": "https://example.com"}, 403)):
+            with self.subTest(status=status), self.assertRaises(HTTPError) as error:
+                urlopen(Request(path, data=json.dumps(request).encode(), headers=headers))
+            self.assertEqual(error.exception.code, status)
+            error.exception.close()
+        with urlopen(
+            Request(path, data=json.dumps(request).encode(), headers=credentials)
+        ) as response:
+            result = json.load(response)
+        self.assertEqual(result["id"], 1)
+        tools = result["result"]["tools"]
+        self.assertEqual(
+            [tool["name"] for tool in tools],
+            [
+                "list_calendar_events",
+                "list_calendar_events_in_range",
+                "list_relative_calendar_events",
+            ],
+        )
+        self.assertTrue(all(tool["annotations"]["readOnlyHint"] for tool in tools))
+
     def test_recognition_readiness_reports_actual_model_completion(self):
         route = self.url + "/api/recognition/status?model=turbo&device=cpu"
         with (
@@ -148,6 +176,7 @@ class HttpBoundary(unittest.TestCase):
             ("/boot.js", "text/javascript"),
             ("/library.js", "text/javascript"),
             ("/conversation.js", "text/javascript"),
+            ("/dialogs.js", "text/javascript"),
             ("/conversation-vocals.js", "text/javascript"),
             ("/remarks.js", "text/javascript"),
             ("/microphone-indicator.js", "text/javascript"),
@@ -244,6 +273,9 @@ class ChatHttpFlow(unittest.TestCase):
         )
         home_patch.start()
         self.addCleanup(home_patch.stop)
+        self.enterContext(
+            patch.object(server, "WEB_SEARCH_SETTINGS", server.SearchSettings(directory.name))
+        )
         self.fake = Mock()
         self.fake.catalog = [{"id": "test-model", "name": "Test"}]
         self.fake.public_status.return_value = {
@@ -279,6 +311,40 @@ class ChatHttpFlow(unittest.TestCase):
             time.sleep(0.01)
         self.fail("Chat worker did not finish")
 
+    def test_web_search_settings_never_return_the_api_key(self):
+        route = "/api/ollama/web-search"
+        key = "test-ollama-key-123"
+        ollama = {"provider": "ollama", "region": "auto"}
+        ddgs = {"provider": "ddgs", "region": "cz-cs"}
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(server, "WEB_SEARCH_SETTINGS", server.SearchSettings(directory)),
+            patch("mika.web_search.protect", side_effect=lambda data, **_: data[::-1]),
+        ):
+            with self.assertRaises(HTTPError) as error:
+                self.post(route, {**ollama, "key": key}, token=False)
+            self.assertEqual(error.exception.code, 403)
+            server.WEB_SEARCH_SETTINGS.path.write_bytes(
+                json.dumps({"enabled": True, "key": key}).encode()[::-1]
+            )
+            with urlopen(self.url + route) as response:
+                self.assertEqual(json.load(response), {**ollama, "has_key": True})
+            self.assertEqual(
+                self.post(route, {**ollama, "key": key}), (200, {**ollama, "has_key": True})
+            )
+            with patch.object(server.WEB_SEARCH_SETTINGS, "snapshot") as snapshot:
+                self.assertEqual(self.post(route, ddgs), (200, {**ddgs, "has_key": True}))
+                with urlopen(self.url + route) as response:
+                    self.assertEqual(json.load(response), {**ddgs, "has_key": True})
+                self.assertEqual(
+                    self.post(route, {**ddgs, "key": ""}), (200, {**ddgs, "has_key": False})
+                )
+                snapshot.assert_not_called()
+            values = server.data_store().effective_settings()
+            self.assertEqual(values["localWebSearchProvider"], "ddgs")
+            self.assertEqual(values["ddgsSearchRegion"], "cz-cs")
+            self.assertTrue(values["webSearch"])
+
     def test_csrf_and_dns_rebinding_rejected(self):
         with self.assertRaises(HTTPError) as error:
             self.post("/api/chat/send", {"question": "Ahoj", "model": "test-model"}, token=False)
@@ -286,6 +352,73 @@ class ChatHttpFlow(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             urlopen(Request(self.url + "/api/app", headers={"Host": "attacker.example"}))
         self.assertEqual(error.exception.code, 403)
+
+    def test_google_sources_require_a_local_request_token(self):
+        route = "/api/google-agenda"
+        connection = Mock()
+        connection.lock = threading.RLock()
+        connection.connection_id.return_value = "a" * 32
+        connection.status.return_value = {"configured": True, "connected": True, "pending": False}
+        agenda = connection.agenda.return_value
+        agenda.calendars.return_value = [{"id": "calendar"}]
+        agenda.task_lists.return_value = [{"id": "tasks"}]
+        with patch.object(server, "GOOGLE_CONNECTION", connection):
+            with urlopen(self.url + route) as response:
+                status = json.load(response)
+            self.assertEqual(
+                status,
+                {
+                    **connection.status.return_value,
+                    "csrf": server.APP_TOKEN,
+                    "syncSeconds": 60,
+                },
+            )
+            self.assertEqual(
+                self.post(route + "/interval", {"syncSeconds": 30}), (200, {"syncSeconds": 30})
+            )
+            with self.assertRaises(HTTPError) as invalid_interval:
+                self.post(route + "/interval", {"syncSeconds": 45})
+            self.assertEqual(invalid_interval.exception.code, 400)
+            invalid_interval.exception.close()
+            with urlopen(self.url + route) as response:
+                self.assertEqual(json.load(response)["syncSeconds"], 30)
+            with self.assertRaises(HTTPError) as error:
+                self.post(route + "/sources", {}, token=False)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.close()
+            connection.agenda.assert_not_called()
+            status_code, sources = self.post(route + "/sources", {})
+            self.assertEqual(status_code, 200)
+            self.assertEqual(sources["calendars"], [{"id": "calendar"}])
+            self.assertEqual(sources["taskLists"], [{"id": "tasks"}])
+            empty = sources["selection"]
+            self.assertEqual(empty["calendarIds"], [])
+            selected = {**empty, "calendarIds": ["calendar"], "taskListIds": ["tasks"]}
+            self.assertEqual(self.post(route + "/selection", selected), (200, selected))
+            start = server.datetime.now(server.timezone.utc).date()
+            agenda.events.return_value = [{"id": "day", "summary": "Holiday", "start": start}]
+            with self.assertRaises(HTTPError) as error:
+                self.post(route + "/events", {"today": start.isoformat()}, token=False)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.close()
+            agenda.events.assert_not_called()
+            code, upcoming = self.post(route + "/events", {"today": start.isoformat()})
+            self.assertEqual(code, 200)
+            self.assertEqual(
+                upcoming["events"],
+                [{"start": start.isoformat(), "allDay": True, "title": "Holiday"}],
+            )
+            self.assertEqual(agenda.events.call_args.args[0], "calendar")
+            self.assertEqual(self.post(route + "/sources", {})[1]["selection"], selected)
+            self.assertEqual(self.post(route + "/selection", empty), (200, empty))
+            self.assertEqual(self.post(route + "/sources", {})[1]["selection"], empty)
+            self.post(route + "/selection", selected)
+            connection.connection_id.return_value = "b" * 32
+            with self.assertRaises(HTTPError) as error:
+                self.post(route + "/selection", selected)
+            self.assertEqual(error.exception.code, 400)
+            error.exception.close()
+            self.assertEqual(self.post(route + "/sources", {})[1]["selection"]["calendarIds"], [])
 
     def test_ollama_and_chatgpt_continue_the_same_conversation(self):
         local = Mock()
@@ -322,6 +455,37 @@ class ChatHttpFlow(unittest.TestCase):
             [item["model"] for item in server.DATA.messages(identifier)],
             ["ollama:model:latest", "ollama:model:latest", "test-model", "test-model"],
         )
+
+    def test_ddgs_preference_is_only_used_for_local_ollama_chat(self):
+        local = Mock()
+        model = "model:latest"
+        local.catalog = [{"id": model, "name": model, "vision": False, "cloud": False}]
+        local.supports_home_tools.return_value = True
+        local.answer.return_value = ("Local answer.", None)
+        self.fake.answer.return_value = ("ChatGPT answer.", None)
+        self.post("/api/ollama/web-search", {"provider": "ddgs", "region": "auto"})
+        with (
+            patch.object(server, "OLLAMA", local),
+            patch.object(server.WEB_SEARCH_SETTINGS, "snapshot") as credentials,
+        ):
+            status, _ = self.post(
+                "/api/chat/send",
+                {"provider": "ollama", "model": model, "question": "Local question."},
+            )
+            self.assertEqual(status, 202)
+            self.assertEqual(self.wait()["phase"], "done")
+            self.assertEqual(
+                local.answer.call_args.kwargs["web_search"], {"provider": "ddgs", "region": "cz-cs"}
+            )
+            credentials.assert_not_called()
+        for enabled in (False, True):
+            status, _ = self.post(
+                "/api/chat/send",
+                {"model": "test-model", "question": "ChatGPT question.", "web_search": enabled},
+            )
+            self.assertEqual(status, 202)
+            self.assertEqual(self.wait()["phase"], "done")
+            self.assertEqual(self.fake.answer.call_args.kwargs.get("web_search", False), enabled)
 
     def test_provider_model_catalogs_remain_independent(self):
         local = Mock()
@@ -773,6 +937,158 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(len(result["summary"]["message_ids"]), 4)
         self.assertEqual(server.DATA.history(server.DATA.active()), original)
         self.assertIn("task_instructions", self.fake.answer.call_args.kwargs)
+
+    def test_calendar_mcp_is_available_in_a_regular_chat(self):
+        connection = Mock(lock=threading.RLock())
+        connection.connection_id.return_value = "a" * 32
+        agenda = connection.agenda.return_value
+        start = server.datetime(2026, 12, 3, 9, tzinfo=server.timezone.utc)
+        agenda.events.return_value = [
+            {"id": "meeting", "summary": "Review", "start": start, "end": start}
+        ]
+        server.DATA.patch_settings(
+            {
+                "googleAgendaSources": {
+                    "connectionId": "a" * 32,
+                    "calendarIds": ["selected"],
+                    "taskListIds": [],
+                }
+            }
+        )
+
+        def answer(_model, _history, on_delta, *, mcp_tools, **kwargs):
+            self.assertEqual(kwargs["client_clock"]["timezone"], "Europe/Prague")
+            result = json.loads(
+                mcp_tools.execute(
+                    {
+                        "name": "list_calendar_events",
+                        "arguments": '{"date":"2026-12-03","time_zone":"Europe/Prague"}',
+                    }
+                )
+            )
+            text = result["events"][0]["title"]
+            on_delta(text)
+            return text, None
+
+        self.fake.answer.side_effect = answer
+        with patch.object(server, "GOOGLE_CONNECTION", connection):
+            code, _ = self.post(
+                "/api/chat/send",
+                {
+                    "question": "Co mám zítra v kalendáři?",
+                    "model": "test-model",
+                    "client_clock": {
+                        "timezone": "Europe/Prague",
+                        "offset_minutes": 60,
+                        "utc": "2026-12-02T12:00:00Z",
+                    },
+                },
+            )
+            self.assertEqual(code, 202)
+            state = self.wait()
+        self.assertEqual(state["phase"], "done")
+        self.assertEqual(state["history"][-1]["content"], "Review")
+        self.assertEqual(agenda.events.call_args.args[0], "selected")
+
+    def test_next_week_calendar_question_reads_all_seven_days_without_the_model(self):
+        connection = Mock(lock=threading.RLock())
+        connection.connection_id.return_value = "a" * 32
+        agenda = connection.agenda.return_value
+        start = server.datetime(2026, 12, 2, 9, tzinfo=server.timezone.utc)
+        agenda.events.return_value = [
+            {"id": "wednesday", "summary": "Review", "start": start, "end": start},
+            {
+                "id": "saturday",
+                "summary": "Weekend",
+                "start": start.replace(day=5),
+                "end": start.replace(day=5),
+            },
+            {
+                "id": "later",
+                "summary": "Outside",
+                "start": start.replace(day=7),
+                "end": start.replace(day=7),
+            },
+        ]
+        server.DATA.patch_settings(
+            {
+                "googleAgendaSources": {
+                    "connectionId": "a" * 32,
+                    "calendarIds": ["selected"],
+                    "taskListIds": [],
+                }
+            }
+        )
+        with patch.object(server, "GOOGLE_CONNECTION", connection):
+            code, _ = self.post(
+                "/api/chat/send",
+                {
+                    "question": "co mám na příští týden v kalendáři?",
+                    "client_clock": {
+                        "timezone": "Europe/Prague",
+                        "offset_minutes": 60,
+                        "utc": "2026-11-27T22:27:00Z",
+                    },
+                },
+            )
+            self.assertEqual(code, 202)
+            state = self.wait()
+        self.assertEqual(state["phase"], "done")
+        reply = state["history"][-1]["content"]
+        for expected in ("30. 11. 2026", "6. 12. 2026", "Review", "Weekend"):
+            self.assertIn(expected, reply)
+        self.assertNotIn("Outside", reply)
+        self.fake.answer.assert_not_called()
+        self.assertEqual(agenda.events.call_count, 1)
+
+    def test_calendar_weekends_chat_lists_two_weekends_without_weekday_events(self):
+        connection = Mock(lock=threading.RLock())
+        connection.connection_id.return_value = "a" * 32
+        agenda = connection.agenda.return_value
+        start = server.datetime(2026, 12, 2, 9, tzinfo=server.timezone.utc)
+        agenda.events.return_value = [
+            {"id": "weekday", "summary": "Weekday meeting", "start": start, "end": start},
+            {
+                "id": "saturday",
+                "summary": "Weekend meeting",
+                "start": start.replace(day=5),
+                "end": start.replace(day=5),
+            },
+        ]
+        server.DATA.patch_settings(
+            {
+                "googleAgendaSources": {
+                    "connectionId": "a" * 32,
+                    "calendarIds": ["selected"],
+                    "taskListIds": [],
+                }
+            }
+        )
+        with patch.object(server, "GOOGLE_CONNECTION", connection):
+            code, _ = self.post(
+                "/api/chat/send",
+                {
+                    "question": "A tento víkend. nebo příští víkend. něco v kalendáři mám?",
+                    "client_clock": {
+                        "timezone": "Europe/Prague",
+                        "offset_minutes": 60,
+                        "utc": "2026-11-27T23:40:00Z",
+                    },
+                },
+            )
+            self.assertEqual(code, 202)
+            state = self.wait()
+        self.assertEqual(state["phase"], "done")
+        reply = state["history"][-1]["content"]
+        for expected in (
+            "28. 11. 2026 do 29. 11. 2026",
+            "5. 12. 2026 do 6. 12. 2026",
+            "Weekend meeting",
+        ):
+            self.assertIn(expected, reply)
+        self.assertNotIn("Weekday meeting", reply)
+        self.fake.answer.assert_not_called()
+        self.assertEqual(agenda.events.call_count, 2)
 
     def test_complete_reply_and_followup_history(self):
         seen_history = []

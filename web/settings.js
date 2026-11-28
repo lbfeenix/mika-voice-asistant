@@ -725,42 +725,44 @@
     status.className = 'hint';
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
-    document.querySelector('.connection-panel').append(status);
+    el('connectionSettings').append(status);
     const targets = {
-      'Conversation context and backups': '.connection-panel',
-      'Speech playback': '.speech-panel',
-      'Browser location': '.location-settings',
-      Attachments: '.connection-panel',
-      'Topic organization': '#topicHistoryBox',
-      'Automatic resource saving': '.resource-panel',
+      'Conversation context and backups': 'connectionSettings',
+      'Speech playback': 'speechSettings',
+      'Browser location': 'locationSettings',
+      Attachments: 'connectionSettings',
+      'Topic organization': 'topicHistoryBox',
+      'Automatic resource saving': 'resourceSettings',
     };
     for (const [key, spec] of Object.entries(schema)) {
       const timeout = spec.group === 'Network timeouts';
       const groupKey = timeout ? key : spec.group;
       if (!groups.has(groupKey)) {
-        const target = document.querySelector(
+        const target = el(
           timeout
             ? key === 'homeTimeoutSeconds'
-              ? '.home-assistant-panel'
-              : '.connection-panel'
+              ? 'homeAssistantSettings'
+              : 'connectionSettings'
             : targets[spec.group],
         );
         const group = document.createElement(
           timeout
             ? 'div'
             : spec.group === 'Conversation context and backups'
-              ? 'section'
+              ? 'fieldset'
               : 'details',
         );
         group.dataset.runtimeGroup = groupKey;
-        group.className = timeout ? 'runtime-options-fields' : 'recognition-tuning-group';
         if (!timeout) {
-          const title = document.createElement(group.tagName === 'DETAILS' ? 'summary' : 'h3');
+          const expanded = group.tagName === 'FIELDSET';
+          group.className = expanded ? 'form-fieldset form-group' : 'settings-disclosure';
+          const title = document.createElement(expanded ? 'legend' : 'summary');
+          if (expanded) title.className = 'form-legend-medium';
           title.textContent = spec.group;
           group.append(title);
         }
         const grid = document.createElement('div');
-        grid.className = 'recognition-tuning-grid';
+        grid.className = 'form-grid';
         group.append(grid);
         target.append(group);
         groups.set(groupKey, grid);
@@ -802,7 +804,7 @@
       if (!boolean) {
         const range = document.createElement('span'),
           title = document.createElement('span');
-        range.className = 'recognition-range';
+        range.className = 'field-range';
         title.textContent = 'Allowed range';
         range.append(title, `: ${spec.min} – ${spec.max}`);
         hint.append(range);
@@ -866,9 +868,10 @@
       object[last] = value;
     }
     function group(title, help, parent = holder, collapsible = true) {
-      const details = document.createElement(collapsible ? 'details' : 'section'),
-        summary = document.createElement(collapsible ? 'summary' : 'h3');
-      details.className = 'recognition-tuning-group';
+      const details = document.createElement(collapsible ? 'details' : 'fieldset'),
+        summary = document.createElement(collapsible ? 'summary' : 'legend');
+      details.className = collapsible ? 'settings-disclosure' : 'form-fieldset form-group';
+      details.dataset.recognitionGroup = '';
       summary.textContent = title;
       details.append(summary);
       const hint = document.createElement('p');
@@ -877,7 +880,7 @@
       details.append(hint);
       parent.append(details);
       const grid = document.createElement('div');
-      grid.className = 'recognition-tuning-grid';
+      grid.className = 'form-grid';
       details.append(grid);
       return grid;
     }
@@ -913,7 +916,7 @@
         if (!checkbox) {
           const range = document.createElement('span'),
             title = document.createElement('span');
-          range.className = 'recognition-range';
+          range.className = 'field-range';
           title.textContent = 'Allowed range';
           range.append(title, `: ${min} – ${max}`);
           hint.append(range);
@@ -1111,7 +1114,7 @@
       'Transcript quality thresholds',
       'Only automatic submissions are rejected by these thresholds. Manual diagnostics retain raw text and confidence scores. Scores are heuristics, not calibrated probabilities.',
     );
-    quality.classList.add('recognition-quality-groups');
+    quality.classList.add('form-grid-stacked');
     for (const [level, title] of [
       ['relaxed', 'Relaxed'],
       ['normal', 'Normal'],
@@ -1170,7 +1173,7 @@
     function saveRecognition(event) {
       const next = JSON.parse(JSON.stringify(recognition)),
         status = el('recognitionTuningStatus');
-      event.target.closest('.recognition-tuning-group').append(status);
+      event.target.closest('[data-recognition-group]').append(status);
       for (const input of controls) {
         input.setCustomValidity('');
         input.removeAttribute('aria-invalid');

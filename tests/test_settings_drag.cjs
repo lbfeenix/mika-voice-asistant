@@ -10,6 +10,7 @@ const dom = new JSDOM(html, {
 });
 const w = dom.window,
   d = w.document;
+w.eval(fs.readFileSync('web/dialogs.js', 'utf8'));
 w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
 const dialog = d.getElementById('conversationSettings'),
   heading = dialog.querySelector('.settings-heading');
@@ -21,11 +22,13 @@ dialog.getBoundingClientRect = () => ({
   width: 780,
   height: 900,
 });
-dialog.showModal = () => dialog.setAttribute('open', '');
-dialog.close = () => {
-  dialog.removeAttribute('open');
-  dialog.dispatchEvent(new w.Event('close'));
-};
+function mockClose(dialog) {
+  dialog.close = () => {
+    dialog.removeAttribute('open');
+    dialog.dispatchEvent(new w.Event('close'));
+  };
+}
+mockClose(dialog);
 let captured = null;
 heading.setPointerCapture = (id) => {
   captured = id;
@@ -85,7 +88,56 @@ pointer(heading, 'pointerdown', 100, 100);
 dialog.close();
 assert.equal(captured, null, 'Closing cancels drag');
 assert.equal(d.getElementById('avatarSettings'), null, 'Avatar uses the shared settings dialog');
+
+w.fetch = () => new Promise(() => {});
+w.eval(fs.readFileSync('web/help.js', 'utf8'));
+const help = d.getElementById('helpDialog');
+mockClose(help);
+help.getBoundingClientRect = () => ({ left: 150, top: 60, width: 600, height: 800 });
+d.getElementById('openSettings').click();
+d.getElementById('openHelp').click();
+pointer(help.querySelector('.help-heading'), 'pointerdown', 200, 80);
+pointer(w, 'pointermove', 300, 100);
+pointer(w, 'pointerup', 300, 100);
+assert.equal(help.style.left, '250px');
+assert.equal(help.style.top, '80px');
+
+function escape(target) {
+  target.dispatchEvent(
+    new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+  );
+}
+d.getElementById('question').focus();
+escape(d.activeElement);
+assert.ok(help.open && dialog.open, 'Keep both dialogs open while editing the chat input');
+d.getElementById('closeHelp').focus();
+escape(d.activeElement);
+assert.ok(!help.open && dialog.open, 'Close only the uppermost non-modal dialog');
+const number = d.createElement('input');
+number.type = 'number';
+dialog.append(number);
+number.focus();
+escape(number);
+assert.ok(dialog.open, 'Keep settings open while editing a number');
+d.getElementById('closeSettings').focus();
+escape(d.activeElement);
+assert.equal(dialog.open, false);
+
+const work = d.getElementById('cameraPhotoDialog');
+work.setAttribute('open', '');
+d.getElementById('dictationPanel').hidden = false;
+const dictation = d.getElementById('dictationText');
+let workCanceled = false;
+work.addEventListener('cancel', () => (workCanceled = true));
+const cancel = () => work.dispatchEvent(new w.Event('cancel', { cancelable: true }));
+dictation.focus();
+assert.equal(cancel(), false);
+assert.equal(workCanceled, false, "Editing prevents the modal dialog's cancel handler");
+d.getElementById('work-close').focus();
+assert.equal(cancel(), true);
+assert.equal(workCanceled, true);
+
 dom.window.close();
 console.log(
-  'OK: settings header drag, viewport bounds, pointer capture/cancel, resize, reopen and button exclusion.',
+  'OK: settings and help drag, viewport bounds, pointer capture, and Escape outside editable fields.',
 );

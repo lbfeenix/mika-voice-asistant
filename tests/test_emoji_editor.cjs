@@ -38,7 +38,7 @@ const assert = require('node:assert/strict'),
   w.eval(fs.readFileSync('web/emoji-editor.js', 'utf8').replace(/^import .*;\r?\n/gm, ''));
   assert.equal(w.document.getElementById('emojiMappingSave'), null);
   assert.ok(
-    w.document.getElementById('emojiMappingEditor').classList.contains('recognition-tuning-group'),
+    w.document.getElementById('emojiMappingEditor').classList.contains('settings-disclosure'),
   );
   w.document.getElementById('emojiMappingAdd').click();
   const row = w.document.querySelector('.emoji-mapping-row');

@@ -24,6 +24,7 @@ class XttsWarmup(unittest.TestCase):
         self.worker.model = SimpleNamespace(
             speaker_manager=SimpleNamespace(speakers={"First": self.voice, "Second": self.voice}),
             config=SimpleNamespace(audio=SimpleNamespace(output_sample_rate=24000)),
+            tokenizer=SimpleNamespace(char_limits={"cs": 186, "en": 250}),
             inference=self.inference,
         )
         self.torch = SimpleNamespace(
@@ -75,7 +76,6 @@ class XttsWarmup(unittest.TestCase):
             self.voice["gpt_cond_latent"],
             self.voice["speaker_embedding"],
             speed=1.0,
-            enable_text_splitting=True,
         )
         self.prepare()
         self.prepare(language="cs", speaker="Second")
@@ -179,6 +179,35 @@ class XttsWarmup(unittest.TestCase):
         self.inference.return_value = {"wav": np.zeros(240)}
         self.prepare()
         self.assertTrue(self.worker.warmed)
+
+    def test_long_text_splits_at_word_boundaries_without_spacy(self):
+        text = " ".join(["hello"] * 50) + "."
+        request = {
+            "action": "synthesize",
+            "language": "en",
+            "speaker": "First",
+            "text": text,
+            "speed": 1.0,
+        }
+        tensor = Mock()
+        tensor.detach.return_value.cpu.return_value.numpy.return_value = np.zeros(240)
+        self.worker.model.inference_stream = Mock(return_value=[tensor])
+        splitter = Mock(side_effect=ImportError("spaCy is unavailable"))
+        with patch.dict(
+            sys.modules,
+            {"TTS.tts.layers.xtts.tokenizer": SimpleNamespace(split_sentence=splitter)},
+        ):
+            reply = self.worker.execute(request)
+            packets = list(self.worker.stream({**request, "action": "stream"}))
+        with wave.open(io.BytesIO(base64.b64decode(reply["wav"])), "rb") as audio:
+            self.assertEqual(audio.getnframes(), 480)
+        self.assertEqual([packet["event"] for packet in packets], ["audio", "audio", "done"])
+        segments = [call.args[0] for call in self.inference.call_args_list]
+        self.assertEqual(
+            segments, [call.args[0] for call in self.worker.model.inference_stream.call_args_list]
+        )
+        self.assertEqual(" ".join(segments), text)
+        self.assertTrue(all(len(segment) <= 250 for segment in segments))
 
 
 if __name__ == "__main__":

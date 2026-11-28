@@ -12,8 +12,10 @@
   function apply(value) {
     el('homeUrl').value = value.url || '';
     el('homeEnabled').checked = !!value.enabled;
-    el('homeToken').value = '';
     saved = !!value.has_token;
+    const tokenField = el('homeToken');
+    tokenField.value = '';
+    tokenField.placeholder = saved ? '••••••••' : '';
     dirty = false;
     note(
       saved

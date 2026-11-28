@@ -101,7 +101,7 @@ for (const type of [
     el('conversationSettings').contains(el('remarkChoice')),
     'Remarks are a separate settings section',
   );
-  assert.equal(el('remarkChoice').closest('details').classList.contains('remarks-panel'), true);
+  assert.equal(el('remarkChoice').closest('details'), el('remarksSettings'));
   el('communicationLanguage').value = 'cs';
   el('speechSpeed').value = '1.15';
   for (const name of ['expressions', 'speech', 'remarks-scheduler', 'remarks'])

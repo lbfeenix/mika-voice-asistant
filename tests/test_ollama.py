@@ -3,6 +3,7 @@ import json
 import threading
 import unittest
 from contextlib import contextmanager
+from copy import deepcopy
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import Mock, patch
@@ -11,6 +12,7 @@ from mika.chatgpt import ConnectionError, RequestCancelled
 from mika import ollama
 from mika.local_tools import resources
 from mika.ollama import Ollama
+from mika.web_search import search
 
 
 class OllamaTests(unittest.TestCase):
@@ -252,6 +254,96 @@ class OllamaTests(unittest.TestCase):
                 )
                 self.assertNotIn("tools", self.requests[-1][1])
         home.execute.assert_not_called()
+
+    def test_web_results_are_passed_to_the_model_without_action_tools(self):
+        self.details["chat:latest"]["capabilities"].append("tools")
+        self.client.models()
+        call = {"name": "web_search", "arguments": {"query": "weather Prague"}}
+        results = [{"url": "https://example.org", "title": "Weather", "content": "Rain"}]
+        sent = []
+
+        def fake_round(body, *_args):
+            sent.append(deepcopy(body))
+            if len(sent) == 1:
+                return {"content": "", "tool_calls": [{"function": call}]}, {}
+            return {"content": "Rain."}, {}
+
+        local = Mock(
+            tools=[{"name": "run_local_event", "description": "", "parameters": {}}],
+            data=resources(),
+        )
+        on_web = Mock()
+        key = "test-ollama-key-123"
+        settings = {"provider": "ollama", "key": key}
+        with (
+            patch("mika.ollama.chat_round", side_effect=fake_round),
+            patch("mika.ollama.search", return_value=results) as search,
+        ):
+            reply, _ = self.client.answer(
+                "chat:latest",
+                [{"role": "user", "content": "Weather today?"}],
+                Mock(),
+                local_tools=local,
+                web_search=settings,
+                on_web=on_web,
+            )
+        self.assertEqual(reply, "Rain.")
+        self.assertNotIn(key, json.dumps(sent))
+        self.assertIn("tools", sent[0])
+        self.assertNotIn("tools", sent[1])
+        self.assertEqual(json.loads(sent[1]["messages"][-1]["content"]), {"results": results})
+        search.assert_called_once_with(settings, call["arguments"], 120, None)
+        on_web.assert_called_with({"state": "completed", "annotations": results})
+        local.validate_call.assert_not_called()
+
+    def test_web_search_billing_error_stops_before_answer_generation(self):
+        self.details["chat:latest"]["capabilities"].append("tools")
+        self.client.models()
+        self.events = [
+            {
+                "message": {
+                    "tool_calls": [
+                        {"function": {"name": "web_search", "arguments": {"query": "Brno weather"}}}
+                    ]
+                }
+            },
+            {"done": True},
+        ]
+        on_web = Mock()
+        on_delta = Mock()
+        with patch("mika.web_search.HTTPSConnection") as connect:
+            response = connect.return_value.getresponse.return_value.__enter__.return_value
+            response.status = 402
+            with self.assertRaisesRegex(
+                ConnectionError, "requires usage credits or a subscription"
+            ):
+                self.client.answer(
+                    "chat:latest",
+                    [],
+                    on_delta,
+                    web_search={"provider": "ollama", "key": "test-key"},
+                    on_web=on_web,
+                )
+        self.assertEqual(len([path for path, _ in self.requests if path == "chat"]), 1)
+        on_delta.assert_not_called()
+        on_web.assert_called_with({"state": "failed"})
+
+    def test_ddgs_uses_selected_region_and_normalizes_results(self):
+        with patch("ddgs.DDGS") as ddgs:
+            ddgs.return_value.text.return_value = [
+                {"href": "https://example.org", "title": "Example", "body": "A result"},
+                {"href": "file:///private", "title": "Invalid", "body": "Ignore"},
+            ]
+            results = search(
+                {"provider": "ddgs", "region": "cz-cs"}, {"query": "  Prague  "}, 30, None
+            )
+        self.assertEqual(
+            results, [{"url": "https://example.org", "title": "Example", "content": "A result"}]
+        )
+        ddgs.assert_called_once_with(timeout=5)
+        ddgs.return_value.text.assert_called_once_with(
+            "Prague", region="cz-cs", max_results=5, backend="auto"
+        )
 
     def test_mixed_or_invalid_tool_batches_do_not_execute_home_actions(self):
         self.details["chat:latest"]["capabilities"].append("tools")

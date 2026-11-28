@@ -1,20 +1,5 @@
-.component-items {
-  display: grid;
-  gap: 1rem;
-  margin-block: 1rem;
-}
-
 .component-item {
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  padding: 1rem;
   font-size: 13px;
-}
-
-.component-item h3 {
-  margin-top: 0;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .component-item dl {

@@ -176,20 +176,20 @@ async function change(w, path, value) {
     assert.doesNotMatch(references.textContent, /experimental/i);
     assert.equal(window.document.getElementById('recognitionTuning'), null);
     const microphone = control(window, 'microphone.listener.autoGainControl');
-    assert.equal(microphone.closest('.recognition-tuning-group').tagName, 'SECTION');
-    assert.ok(microphone.closest('.microphone-panel'));
+    assert.equal(microphone.closest('[data-recognition-group]').tagName, 'FIELDSET');
+    assert.ok(microphone.closest('#microphoneSettings'));
     for (const path of ['preRollMs', 'beamSize', 'qualityLevels.strict.wordNoSpeech']) {
       const input = control(window, path);
-      assert.ok(input.closest('.recognition-settings'));
+      assert.ok(input.closest('#recognitionSettings'));
       assert.equal(input.closest('details').open, false);
     }
     const ids = [...window.document.querySelectorAll('[id]')].map((node) => node.id);
     assert.equal(new Set(ids).size, ids.length);
   }
   await change(cw, 'microphone.listener.autoGainControl', false);
-  assert.ok(cw.document.getElementById('recognitionTuningStatus').closest('.microphone-panel'));
+  assert.ok(cw.document.getElementById('recognitionTuningStatus').closest('#microphoneSettings'));
   await change(cw, 'beamSize', 0);
-  assert.ok(cw.document.getElementById('recognitionTuningStatus').closest('.recognition-settings'));
+  assert.ok(cw.document.getElementById('recognitionTuningStatus').closest('#recognitionSettings'));
   for (const dom of [lab, companion, reloaded, early]) dom.window.close();
   console.log(
     'OK: shared STT controls, sparse persistence, nested profiles, validation, capture locks, retry and reload.',

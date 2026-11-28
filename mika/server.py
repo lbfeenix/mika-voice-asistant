@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import contextmanager
+from datetime import date, datetime, timezone
 import gc
 import hashlib
 import io
@@ -29,7 +30,7 @@ from mika.vocal_preparation import VocalPreparation
 from mika.vocal_library import VocalLibrary, MAX_UPLOAD_BYTES as MAX_VOCAL_UPLOAD_BYTES
 from mika.location_context import validate_location
 from mika.config_defaults import load_defaults
-from mika.storage import Store, StorageError, recent_context
+from mika.storage import Store, StorageError, recent_context, validated_settings
 from mika.conversation_memory import (
     remember_command,
     forget_command,
@@ -55,12 +56,25 @@ from mika.state_config import bundled_states
 from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES, bundled_avatars
 from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnectionCache
+from mika.google_agenda import GoogleAgendaError
+from mika.google_oauth import GoogleConnection
+from mika.calendar_reminders import GoogleCalendarSync, upcoming_events
+from mika.calendar_mcp import (
+    CALENDAR_TOOL,
+    CALENDAR_RANGE_TOOL,
+    RELATIVE_CALENDAR_TOOL,
+    CalendarQuery,
+    relative_calendar_events,
+)
+from mika.calendar_questions import calendar_answer, calendar_request
+from mika.mcp_tools import McpToolClient, McpToolServer, PROTOCOL_VERSION
 from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
 from mika.reminders import ReminderScheduler
 from mika.topics import TopicOrganizer
 from mika.resource_policy import ResourcePolicy
 from mika.resource_log import ResourceLog
 from mika.windows_resources import WindowsResources
+from mika.web_search import SearchSettings
 from mika.windows_notifications import WindowsNotifications, ReminderDelivery
 from mika.recognition_backend import RecognitionBackend
 from mika.components import Components, ComponentBusy
@@ -71,6 +85,9 @@ from mika.codex_limits import CodexLimitMonitor
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
+GOOGLE_CONNECTION = GoogleConnection(ROOT / ".local")
+GOOGLE_SYNC = None
+WEB_SEARCH_SETTINGS = SearchSettings(ROOT / ".local")
 HOME_CONNECTION = AssistConnectionCache()
 OLLAMA = Ollama()
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
@@ -339,6 +356,22 @@ def reminder_scheduler():
     return REMINDERS
 
 
+def mika_mcp(cancel_event=None, clock=None):
+    query = CalendarQuery(
+        GOOGLE_CONNECTION, lambda: data_store().effective_settings(), cancel_event
+    )
+    return McpToolServer(
+        (
+            (CALENDAR_TOOL, query),
+            (CALENDAR_RANGE_TOOL, query),
+            (
+                RELATIVE_CALENDAR_TOOL,
+                lambda arguments: relative_calendar_events(arguments, query, clock),
+            ),
+        )
+    )
+
+
 def load_conversation(identifier):
     store = data_store()
     limit = max(200, store.effective_settings()["contextMaxMessages"]) + 2
@@ -392,6 +425,44 @@ def model_provider(provider):
     if provider == "ollama":
         return OLLAMA
     raise ValueError("Unknown AI provider.")
+
+
+def web_search_preferences(store):
+    values = store.settings()["values"]
+    defaults = store.defaults["settings"]
+    provider = values.get("localWebSearchProvider")
+    if provider is None:
+        provider = (
+            "ollama"
+            if WEB_SEARCH_SETTINGS.snapshot()["enabled"]
+            else defaults["localWebSearchProvider"]
+        )
+    return {
+        "provider": provider,
+        "region": values.get("ddgsSearchRegion", defaults["ddgsSearchRegion"]),
+    }
+
+
+def web_search_status(store):
+    return {**web_search_preferences(store), "has_key": WEB_SEARCH_SETTINGS.path.is_file()}
+
+
+def save_web_search_settings(store, body):
+    if not isinstance(body, dict) or set(body) - {"provider", "region", "key"}:
+        raise ValueError("Invalid web search settings.")
+    provider, region = body.get("provider"), body.get("region")
+    patch = validated_settings({"localWebSearchProvider": provider, "ddgsSearchRegion": region})
+    with WEB_SEARCH_SETTINGS.lock:
+        if provider == "ollama":
+            key = body["key"] if "key" in body else WEB_SEARCH_SETTINGS.snapshot()["key"]
+            if key == "":
+                raise ValueError("Enter an Ollama API key to enable web search.")
+        if "key" in body and body["key"] != "":
+            WEB_SEARCH_SETTINGS.save_key(body["key"])
+        store.patch_settings(patch)
+        if body.get("key") == "":
+            WEB_SEARCH_SETTINGS.save_key("")
+        return web_search_status(store)
 
 
 def reset_chat():
@@ -459,6 +530,7 @@ def answer(
     client_clock=None,
     local_event_ids=None,
     provider="chatgpt",
+    calendar_args=None,
 ):
     started = time.perf_counter()
     first_token = None
@@ -565,13 +637,14 @@ def answer(
             action = LocalAction(
                 definition["id"], kind, memory_text=memory_text, memory_id=forget_id
             )
+        uses_model = not action and calendar_args is None
         context = recent_context(
             history[:-1], values["contextMaxMessages"], values["contextMaxChars"]
         ) + [history[-1]]
         prompt_history = (
-            model_input(context, data_store().attachment, limits=values) if not action else []
+            model_input(context, data_store().attachment, limits=values) if uses_model else []
         )
-        client = model_provider(provider) if not action else None
+        client = model_provider(provider) if uses_model else None
         options = (
             {"web_search": True, "on_web": web_update}
             if web_search and provider == "chatgpt"
@@ -583,13 +656,37 @@ def answer(
         if provider == "ollama":
             options["on_progress"] = ollama_update
             options["num_gpu"] = values["ollamaNumGpu"]
+            if uses_model and client.supports_home_tools(model):
+                with WEB_SEARCH_SETTINGS.lock:
+                    web_settings = web_search_preferences(data_store())
+                    if web_settings["provider"] == "ollama":
+                        web_settings["key"] = WEB_SEARCH_SETTINGS.snapshot()["key"]
+                if web_settings["provider"] != "none":
+                    if web_settings["region"] == "auto":
+                        web_settings["region"] = (
+                            "cz-cs" if values["communicationLanguage"] == "cs" else "wt-wt"
+                        )
+                    options.update(web_search=web_settings, on_web=web_update)
 
             def summary_update(message, thinking="", **details):
                 ollama_update(message, thinking, summary=True, **details)
 
             summary_progress["on_progress"] = summary_update
         reference = {}
-        if not action:
+        if uses_model:
+            if values["googleAgendaSources"]["calendarIds"] and (
+                provider == "chatgpt" or client.supports_home_tools(model)
+            ):
+
+                def mcp_update(message):
+                    with CHAT_STATE_LOCK:
+                        CHAT["message"] = message
+
+                options.update(
+                    mcp_tools=McpToolClient(mika_mcp(CHAT_CANCEL, client_clock).rpc),
+                    on_mcp=mcp_update,
+                )
+
             if values["localCommandsLLM"]:
                 tools = LocalTools(
                     values,
@@ -654,7 +751,7 @@ def answer(
             options["location"] = location
         if values["chatTimeoutSeconds"] != 120:
             options["network_timeout"] = values["chatTimeoutSeconds"]
-        if not action and (provider == "chatgpt" or client.supports_home_tools(model)):
+        if uses_model and (provider == "chatgpt" or client.supports_home_tools(model)):
             try:
                 home = {**HOME_SETTINGS.snapshot(), "timeoutSeconds": values["homeTimeoutSeconds"]}
             except ChatGPTError:
@@ -680,7 +777,39 @@ def answer(
             options["persona"] = persona
         if client_clock:
             options["client_clock"] = client_clock
-        if not action:
+        if calendar_args is not None:
+            with CHAT_STATE_LOCK:
+                CHAT["message"] = "Reading Google Calendar…"
+            calendar_tools = McpToolClient(mika_mcp(CHAT_CANCEL, client_clock).rpc)
+            result = json.loads(
+                calendar_tools.execute(
+                    {
+                        "name": RELATIVE_CALENDAR_TOOL["name"],
+                        "arguments": json.dumps(calendar_args),
+                    }
+                )
+            )
+            if llm_log:
+                periods = result.get("periods", (result,))
+                llm_log(
+                    "calendar_lookup",
+                    {
+                        "request": calendar_args,
+                        "periods": [
+                            {
+                                "date": period.get("date"),
+                                "end_date": period.get("endDate"),
+                                "event_count": len(period.get("events", [])),
+                                "unavailable_calendars": period.get("unavailableCalendars"),
+                                "failed": bool(period.get("isError")),
+                            }
+                            for period in periods
+                        ],
+                    },
+                )
+            text = calendar_answer(result, values["communicationLanguage"])
+            delta(text)
+        elif uses_model:
             if llm_log:
                 options["on_llm_log"] = llm_log
             text, _usage = client.answer(
@@ -760,7 +889,7 @@ def answer(
             if action.event != "reminder-list":
                 reaction = {"event": action.event, "id": action.event_id, "text": reaction_text}
         home_failed = False
-        outputs = [] if action else generated_files(text)
+        outputs = generated_files(text) if uses_model else []
         assistant = {"role": "assistant", "content": text}
         if sources:
             assistant["sources"] = list(sources)
@@ -1117,6 +1246,24 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def local_mcp_request(self):
+        origin = self.headers.get("Origin")
+        if origin and origin not in (
+            f"http://127.0.0.1:{self.server.server_port}",
+            f"http://localhost:{self.server.server_port}",
+        ):
+            self.reply(403, {"error": "Request origin is not allowed."})
+            return False
+        authorization = self.headers.get("Authorization", "").encode()
+        if not secrets.compare_digest(authorization, f"Bearer {APP_TOKEN}".encode()):
+            self.reply(401, {"error": "A local MCP access token is required."})
+            return False
+        version = self.headers.get("MCP-Protocol-Version")
+        if version is not None and version != PROTOCOL_VERSION:
+            self.reply(400, {"error": "Unsupported MCP protocol version."})
+            return False
+        return True
+
     def json_body(self, maximum=160_000):
         size = int(self.headers.get("Content-Length", "0"))
         if not 0 < size <= maximum:
@@ -1164,6 +1311,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == "/mcp":
+            if self.local_mcp_request():
+                self.reply(405, b"", extra_headers={"Allow": "POST"})
+            return
         if route == "/api/codex-limits/events":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -1317,6 +1468,28 @@ class Handler(BaseHTTPRequestHandler):
                     500,
                     {"error": "Native music capture failed. Stop and start the analysis again."},
                 )
+            return
+        if route == "/api/ollama/web-search":
+            try:
+                with WEB_SEARCH_SETTINGS.lock:
+                    self.reply(200, web_search_status(data_store()))
+            except (ChatGPTError, OSError, StorageError, ValueError):
+                self.reply(400, {"error": "Could not open the Ollama web search settings."})
+            return
+        if route == "/api/google-agenda":
+            try:
+                self.reply(
+                    200,
+                    {
+                        **GOOGLE_CONNECTION.status(),
+                        "csrf": APP_TOKEN,
+                        "syncSeconds": data_store().effective_settings()[
+                            "googleCalendarSyncSeconds"
+                        ],
+                    },
+                )
+            except (ChatGPTError, OSError, StorageError, ValueError):
+                self.reply(400, {"error": "Could not open the Google connection."})
             return
         if route == "/api/home-assistant":
             try:
@@ -1712,6 +1885,7 @@ class Handler(BaseHTTPRequestHandler):
             "/styles/components.css",
             "/styles/desktop.css",
             "/desktop.js",
+            "/dialogs.js",
             "/display.js",
             "/jarvis-scene.js",
             "/jarvis-webgl.js",
@@ -1722,6 +1896,7 @@ class Handler(BaseHTTPRequestHandler):
             "/locales/en.json",
             "/locales/cs.json",
             "/conversation.js",
+            "/google-agenda.js",
             "/home-assistant.js",
             "/help.js",
             "/expressions.js",
@@ -1760,6 +1935,132 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == "/mcp":
+            if self.local_mcp_request():
+                try:
+                    response = mika_mcp().rpc(self.json_body(maximum=32_000))
+                    if response is None:
+                        self.reply(202, b"")
+                    else:
+                        self.reply(200, response)
+                except ValueError:
+                    self.reply(400, {"error": "Invalid MCP request."})
+            return
+        if route in (
+            "/api/google-agenda/client",
+            "/api/google-agenda/connect",
+            "/api/google-agenda/cancel",
+            "/api/google-agenda/disconnect",
+            "/api/google-agenda/sources",
+            "/api/google-agenda/selection",
+            "/api/google-agenda/interval",
+            "/api/google-agenda/events",
+        ):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                if route.endswith("/client"):
+                    result = GOOGLE_CONNECTION.import_client(self.json_body(maximum=16_000))
+                elif route.endswith("/connect"):
+                    url = GOOGLE_CONNECTION.start()
+                    result = {**GOOGLE_CONNECTION.status(), "authorizationUrl": url}
+                elif route.endswith("/cancel"):
+                    result = GOOGLE_CONNECTION.cancel()
+                elif route.endswith("/disconnect"):
+                    with GOOGLE_CONNECTION.lock:
+                        if GOOGLE_SYNC is not None:
+                            GOOGLE_SYNC.refresh()
+                        result = GOOGLE_CONNECTION.disconnect()
+                elif route.endswith("/selection"):
+                    result = self.json_body()
+                    with GOOGLE_CONNECTION.lock:
+                        if result.get("connectionId") != GOOGLE_CONNECTION.connection_id():
+                            raise ValueError(
+                                "The Google connection changed. Check Google access again."
+                            )
+                        data_store().patch_settings({"googleAgendaSources": result})
+                        if GOOGLE_SYNC is not None:
+                            GOOGLE_SYNC.refresh()
+                elif route.endswith("/interval"):
+                    body = self.json_body(2048)
+                    seconds = body.get("syncSeconds")
+                    data_store().patch_settings({"googleCalendarSyncSeconds": seconds})
+                    result = {"syncSeconds": seconds}
+                    if GOOGLE_SYNC is not None:
+                        GOOGLE_SYNC.refresh(invalidate=False)
+                elif route.endswith("/events"):
+                    local_date = self.json_body(2048).get("today")
+                    if not isinstance(local_date, str):
+                        raise ValueError("A local calendar date is required.")
+                    today = date.fromisoformat(local_date)
+                    store = data_store()
+                    with GOOGLE_CONNECTION.lock:
+                        connection_id = GOOGLE_CONNECTION.connection_id()
+                        saved_selection = store.effective_settings()["googleAgendaSources"]
+                        selection = (
+                            saved_selection
+                            if saved_selection["connectionId"] == connection_id
+                            else store.defaults["settings"]["googleAgendaSources"]
+                        )
+                        calendars = selection["calendarIds"]
+                        agenda = GOOGLE_CONNECTION.agenda() if calendars else None
+                    result = upcoming_events(agenda, calendars, datetime.now(timezone.utc), today)
+                    with GOOGLE_CONNECTION.lock:
+                        if (
+                            GOOGLE_CONNECTION.connection_id() != connection_id
+                            or store.effective_settings()["googleAgendaSources"] != saved_selection
+                        ):
+                            raise ValueError(
+                                "The Google connection changed. Check Google access again."
+                            )
+                    result["hasCalendars"] = bool(calendars)
+                else:
+                    with GOOGLE_CONNECTION.lock:
+                        agenda = GOOGLE_CONNECTION.agenda()
+                        connection_id = GOOGLE_CONNECTION.connection_id()
+                    calendars, task_lists = agenda.calendars(), agenda.task_lists()
+                    with GOOGLE_CONNECTION.lock:
+                        if GOOGLE_CONNECTION.connection_id() != connection_id:
+                            raise ValueError(
+                                "The Google connection changed. Check Google access again."
+                            )
+                        store = data_store()
+                        selection = store.effective_settings()["googleAgendaSources"]
+                        if selection["connectionId"] != connection_id:
+                            selection = {
+                                **store.defaults["settings"]["googleAgendaSources"],
+                                "connectionId": connection_id,
+                            }
+                    result = {
+                        "calendars": calendars,
+                        "taskLists": task_lists,
+                        "selection": selection,
+                    }
+                self.reply(200, result)
+            except GoogleAgendaError as error:
+                message = (
+                    "Check that Google Calendar API and Google Tasks API are enabled and allowed."
+                    if error.status == 403
+                    else str(error)
+                )
+                self.reply(400, {"error": message})
+            except ValueError as error:
+                self.reply(400, {"error": str(error)})
+            except (ChatGPTError, OSError, StorageError):
+                self.reply(400, {"error": "Could not update the Google connection."})
+            return
+        if route == "/api/ollama/web-search":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                self.reply(200, save_web_search_settings(data_store(), self.json_body()))
+            except ValueError as error:
+                self.reply(400, {"error": str(error)})
+            except (ChatGPTError, OSError, StorageError):
+                self.reply(400, {"error": "Could not save the Ollama web search settings."})
+            return
         if route == "/api/recognition/reference":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -1941,6 +2242,27 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, {"item": scheduler.delete(body["id"])})
                 elif body.get("action") == "acknowledge" and set(body) == {"action", "id"}:
                     self.reply(200, {"item": scheduler.acknowledge(body["id"])})
+                elif body.get("action") == "claim-google" and set(body) == {"action", "id"}:
+                    claim = (
+                        None if native_reminders_enabled() else scheduler.claim_google(body["id"])
+                    )
+                    self.reply(200, {"claim": claim})
+                elif body.get("action") == "finish-google" and set(body) == {
+                    "action",
+                    "id",
+                    "token",
+                    "played",
+                }:
+                    if not isinstance(body["id"], str) or type(body["played"]) is not bool:
+                        raise ValueError("Invalid reminder request.")
+                    self.reply(
+                        200,
+                        {
+                            "item": scheduler.finish_google(
+                                body["id"], body["token"], body["played"]
+                            )
+                        },
+                    )
                 elif body.get("action") == "create" and set(body) == {"action", "text", "dueAt"}:
                     self.reply(200, {"item": scheduler.create(body["text"], body["dueAt"])})
                 else:
@@ -2333,7 +2655,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, result)
                     return
                 if route == "/api/settings":
-                    result = data_store().patch_settings(data.get("values"))
+                    changed = data.get("values")
+                    result = data_store().patch_settings(changed)
+                    if (
+                        GOOGLE_SYNC is not None
+                        and {"googleAgendaSources", "googleCalendarSyncSeconds"} & changed.keys()
+                    ):
+                        GOOGLE_SYNC.refresh(invalidate="googleAgendaSources" in changed)
                     if "codexLimitsEnabled" in data.get("values", {}):
                         codex_limit_monitor()
                     if RESOURCES is not None:
@@ -2563,7 +2891,14 @@ class Handler(BaseHTTPRequestHandler):
                     if memory_text and len(memory_text) > 1000:
                         raise ValueError("A memory must contain 1 to 1,000 characters.")
                     stored_model = "local-memory"
-                    if not memory_text and not forget_id:
+                    calendar_args = (
+                        calendar_request(question, client_clock)
+                        if not (attachments or memory_text or forget_id)
+                        else None
+                    )
+                    if calendar_args is not None:
+                        stored_model = "local-calendar"
+                    elif not memory_text and not forget_id:
                         client = model_provider(provider)
                         selected = next(
                             (item for item in client.catalog if item["id"] == model), None
@@ -2655,6 +2990,7 @@ class Handler(BaseHTTPRequestHandler):
                             client_clock,
                             local_event_ids,
                             provider,
+                            calendar_args,
                         ),
                         daemon=True,
                     ).start()
@@ -2797,7 +3133,10 @@ if __name__ == "__main__":
     server.daemon_threads = True
     args.port = server.server_port
     try:
-        reminder_scheduler()
+        GOOGLE_SYNC = GoogleCalendarSync(
+            reminder_scheduler(), GOOGLE_CONNECTION, data_store().effective_settings
+        )
+        GOOGLE_SYNC.start()
         codex_limit_monitor()
         start_resource_services(args.port)
         ensure_chat()
@@ -2834,6 +3173,8 @@ if __name__ == "__main__":
             COMPONENTS.close()
         if NATIVE_REMINDERS is not None:
             NATIVE_REMINDERS.close()
+        if GOOGLE_SYNC is not None:
+            GOOGLE_SYNC.close()
         if RESOURCES is not None:
             RESOURCES.close()
         RECOGNITION.suspended = True

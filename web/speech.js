@@ -285,7 +285,8 @@
               if (packet.event === 'audio') {
                 if (!item) {
                   item = {
-                    stream: new window.HlasAudioStream.Playback(cues),
+                    // XTTS can briefly generate slower than its audio plays.
+                    stream: new window.HlasAudioStream.Playback(cues, 3),
                     cues,
                     index: ++s.produced,
                     load: packet.load_seconds,

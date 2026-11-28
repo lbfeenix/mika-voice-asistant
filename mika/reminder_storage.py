@@ -30,6 +30,9 @@ def initialize(db, directory):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             reminder_id TEXT NOT NULL UNIQUE REFERENCES reminders(id) ON DELETE RESTRICT,
             text TEXT NOT NULL, fired_at TEXT NOT NULL, read_at TEXT);
+        CREATE TABLE IF NOT EXISTS google_event_reminders (
+            source TEXT NOT NULL, id TEXT NOT NULL, occurrence TEXT NOT NULL, text TEXT NOT NULL,
+            due_at TEXT NOT NULL, expires_at TEXT NOT NULL, PRIMARY KEY (source, id));
     """)
     db.execute("BEGIN IMMEDIATE")
     if db.execute("SELECT 1 FROM metadata WHERE key='reminder_storage_migrated'").fetchone():

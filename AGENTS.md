@@ -1,33 +1,33 @@
-# Projektové pokyny
+# Project instructions
 
-## Zachování uživatelských změn
+## Preserve user changes
 
-- Změny provedené uživatelem považuj za záměrné. Před úpravou zkontroluj aktuální obsah a existující změny v dotčených souborech. Pokud nevíš, kdo změnu provedl, zachovej ji stejně jako uživatelskou změnu.
-- Na existující změny navazuj a zachovej je i v souborech, které sám upravuješ. Uživatelskou změnu přepiš nebo vrať pouze na výslovný pokyn uživatele. Pokud je pro splnění úkolu nutné do ní zasáhnout a pokyn není jasný, popiš konkrétní střet a nejprve se zeptej.
+- Treat changes made by the user as intentional. Before editing, inspect the current contents and existing changes in the affected files. If you cannot identify who made a change, preserve it as you would a user change.
+- Build on existing changes and preserve them even in files you edit. Overwrite or revert a user change only when explicitly instructed to do so. If the task requires changing it and the instruction is unclear, describe the specific conflict and ask first.
 
-## Spouštění testů
+## Run tests
 
-- Po změně spusť testy relevantní pro upravenou část projektu, i když jde o drobnou změnu.
-- Všechny testy spusť před každým commitem nebo na výslovné vyžádání uživatele.
+- After a change, run the tests relevant to the affected part of the project, even for a small change.
+- Run all tests before every commit or when explicitly requested by the user.
 
 ## Log files
 
 - Store saved test output and diagnostic logs in `logs/` under the project root, never directly in the root directory.
 - Create the directory before redirecting output. Keep non-log test artifacts in `test-output/`.
 
-## Dvojjazyčná dokumentace
+## Bilingual documentation
 
-- Hlavním zdrojem dokumentace jsou české verze `README.cs.md` a `FUTURE_WORK.cs.md`.
-- Při běžné práci čti pouze příslušnou českou verzi. Anglické protějšky `README.md` a `FUTURE_WORK.md` nečti ani nenačítej společně s českými verzemi; obě jazykové verze čti pouze při překladu a kontrole jejich synchronizace před commitem.
-- Sekce v souboru `FUTURE_WORK.cs.md` řaď podle ikony v nadpisu: nejprve 💡, poté ✔️ a nakonec ❌. Toto seskupení dodržuj i při přidávání nových sekcí nebo změně jejich stavu.
-- Při každé změně dokumentace README aktualizuj pouze českou verzi `README.cs.md`, anglickou verzi `README.md` aktualizuj podle české verze pouze před každým commitem.
-- Při každé změně seznamu budoucích úkolů aktualizuj pouze českou verzi `FUTURE_WORK.cs.md`, anglickou verzi `FUTURE_WORK.md` aktualizuj podle české verze pouze před každým commitem.
-- Před commitem aktualizuj anglickou jazykovou verzi souborů `README.md` a `FUTURE_WORK.md` aby byla s českou verzí obsahově shodná včetně tabulek, řazení, stavu úkolů, rozhodnutí a odložení implementace.
+- The primary documentation sources are the Czech versions, `README.cs.md` and `FUTURE_WORK.cs.md`.
+- During routine work, read only the relevant Czech version. Read the English counterparts, `README.md` and `FUTURE_WORK.md`, alongside the Czech versions only when translating or checking synchronization before a commit.
+- Group sections in `FUTURE_WORK.cs.md` by their heading icon, with 💡 first, then ✔️, then ❌. Keep this grouping when adding sections or changing their status.
+- For README changes, update only `README.cs.md`. Synchronize `README.md` from the Czech version only before each commit.
+- For future work changes, update only `FUTURE_WORK.cs.md`. Synchronize `FUTURE_WORK.md` from the Czech version only before each commit.
+- Before committing, update `README.md` and `FUTURE_WORK.md` to match the Czech versions in content, including tables, order, task status, decisions and implementation deferrals.
 
-## Evidence budoucích úkolů
+## Track future work
 
-- Do `FUTURE_WORK.cs.md` ani TODO seznamů nezapisuj potřebu uživatelského, ručního, vizuálního či poslechového ověření již hotové práce. Uživatel funkce průběžně kontroluje při používání a nalezené chyby sám hlásí; hotovou práci neponechávej mezi otevřenými úkoly jen kvůli této kontrole.
-- Eviduj konkrétní zbývající implementaci, nahlášené chyby a dohodnutá rozšíření. Technické ověření potřebné k návrhu nové funkce nebo přípravě dosud nedokončené distribuce může být součástí příslušného úkolu.
+- Do not record the need for user, manual, visual or listening checks of completed work in `FUTURE_WORK.cs.md` or TODO lists. The user checks features through regular use and reports any bugs they find. Close completed work even when such a check is pending.
+- Record concrete remaining implementation, reported bugs and agreed enhancements. Technical verification needed to design a new feature or prepare an unfinished distribution may be part of the relevant task.
 
 ## Language of code
 
@@ -43,13 +43,17 @@
 - `npm run format` formats all project-owned source files. Never format generated bundles, third-party libraries, downloaded assets or user data. Respect `.prettierignore` and Ruff exclusions.
 - Ruff is used only through `ruff format`; linting is not part of this workflow.
 
-## Řazení položek a seznamů
+## Sort items and lists
 
-- Všechny výpisy položek a seznamy řaď abecedně podle jména.
-- Pokud seznam obsahuje systémové i uživatelsky přidané položky, zobraz nejprve systémové položky a poté uživatelsky přidané. Obě skupiny řaď samostatně abecedně podle jména.
+- Sort all item listings and lists alphabetically by name.
+- When a list contains both system and user-added items, show system items first, then user-added items. Sort each group alphabetically by name.
 
-## Oddělení dat od kódu
+## Keep data separate from code
 
-- Upravitelná obsahová data (například knihovny průpovídek, texty postavy a jejich překlady) neukládej přímo do zdrojového kódu.
-- Pro sdílená konfigurační data používej uživatelské hodnoty v `.local/config.json` a distribuční výchozí hodnoty v `config.defaults.json`; jiné obsahové prostředky patří do samostatných datových souborů.
-- Zachovej uživatelské úpravy a explicitní prázdné hodnoty při použití výchozích hodnot. Přidání, úprava ani odstranění obsahových položek nesmí vyžadovat změnu aplikačního kódu.
+- Keep editable content such as remark libraries, character lines and their translations out of source code.
+- Put shared configuration values set by the user in `.local/config.json` and distribution defaults in `config.defaults.json`. Store other content in separate data files.
+- Preserve user edits and explicitly empty values when applying defaults. Adding, editing or removing content must work without changes to application code.
+
+## Build form controls
+
+- Keep the design consistent across forms. Reuse existing designs or CSS classes whenever possible.

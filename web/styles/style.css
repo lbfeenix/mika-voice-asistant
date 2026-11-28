@@ -210,8 +210,22 @@ input[type='file']::file-selector-button {
 }
 select,
 textarea,
-input[type='number'] {
+:where(
+  input:not(
+    :is(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='file'],
+      [type='hidden'],
+      [type='button'],
+      [type='submit'],
+      [type='reset']
+    )
+  )
+) {
   width: 100%;
+  min-width: 0;
   border: 1px solid var(--field-border);
   border-radius: 8px;
   background: var(--surface);
@@ -223,18 +237,6 @@ input[type='number'] {
 textarea {
   resize: vertical;
   min-height: 74px;
-}
-.mic-row {
-  display: flex;
-  gap: 8px;
-}
-.mic-row select {
-  min-width: 0;
-}
-.mic-row button {
-  flex-shrink: 0;
-  font-size: 12px;
-  padding: 10px;
 }
 button {
   background: var(--accent);
@@ -439,9 +441,6 @@ footer {
   .intro {
     padding-top: 30px;
   }
-  .mic-row {
-    flex-direction: column;
-  }
   .badge {
     font-size: 9px;
   }
@@ -615,7 +614,7 @@ dialog p {
   grid-template-columns: 1.5fr 1fr;
   gap: 15px;
 }
-.speech-actions {
+.button-row {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -635,7 +634,7 @@ dialog p {
   .speech-panel .badge {
     font-size: 9px;
   }
-  .speech-actions button {
+  .button-row button {
     flex: 1;
   }
 }
@@ -644,23 +643,8 @@ dialog p {
   padding-top: 12px;
   margin-top: 20px;
 }
-.listen-panel details {
-  margin-top: 14px;
-}
-.listen-panel summary {
-  font-size: 12px;
-  color: var(--accent);
-  cursor: pointer;
-}
 .listen-settings input[type='text'] {
-  width: 100%;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
   padding: 10px;
-  font: inherit;
-  font-size: 13px;
 }
 .listen-settings input[type='range'] {
   width: 100%;
@@ -775,15 +759,6 @@ dialog p {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-}
-.conversation-switches {
-  display: flex;
-  gap: 24px;
-  flex-wrap: wrap;
-  margin-bottom: 20px;
-}
-.conversation-switches .checkbox {
-  margin: 0;
 }
 .companion-grid {
   display: grid;
@@ -951,16 +926,8 @@ dialog p {
   font-weight: 500;
   margin: 0 0 12px;
 }
-.settings-section .listen-panel {
-  border: 0;
-  margin: 0;
-  padding: 0;
-}
 .conversation-settings .listen-panel > label:has(#continuousListen) {
   display: none;
-}
-.conversation-settings .recognition-settings {
-  margin-top: 20px;
 }
 .conversation-settings .step {
   display: none;
@@ -1033,9 +1000,6 @@ dialog p {
   .companion-toolbar h1 {
     font-size: 27px;
   }
-  .conversation-switches {
-    gap: 12px;
-  }
   .companion-chat .conversation {
     padding: 12px;
   }
@@ -1076,7 +1040,7 @@ dialog p {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.location-settings {
+#locationSettings {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 14px 16px;
@@ -1095,16 +1059,9 @@ dialog p {
   margin: 0 0 6px;
 }
 .location-row input[type='text'] {
-  width: 100%;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
   padding: 10px;
-  font: inherit;
-  font-size: 13px;
 }
-.location-settings .hint {
+:where(#locationSettings) .hint {
   margin-top: 8px;
 }
 #locationStatus {
@@ -1117,15 +1074,7 @@ dialog p {
   }
 }
 .chat-library {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 15px;
-  margin-bottom: 16px;
   font-size: 12px;
-}
-.chat-library summary {
-  color: var(--accent);
-  cursor: pointer;
 }
 .library-rename {
   display: flex;
@@ -1156,56 +1105,18 @@ dialog p {
 .companion-chat .chat-library .hint {
   font-size: 10px;
 }
-.profile-panel,
-.home-assistant-panel {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 14px 16px;
-  margin: 16px 0;
-}
-.profile-panel summary,
-.home-assistant-panel summary {
-  color: var(--accent);
-  font-size: 13px;
-  cursor: pointer;
-}
 .profile-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 16px;
 }
-.profile-grid input {
-  width: 100%;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  padding: 12px;
-  font: inherit;
-  font-size: 13px;
-}
 #profileStatus {
   color: var(--accent);
-}
-.conversation-settings .profile-panel,
-.conversation-settings .home-assistant-panel {
-  margin: 20px 0;
 }
 @media (max-width: 600px) {
   .profile-grid {
     grid-template-columns: 1fr;
   }
-}
-.assistant-panel > input[type='text'],
-.home-assistant-panel > input {
-  width: 100%;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  padding: 12px;
-  font: inherit;
-  font-size: 13px;
 }
 #assistantStatus {
   color: var(--accent);
@@ -1648,10 +1559,7 @@ dialog p {
 .avatar-library .hint {
   overflow-wrap: anywhere;
 }
-.avatar-controls .speech-actions {
-  flex-wrap: wrap;
-}
-.avatar-controls .speech-actions button {
+.avatar-controls .button-row button {
   font-size: 12px;
 }
 .avatar-controls #avatarLibraryStatus.error {
@@ -1716,37 +1624,31 @@ body.avatar-focus {
   border-color: var(--user-border);
 }
 
-.avatar-animations,
-.codex-limits-panel,
-.memory-settings-box {
+.form-fieldset {
   min-width: 0;
   margin: 20px 0 12px;
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.avatar-animations legend,
-.codex-limits-panel legend,
-.memory-settings-box > legend {
+.form-fieldset > legend {
   padding: 0 6px;
   font-size: 14px;
   color: var(--text);
 }
-.avatar-animations > label:first-of-type,
-.codex-limits-panel > label:first-of-type,
-.memory-settings-box > label:first-of-type {
+.form-fieldset > label:first-of-type {
   margin-top: 0;
 }
 
-.conversation-settings .settings-heading {
+[data-dialog-handle] {
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
-.conversation-settings .settings-heading.dragging {
+[data-dialog-handle].dragging {
   cursor: grabbing;
 }
-.conversation-settings .settings-heading button {
+[data-dialog-handle] button {
   cursor: pointer;
 }
 
@@ -1816,8 +1718,7 @@ body.avatar-focus {
 .vrma-item button {
   font-size: 12px;
 }
-.avatar-animations input[type='file'] {
-  max-width: 100%;
+:where(#avatarAnimationLibrary) input[type='file'] {
   color: var(--muted);
 }
 
@@ -1875,13 +1776,8 @@ body.avatar-focus {
   color: var(--muted);
 }
 .vrma-rules input:not([type='checkbox']),
-.avatar-animations input[type='number'] {
-  width: 100%;
+#avatarAnimationLibrary input[type='number'] {
   padding: 9px;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
   font: inherit;
 }
 .vrma-rules .checkbox {
@@ -1979,42 +1875,6 @@ body.avatar-focus {
   margin-top: 18px;
 }
 
-.animation-click-picker {
-  margin: 16px 0;
-}
-.animation-click-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.animation-click-row .checkbox,
-.animation-click-row button {
-  margin: 0;
-}
-.animation-click-options {
-  margin: 10px 0 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  max-height: 250px;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 12px;
-}
-.animation-click-options[hidden] {
-  display: none;
-}
-.animation-click-options .checkbox {
-  margin: 0;
-}
-@media (max-width: 520px) {
-  .animation-click-options {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* On desktop, size both columns from the remaining viewport after the header.
    Keep the narrow stacked layout scrollable and avatar-only mode unchanged. */
 @media (min-width: 901px) {
@@ -2067,35 +1927,7 @@ body.avatar-focus {
   z-index: 1000;
 }
 
-.animation-click-options {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-}
-.animation-click-body {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 12px;
-  align-content: start;
-}
-.animation-click-specials {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border-left: 1px solid var(--line);
-  padding-left: 12px;
-}
-@media (max-width: 520px) {
-  .animation-click-options,
-  .animation-click-body {
-    grid-template-columns: 1fr;
-  }
-  .animation-click-specials {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-    padding: 10px 0 0;
-  }
-}
-
-.language-panel {
+fieldset#languageSettings {
   margin: 20px 0;
 }
 label[hidden] {
@@ -2120,27 +1952,10 @@ label[hidden] {
   font-weight: 400;
 }
 
-.voice-library {
-  margin: 16px 0;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.voice-library > summary {
-  cursor: pointer;
-}
-.voice-library > progress {
-  width: 100%;
-  margin-top: 12px;
-  accent-color: var(--accent);
-}
 #voiceCacheProgress {
   width: 100%;
   margin-top: 12px;
   accent-color: var(--accent);
-}
-.voice-library .speech-actions {
-  flex-wrap: wrap;
 }
 
 .help-dialog {
@@ -2435,12 +2250,6 @@ label[hidden] {
 .music-toolbar-status.error {
   color: var(--error);
 }
-.animation-dance {
-  align-items: center;
-}
-.animation-dance input[type='number'] {
-  width: 100%;
-}
 .animation-bpm-control {
   display: flex;
   align-items: center;
@@ -2488,93 +2297,54 @@ label[hidden] {
 .vrma-rules input[aria-invalid='true'] {
   border-color: var(--error);
 }
-.recognition-tuning-panel {
-  margin: 20px 0;
-}
-.recognition-tuning-panel > .section-title {
-  margin-bottom: 10px;
-}
-.recognition-tuning-group {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 14px 16px;
-  margin-top: 14px;
-}
-.recognition-tuning-group > summary {
-  cursor: pointer;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
-}
-.recognition-tuning-group > summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-}
-.recognition-tuning-grid {
+.form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 18px;
 }
-.recognition-tuning-grid > div {
+.form-grid-stacked {
+  display: block;
+}
+.form-grid > div {
   min-width: 0;
 }
-#recognitionReferenceSettings .recognition-tuning-grid > div:first-child {
+#recognitionReferenceSettings .form-grid > div:first-child {
   grid-column: 1 / -1;
 }
-.recognition-tuning-grid input[type='number'],
-.recognition-tuning-grid input[type='time'] {
-  width: 100%;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  padding: 12px;
-  font: inherit;
-  font-size: 13px;
-}
-.recognition-tuning-grid input:focus-visible {
+.form-grid input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.recognition-tuning-grid input[aria-invalid='true'] {
+.form-grid input[aria-invalid='true'] {
   border-color: var(--error);
 }
-.recognition-tuning-grid input:disabled {
-  opacity: 0.5;
-}
-.recognition-tuning-grid .hint {
+.form-grid .hint {
   margin-top: 6px;
 }
-.recognition-tuning-grid fieldset {
+.form-grid fieldset {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   margin: 14px 0 0;
   padding: 10px 14px 14px;
 }
-.recognition-tuning-grid legend {
+.form-grid legend {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--text);
   padding: 0 6px;
 }
-.recognition-tuning-grid .checkbox {
+.form-grid .checkbox {
   margin-top: 12px;
-}
-.recognition-quality-groups {
-  display: block;
 }
 #recognitionTuningStatus.error {
   color: var(--error);
 }
 @media (max-width: 600px) {
-  .recognition-tuning-grid {
+  .form-grid {
     grid-template-columns: 1fr;
   }
-  .recognition-tuning-group {
-    padding: 12px;
-  }
 }
-.recognition-range {
+.field-range {
   display: block;
   margin-top: 3px;
   font-variant-numeric: tabular-nums;
@@ -2582,10 +2352,8 @@ label[hidden] {
 #applicationOptionsStatus.error {
   color: var(--error);
 }
-[data-runtime-group] > h3 {
-  font-size: 14px;
+.form-fieldset > .form-legend-medium {
   font-weight: 500;
-  color: var(--accent);
   margin: 0;
 }
 .music-command-row {
@@ -2595,13 +2363,7 @@ label[hidden] {
   align-items: end;
 }
 .music-command-row input[type='text'] {
-  width: 100%;
-  min-width: 0;
   padding: 9px;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
   font: inherit;
 }
 .music-command-row .checkbox {
@@ -2613,22 +2375,39 @@ label[hidden] {
   }
 }
 
-/* Collapsible settings and diagnostics in the conversation dialogs. */
+/* Settings cards and inset editors share the same panel and summary styles. */
 .layout > .settings-panel {
   align-self: start;
 }
-.settings-panel {
+.settings-panel,
+details.settings-disclosure,
+.form-group {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 14px 16px;
+}
+.settings-panel {
   margin: 16px 0;
 }
-.settings-panel > summary {
+details.settings-disclosure {
+  min-width: 0;
+  margin: 14px 0 0;
+}
+.form-group {
+  margin-top: 14px;
+}
+.settings-panel > summary,
+details.settings-disclosure > summary {
   color: var(--accent);
   font-size: 13px;
   cursor: pointer;
 }
-.settings-panel > summary:focus-visible {
+details.settings-disclosure > summary {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.settings-panel > summary:focus-visible,
+details.settings-disclosure > summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
@@ -2638,6 +2417,15 @@ label[hidden] {
 .settings-panel[open] > summary {
   margin-bottom: 16px;
 }
+details.settings-disclosure[open] > summary {
+  margin-bottom: 14px;
+}
+@media (max-width: 600px) {
+  details.settings-disclosure,
+  .form-group {
+    padding: 12px;
+  }
+}
 .conversation-settings .settings-panel {
   margin: 20px 0;
   padding: 14px 16px;
@@ -2646,7 +2434,7 @@ label[hidden] {
   margin: 0;
 }
 
-.microphone-panel .listen-panel {
+#microphoneSettings .listen-panel {
   border: 0;
   margin: 0;
   padding: 0;
@@ -2658,21 +2446,11 @@ label[hidden] {
   margin: 0 0 12px;
 }
 
-.diagnostic-panel {
-  margin: 18px 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.diagnostic-panel > summary {
-  cursor: pointer;
-  font-weight: 500;
-}
 .avatar-basic-controls > #avatarResetPosition {
   display: block;
   margin-top: 12px;
 }
-.diagnostic-panel > .results {
+.settings-disclosure > .results {
   margin: 16px 0 0;
 }
 .conversation-settings .music-readings {
@@ -2765,12 +2543,7 @@ label[hidden] {
 .event-rules label > input[type='text'],
 .event-rules label > input:not([type]) {
   display: block;
-  width: 100%;
   padding: 10px;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
 }
 
 .reminder-item {
@@ -2859,8 +2632,8 @@ label[hidden] {
   max-height: none;
   overflow: visible;
 }
-.memory-settings-box input:not([type='checkbox']),
-.memory-settings-box textarea {
+.form-fieldset input:not([type='checkbox']),
+.form-fieldset textarea {
   max-width: 100%;
 }
 
@@ -2899,71 +2672,23 @@ label[hidden] {
   background: var(--user-bg);
 }
 
-/* Share the editor appearance across sections while keeping list rows compact. */
-details:not(.card):not(
-    :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
-  ) {
-  box-sizing: border-box;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 14px 16px;
-  margin: 14px 0 0;
-}
-details:not(.card):not(
-    :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
-  )
-  > summary {
-  cursor: pointer;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-details:not(.card):not(
-    :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
-  )
-  > summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-}
-details:not(.card):not(
-    :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
-  )[open]
-  > summary {
-  margin-bottom: 14px;
-}
-@media (max-width: 600px) {
-  details:not(.card):not(
-      :where(.vrma-rules, .event-rules, .supplement-menu, #summarySources > details)
-    ) {
-    padding: 12px;
-  }
-}
-
 .emoji-mapping-play:disabled {
   opacity: 0.4;
   cursor: default;
 }
 :where(
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(
-      [type='hidden']
-    ):not([type='button']):not([type='submit']):not([type='reset'])
-) {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--field-border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  padding: 12px;
-  font: inherit;
-  font-size: 13px;
-}
-:where(
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(
-      [type='hidden']
-    ):not([type='button']):not([type='submit']):not([type='reset'])
+  input:not(
+    :is(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='file'],
+      [type='hidden'],
+      [type='button'],
+      [type='submit'],
+      [type='reset']
+    )
+  )
 ):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -3047,7 +2772,7 @@ details:not(.card):not(
   box-shadow: none;
   outline: 0;
 }
-.display-panel input[type='file'] {
+#displaySettings input[type='file'] {
   font: inherit;
 }
 .avatar-color-controls {
@@ -3194,12 +2919,16 @@ details:not(.card):not(
 .vocal-library-rules > summary {
   padding-right: 40px;
 }
-.vocal-library-rules .speech-actions button,
+.vocal-library-rules .button-row button,
 .vocal-library-file button {
   margin-top: 0;
 }
 .vocal-library-files {
   min-width: 0;
+  margin: 18px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 .vocal-library-file {
   min-height: 42px;
@@ -3213,9 +2942,6 @@ details:not(.card):not(
   padding: 12px 108px 12px 0;
   overflow-wrap: anywhere;
   line-height: 18px;
-}
-.vocal-library .speech-actions {
-  flex-wrap: wrap;
 }
 .vocal-library input[type='file'] {
   max-width: 100%;
@@ -3245,7 +2971,7 @@ details:not(.card):not(
   border-radius: 8px;
   background: #111;
 }
-.vocal-library .speech-actions input:not([type='file']) {
+.vocal-library .button-row input:not([type='file']) {
   flex: 1 1 200px;
   min-width: 0;
 }

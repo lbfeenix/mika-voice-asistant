@@ -88,9 +88,9 @@ assert.equal(w.HlasI18n.t('Languages'), 'Jazyky');
 assert.match(el('ollamaToolsWarning').textContent, /Tento model nepodporuje volání nástrojů/);
 assert.match(el('ollamaToolsWarning').textContent, /Ovládání Home Assistantu a volně formulované/);
 for (const [selector, title] of [
-  ['.recognition-settings', 'Přepis řeči na text (STT)'],
-  ['.connection-panel', 'AI model a chat (LLM)'],
-  ['.speech-panel', 'Hlas odpovědi (TTS)'],
+  ['#recognitionSettings', 'Přepis řeči na text (STT)'],
+  ['#connectionSettings', 'AI model a chat (LLM)'],
+  ['#speechSettings', 'Hlas odpovědi (TTS)'],
 ]) {
   assert.ok(d.querySelector(selector + '>summary').textContent.startsWith(title));
 }
@@ -130,9 +130,9 @@ assert.equal(el('languageHeading').textContent, 'Languages');
 assert.match(el('ollamaToolsWarning').textContent, /This model does not support tool calling/);
 assert.match(el('ollamaToolsWarning').textContent, /Home Assistant control and flexible Mika/);
 for (const [selector, title] of [
-  ['.recognition-settings', 'Speech to text (STT)'],
-  ['.connection-panel', 'AI model and chat (LLM)'],
-  ['.speech-panel', 'Response voice (TTS)'],
+  ['#recognitionSettings', 'Speech to text (STT)'],
+  ['#connectionSettings', 'AI model and chat (LLM)'],
+  ['#speechSettings', 'Response voice (TTS)'],
 ]) {
   assert.ok(d.querySelector(selector + '>summary').textContent.startsWith(title));
 }

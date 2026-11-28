@@ -36,8 +36,8 @@
     if (force || signature !== next) {
       signature = next;
       const cards = state.components.map((item) => {
-        const card = node('section', '', 'component-item');
-        card.append(node('h3', t(item.name)), node('p', t(item.description), 'hint'));
+        const card = node('fieldset', '', 'component-item form-fieldset');
+        card.append(node('legend', t(item.name)), node('p', t(item.description), 'hint'));
         card.append(
           node(
             'p',

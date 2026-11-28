@@ -211,6 +211,42 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   delayedSources.forEach((source) => source.onended());
   assert.equal(delayedEnded, 1);
 
+  const buffered = new Playback([], 3);
+  const beforeBuffered = context.created.length;
+  const largePacket = { ...packet, wav: wav(24000) };
+  buffered.append(largePacket);
+  buffered.start(
+    player,
+    () => {},
+    () => assert.fail('Unexpected autoplay failure'),
+  );
+  await settle();
+  for (let second = 1; second <= 4; second += 1) {
+    context.currentTime += 1.3;
+    buffered.append(largePacket);
+    if (second === 1) assert.equal(context.created.length, beforeBuffered);
+  }
+  const bufferedSources = context.created.slice(beforeBuffered);
+  assert.equal(bufferedSources.length, 5);
+  for (let i = 1; i < bufferedSources.length; i += 1) {
+    assert.equal(bufferedSources[i].time, bufferedSources[i - 1].time + 1);
+  }
+  buffered.stop();
+
+  const shortStream = new Playback([], 3);
+  const beforeShort = context.created.length;
+  shortStream.append(packet);
+  shortStream.start(
+    player,
+    () => {},
+    () => assert.fail('Unexpected autoplay failure'),
+  );
+  await settle();
+  assert.equal(context.created.length, beforeShort);
+  shortStream.complete();
+  assert.equal(context.created.length, beforeShort + 2, 'Play short speech at network completion');
+  shortStream.stop();
+
   let allowAudio = false,
     startedAudio = 0;
   const blockedPlayer = {

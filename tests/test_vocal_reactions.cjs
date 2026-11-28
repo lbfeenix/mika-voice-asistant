@@ -20,7 +20,7 @@ const savedSection = el('vocalReactionStatus').closest('details');
 assert.ok(savedSection, 'Saved reactions have their own collapsible section');
 assert.equal(
   savedSection.previousElementSibling,
-  d.querySelector('.speech-panel'),
+  d.querySelector('#speechSettings'),
   'Saved reactions have a separate section immediately after TTS settings',
 );
 assert.equal(

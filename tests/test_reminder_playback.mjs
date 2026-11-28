@@ -38,7 +38,12 @@ for (const outcome of ['success', 'error', 'cancel', 'rejected', 'no-play']) {
 }
 console.log('Reminder playback acknowledgement tests passed.');
 
-for (const success of [true, false]) {
+for (const [google, success] of [
+  [false, true],
+  [false, false],
+  [true, true],
+  [true, false],
+]) {
   const dom = new JSDOM(
     '<div id="reminderItems"></div><div id="reminderStatus"></div><button id="addReminder"></button>',
     { runScripts: 'outside-only' },
@@ -54,26 +59,36 @@ for (const success of [true, false]) {
     });
   });
   w.fetch = async (url, options) => {
-    if (options?.body) requests.push(JSON.parse(options.body));
+    const body = options?.body && JSON.parse(options.body);
+    if (body) requests.push(body);
+    const reminder = { id: 'due', text: 'Reminder', ...(google && { source: 'google-calendar' }) };
     return {
       ok: true,
       json: async () =>
-        url.includes('/events?wait=1')
-          ? {
-              items: [],
-              csrf: 'token',
-              events: [{ event: 'reminder-fired', reminder: { id: 'due', text: 'Reminder' } }],
-            }
-          : { items: [], csrf: 'token' },
+        body?.action === 'claim-google'
+          ? { claim: { token: 'claim-token', item: reminder } }
+          : url.includes('/events?wait=1')
+            ? {
+                items: [],
+                csrf: 'token',
+                events: [{ event: 'reminder-fired', reminder }],
+              }
+            : { items: [], csrf: 'token' },
     };
   };
   w.confirmDeletion = confirmDeletion;
   w.eval(reminderSource);
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(requests, [], 'Receiving an event does not acknowledge playback');
+  const initial = google ? [{ action: 'claim-google', id: 'due' }] : [];
+  assert.deepEqual(requests, initial, 'Receiving an event does not acknowledge playback');
   complete(success);
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(requests, success ? [{ action: 'acknowledge', id: 'due' }] : []);
+  const final = google
+    ? [{ action: 'finish-google', id: 'due', token: 'claim-token', played: success }]
+    : success
+      ? [{ action: 'acknowledge', id: 'due' }]
+      : [];
+  assert.deepEqual(requests, [...initial, ...final]);
   dom.window.close();
 }
 console.log('Reminder frontend acknowledgement tests passed.');

@@ -1,9 +1,12 @@
 """Persistent local reminders and a backend-owned due-time scheduler."""
 
 from datetime import datetime, timezone
+import secrets
 import threading
+import time
 import uuid
 
+from mika.calendar_reminders import CalendarReminderQueue, GOOGLE_SOURCE
 from mika.notifications import NotificationHistory
 
 
@@ -57,6 +60,8 @@ class ReminderScheduler:
         self.lock = threading.RLock()
         self.events = []
         self.notifications = NotificationHistory(directory)
+        self.google = CalendarReminderQueue(self.notifications)
+        self.google_claims = {}
         with self.notifications.connection() as db:
             self.items = [
                 dict(row)
@@ -154,8 +159,42 @@ class ReminderScheduler:
                 if item["status"] == "pending"
                 and datetime.fromisoformat(item["dueAt"].replace("Z", "+00:00")) <= now
             ]
+            now_monotonic = time.monotonic()
+            self.google_claims = {
+                identifier: claim
+                for identifier, claim in self.google_claims.items()
+                if claim[1] > now_monotonic
+            }
+            items.extend(
+                item for item in self.google.due(now) if item["id"] not in self.google_claims
+            )
             self.notifications.record(items)
             return items
+
+    def claim_google(self, identifier):
+        with self.lock:
+            item = next(
+                (
+                    item
+                    for item in self.due_items()
+                    if item["id"] == identifier and item.get("source") == GOOGLE_SOURCE
+                ),
+                None,
+            )
+            if item is None:
+                return None
+            token = secrets.token_urlsafe(24)
+            self.google_claims[identifier] = (token, time.monotonic() + 180, item)
+            return {"token": token, "item": item}
+
+    def finish_google(self, identifier, token, played):
+        with self.lock:
+            claim = self.google_claims.get(identifier)
+            if claim is None or token != claim[0]:
+                raise ValueError("The Google reminder claim has expired.")
+            completed = self.google.acknowledge(claim[2]) if played else None
+            del self.google_claims[identifier]
+            return completed
 
     def deliver(self, identifier, sender):
         with self.lock:
@@ -163,7 +202,10 @@ class ReminderScheduler:
             if item is None:
                 return False
             sender(item)
-            self.acknowledge(identifier)
+            if item.get("source") == GOOGLE_SOURCE:
+                self.google.acknowledge(item)
+            else:
+                self.acknowledge(identifier)
             return True
 
     def close(self):

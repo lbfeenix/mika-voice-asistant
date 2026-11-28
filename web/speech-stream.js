@@ -79,8 +79,9 @@
     }
   }
   class Playback {
-    constructor(cues = []) {
+    constructor(cues = [], minimumBufferedSeconds = 0) {
       this.cues = cues;
+      this.minimumBufferedSeconds = minimumBufferedSeconds;
       this.records = [];
       this.sources = new Set();
       this.total = 0;
@@ -105,6 +106,7 @@
       this.samples += part.data.length / 2;
       this.records.push(record);
       if (this.scheduling) this.schedule(record);
+      else this.schedulePending();
     }
     start(player, onEnd, onBlocked, output = null, onPlay = () => {}) {
       if (this.closed || this.started) return;
@@ -151,7 +153,8 @@
         this.scheduling ||
         !this.mediaReady ||
         this.player.paused ||
-        this.context.state !== 'running'
+        this.context.state !== 'running' ||
+        (!this.done && this.samples / this.rate < this.minimumBufferedSeconds)
       )
         return;
       // The media element and AudioContext must both be ready before consuming PCM.
@@ -199,6 +202,7 @@
     }
     complete() {
       this.done = true;
+      this.schedulePending();
       this.scheduleEndSilence();
       this.checkEnd();
     }

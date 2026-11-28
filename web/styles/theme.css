@@ -119,7 +119,7 @@
 :root label:has(> input:disabled) {
   color: var(--disabled-text);
 }
-.appearance-panel {
+#appearanceSettings {
   margin-top: 20px;
 }
 .appearance-grid {
@@ -127,10 +127,10 @@
   grid-template-columns: 1fr 1fr;
   gap: 16px;
 }
-.appearance-panel .section-title {
+#appearanceSettings .section-title {
   margin-bottom: 8px;
 }
-.appearance-panel .hint {
+#appearanceSettings .hint {
   margin-top: 12px;
 }
 .chatgpt-login {

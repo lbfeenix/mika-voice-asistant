@@ -358,9 +358,11 @@ export function mountWorkPopup(document, window) {
     if (!el('supplementMenu').contains(event.target)) el('supplementMenu').open = false;
   });
   el('supplementMenu').addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      el('supplementMenu').open = false;
-      el('supplementMenu').querySelector('summary').focus();
+    const menu = el('supplementMenu');
+    if (event.key === 'Escape' && menu.open) {
+      event.preventDefault();
+      menu.open = false;
+      menu.querySelector('summary').focus();
     }
   });
   function positionMenu() {

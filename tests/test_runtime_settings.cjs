@@ -70,12 +70,12 @@ async function change(w, id, value) {
   );
   assert.equal(
     el('contextMaxMessages').closest('[data-runtime-group]').tagName,
-    'SECTION',
+    'FIELDSET',
     'Context settings stay expanded within the chat panel',
   );
   assert.ok(el('speechBufferTotal').closest('details'), 'Advanced options are collapsible');
   assert.deepEqual(config.values, {}, 'Do not save inherited defaults on first load');
-  assert.ok(el('resourceEnterSeconds').closest('.resource-panel'));
+  assert.ok(el('resourceEnterSeconds').closest('#resourceSettings'));
   assert.equal(el('resourceEnterSeconds').value, '6');
   await change(w, 'resourceEnterSeconds', 30);
   assert.equal(el('resourceResumeSeconds').value, '45');
@@ -121,18 +121,18 @@ async function change(w, id, value) {
   for (const window of [w, cw, early.window]) {
     const location = window.document.getElementById('locationHighAccuracy');
     const attachments = window.document.getElementById('attachmentMaxFileMiB');
-    assert.ok(location.closest('.location-settings'));
-    assert.ok(location.closest('.profile-panel'));
-    assert.ok(attachments.closest('.connection-panel'));
+    assert.ok(location.closest('#locationSettings'));
+    assert.ok(location.closest('#profileSettings'));
+    assert.ok(attachments.closest('#connectionSettings'));
     assert.equal(location.closest('#applicationOptions'), null);
     assert.equal(attachments.closest('#applicationOptions'), null);
     for (const [id, selector] of [
-      ['chatTimeoutSeconds', '.connection-panel'],
-      ['homeTimeoutSeconds', '.home-assistant-panel'],
-      ['contextMaxMessages', '.connection-panel'],
-      ['backupRetentionCount', '.connection-panel'],
-      ['speechBufferTotal', '.speech-panel'],
-      ['speechBufferPerAnswer', '.speech-panel'],
+      ['chatTimeoutSeconds', '#connectionSettings'],
+      ['homeTimeoutSeconds', '#homeAssistantSettings'],
+      ['contextMaxMessages', '#connectionSettings'],
+      ['backupRetentionCount', '#connectionSettings'],
+      ['speechBufferTotal', '#speechSettings'],
+      ['speechBufferPerAnswer', '#speechSettings'],
     ]) {
       assert.ok(window.document.getElementById(id).closest(selector), id);
     }
@@ -154,19 +154,19 @@ async function change(w, id, value) {
   }
   await change(cw, 'locationHighAccuracy', true);
   assert.equal(config.values.locationHighAccuracy, true);
-  assert.ok(cw.document.getElementById('applicationOptionsStatus').closest('.profile-panel'));
+  assert.ok(cw.document.getElementById('applicationOptionsStatus').closest('#profileSettings'));
   await change(cw, 'homeTimeoutSeconds', 121);
   assert.equal(
     cw.document.getElementById('homeTimeoutSeconds').getAttribute('aria-invalid'),
     'true',
   );
   assert.ok(
-    cw.document.getElementById('applicationOptionsStatus').closest('.home-assistant-panel'),
+    cw.document.getElementById('applicationOptionsStatus').closest('#homeAssistantSettings'),
   );
   await change(cw, 'homeTimeoutSeconds', 60);
   assert.equal(config.values.homeTimeoutSeconds, 60);
   await change(cw, 'speechBufferPerAnswer', 2);
-  assert.ok(cw.document.getElementById('applicationOptionsStatus').closest('.speech-panel'));
+  assert.ok(cw.document.getElementById('applicationOptionsStatus').closest('#speechSettings'));
   await change(cw, 'speechBufferTotal', 2);
   assert.equal(config.values.speechBufferTotal, 2);
   assert.equal(config.values.speechBufferPerAnswer, 2);
@@ -175,7 +175,7 @@ async function change(w, id, value) {
     cw.document.getElementById('attachmentMaxFileMiB').getAttribute('aria-invalid'),
     'true',
   );
-  assert.ok(cw.document.getElementById('applicationOptionsStatus').closest('.connection-panel'));
+  assert.ok(cw.document.getElementById('applicationOptionsStatus').closest('#connectionSettings'));
   assert.equal(
     config.values.attachmentMaxFileMiB,
     undefined,

@@ -58,6 +58,7 @@ const el = (id) => {
 let current = { phase: 'idle', history: [], text: '', question: '', turn: 0 };
 let connected = false;
 let localExecutions = 0;
+let searchSettings = { provider: 'none', region: 'auto', has_key: false };
 const completedEvents = [];
 async function fetch(path, options = {}) {
   requests.push({ path, options });
@@ -77,7 +78,18 @@ async function fetch(path, options = {}) {
   else if (path === '/api/chat/status') payload = current;
   else if (path === '/api/chat/models')
     payload = { models: [{ id: 'test-model', name: 'Model Test' }] };
-  else if (path === '/api/chat/interrupt') {
+  else if (path === '/api/ollama/web-search') {
+    if (options.body) {
+      assert.equal(options.headers['X-Local-Token'], 'test-csrf');
+      const { provider, region, key } = JSON.parse(options.body);
+      searchSettings = {
+        provider,
+        region,
+        has_key: key === undefined ? searchSettings.has_key : !!key,
+      };
+    }
+    payload = searchSettings;
+  } else if (path === '/api/chat/interrupt') {
     current = { ...current, phase: 'cancelled', message: 'Přerušeno' };
     payload = { phase: 'cancelled' };
   } else if (path === '/api/chat/local-action/claim') payload = { event_id: 'dance-stop' };
@@ -182,6 +194,38 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   };
   vm.runInContext(fs.readFileSync('web/chat.js', 'utf8'), context);
   await settle();
+  assert.equal(el('ollamaWebProvider').value, 'none');
+  assert.equal(el('ollamaWebKey').placeholder, '');
+  el('ollamaWebProvider').value = 'ollama';
+  el('ollamaWebProvider').listeners.get('change')();
+  assert.equal(el('ollamaWebOptions').hidden, false);
+  assert.equal(el('ddgsWebOptions').hidden, true);
+  el('ollamaWebKey').value = 'test-key';
+  await el('ollamaWebSave').listeners.get('click')();
+  assert.equal(el('ollamaWebKey').value, '');
+  assert.equal(el('ollamaWebKey').placeholder, '••••••••');
+  assert.equal(el('ollamaWebRemove').disabled, false);
+  el('ollamaWebProvider').value = 'ddgs';
+  el('ollamaWebProvider').listeners.get('change')();
+  assert.equal(el('ollamaWebOptions').hidden, true);
+  assert.equal(el('ddgsWebOptions').hidden, false);
+  el('ddgsWebRegion').value = 'cz-cs';
+  await el('ollamaWebSave').listeners.get('click')();
+  assert.equal(el('ollamaWebKey').placeholder, '••••••••');
+  await el('ollamaWebRemove').listeners.get('click')();
+  assert.equal(el('ollamaWebProvider').value, 'ddgs');
+  assert.equal(el('ollamaWebKey').placeholder, '');
+  assert.equal(el('ollamaWebRemove').disabled, true);
+  assert.deepEqual(
+    requests
+      .filter(({ path, options }) => path === '/api/ollama/web-search' && options.body)
+      .map(({ options }) => JSON.parse(options.body)),
+    [
+      { provider: 'ollama', region: 'auto', key: 'test-key' },
+      { provider: 'ddgs', region: 'cz-cs' },
+      { provider: 'ddgs', region: 'cz-cs', key: '' },
+    ],
+  );
   assert.equal(messages.scrollCalls.length, 1, 'Loading history scrolls to the latest message');
   assert.equal(messages.scrollCalls.at(-1).top, 1200);
   assert.equal(messages.scrollCalls.at(-1).behavior, 'instant');

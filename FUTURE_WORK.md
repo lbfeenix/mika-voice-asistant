@@ -2,82 +2,9 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Remaining implementation, confirmed outcomes and deferred ideas; updated November 25, 2026.
+Open tasks and deferred ideas. Updated November 27, 2026.
 Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
-Sections marked 💡 contain open tasks; ✔️ sections contain confirmed outcomes; ❌ sections contain deferred or rejected options. Recording a task does not authorize starting implementation automatically.
-
-## 💡 Retain dictation between work window sessions
-
-This extends the original November 20, 2026 proposal. The shared window, dictation, photo capture
-and copying are implemented. The remaining work is to retain content after closing the window.
-
-- Design a retention period and explicit deletion for saved text. The agreed first version starts empty each time the window opens and keeps text when switching tools inside it.
-- Preserve the last dictation after the work window closes and offer to resume it or start a new one.
-
-## 💡 Switchable assistant profiles: an idea to explore
-
-User idea from November 20, 2026; record for later exploration only, without implementation now. Allow switching between separate personalities: for example, Jarvis as a male technical expert remembering technical matters, and Mika as a female entertaining assistant for lighthearted conversations.
-
-- **Identity and behavior:** each profile has its own name, gender, personality, role and communication style.
-- **Settings:** switching profiles also switches LLM settings including instructions and parameters, voice, avatar settings and other related preferences. A profile is broader than avatar selection alone.
-- **Memory and history:** design separation of context, history and long-term memory so Jarvis follows technical topics and Mika her conversations. Shared information and rules for transferring it remain to be explored.
-- **Switching and persistence:** explore simple controls, behavior when switching during a conversation and the scope of shared versus profile-specific settings. Keep editable profile data outside application code; build on `.local/config.json` and `config.defaults.json` while preserving user edits and explicitly empty values.
-- **Line sets:** agreement from November 21, 2026: a profile references a separately stored set of originals and prepared language and gender variants. Different personalities may use different wording and tone. Allow a shared foundation with individual differences; editing one profile must not accidentally change another. Switching profiles only selects a matching saved variant, without automatic conversion or downloads; mark missing variants as a mismatch. Offer manual preparation for all existing profiles during one model load. The scope of shared versus profile-specific language and user details remains to be explored.
-
-## 💡 Google Calendar and Tasks: spoken reminders
-
-Idea confirmed by the user on November 15, 2026; record only for now and defer implementation.
-
-- Connect a Google account through OAuth, initially with read-only access, with selection of calendars and task lists. Use Mika's existing local reminders and speech playback; offer configurable advance warnings for events and an optional daily agenda and task overview.
-- Synchronize event changes and cancellations, account for recurring and all-day events and time zones, and guard against duplicates. Design behavior after connection outages or restarts and rules for missed reminders.
-- Remind the user of incomplete tasks due today and overdue tasks. The public Tasks API currently exposes the due date without a specific time; verify this limitation again during implementation and offer a separate reminder time in Mika if needed. Leave voice creation and editing of events or tasks as a further, separately agreed enhancement.
-- The first version may require both a running backend and an open frontend. Once a Windows application exists, allow synchronization and reminders while minimized, potentially using a system tray icon and Windows notifications. Verify scheduling and speech playback with a hidden window; wrapping the website alone does not provide this behavior. Reminders while the computer is powered off are outside this proposal.
-- Protect authentication tokens locally and allow account disconnection. Store settings in `.local/config.json` with defaults in `config.defaults.json`; keep editable text and translations outside code and preserve custom and explicitly empty values.
-
-## 💡 Jarvis: further system-avatar development
-
-Intent confirmed by the user on November 20, 2026. [Jarvis](README.md#jarvis-system-avatar) is already an implemented system avatar: a complete spatial holographic scene with a planet, voice waves, cube ring, technical circles, points and glow. It replaces the VRM character, reacts separately to the microphone and Mika's voice, and supports rotation and zoom of the whole hologram.
-
-Continue gradually extending and refining it through everyday experience and agreement with the user, especially its visual appearance, audio reactions and interactions. Determine specific features, scope and priorities as development proceeds; this entry establishes no fixed enhancement list. Preserve clarity and switching between Jarvis and VRM avatars, and verify performance during ordinary voice operation.
-
-User idea from November 20, 2026: eventually add cities, places of interest or elevations on Earth as additional data layers. The downloaded map currently contains only coastlines, so these require separate sources. Design presentation and scope later with clarity and performance in mind. Record as future work only, without implementation.
-
-User idea from November 20, 2026: when commanding Jarvis to dance to music, enable music visualization through its waves. Drive them using the actual amplitude and frequency spectrum of captured music; volume affects wave size and frequency components their shape. Reuse the application's music input so visualization also works with system audio capture, not only a microphone. Record as future work only, without implementation. Do not add other ideas from this discussion, such as a custom hologram bow, to the list.
-
-## 💡 Camera: presence, greetings and visual analysis
-
-Ideas confirmed by the user on November 13, 2026. The user has an EMEET PIXY Dual-Camera PTZ 4K Webcam. On November 17, 2026, the user requested the first implementation of local person detection and presence events; the other enhancements remain future work.
-
-The first part is implemented: optional local MediaPipe/EfficientDet detection in a browser worker, camera selection, preview, configurable delays and confidence threshold, and `person-present` / `person-absent` system events in the reaction editor. Missing images mean unknown status; hiding the page and resource saving release the camera. Assignments default to silence and existing user lists are preserved. On November 18, 2026, the user verified departures and arrivals with PIXY, including poor conditions. Users can assign automatic greetings to presence events.
-
-- Later use presence to time ordinary reminders and Mika's initiative appropriately. Handle time-critical reminders separately and allow users to control unsolicited address.
-- Photos are implemented. A button or local voice command opens the live preview. Another captures a JPEG and displays it. You can copy the photo or attach it to the draft and send it with the question. Capture can be canceled. The camera is shared with presence detection and released after capture when detection is disabled. Consider adding short video. Before designing it, verify service and model support, limits and possible frame selection. Direct video analysis would require separate confirmation.
-- Investigate PTZ interfaces, tracking state and person position; do not infer access to internal detections or two separate image inputs from the Dual-Camera label.
-- Process basic presence locally without saving video, separately from explicit media capture and submission for analysis. Distinguish person visible, nobody visible and camera unavailable/off; missing images do not prove departure, nor does absence from the frame prove absence from the computer.
-- On November 17, 2026, the user approved photo preview with button and voice controls; this is implemented. Gesture controls are rejected, see the separate ❌ section. Avatar eye/head tracking must account for PTZ movement: a person centered in a tracked image does not reveal room direction without camera orientation.
-- Keep settings in `.local/config.json` with defaults in `config.defaults.json`; keep editable greetings and translations separate from code. Preserve custom and explicit empty values.
-
-## 💡 Distributable Windows application and desktop companion
-
-On November 19, 2026, the user authorized the desktop prototype and confirmed the repaired result matched expectations after trying it together. The result is also recorded in the ✔️ section below; this open section tracks extensions and distribution. The implemented Electron wrapper uses the existing frontend and Python backend, one window with two modes without reload, a tray icon, a free port and controlled shutdown. Start it with `start-desktop.cmd`; README describes controls and limits. Distribution to other users remains the long-term goal rather than a personal installation; installer packages and automatic updates are not implemented.
-
-- The prototype preserves the web frontend and Python backend in Electron. Pywebview was not selected because its current documentation does not list transparent Windows window support. Investigate wrapper requirements and packaging the backend with its own Python runtime. End users should not install development tools or start servers and browsers manually.
-- Design optional hiding of the desktop character toolbar.
-- Distinguish a single application or installer from literally one EXE file. Consider installed and portable distribution and optional startup after login. Backend and voice-process lifecycle, tray icon and return to the main window are implemented in the prototype; verify reliability in the packaged application.
-- Build on the small base and optional voice component management. Complete download, full installation and runtime measurements for distribution, including Python and the desktop wrapper; verify updates preserve downloaded models. Basic management and environment removal are no longer open implementation work.
-- Define supported Windows versions and hardware profiles; verify operation without NVIDIA, CPU variants and possible other GPU backends. Measure RAM/VRAM, disk, latency and quality, detect available resources and offer suitable models or clear feature limits. Other operating systems require separate assessment.
-- Before distribution, prepare and verify a default set of avatars, vocal reactions, events and assignments, backgrounds and frames. Do not implement this set now: vocal reactions must exclusively use user-uploaded files and conversions, without system laughter, breathing, sighs or automatically created groups. Catalogs in `web/assets/backgrounds/`, `web/assets/animations/`, `web/assets/sounds/` and `web/assets/grounds/` are connected to libraries and HTTP routes but remain empty; distribution content and licenses are outstanding. Store future distribution content in separate data catalogs, apart from personal content; installation and updates must not overwrite customizations or restore explicitly removed items. Resolve licensing, redistribution, modifications and attribution for each asset under the following inventory.
-- Before public distribution, inventory licenses for code, bundled libraries and runtimes, STT/TTS weights, voice references, preset characters, animations, sounds, textures and other assets. Record origin, author, specific license, redistribution/modification permission, commercial restrictions and attribution; replace or exclude items with missing or unclear rights. Private use or download availability does not establish redistribution rights.
-- Prepare clean installation for another user: separate application files from writable settings, models and history, preserve custom content and explicit empty values during updates, and exclude personal data and credentials. Verify installation, update, removal and first launch on a clean computer; review applicable sign-in and external service distribution terms before release.
-
-## 💡 Small application core and optional voice components
-
-Remaining work after the November 17, 2026 implementation. The completed base with Kasandra medium and Amy medium, isolated STT and in-app STT/XTTS/CosyVoice management are described in [README.md](README.md#optional-voice-component-management). Managed-environment uninstallation retaining models and sounds is implemented and is not listed again as future implementation. A clean base environment passed server import and synthesis with both voices; exact measurements and limitations are in the [measurement evidence](docs/base-install-measurement.json).
-
-- **Exact optional component requirements.** Use clean installations to refine download, installed size and temporary free-space estimates in `data/components.json`, including auxiliary environments, sources and caches. Distinguish file size, occupied space and hard links shared across directories. Old approximate XTTS/CosyVoice totals do not establish current package sizes. Verify CPU/GPU variants, compatible dependency sharing and environment reduction separately; optional downloads do not reduce an installation with every feature enabled.
-- **Scope of further cleanup.** Existing controls remove only managed environments and deliberately preserve models, sources and shared caches. Before extending cleanup to these data, design a separate option and cross-feature usage checks; preserve user sounds and settings. Continue avoiding automatic removal of custom paths and shared environments.
-- **CosyVoice for ordinary TTS.** Separate uploaded vocal template conversion from full TTS and investigate already downloaded CosyVoice2-0.5B. Laboratory text generation exists; ordinary speech output integration is missing. Czech is not a declared supported language; verify pronunciation, reliability, quality and latency before offering it. Installing both engines does not guarantee the best quality for every voice or language.
-- **Standalone distribution and clean computer.** Finish packaging with its own Python runtime and desktop wrapper and measure actual size, first installation, update and removal on a clean machine. Existing base measurements of 313.07 MiB files / 319.83 MiB on disk and 458.17 MiB files including host Python are not a finished installer size. Exclude work backups, test data and personal assets. Follow the related distributable Windows application task for licensing and distribution terms.
+Sections marked 💡 contain open tasks. Sections marked ❌ contain deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
 ## 💡 Automatic organization of continuous communication
 
@@ -91,34 +18,14 @@ Remaining parts of the November 12, 2026 proposal, clarified November 15. The fo
 - **Context selection and source retrieval.** Determine when current local full-text search, recent topics and bounded source excerpts suffice and when longer source passages are needed. Semantic search and synonym recognition are not implemented. Extensions should not automatically add another local LLM when using ChatGPT; similarity alone must not decide continuity. When uncertain, avoid permanent classification and ask only when ambiguity changes the reply.
 - **Usage and limits.** Measure actual ChatGPT usage for classification and summaries and adjust default batches and limits accordingly.
 
-## 💡 Further vocal reaction development
+## 💡 Automatic camera movement during dancing
 
-- Consider diagnostics for newly introduced impulses or crackling when comparing originals and conversions. Flag suspicious passages for listening; a strong peak alone does not prove an error and must not cause automatic cutting or muting.
-- Add a male sigh reference, possibly longer sighs and useful laughter types. Breathing is excluded by user decision. Consider melodic humming as a separate experiment.
-- Design possible automatic insertion of vocals into ordinary replies, including frequency, timing and interruption. Do not permanently retain generated replies or audio history.
-- Evaluate additional input formats and compression of saved variants; compare disk use, quality and playback support while preserving originals and voice links.
-- If defects persist, consider other maintained converters on the same references and target voices. Decide through listening and measured requirements, prioritizing fidelity to the selected voice.
+Idea recorded on November 19, 2026; defer implementation for now. The user prefers automatically generated camera movement around the avatar over loading a camera animation for a specific choreography.
 
-## 💡 Context-based conversation initiation
-
-Confirmed plan agreed with the user on November 7, 2026; implement in the future, not as part of recording this note.
-
-- Allow Mika to occasionally initiate an ordinary conversation, beyond task reminders: revisit an earlier topic, ask about its outcome, offer an interesting fact or pose a playful question based on the user's interests.
-- Use relevant history, available memory and genuinely known events; do not imply knowledge of the surroundings, the user's activity or music content without an appropriate source.
-- Separate the application's decision about suitable timing from the model's proposed utterance; the model may also choose silence. Do not call the LLM continuously or require an utterance whenever an interval expires.
-- Track recently used topics to avoid repetition. If the user is uninterested or does not respond, do not keep prompting or demand attention.
-- Offer adjustable initiative, frequency, quiet hours and easy temporary or permanent disabling, including a voice command such as “Mika, do not disturb me now”.
-- Coordinate initiative with listening, voice and text conversations, TTS and animations; do not speak over the user or an ongoing answer. The design must work within Mika without relying on scheduled tasks in ChatGPT itself.
-
-## 💡 Living picture: composition, camera and video
-
-- Add a living-picture mode with a locked camera: prevent orbiting, zooming, panning and automatic reframing while preserving speech, expressions, gestures and optional double-click interactions.
-- In living-picture mode, preserve a shared aspect ratio and composition for the background, character and frame when resizing the window. Choose framing based on animation reach; any hands being cropped by the frame should be a deliberate decision.
-- As another optional improvement, allow uploading background videos alongside the current images; idea noted November 15, 2026, with implementation deferred. For the first version, consider short videos in supported formats (such as MP4/WebM), playing automatically in a muted loop, with animated Mika in front and an optional static frame. Retain image background selection and a shared composition when resizing the window. Extend the library, upload validation, storage and backups; define size limits and serve video in portions without loading the entire file into memory. Handle unsupported videos, playback errors and pausing when the view is not visible; verify the impact on performance and backup size. Assess automatic conversion and compression of arbitrary formats separately. This is an option for the living picture within the application, not a change to the preferred desktop-character direction.
-
-## 💡 Retrieving older history
-
-- Refine targeted retrieval of longer original passages outside current context. Determine when summaries, local search and bounded excerpts are insufficient; coordinate continuity with topic organization.
+- Design an optional dance camera with slow arcs around the avatar, gentle zooming and height changes, also usable during procedural dancing to live music.
+- Adapt movement and framing to avatar size; consider calm front and oblique views as the default rather than continuous 360° orbiting.
+- Build on the existing automatic full-body framing, yield control to the user on manual interaction, and smoothly restore the original view after dancing without overwriting saved camera settings.
+- Keep movement parameters in separate configuration data. Leave VMD camera animation import for specific routines as a possible later extension, outside the initial implementation.
 
 ## 💡 Central shared memory for Mika and ChatGPT through MCP
 
@@ -133,6 +40,107 @@ Example: discuss project development in ChatGPT and save conclusions; later ask 
 - **Sharing scope:** this is a custom shared memory, not automatic access to built-in ChatGPT memory or its entire history. Share selected saved information; preserve separate conversations and personality profiles. This does not revive the frozen experiment controlling Mika's entire conversation through ChatGPT.
 - **Management and reliability:** design change history, protection against concurrent overwriting, duplicates and contradictions, backups and restoration. Define private/shared data and client permissions. Clarify forgetting effects on summaries, source messages and backups; automatic summaries must not overwrite confirmed long-term facts without checks. Treat stored content as reference data rather than action instructions.
 
+## 💡 Additional local LLM providers
+
+In **Settings → AI model and chat (LLM)**, offer more options for running models locally
+alongside Ollama.
+
+- **llama.cpp** through its local HTTP server, `llama-server`.
+  [Server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+- **LM Studio** through its local API server.
+  [Server documentation](https://lmstudio.ai/docs/developer/core/server).
+
+Evaluate a common OpenAI-compatible interface for model listing and streaming chat. Verify that
+replies can be canceled and expose tools such as web search and local commands according to each
+model's capabilities. Default to a local address and operation without another subscription.
+
+## 💡 Additional online LLM providers
+
+Alongside ChatGPT, first evaluate direct integrations with two providers in
+**Settings → AI model and chat (LLM)**.
+
+- **Gemini** as an alternative for Czech conversation. Compare the quality of Czech replies and
+  try built-in Google Search, including sources in the answer.
+  [Gemini API documentation](https://aistudio.google.com/docs/google-search).
+- **Groq** for fast cloud inference, trying larger models and calling tools. Evaluate built-in
+  web search with models that support it. [Groq tool documentation](https://console.groq.com/docs/tool-use/overview).
+- **OpenRouter** later as a single gateway to more models from different providers.
+  [OpenRouter documentation](https://openrouter.ai/docs/quickstart).
+
+Before integrating, check that the selected models and search features are available on free
+tiers or through accounts and subscriptions already in use.
+
+## 💡 Further vocal reaction development
+
+- Consider diagnostics for newly introduced impulses or crackling when comparing originals and conversions. Flag suspicious passages for listening; a strong peak alone does not prove an error and must not cause automatic cutting or muting.
+- Add a male sigh reference, possibly longer sighs and useful laughter types. Breathing is excluded by user decision. Consider melodic humming as a separate experiment.
+- Design possible automatic insertion of vocals into ordinary replies, including frequency, timing and interruption. Do not permanently retain generated replies or audio history.
+- Evaluate additional input formats and compression of saved variants; compare disk use, quality and playback support while preserving originals and voice links.
+- If defects persist, consider other maintained converters on the same references and target voices. Decide through listening and measured requirements, prioritizing fidelity to the selected voice.
+
+## 💡 Distributable Windows application and desktop companion
+
+The goal is to prepare an installer and updates for other users.
+
+- Evaluate Electron's requirements and package the backend with its own Python runtime so users do not have to install development tools or start the server and browser manually.
+- Design optional hiding of the desktop character toolbar.
+- Distinguish a single application or installer from literally one EXE file. Consider installed and portable distribution and optional startup after login. Verify the backend and voice-process lifecycle, tray icon and return to the main window in the packaged application.
+- Complete download, full installation and runtime measurements for distribution, including Python and the desktop wrapper; verify updates preserve downloaded models.
+- Define supported Windows versions and hardware profiles. Verify operation without an NVIDIA GPU, CPU variants and possible other GPU backends. Measure RAM/VRAM, disk, latency and quality. Detect available resources and offer suitable models or clear feature limits. Assess support for other operating systems separately from Windows packaging.
+- Before distribution, prepare and verify a default set of avatars, vocal reactions, events and assignments, backgrounds and frames. Do not implement this set now: vocal reactions must exclusively use user-uploaded files and conversions, without system laughter, breathing, sighs or automatically created groups. Store future distribution content in separate data catalogs, apart from personal content; installation and updates must not overwrite customizations or restore explicitly removed items. Resolve licensing, redistribution, modifications and attribution for each asset under the following inventory.
+- Before public distribution, inventory licenses for code, bundled libraries and runtimes, STT/TTS weights, voice references, preset characters, animations, sounds, textures and other assets. Record origin, author, specific license, redistribution/modification permission, commercial restrictions and attribution; replace or exclude items with missing or unclear rights. Private use or download availability does not establish redistribution rights.
+- Prepare clean installation for another user: separate application files from writable settings, models and history, preserve custom content and explicit empty values during updates, and exclude personal data and credentials. Verify installation, update, removal and first launch on a clean computer; review applicable sign-in and external service distribution terms before release.
+
+## 💡 Retrieving older history
+
+- Refine targeted retrieval of longer original passages outside current context. Determine when summaries, local search and bounded excerpts are insufficient; coordinate continuity with topic organization.
+
+## 💡 Google Calendar and Tasks: spoken reminders
+
+Idea confirmed by the user on November 15, 2026.
+
+- Offer an optional daily agenda and task overview, including all-day events.
+- Remind the user about incomplete tasks due today or overdue. The [Google Tasks API](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) provides the date without a time. Offer a custom reminder time in Mika. Leave voice creation and editing of events or tasks as a separately agreed enhancement.
+- In the distributable Windows app, synchronize and deliver reminders while the window is minimized
+  or hidden. Account for speech playback, the tray icon and Windows notifications. Reminders
+  while the computer is powered off are outside this proposal.
+
+## 💡 Jarvis: further system-avatar development
+
+Intent confirmed by the user on November 20, 2026.
+
+Continue gradually extending and refining it through everyday experience and agreement with the user, especially its visual appearance, audio reactions and interactions. Determine specific features, scope and priorities as development proceeds; this entry establishes no fixed enhancement list. Preserve clarity and switching between Jarvis and VRM avatars, and verify performance during ordinary voice operation.
+
+User idea from November 20, 2026: eventually add cities, places of interest or elevations on Earth as additional data layers. The downloaded map currently contains only coastlines, so these require separate sources. Design presentation and scope later with clarity and performance in mind. Record as future work only, without implementation.
+
+User idea from November 20, 2026: when commanding Jarvis to dance to music, enable music visualization through its waves. Drive them using the actual amplitude and frequency spectrum of captured music; volume affects wave size and frequency components their shape. Reuse the application's music input so visualization also works with system audio capture, not only a microphone. Record as future work only, without implementation. Do not add other ideas from this discussion, such as a custom hologram bow, to the list.
+
+## 💡 Camera: presence, greetings and visual analysis
+
+Ideas confirmed by the user on November 13, 2026. The user has an EMEET PIXY Dual-Camera PTZ 4K Webcam.
+
+- Later use presence to time ordinary reminders and Mika's initiative. Handle time-critical reminders separately and let users set whether Mika can initiate contact.
+- Consider adding short video. Before designing it, verify support in the selected service or model, limits and possible frame selection.
+- Investigate interfaces for PTZ, tracking status and person position. The Dual-Camera label alone does not imply access to internal detections or two separate video inputs.
+- Account for the PTZ camera's orientation if the avatar later follows the user with its eyes and head.
+
+## 💡 Small application core and optional voice components
+
+- **Exact optional component requirements.** Use clean installations to refine download, installed size and temporary free-space estimates in `data/components.json`, including auxiliary environments, sources and caches. Distinguish file size, occupied space and hard links shared across directories. Old approximate XTTS/CosyVoice totals do not establish current package sizes. Verify CPU/GPU variants, compatible dependency sharing and environment reduction separately; optional downloads do not reduce an installation with every feature enabled.
+- **Scope of further cleanup.** For possible removal of models, sources and shared caches, design a separate option and check whether other features use them. Preserve user sounds and settings. Continue avoiding automatic removal of custom paths and shared environments.
+- **CosyVoice for ordinary TTS.** Separate uploaded vocal template conversion from full TTS and investigate already downloaded CosyVoice2-0.5B. Czech is not a declared supported language; verify pronunciation, reliability, quality and latency before offering it. Installing both engines does not guarantee the best quality for every voice or language.
+- **Standalone distribution and clean computer.** Finish packaging with its own Python runtime and desktop wrapper and measure actual size, first installation, update and removal on a clean machine. Exclude work backups, test data and personal assets. Follow the related distributable Windows application task for licensing and distribution terms.
+
+## 💡 Switchable assistant profiles: an idea to explore
+
+User idea from November 20, 2026; record for later exploration only, without implementation now. Allow switching between separate personalities: for example, Jarvis as a male technical expert remembering technical matters, and Mika as a female entertaining assistant for lighthearted conversations.
+
+- **Identity and behavior:** each profile has its own name, gender, personality, role and communication style.
+- **Settings:** switching profiles also switches LLM settings including instructions and parameters, voice, avatar settings and other related preferences. A profile is broader than avatar selection alone.
+- **Memory and history:** design separation of context, history and long-term memory so Jarvis follows technical topics and Mika her conversations. Shared information and rules for transferring it remain to be explored.
+- **Switching and persistence:** explore simple controls, behavior when switching during a conversation and the scope of shared versus profile-specific settings. Keep editable profile data outside application code; build on `.local/config.json` and `config.defaults.json` while preserving user edits and explicitly empty values.
+- **Line sets:** agreement from November 21, 2026: a profile references a separately stored set of originals and prepared language and gender variants. Different personalities may use different wording and tone. Allow a shared foundation with individual differences; editing one profile must not accidentally change another. Switching profiles only selects a matching saved variant, without automatic conversion or downloads; mark missing variants as a mismatch. Offer manual preparation for all existing profiles during one model load. The scope of shared versus profile-specific language and user details remains to be explored.
+
 ## 💡 Relevant long-term memory extensions
 
 Automatic long-term memory suggestions remain deferred; first design consent and conflict-handling rules.
@@ -141,6 +149,13 @@ Automatic long-term memory suggestions remain deferred; first design consent and
 - Design possible automatic memory suggestions, consent rules and conflict handling; currently saving is explicit only.
 - Keep distinguishing original messages, summaries and inferred information, including sources and age, when extending the feature.
 - Build Mika's memory from its own conversations and explicitly adopted information; do not use ordinary ChatGPT history as shared history or an automatic source of topics. The user talks differently and about different things with each assistant.
+
+## 💡 Extensions to spontaneous remarks
+
+- Optionally generate new variants occasionally through an LLM.
+- Consider swaying or dancing accompaniment.
+- For musical humming, consider separate short character audio assets; do not permanently retain generated replies or audio history.
+- Require appropriate data sources for factual remarks, such as weather.
 
 ## 💡 Extensions to dancing to live music
 
@@ -153,101 +168,43 @@ Implemented features, individual movements and the in-place dance decision are d
 - Improve irregular clip coverage in experimental motion-based BPM estimation; weak suggestions are not confirmed BPM.
 - Implement native Linux capture through PulseAudio/PipeWire monitors; the provider registry is ready but no Linux source works yet.
 
-## 💡 Automatic camera movement during dancing
+## 💡 Context-based conversation initiation
 
-Idea recorded on November 19, 2026; defer implementation for now. The user prefers automatically generated camera movement around the avatar over loading a camera animation for a specific choreography.
+Confirmed plan agreed with the user on November 7, 2026; implement in the future, not as part of recording this note.
 
-- Design an optional dance camera with slow arcs around the avatar, gentle zooming and height changes, also usable during procedural dancing to live music.
-- Adapt movement and framing to avatar size; consider calm front and oblique views as the default rather than continuous 360° orbiting.
-- Build on the existing automatic full-body framing, yield control to the user on manual interaction, and smoothly restore the original view after dancing without overwriting saved camera settings.
-- Keep movement parameters in separate configuration data. Leave VMD camera animation import for specific routines as a possible later extension, outside the initial implementation.
+- Allow Mika to occasionally initiate an ordinary conversation, beyond task reminders: revisit an earlier topic, ask about its outcome, offer an interesting fact or pose a playful question based on the user's interests.
+- Use relevant history, available memory and genuinely known events; do not imply knowledge of the surroundings, the user's activity or music content without an appropriate source.
+- Separate the application's decision about suitable timing from the model's proposed utterance; the model may also choose silence. Do not call the LLM continuously or require an utterance whenever an interval expires.
+- Track recently used topics to avoid repetition. If the user is uninterested or does not respond, do not keep prompting or demand attention.
+- Offer adjustable initiative, frequency, quiet hours and easy temporary or permanent disabling, including a voice command such as “Mika, do not disturb me now”.
+- Coordinate initiative with listening, voice and text conversations, TTS and animations; do not speak over the user or an ongoing answer. The design must work within Mika without relying on scheduled tasks in ChatGPT itself.
 
-## 💡 Extensions to spontaneous remarks
+## 💡 SearXNG as an additional web search provider
 
-- Optionally generate new variants occasionally through an LLM.
-- Consider swaying or dancing accompaniment.
-- For musical humming, consider separate short character audio assets; do not permanently retain generated replies or audio history.
-- Require appropriate data sources for factual remarks, such as weather.
+Add **SearXNG** to the existing selection under **Settings → AI model and chat (LLM) →
+Web search**. When selected, show an address field for a self-hosted instance with the JSON API
+enabled. It can run on the same computer or home network without exposing a port to the internet.
 
-## 💡 Web search for local LLMs
+Send queries to `/search` with `format=json` and reuse the current `web_search` tool, source display
+and error reporting. Users can select one search provider for their local model.
+[SearXNG JSON API documentation](https://docs.searxng.org/dev/search_api.html).
 
-Connect web search to local models through Mika. Pass results to the model as context and show
-sources with the answer. The search option will depend on the connected provider's capabilities.
+## 💡 Retain dictation between work window sessions
 
-## ✔️ Shared work window for dictation and photos
+This extends the original November 20, 2026 proposal.
 
-Implemented on November 24, 2026 according to the design approved by the user. **Supplement ▾**
-beside **Topics and message history** opens dictation or the camera in the same window. Both
-tools share copying, adding to a message, help and closing. Dictation also supports pausing, resuming,
-reading aloud and undoing the last change. A captured photo appears without attaching it or closing
-the window. Switching tools keeps their contents while the window stays open. Commands and
-translations are editable in the existing event editor. Future tools can add their own content and
-capabilities. See [README.md](README.md#supplement-shared-dictation-and-camera-window) for controls.
+- Design a retention period and explicit deletion for saved text.
+- Preserve the last dictation after the work window closes and offer to resume it or start a new one.
 
-## ✔️ Monitoring Codex limits
+## 💡 Living picture: composition, camera and video
 
-Optional monitoring reads the five-hour and weekly limits from the signed-in Codex CLI. It shows
-available credits and warns below 20%, below 10% and at 0%. See [README](README.md#monitoring-codex-limits)
-for settings and voice reactions.
-
-## ✔️ Language templates and conversation vocal reactions
-
-Completed November 22, 2026: editable ICU templates, explicit second-language preparation through ChatGPT with undo and batch resumption, migration to male and female gender, waiting fillers and monologue listener vocals including recording limit events. Model-based local commands use configurable event definitions and include the camera. [README.md](README.md) describes controls and limits; completed features are not open tasks.
-
-## ✔️ Desktop companion: working development variant
-
-Confirmed by the user on November 19, 2026, after joint testing and subsequent fixes.
-The user confirmed that the result works as expected; the variant remains the basis for further development.
-
-- Electron preserves the web frontend and Python backend. The main window and transparent desktop character switch within one running page without a second assistant.
-- Toolbar dragging, clearly indicated always-on-top/click-through, rotation/pan/zoom when click-through is off, edge/corner resizing, tray icon and startup without a persistent console are implemented.
-- Shared permission checks expose named microphones, cameras and audio outputs. An isolated real Electron test verified synthetic microphone and camera streams; a separate read-only inventory found 8 microphone inputs, 2 cameras and 10 outputs. This does not test actual recording or photography.
-- Extensions and distribution remain in the open distributable Windows application and desktop character section. This is not a completed installer or clean-computer verification. README describes the working variant's controls.
-
-## ✔️ Ollama for conversation and translation
-
-Mika offers Ollama and ChatGPT as providers for the shared model selection used by conversation and
-language template regeneration. Earlier local diagnostics are in
-[README](README.md#experiment-local-llm-for-lines-and-conversation). Web search with a local model is
-a separate task.
-
-## ✔️ Automatic rhythm and turning while dancing
-
-Automatic rhythm uses every beat in energetic passages and can slow down in calmer ones. Optional
-turning smoothly changes the direction of the whole avatar in response to movement tempo and strength.
-See [README](README.md#avatar-dancing-to-live-music) for controls and rules.
-
-## ✔️ Audio controls
-
-A dedicated button mutes all Mika playback on the current page. When the browser blocks autoplay,
-**Enable audio** makes the queued greeting or answer available for playback.
-
-## ❌ Desktop window and icon awareness: idea for a later return
-
-Idea recorded with the user on November 19, 2026; retain it as a thought only, without implementation now. It is deferred rather than rejected: the user prioritizes actual use and refinement of the GUI, controls and the entire settings experience before expanding the application.
-
-- Later investigate a local map of other windows' positions and dimensions, the active window and desktop icons; account for occlusion, minimization, multiple monitors and mixed DPI. Geometry alone does not require screenshot analysis.
-- Consider spatial character behavior: gaze tracking, avoiding windows and icons, pointing at an item or sitting on a window edge. Each behavior requires position rules and suitable animations; detection alone does not provide collisions or sitting.
-- Evaluate actually opening items, moving windows or controlling applications separately from the character's visual interactions. Availability and reliability depend on Windows interfaces and the particular application. Implement neither detection nor these actions now; return to design only after a further agreement with the user.
-
-## ❌ Camera gesture controls
-
-An interesting idea, rejected by the user on November 17, 2026; do not implement. The original proposal included waving to address Mika and raising a palm to stop speech playback. The user gestures during ordinary conversation and prefers disabling gesture controls; the risk of accidental activation outweighs the benefit. This decision concerns controlling Mika through camera-detected gestures, rather than animated avatar gestures, presence detection or explicitly taking a photo. PIXY's built-in gesture controls are a separate camera feature.
-
-## ❌ Mika as a ChatGPT companion: successful archived experiment
-
-User decision on November 17, 2026. The bidirectional MCP bridge, local speech, contextual follow-ups,
-dancing during conversations, and Google Calendar through ChatGPT were successfully live-tested.
-This approach will nevertheless not become the main mode: initial tunnel, client, plugin, and permission
-setup is too complex, and use requires opening and arming the panel in the relevant conversation.
-
-Preserve the prototype and tests for a possible return; do not develop it automatically. Ordinary Mika continues using its existing ChatGPT API with its own sign-in, history and memory, without plugin or tunnel. For occasional personal context sharing, prefer manual transfer of a reviewed ChatGPT overview to Mika's memory; do not implement automatic synchronization or history transfer within this experiment. The newly confirmed November 22, 2026 intent is recorded separately in “Central shared memory for Mika and ChatGPT through MCP”; shared storage does not revive this experiment. Results and limits are in the [experiment report](docs/CHATGPT_BRIDGE_PROBE.md). The separate direct Google Calendar and Tasks idea above retains its scope.
+- Add a living-picture mode with a locked camera: prevent orbiting, zooming, panning and automatic reframing while preserving speech, expressions, gestures and optional double-click interactions.
+- In living-picture mode, preserve a shared aspect ratio and composition for the background, character and frame when resizing the window. Choose framing based on animation reach; any hands being cropped by the frame should be a deliberate decision.
+- As another optional improvement, allow uploading background videos alongside the current images; idea noted November 15, 2026, with implementation deferred. For the first version, consider short videos in supported formats (such as MP4/WebM), playing automatically in a muted loop, with animated Mika in front and an optional static frame. Retain image background selection and a shared composition when resizing the window. Extend the library, upload validation, storage and backups; define size limits and serve video in portions without loading the entire file into memory. Handle unsupported videos, playback errors and pausing when the view is not visible; verify the impact on performance and backup size. Assess automatic conversion and compression of arbitrary formats separately. This is an option for the living picture within the application, not a change to the preferred desktop-character direction.
 
 ## ❌ 3D avatar environment
 
-On November 17, 2026, the separate None / Pedestal / Floor selection was implemented: simple support beneath the feet using the current lighting and optional shadows. This limited scope does not reopen the rooms, terrain or panoramas deferred below. Built-in floor and pedestal color selection and a local library of custom GLB pedestals with embedded textures, backups, center-surface alignment at X=0, Z=0 and size, rotation and height adjustments were also added.
-
-Idea recorded November 10, 2026; deferred for future design, do not implement now. This is a separate environment enhancement, not a reopening of the completed lighting work.
+Idea recorded November 10, 2026. Defer implementation until the design has been worked out.
 
 Expanded following discussion with the user on November 10, 2026. Two types of 3D environment are under consideration; the specific appearance, scope and implementation order remain deferred.
 
@@ -259,15 +216,6 @@ Expanded following discussion with the user on November 10, 2026. Two types of 3
 - Separate the visible background from lighting and reflections. Design appropriate camera behavior, lights and animation space for each environment; consider fixed room lighting instead of the current camera-following light direction, and verify consistency with the character's MToon materials.
 - Retain the current simple presentation, optionally with solid-color or gradient backgrounds. Assess chat readability, portrait and full-body framing, the shadow under the feet, asset sizes and performance impact.
 - Store environment selection and editable parameters in `.local/config.json` with distribution defaults in `config.defaults.json`; preserve user changes and explicit empty values. Keep images, textures, models and the environment catalog separate from application code so content changes do not require code changes.
-
-## ❌ Other LLM providers
-
-Support for providers beyond ChatGPT and Ollama remains deferred.
-
-- Integrate another provider within the agreed scope. Determine which of its models support streaming,
-  cancellation, context and tools, and explain where text is sent.
-- Preserve the user's budget preference: no additional subscription, preferably free and local;
-  any spending should stay within about USD 15 once unless the user approves a different budget.
 
 ## ❌ Additional bones and custom expressions in VRMA animations
 
@@ -283,8 +231,6 @@ Deferred by agreement on November 6, 2026; do not implement now.
 
 ## ❌ Configurable transitions between animations and poses
 
-A scoped States extension was implemented at the user’s request on November 19, 2026: entry animation, duration animation including a single-frame pose, exit animation, two fallback transition times and the `web/assets/states/catalog.json` distribution catalog. The general per-animation controls below remain deferred.
-
 Idea noted November 6, 2026; deferred by agreement, do not implement now.
 
 - Consider separate fade-in/fade-out durations per animation, plus hold duration for static poses.
@@ -294,16 +240,26 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 - Longer in-clip fades can suppress movement at the start/end; handle short clips and explain effects on overall duration.
 - Interpolation alone does not prevent limb collisions or foot-floor problems; prepare complex transitions/intermediate poses in Blender.
 
-## ❌ Third local speech model alongside Piper and XTTS
+## ❌ Camera gesture controls
 
-The general choice of another model remains deferred. The specific evaluation of the already installed CosyVoice and its optional distribution are now tracked under “Small application core and optional voice components”; this does not confirm its suitability for Czech TTS.
+An interesting idea, rejected by the user on November 17, 2026; do not implement. The original proposal included waving to address Mika and raising a palm to stop speech playback. The user gestures during ordinary conversation and prefers disabling gesture controls; the risk of accidental activation outweighs the benefit. This decision concerns controlling Mika through camera-detected gestures, rather than animated avatar gestures, presence detection or explicitly taking a photo. PIXY's built-in gesture controls are a separate camera feature.
 
-Idea noted November 9, 2026; deferred by agreement with the user, do not implement now.
+## ❌ Other LLM providers
 
-- Evaluate multilingual TTS with Czech support: aim for a more natural voice than Piper and shorter waits than XTTS; the Czech-only Pocket TTS Czech model does not meet the multilingual requirement.
-- Compare Supertonic 3, OmniVoice and Chatterbox using the same Czech and other-language samples: naturalness, pronunciation, time to first audio, overall speed and CPU/GPU and memory requirements on the user's computer.
-- For Supertonic 3, account for discontinued official support and check for a successor or maintained community version before selection; for Chatterbox, verify the specific Czech variant and its multilingual capabilities rather than assuming the speed of English Turbo/Nano variants applies to Czech.
-- Chatterbox was the previously discussed project, but the user has no preference for it. Recommend a specific model only after listening and measurement; currently record the idea without installation or integration.
+Support for providers beyond the local and online options above remains deferred.
+
+- Integrate another provider within the agreed scope. Determine which of its models support streaming,
+  cancellation, context and tools, and explain where text is sent.
+- Preserve the user's budget preference: no additional subscription, preferably free and local;
+  any spending should stay within about USD 15 once unless the user approves a different budget.
+
+## ❌ MMD support alongside VRM
+
+MMD support is not currently planned or required for further development; assess any integration separately.
+
+- Before adding MMD models and animations, evaluate a suitable runtime and integration with the current Three.js player.
+- Design and verify skeleton, IK, proportion, expression and physics transfer; do not assume direct interchangeability with VRM/VRMA or compatibility with every model.
+- Separately assess benefits and implementation cost; MMD support should not be treated as a solution for generating dance to arbitrary live music.
 
 ## ❌ Independent speech output language: a subtitled-film experience
 
@@ -316,10 +272,21 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 - Design any timing or highlighting of Czech text alongside foreign-language audio later; translation can change sentence lengths and boundaries.
 - Preserve the decision not to persist audio; replay should respect the currently selected language and voice.
 
-## ❌ MMD support alongside VRM
+## ❌ Third local speech model alongside Piper and XTTS
 
-MMD support is not currently planned or required for further development; assess any integration separately.
+The general choice of another model remains deferred. The specific evaluation of the already installed CosyVoice and its optional distribution are now tracked under “Small application core and optional voice components”; this does not confirm its suitability for Czech TTS.
 
-- Before adding MMD models and animations, evaluate a suitable runtime and integration with the current Three.js player.
-- Design and verify skeleton, IK, proportion, expression and physics transfer; do not assume direct interchangeability with VRM/VRMA or compatibility with every model.
-- Separately assess benefits and implementation cost; MMD support should not be treated as a solution for generating dance to arbitrary live music.
+Idea noted November 9, 2026; deferred by agreement with the user, do not implement now.
+
+- Evaluate multilingual TTS with Czech support: aim for a more natural voice than Piper and shorter waits than XTTS; the Czech-only Pocket TTS Czech model does not meet the multilingual requirement.
+- Compare Supertonic 3, OmniVoice and Chatterbox using the same Czech and other-language samples: naturalness, pronunciation, time to first audio, overall speed and CPU/GPU and memory requirements on the user's computer.
+- For Supertonic 3, account for discontinued official support and check for a successor or maintained community version before selection; for Chatterbox, verify the specific Czech variant and its multilingual capabilities rather than assuming the speed of English Turbo/Nano variants applies to Czech.
+- Chatterbox was the previously discussed project, but the user has no preference for it. Recommend a specific model only after listening and measurement; currently record the idea without installation or integration.
+
+## ❌ Desktop window and icon awareness: idea for a later return
+
+Idea recorded with the user on November 19, 2026; retain it as a thought only, without implementation now. It is deferred rather than rejected: the user prioritizes actual use and refinement of the GUI, controls and the entire settings experience before expanding the application.
+
+- Later investigate a local map of other windows' positions and dimensions, the active window and desktop icons; account for occlusion, minimization, multiple monitors and mixed DPI. Geometry alone does not require screenshot analysis.
+- Consider spatial character behavior: gaze tracking, avoiding windows and icons, pointing at an item or sitting on a window edge. Each behavior requires position rules and suitable animations; detection alone does not provide collisions or sitting.
+- Evaluate actually opening items, moving windows or controlling applications separately from the character's visual interactions. Availability and reliability depend on Windows interfaces and the particular application. Implement neither detection nor these actions now; return to design only after a further agreement with the user.

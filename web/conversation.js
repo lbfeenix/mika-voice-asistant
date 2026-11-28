@@ -20,7 +20,7 @@
     <header class="companion-header"><a class="brand" href="/"><strong class="brand-name">Test</strong><span aria-hidden="true"> / </span><span id="companionPhase" role="status" aria-live="polite" data-i18n-ignore></span><span id="companionTooltip" class="header-status-tooltip" role="tooltip" data-i18n-ignore></span></a><nav class="page-nav companion-actions" aria-label="Conversation controls"><button id="startConversation" class="header-icon" aria-label="Turn listening on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/><path class="microphone-slash" d="m3 3 18 18"/></svg></button><button id="stopConversation" class="secondary header-icon" title="Stop all" aria-label="Stop all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg></button><button id="openSettings" class="secondary header-icon" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-.5 2a8 8 0 0 0-2 1.2l-2-.6-2 3.4L4 10.5a8 8 0 0 0 0 3l-1.5 1.5 2 3.4 2-.6a8 8 0 0 0 2 1.2l.5 2h6l.5-2a8 8 0 0 0 2-1.2l2 .6 2-3.4-1.5-1.5a8 8 0 0 0 0-3L21.5 9l-2-3.4-2 .6a8 8 0 0 0-2-1.2L15 3Z"/><circle cx="12" cy="12" r="3"/></svg></button></nav></header>
     <p id="conversationMusicStatus" class="hint music-toolbar-status" role="status" aria-live="polite" data-i18n-ignore hidden></p>
     <div class="companion-grid"><div id="companionVisual" class="companion-visual"></div><div id="companionChat" class="companion-chat"></div></div>
-    <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading"><div><h2>Settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>`;
+    <dialog id="conversationSettings" class="conversation-settings"><div class="settings-heading" data-dialog-handle title="Drag the header to move this window"><div><h2>Settings</h2><p class="hint">Use one tab for voice mode. Settings are loaded when each screen is opened.</p></div><button id="closeSettings" class="secondary">Close</button></div><div id="sharedSettings"></div></dialog>`;
   main.append(shell);
   const microphoneButton = el('startConversation');
   microphoneButton.classList.add('microphone-indicator');
@@ -55,66 +55,73 @@
   window.HlasSettings?.updateBrand();
   const drawer = el('sharedSettings');
   drawer.append(el('settingsStatus'));
+  const applicationSettings = document.createElement('details');
+  applicationSettings.id = 'applicationSettings';
+  applicationSettings.className = 'card settings-panel';
+  applicationSettings.innerHTML = '<summary>Application settings</summary>';
+  for (const id of ['appearanceSettings', 'languageSettings']) {
+    const panel = el(id);
+    const summary = panel.querySelector(':scope > summary');
+    const bubble = document.createElement('fieldset');
+    const legend = document.createElement('legend');
+    bubble.id = id;
+    bubble.className = 'form-fieldset';
+    bubble.setAttribute('aria-labelledby', summary.id);
+    legend.id = summary.id;
+    legend.append(...summary.childNodes);
+    summary.remove();
+    bubble.append(legend, ...panel.childNodes);
+    applicationSettings.append(bubble);
+    panel.remove();
+  }
   drawer.append(
-    document.querySelector('.appearance-panel'),
-    document.querySelector('.language-panel'),
+    applicationSettings,
+    el('resourceSettings'),
+    el('componentPanel'),
+    el('cameraSettings'),
   );
-  drawer.append(document.querySelector('.resource-panel'));
-  drawer.append(document.querySelector('.component-panel'));
-  drawer.append(document.querySelector('.camera-panel'));
-  const mic = document.querySelector('.microphone-panel');
+  const mic = el('microphoneSettings');
   mic.append(
     document.querySelector('.listen-panel'),
     el('microphoneProcessingFields'),
     el('recordingTest'),
   );
   drawer.append(mic);
-  const recognition = document.querySelector('.recognition-settings');
+  const recognition = el('recognitionSettings');
   const comparison = el('recognitionComparison');
   recognition.append(comparison);
   const music = el('musicPanel');
   music.classList.add('settings-section');
   drawer.append(music);
-  drawer.append(
-    document.querySelector('.recognition-settings'),
-    document.querySelector('.connection-panel'),
-    document.querySelector('.codex-monitoring-panel'),
-  );
+  drawer.append(recognition, el('connectionSettings'), el('integrationsSettings'));
   el('chatgptSettings').append(document.querySelector('.manage-usage'));
+  drawer.append(el('conversationMemory'), el('profileSettings'), el('assistantSettings'));
   drawer.append(
-    document.querySelector('.memory-panel'),
-    document.querySelector('.home-assistant-panel'),
-    document.querySelector('.profile-panel'),
-    document.querySelector('.assistant-panel'),
-  );
-  const speech = document.querySelector('.speech-panel');
-  drawer.append(speech);
-  drawer.append(
-    document.querySelector('.vocal-reactions-panel'),
-    document.querySelector('.reactions-panel'),
-    document.querySelector('.states-panel'),
-    document.querySelector('.reminders-panel'),
-    document.querySelector('.remarks-panel'),
+    el('speechSettings'),
+    el('vocalReactionSettings'),
+    el('reactionSettings'),
+    el('stateSettings'),
+    el('reminderSettings'),
+    el('remarksSettings'),
   );
   const avatarControls = document.querySelector('.avatar-controls');
   const avatarSection = document.createElement('details'),
     animationSection = document.createElement('details');
   avatarSection.id = 'avatarSettingsSection';
-  avatarSection.className = 'settings-panel';
+  avatarSection.className = 'settings-panel settings-disclosure';
   animationSection.id = 'animationSettingsSection';
-  animationSection.className = 'settings-panel';
+  animationSection.className = 'settings-panel settings-disclosure';
   avatarSection.innerHTML = '<summary>Avatar and its display</summary>';
   animationSection.innerHTML = '<summary>Animations</summary><div class="avatar-controls"></div>';
   const animationControls = animationSection.querySelector('.avatar-controls');
   animationControls.append(
-    document.querySelector('.avatar-motion-controls'),
-    document.getElementById('emojiMappingEditor'),
-    document.querySelector('.music-avatar-controls'),
-    document.querySelector('.avatar-animations'),
+    el('avatarMotionSettings'),
+    el('emojiMappingEditor'),
+    el('musicAvatarSettings'),
+    el('avatarAnimationLibrary'),
   );
   el('avatarView').after(animationControls.querySelector('#avatarResetPosition'));
-  const display = document.querySelector('.display-panel');
-  avatarSection.append(avatarControls, display);
+  avatarSection.append(avatarControls, el('displaySettings'));
   drawer.append(avatarSection, animationSection);
   const settingsSections = [...drawer.querySelectorAll(':scope > details')];
   const settingsTabs = document.createElement('div'),
@@ -232,7 +239,7 @@
   const player = el('speechPlayer');
   el('chatStatus').hidden = true;
   const audioHome = document.createElement('div');
-  speech.append(audioHome);
+  el('speechSettings').append(audioHome);
   const audioPanel = document.createElement('div');
   audioPanel.className = 'answer-audio';
   audioPanel.hidden = true;
@@ -307,78 +314,15 @@
   const photoCamera = el('cameraPhotoDialog');
   main.replaceChildren(shell, welcome);
   if (photoCamera) main.append(photoCamera);
-  function setupSettingsDialog(dialog, openId, closeId) {
-    const heading = dialog.querySelector('.settings-heading');
-    heading.title = 'Drag the header to move this window';
-    let drag = null,
-      moved = false;
-    function placeSettings(left, top) {
-      const rect = dialog.getBoundingClientRect();
-      const width = document.documentElement.clientWidth || window.innerWidth;
-      const height = document.documentElement.clientHeight || window.innerHeight;
-      dialog.style.left = Math.max(0, Math.min(left, width - rect.width)) + 'px';
-      dialog.style.top = Math.max(0, Math.min(top, height - rect.height)) + 'px';
-      dialog.style.margin = '0';
-      dialog.style.right = 'auto';
-      dialog.style.bottom = 'auto';
-      moved = true;
-    }
-    function endSettingsDrag(event) {
-      if (!drag || (event && event.pointerId !== drag.id)) return;
-      const id = drag.id;
-      drag = null;
-      heading.classList.remove('dragging');
-      if (heading.hasPointerCapture?.(id)) heading.releasePointerCapture(id);
-    }
-    heading.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0 || event.target.closest('button,a,input,select,textarea') || drag)
-        return;
-      const rect = dialog.getBoundingClientRect();
-      drag = {
-        id: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-        left: rect.left,
-        top: rect.top,
-      };
-      heading.setPointerCapture?.(event.pointerId);
-      heading.classList.add('dragging');
-      event.preventDefault();
-    });
-    window.addEventListener('pointermove', (event) => {
-      if (!drag || event.pointerId !== drag.id) return;
-      placeSettings(drag.left + event.clientX - drag.x, drag.top + event.clientY - drag.y);
-      event.preventDefault();
-    });
-    window.addEventListener('pointerup', endSettingsDrag);
-    window.addEventListener('pointercancel', endSettingsDrag);
-    heading.addEventListener('lostpointercapture', endSettingsDrag);
-    const visibilityChanged = () =>
-      window.dispatchEvent(new CustomEvent('hlas:settings-visibility'));
-    dialog.addEventListener('close', () => {
-      endSettingsDrag();
-      visibilityChanged();
-    });
-    function keepSettingsVisible() {
-      if (dialog.open && moved) {
-        const rect = dialog.getBoundingClientRect();
-        placeSettings(rect.left, rect.top);
-      }
-    }
-    window.addEventListener('resize', () => {
-      endSettingsDrag();
-      keepSettingsVisible();
-    });
-    el(openId).onclick = () => {
-      for (const other of document.querySelectorAll('.conversation-settings[open]'))
-        if (other !== dialog) other.close();
-      dialog.setAttribute('open', '');
-      visibilityChanged();
-      keepSettingsVisible();
-    };
-    el(closeId).onclick = () => dialog.close();
-  }
-  setupSettingsDialog(el('conversationSettings'), 'openSettings', 'closeSettings');
+  const settingsDialog = el('conversationSettings');
+  const settingsVisibilityChanged = () =>
+    window.dispatchEvent(new CustomEvent('hlas:settings-visibility'));
+  settingsDialog.addEventListener('close', settingsVisibilityChanged);
+  el('openSettings').onclick = () => {
+    settingsDialog.setAttribute('open', '');
+    settingsVisibilityChanged();
+  };
+  el('closeSettings').onclick = () => settingsDialog.close();
   function toggleListening(value) {
     const control = el('continuousListen');
     if (control.disabled && value) return;

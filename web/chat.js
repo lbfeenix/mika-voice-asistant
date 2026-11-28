@@ -233,6 +233,7 @@
       ['ollamaModelPicker', !ollama],
       ['ollamaGpuSettings', !ollama],
       ['ollamaSettings', !ollama],
+      ['ollamaWebSettings', !ollama],
       ['ollamaToolsWarning', !ollama || loadingModels || ollamaModel()?.tools !== false],
       ['modelCommandsSettings', !supportsTools()],
       ['cloudChatNotice', !needsCloudConfirmation() && !(ollama && ollamaModel()?.cloud)],
@@ -303,6 +304,58 @@
     if (!response.ok) throw new Error(payload.error || 'The request failed.');
     return payload;
   }
+  const ollamaWebPath = '/api/ollama/web-search';
+  let ollamaWebLoaded = false,
+    ollamaWebSettings = {};
+  function ollamaWebStatus(text) {
+    el('ollamaWebStatus').textContent = text;
+  }
+  function ollamaWebBusy(busy) {
+    for (const id of ['ollamaWebProvider', 'ddgsWebRegion', 'ollamaWebKey', 'ollamaWebSave'])
+      el(id).disabled = busy;
+    el('ollamaWebRemove').disabled = busy || !ollamaWebSettings.has_key;
+  }
+  function updateOllamaWebFields() {
+    const provider = el('ollamaWebProvider').value;
+    el('ddgsWebOptions').hidden = provider !== 'ddgs';
+    el('ollamaWebOptions').hidden = provider !== 'ollama';
+    el('ollamaWebRemove').hidden = !ollamaWebSettings.has_key;
+  }
+  function applyOllamaWebSettings(status, saved = false) {
+    ollamaWebSettings = status;
+    el('ollamaWebProvider').value = status.provider;
+    el('ddgsWebRegion').value = status.region;
+    const keyField = el('ollamaWebKey');
+    keyField.value = '';
+    keyField.placeholder = status.has_key ? '••••••••' : '';
+    updateOllamaWebFields();
+    ollamaWebStatus(saved ? 'Web search settings saved.' : '');
+  }
+  async function updateOllamaWebSettings(remove = false) {
+    const field = el('ollamaWebKey');
+    const provider = el('ollamaWebProvider').value;
+    const region = el('ddgsWebRegion').value;
+    const key = provider === 'ollama' ? field.value.trim() : '';
+    const settings = remove
+      ? {
+          provider: ollamaWebSettings.provider === 'ollama' ? 'none' : ollamaWebSettings.provider,
+          region: ollamaWebSettings.region,
+          key: '',
+        }
+      : { provider, region, ...(key ? { key } : {}) };
+    ollamaWebBusy(true);
+    try {
+      applyOllamaWebSettings(await api(ollamaWebPath, settings), true);
+    } catch (error) {
+      ollamaWebStatus(error.message);
+    } finally {
+      field.value = '';
+      ollamaWebBusy(false);
+    }
+  }
+  el('ollamaWebSave')?.addEventListener('click', () => updateOllamaWebSettings());
+  el('ollamaWebRemove')?.addEventListener('click', () => updateOllamaWebSettings(true));
+  el('ollamaWebProvider')?.addEventListener('change', updateOllamaWebFields);
   function renderConnection() {
     el('accountStatus').textContent = connection.connected
       ? `Connected: ${connection.email || 'ChatGPT account'}`
@@ -654,6 +707,7 @@
           progressBubble.append(node);
         }
         const details = document.createElement('details');
+        details.className = 'settings-disclosure';
         const summary = document.createElement('summary');
         const sent = document.createElement('div');
         const selected = document.createElement('div');
@@ -824,6 +878,20 @@
       const app = update?.chat ? update : await api('/api/app');
       await window.HlasSettings?.ready;
       csrf = app.csrf;
+      if (el('ollamaWebSettings') && !ollamaWebLoaded) {
+        ollamaWebLoaded = true;
+        api(ollamaWebPath)
+          .then((status) => {
+            applyOllamaWebSettings(status);
+            ollamaWebBusy(false);
+          })
+          .catch((error) => {
+            ollamaWebLoaded = false;
+            applyOllamaWebSettings({ provider: 'none', region: 'auto', has_key: false });
+            ollamaWebStatus(error.message);
+            ollamaWebBusy(false);
+          });
+      }
       connection = app.auth;
       renderConnection();
       if (canLoadModels() && loadedFor !== modelKey()) await models();

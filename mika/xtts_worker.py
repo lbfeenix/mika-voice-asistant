@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import textwrap
 import time
 import wave
 from mika.xtts_text import SpeechTokenizer, normalize_text
@@ -87,25 +88,43 @@ class Worker:
         )
         return response
 
+    def _segments(self, text, language):
+        text = normalize_text(text, language)
+        limit = self.model.tokenizer.char_limits[language]
+        if len(text) < limit:
+            return [text]
+
+        from TTS.tts.layers.xtts.tokenizer import split_sentence
+
+        try:
+            return split_sentence(text, language, limit)
+        except ImportError:
+            # Coqui's sentence splitter depends on optional spaCy.
+            return textwrap.wrap(text, width=limit, break_on_hyphens=False)
+
     def _audio(self, text, language, voice, speed):
         import torch
+        import numpy as np
 
-        text = normalize_text(text, language)
         with torch.inference_mode():
             # The browser already queues sentences; batch inference avoids repeatedly
             # decoding the same prefix and returns a complete WAV to that queue.
-            result = self.model.inference(
-                text,
-                language,
-                voice["gpt_cond_latent"],
-                voice["speaker_embedding"],
-                speed=speed,
-                enable_text_splitting=True,
-            )
+            parts = [
+                np.asarray(
+                    self.model.inference(
+                        segment,
+                        language,
+                        voice["gpt_cond_latent"],
+                        voice["speaker_embedding"],
+                        speed=speed,
+                    )["wav"],
+                    dtype=np.float32,
+                ).reshape(-1)
+                for segment in self._segments(text, language)
+            ]
         torch.cuda.synchronize()
-        import numpy as np
 
-        audio = np.asarray(result["wav"], dtype=np.float32).reshape(-1)
+        audio = np.concatenate(parts)
         if not len(audio) or not np.isfinite(audio).all():
             raise ValueError("XTTS produced invalid audio.")
         self.warmed = True
@@ -125,14 +144,19 @@ class Worker:
         started = time.perf_counter()
         count = 0
         with torch.inference_mode():
-            for chunk in self.model.inference_stream(
-                normalize_text(text, request["language"]),
-                request["language"],
-                voice["gpt_cond_latent"],
-                voice["speaker_embedding"],
-                speed=speed,
-                enable_text_splitting=True,
-            ):
+            language = request["language"]
+            chunks = (
+                chunk
+                for segment in self._segments(text, language)
+                for chunk in self.model.inference_stream(
+                    segment,
+                    language,
+                    voice["gpt_cond_latent"],
+                    voice["speaker_embedding"],
+                    speed=speed,
+                )
+            )
+            for chunk in chunks:
                 audio = np.asarray(chunk.detach().cpu().numpy(), dtype=np.float32).reshape(-1)
                 if not len(audio):
                     continue

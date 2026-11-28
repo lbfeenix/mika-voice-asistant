@@ -57,7 +57,7 @@ async function page(saved) {
     avatarPictureFrame: '01',
   });
   assert.ok(el('avatarDisplayMode').closest('#avatarSettingsSection'));
-  const display = el('avatarDisplayMode').closest('.display-panel');
+  const display = el('avatarDisplayMode').closest('#displaySettings');
   assert.equal(display.parentElement.id, 'avatarSettingsSection');
   assert.equal(display.tagName, 'DIV', 'Display controls cannot be collapsed');
   assert.equal(display.querySelector('summary'), null);

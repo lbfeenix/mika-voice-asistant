@@ -28,6 +28,9 @@ def main():
     threading.Thread(target=http.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{http.server_port}"
     voice = "xtts:cs:ana-florence"
+    sample_rate = 24000
+    sample_width = 2
+    lead_in_ms = 125
 
     def post(route, body):
         return urlopen(
@@ -42,7 +45,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as temporary:
             server.DATA = server.Store(temporary)
-            server.DATA.patch_settings({"xttsAudioStreaming": True})
+            server.DATA.patch_settings({"xttsAudioStreaming": True, "speechLeadInMs": lead_in_ms})
             print("Preparing XTTS for the streaming check...", flush=True)
             with post("/api/speech/prepare", {"voice": voice}) as response:
                 prepare = json.load(response)
@@ -63,22 +66,25 @@ def main():
                         first = time.perf_counter() - started
                         print("First audio packet after %.3f s" % first, flush=True)
                     with wave.open(io.BytesIO(base64.b64decode(packet["wav"])), "rb") as audio:
-                        assert audio.getframerate() == 24000
+                        assert audio.getframerate() == sample_rate
+                        assert audio.getnchannels() == 1
+                        assert audio.getsampwidth() == sample_width
                         frames.append(audio.readframes(audio.getnframes()))
             elapsed = time.perf_counter() - started
             assert done and len(frames) > 1 and first < elapsed
-            assert frames[0][:12000] == b"\0" * 12000
+            lead_in_bytes = sample_rate * lead_in_ms // 1000 * sample_width
+            assert frames[0][:lead_in_bytes] == bytes(lead_in_bytes)
             with wave.open(str(output / "stream.wav"), "wb") as audio:
                 audio.setnchannels(1)
-                audio.setsampwidth(2)
-                audio.setframerate(24000)
+                audio.setsampwidth(sample_width)
+                audio.setframerate(sample_rate)
                 audio.writeframes(b"".join(frames))
             report = {
                 "prepare": prepare,
                 "first_audio_seconds": round(first, 3),
                 "total_seconds": round(elapsed, 3),
                 "packets": len(frames),
-                "audio_seconds": round(sum(map(len, frames)) / 48000, 3),
+                "audio_seconds": round(sum(map(len, frames)) / (sample_rate * sample_width), 3),
             }
             (output / "results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
             print(json.dumps(report), flush=True)

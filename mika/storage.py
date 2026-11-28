@@ -28,6 +28,8 @@ from mika.topic_storage import TopicStorage, initialize as initialize_topics
 from mika.notifications import NotificationHistory
 from mika.message_format import parse_message
 from mika.gender_migration import normalize_gender_settings
+from mika.calendar_reminders import SYNC_INTERVALS
+from mika.google_agenda import valid_sources
 from mika.file_storage import atomic_bytes
 
 
@@ -74,6 +76,8 @@ CHECKS = {
 }
 CHOICES = {
     "llmProvider": {"chatgpt", "ollama"},
+    "localWebSearchProvider": {"ddgs", "none", "ollama"},
+    "ddgsSearchRegion": {"auto", "cz-cs", "wt-wt"},
     "recordingPlaybackMode": {"headphones", "speakers"},
     "resourceMode": {"off", "automatic", "paused"},
     "avatarDisplayMode": {"transparent", "application", "fullscreen", "image"},
@@ -212,6 +216,10 @@ def validated_settings(values):
                 "avatarGroundOffset": (-2, 2),
             }[key]
             valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
+        elif key == "googleAgendaSources":
+            valid = valid_sources(value)
+        elif key == "googleCalendarSyncSeconds":
+            valid = type(value) is int and value in SYNC_INTERVALS
         elif key == "cameraCommands":
             validate_camera_commands(value)
             valid = True
@@ -480,6 +488,8 @@ class Store(TopicStorage):
                     "emojiMappings",
                     "eventReactions",
                     "companionStates",
+                    "googleAgendaSources",
+                    "googleCalendarSyncSeconds",
                     "remarkLibrary",
                     "speechVolume",
                     "remarkVolume",

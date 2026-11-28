@@ -303,29 +303,28 @@ async function page(conversation = false, legacy = null) {
   ce('closeSettings').click();
   for (const document of [w.document, cw.document]) {
     for (const [selector, title] of [
-      ['.recognition-settings', 'Speech to text (STT)'],
-      ['.connection-panel', 'AI model and chat'],
-      ['.speech-panel', 'Response voice (TTS)'],
-      ['.vocal-reactions-panel', 'Saved vocal reactions'],
-      ['.appearance-panel', 'Appearance'],
-      ['.language-panel', 'Languages'],
-      ['.microphone-panel', 'Microphone'],
-      ['.music-panel', 'Music analysis'],
+      ['#recognitionSettings', 'Speech to text (STT)'],
+      ['#connectionSettings', 'AI model and chat'],
+      ['#speechSettings', 'Response voice (TTS)'],
+      ['#vocalReactionSettings', 'Saved vocal reactions'],
+      ['#applicationSettings', 'Application settings'],
+      ['#microphoneSettings', 'Microphone'],
+      ['#musicPanel', 'Music analysis'],
     ]) {
       const panel = document.querySelector(selector);
       assert.equal(panel.tagName, 'DETAILS');
       assert.equal(panel.getAttribute('role'), 'tabpanel');
-      assert.equal(panel.open, selector === '.appearance-panel');
-      assert.equal(panel.hidden, selector !== '.appearance-panel');
+      assert.equal(panel.open, selector === '#applicationSettings');
+      assert.equal(panel.hidden, selector !== '#applicationSettings');
       assert.equal(panel.querySelector(':scope > summary').hidden, true);
       assert.ok(panel.querySelector(':scope > h3').textContent.startsWith(title));
     }
     for (const id of ['autoSendSTT', 'webSearch'])
-      assert.ok(document.getElementById(id).closest('.connection-panel'));
-    assert.ok(document.getElementById('autoSpeak').closest('.speech-panel'));
+      assert.ok(document.getElementById(id).closest('#connectionSettings'));
+    assert.ok(document.getElementById('autoSpeak').closest('#speechSettings'));
     assert.equal(
-      document.querySelector('.speech-panel').nextElementSibling,
-      document.querySelector('.vocal-reactions-panel'),
+      document.querySelector('#speechSettings').nextElementSibling,
+      document.querySelector('#vocalReactionSettings'),
       'Saved vocal reactions follow TTS as a separate settings section',
     );
     const speechTest = document.getElementById('speechTest');
@@ -349,7 +348,7 @@ async function page(conversation = false, legacy = null) {
       'No laboratory navigation remains',
     );
     for (const [id, parent] of [
-      ['record', '.microphone-panel'],
+      ['record', '#microphoneSettings'],
       ['playback', '#recordingTest'],
       ['download', '#recordingTest'],
       ['reference', '#recognitionComparison'],
@@ -411,7 +410,7 @@ async function page(conversation = false, legacy = null) {
   assert.equal(cw.document.activeElement, tabs[0]);
   tabKey(tabs[0], 'End');
   assert.equal(cw.document.activeElement, tabs.at(-1));
-  const connection = cw.document.querySelector('.remarks-panel');
+  const connection = cw.document.querySelector('#remarksSettings');
   const remarksTab = tabs[sections.indexOf(connection)];
   remarksTab.click();
   await settleToggle();
@@ -435,8 +434,8 @@ async function page(conversation = false, legacy = null) {
   assert.equal(cw.document.querySelector('.companion-status'), null);
   assert.equal(ce('chatStatus').hidden, true);
   assert.ok(ce('profileAbout').closest('#conversationSettings'));
-  assert.ok(ce('browserLocation').closest('.profile-panel'));
-  assert.ok(ce('staticLocation').closest('.profile-panel'));
+  assert.ok(ce('browserLocation').closest('#profileSettings'));
+  assert.ok(ce('staticLocation').closest('#profileSettings'));
   assert.ok(ce('assistantPersona').closest('#conversationSettings'));
   assert.equal(ce('avatarLookAt').checked, true);
   assert.ok(ce('avatarLookAt').closest('#animationSettingsSection'));
@@ -474,20 +473,27 @@ async function page(conversation = false, legacy = null) {
     'avatarIdleMax',
   ])
     assert.ok(ce(id).closest('#animationSettingsSection'), id + ' belongs to Animation settings');
-  assert.ok(
-    ce('listenTimeout').closest('details').classList.contains('microphone-panel'),
+  assert.equal(
+    ce('listenTimeout').closest('details'),
+    ce('microphoneSettings'),
     'Listening settings belong to the microphone tab panel',
   );
   assert.equal(w.document.querySelectorAll('.section-title>.step').length, 0);
-  assert.ok(
-    w.document.querySelector('.settings-content > details').classList.contains('appearance-panel'),
-    'Appearance must be the first settings section',
+  assert.equal(
+    w.document.querySelector('.settings-content > details'),
+    el('applicationSettings'),
+    'Application settings must be the first settings section',
   );
+  for (const id of ['appearanceSettings', 'languageSettings']) {
+    assert.equal(ce(id).tagName, 'FIELDSET');
+    assert.equal(ce(id).parentElement, ce('applicationSettings'));
+    assert.equal(ce(id).firstElementChild.tagName, 'LEGEND');
+  }
   assert.equal(ce('avatarRandomIdle').checked, true);
   assert.equal(ce('avatarIdleMin').value, '15');
   assert.equal(ce('avatarIdleMax').value, '45');
   assert.ok(ce('themeMode').closest('#conversationSettings'));
-  assert.ok(ce('themeColor').closest('.appearance-panel'));
+  assert.ok(ce('themeColor').closest('#appearanceSettings'));
   el('profileDisplayName').value = 'Anna';
   el('profileDisplayName').dispatchEvent(new w.Event('input'));
   el('profileName').value = 'Anno';
@@ -658,9 +664,11 @@ async function page(conversation = false, legacy = null) {
     re = (id) => rw.document.getElementById(id);
   assert.ok(re('resourceMode').closest('#conversationSettings'));
   const codexPanel = re('codexLimitsEnabled').closest('details');
-  assert.equal(codexPanel.classList.contains('codex-monitoring-panel'), true);
-  assert.equal(codexPanel.parentElement.className, 'settings-content');
-  assert.equal(re('llmProvider').closest('details').classList.contains('connection-panel'), true);
+  assert.equal(codexPanel, re('codexMonitoringSettings'));
+  assert.equal(codexPanel.parentElement, re('integrationsSettings'));
+  assert.equal(re('homeAssistantSettings').parentElement, re('integrationsSettings'));
+  assert.equal(re('integrationsSettings').getAttribute('role'), 'tabpanel');
+  assert.equal(re('llmProvider').closest('details'), re('connectionSettings'));
   re('resourceMode').value = 'automatic';
   re('resourceMode').dispatchEvent(new rw.Event('change'));
   re('resourceGames').value = 'game.exe\nother.exe';

@@ -108,7 +108,7 @@ w.HTMLDialogElement.prototype.close = function (value) {
   assert.equal(w.HlasVocalLibrary.groups()[0].id, 'laughter');
   const female = el('vocalLibraryGroups').querySelector('[data-file="female"]');
   assert.equal(female.parentElement.tagName, 'DIV');
-  assert.ok(female.parentElement.classList.contains('diagnostic-panel'));
+  assert.ok(female.parentElement.classList.contains('vocal-library-files'));
   assert.equal(female.querySelector('details'), null);
   assert.equal(female.querySelectorAll('.vrma-item-heading .vrma-icon').length, 3);
   action('Play original', female).click();

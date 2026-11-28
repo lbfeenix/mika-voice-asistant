@@ -18,7 +18,7 @@
   dialog.id = 'notificationCenter';
   dialog.className = 'notification-center';
   dialog.setAttribute('aria-labelledby', 'notificationHeading');
-  dialog.innerHTML = `<div class="notification-heading"><h2 id="notificationHeading">Notifications</h2><button type="button" class="secondary notification-close">Close</button></div><p class="hint">Select a notification to mark it as read.</p><div class="notification-items"></div><p class="hint notification-status" role="status" aria-live="polite"></p><button type="button" class="secondary notification-more" hidden>Load more</button>`;
+  dialog.innerHTML = `<div class="notification-heading" data-dialog-handle title="Drag the header to move this window"><h2 id="notificationHeading">Notifications</h2><button type="button" class="secondary notification-close">Close</button></div><p class="hint">Select a notification to mark it as read.</p><div class="notification-items"></div><p class="hint notification-status" role="status" aria-live="polite"></p><button type="button" class="secondary notification-more" hidden>Load more</button>`;
   document.querySelector('main').append(dialog);
   const list = dialog.querySelector('.notification-items'),
     status = dialog.querySelector('.notification-status'),

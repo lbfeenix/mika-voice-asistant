@@ -145,7 +145,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       });
       detail.append(summary);
       const heading = document.createElement('div');
-      heading.className = 'speech-actions';
+      heading.className = 'button-row';
       const name = document.createElement('input');
       name.value = drafts.get(group.id) ?? label(group);
       name.maxLength = 80;
@@ -191,7 +191,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       actions.className = 'vrma-item-heading';
       actions.append(remove);
       const list = document.createElement('div');
-      list.className = 'vocal-library-files diagnostic-panel';
+      list.className = 'vocal-library-files';
       list.setAttribute('role', 'list');
       list.setAttribute('aria-label', t('WAV recordings'));
       for (const file of sortLibraryItems(group.files, el('uiLanguage')?.value || 'en')) {
@@ -252,7 +252,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       }
       detail.append(list);
       const upload = document.createElement('div');
-      upload.className = 'speech-actions';
+      upload.className = 'button-row';
       const gender = document.createElement('select');
       gender.setAttribute('aria-label', t('Source gender'));
       gender.add(new Option(t('Female source'), 'feminine'));

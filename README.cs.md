@@ -58,8 +58,8 @@ zobrazí chybu a počká na výběr uživatele.
 
 Přesné místní povely a hlasové funkce jsou na poskytovateli nezávislé. Volné formulace
 místních povelů vyžadují podporu nástrojů v modelu. Ollama přijímá dokumenty zpracované
-jako text a u modelů s podporou obrazu také obrázky. Webové vyhledávání a přímé přílohy
-PDF jsou dostupné u ChatGPT. Home Assistant lze ovládat přes ChatGPT nebo přes místní model
+jako text a u modelů s podporou obrazu také obrázky. Přímé přílohy PDF jsou dostupné u ChatGPT.
+Webové vyhledávání a ovládání Home Assistanta lze používat s ChatGPT nebo s místním modelem
 Ollamy s podporou volání nástrojů.
 
 Volba **Ukládat podrobné záznamy požadavků LLM** je výchozím stavem vypnutá. Při zapnutí
@@ -243,6 +243,7 @@ Běžnou Miku spouštěj přes `start.cmd` nebo `.\.venv\Scripts\python.exe -m m
 Používá dosavadní vlastní dotazy přes ChatGPT API se stávajícím přihlášením; plugin ani tunel nepotřebuje.
 Experiment se zpřístupní pouze při výslovném použití `--chatgpt-bridge-probe`.
 Občasné sdílení informací lze řešit ručním vložením zkontrolovaného přehledu z ChatGPT do paměti Miky.
+V této variantě se automatická synchronizace ani převzetí historie neplánují.
 
 ## Struktura projektu
 
@@ -274,12 +275,14 @@ nad stejnými daty. Desktop používá současná nastavení, historii, modely a
 profil vloženého prohlížeče a oprávnění zařízení jsou samostatné. Desktopový obal podporuje
 načtení pojmenovaných mikrofonů, kamer a zvukových výstupů pro hlavní místní stránku aplikace.
 Po aktualizaci desktopové kontroly oprávnění je potřeba aplikaci úplně ukončit a znovu spustit.
+Při výběru obalu dokumentace pywebview neuváděla podporu průhledného okna na Windows.
 
 Kontrolu oprávnění ve skutečném Electronu spustí `node scripts/check_desktop_media.cjs`: používá
 umělý mikrofon a kameru a ověřuje seznamy zařízení i otevření a uvolnění obou typů streamu.
 Volba `--legacy` reprodukuje původní chybné zamítnutí seznamů. Volba `--hardware-list` pouze
 načte počty skutečných zařízení bez otevření mikrofonního nebo kamerového streamu; výstup
 případného uloženého protokolu patří do `logs/`.
+Při vývojové zkoušce se načetlo 8 mikrofonních vstupů, 2 kamery a 10 zvukových výstupů.
 
 - Horní tlačítko **Postavička na ploše** přepne stejné okno na průhlednou postavičku;
   **Okno** vrátí celé rozhraní. Stránka, rozhovor ani hlasové úlohy se při přepnutí nespouštějí znovu.
@@ -549,6 +552,52 @@ Tento způsob přihlášení podporuje funkční/vlastní nástroje ve jmenných
 [oficiální omezení](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
 Testy bez sítě: `python -m unittest tests.test_local_tools_probe -v`.
 Živé ověření 7. listopadu 2026 s `gpt-6.1-sol`: všechny tři kontroly prošly; HA nebyl kontaktován.
+
+## Google Kalendář a Úkoly přes Google Personal Mode
+
+V **Nastavení → Integrace → Google Kalendář a Úkoly** otevři **Google Personal Mode**.
+V Googlu zvol vlastní osobní projekt, vytvoř klienta typu **Desktop app** a stáhni jeho JSON.
+V Mice soubor vyber, klikni **Připojit Google účet** a odkazem **Přihlásit se přes Google**
+otevři prohlížeč. Potvrď čtení kalendářů, jejich událostí a úkolů. [Postup Googlu](https://developers.google.com/workspace/guides/workspace-cli#quick_setup_personal_mode)
+
+Tlačítko **Ověřit přístup ke Googlu** načte dostupné kalendáře a seznamy úkolů. Zaškrtni zdroje,
+které má Mika používat, a klikni na **Uložit výběr zdrojů Google**. Prázdný výběr znamená, že
+žádný zdroj není vybraný. Po novém připojení účtu vyber zdroje znovu.
+Pokud Google přístup odmítne, zkontroluj povolení Google Calendar API a Google Tasks API
+v osobním projektu. Mika ukládá konfiguraci klienta a obnovovací token šifrovaně pro aktuálního
+uživatele Windows. **Odpojit Google účet** odstraní místní token a požádá Google o odebrání
+přístupu. Konfigurace klienta zůstane pro příští připojení.
+
+**Interval aktualizace kalendáře** lze nastavit na 30 sekund nebo 1, 5, 10, 30 či 60 minut.
+Výchozí je jedna minuta. Mika načte kalendáře také při startu backendu a po změně výběru.
+Rozbalovací blok **Nadcházející události Google** při otevření načte události z vybraných
+kalendářů na následujících 29 dní. Ukazuje začátek a název i u celodenních událostí a událostí
+bez upozornění.
+Pro časované události převezme předstihy události nebo výchozí předstihy kalendáře. Upozornění
+doručuje stejně jako místní připomínky, hlasem při otevřené stránce nebo jako oznámení Windows
+podle stávajícího nastavení. Při výpadku čtení počká na další úspěšné načtení kalendáře.
+Pokud mezitím uplynulo několik předstihů, připomene poslední z nich, dokud událost nezačala.
+Předstih nula se doručuje při začátku události s tolerancí jedné minuty.
+
+Klient umí načíst nedokončené úkoly s termínem na dnešek nebo po termínu.
+Denní přehled včetně celodenních událostí a upozornění na úkoly jsou v přípravě.
+
+Na vybrané kalendáře se můžeš zeptat i v psaném nebo hlasovém rozhovoru, například
+**„Miko, co mám zítra v kalendáři?“** nebo **„Co mám v kalendáři 3. prosince?“**. ChatGPT a místní
+modely Ollamy s podporou nástrojů dostanou výsledky jednoho vyžádaného dne z místního MCP nástroje
+`list_calendar_events`. Dotaz funguje i mimo rozsah přehledu, zahrnuje celodenní události a používá
+časové pásmo uživatele, pokud v dotazu neurčí jiné. Při použití ChatGPT se názvy a časy událostí
+posílají modelu jako podklad pro odpověď. Rozhraní `/mcp` běží na místním backendu a vyžaduje jeho
+přístupový token.
+
+Přímé dotazy typu **„Co mám na příští týden v kalendáři?“** vyřizuje Mika místně přes MCP.
+Hranice týdne od pondělí do neděle určuje podle času zařízení a odpověď sestaví přímo ze všech
+načtených dnů. Nástroj `list_calendar_events_in_range` je dostupný také modelu pro další dotazy
+na rozsahy do 31 dní.
+U běžných dotazů na relativní období počítá data Mika. Nástroj `list_relative_calendar_events`
+přijímá směr, jednotku a počet pro dny, týdny a víkendy v rozsahu do 31 dní. „Další tři týdny“
+začnou příštím pondělím a každý víkend zahrnuje jen sobotu a neděli. Dotaz na oba víkendy vrátí
+dvě samostatné skupiny.
 
 ## Home Assistant přes místní MCP
 
@@ -1570,8 +1619,8 @@ Ověření: `python -m unittest tests.test_music_capture tests.test_backend`, `n
 
 ### Aktuální informace z internetu
 
-Volba **Povolit hledání aktuálních informací na internetu** je výchozí zapnutá a ukládá se společně
-s ostatním nastavením. Je dostupná v Nastavení rozhovoru. Pro novou otázku aplikace
+U **ChatGPT** je volba **Povolit hledání aktuálních informací na internetu** výchozí zapnutá
+v **Nastavení → AI model a chat (LLM)** a ukládá se společně s ostatním nastavením. Pro novou otázku aplikace
 předá modelu nástroj `web_search`; model rozhoduje o jeho použití podle otázky. Instrukce požadují
 vyhledání aktuálních informací, například předpovědi počasí, zpráv, cen nebo otevírací doby.
 Do kontextu se předává i aktuální místní datum a čas. U počasí je potřeba určit město nebo obec.
@@ -1585,6 +1634,28 @@ Podpora dalších modelů a limity se mohou lišit; při odmítnutí nástroje s
 přechodu na neověřenou odpověď. Volbu lze vypnout pro běžný rozhovor bez vyhledávání.
 
 Použití nástroje: [oficiální dokumentace OpenAI](https://developers.openai.com/api/docs/guides/tools-web-search).
+
+U **Ollamy** je hledání výchozí vypnuté. Ve stejné sekci vyber místní model se schopností
+`tools` a v části **Webové vyhledávání** nastav poskytovatele. Volbu potvrď tlačítkem
+**Uložit nastavení vyhledávání**. ChatGPT má vlastní nezávislý přepínač.
+
+- **DDGS** vybírá vyhledávač automaticky a funguje bez účtu a API klíče. U oblasti hledání
+  můžeš zvolit **Automaticky podle jazyka rozhovoru** (Česko při češtině, globální oblast
+  při angličtině), **Česko** nebo **Globální**. Balíček se instaluje při spuštění `setup.cmd`.
+  [Dokumentace DDGS](https://pypi.org/project/ddgs/).
+- **Hledání vypnuto** vypne webový nástroj pro místní model.
+- **Ollama Web Search** vyžaduje [API klíč Ollama](https://ollama.com/settings/keys), který Mika
+  chrání účtem Windows. Služba může vyžadovat kredity nebo předplatné. Při ověření 27. listopadu
+  2026 vrátil účet bez kreditů HTTP 402. [Dokumentace Ollama Web Search](https://docs.ollama.com/capabilities/web-search).
+
+Mika pošle krátký dotaz vytvořený modelem a předá modelu až pět výsledků. Model je zpracuje
+místně. Mika zobrazí průběh hledání a odkazy se zobrazí u odpovědi i v historii.
+Jestliže hledání selže, Mika zobrazí důvod u otázky.
+
+Fungování DDGS uživatel potvrdil při běžném používání Miky. Při živé zkoušce vrátilo odkazy
+na ČHMÚ a Zoo Praha. Pro vlastní zkoušku můžeš napsat „Vyhledej na webu dnešní otevírací dobu
+Zoo Praha a uveď odkaz na zdroj.“ Pod odpovědí se po úspěšném hledání zobrazí seznam zdrojů.
+Další možný poskytovatel je [SearXNG](FUTURE_WORK.cs.md#-searxng-jako-další-poskytovatel-webového-vyhledávání).
 
 ### Výchozí a aktuální poloha
 
@@ -1709,16 +1780,16 @@ další požadavek může potřebovat nové načtení modelu. Společnou frontu 
 - **Rozdělovat souvětí po částech** (`splitSpeechClauses`, výchozí zapnuto) zapíná dělení na čárkách, uvozovkách,
   závorkách a podobných hranicích pro Piper i XTTS, včetně uložených odpovědí. Při vypnutí zůstávají konce vět
   a nastavený délkový limit s dělením na hranicích slov; nastavení minimální délky části souvětí nemá vliv.
-- **Streamovat zvuk XTTS během generování** (`xttsAudioStreaming`, výchozí vypnuto) začne přehrávat první
-  zvukový blok před dokončením celého textového úseku. U Piperu je neaktivní, ale uloženou volbu nemaže.
+- **Streamovat zvuk XTTS během generování** (`xttsAudioStreaming`, výchozí vypnuto) začne přehrávat
+  po přijetí alespoň tří sekund zvuku nebo po dokončení kratšího úseku. U Piperu je neaktivní, ale uloženou volbu nemaže.
 
 Streamování XTTS používá místní `inference_stream`, průběžně odesílané PCM/WAV pakety přes HTTP a plánování Web Audio
 přes stávající přehrávač. Zachovává hlasitost, pozastavení a pokračování, zastavení, pořadí odpovědí i pohyb úst.
 Úvodní ticho přidává jednou za textový úsek, nikoli za každý technický zvukový blok. Posouvání a opětovné přehrání
 či stažení WAV je dostupné po přijetí celého úseku. Omezení automatického přehrávání může vyžadovat kliknutí na ▶.
 Úsek je omezen na 64 MiB PCM; neúplný nebo neplatný stream oznámí chybu. Celkové limity i limity počtu připravených
-úseků na odpověď nadále platí pro textové úseky. Streamování zkracuje čekání na první slova, může však prodloužit
-celkové generování; při syntéze pomalejší než přehrávání může zvuk stále čekat na další data. Piper nadále používá celé WAV.
+úseků na odpověď nadále platí pro textové úseky. Úvodní zásoba zvuku pomáhá vyrovnat kolísání rychlosti syntézy.
+Při dlouhodobě pomalejší syntéze může přehrávání stále čekat na další data. Piper nadále používá celé WAV.
 U Piperu i XTTS ponechává Web Audio po celou odpověď připojený jeden výstupní stream a po každém textovém úseku
 přehraje 125 ms ticha před přechodem na další úsek nebo uzavřením výstupu. Toto koncové ticho slouží pouze při přehrávání;
 nevkládá se mezi technické bloky streamu ani do stahovaných WAV. Stávající úvodní ticho má výchozí délku 125 ms.
@@ -2616,8 +2687,8 @@ Detekce používá běžný obrazový vstup kamery, nikoli interní sledování 
 
 V panelu **Přítomnost před kamerou** zapni **Místní detekci člověka**, povol přístup
 prohlížeči a případně vyber kameru. Náhled i vyhodnocení běží místně bez ukládání
-nebo odesílání snímků. Vyhodnocení probíhá přibližně jednou za sekundu. Výchozí potvrzení
-přítomnosti trvá 3 sekundy, nepřítomnosti 10 sekund; obě prodlevy i práh jistoty lze změnit.
+nebo odesílání snímků. Snímky vyhodnocuje pracovní vlákno prohlížeče přibližně jednou za sekundu.
+Výchozí potvrzení přítomnosti trvá 3 sekundy, nepřítomnosti 10 sekund. Obě prodlevy i práh jistoty lze změnit.
 Detekce nerozpoznává totožnost
 a člověk mimo záběr nemusí být pryč od počítače.
 
@@ -2636,16 +2707,17 @@ včetně tanečního klipu. Platí běžná pravidla hlasového přehrávání; 
 nepřerušuje generování odpovědi ani nevynucuje zastavení běžné mluvené odpovědi.
 Přechody animací používají stávající plynulé prolínání.
 Při zamítnutí oprávnění či odpojení kamery použij po nápravě **Zkusit kameru znovu**.
-Souběžný přístup jiné aplikace závisí na ovladači kamery. Praktickou spolehlivost
-s konkrétním umístěním PIXY, osvětlením a sedícím člověkem je potřeba ověřit na místě.
+Souběžný přístup jiné aplikace závisí na ovladači kamery. Uživatel 18. listopadu 2026
+potvrdil, že detekce příchodu i odchodu s kamerou EMEET PIXY fungovala i za zhoršených podmínek.
+Pozdrav můžeš nastavit jako reakci na událost **Člověk před kamerou**.
 
 ### Doplnit: společné okno pro diktování a fotoaparát
 
 Vedle tlačítka **Témata a historie zpráv** je nabídka **Doplnit ▾** s položkami
 **Diktování** a **Fotoaparát**. Obě otevírají stejné pracovní okno. Výběrem **Nástroj**
 nebo příslušným hlasovým povelem lze mezi nástroji přepínat; dokud je okno otevřené,
-zachová se rozepsaný diktát i hotová fotografie. Nové nástroje mohou převzít stejné
-společné ovládání a přidat vlastní akce.
+zachová se rozepsaný diktát i hotová fotografie. Po zavření okna začne další diktát prázdný.
+Nové nástroje mohou převzít stejné společné ovládání a přidat vlastní akce.
 
 **Diktování** používá místní STT. Rozpoznanou řeč připojuje do upravitelného textového
 pole, neposílá ji do LLM a automaticky ji nepředčítá. Ruční opravy a běžný výběr textu

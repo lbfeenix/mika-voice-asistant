@@ -114,7 +114,15 @@
     "avatarEmotions": true,
     "avatarRandomIdle": false,
     "musicDance": false,
+    "googleAgendaSources": {
+      "connectionId": "",
+      "calendarIds": [],
+      "taskListIds": []
+    },
+    "googleCalendarSyncSeconds": 60,
     "webSearch": true,
+    "localWebSearchProvider": "none",
+    "ddgsSearchRegion": "auto",
     "profileEnabled": true,
     "assistantEnabled": true,
     "uiLanguage": "cs",

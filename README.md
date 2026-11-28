@@ -55,7 +55,7 @@ Mika displays an error and waits for the user to choose.
 
 Exact local commands and voice features work independently of the provider. Flexible local commands
 require a model that supports tools. Ollama accepts documents processed as text and images when the
-model supports vision. ChatGPT supports web search and direct PDF attachments. Home Assistant works
+model supports vision. ChatGPT supports direct PDF attachments. Web search and Home Assistant work
 with ChatGPT or a local Ollama model that supports tools.
 
 **Save detailed LLM request logs** is off by default. Enabling it appends full questions, context,
@@ -163,6 +163,7 @@ Start normal Mika through `start.cmd` or `.\.venv\Scripts\python.exe -m mika.ser
 It uses its existing ChatGPT API requests and sign-in; no plugin or tunnel is required.
 The experiment is exposed only when `--chatgpt-bridge-probe` is explicitly provided.
 Occasional context sharing can use manual insertion of a reviewed ChatGPT summary into Mika's memory.
+This variant has no plans for automatic synchronization or history import.
 
 ## Project structure
 
@@ -193,13 +194,14 @@ Close the regular browser Mika and its server first to avoid running two assista
 same data. Desktop mode uses the existing settings, history, models and custom assets; its embedded
 browser profile and device permissions are separate. The desktop wrapper supports named
 microphone, camera and audio output lists for the main local application page. After updating
-the desktop permission checks, completely quit and restart the application.
+the desktop permission checks, completely quit and restart the application. When the desktop wrapper
+was selected, the pywebview documentation did not list support for transparent windows on Windows.
 
 Run `node scripts/check_desktop_media.cjs` to check permissions in actual Electron: it uses a
 synthetic microphone and camera to verify device lists and opening and releasing both stream types.
 The `--legacy` option reproduces the original device-list denial. The `--hardware-list` option
 only counts actual devices without opening a microphone or camera stream; saved diagnostic
-output belongs in `logs/`.
+output belongs in `logs/`. The development check listed 8 microphone inputs, 2 cameras and 10 audio outputs.
 
 - The top **Desktop companion** button switches the same window to a transparent character;
   **Window** restores the complete interface. Switching does not restart the page, conversation or voice tasks.
@@ -383,6 +385,52 @@ The sign-in route supports namespaced function/custom tools, but not hosted MCP/
 [official limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
 Offline tests: `python -m unittest tests.test_local_tools_probe -v`.
 Live verification on November 7, 2026 with `gpt-6.1-sol`: all three checks passed; HA was not contacted.
+
+## Google Calendar and Tasks with Google Personal Mode
+
+In **Settings → Integrations → Google Calendar and Tasks**, open **Google Personal Mode**.
+In Google, choose your personal project, create a **Desktop app** client and download its JSON.
+Select the file in Mika, click **Connect Google account** and open **Sign in with Google** in
+your browser. Grant read access to calendars, calendar events and tasks.
+[Google setup guide](https://developers.google.com/workspace/guides/workspace-cli#quick_setup_personal_mode)
+
+**Check Google access** loads available calendars and task lists. Select the sources Mika should
+use and click **Save Google sources**. An empty selection leaves all sources disabled. Select the
+sources again after reconnecting the account.
+If Google denies access, check whether the Google Calendar API and Google Tasks API are enabled in
+your personal project. Mika encrypts the client configuration and refresh token for the current
+Windows user. **Disconnect Google account** removes the local token and asks Google to revoke
+access. The client configuration is kept for the next connection.
+
+Set **Calendar refresh interval** to 30 seconds or 1, 5, 10, 30 or 60 minutes. The default is one
+minute. Mika also fetches calendars when the backend starts and when the selection changes.
+Opening **Upcoming Google events** loads events from the selected calendars for the next 29 days.
+It shows the start and title of events, including all-day events and events without reminders.
+For timed events, Mika uses event-specific reminder offsets or the calendar defaults. It delivers
+them like local reminders, as speech while the page is open or as Windows notifications, according
+to the existing settings. If fetching fails, Mika waits for the next successful fetch. If several
+reminder times passed meanwhile, it delivers the most recent one as long as the event has yet to
+start. A zero-minute reminder is delivered at the event start with a one-minute tolerance.
+
+The client can fetch incomplete tasks due today or overdue. The daily agenda, including all-day
+events, and task notifications are still planned.
+
+In a typed or spoken conversation, ask about selected calendars with questions like **“Mika,
+what's on my calendar tomorrow?”** or **“What's on my calendar on December 3?”** ChatGPT and local
+Ollama models with tool support receive results for the requested day from the local MCP tool
+`list_calendar_events`. This works beyond the preview window, includes all-day events and uses
+your time zone unless you specify another one. When you use ChatGPT, event titles and times are
+sent to the model as context for its answer. The `/mcp` endpoint runs on the local backend and
+requires its access token.
+
+Mika handles direct questions like **“What's on my calendar next week?”** locally through MCP.
+It calculates the Monday-to-Sunday boundaries using the device time and builds the answer from
+all retrieved days. The `list_calendar_events_in_range` tool is also available to the model for
+other ranges of up to 31 days.
+Mika calculates dates for common relative periods. The `list_relative_calendar_events` tool
+accepts a direction, unit and count for days, weeks and weekends within a 31-day span. “The next
+three weeks” start next Monday, and each weekend covers Saturday and Sunday. Asking about both
+weekends returns two separate groups.
 
 ## Home Assistant over local MCP
 
@@ -1414,8 +1462,8 @@ Verification: `python -m unittest tests.test_music_capture tests.test_backend`, 
 
 ### Current information from the web
 
-**Allow web search for current information** is enabled by default and saved with other settings.
-It is available in conversation Settings. For a new question, the app passes
+For **ChatGPT**, **Allow web search for current information** is enabled by default in
+**Settings → AI model and chat (LLM)** and saved with other settings. For a new question, the app passes
 `web_search` to the model, which decides whether to use it. Instructions request searches for current information
 such as weather, news, prices and opening hours. Current local date/time is included in context.
 Weather questions need a town or city.
@@ -1428,6 +1476,30 @@ and `gpt-6.1-sol`. Other models' support and limits may differ. Tool rejection p
 returning an unverified answer. Disable the option for ordinary conversation without search.
 
 Tool usage: [official OpenAI documentation](https://developers.openai.com/api/docs/guides/tools-web-search).
+
+For **Ollama**, search is off by default. In the same settings section, choose a local model with
+the `tools` capability and select a provider under **Web search**. Click **Save web search settings**.
+ChatGPT has its own independent toggle.
+
+- **DDGS** selects a search engine automatically and works without an account or API key. Choose
+  **Automatic (conversation language)** for Czechia in Czech conversations and worldwide in English,
+  or select **Czechia** or **Worldwide** explicitly. Running `setup.cmd` installs the package.
+  [DDGS documentation](https://pypi.org/project/ddgs/).
+- **None (disabled)** disables the web tool for the local model.
+- **Ollama Web Search** requires an [Ollama API key](https://ollama.com/settings/keys) that Mika
+  protects using your Windows account. The service may require credits or a subscription. On
+  November 27, 2026, an account without credits received HTTP 402.
+  [Ollama Web Search documentation](https://docs.ollama.com/capabilities/web-search).
+
+Mika sends a short query generated by the model and returns up to five results for the model to
+process locally. Mika displays search progress, and links appear with the answer and in history.
+If search fails, Mika shows the reason next to the question.
+
+The user confirmed that DDGS worked during ordinary use. A live check returned links to the Czech
+Hydrometeorological Institute and Prague Zoo. To try it, ask “Search the web for today's opening
+hours at Prague Zoo and give me a source link.” After a successful search, the answer shows a
+source list. [SearXNG](FUTURE_WORK.md#-searxng-as-an-additional-web-search-provider) is another
+potential provider.
 
 ### Default and current location
 
@@ -1553,16 +1625,17 @@ the next request may need to reload the model. The browser controls the shared t
 - **Split sentences into smaller clauses** (`splitSpeechClauses`, on by default) enables comma, quote,
   parenthesis and similar boundaries for both Piper and XTTS, including saved answers. When off, sentences and
   the configured long-segment word limit still apply; the minimum-clause-length setting has no effect.
-- **Stream XTTS audio while it is generated** (`xttsAudioStreaming`, off by default) starts playing the first
-  audio block before the complete text segment is generated. It is disabled for Piper without clearing the saved choice.
+- **Stream XTTS audio while it is generated** (`xttsAudioStreaming`, off by default) starts playback
+  once at least three seconds of audio arrive or a shorter segment completes. Piper leaves the saved
+  choice in place and disables the control.
 
 XTTS streaming uses local `inference_stream`, flushed PCM/WAV packets over HTTP, and Web Audio scheduling through
 the existing player. It preserves volume, pause/resume, stopping, answer order and lip sync. Lead-in silence is added
 once per text segment, not per technical audio block. Seeking and WAV replay/download become available once the
 complete segment arrives. Autoplay restrictions may require clicking ▶. A segment is limited to 64 MiB of PCM;
 incomplete or invalid streams report an error. The total/per-answer clip-buffer limits still apply to text segments.
-Streaming shortens the wait for the first words but can increase total generation time; when synthesis is slower
-than playback, it can still pause while waiting for more audio. Piper keeps the complete-WAV path.
+The initial audio buffer smooths out variations in synthesis speed. When synthesis stays slower than
+playback, it can still pause for more audio. Piper keeps the complete-WAV path.
 For both Piper and XTTS, Web Audio keeps one output stream attached throughout an answer and plays 125 ms of
 silence after each text segment before advancing or closing the output. This playback-only tail is not added
 between technical streaming blocks or included in downloaded WAV files. The existing lead-in defaults to 125 ms.
@@ -2367,7 +2440,7 @@ Detection uses the camera's ordinary video input, rather than PIXY's internal tr
 
 In **Camera presence**, enable **Detect people locally**, allow browser camera access
 and optionally select a camera. Preview and inference stay local without saving or
-uploading frames. Inference runs approximately once per second. Default confirmation delays
+uploading frames. A browser worker analyzes frames approximately once per second. Default confirmation delays
 are 3 seconds for presence and 10 seconds for absence; both delays and the confidence
 threshold are configurable. Detection does
 not establish identity, and being out of frame does not prove absence from the computer.
@@ -2388,15 +2461,17 @@ including a dance clip. Normal speech playback rules apply; detection itself doe
 interrupt response generation or force an ordinary spoken response to stop.
 Animation transitions use the existing smooth crossfade.
 After fixing denied permission or a disconnected camera, use **Retry camera**.
-Concurrent access by another application depends on the camera driver. Practical accuracy
-with the actual PIXY placement, lighting and a seated person needs on-site verification.
+Concurrent access by another application depends on the camera driver. On November 18, 2026,
+the user confirmed that the EMEET PIXY detected both arrival and departure even under poor
+conditions. You can configure a greeting as a reaction to **Person in front of camera**.
 
 ### Supplement: shared dictation and camera window
 
 Next to **Topics and message history**, the **Supplement ▾** menu offers **Dictation** and
 **Photo camera**. Both open the same work window. Use **Tool** or the appropriate voice command
 to switch tools. An in-progress dictation and captured photo are retained while the window stays
-open. Future tools can use the shared controls and add their own actions.
+open. After closing the window, the next dictation starts empty. Future tools can use the shared
+controls and add their own actions.
 
 **Dictation** uses local STT. Recognized speech is appended to an editable text field with no
 LLM submission or automatic reading. You can edit and select text normally. **Pause dictation**

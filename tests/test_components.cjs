@@ -73,7 +73,7 @@ const { JSDOM } = require('jsdom');
   panel.dispatchEvent(new w.Event('toggle'));
   await settle();
   assert.equal(d.querySelectorAll('.component-item').length, 3);
-  assert.match(d.querySelector('.component-item h3').textContent, /Rozpoznávání/);
+  assert.match(d.querySelector('.component-item > legend').textContent, /Rozpoznávání/);
   const install = () => d.querySelector('.component-actions button');
   fail = true;
   install().click();

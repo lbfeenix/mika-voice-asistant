@@ -24,6 +24,7 @@
     await window.HlasResources?.ready;
     await script('/vendor/markdown.bundle.js');
     for (const name of [
+      'dialogs',
       'conversation',
       'components',
       'jarvis-scene',
@@ -31,6 +32,7 @@
       'jarvis',
       'display',
       'microphone-indicator',
+      'google-agenda',
       'home-assistant',
       'help',
       'time',
