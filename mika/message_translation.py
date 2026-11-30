@@ -7,6 +7,7 @@ from pathlib import Path
 import threading
 
 from mika.chatgpt import RequestCancelled, write_atomic
+from mika.config_defaults import LLM_DISABLED
 from mika.message_format import message_arguments, normalize_gender_template
 from mika.gender_migration import normalize_gender_settings
 from mika.reaction_config import commands_overlap, phrase_forms, phrase_key
@@ -323,6 +324,8 @@ class MessageTranslation:
                 raise ValueError("Wait for the current AI task to finish first.")
             try:
                 values = self.store.effective_settings()
+                if not values["llmEnabled"]:
+                    raise ValueError(LLM_DISABLED)
                 if values["communicationLanguage"] != source:
                     raise ValueError("The source language changed. Try again.")
                 connection = connection if connection is not None else self.default_connection()

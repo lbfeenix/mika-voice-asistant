@@ -68,6 +68,7 @@ const fire = (name, detail) => handlers.get(name)?.({ detail });
 el('communicationLanguage').value = 'cs';
 el('speechSpeed').value = '1';
 el('autoSpeak').checked = true;
+el('speechEnabled').checked = true;
 el('streamSpeech').checked = true;
 let deferText = null,
   resolveDeferred = null,
@@ -522,6 +523,29 @@ const stream = (turn, text, phase = 'answering') =>
     stoppedHistory,
     'Stopping a manual replay clears its pending segments',
   );
+  el('autoSpeak').checked = true;
+  assert.equal(context.window.HlasSpeech.previewRemark({ text: 'Event speech.' }), true);
+  await settle();
+  assert.equal(el('speechPlayer').paused, false);
+  el('autoSpeak').checked = false;
+  el('autoSpeak').onchange();
+  assert.equal(el('speechPlayer').paused, false, 'Automatic reading leaves event speech playing');
+  const mutedCalls = calls.length;
+  el('speechEnabled').checked = false;
+  el('speechEnabled').emit('change');
+  assert.equal(el('speechPlayer').paused, true, 'The master switch stops event speech');
+  assert.equal(el('voiceSample').disabled, true);
+  assert.equal(
+    context.window.HlasSpeech.previewRemark({ text: 'Event speech while muted.' }),
+    false,
+  );
+  assert.equal(context.window.HlasSpeech.previewVocalReaction({ originalPreview: true }), false);
+  fire('hlas:read-answer', { text: 'A manual replay while muted.' });
+  await settle();
+  assert.equal(calls.length, mutedCalls);
+  el('speechEnabled').checked = true;
+  el('speechEnabled').emit('change');
+  await settle();
   el('autoSpeak').checked = true;
   el('streamSpeech').checked = true;
   el('communicationLanguage').value = 'en';

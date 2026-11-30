@@ -118,6 +118,7 @@ def update_summary(
     cancel_event,
     *,
     rebuild=False,
+    background=False,
     on_progress=None,
     on_llm_log=None,
 ):
@@ -125,12 +126,16 @@ def update_summary(
     from mika.storage import recent_context
     from mika.chatgpt import RequestCancelled
 
-    messages = [m for m in store.messages(identifier) if m["status"] == "complete"]
+    if cancel_event.is_set():
+        raise RequestCancelled("Summary generation was interrupted.")
     if values["contextMaxMessages"] == 0 or values["contextMaxChars"] == 0:
         return None
+    previous = store.summary(identifier)
+    if rebuild:
+        previous = None
+    messages = store.summary_messages(identifier)
     recent = recent_context(messages, values["contextMaxMessages"], values["contextMaxChars"])
     older = messages[: len(messages) - len(recent)]
-    previous = None if rebuild else store.summary(identifier)
     covered = previous["message_ids"] if previous else []
     ids = [m["id"] for m in older]
     # A larger recent window can overlap an old summary. Rebuild its prefix.
@@ -192,7 +197,15 @@ def update_summary(
             if not isinstance(content, str) or not content.strip() or len(content) > 6000:
                 raise ValueError("The generated summary was empty or exceeded 6,000 characters.")
         covered += [m["id"] for m in batch]
-    if cancel_event.is_set():
+    # Automatic summaries are picked up by the regular backups. Avoid holding the
+    # store lock for a second full backup while foreground chat and speech use it.
+    if not store.save_summary(
+        identifier,
+        content.strip(),
+        covered,
+        model,
+        cancel_event=cancel_event,
+        backup=not background,
+    ):
         raise RequestCancelled("Summary generation was interrupted.")
-    store.save_summary(identifier, content.strip(), covered, model)
     return store.summary(identifier)

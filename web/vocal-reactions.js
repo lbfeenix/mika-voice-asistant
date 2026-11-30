@@ -4,6 +4,7 @@
     status = el('vocalReactionStatus');
   if (!status) return;
   const t = (text) => window.HlasI18n?.t(text) || text;
+  const speechEnabled = () => el('speechEnabled')?.checked !== false;
   const active = new Set([
     'queued',
     'waiting-voice',
@@ -157,6 +158,7 @@
     }
   }
   async function ensure(run, retry = false) {
+    if (!speechEnabled()) return;
     ensuring = true;
     render();
     try {
@@ -207,7 +209,7 @@
       if (voice) await catalog(run);
       if (run !== revision) return;
       loading = false;
-      if (voice && !clips.length) operation = { phase: 'queued' };
+      if (speechEnabled() && voice && !clips.length) operation = { phase: 'queued' };
       render();
       await ensure(run);
     } catch (caught) {
@@ -233,6 +235,7 @@
     void ensure(revision, true);
   });
   el('speechVoice').addEventListener('change', load);
+  el('speechEnabled')?.addEventListener('change', load);
   el('assistantGender')?.addEventListener('change', load);
   el('speechSpeed')?.addEventListener('change', load);
   window.addEventListener('hlas:vocal-library-changed', load);

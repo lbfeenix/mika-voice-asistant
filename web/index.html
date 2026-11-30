@@ -195,6 +195,10 @@
         </details>
         <details id="homeAssistantSettings" class="settings-panel settings-disclosure">
           <summary>Home Assistant</summary>
+          <label class="checkbox"
+            ><input id="homeEnabled" type="checkbox" /> Enable Home Assistant tools in
+            conversations</label
+          >
           <p class="hint">
             Connect over your local network or Tailscale. No ChatGPT plugin or public address is
             required.
@@ -213,10 +217,6 @@
             Create a token in your Home Assistant user profile. A blank field keeps the saved token.
             The token is encrypted for this Windows user and is not included in backups.
           </p>
-          <label class="checkbox"
-            ><input id="homeEnabled" type="checkbox" /> Enable Home Assistant tools in
-            conversations</label
-          >
           <p class="hint">
             Only devices exposed to Assist are available. Device commands can execute immediately.
             Questions and tool results are processed by OpenAI. Stop cannot undo an action already
@@ -577,6 +577,10 @@
         </details>
         <details id="recognitionSettings" class="card settings-panel">
           <summary>Speech to text (STT)</summary>
+          <label class="checkbox"
+            ><input id="recognitionEnabled" type="checkbox" checked /> Enable speech
+            recognition</label
+          >
           <label for="model">Recognition model</label
           ><select id="model">
             <option value="turbo">Whisper large-v3-turbo · first test</option>
@@ -594,15 +598,15 @@
           </p>
           <details id="recognitionComparison" class="settings-disclosure">
             <summary>Transcription test and comparison</summary>
+            <label class="checkbox"
+              ><input id="autoTranscribe" type="checkbox" /> Automatically transcribe manual
+              recordings when finished</label
+            >
             <p class="hint">
               Create a recording under Microphone → Test recording. Turn listening off, then
               transcribe the same recording with different settings to compare results.
             </p>
             <button id="transcribe" disabled>Transcribe recording <span>↗</span></button>
-            <label class="checkbox"
-              ><input id="autoTranscribe" type="checkbox" /> Automatically transcribe manual
-              recordings when finished</label
-            >
             <p class="hint">
               First use downloads the model (about 1.5–3 GB). Later transcriptions use it from disk.
               Loading time is measured separately.
@@ -1006,6 +1010,10 @@ přestaň tančit</textarea>
         </details>
         <details id="connectionSettings" class="settings-panel settings-disclosure">
           <summary>AI model and chat (LLM)</summary>
+          <label class="checkbox"
+            ><input id="llmEnabled" type="checkbox" checked /> Enable language model (LLM)</label
+          >
+          <p class="hint">When disabled, Mika responds only to local commands.</p>
           <label for="llmProvider">AI provider</label>
           <select id="llmProvider">
             <option value="ollama">Ollama</option>
@@ -1030,12 +1038,34 @@ přestaň tančit</textarea>
               </p>
             </div>
             <div id="ollamaGpuSettings" hidden>
-              <label for="ollamaNumGpu">Ollama GPU layers</label>
-              <input id="ollamaNumGpu" type="number" min="-1" max="9999" step="1" value="0" />
-              <p class="hint">
-                Use 0 for CPU only, -1 to let Ollama choose, or a positive value to limit GPU
-                layers.
-              </p>
+              <div class="form-grid">
+                <div>
+                  <label for="ollamaNumGpu">Ollama GPU layers</label>
+                  <input id="ollamaNumGpu" type="number" min="-1" max="9999" step="1" value="0" />
+                  <p class="hint">
+                    Use 0 for CPU only, -1 to let Ollama choose, or a positive value to limit GPU
+                    layers.
+                  </p>
+                </div>
+                <div>
+                  <label for="ollamaKeepAliveSeconds">Ollama model retention</label>
+                  <select id="ollamaKeepAliveSeconds" aria-describedby="ollamaKeepAliveHint">
+                    <option value="">Ollama default</option>
+                    <option value="0">0 minutes</option>
+                    <option value="30">30 seconds</option>
+                    <option value="60">1 minute</option>
+                    <option value="120">2 minutes</option>
+                    <option value="300">5 minutes</option>
+                    <option value="600">10 minutes</option>
+                    <option value="1800">30 minutes</option>
+                    <option value="3600">60 minutes</option>
+                  </select>
+                  <p id="ollamaKeepAliveHint" class="hint">
+                    How long a local model stays loaded after a request. Use 0 to unload it
+                    immediately.
+                  </p>
+                </div>
+              </div>
             </div>
             <button id="reloadModels" class="secondary" disabled>Refresh models</button>
             <button id="newChat" class="secondary" disabled>New conversation</button>
@@ -1458,6 +1488,9 @@ Konec</textarea>
         aria-label="Response voice (TTS)"
       >
         <summary>Response voice (TTS) <span class="badge">LOCAL · NO FEES</span></summary>
+        <label class="checkbox"
+          ><input id="speechEnabled" type="checkbox" checked /> Enable voice playback</label
+        >
         <div class="speech-settings">
           <div>
             <label for="speechVoice">Response voice</label
@@ -1503,8 +1536,7 @@ Konec</textarea>
           Remove unused voice models
         </button>
         <label class="checkbox"
-          ><input id="autoSpeak" type="checkbox" /> Automatically read new answers requested from
-          this tab</label
+          ><input id="autoSpeak" type="checkbox" /> Automatically read response text aloud</label
         >
         <label class="checkbox"
           ><input id="streamSpeech" type="checkbox" checked /> Start reading sentence by sentence
@@ -1571,12 +1603,13 @@ Konec</textarea>
         <summary>Saved vocal reactions</summary>
         <details class="settings-disclosure">
           <summary>Conversation vocal reactions</summary>
-          <label for="recordingPlaybackMode">Sound during recording</label>
-          <select id="recordingPlaybackMode">
-            <option value="speakers">Speakers / unknown output — skip recording sounds</option>
-            <option value="headphones">Headphones — no sound leakage into the microphone</option>
-          </select>
-          <label><input id="waitingVocalEnabled" type="checkbox" /> Fill response waiting</label>
+          <label class="checkbox"
+            ><input id="waitingVocalEnabled" type="checkbox" /> Fill response waiting</label
+          >
+          <label class="checkbox"
+            ><input id="monologueVocalEnabled" type="checkbox" /> Listener reactions during
+            monologues</label
+          >
           <label for="waitingVocalDelay">Waiting delay (seconds)</label>
           <input id="waitingVocalDelay" type="number" min="0.5" max="3600" step="0.5" />
           <span id="waitingVocalGroupLabel">Waiting sound groups</span>
@@ -1586,10 +1619,6 @@ Konec</textarea>
             role="group"
             aria-labelledby="waitingVocalGroupLabel"
           ></div>
-          <label
-            ><input id="monologueVocalEnabled" type="checkbox" /> Listener reactions during
-            monologues</label
-          >
           <label for="monologueVocalDelay">Listener reaction delay (seconds)</label>
           <input id="monologueVocalDelay" type="number" min="0.5" max="3600" step="0.5" />
           <span id="monologueVocalGroupLabel">Listener sound groups</span>
@@ -1604,6 +1633,11 @@ Konec</textarea>
             from that group. Leave all groups unchecked for silence.
           </p>
           <p class="hint">Random sounds may repeat. The delay starts again after each sound.</p>
+          <label for="recordingPlaybackMode">Sound during recording</label>
+          <select id="recordingPlaybackMode">
+            <option value="speakers">Speakers / unknown output — skip recording sounds</option>
+            <option value="headphones">Headphones — no sound leakage into the microphone</option>
+          </select>
           <p class="hint">
             Select headphones only when Mika cannot be heard by the microphone. Switch back before
             using speakers. Recording sounds require headphones; speaker echo isolation is not
@@ -1775,6 +1809,10 @@ Konec</textarea>
       </details>
       <details id="remarksSettings" class="card settings-panel" aria-label="Spontaneous remarks">
         <summary>Spontaneous remarks</summary>
+        <label class="checkbox"
+          ><input id="remarksAutomatic" type="checkbox" /> Play remarks automatically while
+          idle</label
+        >
         <label for="remarkVolume">Remark volume</label>
         <input
           id="remarkVolume"
@@ -1787,10 +1825,6 @@ Konec</textarea>
         <p id="remarkVolumeHelp" class="hint">
           Used automatically for spontaneous remarks and their previews. Zero mutes playback.
         </p>
-        <label class="checkbox"
-          ><input id="remarksAutomatic" type="checkbox" /> Play remarks automatically while
-          idle</label
-        >
         <p class="hint">
           Remarks use the current voice and speed, without an LLM or starting a conversation.
           Automatic playback is off by default. Switching apps or tabs, clicking and typing do not
@@ -1911,6 +1945,9 @@ Konec</textarea>
       </details>
       <details class="card settings-panel avatar-panel" aria-label="3D avatar">
         <summary>Avatar</summary>
+        <label class="checkbox"
+          ><input type="checkbox" id="avatarEnabled" checked /> Show avatar</label
+        >
         <div class="section-title"><span class="badge">3D · VRM</span></div>
         <div class="avatar-layout">
           <div class="avatar-stage" id="avatarStage">
@@ -2145,9 +2182,6 @@ Konec</textarea>
                 Choose the light source side relative to the screen. Shadows fall on the opposite
                 side. May increase graphics load; appearance depends on model materials.
               </p>
-              <label class="checkbox"
-                ><input type="checkbox" id="avatarEnabled" checked /> Show avatar</label
-              >
               <div id="avatarMotionSettings">
                 <label class="checkbox"
                   ><input type="checkbox" id="avatarIdle" checked />
@@ -2203,6 +2237,10 @@ Konec</textarea>
             </div>
             <fieldset id="avatarAnimationLibrary" class="form-fieldset">
               <legend>Animation library · VRMA</legend>
+              <label class="checkbox"
+                ><input id="avatarRandomIdle" type="checkbox" /> Enable scheduled event
+                animations</label
+              >
               <div class="button-row">
                 <button id="avatarResetPosition" type="button" class="secondary" disabled>
                   Reset position</button
@@ -2370,10 +2408,6 @@ Konec</textarea>
                 File expressions and horizontal root motion are ignored; speech controls the mouth.
                 Return to idle also stops VRMA playback.
               </p>
-              <label class="checkbox"
-                ><input id="avatarRandomIdle" type="checkbox" /> Enable scheduled event
-                animations</label
-              >
               <div class="appearance-grid">
                 <div>
                   <label for="avatarIdleMin">Minimum idle interval (seconds)</label

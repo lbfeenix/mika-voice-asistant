@@ -311,6 +311,14 @@ class ChatHttpFlow(unittest.TestCase):
             time.sleep(0.01)
         self.fail("Chat worker did not finish")
 
+    def wait_for_summary(self):
+        for _ in range(100):
+            with server.CHAT_STATE_LOCK:
+                if server.AUTO_SUMMARY_CANCEL is None:
+                    return
+            time.sleep(0.01)
+        self.fail("Background summary did not finish")
+
     def test_web_search_settings_never_return_the_api_key(self):
         route = "/api/ollama/web-search"
         key = "test-ollama-key-123"
@@ -499,6 +507,8 @@ class ChatHttpFlow(unittest.TestCase):
             self.assertEqual(self.fake.catalog[0]["id"], "test-model")
 
     def test_ollama_routes_home_tools_and_mika_events_in_normal_chat(self):
+        status, _ = self.post("/api/settings", {"values": {"ollamaKeepAliveSeconds": "30"}})
+        self.assertEqual(status, 200)
         fixture = server.ThreadingHTTPServer(("127.0.0.1", 0), McpFixture)
         fixture.received = []
         fixture.sse = True
@@ -529,6 +539,7 @@ class ChatHttpFlow(unittest.TestCase):
             elif "arguments" in body.get("format", {}).get("properties", {}):
                 self.assertNotIn(settings["token"], json.dumps(body))
                 self.assertIs(body["think"], False)
+                self.assertEqual(body["keep_alive"], 30)
                 self.assertEqual(body["options"]["num_gpu"], 0)
                 names = body["format"]["properties"]["name"]["enum"]
                 self.assertIn("home_assistant_HassTurnOn", names)
@@ -550,6 +561,7 @@ class ChatHttpFlow(unittest.TestCase):
             else:
                 self.assertNotIn(settings["token"], json.dumps(body))
                 self.assertIs(body["think"], False)
+                self.assertEqual(body["keep_alive"], 30)
                 self.assertEqual(body["options"]["num_gpu"], 0)
                 self.assertEqual(
                     server.CHAT["ollama_progress"]["message"], "Waiting for Ollama to send data…"
@@ -569,14 +581,13 @@ class ChatHttpFlow(unittest.TestCase):
                 events = [{"message": {"content": "The kitchen light is on."}}, {"done": True}]
             yield io.BytesIO(b"".join(json.dumps(event).encode() + b"\n" for event in events))
 
-        client = server.Ollama()
         with (
-            patch.object(server, "OLLAMA", client),
+            patch.object(server.OLLAMA, "catalog", []),
             patch.object(server, "HOME_CONNECTION", cache),
             patch.object(server.HOME_SETTINGS, "snapshot", return_value=settings),
             patch("mika.ollama.response", model_response),
         ):
-            client.models()
+            server.OLLAMA.models()
             request = {
                 "provider": "ollama",
                 "model": "local",
@@ -676,6 +687,58 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(state["response_kind"], "memory-save")
         self.assertEqual(state["reaction"]["event"], "memory-save")
         self.assertEqual(state["reaction"]["text"], state["saved_messages"][-1]["content"])
+
+    def test_llm_switch_blocks_both_providers_and_leaves_local_memory_available(self):
+        with (
+            patch.object(server, "OLLAMA") as ollama,
+            patch.object(server, "MESSAGE_TRANSLATION", None),
+        ):
+            self.post("/api/settings", {"values": {"llmEnabled": False}})
+            for path, body in (
+                ("/api/chat/send", {"question": "Write a poem", "model": "test-model"}),
+                ("/api/chat/send", {"question": "Write a poem", "provider": "ollama"}),
+                ("/api/chat/summary/rebuild", {"model": "test-model"}),
+                ("/api/chat/topics/recompute", {"mode": "all", "confirmed": True}),
+                ("/api/settings/translation", {"source": "cs", "model": "test-model"}),
+            ):
+                with self.subTest(path=path, body=body), self.assertRaises(HTTPError) as error:
+                    self.post(path, body)
+                self.assertIn("Only local commands", json.load(error.exception)["error"])
+                error.exception.close()
+            with self.assertRaises(HTTPError) as error:
+                urlopen(self.url + "/api/chat/models")
+            self.assertIn("Only local commands", json.load(error.exception)["error"])
+            error.exception.close()
+            code, _ = self.post(
+                "/api/chat/send",
+                {"question": "Miko, zapamatuj si, mám rád astronomii", "local_only": True},
+            )
+            self.assertEqual(code, 202)
+            self.assertEqual(self.wait()["phase"], "done")
+            self.fake.answer.assert_not_called()
+            self.fake.models.assert_not_called()
+            self.assertEqual(ollama.mock_calls, [])
+
+            self.post("/api/settings", {"values": {"llmEnabled": True}})
+            self.fake.answer.return_value = ("Answer", None)
+            self.post("/api/chat/send", {"question": "Write a poem", "model": "test-model"})
+            self.assertEqual(self.wait()["phase"], "done")
+            self.fake.answer.assert_called_once()
+
+    def test_disabling_llm_cancels_an_active_model_answer(self):
+        entered = threading.Event()
+
+        def answer(_model, _history, _on_delta, *, cancel_event, **_options):
+            entered.set()
+            if cancel_event.wait(3):
+                raise server.RequestCancelled("Request cancelled.")
+            return "Answer", None
+
+        self.fake.answer.side_effect = answer
+        self.post("/api/chat/send", {"question": "Write a poem", "model": "test-model"})
+        self.assertTrue(entered.wait(2))
+        self.post("/api/settings", {"values": {"llmEnabled": False}})
+        self.assertEqual(self.wait()["phase"], "cancelled")
 
     def test_memories_reach_new_chats_and_can_be_disabled(self):
         self.post("/api/chat/memory/save", {"content": "I study astronomy"})
@@ -886,7 +949,7 @@ class ChatHttpFlow(unittest.TestCase):
 
     def test_summary_is_separate_from_question_and_failure_does_not_fail_answer(self):
         server.DATA.patch_settings({"contextMaxMessages": 2, "topicsEnabled": False})
-        for index in range(5):
+        for index in range(4):
             turn = server.DATA.begin_turn(
                 server.DATA.active(), "Question " + str(index), "test-model"
             )
@@ -897,20 +960,23 @@ class ChatHttpFlow(unittest.TestCase):
             if "task_instructions" in options:
                 return "A summary [1]", None
             self.assertEqual(len(history), 3)
-            self.assertIn("summary", options["reference_context"])
+            self.assertNotIn("summary", options.get("reference_context", {}))
             return "Current answer", None
 
         self.fake.answer.side_effect = answer
         self.post("/api/chat/send", {"question": "Continue", "model": "test-model"})
         self.assertEqual(self.wait()["phase"], "done")
+        self.wait_for_summary()
         original = server.DATA.summary(server.DATA.active())
         self.assertEqual(len(original["message_ids"]), 8)
+        self.assertEqual(self.wait()["summary_updated_at"], original["updated_at"])
         with urlopen(self.url + "/api/chat/memory?id=" + server.DATA.active()) as response:
             self.assertEqual(len(json.load(response)["sources"]), 8)
 
         def failed_summary(model, history, delta, **options):
             if "task_instructions" in options:
                 raise RuntimeError("Offline summary")
+            self.assertEqual(options["reference_context"]["summary"], original)
             return "Still answered", None
 
         self.fake.answer.side_effect = failed_summary
@@ -919,8 +985,61 @@ class ChatHttpFlow(unittest.TestCase):
                 "/api/chat/send", {"question": "Continue " + str(index), "model": "test-model"}
             )
             self.assertEqual(self.wait()["phase"], "done")
+            self.wait_for_summary()
         self.assertTrue(server.CHAT["summary_warning"])
         self.assertEqual(server.DATA.summary(server.DATA.active()), original)
+
+    def test_follow_up_finishes_while_the_previous_summary_is_running(self):
+        store = server.DATA
+        store.patch_settings({"contextMaxMessages": 2, "topicsEnabled": False})
+        identifier = store.active()
+        for index in range(4):
+            turn = store.begin_turn(identifier, f"Question {index}", "test-model")
+            store.finish_turn(turn, f"Answer {index}", [])
+        server.load_conversation(identifier)
+        summary_started = threading.Event()
+        release_summary = threading.Event()
+        old_summary_finished = threading.Event()
+        first_cancel = None
+        refresh = server.refresh_conversation_summary
+
+        def refresh_summary(*args):
+            try:
+                refresh(*args)
+            finally:
+                if args[5] is first_cancel:
+                    old_summary_finished.set()
+
+        def answer(model, history, delta, **options):
+            nonlocal first_cancel
+            if "task_instructions" not in options:
+                return "Current answer", None
+            if first_cancel is None:
+                first_cancel = options["cancel_event"]
+                summary_started.set()
+                release_summary.wait(5)
+                return "Obsolete summary", None
+            return "Fresh summary", None
+
+        self.fake.answer.side_effect = answer
+        with patch.object(server, "refresh_conversation_summary", side_effect=refresh_summary):
+            try:
+                self.post("/api/chat/send", {"question": "Continue", "model": "test-model"})
+                self.assertTrue(summary_started.wait(2))
+                self.assertEqual(self.wait()["phase"], "done")
+                self.assertEqual(store.history(identifier)[-1]["content"], "Current answer")
+                self.assertIsNone(store.summary(identifier))
+
+                self.post("/api/chat/send", {"question": "Follow-up", "model": "test-model"})
+                self.assertEqual(self.wait()["phase"], "done")
+                self.assertTrue(first_cancel.is_set())
+                self.assertFalse(old_summary_finished.is_set())
+                self.wait_for_summary()
+            finally:
+                release_summary.set()
+                if summary_started.is_set():
+                    self.assertTrue(old_summary_finished.wait(2))
+        self.assertEqual(store.summary(identifier)["content"], "Fresh summary")
 
     def test_rebuild_summary_preserves_recent_history_and_uses_selected_model(self):
         server.DATA.patch_settings({"contextMaxMessages": 2})
@@ -1012,11 +1131,12 @@ class ChatHttpFlow(unittest.TestCase):
         ]
         server.DATA.patch_settings(
             {
+                "llmEnabled": False,
                 "googleAgendaSources": {
                     "connectionId": "a" * 32,
                     "calendarIds": ["selected"],
                     "taskListIds": [],
-                }
+                },
             }
         )
         with patch.object(server, "GOOGLE_CONNECTION", connection):

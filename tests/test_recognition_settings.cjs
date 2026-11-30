@@ -61,7 +61,7 @@ async function change(w, path, value) {
 (async () => {
   const lab = await page(),
     w = lab.window;
-  assert.equal(w.document.querySelectorAll('[data-recognition]').length, 48);
+  assert.equal(w.document.querySelectorAll('[data-recognition]').length, 50);
   assert.equal(w.document.querySelectorAll('#recognitionTuningFields>details').length, 5);
   for (const input of w.document.querySelectorAll('[data-recognition]')) {
     assert.ok(w.document.querySelector(`label[for="${input.id}"]`));
@@ -80,6 +80,12 @@ async function change(w, path, value) {
   assert.equal(control(w, 'diagnosticRecording').checked, false);
   await change(w, 'diagnosticRecording', true);
   await change(w, 'diagnosticMaxRecords', 20);
+  assert.equal(control(w, 'questionArchive').checked, false);
+  assert.equal(control(w, 'questionArchiveMaxRecords').value, '5');
+  await change(w, 'questionArchive', true);
+  await change(w, 'questionArchiveMaxRecords', 8);
+  assert.equal(config.values.speechRecognition.questionArchive, true);
+  assert.equal(config.values.speechRecognition.questionArchiveMaxRecords, 8);
   assert.equal(config.values.speechRecognition.diagnosticRecording, true);
   assert.equal(config.values.speechRecognition.diagnosticMaxRecords, 20);
   const beforeInvalidRetention = requests;
@@ -145,7 +151,12 @@ async function change(w, path, value) {
     assert.equal(references.nextElementSibling, diagnostics);
     assert.equal(diagnostics.parentElement, decoder.parentElement);
     assert.equal(diagnostics.open, false);
-    for (const path of ['diagnosticRecording', 'diagnosticMaxRecords'])
+    for (const path of [
+      'diagnosticRecording',
+      'diagnosticMaxRecords',
+      'questionArchive',
+      'questionArchiveMaxRecords',
+    ])
       assert.equal(control(window, path).closest('details'), diagnostics);
     for (const path of ['commandContext', 'commandContextMaxSeconds', 'conditionOnPreviousText'])
       assert.equal(control(window, path).closest('details'), decoder);

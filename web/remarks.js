@@ -66,6 +66,7 @@
   for (const id of ['newRemarkCs', 'newRemarkEn']) window.HlasMessageFormat?.bindEditor(el(id));
   const selected = () => library.find((item) => item.id === el('remarkChoice').value);
   const busy = (automatic = false) =>
+    window.HlasSpeech?.enabled === false ||
     window.HlasResources?.active ||
     chatBusy ||
     manualBusy ||

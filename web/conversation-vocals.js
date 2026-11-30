@@ -4,7 +4,8 @@
   let turn = null,
     timer = null,
     revision = 0,
-    pending = false;
+    pending = false,
+    waitingForAudio = false;
   const closed = new Set();
   const t = (text) => window.HlasI18n?.t(text) || text;
   const selections = new Map();
@@ -25,6 +26,7 @@
     turn = null;
     revision++;
     pending = false;
+    waitingForAudio = false;
     window.clearTimeout(timer);
     timer = null;
     window.HlasSpeech?.stopWaitingVocal();
@@ -33,7 +35,7 @@
     return (
       turn !== null &&
       el('waitingVocalEnabled')?.checked &&
-      el('autoSpeak')?.checked &&
+      el('speechEnabled')?.checked !== false &&
       !!el('speechVoice')?.value &&
       selectedGroups('waitingVocalGroup').length > 0 &&
       !window.HlasListener?.capturing &&
@@ -76,7 +78,10 @@
       cancel();
       return;
     }
-    if (detail.phase === 'done' && !window.SpeechChunks.clean(detail.text || '').trim()) {
+    if (
+      detail.phase === 'done' &&
+      (!el('autoSpeak')?.checked || !window.SpeechChunks.clean(detail.text || '').trim())
+    ) {
       cancel();
       return;
     }
@@ -86,6 +91,7 @@
       if (detail.phase === 'done') return;
       turn = detail.turn;
     }
+    waitingForAudio = detail.phase === 'done';
     arm();
   });
   window.addEventListener('hlas:speech-target', ({ detail }) => {
@@ -111,12 +117,15 @@
   for (const id of [
     'speechVoice',
     'assistantGender',
-    'autoSpeak',
+    'speechEnabled',
     'waitingVocalEnabled',
     'waitingVocalDelay',
     'waitingVocalGroup',
   ])
     el(id)?.addEventListener('change', cancel);
+  el('autoSpeak')?.addEventListener('change', () => {
+    if (waitingForAudio && !el('autoSpeak').checked) cancel();
+  });
   function groups() {
     const language = el('uiLanguage')?.value || 'en';
     const label = (item) =>
@@ -209,6 +218,7 @@
       !recording.limited &&
       !monologueStopped &&
       el('monologueVocalEnabled')?.checked &&
+      el('speechEnabled')?.checked !== false &&
       selectedGroups('monologueVocalGroup').length > 0 &&
       !!el('speechVoice')?.value &&
       !!window.HlasListener?.capturePlaybackAllowed &&
@@ -296,6 +306,7 @@
     'assistantGender',
     'speechVoice',
     'speechSpeed',
+    'speechEnabled',
     'recordingPlaybackMode',
     'monologueVocalDelay',
     'monologueVocalEnabled',

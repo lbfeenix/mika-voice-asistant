@@ -35,6 +35,8 @@
     'listenWhileSpeaking',
     'interruptOnQuestion',
     'autoSpeak',
+    'speechEnabled',
+    'recognitionEnabled',
     'streamSpeech',
     'splitSpeechClauses',
     'xttsAudioStreaming',
@@ -50,6 +52,7 @@
     'musicDance',
     'musicDanceRandomTurning',
     'webSearch',
+    'llmEnabled',
     'llmRequestLogging',
     'browserLocation',
     'summaryEnabled',
@@ -78,6 +81,7 @@
     'speechSpeed',
     'chatModel',
     'llmProvider',
+    'ollamaKeepAliveSeconds',
     'ollamaModel',
     'avatarShadows',
     'avatarGround',
@@ -206,6 +210,7 @@
   };
   const device = read(deviceKey);
   const fixedSelects = new Set([
+    'ollamaKeepAliveSeconds',
     'resourceMode',
     'avatarDisplayMode',
     'uiLanguage',
@@ -902,7 +907,12 @@
       } else {
         input.min = min;
         input.max = max;
-        input.step = ['beamSize', 'diagnosticMaxRecords', 'referenceMinWords'].includes(path)
+        input.step = [
+          'beamSize',
+          'diagnosticMaxRecords',
+          'questionArchiveMaxRecords',
+          'referenceMinWords',
+        ].includes(path)
           ? step
           : 'any';
         input.value = at(recognition, path);
@@ -927,6 +937,7 @@
       parent.append(container);
       controls.push(input);
       input.addEventListener('change', saveRecognition);
+      return container;
     }
     const microphone = group(
       'Microphone processing',
@@ -1085,7 +1096,12 @@
       'Saves the last accepted longer sentence on this computer without expiry. It is restored for the same microphone and language; a new longer sentence replaces it.',
     );
     references.parentElement.id = 'recognitionReferenceSettings';
-    field(references, 'referenceAudio', 'Use saved speech for short commands');
+    const referenceSwitch = field(
+      references,
+      'referenceAudio',
+      'Use saved speech for short commands',
+    );
+    references.parentElement.firstElementChild.after(referenceSwitch);
     for (const row of [
       ['referenceTargetMaxSeconds', 'Reference: maximum command length (s)', 0.5, 8, 0.5],
       ['referenceGapMs', 'Reference: separation gap (ms)', 100, 1000, 10],
@@ -1100,7 +1116,12 @@
       'Records submitted audio, transcripts and routing decisions for troubleshooting. It does not provide recognition context.',
     );
     diagnostics.parentElement.id = 'recognitionDiagnosticsSettings';
-    field(diagnostics, 'diagnosticRecording', 'Save local recognition diagnostics');
+    const diagnosticSwitch = field(
+      diagnostics,
+      'diagnosticRecording',
+      'Save local recognition diagnostics',
+    );
+    diagnostics.parentElement.firstElementChild.after(diagnosticSwitch);
     field(
       diagnostics,
       'diagnosticMaxRecords',
@@ -1109,6 +1130,24 @@
       200,
       1,
       'Older diagnostic recordings and their logs are removed when this limit is reached.',
+    );
+    field(
+      diagnostics,
+      'questionArchive',
+      'Save recordings of voice questions',
+      null,
+      null,
+      null,
+      'Keeps the audio, original transcript and routing reason for questions accepted from continuous listening.',
+    );
+    field(
+      diagnostics,
+      'questionArchiveMaxRecords',
+      'Maximum retained voice questions',
+      1,
+      200,
+      1,
+      'Voice questions have their own retention limit and are saved independently of general diagnostics.',
     );
     const quality = group(
       'Transcript quality thresholds',

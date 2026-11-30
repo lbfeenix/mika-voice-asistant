@@ -9,11 +9,18 @@ const nodes = new Map(),
   events = [],
   calls = [];
 const diagnosticReports = [];
+let archiveOnly = false;
 const referenceHeaders = [];
 const savedReferences = new Map();
 const el = (id) => {
   if (!nodes.has(id)) nodes.set(id, { value: '', checked: false, disabled: false });
   return nodes.get(id);
+};
+const recognitionEnabled = el('recognitionEnabled');
+let changeRecognition;
+recognitionEnabled.checked = true;
+recognitionEnabled.addEventListener = (type, handler) => {
+  if (type === 'change') changeRecognition = handler;
 };
 for (const [id, value] of Object.entries({
   assistantAddress: 'Miko',
@@ -178,7 +185,10 @@ async function fetch(path, options = {}) {
       false,
     );
     job++;
-    return { ok: true, json: async () => ({ job_id: String(job), diagnostic_id: String(job) }) };
+    return {
+      ok: true,
+      json: async () => ({ job_id: String(job), diagnostic_id: archiveOnly ? null : String(job) }),
+    };
   }
   if (path === '/api/status') {
     if (statusWait) {
@@ -191,7 +201,11 @@ async function fetch(path, options = {}) {
       json: async () => ({
         job_id: String(job),
         phase: 'done',
-        result: { text: nextText, rejected },
+        result: {
+          text: nextText,
+          rejected,
+          ...(archiveOnly ? { question_archive_id: String(job) } : {}),
+        },
       }),
     };
   }
@@ -369,7 +383,11 @@ async function clip(text) {
   );
   window.HlasWorkPopup = null;
   fire('hlas:chat-state', { busy: false });
+  archiveOnly = true;
   await clip('Ahoj Miko, kolik je hodin?');
+  archiveOnly = false;
+  assert.equal(diagnosticReports.at(-1).id, String(job));
+  assert.equal(diagnosticReports.at(-1).reason, 'wake_phrase');
   assert.equal(
     micState().state,
     'listening',
@@ -644,6 +662,7 @@ async function clip(text) {
   clock();
   assert.equal(window.HlasListener.conversationActive, true, 'Time is available after the reply');
   await clip('A follow-up near the deadline');
+  assert.equal(diagnosticReports.at(-1).reason, 'open_conversation');
   assert.equal(transcriptBefore(), beforeLongReply + 2);
   now += 19000;
   clock();
@@ -1012,6 +1031,7 @@ async function clip(text) {
   await clip('Unaddressed speech after automatic startup');
   assert.equal(transcriptBefore(), beforeStartupSpeech);
   await clip('Miko, single question after startup');
+  assert.equal(diagnosticReports.at(-1).reason, 'address');
   assert.equal(transcriptBefore(), beforeStartupSpeech + 1);
   assert.equal(window.HlasListener.conversationActive, false);
   fire('hlas:ready');
@@ -1021,8 +1041,17 @@ async function clip(text) {
     greetingsBeforeStartup,
     'Repeated readiness cannot open a conversation',
   );
-  el('continuousListen').checked = false;
-  await el('continuousListen').onchange();
+  stopped = false;
+  recognitionEnabled.checked = false;
+  changeRecognition();
+  await drain();
+  assert.equal(stopped, true, 'Disabling recognition releases the live microphone');
+  assert.equal(el('continuousListen').checked, false);
+  const beforeRecognitionDisabled = preparations;
+  fire('hlas:ready');
+  await drain();
+  assert.equal(preparations, beforeRecognitionDisabled);
+  recognitionEnabled.checked = true;
   handlers.clear();
   class BlockedContext extends Context {
     async resume() {

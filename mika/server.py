@@ -22,14 +22,14 @@ import webbrowser
 from mika.chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancelled
 from mika.llm_diagnostics import create_logger as create_llm_logger
 from mika.ollama import Ollama
-from mika.speech import Speech, SpeechBusy
+from mika.speech import SPEECH_DISABLED, Speech, SpeechBusy
 from mika.xtts_backend import XttsBackend
 from mika.voice_library import VoiceLibraryBusy
 from mika.vocal_reactions import VocalReactions
 from mika.vocal_preparation import VocalPreparation
 from mika.vocal_library import VocalLibrary, MAX_UPLOAD_BYTES as MAX_VOCAL_UPLOAD_BYTES
 from mika.location_context import validate_location
-from mika.config_defaults import load_defaults
+from mika.config_defaults import LLM_DISABLED, load_defaults
 from mika.storage import Store, StorageError, recent_context, validated_settings
 from mika.conversation_memory import (
     remember_command,
@@ -89,7 +89,7 @@ GOOGLE_CONNECTION = GoogleConnection(ROOT / ".local")
 GOOGLE_SYNC = None
 WEB_SEARCH_SETTINGS = SearchSettings(ROOT / ".local")
 HOME_CONNECTION = AssistConnectionCache()
-OLLAMA = Ollama()
+OLLAMA = Ollama(keep_alive=lambda: data_store().effective_settings()["ollamaKeepAliveSeconds"])
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 DLL_HANDLES = []
@@ -104,13 +104,18 @@ STATE = {"phase": "idle", "message": "Ready to transcribe.", "result": None, "jo
 STATE_LOCK = threading.Lock()
 JOB_LOCK = threading.Lock()
 MODEL_LOCK = threading.Lock()
+SETTINGS_UPDATE_LOCK = threading.Lock()
 MODEL = None
 MODEL_KEY = None
 RECOGNITION_PREPARATION = {}
 MODELS = {"turbo", "large-v3"}
 APP_TOKEN = secrets.token_urlsafe(32)
 MUSIC_CAPTURE = MusicCapture()
-SPEECH = Speech(ROOT / "models" / "piper", xtts=XttsBackend(ROOT))
+SPEECH = Speech(
+    ROOT / "models" / "piper",
+    xtts=XttsBackend(ROOT),
+    enabled=lambda: data_store().boolean_setting("speechEnabled"),
+)
 VOCAL_PREPARATION = None
 VOCAL_PREPARATION_LOCK = threading.Lock()
 AUTH = None
@@ -120,6 +125,8 @@ MESSAGE_TRANSLATION = None
 MESSAGE_TRANSLATION_LOCK = threading.Lock()
 CHAT_STATE_LOCK = threading.Lock()
 CHAT_CANCEL = threading.Event()
+SUMMARY_CANCEL = threading.Event()
+AUTO_SUMMARY_CANCEL = None
 LOCAL_ACTIONS = {}
 CHAT = {"phase": "idle", "text": "", "question": "", "history": [], "message": "", "turn": 0}
 DATA = None
@@ -205,6 +212,22 @@ def resource_failure(error):
         RESOURCES.memory_failure(error)
 
 
+def unload_recognition():
+    global MODEL, MODEL_KEY
+    # Stop a worker in flight before waiting for the caller to release the model lock.
+    RECOGNITION.close()
+    with MODEL_LOCK:
+        if RECOGNITION.process is not None:
+            RECOGNITION.close()
+        if MODEL is not None and MODEL is not RECOGNITION:
+            MODEL.model.unload_model()
+            gc.collect()
+        MODEL = None
+        MODEL_KEY = None
+        with STATE_LOCK:
+            RECOGNITION_PREPARATION.clear()
+
+
 def release_resources():
     global MODEL, MODEL_KEY
     SPEECH.suspended = True
@@ -216,6 +239,9 @@ def release_resources():
         VOCAL_PREPARATION.pause()
     if TOPICS is not None:
         TOPICS.cancel.set()
+    with CHAT_STATE_LOCK:
+        if AUTO_SUMMARY_CANCEL is not None:
+            AUTO_SUMMARY_CANCEL.set()
     if not MODEL_LOCK.acquire(blocking=False):
         return False
     try:
@@ -335,7 +361,7 @@ def vocal_preparation():
     global VOCAL_PREPARATION
     with VOCAL_PREPARATION_LOCK:
         if VOCAL_PREPARATION is None:
-            VOCAL_PREPARATION = VocalPreparation(ROOT, SPEECH)
+            VOCAL_PREPARATION = VocalPreparation(ROOT, SPEECH, check_speech=SPEECH.check_enabled)
             if resources_active():
                 VOCAL_PREPARATION.pause()
         return VOCAL_PREPARATION
@@ -391,6 +417,7 @@ def load_conversation(identifier):
             answer_created_at=None,
             conversation_id=identifier,
             message="",
+            summary_updated_at=None,
             summary_warning="",
             ollama_progress=None,
             response_kind=None,
@@ -522,6 +549,51 @@ def wait_browser_action(action, identifier, timeout):
             CHAT["pending_local_action"] = None
 
 
+def refresh_conversation_summary(store, identifier, db_turn, model, client, cancel, llm_log):
+    global AUTO_SUMMARY_CANCEL
+    failed = False
+    summary = None
+
+    def log_request(kind, payload):
+        llm_log(f"summary_{kind}", payload)
+
+    try:
+        if cancel.is_set() or resources_active():
+            return
+        values = store.effective_settings()
+        if not values["llmEnabled"] or not values["summaryEnabled"] or values["topicsEnabled"]:
+            return
+        summary = update_summary(
+            store,
+            identifier,
+            model,
+            client,
+            values,
+            cancel,
+            background=True,
+            on_llm_log=log_request if llm_log else None,
+        )
+        if llm_log and not cancel.is_set():
+            llm_log("summary_result", {"summary": summary})
+    except RequestCancelled:
+        pass
+    except Exception:
+        failed = not cancel.is_set()
+        if failed and llm_log:
+            llm_log("summary_error", {"error": "Summary generation failed."})
+    finally:
+        with CHAT_STATE_LOCK:
+            if AUTO_SUMMARY_CANCEL is cancel:
+                AUTO_SUMMARY_CANCEL = None
+                if not cancel.is_set() and CHAT.get("db_turn") == db_turn:
+                    if failed:
+                        CHAT["summary_warning"] = (
+                            "Summary update failed. The response uses recent messages and available saved context."
+                        )
+                    elif summary:
+                        CHAT["summary_updated_at"] = summary["updated_at"]
+
+
 def answer(
     question,
     model,
@@ -531,13 +603,16 @@ def answer(
     local_event_ids=None,
     provider="chatgpt",
     calendar_args=None,
+    local_only=False,
 ):
+    global AUTO_SUMMARY_CANCEL
     started = time.perf_counter()
     first_token = None
     checkpoint_at = 0
     sources = []
     db_turn = None
     llm_log = None
+    summary_cancel = None
     home_client = None
     home_entry = None
     home_failed = True
@@ -596,26 +671,25 @@ def answer(
                     )
                 CHAT["sources"] = list(sources)
 
-        def ollama_update(message, thinking="", *, tools=None, selected_tools=None, summary=False):
+        def ollama_update(message, thinking="", *, tools=None, selected_tools=None):
             with CHAT_STATE_LOCK:
                 if CHAT_CANCEL.is_set():
                     raise RequestCancelled("The response was interrupted.")
                 previous = CHAT["ollama_progress"] or {}
-                if previous.get("summary") != summary:
-                    previous = {}
                 selections = previous.get("selected_tools", [])
                 if selected_tools:
                     selections = sorted(set(selections).union(selected_tools))
                 CHAT["ollama_progress"] = {
                     "message": message,
                     "thinking": (previous.get("thinking", "") + thinking)[-8000:],
-                    "summary": summary,
+                    "summary": False,
                     "tools": previous.get("tools") if tools is None else tools,
                     "selected_tools": selections,
                 }
 
         # Display-only source metadata must not become extra API input fields.
-        values = data_store().effective_settings()
+        store = data_store()
+        values = store.effective_settings()
         llm_log = create_llm_logger(
             values["llmRequestLogging"], provider, model, identifier, db_turn
         )
@@ -638,6 +712,8 @@ def answer(
                 definition["id"], kind, memory_text=memory_text, memory_id=forget_id
             )
         uses_model = not action and calendar_args is None
+        if uses_model and (local_only or CHAT_CANCEL.is_set() or not values["llmEnabled"]):
+            raise RequestCancelled(LLM_DISABLED)
         context = recent_context(
             history[:-1], values["contextMaxMessages"], values["contextMaxChars"]
         ) + [history[-1]]
@@ -650,9 +726,6 @@ def answer(
             if web_search and provider == "chatgpt"
             else {}
         )
-        summary_progress = {}
-        if llm_log:
-            summary_progress["on_llm_log"] = llm_log
         if provider == "ollama":
             options["on_progress"] = ollama_update
             options["num_gpu"] = values["ollamaNumGpu"]
@@ -668,10 +741,6 @@ def answer(
                         )
                     options.update(web_search=web_settings, on_web=web_update)
 
-            def summary_update(message, thinking="", **details):
-                ollama_update(message, thinking, summary=True, **details)
-
-            summary_progress["on_progress"] = summary_update
         reference = {}
         if uses_model:
             if values["googleAgendaSources"]["calendarIds"] and (
@@ -699,48 +768,14 @@ def answer(
             topics = data_store().topic_context(question, explicit_only=not values["topicsEnabled"])
             if topics:
                 reference["topics"] = topics
-            if values["summaryEnabled"] and not values["topicsEnabled"]:
-                try:
-                    summary = update_summary(
-                        data_store(),
-                        identifier,
-                        model,
-                        client,
-                        values,
-                        CHAT_CANCEL,
-                        **summary_progress,
-                    )
-                    if summary:
-                        reference["summary"] = summary
-                    if llm_log:
-                        llm_log("summary_result", {"summary": summary})
-                    with CHAT_STATE_LOCK:
-                        CHAT["summary_warning"] = ""
-                except RequestCancelled:
-                    raise
-                except Exception:
-                    if llm_log:
-                        llm_log("summary_error", {"error": "Summary generation failed."})
-                    with CHAT_STATE_LOCK:
-                        CHAT["summary_warning"] = (
-                            "Summary update failed. The response uses recent messages and available saved context."
-                        )
-                    summary = data_store().summary(identifier)
-                    # Never reuse a summary overlapping the current recent window.
-                    older_ids = [
-                        m["id"]
-                        for m in data_store().messages(identifier)
-                        if m["status"] == "complete"
-                    ]
-                    older_count = len(history) - 1 - (len(context) - 1)
-                    if (
-                        values["contextMaxMessages"]
-                        and values["contextMaxChars"]
-                        and summary
-                        and summary["message_ids"] == older_ids[: len(summary["message_ids"])]
-                        and len(summary["message_ids"]) <= older_count
-                    ):
-                        reference["summary"] = summary
+            if (
+                values["summaryEnabled"]
+                and not values["topicsEnabled"]
+                and values["contextMaxMessages"]
+                and values["contextMaxChars"]
+                and (summary := store.summary(identifier, recent_count=len(context) - 1))
+            ):
+                reference["summary"] = summary
             if values["memoryEnabled"]:
                 memories = memory_context(data_store().candidate_memories(question), question)
                 if memories:
@@ -947,6 +982,14 @@ def answer(
             )
             if saved_after is not None:
                 CHAT["saved_messages"] = saved_after
+            if (
+                uses_model
+                and db_turn
+                and not transient_command
+                and values["summaryEnabled"]
+                and not values["topicsEnabled"]
+            ):
+                summary_cancel = AUTO_SUMMARY_CANCEL = threading.Event()
     except Exception as exc:
         if llm_log:
             llm_log(
@@ -985,6 +1028,10 @@ def answer(
         CHAT_LOCK.release()
         if TOPICS is not None and TOPICS.store is data_store():
             TOPICS.wake.set()
+    if summary_cancel is not None:
+        refresh_conversation_summary(
+            store, identifier, db_turn, model, client, summary_cancel, llm_log
+        )
 
 
 def update(**values):
@@ -1015,6 +1062,8 @@ def validate_wav(data):
 def load_recognition_model(model_name, device, cached_only=False, *, isolated=True):
     """Load under MODEL_LOCK; optional preloading never downloads weights."""
     global MODEL, MODEL_KEY
+    if not data_store().effective_settings()["recognitionEnabled"]:
+        raise ValueError("Speech recognition is disabled.")
     if resources_active() or RECOGNITION.suspended:
         raise ValueError("Speech recognition is paused to save resources.")
     if MODEL_KEY == (model_name, device) and MODEL is not None:
@@ -1070,7 +1119,9 @@ def transcribe(
     context=None,
     diagnostic_id=None,
     reference=None,
+    archive_id=None,
 ):
+    created_at = datetime.now(timezone.utc).isoformat() if archive_id else None
     started = time.perf_counter()
     MODEL_LOCK.acquire()
     try:
@@ -1173,6 +1224,11 @@ def transcribe(
             if diagnostic_error:
                 result["diagnostic_error"] = diagnostic_error
                 print("Recognition diagnostics failed: " + diagnostic_error, file=sys.stderr)
+        if archive_id and result["text"].strip():
+            result["question_archive_id"] = archive_id
+            RECOGNITION_DIAGNOSTICS.stage_question(
+                archive_id, data, result, created_at, tuning["questionArchiveMaxRecords"]
+            )
         update(phase="done", message="Transcription complete.", result=result)
     except Exception as exc:
         # Do not auto-fallback: a CPU result must not be mistaken for a GPU benchmark.
@@ -1311,6 +1367,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route in ("/api/vocal-library/audio", "/api/vocal-reactions/audio"):
+            if not data_store().boolean_setting("speechEnabled"):
+                self.reply(409, {"error": SPEECH_DISABLED})
+                return
         if route == "/mcp":
             if self.local_mcp_request():
                 self.reply(405, b"", extra_headers={"Allow": "POST"})
@@ -1688,6 +1748,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(400, {"error": "Could not export conversation."})
         elif route == "/api/chat/models":
             try:
+                if not data_store().effective_settings()["llmEnabled"]:
+                    raise ValueError(LLM_DISABLED)
                 provider = parse_qs(urlparse(self.path).query).get("provider", ["chatgpt"])[0]
                 self.reply(200, {"models": model_provider(provider).models()})
             except (ChatGPTError, ValueError) as exc:
@@ -1723,7 +1785,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             with STATE_LOCK:
                 failed = RECOGNITION_PREPARATION.get(key) == "error"
-            if RECOGNITION.suspended:
+            if not data_store().effective_settings()["recognitionEnabled"]:
+                phase = "disabled"
+            elif RECOGNITION.suspended:
                 phase = "paused"
             elif MODEL is not None and MODEL_KEY == key:
                 phase = "ready"
@@ -2307,6 +2371,9 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self.reply(400, {"error": str(exc)})
                 return
+            if not data_store().effective_settings()["recognitionEnabled"]:
+                self.reply(409, {"error": "Speech recognition is disabled."})
+                return
             if not MODEL_LOCK.acquire(blocking=False):
                 self.reply(200, {"accepted": False})
                 return
@@ -2533,6 +2600,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 body = self.json_body()
+                SPEECH.check_enabled()
                 if route == "/api/speech/prepare":
                     self.reply(200, SPEECH.prepare(body.get("voice")))
                     return
@@ -2656,7 +2724,37 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 if route == "/api/settings":
                     changed = data.get("values")
-                    result = data_store().patch_settings(changed)
+                    with SETTINGS_UPDATE_LOCK:
+                        result = data_store().patch_settings(changed)
+                        if {
+                            "communicationLanguage",
+                            "contextMaxChars",
+                            "contextMaxMessages",
+                            "llmEnabled",
+                            "summaryEnabled",
+                            "topicsEnabled",
+                        } & changed.keys():
+                            with CHAT_STATE_LOCK:
+                                if AUTO_SUMMARY_CANCEL is not None:
+                                    AUTO_SUMMARY_CANCEL.set()
+                        if changed.get("llmEnabled") is False:
+                            with CHAT_STATE_LOCK:
+                                SUMMARY_CANCEL.set()
+                                if CHAT["phase"] == "answering" and CHAT.get("model") not in (
+                                    "local-calendar",
+                                    "local-memory",
+                                ):
+                                    CHAT_CANCEL.set()
+                            if MESSAGE_TRANSLATION is not None:
+                                MESSAGE_TRANSLATION.cancel()
+                        if changed.get("recognitionEnabled") is False:
+                            unload_recognition()
+                        if changed.get("speechEnabled") is False:
+                            if VOCAL_PREPARATION is not None:
+                                VOCAL_PREPARATION.disable_speech()
+                            SPEECH.unload_voice()
+                        if TOPICS is not None:
+                            topic_organizer().settings_changed()
                     if (
                         GOOGLE_SYNC is not None
                         and {"googleAgendaSources", "googleCalendarSyncSeconds"} & changed.keys()
@@ -2666,8 +2764,6 @@ class Handler(BaseHTTPRequestHandler):
                         codex_limit_monitor()
                     if RESOURCES is not None:
                         RESOURCES.wake.set()
-                    if TOPICS is not None:
-                        topic_organizer().settings_changed()
                     self.reply(200, result)
                     return
                 if route in (
@@ -2825,6 +2921,12 @@ class Handler(BaseHTTPRequestHandler):
                             data_store().delete_memory(data.get("id"))
                             self.reply(200, {"ok": True})
                         else:
+                            with CHAT_STATE_LOCK:
+                                if not data_store().effective_settings()["llmEnabled"]:
+                                    raise ValueError(LLM_DISABLED)
+                                if AUTO_SUMMARY_CANCEL is not None:
+                                    AUTO_SUMMARY_CANCEL.set()
+                                SUMMARY_CANCEL.clear()
                             model = data.get("model")
                             client = model_provider(data.get("provider", values["llmProvider"]))
                             if model not in [m["id"] for m in client.catalog]:
@@ -2837,7 +2939,7 @@ class Handler(BaseHTTPRequestHandler):
                                 model,
                                 client,
                                 values,
-                                threading.Event(),
+                                SUMMARY_CANCEL,
                                 rebuild=True,
                             )
                             self.reply(200, {"summary": result})
@@ -2899,6 +3001,8 @@ class Handler(BaseHTTPRequestHandler):
                     if calendar_args is not None:
                         stored_model = "local-calendar"
                     elif not memory_text and not forget_id:
+                        if not values["llmEnabled"] or data.get("local_only") is True:
+                            raise ValueError(LLM_DISABLED)
                         client = model_provider(provider)
                         selected = next(
                             (item for item in client.catalog if item["id"] == model), None
@@ -2951,7 +3055,18 @@ class Handler(BaseHTTPRequestHandler):
                         CHAT_LOCK.release()
                         raise
                     with CHAT_STATE_LOCK:
+                        if AUTO_SUMMARY_CANCEL is not None:
+                            AUTO_SUMMARY_CANCEL.set()
                         CHAT_CANCEL.clear()
+                        if (
+                            stored_model
+                            not in (
+                                "local-calendar",
+                                "local-memory",
+                            )
+                            and not data_store().effective_settings()["llmEnabled"]
+                        ):
+                            CHAT_CANCEL.set()
                         CHAT.update(
                             phase="answering",
                             question=question.strip(),
@@ -2992,6 +3107,7 @@ class Handler(BaseHTTPRequestHandler):
                             provider,
                             calendar_args,
                         ),
+                        kwargs={"local_only": bool(memory_text or forget_id or calendar_args)},
                         daemon=True,
                     ).start()
                     self.reply(202, {"accepted": True, "turn": turn})
@@ -3007,6 +3123,9 @@ class Handler(BaseHTTPRequestHandler):
                         )
                         self.reply(200, {"launch_path": location})
                     elif route == "/api/auth/logout":
+                        with CHAT_STATE_LOCK:
+                            if AUTO_SUMMARY_CANCEL is not None:
+                                AUTO_SUMMARY_CANCEL.set()
                         message = auth().logout()
                         reset_chat()
                         self.reply(200, {"message": message})
@@ -3049,6 +3168,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             query = parse_qs(urlparse(self.path).query)
             defaults = data_store().effective_settings()
+            if not defaults["recognitionEnabled"]:
+                self.reply(409, {"error": "Speech recognition is disabled."})
+                return
             model = query.get("model", [defaults["model"]])[0]
             device = query.get("device", [defaults["device"]])[0]
             vad = query.get("vad", [str(defaults["vad"]).lower()])[0] == "true"
@@ -3104,6 +3226,7 @@ class Handler(BaseHTTPRequestHandler):
                 diagnostic_id,
                 reference,
             ),
+            kwargs={"archive_id": job_id if automatic and tuning["questionArchive"] else None},
             daemon=True,
         ).start()
         self.reply(202, {"accepted": True, "job_id": job_id, "diagnostic_id": diagnostic_id})
@@ -3167,6 +3290,9 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        with CHAT_STATE_LOCK:
+            if AUTO_SUMMARY_CANCEL is not None:
+                AUTO_SUMMARY_CANCEL.set()
         if CODEX_LIMITS is not None:
             CODEX_LIMITS.close()
         if COMPONENTS is not None:

@@ -12,6 +12,7 @@ from mika.home_assistant import NAMESPACE
 from mika.local_tools import resources as local_tool_resources
 from mika.profile_context import profile_instructions
 from mika.time_context import clock_instructions
+from mika.web_citations import citation_url, web_answer_text
 from mika.web_search import INSTRUCTIONS as WEB_INSTRUCTIONS, TOOL as WEB_TOOL, search
 
 
@@ -109,8 +110,9 @@ def input_messages(history, vision):
 
 
 class Ollama:
-    def __init__(self):
+    def __init__(self, *, keep_alive=lambda: ""):
         self.catalog = []
+        self.keep_alive = keep_alive
 
     def show(self, model, cancel_event=None):
         with response("show", {"model": model}, timeout=10, cancel_event=cancel_event) as stream:
@@ -265,6 +267,8 @@ class Ollama:
             "think": False,
             "options": {"num_gpu": num_gpu},
         }
+        if not selected["cloud"] and (keep_alive := self.keep_alive()) != "":
+            body["keep_alive"] = int(keep_alive)
         if definitions:
             body["tools"] = [
                 {
@@ -281,6 +285,7 @@ class Ollama:
         usage = {"total_tokens": 0}
         buffered = bool(body.get("tools") or task_instructions or text_format)
         calls_used = 0
+        web_urls = []
         first_call = None
         if home_names and len(body["messages"]) > 1 and body["messages"][-1]["role"] == "user":
             first_call, selection_usage = select_tool(
@@ -312,7 +317,7 @@ class Ollama:
                 usage["total_tokens"] += count_tokens(final)
             calls = assistant.get("tool_calls", [])
             if not calls:
-                text = assistant["content"]
+                text = web_answer_text(assistant["content"], web_urls, profile)
                 if not text.strip() or (
                     final.get("done_reason") == "length" and (task_instructions or text_format)
                 ):
@@ -356,6 +361,7 @@ class Ollama:
                         )
                     raise
                 result = {"results": results}
+                web_urls = [citation_url(item) for item in results]
                 if on_web:
                     on_web({"state": "completed", "annotations": results})
                 if on_llm_log:
@@ -493,6 +499,8 @@ def select_tool(
             "required": ["name", "arguments"],
         },
     }
+    if "keep_alive" in body:
+        request["keep_alive"] = body["keep_alive"]
     if on_progress:
         on_progress("Waiting for Ollama to send data…", tools=names)
     if on_llm_log:

@@ -120,7 +120,7 @@
     render();
     return (phase) => {
       voicePhase = phase;
-      if (phase === 'ready') voicePrepared = true;
+      if (phase === 'ready' || phase === 'disabled') voicePrepared = true;
       render();
     };
   }

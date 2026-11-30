@@ -123,10 +123,32 @@ assert.equal(
   'Animation names inside placeholders must stay unchanged',
 );
 assert.equal(w.HlasI18n.t('4 messages'), '4 zpráv');
+const settingsLabels = [
+  [
+    'homeEnabled',
+    'Enable Home Assistant tools in conversations',
+    'Povolit nástroje Home Assistanta v rozhovorech',
+  ],
+  ['recognitionEnabled', 'Enable speech recognition', 'Zapnout přepis řeči'],
+  ['splitSpeechClauses', 'Split sentences into smaller clauses', 'Rozdělovat souvětí po částech'],
+].map(([id, english, czech]) => [el(id).parentElement, english, czech]);
+settingsLabels.push(
+  [el('chatLogin'), 'Continue with ChatGPT', 'Pokračovat s ChatGPT'],
+  [el('exportConversationJson'), 'Export JSON', 'Exportovat JSON'],
+  [el('uiLanguage').options[1], 'English', 'Angličtina'],
+);
+for (const [node, , czech] of settingsLabels) assert.equal(node.textContent.trim(), czech);
+assert.match(
+  w.HlasI18n.sourceText(el('recognitionEnabled').parentElement),
+  /speech\s*\n\s*recognition/,
+);
+assert.match(el('avatarAnimationLibrary').textContent, /Přehrává se první klip do 300 sekund/);
+assert.equal(w.HlasI18n.t('Unlisted\n    text'), 'Unlisted\n    text');
 await change('uiLanguage', 'en');
 assert.equal(w.HlasI18n.t('Načtení / stažení:'), 'Loading / download:');
 assert.equal(d.documentElement.lang, 'en');
 assert.equal(el('languageHeading').textContent, 'Languages');
+for (const [node, english] of settingsLabels) assert.equal(node.textContent.trim(), english);
 assert.match(el('ollamaToolsWarning').textContent, /This model does not support tool calling/);
 assert.match(el('ollamaToolsWarning').textContent, /Home Assistant control and flexible Mika/);
 for (const [selector, title] of [
@@ -244,6 +266,7 @@ await settle();
 await change('uiLanguage', 'cs');
 await settle();
 assert.equal(el('languageHeading').textContent, 'Jazyky');
+for (const [node, , czech] of settingsLabels) assert.equal(node.textContent.trim(), czech);
 assert.equal(w.HlasI18n.sourceText(el('listenStatus')), 'Zachycena řeč — čekám na pauzu…');
 assert.equal(ui.systemItems.find((item) => item.kind === 'bow').name, 'System - Úklona');
 assert.equal(editor.open, true);

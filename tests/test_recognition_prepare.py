@@ -12,12 +12,16 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from mika import server
+from mika.speech import Speech
+from mika.storage import Store
 from tests.test_backend import silence
 from tests.test_stt_quality import segment
 
 
 class RecognitionPreparation(unittest.TestCase):
     def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(server, "DATA", Store(directory)))
         whisper = ModuleType("faster_whisper")
         whisper.WhisperModel = Mock()
         whisper.utils = ModuleType("faster_whisper.utils")
@@ -105,7 +109,98 @@ class RecognitionPreparation(unittest.TestCase):
 
 
 class RecognitionPreparationHttp(unittest.TestCase):
+    def test_settings_switches_unload_models_and_block_speech_requests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder) / "profile")
+            store.patch_settings({"autoSpeak": True})
+            recognition = Mock(process=None, suspended=False)
+            speech = Speech(
+                Path(folder) / "voices",
+                xtts=Mock(),
+                enabled=lambda: store.boolean_setting("speechEnabled"),
+            )
+            speech.voice = object()
+            speech.voice_id = "cs-test"
+            model = {"model": "turbo", "device": "cpu"}
+            voice = {"voice": "cs-test", "text": "Hello"}
+            with (
+                patch.object(server, "DATA", store),
+                patch.object(server, "RECOGNITION", recognition),
+                patch.object(server, "MODEL", recognition),
+                patch.object(server, "MODEL_KEY", ("turbo", "cpu")),
+                patch.object(server, "SPEECH", speech),
+                patch.object(speech, "_item"),
+                patch.object(speech, "_load_voice", return_value=None) as load_voice,
+                server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as http,
+            ):
+                thread = threading.Thread(target=http.serve_forever, daemon=True)
+                thread.start()
+                base = f"http://127.0.0.1:{http.server_port}"
+
+                def post(route, body):
+                    with urlopen(
+                        Request(
+                            base + route,
+                            data=json.dumps(body).encode(),
+                            headers={"X-Local-Token": server.APP_TOKEN},
+                        )
+                    ) as response:
+                        return json.load(response)
+
+                try:
+                    resident = speech.voice
+                    post("/api/settings", {"values": {"autoSpeak": False}})
+                    speech.xtts.shutdown.assert_not_called()
+                    self.assertIs(speech.voice, resident)
+                    post("/api/speech/prepare", voice)
+                    load_voice.assert_called_once_with("cs-test", warmup=True)
+                    load_voice.reset_mock()
+                    post(
+                        "/api/settings",
+                        {"values": {"recognitionEnabled": False, "speechEnabled": False}},
+                    )
+                    recognition.close.assert_called_once()
+                    self.assertIsNone(server.MODEL)
+                    self.assertIsNone(server.MODEL_KEY)
+                    speech.xtts.shutdown.assert_called_once()
+                    self.assertIsNone(speech.voice)
+                    self.assertIsNone(speech.voice_id)
+                    for route, body, code in (
+                        ("/api/recognition/prepare", model, 409),
+                        ("/api/speech/prepare", voice, 400),
+                        ("/api/speech/stream", voice, 400),
+                        ("/api/speech/synthesize", voice, 400),
+                        ("/api/transcribe", {}, 409),
+                    ):
+                        with self.subTest(route=route), self.assertRaises(HTTPError) as error:
+                            post(route, body)
+                        self.assertEqual(error.exception.code, code)
+                        error.exception.close()
+                    recognition.prepare.assert_not_called()
+                    load_voice.assert_not_called()
+                    for route in ("/api/vocal-library/audio", "/api/vocal-reactions/audio"):
+                        with self.subTest(route=route), self.assertRaises(HTTPError) as error:
+                            urlopen(base + route)
+                        self.assertEqual(error.exception.code, 409)
+                        error.exception.close()
+
+                    post(
+                        "/api/settings",
+                        {"values": {"recognitionEnabled": True, "speechEnabled": True}},
+                    )
+                    self.assertTrue(post("/api/recognition/prepare", model)["accepted"])
+                    with server.MODEL_LOCK:
+                        recognition.prepare.assert_called_once_with("turbo", "cpu", True)
+                        self.assertIs(server.MODEL, recognition)
+                    post("/api/speech/prepare", voice)
+                    load_voice.assert_called_once_with("cs-test", warmup=True)
+                finally:
+                    http.shutdown()
+                    thread.join()
+
     def test_token_validation_and_nonblocking_preparation(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(server, "DATA", Store(directory)))
         http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=http.serve_forever, daemon=True).start()
         endpoint = f"http://127.0.0.1:{http.server_port}/api/recognition/prepare"

@@ -27,7 +27,7 @@ def profile_from_settings(values):
         }[values.get("profileGender", "masculine")]
     if values.get("profileResponseLength", "auto") != "auto":
         result["response_length"] = (
-            "brief, suitable for listening"
+            "very brief, suitable for listening"
             if values["profileResponseLength"] == "brief"
             else "detailed"
         )

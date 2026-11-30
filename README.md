@@ -39,6 +39,10 @@ number of GPU layers. Mika requests thinking off for translations, summaries and
 as well. For models where thinking cannot be disabled, Ollama uses its lowest available level. Ollama Cloud
 determines the hardware for cloud models.
 
+Use **Ollama model retention** to set how long local models stay in memory after a request.
+A value of 0 unloads the model immediately. Keeping the model loaded longer can speed up
+follow-up requests. The default option follows the Ollama server setting, normally five minutes.
+
 While a response is being generated, the chat temporarily displays request progress and any Ollama
 `thinking` output. **Ollama tools** shows the tools offered to the model and the tools it requested.
 This status clears on completion, error or cancellation. When Home Assistant tools are available to a
@@ -94,7 +98,7 @@ An explicitly empty event library stays empty.
 Permanent application requirement confirmed on November 18, 2026: LLM (conversation), STT (speech recognition), TTS (speech synthesis) and the visual avatar must be mutually independent optional components. A missing installation, model or connection, or a disabled component, must not prevent application startup or block other available features. Future development must preserve this requirement.
 
 - The animated character core must work without LLM, STT and TTS simultaneously: local typed commands, manual controls, animations and configured events do not require conversation or voice models.
-- Without an LLM, configured local phrases and reactions remain available; flexible requests and general questions requiring a model are unavailable. Voice commands require available STT, but no LLM.
+- Use **Enable language model (LLM)** in **Settings → AI model and chat (LLM)** to turn the model off. Mika still handles typed and spoken local commands, including configured trigger phrases, local memory commands and supported direct calendar queries. Voice commands require STT to be enabled. Disabling the LLM cancels active model requests, including replies, summaries and translations, and pauses topic classification.
 - Without STT, typed commands and controls remain available. Without TTS, spoken responses are not synthesized; command execution and animations must not wait for speech.
 - Without a loaded or displayed avatar, other enabled components must remain usable. A required example is a voice assistant using LLM + STT + TTS without a visual character; animation playback must not be a prerequisite for completing a conversation or command.
 
@@ -261,6 +265,13 @@ For ordinary edits, format only the changed files with `npx prettier --write <fi
 - **Settings → Speech to text (STT) → Transcription test and comparison:** transcribe the same recording with different models, CPU/GPU and VAD settings; compare transcripts, model loading and transcription times, RTF and approximate word error rate against an expected transcript; export results as JSON. The most recent accepted voice recording is also available for playback, WAV download and comparison after listening is stopped.
 - **Settings → Music analysis → Music diagnostics:** input level, BPM, tempo confidence/status, onset and frame counters, analyzed duration, energy and frequency bands. Start/stop analysis controls remain available in the same section.
 - **Bubble over the avatar at the bottom left:** current avatar state and the most recent body part hit by double-click. Double-click animation triggers continue to work.
+
+Turning off **Enable speech recognition** stops listening and manual transcription, terminates the
+Whisper process and releases the model from memory. Turning it back on reloads the selected model
+from disk if it has already been downloaded. Turning on **Enable voice playback** prepares the
+selected voice. Turning it off stops playback and synthesis for replies, events and notifications
+and releases the Piper or XTTS model from memory. **Automatically read response text aloud**
+controls automatic reading of replies.
 
 Avatar diagnostics appears directly in the preview; other diagnostics remain in Settings. Close Settings to watch the avatar; music analysis continues while the page stays visible.
 
@@ -552,7 +563,7 @@ Lighting can be switched immediately in **Settings → Avatar → Lighting style
 - The single conversation screen is at http://127.0.0.1:8765/. Old `/conversation` links redirect to `/`, preserving query parameters. A loading screen with a small animation hides the initial HTML until settings, controllers and the avatar finish initializing. Startup failures show an error and a reload button.
 - The separate Laboratory page has been removed. All recording tests, transcription comparisons and diagnostics are available in Settings.
 - Open **Settings** on the conversation screen and check the ChatGPT connection and microphone.
-  Enable automatic sending of voice questions and reading responses aloud as needed.
+  Turn on **Automatically send voice questions** and **Automatically read response text aloud** as needed.
   Listening starts separately using its button; opening the page does not enable it.
 - **Settings → Avatar** contains models, visibility, framing, position reset. **Settings → Animations** contains movement, camera tracking, expressions, stopping dance and the animation library with its triggers. The separate Avatar button and dialog have been removed.
 - **Stop all** disables listening, stops speech and requests cancellation of an unfinished response.
@@ -621,6 +632,17 @@ Advanced microphone and STT tuning lives in the top-level `speechRecognition` se
 **Use saved speech for short commands** (`referenceAudio`, off by default) keeps the latest accepted sentence of at least `referenceMinWords` words (default 6, allowed range 5–30) and at most `referenceMaxSeconds` seconds (12). References are saved locally in `.local/recognition-references/`, separately for each actual microphone label and recognition language. They survive page reloads, closing/reopening the browser, stopping listening and restarting Mika. They do not expire; the old `referenceMaxAgeSeconds` setting is accepted for compatibility but ignored. A new qualifying sentence replaces the reference for that microphone/language, including when another speaker supplies it; there is no speaker identification or model training. For recordings up to `referenceTargetMaxSeconds` seconds (4), the page appends the sample after `referenceGapMs` milliseconds (350). Only words timestamped wholly inside the new recording enter routing; words crossing the boundary cause rejection. Target confidence is checked without borrowing stronger confidence from the reference. The original target duration controls command-context selection. Startup restores and resamples the matching saved WAV before listening begins. Invalid recordings and failed saves preserve the previous file; a storage failure is shown in the reference status while ordinary recognition remains available. Disabling the feature leaves saved references intact. Exact address matching is unchanged. When recording diagnostics are enabled, the submitted diagnostic WAV includes the appended reference and its boundaries/source ID appear in `options.reference` and `result.reference_audio`; page playback retains the original target. Persistent references are independent of the 30-record diagnostic rotation. `scripts/benchmark_stt_reference.py` compares original, prepended and appended audio under identical decoder settings, freezes its inputs in `test-output/` and includes silence controls. Saved-sample results are not a measured success rate for other speakers or conditions.
 
 For local troubleshooting, stop listening and enable **Settings → Speech to text (STT) → Recognition diagnostics → Save local recognition diagnostics**. The option saves automatically as `values.speechRecognition.diagnosticRecording` in `.local/config.json` and applies to the next transcription. Every STT request then saves metadata, raw text, confidence scores and the browser routing outcome in `logs/recognition/<ID>.json`, paired with the exact submitted WAV in `test-output/recognition/<ID>.wav`. IDs and UTC timestamps distinguish repeated attempts. A `pending` routing outcome means the browser has not reported a decision; `question` means it handed the text to the chat flow, not that a reply completed. Superseded speech snapshots are marked `stale`. Recording is disabled by default; `diagnosticMaxRecords` limits retained pairs to 30 by default (1–200). Disable the same option to stop saving recordings. Existing files remain local until rotated or removed.
+
+In the same section, **Save recordings of voice questions** (`questionArchive`) is off by default.
+For each question passed from continuous listening to chat, it saves the original audio in
+`test-output/voice-questions/<ID>.wav` and a record in `logs/voice-questions/<ID>.json`. With
+automatic sending off, the text can be passed as a draft. The record includes the raw transcript,
+the text passed to chat and why it was accepted. The reasons are direct address (`address`),
+a conversation-opening phrase (`wake_phrase`) or an already open conversation (`open_conversation`).
+The WAV contains the original audio without reference speech. **Maximum retained voice questions**
+(`questionArchiveMaxRecords`) defaults to 5 and accepts values from 1 to 200. Saving another question
+removes pairs beyond the limit. The archive works with general diagnostics turned off. Disabling
+the archive keeps existing files.
 
 **Use a text command vocabulary during transcription** is enabled by default (`commandContext`). For automatic recordings up to `commandContextMaxSeconds` seconds (default 6, including silence), it adds the assistant address and enabled event phrases in the recognition language as context. Context comes from existing configuration; empty lists remain empty. Manual diagnostics, automatic language detection, and longer recordings use ordinary transcription. Context may improve short commands but can also bias brief ordinary replies; it does not bypass confidence checks or guarantee a correct transcript. The `command_context_applied` result field indicates whether it was used. The switch and duration limit are available among the decoder controls in speech recognition settings.
 All these options are also editable in **Advanced speech recognition**, in conversation Settings.
@@ -908,9 +930,13 @@ When topic organization is enabled, background topic classification and summarie
 **Use automatic conversation summaries** and **Use saved memories across conversations**.
 Disabling use does not delete saved data. A summary belongs to one conversation; memories are shared by this installation.
 
-Before a normal answer, older completed messages outside the recent context window are summarized with the selected model
-once at least four unsummarized exchanges accumulate. Automatic work covers at most 16 exchanges per question;
-a larger archive is caught up gradually. Request sizes are bounded and long texts are split without dropping their endings.
+After a regular reply is saved, Mika updates the summary of older completed messages outside the
+context window in the background once at least four unsummarized exchanges accumulate. Voice
+playback can continue while the summary updates. A new question takes priority and cancels any update
+in progress. The model gets the last saved summary if it falls outside the current context window.
+Mika can retry the update after the next completed reply. Each automatic update covers up to 16
+exchanges. Larger archives are processed gradually. Request sizes are bounded and long texts are
+split without dropping their endings.
 The prompt asks for concise points without repetition or routine greetings, targeting 1,000–1,500 characters for a substantial conversation and less for short material; this is model guidance, not a guaranteed length. A summary contains at most 6,000 characters, updates the previous version and retains source message IDs. Attachments and their contents are not loaded again for summarization.
 The model receives the summary alongside recent exchanges. A zero recent-context limit disables summary generation and inclusion.
 Increasing the recent context window must not include a summary that overlaps the same messages.
@@ -918,8 +944,8 @@ Increasing the recent context window must not include a summary that overlaps th
 The panel shows the summary for the conversation selected in **Saved conversations**, its date, model and expandable original messages.
 **Rebuild summary with selected model** processes the entire older portion again, including fewer than four exchanges.
 Original messages are retained. A summary may be inaccurate; check it against its sources.
-Generation uses additional requests and connected-account limits and may delay the answer. Failure preserves the previous version,
-displays a warning and lets the normal answer continue with available context. Interrupting a normal answer also cancels its summarization.
+Generating a summary uses additional requests and counts against the connected account's limits.
+If generation fails, Mika keeps the previous summary and displays a warning next to the corresponding reply.
 
 Say or type **Mika, remember that I like astronomy** to save exactly `I like astronomy`,
 without model inference or an LLM call; acknowledgment commits together with the saved memory.
@@ -1006,7 +1032,7 @@ In **Settings → Resource saving and notifications**, choose **Off** (default),
 
 Enter executable names under **Games that should always take priority**, one per line (`resourceGames`). A listed process triggers saving at the next sample even without high utilization. For listed games and applications detected through 3D load, saving remains active through menus, loading screens and Alt+Tab until the process exits, followed by the configured quiet period (45 seconds by default). Configured games and CPU detection remain available without GPU counters; free-VRAM monitoring requires NVIDIA NVML. Automatic detection responds to observed load and cannot guarantee that a game never encounters memory pressure. A memory-allocation failure during voice processing triggers immediate admission blocking and subsequent cleanup in automatic mode, without automatically retrying the failed request.
 
-Saving stops listening, speech playback, music analysis and vocal preparation, interrupts Whisper and XTTS worker processes and releases voice models. The avatar deliberately loses its WebGL context when supported by the browser, releasing GPU textures and geometry too. Its CPU copy remains ready for restoration; this does not shut down Firefox or guarantee zero driver VRAM usage. The backend, saved data and scheduled reminders continue. Returning restores graphics and previously enabled listening; STT reloads and TTS loads on demand. An explicit **Stop all** during saving cancels automatic listening resumption.
+Saving stops listening, speech playback, music analysis and vocal preparation, interrupts Whisper and XTTS worker processes and releases voice models. The avatar deliberately loses its WebGL context when supported by the browser, releasing GPU textures and geometry too. Its CPU copy remains ready for restoration; this does not shut down Firefox or guarantee zero driver VRAM usage. The backend, saved data and scheduled reminders continue. Returning restores graphics and previously enabled listening. Mika prepares Whisper when listening resumes and prepares the selected voice if **Enable voice playback** is on. An explicit **Stop all** during saving cancels automatic listening resumption.
 
 Whisper and XTTS worker processes on Windows are protected by separate Job Objects that automatically terminate them when the server exits. Protection is attached before worker code starts and covers descendants, including another Python process launched by a venv. If the server crashes or is forcibly terminated, Windows terminates these processes without application cleanup, preventing them from retaining voice models in VRAM. If protection cannot be attached, the worker terminates before loading a model and the request reports an error. This protection operates independently of resource saving; it does not terminate the browser or other applications or address graphics-driver faults. It takes effect after restarting the updated server.
 
@@ -1468,8 +1494,11 @@ For **ChatGPT**, **Allow web search for current information** is enabled by defa
 such as weather, news, prices and opening hours. Current local date/time is included in context.
 Weather questions need a town or city.
 
-**Searching the web…** appears during a search. Citations are clickable inline; if the service returns structured
-citation data, an additional source list appears below the answer. Links are not spoken.
+**Searching the web…** appears during a search. When the service returns citation data, Mika shows
+clickable links in the **Sources** list below the reply. Text appears as it arrives. If streaming
+read-aloud is enabled, playback can start while the reply is still being written. Sources are added
+as they arrive. If the model inserts a link in the reply text, Mika may briefly withhold the text
+from that link onward so it can remove the duplicate when the citation data arrives.
 Web search runs at OpenAI through the same connection/subscription. The app creates no additional paid service
 and does not use an API key as fallback billing. It was verified with a real request through the connected account
 and `gpt-6.1-sol`. Other models' support and limits may differ. Tool rejection produces an error instead of silently
@@ -1492,7 +1521,8 @@ ChatGPT has its own independent toggle.
   [Ollama Web Search documentation](https://docs.ollama.com/capabilities/web-search).
 
 Mika sends a short query generated by the model and returns up to five results for the model to
-process locally. Mika displays search progress, and links appear with the answer and in history.
+process locally. Mika displays search progress and adds links to the **Sources** list below the
+reply, including in chat history.
 If search fails, Mika shows the reason next to the question.
 
 The user confirmed that DDGS worked during ordinary use. A live check returned links to the Czech

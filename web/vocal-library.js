@@ -42,14 +42,15 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     return node;
   }
   function controls() {
-    const playing = !!window.HlasSpeech?.busy;
+    const playing = !!window.HlasSpeech?.busy,
+      speechDisabled = window.HlasSpeech?.enabled === false;
     for (const node of host.querySelectorAll('button,input,select'))
       node.disabled =
         node.hasAttribute('data-readonly') || (busy && !node.hasAttribute('data-autosave'));
     for (const node of host.querySelectorAll('[data-preview]'))
-      node.disabled = busy || playing || node.dataset.unavailable === 'true';
+      node.disabled = speechDisabled || busy || playing || node.dataset.unavailable === 'true';
     el('vocalLibraryAdd').disabled = busy;
-    el('vocalLibraryPrepare').disabled = busy || !el('speechVoice').value;
+    el('vocalLibraryPrepare').disabled = speechDisabled || busy || !el('speechVoice').value;
   }
   async function request(action, body, query) {
     await window.HlasSettings?.beforeSend?.();

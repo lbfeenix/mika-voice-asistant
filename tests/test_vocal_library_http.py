@@ -48,6 +48,7 @@ class VocalLibraryHTTPTests(unittest.TestCase):
             "VocalLibrary": VocalLibrary,
             "MAX_VOCAL_UPLOAD_BYTES": MAX_UPLOAD_BYTES,
             "APP_TOKEN": "token",
+            "data_store": lambda: SimpleNamespace(boolean_setting=lambda key: True),
             "urlparse": urlparse,
             "parse_qs": parse_qs,
             "secrets": secrets,

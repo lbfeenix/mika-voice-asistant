@@ -162,6 +162,8 @@ class SpeechInput(unittest.TestCase):
 
 class SpeechHttp(unittest.TestCase):
     def test_local_audio_delivery_and_csrf(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(server, "DATA", server.Store(directory)))
         http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=http.serve_forever, daemon=True).start()
         try:

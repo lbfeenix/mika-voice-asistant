@@ -51,6 +51,8 @@ CHECKS = {
     "listenWhileSpeaking",
     "interruptOnQuestion",
     "autoSpeak",
+    "speechEnabled",
+    "recognitionEnabled",
     "streamSpeech",
     "splitSpeechClauses",
     "xttsAudioStreaming",
@@ -66,6 +68,7 @@ CHECKS = {
     "musicDance",
     "musicDanceRandomTurning",
     "webSearch",
+    "llmEnabled",
     "llmRequestLogging",
     "profileEnabled",
     "assistantEnabled",
@@ -76,6 +79,7 @@ CHECKS = {
 }
 CHOICES = {
     "llmProvider": {"chatgpt", "ollama"},
+    "ollamaKeepAliveSeconds": {"", "0", "30", "60", "120", "300", "600", "1800", "3600"},
     "localWebSearchProvider": {"ddgs", "none", "ollama"},
     "ddgsSearchRegion": {"auto", "cz-cs", "wt-wt"},
     "recordingPlaybackMode": {"headphones", "speakers"},
@@ -730,6 +734,10 @@ class Store(TopicStorage):
         with self.lock:
             return json.loads(json.dumps(self.config))
 
+    def boolean_setting(self, key):
+        with self.lock:
+            return self.config["values"].get(key, self.defaults["settings"][key])
+
     def _migrate_question_input_event(self):
         values = self.config["values"]
         events = values.get("eventReactions", [])
@@ -970,7 +978,7 @@ class Store(TopicStorage):
             if m["status"] == "complete" and m["turn_id"] in complete
         ]
 
-    def summary(self, identifier):
+    def summary(self, identifier, *, recent_count=0):
         with self.lock, self.connection() as db:
             if not db.execute(
                 "SELECT 1 FROM conversations WHERE id=? AND deleted_at IS NULL", (identifier,)
@@ -979,9 +987,32 @@ class Store(TopicStorage):
             row = db.execute(
                 "SELECT * FROM conversation_summaries WHERE conversation_id=?", (identifier,)
             ).fetchone()
-            return {**dict(row), "message_ids": json.loads(row["message_ids"])} if row else None
+            if not row:
+                return None
+            message_ids = json.loads(row["message_ids"])
+            if recent_count:
+                complete_count = db.execute(
+                    "SELECT COUNT(*) FROM messages WHERE conversation_id=? AND status='complete' AND deleted_at IS NULL",
+                    (identifier,),
+                ).fetchone()[0]
+                if len(message_ids) > complete_count - recent_count:
+                    return None
+            return {**dict(row), "message_ids": message_ids}
 
-    def save_summary(self, identifier, content, message_ids, model):
+    def summary_messages(self, identifier):
+        with self.connection() as db:
+            return [
+                dict(row)
+                for row in db.execute(
+                    "SELECT id,role,content,created_at FROM messages "
+                    "WHERE conversation_id=? AND status='complete' AND deleted_at IS NULL ORDER BY id",
+                    (identifier,),
+                )
+            ]
+
+    def save_summary(
+        self, identifier, content, message_ids, model, *, cancel_event=None, backup=True
+    ):
         with self.lock, self.connection() as db:
             actual = [
                 r[0]
@@ -992,11 +1023,15 @@ class Store(TopicStorage):
             ]
             if not message_ids or actual[: len(message_ids)] != message_ids or len(message_ids) % 2:
                 raise ValueError("Summary sources must be a completed conversation prefix.")
+            if cancel_event is not None and cancel_event.is_set():
+                return False
             db.execute(
                 "INSERT OR REPLACE INTO conversation_summaries VALUES (?,?,?,?,?)",
                 (identifier, content, json.dumps(message_ids), model, now()),
             )
-        self.backup_safe()
+        if backup:
+            self.backup_safe()
+        return True
 
     def memories(self):
         with self.lock, self.connection() as db:

@@ -24,7 +24,8 @@ const settle = async () => {
         updated_at: '2026-11-10T10:00:00Z',
       },
     ],
-    fail = false;
+    fail = false,
+    summaryContent = 'Decision [1] <img src=x onerror=alert(1)>';
   const calls = [];
   w.HlasSettings = { csrf: 'synthetic', get: (key) => defaults[key], beforeSend: async () => {} };
   w.HlasI18n = { t: (text) => text, locale: 'en-US' };
@@ -50,7 +51,7 @@ const settle = async () => {
       json: async () => ({
         memories,
         summary: {
-          content: 'Decision [1] <img src=x onerror=alert(1)>',
+          content: summaryContent,
           model: 'test',
           updated_at: '2026-11-10T10:00:00Z',
           message_ids: [1, 2],
@@ -133,6 +134,10 @@ const settle = async () => {
   w.dispatchEvent(new w.Event('hlas:settings-visibility'));
   await settle();
   assert.ok(calls.length > hiddenCalls, 'Reopening settings refreshes memory diagnostics');
+  summaryContent = 'Updated in the background';
+  w.dispatchEvent(new w.CustomEvent('hlas:summary-updated', { detail: { id: 'one' } }));
+  await settle();
+  assert.equal(d.getElementById('summaryContent').textContent, summaryContent);
   dom.window.close();
   console.log(
     'OK: memory command recognition, safe source rendering, retained drafts, CRUD, CSRF and summary rebuilding.',

@@ -343,6 +343,7 @@
     };
     let diagnosticId = null,
       outcome = 'stopped',
+      routingReason,
       routedText = '';
     capturing = false;
     localPending = true;
@@ -440,6 +441,7 @@
           break;
         }
       }
+      diagnosticId ||= result?.question_archive_id;
       if (!enabled || generation !== run || !result) return;
       // The audio thread decides whether speech resumed, including messages
       // still in flight when the HTTP result arrived. Never route stale text.
@@ -485,6 +487,8 @@
         return;
       }
       const routed = router.route(result.text, Date.now());
+      const matchedWake = router.afterWake(result.text) !== null;
+      const matchedAddress = VoiceRouting.afterPrefix(result.text, router.address) !== null;
       const wordCount = result.text.match(/[\p{L}\p{N}]+/gu)?.length || 0;
       if (
         tuning().referenceAudio &&
@@ -542,9 +546,7 @@
           cancelable: true,
           detail: {
             text: routed.text,
-            allowSimilar:
-              VoiceRouting.afterPrefix(result.text, router.address) !== null ||
-              router.afterWake(result.text) !== null,
+            allowSimilar: matchedAddress || matchedWake,
           },
         });
         window.dispatchEvent(command);
@@ -561,7 +563,7 @@
         window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
         window.dispatchEvent(new CustomEvent('hlas:interrupt', { detail: { source: 'listener' } }));
       }
-      if (['wake', 'question'].includes(routed.kind) && router.afterWake(result.text) !== null) {
+      if (['wake', 'question'].includes(routed.kind) && matchedWake) {
         window.dispatchEvent(
           new CustomEvent('hlas:avatar-cue', {
             detail: { kind: 'wake', silent: routed.kind !== 'wake' },
@@ -587,6 +589,11 @@
         window.dispatchEvent(
           new CustomEvent('hlas:avatar-cue', { detail: { kind: 'question-input-completed' } }),
         );
+        routingReason = matchedWake
+          ? 'wake_phrase'
+          : matchedAddress
+            ? 'address'
+            : 'open_conversation';
         window.dispatchEvent(
           new CustomEvent('hlas:transcript', {
             detail: {
@@ -623,6 +630,7 @@
           body: JSON.stringify({
             id: diagnosticId,
             outcome,
+            reason: outcome === 'question' ? routingReason : undefined,
             routed_text: routedText,
             status: el('listenStatus').textContent,
             ...diagnosticInput,
@@ -651,6 +659,7 @@
     });
   }
   async function start(automatic = false) {
+    if (!el('recognitionEnabled').checked) return;
     if (window.HlasResources?.active) {
       resourceWanted = true;
       return;
@@ -1006,6 +1015,11 @@
     resourceWanted = false;
     return el('continuousListen').checked ? start() : stop();
   };
+  el('recognitionEnabled').addEventListener('change', () => {
+    if (el('recognitionEnabled').checked) return;
+    resourceWanted = false;
+    if (enabled || starting) void stop();
+  });
   window.addEventListener('hlas:stop-all', () => {
     resourceWanted = false;
   });
@@ -1014,7 +1028,12 @@
     () =>
       window.HlasSettings?.ready
         ?.then(() => {
-          if (el('autoStartListening').checked && !enabled && !starting) {
+          if (
+            el('recognitionEnabled').checked &&
+            el('autoStartListening').checked &&
+            !enabled &&
+            !starting
+          ) {
             el('continuousListen').checked = true;
             return start(true);
           }

@@ -192,7 +192,14 @@ export class ReactionRunner {
       !preview &&
       this.now() - (this.recent.get(item.id) ?? -Infinity) < item.cooldown * 1000;
     const hasSound = !!item?.vocalReaction;
-    if (!item || silent || (!text && !hasSound) || cooling || !valid()) {
+    if (
+      !item ||
+      silent ||
+      this.speech()?.enabled === false ||
+      (!text && !hasSound) ||
+      cooling ||
+      !valid()
+    ) {
       start();
       finish(!requireSpeech && valid());
       return ticket;
@@ -227,6 +234,7 @@ export class ReactionRunner {
         if (cancelled(error)) return;
         start();
         finish(!requireSpeech || (textPlayed && !error));
+        if (error?.unavailable) return;
         if (error || failure) this.report(ticket, 'error', error || failure);
       };
       const speakText = () => {
@@ -296,7 +304,7 @@ export class ReactionRunner {
         }
         start();
         finish(!requireSpeech || (played && !error));
-        if (error) this.report(ticket, 'error', error);
+        if (error && !error.unavailable) this.report(ticket, 'error', error);
       },
     });
     if (!accepted) {

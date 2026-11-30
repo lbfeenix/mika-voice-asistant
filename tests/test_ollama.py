@@ -84,6 +84,19 @@ class OllamaTests(unittest.TestCase):
         self.assertEqual(models[0]["size"], 8_100_000_000)
         self.assertEqual(models[1]["capabilities"], ["completion", "vision"])
 
+    def test_model_retention_uses_server_default_or_seconds_for_local_models(self):
+        model = "chat:latest"
+        self.client.answer(model, [], lambda _: None)
+        self.assertNotIn("keep_alive", self.requests[-1][1])
+
+        self.client.keep_alive = Mock(side_effect=["0", "30"])
+        for seconds in (0, 30):
+            self.client.answer(model, [], lambda _: None, task_instructions="Translate.")
+            self.assertEqual(self.requests[-1][1]["keep_alive"], seconds)
+
+        self.client.answer("cloud://remote:latest", [], lambda _: None)
+        self.assertNotIn("keep_alive", self.requests[-1][1])
+
     def test_streaming_context_images_and_structured_output(self):
         history = [
             {"role": "user", "content": "Previous question"},
@@ -266,13 +279,17 @@ class OllamaTests(unittest.TestCase):
             sent.append(deepcopy(body))
             if len(sent) == 1:
                 return {"content": "", "tool_calls": [{"function": call}]}, {}
-            return {"content": "Rain."}, {}
+            return {
+                "content": "Rain. [Dashboard](https://other.example)\n\n"
+                "**Sources:**\n- [Weather](https://example.org)"
+            }, {}
 
         local = Mock(
             tools=[{"name": "run_local_event", "description": "", "parameters": {}}],
             data=resources(),
         )
         on_web = Mock()
+        on_delta = Mock()
         key = "test-ollama-key-123"
         settings = {"provider": "ollama", "key": key}
         with (
@@ -282,12 +299,13 @@ class OllamaTests(unittest.TestCase):
             reply, _ = self.client.answer(
                 "chat:latest",
                 [{"role": "user", "content": "Weather today?"}],
-                Mock(),
+                on_delta,
                 local_tools=local,
                 web_search=settings,
                 on_web=on_web,
             )
-        self.assertEqual(reply, "Rain.")
+        self.assertEqual(reply, "Rain. [Dashboard](https://other.example)")
+        on_delta.assert_called_once_with(reply)
         self.assertNotIn(key, json.dumps(sent))
         self.assertIn("tools", sent[0])
         self.assertNotIn("tools", sent[1])

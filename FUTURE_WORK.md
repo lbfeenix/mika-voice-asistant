@@ -2,7 +2,7 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated November 27, 2026.
+Open tasks and deferred ideas. Updated November 29, 2026.
 Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks. Sections marked ❌ contain deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
@@ -105,6 +105,33 @@ Idea confirmed by the user on November 15, 2026.
   or hidden. Account for speech playback, the tray icon and Windows notifications. Reminders
   while the computer is powered off are outside this proposal.
 
+## 💡 Voice input for development tasks in VS Code projects
+
+The priority is to give Codex tasks by voice or text in Mika and review the results in VS Code.
+A typical command is “Mika, fix this function and run the tests.” A local backend will serve both
+the web and desktop versions of Mika. The choice of coding agent is independent of the model used
+for ordinary conversation.
+
+- **Claude Code as an additional agent.** After the first version with Codex, evaluate the local CLI
+  (`claude -p` with structured output) or the Claude Agent SDK for progress reporting, session
+  resumption and interactive approvals. Reuse Mika's project picker and results view. Verify
+  sign-in, billing, permissions and process cancellation on Windows for the selected integration.
+  [Programmatic use of Claude Code](https://code.claude.com/docs/en/headless) ·
+  [Agent SDK permissions](https://code.claude.com/docs/en/agent-sdk/permissions)
+- **Codex as the first implementation.** Use `codex app-server` in a dedicated session for the
+  selected project folder. The agent reads and edits files, runs relevant tests and can continue
+  based on their results. Show progress, approval requests, a stop control, changed files and actual
+  test results. Preserve the user's project changes and respect the agent's permissions. Build on
+  experience with Mika's existing usage-limit monitor.
+  [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+- **VS Code.** In the first version, open the project or a changed file and let the user review diffs.
+  For commands referring to the active file, selected code or an editor error, provide context through
+  the extension API. Account for unsaved edits and select the correct window. For Claude Code, check
+  whether its existing integration can access selected text and open diffs for a session launched
+  by Mika. Also consider prefilling the prompt in the Claude Code panel for manual submission.
+  [VS Code API](https://code.visualstudio.com/api/references/vscode-api) ·
+  [Claude Code in VS Code](https://code.claude.com/docs/en/vs-code)
+
 ## 💡 Jarvis: further system-avatar development
 
 Intent confirmed by the user on November 20, 2026.
@@ -130,6 +157,28 @@ Ideas confirmed by the user on November 13, 2026. The user has an EMEET PIXY Dua
 - **Scope of further cleanup.** For possible removal of models, sources and shared caches, design a separate option and check whether other features use them. Preserve user sounds and settings. Continue avoiding automatic removal of custom paths and shared environments.
 - **CosyVoice for ordinary TTS.** Separate uploaded vocal template conversion from full TTS and investigate already downloaded CosyVoice2-0.5B. Czech is not a declared supported language; verify pronunciation, reliability, quality and latency before offering it. Installing both engines does not guarantee the best quality for every voice or language.
 - **Standalone distribution and clean computer.** Finish packaging with its own Python runtime and desktop wrapper and measure actual size, first installation, update and removal on a clean machine. Exclude work backups, test data and personal assets. Follow the related distributable Windows application task for licensing and distribution terms.
+
+## 💡 Controlling browsers and Windows applications
+
+A local backend can offer the same actions to the web and desktop versions of Mika. Start with
+a limited set of actions in a selected tab, application or document. Ask for confirmation before
+submitting a form, publishing, making a purchase or overwriting an existing file.
+
+- **Adobe Photoshop CS6.** Evaluate integration through Windows COM or ExtendScript with the
+  specific installation. Start by reading the active document, toggling layer visibility and
+  exporting a copy as PNG.
+  [Photoshop CS6 reference](https://help.adobe.com/archive/en/photoshop/cs6/photoshop_reference.pdf)
+- **Chrome and Edge.** The extension should read elements in a user-authorized tab and operate links,
+  buttons and forms. For a separate browser controlled by Mika, consider Playwright with its own profile.
+  [Active-tab permissions](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) ·
+  [Playwright](https://playwright.dev/docs/browsers)
+- **LibreOffice Writer.** Use UNO to work with an open document, for example to read and edit selected
+  text, apply styles or export to PDF.
+  [Writer interface](https://api.libreoffice.org/docs/idl/ref/servicecom_1_1sun_1_1star_1_1text_1_1TextDocument.html)
+- **Other Windows applications.** Add support for launching selected programs. Use Windows UI
+  Automation for window controls where the application exposes them. For controls accessible only
+  visually, consider capturing the window and using the mouse or keyboard after verifying the target.
+  [Windows UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/entry-uiauto-win32)
 
 ## 💡 Switchable assistant profiles: an idea to explore
 
@@ -178,6 +227,16 @@ Confirmed plan agreed with the user on November 7, 2026; implement in the future
 - Track recently used topics to avoid repetition. If the user is uninterested or does not respond, do not keep prompting or demand attention.
 - Offer adjustable initiative, frequency, quiet hours and easy temporary or permanent disabling, including a voice command such as “Mika, do not disturb me now”.
 - Coordinate initiative with listening, voice and text conversations, TTS and animations; do not speak over the user or an ongoing answer. The design must work within Mika without relying on scheduled tasks in ChatGPT itself.
+
+## 💡 Screen sharing for questions about what is on screen
+
+- **Desktop.** Evaluate window or monitor selection through Electron's `desktopCapturer`.
+  [Electron documentation](https://www.electronjs.org/docs/latest/api/desktop-capturer)
+- **Screenshot with a question.** Provide a preview and a stop-sharing control. In the first version,
+  attach one current screenshot to the question through existing support for image attachments.
+  Show whether a local vision model or an online provider will process the screenshot.
+- **Web.** Use `getDisplayMedia()` to let the user select and confirm a tab, window or monitor each
+  time they start sharing. [Screen Capture specification](https://www.w3.org/TR/screen-capture/)
 
 ## 💡 SearXNG as an additional web search provider
 
@@ -289,4 +348,6 @@ Idea recorded with the user on November 19, 2026; retain it as a thought only, w
 
 - Later investigate a local map of other windows' positions and dimensions, the active window and desktop icons; account for occlusion, minimization, multiple monitors and mixed DPI. Geometry alone does not require screenshot analysis.
 - Consider spatial character behavior: gaze tracking, avoiding windows and icons, pointing at an item or sitting on a window edge. Each behavior requires position rules and suitable animations; detection alone does not provide collisions or sitting.
-- Evaluate actually opening items, moving windows or controlling applications separately from the character's visual interactions. Availability and reliability depend on Windows interfaces and the particular application. Implement neither detection nor these actions now; return to design only after a further agreement with the user.
+- Keep opening items and moving windows as part of the desktop character's interactions deferred
+  along with position detection. Voice commands for working with programs are covered in
+  [Controlling browsers and Windows applications](#-controlling-browsers-and-windows-applications).

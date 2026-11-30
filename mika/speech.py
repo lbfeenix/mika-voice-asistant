@@ -21,6 +21,7 @@ VOICE_NAMES = {
 }
 
 SYMBOLS_PATH = Path(__file__).resolve().parents[1] / "data/tts-symbols.json"
+SPEECH_DISABLED = "Voice playback is disabled."
 
 
 class SpeechBusy(ValueError):
@@ -142,7 +143,7 @@ def spoken_text(text, language="cs"):
 
 
 class Speech:
-    def __init__(self, directory, xtts=None):
+    def __init__(self, directory, xtts=None, *, enabled=lambda: True):
         self.directory = Path(directory)
         self.library = VoiceLibrary(self.directory)
         self.lock = threading.Lock()
@@ -151,6 +152,11 @@ class Speech:
         self.xtts = xtts
         self.cache = VoiceCache(self)
         self.suspended = False
+        self.enabled = enabled
+
+    def check_enabled(self):
+        if not self.enabled():
+            raise ValueError(SPEECH_DISABLED)
 
     def release_resources(self):
         self.suspended = True
@@ -165,6 +171,15 @@ class Speech:
             return True
         finally:
             self.lock.release()
+
+    def unload_voice(self):
+        if self.xtts is not None:
+            self.xtts.shutdown()
+        with self.lock:
+            if self.xtts is not None:
+                self.xtts.close()
+            self.voice = None
+            self.voice_id = None
 
     def _item(self, voice_id):
         if isinstance(voice_id, str) and voice_id.startswith("xtts:") and self.xtts is not None:
@@ -197,6 +212,7 @@ class Speech:
 
     def _load_voice(self, voice_id, *, warmup=False):
         """Load the selected model while the caller holds the speech lock."""
+        self.check_enabled()
         if self.suspended:
             raise SpeechBusy("Speech is paused to save resources.")
         if self._item(voice_id)["engine"] == "xtts":
@@ -238,6 +254,7 @@ class Speech:
             self.lock.release()
 
     def synthesize(self, text, voice_id, speed=1.0, lead_in_ms=125):
+        self.check_enabled()
         item = self._item(voice_id)
         if (
             isinstance(speed, bool)
@@ -283,6 +300,7 @@ class Speech:
                         text, audio, syn_config=SynthesisConfig(length_scale=1.0 / speed)
                     )
                 raw_audio = output.getvalue()
+            self.check_enabled()
             elapsed = time.perf_counter() - started
             data = add_audio_lead_in(raw_audio, lead_in_ms)
             with wave.open(io.BytesIO(data), "rb") as audio:
@@ -296,6 +314,7 @@ class Speech:
             self.lock.release()
 
     def stream(self, text, voice_id, speed=1.0, lead_in_ms=125):
+        self.check_enabled()
         if self.suspended:
             raise SpeechBusy("Speech is paused to save resources.")
         if self._item(voice_id)["engine"] != "xtts":
@@ -319,6 +338,7 @@ class Speech:
         if not self.lock.acquire(blocking=False):
             raise SpeechBusy("The previous speech is still being generated. Try again in a moment.")
         try:
+            self.check_enabled()
             if self.suspended:
                 raise SpeechBusy("Speech is paused to save resources.")
             self.voice = None
@@ -326,6 +346,7 @@ class Speech:
             first = True
             with contextlib.closing(self.xtts.stream(cleaned, voice_id, speed)) as packets:
                 for packet in packets:
+                    self.check_enabled()
                     if packet["event"] == "audio":
                         audio = packet["audio"]
                         if first:

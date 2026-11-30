@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 27. listopadu 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 29. listopadu 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly a sekce ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -109,6 +109,32 @@ Námět potvrzený uživatelem 15. listopadu 2026.
   minimalizovaném nebo skrytém okně. Zohlednit hlasové přehrávání, ikonu u hodin a oznámení Windows.
   Upozornění při vypnutém počítači jsou mimo rozsah návrhu.
 
+## 💡 Hlasové zadávání vývojových úloh v projektech VS Code
+
+Prioritou je zadávat práci Codexu hlasem nebo textem z Miky a výsledek prohlížet ve VS Code.
+Typický povel je „Miko, oprav tuhle funkci a spusť testy“. Místní backend obslouží webovou
+i desktopovou Miku. Volba vývojového agenta je nezávislá na modelu používaném pro běžný rozhovor.
+
+- **Claude Code jako další agent.** Po první verzi s Codexem prověřit místní CLI (`claude -p`
+  se strukturovaným výstupem) nebo Claude Agent SDK pro průběh, pokračování relace a interaktivní
+  schvalování. Použít stejný výběr projektu a zobrazení výsledku v Mice. Ověřit přihlášení,
+  účtování, oprávnění a zastavení procesu ve Windows pro zvolený způsob napojení.
+  [Programové použití Claude Code](https://code.claude.com/docs/en/headless) ·
+  [Oprávnění v Agent SDK](https://code.claude.com/docs/en/agent-sdk/permissions)
+- **Codex jako první implementace.** Využít `codex app-server` v samostatné pracovní relaci
+  pro vybranou složku projektu. Agent načte a upraví soubory, spustí relevantní testy a může
+  podle jejich výsledku pokračovat. Zobrazovat postup, žádosti o schválení, možnost zastavení,
+  změněné soubory a skutečné výsledky testů. Zachovat uživatelské změny v projektu a respektovat
+  oprávnění agenta. Navázat na zkušenosti se stávajícím monitorem limitů v Mice.
+  [Codex App Server](https://learn.chatgpt.com/docs/app-server)
+- **VS Code.** V první verzi otevřít projekt nebo změněný soubor a umožnit kontrolu rozdílů.
+  Pro povely odkazující na aktivní soubor, označený kód nebo chybu v editoru doplnit kontext přes
+  API rozšíření. Zohlednit neuložené úpravy a výběr správného okna. Pro Claude Code prověřit,
+  zda lze využít jeho existující integraci pro výběr textu a otevření rozdílů z relace spuštěné
+  Mikou. Zvážit také předvyplnění zadání v panelu Claude Code pro ruční odeslání.
+  [API VS Code](https://code.visualstudio.com/api/references/vscode-api) ·
+  [Claude Code ve VS Code](https://code.claude.com/docs/en/vs-code)
+
 ## 💡 Jarvis: další rozvoj systémového avatara
 
 Záměr potvrzený uživatelem 20. listopadu 2026.
@@ -134,6 +160,27 @@ Náměty potvrzené uživatelem 13. listopadu 2026. Uživatel má EMEET PIXY Dua
 - **Rozsah případného dalšího úklidu.** Pro případné odstraňování modelů, zdrojů a sdílených cache navrhnout samostatnou volbu a kontrolu využití jinými funkcemi; uživatelské zvuky a nastavení zachovat. Vlastní cesty a sdílená prostředí nadále neodstraňovat automaticky.
 - **CosyVoice pro běžné TTS.** Oddělit převod uploadovaných zvukových šablon od rozšíření pro plné TTS a prověřit využití již staženého CosyVoice2-0.5B. Čeština není deklarovaným podporovaným jazykem; před její nabídkou ověřit výslovnost, spolehlivost, kvalitu a latenci. Instalace obou enginů sama nezaručuje nejlepší kvalitu pro každý hlas či jazyk.
 - **Samostatná distribuce a čistý počítač.** Dokončit sestavení včetně vlastního Python runtime a desktopového obalu, ověřit jeho skutečnou velikost a první instalaci, aktualizaci a odinstalaci na čistém počítači. Nepřibalovat pracovní zálohy, testovací data ani osobní prostředky. Licence a podmínky distribuce řešit podle souvisejícího úkolu „Distribuovatelná Windows aplikace a postavička na ploše“.
+
+## 💡 Ovládání prohlížeče a aplikací ve Windows
+
+Místní backend může zpřístupnit stejné akce webové i desktopové Mice. Začít s omezenou sadou
+akcí nad vybranou kartou, aplikací nebo dokumentem a vyžádat potvrzení před odesláním formuláře,
+publikováním, nákupem nebo přepsáním existujícího souboru.
+
+- **Adobe Photoshop CS6.** Prověřit napojení přes COM ve Windows nebo ExtendScript na konkrétní
+  instalaci. Začít čtením aktivního dokumentu, přepnutím viditelnosti vrstvy a exportem kopie do PNG.
+  [Příručka Photoshopu CS6](https://help.adobe.com/archive/en/photoshop/cs6/photoshop_reference.pdf)
+- **Chrome a Edge.** Rozšíření má číst prvky uživatelem povolené karty a ovládat odkazy, tlačítka
+  a formuláře. Pro samostatný prohlížeč řízený Mikou zvážit Playwright s vlastním profilem.
+  [Oprávnění k aktivní kartě](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) ·
+  [Playwright](https://playwright.dev/docs/browsers)
+- **LibreOffice Writer.** Přes UNO pracovat s otevřeným dokumentem, například načíst a upravit
+  označený text, použít styly nebo exportovat do PDF.
+  [Rozhraní Writeru](https://api.libreoffice.org/docs/idl/ref/servicecom_1_1sun_1_1star_1_1text_1_1TextDocument.html)
+- **Ostatní aplikace ve Windows.** Přidat spouštění vybraných programů. Pro prvky oken využít
+  Windows UI Automation, kde je aplikace poskytuje. U prvků dostupných pouze obrazově zvážit
+  snímek okna a ovládání myší či klávesnicí s kontrolou cílového okna.
+  [Windows UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/entry-uiauto-win32)
 
 ## 💡 Přepínatelné profily asistentů: námět k domyšlení
 
@@ -182,6 +229,16 @@ Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budou
 - Zohlednit nedávno použitá témata, aby se neopakovala. Při nezájmu či chybějící odpovědi uživatele nepokračovat v pobízení a nevyžadovat pozornost.
 - Nabídnout nastavitelnou míru iniciativy, četnost, klidové hodiny a snadné dočasné i trvalé vypnutí, včetně hlasového povelu typu „Miko, teď mě neruš“.
 - Koordinovat iniciativu s nasloucháním, hlasovým i textovým rozhovorem, TTS a animacemi; nemluvit přes uživatele ani probíhající odpověď. Návrh musí fungovat v Mice bez závislosti na plánovaných úlohách přímo v ChatGPT.
+
+## 💡 Sdílení obrazovky pro dotazy na obraz
+
+- **Desktop.** Prověřit výběr okna nebo monitoru přes Electron `desktopCapturer`.
+  [Dokumentace Electronu](https://www.electronjs.org/docs/latest/api/desktop-capturer)
+- **Snímek k dotazu.** Nabídnout náhled a zastavení sdílení. V první verzi předat jeden aktuální
+  snímek při dotazu přes stávající podporu obrázkových příloh. Zobrazit, zda snímek zpracuje místní
+  model s podporou obrazu, nebo online poskytovatel.
+- **Web.** Použít `getDisplayMedia()` s výběrem karty, okna nebo monitoru, který uživatel potvrdí
+  při každém novém sdílení. [Specifikace Screen Capture](https://www.w3.org/TR/screen-capture/)
 
 ## 💡 SearXNG jako další poskytovatel webového vyhledávání
 
@@ -292,4 +349,4 @@ Námět zaznamenaný s uživatelem 19. listopadu 2026; nyní pouze uchovat jako 
 
 - Později prověřit místní mapu poloh a rozměrů ostatních oken, aktivního okna a ikon na ploše; zohlednit překrytí, minimalizaci, více monitorů a různá DPI. Samotná geometrie nevyžaduje rozbor screenshotů.
 - Zvážit prostorové chování postavičky: sledování pohledu, vyhýbání se oknům a ikonám, ukázání na položku nebo usazení na hraně okna. Každé chování vyžaduje vlastní pravidla polohy a odpovídající animace; detekce sama nezajišťuje kolize ani sezení.
-- Skutečné otevírání položek, přesouvání oken nebo ovládání aplikací posoudit samostatně od vizuálních interakcí postavičky. Dostupnost a spolehlivost závisí na rozhraních Windows a konkrétní aplikaci. Nyní nezavádět ani detekci, ani tyto akce; k návrhu se vrátit až po další dohodě s uživatelem.
+- Otevírání položek a přesouvání oken jako součást interakcí postavičky ponechat odložené společně s detekcí jejich polohy. Hlasové povely pro práci s programy popisuje samostatný námět [Ovládání prohlížeče a aplikací ve Windows](#-ovládání-prohlížeče-a-aplikací-ve-windows).

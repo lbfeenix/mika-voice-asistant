@@ -3,6 +3,9 @@
   const el = (id) => document.getElementById(id),
     player = el('speechPlayer');
   const preference = (key, fallback) => window.HlasSettings?.get?.(key) ?? fallback;
+  const speechEnabled = () => el('speechEnabled')?.checked !== false;
+  const available = () => speechEnabled() && !window.HlasResources?.active;
+  const speechDisabled = 'Voice playback is disabled.';
   let lastAnswer = '',
     lastAnswerKey = null,
     activeAnswerTurn = null,
@@ -12,6 +15,7 @@
     voiceCatalog = [];
   const sessions = [];
   const voicePreparations = new Map();
+  let voicePreparationRevision = 0;
   const lastVocal = new Map();
   let playbackKind = 'single';
   let playbackBlocked = false;
@@ -52,13 +56,11 @@
     el('speechStatus').className = error ? 'error' : '';
   }
   function valid(s) {
-    return (
-      !window.HlasResources?.active && !!s && sessions.includes(s) && s.generation === generation
-    );
+    return available() && !!s && sessions.includes(s) && s.generation === generation;
   }
   function buttons() {
     const ready =
-        !window.HlasResources?.active &&
+        available() &&
         !!el('speechVoice').value &&
         voiceCatalog.find((voice) => voice.id === el('speechVoice').value)?.installed !== false,
       busy = !!session;
@@ -83,11 +85,12 @@
       }),
     );
   }
-  function stop(showMessage = true) {
+  function stop(showMessage = true, remarkResult) {
     if (showMessage) window.dispatchEvent(new CustomEvent('hlas:waiting-vocal-stop'));
     const old = sessions.splice(0);
     for (const s of old)
-      if (s.kind === 'remark') s.onEnd?.(s.error || (s.reaction ? { cancelled: true } : undefined));
+      if (s.kind === 'remark')
+        s.onEnd?.(remarkResult || s.error || (s.reaction ? { cancelled: true } : undefined));
     for (const s of old) {
       if (s.kind === 'stream') suppressedTurns.add(s.turn);
       s.controller.abort();
@@ -236,6 +239,7 @@
   }
   async function synthesize(s, text, enqueue) {
     await window.HlasSettings?.beforeSend?.();
+    if (!valid(s)) return null;
     const cues = s.cues || window.AvatarExpressions?.parse(SpeechChunks.clean(text)).cues || [];
     const signal = s.controller.signal;
     await window.HlasVoiceCache?.ensureReady(s.voice, signal);
@@ -527,16 +531,22 @@
     }
   }
   function speak(text, turn = null, automatic = false, messageKey = null, segment = true) {
-    if (window.HlasResources?.active) return;
+    if (!available()) return;
     if (automatic && session?.kind === 'remark' && !session.filler) stop(false);
     if (!automatic) stop(false);
     const s = begin('single', turn, messageKey);
+    s.automatic = automatic;
     s.text.push(...(segment ? s.parser.push(text, true) : [text]));
     s.segmented = s.text.length > 1;
     pump();
   }
   async function prepareVoice() {
     if (window.HlasResources?.active) return;
+    if (!speechEnabled()) {
+      status(speechDisabled);
+      window.HlasVoiceReadiness?.set('speech', 'disabled');
+      return;
+    }
     const voice = el('speechVoice').value;
     buttons();
     if (!voice) {
@@ -545,7 +555,7 @@
     }
     if (session) return;
     if (voicePreparations.has(voice)) return voicePreparations.get(voice);
-    const preparation = prepareVoiceOperation(voice);
+    const preparation = prepareVoiceOperation(voice, voicePreparationRevision);
     voicePreparations.set(voice, preparation);
     try {
       return await preparation;
@@ -553,10 +563,11 @@
       if (voicePreparations.get(voice) === preparation) voicePreparations.delete(voice);
     }
   }
-  async function prepareVoiceOperation(voice) {
+  async function prepareVoiceOperation(voice, revision) {
+    const current = () =>
+      revision === voicePreparationRevision && available() && voice === el('speechVoice').value;
     const report = (phase) => {
-      if (voice === el('speechVoice').value && !window.HlasResources?.active)
-        window.HlasVoiceReadiness?.set('speech', phase);
+      if (current()) window.HlasVoiceReadiness?.set('speech', phase);
     };
     report('loading');
     try {
@@ -564,18 +575,20 @@
         status('Preparing selected voice…');
         if (!window.HlasVoiceCache) throw new Error('Voice installation is unavailable.');
         await window.HlasVoiceCache.ensureReady(voice);
-        if (voice !== el('speechVoice').value) return;
       }
+      if (!current()) return;
+      await window.HlasSettings?.beforeSend?.();
+      if (!current()) return;
       const response = await fetch('/api/app');
       if (!response.ok) throw new Error('Server unavailable.');
-      if (voice !== el('speechVoice').value) return;
       const app = await response.json();
+      if (!current()) return;
       if (voice.startsWith('xtts:'))
         status('Preparing XTTS on the GPU. Loading and warm-up can take about a minute…');
       const deadline = Date.now() + 300000;
       let prepared;
       do {
-        if (voice !== el('speechVoice').value || window.HlasResources?.active) return;
+        if (!current()) return;
         prepared = await fetch('/api/speech/prepare', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Local-Token': app.csrf },
@@ -590,11 +603,15 @@
         throw new Error(error.error || 'Unable to prepare the selected voice.');
       }
       report('ready');
-      if (voice.startsWith('xtts:') && voice === el('speechVoice').value && !session)
-        status('XTTS is ready. Play a sample to compare voices.');
+      if (current() && !session)
+        status(
+          voice.startsWith('xtts:')
+            ? 'XTTS is ready. Play a sample to compare voices.'
+            : 'Choose a voice and play a sample.',
+        );
     } catch (error) {
       report('error');
-      if (voice.startsWith('xtts:') && voice === el('speechVoice').value && !session)
+      if (current() && voice.startsWith('xtts:') && !session)
         status(error.message || 'Unable to prepare the selected voice.', true);
       return { error };
     }
@@ -621,12 +638,14 @@
         throw new Error('No voices are available for this conversation language.');
       if (!session && !voicePreparations.has(el('speechVoice').value))
         status('Choose a voice and play a sample.');
-      if (el('speechVoice').value) prepareVoice();
+      if (!speechEnabled() || el('speechVoice').value) prepareVoice();
       else window.HlasVoiceReadiness?.set('speech', 'unavailable');
       window.dispatchEvent(new CustomEvent('hlas:voice-list'));
     } catch (error) {
-      window.HlasVoiceReadiness?.set('speech', 'error');
-      status(error.message, true);
+      if (speechEnabled()) {
+        window.HlasVoiceReadiness?.set('speech', 'error');
+        status(error.message, true);
+      } else void prepareVoice();
     } finally {
       buttons();
     }
@@ -711,10 +730,13 @@
       fail(session, new Error('Could not play audio. Try reading the response manually.'));
   });
   window.addEventListener('hlas:answer-stream', (event) => {
-    if (window.HlasResources?.active) return;
     const { turn, messageKey, text, phase, own } = event.detail;
     if (phase === 'idle') activeAnswerTurn = null;
     else if (own) activeAnswerTurn = turn;
+    if (!available()) {
+      if (own && !speechEnabled()) suppressedTurns.add(turn);
+      return;
+    }
     if (['error', 'cancelling', 'cancelled', 'idle'].includes(phase)) {
       stopWaitingVocal();
       if (phase === 'idle') stop(false);
@@ -739,6 +761,7 @@
       if (streamedTurns.has(turn)) return;
       streamedTurns.add(turn);
       s = begin('stream', turn, messageKey);
+      s.automatic = true;
     }
     if (s.final && phase !== 'done') return;
     try {
@@ -755,7 +778,7 @@
     lastAnswerKey = event.detail.messageKey || null;
     if (event.detail.reset) stop(false);
     buttons();
-    if (window.HlasResources?.active) return;
+    if (!available()) return;
     if (
       event.detail.auto &&
       lastAnswer &&
@@ -779,6 +802,7 @@
     );
   el('readAnswer').onclick = () => speak(lastAnswer, null, false, lastAnswerKey);
   window.addEventListener('hlas:read-answer', (event) => {
+    if (!speechEnabled()) return;
     if (!el('speechVoice').value) {
       status('Select an available voice in settings first.', true);
       return;
@@ -787,8 +811,22 @@
   });
   el('stopSpeech').onclick = () => stop();
   el('autoSpeak').onchange = () => {
-    if (!el('autoSpeak').checked && sessions.length) stop();
+    if (el('autoSpeak').checked) return;
+    if (activeAnswerTurn !== null) suppressedTurns.add(activeAnswerTurn);
+    for (const s of sessions.slice(1)) if (s.automatic) discard(s);
+    if (session?.automatic) stop(false);
   };
+  el('speechEnabled').addEventListener('change', () => {
+    if (speechEnabled()) void prepareVoice();
+    else {
+      voicePreparationRevision++;
+      voicePreparations.clear();
+      if (activeAnswerTurn !== null) suppressedTurns.add(activeAnswerTurn);
+      stop(false, { unavailable: true });
+      status(speechDisabled);
+      window.HlasVoiceReadiness?.set('speech', 'disabled');
+    }
+  });
   window.addEventListener('hlas:microphone-start', () => stop());
   window.addEventListener('hlas:speech-stop', () => stop(false));
   window.addEventListener('beforeunload', () => {
@@ -813,7 +851,7 @@
     finish(s);
   }
   function previewVocalReaction(clip) {
-    if (window.HlasResources?.active) return false;
+    if (!available()) return false;
     if (clip?.duringCapture && !window.HlasListener?.capturePlaybackAllowed) return false;
     if (clip?.reaction && session?.kind === 'remark' && !session.reaction) stop(false);
     if (
@@ -909,6 +947,9 @@
     return true;
   }
   window.HlasSpeech = {
+    get enabled() {
+      return speechEnabled();
+    },
     stopAnswer() {
       window.dispatchEvent(new CustomEvent('hlas:waiting-vocal-stop'));
       // Silence future snapshots too, even before the first sentence reaches TTS.
@@ -921,6 +962,7 @@
         messageKey = lastAnswerKey;
       if (!text.trim())
         throw Object.assign(new Error('There is no response to repeat.'), { kind: 'rejection' });
+      if (!speechEnabled()) throw Object.assign(new Error(speechDisabled), { kind: 'rejection' });
       if (!el('speechVoice').value || window.HlasResources?.active)
         throw Object.assign(new Error('Select an available voice in settings first.'), {
           kind: 'rejection',
@@ -937,7 +979,7 @@
     stopWaitingVocal,
     get waitingVocalAvailable() {
       return (
-        !window.HlasResources?.active &&
+        available() &&
         player.paused &&
         sessions.every((s) => s.kind !== 'remark' && !s.current && !s.ready.length && !s.played)
       );
@@ -960,7 +1002,7 @@
       reaction = false,
       duringCapture = false,
     }) {
-      if (window.HlasResources?.active) return false;
+      if (!available()) return false;
       if (duringCapture && !window.HlasListener?.capturePlaybackAllowed) return false;
       if (reaction && session?.kind === 'remark' && !session.reaction) stop(false);
       if (session || !player.paused || !el('speechVoice').value) return false;
@@ -979,7 +1021,11 @@
   };
   loadVoices();
   window.addEventListener('hlas:resource-state', () => {
-    if (window.HlasResources.active) stop(false);
+    if (window.HlasResources.active) {
+      voicePreparationRevision++;
+      voicePreparations.clear();
+      stop(false);
+    } else void prepareVoice();
     buttons();
   });
 })();

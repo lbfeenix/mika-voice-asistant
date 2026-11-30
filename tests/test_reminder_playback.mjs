@@ -6,7 +6,7 @@ import { confirmDeletion } from '../web/confirm-deletion.mjs';
 
 const reminderSource = fs.readFileSync('web/reminders.js', 'utf8').replace(/^import .*;\r?\n/, '');
 
-for (const outcome of ['success', 'error', 'cancel', 'rejected', 'no-play']) {
+for (const outcome of ['success', 'error', 'cancel', 'rejected', 'no-play', 'disabled']) {
   let callback;
   const runner = new ReactionRunner({
     items: () => [
@@ -21,6 +21,7 @@ for (const outcome of ['success', 'error', 'cancel', 'rejected', 'no-play']) {
     ],
     language: () => 'en',
     speech: () => ({
+      enabled: outcome !== 'disabled',
       previewRemark(options) {
         callback = options;
         return outcome !== 'rejected';
@@ -29,11 +30,12 @@ for (const outcome of ['success', 'error', 'cancel', 'rejected', 'no-play']) {
     }),
   });
   const ticket = runner.run('reminder-fired', { requireSpeech: true });
-  if (outcome !== 'rejected') {
+  if (outcome !== 'rejected' && outcome !== 'disabled') {
     if (outcome !== 'no-play') callback.onPlay();
     if (outcome === 'cancel') runner.cancel();
     else callback.onEnd(outcome === 'error' ? new Error('Playback failed') : undefined);
   }
+  if (outcome === 'disabled') assert.equal(callback, undefined);
   assert.equal(await ticket.spoken, outcome === 'success', outcome);
 }
 console.log('Reminder playback acknowledgement tests passed.');

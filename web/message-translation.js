@@ -9,6 +9,7 @@
     status = el('languageGenerationStatus'),
     t = (text) => window.HlasI18n?.t(text) ?? text;
   if (!start) return;
+  const llmDisabled = () => el('llmEnabled')?.checked === false;
   for (const node of document.querySelectorAll('[data-template-help]'))
     node.textContent = t(node.textContent.replace(/\s+/gu, ' ').trim());
   let polling = null,
@@ -73,7 +74,7 @@
   async function display(state) {
     running = state.phase === 'running';
     refreshing = state.phase !== lastPhase && ['completed', 'restored'].includes(state.phase);
-    start.disabled = running || submitting || refreshing;
+    start.disabled = llmDisabled() || running || submitting || refreshing;
     cancel.hidden = !running;
     undo.disabled = running || refreshing || !state.canUndo;
     progress.hidden = !running;
@@ -114,7 +115,7 @@
     if (refreshing) await settings.reloadTexts();
     refreshing = false;
     lockEditors(running);
-    start.disabled = running || submitting;
+    start.disabled = llmDisabled() || running || submitting;
     undo.disabled = running || !state.canUndo;
     lastPhase = state.phase;
     if (state.resumedItems)
@@ -139,7 +140,7 @@
     }
   }
   start.onclick = async () => {
-    if (submitting || running || refreshing) return;
+    if (llmDisabled() || submitting || running || refreshing) return;
     submitting = true;
     start.disabled = true;
     lockEditors(true);
@@ -159,10 +160,13 @@
       if (running || refreshing) schedule();
     } finally {
       submitting = false;
-      start.disabled = running || refreshing;
+      start.disabled = llmDisabled() || running || refreshing;
       lockEditors(running || refreshing);
     }
   };
+  el('llmEnabled')?.addEventListener('change', () => {
+    start.disabled = llmDisabled() || running || submitting || refreshing;
+  });
   cancel.onclick = async () => {
     try {
       await display(await request({ action: 'cancel' }));

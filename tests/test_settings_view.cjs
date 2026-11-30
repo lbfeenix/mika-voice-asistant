@@ -322,6 +322,22 @@ async function page(conversation = false, legacy = null) {
     for (const id of ['autoSendSTT', 'webSearch'])
       assert.ok(document.getElementById(id).closest('#connectionSettings'));
     assert.ok(document.getElementById('autoSpeak').closest('#speechSettings'));
+    for (const [panel, control] of [
+      ['avatarSettingsSection', 'avatarEnabled'],
+      ['cameraSettings', 'cameraEnabled'],
+      ['connectionSettings', 'llmEnabled'],
+      ['recognitionSettings', 'recognitionEnabled'],
+      ['remarksSettings', 'remarksAutomatic'],
+      ['speechSettings', 'speechEnabled'],
+    ])
+      assert.equal(
+        document.querySelector(`#${panel} > h3`).nextElementSibling,
+        document.getElementById(control).closest('label'),
+      );
+    assert.equal(
+      document.getElementById('autoSpeak').closest('label').nextElementSibling,
+      document.getElementById('streamSpeech').closest('label'),
+    );
     assert.equal(
       document.querySelector('#speechSettings').nextElementSibling,
       document.querySelector('#vocalReactionSettings'),
@@ -717,7 +733,9 @@ async function page(conversation = false, legacy = null) {
   const settingsFetch = rw.fetch;
   rw.fetch = async (path, options) => {
     let payload;
-    if (path === '/api/app')
+    if (path === '/locales/cs.json') payload = catalogs.cs;
+    else if (path === '/locales/en.json') payload = catalogs.en;
+    else if (path === '/api/app')
       payload = {
         csrf: 'test',
         auth: { connected: false },
@@ -727,7 +745,13 @@ async function page(conversation = false, legacy = null) {
       payload = {
         models: [
           { id: 'cloud://beta:latest', name: 'beta:latest', cloud: true },
-          { id: 'alpha:latest', name: 'alpha:latest', tools: true },
+          {
+            id: 'alpha:latest',
+            name: 'alpha:latest',
+            size: 1_500_000_000,
+            capabilities: ['completion', 'vision', 'tools'],
+            tools: true,
+          },
           { id: 'gamma:latest', name: 'gamma:latest', tools: false },
         ],
       };
@@ -742,10 +766,22 @@ async function page(conversation = false, legacy = null) {
     re(id).dispatchEvent(new rw.Event('change', { bubbles: true }));
   };
   await tick();
+  assert.equal(re('ollamaGpuSettings').hidden, true);
   change('llmProvider', 'ollama');
   await tick();
   assert.equal(re('chatgptSettings').hidden, true);
+  assert.equal(re('ollamaGpuSettings').hidden, false);
   assert.equal(re('ollamaModelPicker').hidden, false);
+  assert.equal(re('ollamaKeepAliveSeconds').value, '');
+  assert.deepEqual(
+    [...re('ollamaKeepAliveSeconds').options].map((option) => option.value),
+    ['', '0', '30', '60', '120', '300', '600', '1800', '3600'],
+  );
+  for (const value of ['30', '0', '']) {
+    change('ollamaKeepAliveSeconds', value);
+    await rw.HlasSettings.beforeSend();
+    assert.equal(config.values.ollamaKeepAliveSeconds, value);
+  }
   assert.deepEqual(
     [...re('ollamaModel').options].map((option) => option.text),
     ['Select an Ollama model', '🖥 alpha:latest', '🖥 gamma:latest', '☁ beta:latest'],
@@ -759,6 +795,24 @@ async function page(conversation = false, legacy = null) {
   assert.equal(re('ollamaToolsWarning').hidden, true);
   assert.deepEqual({ ...rw.HlasLLM.requestModel() }, { provider: 'ollama', model: 'alpha:latest' });
   assert.equal(rw.HlasLLM.ready(), true, 'Ollama is ready without a connected ChatGPT account');
+  rw.eval(fs.readFileSync('web/i18n.js', 'utf8'));
+  await rw.HlasI18n.ready;
+  rw.HlasI18n.setLanguage('en');
+  assert.equal(
+    re('ollamaModelInfo').textContent,
+    'Selected model: size 1.5 GB, capabilities: text generation, image input, tool calling',
+  );
+  rw.HlasI18n.setLanguage('cs');
+  assert.equal(
+    re('ollamaModelInfo').textContent,
+    'Vybraný model: velikost 1,5 GB, schopnosti: generování textu, obrazový vstup, volání nástrojů',
+  );
+  change('ollamaModel', 'gamma:latest');
+  assert.equal(
+    re('ollamaModelInfo').textContent,
+    'Vybraný model: velikost neznámá, schopnosti: žádné',
+  );
+  change('ollamaModel', 'alpha:latest');
   let warnings = 0;
   rw.confirm = () => {
     warnings++;

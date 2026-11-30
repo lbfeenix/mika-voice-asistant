@@ -43,9 +43,12 @@ const status = (text, kind = '') => {
 };
 let recognitionPreparation = null,
   recognitionPreparationKey = '',
-  recognitionRevision = 0;
+  recognitionRevision = 0,
+  recognitionDeferred = false,
+  manualTranscription = null;
+const recognitionEnabled = () => $('recognitionEnabled').checked;
 async function prepareRecognition() {
-  if (window.HlasResources?.active) return;
+  if (!recognitionEnabled() || window.HlasResources?.active) return;
   const model = $('model').value,
     device = $('device').value,
     key = model + ':' + device;
@@ -60,15 +63,19 @@ async function prepareRecognition() {
   }
 }
 async function prepareRecognitionOperation(model, device, revision) {
-  const current = () => revision === recognitionRevision && !window.HlasResources?.active;
+  const current = () =>
+    revision === recognitionRevision && recognitionEnabled() && !window.HlasResources?.active;
   const report = (phase) => {
     if (current()) window.HlasVoiceReadiness?.set('recognition', phase);
   };
   report('loading');
   try {
+    await window.HlasSettings?.beforeSend?.();
+    if (!current()) return;
     const response = await fetch('/api/app');
     if (!response.ok) throw new Error('Server unavailable.');
     const app = await response.json();
+    if (!current()) return;
     const prepared = await fetch('/api/recognition/prepare', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Local-Token': app.csrf },
@@ -107,9 +114,11 @@ function buttons() {
     busy || recording || preparing || listenerActive || refreshingMicrophones;
   $('record').disabled = busy || recording || preparing || listenerActive || refreshingMicrophones;
   $('stop').disabled = !recording;
-  $('transcribe').disabled = !wav || busy || recording || preparing || listenerActive;
+  $('transcribe').disabled =
+    !recognitionEnabled() || !wav || busy || recording || preparing || listenerActive;
   $('continuousListen').disabled =
-    !listenerActive && (busy || recording || preparing || refreshingMicrophones);
+    !recognitionEnabled() ||
+    (!listenerActive && (busy || recording || preparing || refreshingMicrophones));
   if (window.HlasResources?.active)
     for (const id of ['connect', 'record', 'transcribe', 'continuousListen', 'refreshMicrophones'])
       $(id).disabled = true;
@@ -453,13 +462,15 @@ function renderResults() {
   buttons();
 }
 async function runTranscription() {
-  if (!wav || busy) return;
+  if (!recognitionEnabled() || !wav || busy) return;
+  const { signal } = (manualTranscription = new AbortController());
   $('playback').pause();
   busy = true;
   buttons();
   status('Preparing transcription…', 'busy');
   try {
     await window.HlasSettings?.beforeSend?.();
+    if (signal.aborted) return;
     const query = new URLSearchParams({
       model: $('model').value,
       device: $('device').value,
@@ -477,14 +488,17 @@ async function runTranscription() {
       method: 'POST',
       headers: { 'Content-Type': 'audio/wav' },
       body: wav,
+      signal,
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
-    while (true) {
+    while (!signal.aborted) {
       await new Promise((resolve) => setTimeout(resolve, 100));
-      const res = await fetch('/api/status');
+      if (signal.aborted) return;
+      const res = await fetch('/api/status', { signal });
       if (!res.ok) throw new Error('The server is not responding.');
       const state = await res.json();
+      if (signal.aborted) return;
       status(state.message, state.phase === 'error' ? 'error' : 'busy');
       if (state.job_id !== body.job_id)
         throw new Error('Another request took over transcription. Try again.');
@@ -503,8 +517,9 @@ async function runTranscription() {
       }
     }
   } catch (e) {
-    status(`Transcription failed: ${e.message}`, 'error');
+    if (!signal.aborted) status(`Transcription failed: ${e.message}`, 'error');
   } finally {
+    manualTranscription = null;
     busy = false;
     buttons();
   }
@@ -521,6 +536,18 @@ $('microphone').onchange = () => {
   });
 };
 $('transcribe').onclick = runTranscription;
+$('recognitionEnabled').addEventListener('change', () => {
+  recognitionDeferred = recognitionEnabled() && !!window.HlasResources?.active;
+  if (recognitionEnabled()) void prepareRecognition();
+  else {
+    recognitionRevision++;
+    recognitionPreparation = null;
+    manualTranscription?.abort();
+    window.HlasVoiceReadiness?.set('recognition', 'disabled');
+    if (busy) status('Speech recognition is disabled.');
+  }
+  buttons();
+});
 $('reference').oninput = renderResults;
 $('useSample').onclick = () => {
   $('reference').value = $('sampleText').textContent;
@@ -595,10 +622,14 @@ function updateSampleLanguage() {
 window.addEventListener('hlas:communication-language', updateSampleLanguage);
 window.addEventListener('hlas:resource-state', async () => {
   if (window.HlasResources.active) {
+    recognitionDeferred ||= !!recognitionPreparation;
     recognitionRevision++;
     recognitionPreparation = null;
     if (recording) await stopRecording({ transcribe: false });
     else await release();
+  } else if (recognitionDeferred) {
+    recognitionDeferred = false;
+    void prepareRecognition();
   }
   buttons();
 });

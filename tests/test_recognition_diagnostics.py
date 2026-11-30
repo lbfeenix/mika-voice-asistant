@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 from mika import server
 from mika.config_defaults import load_defaults, validate_recognition
 from mika.recognition_diagnostics import RecognitionDiagnostics
+from mika.recognition_reference import join_reference
 from tests.test_backend import silence
 from tests.test_stt_quality import segment
 
@@ -67,13 +68,17 @@ class RecognitionDiagnosticTests(unittest.TestCase):
     def test_diagnostic_config_is_opt_in_and_retention_is_an_integer(self):
         defaults = load_defaults()["speechRecognition"]
         self.assertFalse(defaults["diagnosticRecording"])
+        self.assertFalse(defaults["questionArchive"])
+        self.assertEqual(defaults["questionArchiveMaxRecords"], 5)
         for value in (0, 201, 1.5, True):
-            with self.subTest(value=value), self.assertRaises(ValueError):
-                validate_recognition({"diagnosticMaxRecords": value}, partial=True)
+            for key in ("diagnosticMaxRecords", "questionArchiveMaxRecords"):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    validate_recognition({key: value}, partial=True)
 
-    def transcribe(self, model, identifier):
+    def transcribe(self, model, identifier, *, archive_id=None):
         tuning = load_defaults()["speechRecognition"]
-        tuning["diagnosticRecording"] = True
+        tuning["diagnosticRecording"] = identifier is not None
+        tuning["questionArchive"] = archive_id is not None
         with (
             patch.object(server, "RECOGNITION_DIAGNOSTICS", self.diagnostics),
             patch.object(server, "MODEL", model),
@@ -82,7 +87,14 @@ class RecognitionDiagnosticTests(unittest.TestCase):
         ):
             server.JOB_LOCK.acquire()
             server.transcribe(
-                silence(), "turbo", "cpu", True, True, tuning=tuning, diagnostic_id=identifier
+                silence(),
+                "turbo",
+                "cpu",
+                True,
+                True,
+                tuning=tuning,
+                diagnostic_id=identifier,
+                archive_id=archive_id,
             )
             return update.call_args.kwargs
 
@@ -103,6 +115,43 @@ class RecognitionDiagnosticTests(unittest.TestCase):
         self.transcribe(model, None)
         self.assertFalse(self.diagnostics.logs.exists())
         self.assertFalse(self.diagnostics.audio.exists())
+        self.assertFalse(self.diagnostics.question_audio.exists())
+
+    def test_archive_saves_only_accepted_questions_independently_of_diagnostics(self):
+        model = Mock()
+        model.transcribe.return_value = (iter([segment("Miko, what time is it?")]), None)
+        result = self.transcribe(model, None, archive_id=self.identifier)["result"]
+        self.assertEqual(result["question_archive_id"], self.identifier)
+        self.assertFalse(self.diagnostics.question_audio.exists())
+        routed = {"outcome": "question", "reason": "address", "routed_text": "what time is it?"}
+        self.assertTrue(self.diagnostics.route(self.identifier, routed))
+        self.assertTrue(self.diagnostics.route(self.identifier, routed))
+        self.assertFalse(self.diagnostics.logs.exists())
+        path = self.diagnostics.question_logs / f"{self.identifier}.json"
+        record = json.loads(path.read_text("utf-8"))
+        self.assertIn("Miko", record["result"]["raw_text"])
+        self.assertEqual(record["routing"], routed)
+        self.assertEqual((self.root / record["audio_file"]).read_bytes(), silence())
+
+    def test_question_archive_rotates_only_its_own_pairs_and_excludes_reference_audio(self):
+        self.record()
+        original = silence()
+        joined, _, target_seconds = join_reference(original, original, "after")
+        result = {"reference_audio": {"target_seconds": target_seconds}}
+        for number in range(2, 6):
+            identifier = f"attempt_{number:010d}"
+            self.diagnostics.stage_question(
+                identifier, joined, result, "2026-11-30T00:00:00+00:00", 2
+            )
+            outcome = "ignore" if number == 5 else "question"
+            self.assertTrue(self.diagnostics.route(identifier, {"outcome": outcome}))
+        expected = {"attempt_0000000003", "attempt_0000000004"}
+        self.assertEqual({p.stem for p in self.diagnostics.question_logs.glob("*.json")}, expected)
+        self.assertEqual({p.stem for p in self.diagnostics.question_audio.glob("*.wav")}, expected)
+        self.assertEqual(
+            (self.diagnostics.question_audio / "attempt_0000000004.wav").read_bytes(), original
+        )
+        self.assertTrue(self.diagnostics._path(self.identifier).exists())
 
     def test_http_routing_requires_token_and_updates_only_matching_record(self):
         self.record()

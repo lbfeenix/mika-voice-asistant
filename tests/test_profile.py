@@ -26,7 +26,7 @@ class BasicProfile(unittest.TestCase):
             self.assertEqual(profile["form_of_address"], "informal")
             self.assertIn("masculine grammatical forms", profile["user_gender"])
             self.assertIn("Do not confuse it with the gender", profile_instructions(profile))
-            self.assertEqual(profile["response_length"], "brief, suitable for listening")
+            self.assertEqual(profile["response_length"], "very brief, suitable for listening")
             self.assertIn("3D tisk", profile["about_user"])
             self.assertIn("Anno", profile_instructions(profile))
             reopened.patch_settings({"profileName": ""})

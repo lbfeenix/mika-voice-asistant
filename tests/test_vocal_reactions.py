@@ -108,6 +108,7 @@ class VocalReactionTests(unittest.TestCase):
             "parse_qs": parse_qs,
             "VocalReactions": VocalReactions,
             "ROOT": self.root,
+            "data_store": lambda: SimpleNamespace(boolean_setting=lambda key: True),
         }
         exec(
             compile(

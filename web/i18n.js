@@ -32,16 +32,18 @@
   const ignored =
     'script,style,input,textarea,code,pre,.chat-content,.chat-sender,.chat-message-time,.transcript,#sampleText,.brand-name,.source-links a,.message-attachments a,.attachment-compose a,#avatarModel option:not([value=""]),#avatarModelInfo,#conversationPicker option:not([value=""]),#accountPicker option:not([value=""]),#chatModel option:not([value=""]),#ollamaModel option:not([value=""]),#vrmaItems summary,[data-i18n-ignore]';
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const catalogKey = (text) => (Object.hasOwn(catalogs.en, text) ? text : sourceKeys.get(text));
   // English keys are shared by every locale. The Czech value index also
   // resolves existing DOM/server messages without making them catalog keys.
   function translate(text, target) {
     if (typeof text !== 'string') return text;
+    // HTML wraps labels and hints across lines that render as ordinary spaces.
     const catalog = catalogs[target],
-      key = Object.hasOwn(catalogs.en, text) ? text : sourceKeys.get(text);
+      key = catalogKey(text) ?? catalogKey(text.replace(/[ \t\r\n\f]+/g, ' '));
     if (key !== undefined) return catalog[key] ?? catalogs.en[key] ?? text;
     if (text.endsWith(':')) {
       const base = text.slice(0, -1),
-        baseKey = Object.hasOwn(catalogs.en, base) ? base : sourceKeys.get(base);
+        baseKey = catalogKey(base);
       if (baseKey !== undefined) return (catalog[baseKey] ?? catalogs.en[baseKey]) + ':';
     }
     for (const [expression, key] of patterns) {

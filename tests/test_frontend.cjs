@@ -5,7 +5,13 @@ const elements = new Map();
 const document = {
   getElementById(id) {
     if (!elements.has(id))
-      elements.set(id, { value: '', disabled: false, className: '', textContent: '' });
+      elements.set(id, {
+        value: '',
+        disabled: false,
+        className: '',
+        textContent: '',
+        addEventListener() {},
+      });
     return elements.get(id);
   },
 };

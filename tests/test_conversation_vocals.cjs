@@ -223,6 +223,12 @@ const end = async () => {
   assert.equal(timers.size, 0);
   await end();
   el('autoSpeak').checked = false;
+  answer(11);
+  await tick();
+  assert.ok(!el('speechPlayer').paused, 'Waiting sounds work with automatic reading disabled');
+  answer(11, 'done', 'The response has arrived.');
+  await settle();
+  assert.ok(el('speechPlayer').paused, 'Waiting ends when there is no automatic reading to follow');
   el('monologueVocalEnabled').checked = true;
   selectGroups('monologueVocalGroup', ['hmm']);
   el('monologueVocalDelay').value = '2.5';

@@ -19,13 +19,22 @@ from scripts.lab_resources import available_memory_mb, run_bounded
 
 
 class VocalPreparation:
-    def __init__(self, root, speech, *, process_runner=run_bounded, reference_builder=None):
+    def __init__(
+        self,
+        root,
+        speech,
+        *,
+        process_runner=run_bounded,
+        reference_builder=None,
+        check_speech=lambda: None,
+    ):
         self.root = Path(root)
         self.speech = speech
         self.library = VocalReactions(root)
         self.managed = VocalLibrary(root)
         self.process_runner = process_runner
         self.reference_builder = reference_builder or self._reference
+        self.check_speech = check_speech
         self.condition = threading.Condition()
         self.pending = None
         self.active = None
@@ -88,6 +97,7 @@ class VocalPreparation:
         if voice:
             self.speech._item(voice)
         with self.condition:
+            self.check_speech()
             if self.paused:
                 raise SpeechBusy("Voice preparation is paused to save resources.")
             if self.closed:
@@ -178,6 +188,11 @@ class VocalPreparation:
         """Invalidate queued and running work after an editable-library mutation."""
         with self.condition:
             self._select(self.operation["voice"], "idle")
+            self.condition.notify_all()
+
+    def disable_speech(self):
+        with self.condition:
+            self._select(self.operation["voice"], "disabled")
             self.condition.notify_all()
 
     def pause(self):

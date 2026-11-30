@@ -121,7 +121,7 @@
     el('avatarAnimationLibrary'),
   );
   el('avatarView').after(animationControls.querySelector('#avatarResetPosition'));
-  avatarSection.append(avatarControls, el('displaySettings'));
+  avatarSection.append(el('avatarEnabled').closest('label'), avatarControls, el('displaySettings'));
   drawer.append(avatarSection, animationSection);
   const settingsSections = [...drawer.querySelectorAll(':scope > details')];
   const settingsTabs = document.createElement('div'),
@@ -264,6 +264,7 @@
         if (actions) actions.prepend(button);
         else article.append(button);
       }
+      article.querySelector('.answer-replay').disabled = el('speechEnabled').checked === false;
     }
     const target = messages.find((article) => article.dataset.messageKey === audioKey);
     if (target && audioPanel.parentElement !== target) target.append(audioPanel);
@@ -303,13 +304,13 @@
     },
   };
   window.addEventListener('hlas:chat-view', attachAudio);
+  el('speechEnabled').addEventListener('change', attachAudio);
   window.addEventListener('hlas:speech-target', (event) => {
     audioKey = event.detail.messageKey;
     audioPanel.hidden = event.detail.active === false;
     attachAudio();
   });
   el('autoSendSTT').closest('label').lastChild.textContent = ' Automatically send voice questions';
-  el('autoSpeak').closest('label').lastChild.textContent = ' Read responses aloud';
   const welcome = el('planWelcome');
   const photoCamera = el('cameraPhotoDialog');
   main.replaceChildren(shell, welcome);

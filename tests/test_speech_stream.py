@@ -36,6 +36,7 @@ class SpeechStreamHttp(unittest.TestCase):
                 patch.object(server.SPEECH, "stream", side_effect=packets) as stream,
             ):
                 store.return_value.effective_settings.return_value = values
+                store.return_value.boolean_setting.side_effect = values.__getitem__
                 with self.assertRaises(HTTPError) as error:
                     urlopen(Request(url, data=body), timeout=5)
                 self.assertEqual(error.exception.code, 403)

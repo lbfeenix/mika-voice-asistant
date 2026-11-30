@@ -11,6 +11,7 @@ from mika.state_config import validate_states
 from mika.message_format import parse_message
 
 DEFAULTS_PATH = Path(__file__).resolve().parents[1] / "config.defaults.json"
+LLM_DISABLED = "The language model is disabled. Only local commands are available."
 
 
 def validate_remark_schedule(values, partial=False):
@@ -113,6 +114,7 @@ def validate_recognition(options, partial=False):
         "referenceMaxAgeSeconds": (0, 1800),  # Legacy setting; saved references no longer expire.
         "referenceGapMs": (100, 1000),
         "diagnosticMaxRecords": (1, 200),
+        "questionArchiveMaxRecords": (1, 200),
         "preRollMs": (0, 3000),
         "startMs": (10, 1000),
         "continuationMs": (10, 1000),
@@ -131,6 +133,7 @@ def validate_recognition(options, partial=False):
         "conditionOnPreviousText",
         "commandContext",
         "diagnosticRecording",
+        "questionArchive",
         "referenceAudio",
     )
     expected = set(numeric) | set(flags) | {"microphone", "qualityLevels"}
@@ -149,7 +152,13 @@ def validate_recognition(options, partial=False):
             type(value) not in (int, float)
             or not math.isfinite(value)
             or not lower <= value <= upper
-            or key in ("beamSize", "diagnosticMaxRecords", "referenceMinWords")
+            or key
+            in (
+                "beamSize",
+                "diagnosticMaxRecords",
+                "questionArchiveMaxRecords",
+                "referenceMinWords",
+            )
             and type(value) is not int
         ):
             raise ValueError("Invalid speechRecognition value: " + key)

@@ -9,13 +9,16 @@
   let latestTranscript = '',
     loadedFor = null,
     renderKey = '',
-    authFingerprint = '';
+    authFingerprint = '',
+    summaryUpdatedAt = null;
   let chat = { phase: 'idle', history: [], question: '', text: '' };
   const failedReplies = new Map();
   let ollamaModels = [],
     cloudConversation = null;
   const cloudWarning =
     'Cloud models receive your question and relevant context from this conversation, including messages written with a local model.';
+  const localOnlyMessage = 'The language model is disabled. Only local commands are available.';
+  const llmEnabled = () => el('llmEnabled')?.checked !== false;
   const provider = () => (el('llmProvider')?.value === 'ollama' ? 'ollama' : 'chatgpt');
   const modelPicker = () => el(provider() === 'ollama' ? 'ollamaModel' : 'chatModel');
   const ollamaModel = () => ollamaModels.find((model) => model.id === el('ollamaModel')?.value);
@@ -33,8 +36,9 @@
   const modelKey = () =>
     provider() === 'ollama' ? 'ollama' : connection.active + ':' + connection.revision;
   const canLoadModels = () =>
-    provider() === 'ollama' ||
-    (connection.connected && connection.plan_enabled && !connection.pending);
+    llmEnabled() &&
+    (provider() === 'ollama' ||
+      (connection.connected && connection.plan_enabled && !connection.pending));
   const modelReady = () =>
     canLoadModels() &&
     !loadingModels &&
@@ -106,6 +110,7 @@
     if (claimedActions.has(pending.token)) return;
     claimedActions.add(pending.token);
     const valid = () =>
+      llmEnabled() &&
       awaitingReply &&
       awaitingTurn === pending.turn &&
       chat.conversation_id === pending.conversation_id &&
@@ -182,7 +187,7 @@
       window.HlasAttachments?.hasFiles()
     )
       return;
-    if (!modelReady()) return;
+    if (llmEnabled() && !modelReady()) return;
     const item = voiceQueue.shift();
     queueView();
     el('question').value = item.text;
@@ -200,18 +205,28 @@
     if (!info) return;
     info.hidden = provider() !== 'ollama' || !model;
     if (!model) return;
+    const t = (text) => window.HlasI18n?.t(text) ?? text;
+    const capabilityLabels = {
+      completion: 'Text generation',
+      tools: 'Tool calling',
+      vision: 'Image input',
+    };
     const size = Number.isFinite(model.size)
       ? new Intl.NumberFormat(window.HlasI18n?.locale || 'cs-CZ', {
           maximumFractionDigits: 1,
         }).format(model.size / 1_000_000_000) + ' GB'
-      : 'unknown';
-    const capabilities = (model.capabilities || []).join(', ') || 'none';
-    info.textContent = (
-      window.HlasI18n?.t('Selected model: size {0}, capabilities: {1}') ||
-      'Selected model: size {0}, capabilities: {1}'
-    )
+      : t('unknown');
+    const capabilities =
+      model.capabilities
+        ?.map((capability) =>
+          Object.hasOwn(capabilityLabels, capability)
+            ? t(capabilityLabels[capability])
+            : capability,
+        )
+        .join(', ') || t('none');
+    info.textContent = t('Selected model: size {0}, capabilities: {1}')
       .replace('{0}', size)
-      .replace('{1}', capabilities);
+      .replace('{1}', () => capabilities);
   }
   el('ollamaModel')?.addEventListener('change', updateOllamaModelInfo);
   function localCommand(text, probe = false) {
@@ -236,12 +251,16 @@
       ['ollamaWebSettings', !ollama],
       ['ollamaToolsWarning', !ollama || loadingModels || ollamaModel()?.tools !== false],
       ['modelCommandsSettings', !supportsTools()],
-      ['cloudChatNotice', !needsCloudConfirmation() && !(ollama && ollamaModel()?.cloud)],
+      [
+        'cloudChatNotice',
+        !llmEnabled() || (!needsCloudConfirmation() && !(ollama && ollamaModel()?.cloud)),
+      ],
     ]) {
       if (el(id)) el(id).hidden = hidden;
     }
     const picker = el('llmProvider');
-    if (picker) picker.disabled = pending || loadingModels || changingAccount || !csrf;
+    if (picker)
+      picker.disabled = !llmEnabled() || pending || loadingModels || changingAccount || !csrf;
     el('chatLogin').disabled = pending || changingAccount || !csrf;
     el('accountPicker').disabled = pending || changingAccount;
     el('chatLogout').hidden = !connection.connected;
@@ -258,16 +277,18 @@
     const local = !!localCommand(el('question').value.trim(), true);
     const remember =
       window.HlasMemory?.isCommand(el('question').value) && !window.HlasAttachments?.hasFiles();
+    const localOnly =
+      !llmEnabled() && el('question').value.trim() && !window.HlasAttachments?.hasFiles();
     el('sendQuestion').disabled = local
       ? sending || changingAccount
-      : remember
+      : remember || localOnly
         ? pending || changingAccount
         : !modelReady() ||
           pending ||
           (!el('question').value.trim() && !window.HlasAttachments?.hasFiles());
     el('useTranscript').disabled = !latestTranscript || pending;
     el('question').disabled = sending || changingAccount;
-    el('webSearch').disabled = pending;
+    el('webSearch').disabled = !llmEnabled() || pending;
     el('browserLocation').disabled = pending;
     el('staticLocation').disabled = pending;
     window.HlasAttachments?.setBusy(pending);
@@ -277,6 +298,7 @@
         detail: {
           busy: pending,
           photoCommandPending:
+            llmEnabled() &&
             pending &&
             !interruptionActive &&
             supportsTools() &&
@@ -378,12 +400,17 @@
       picker.value = connection.active || selected || '';
       authFingerprint = fingerprint;
     }
-    if (provider() === 'chatgpt' && connection.needs_welcome && !el('planWelcome').open)
+    if (
+      llmEnabled() &&
+      provider() === 'chatgpt' &&
+      connection.needs_welcome &&
+      !el('planWelcome').open
+    )
       el('planWelcome').showModal();
     controls();
   }
   async function models() {
-    if (loadingModels) return;
+    if (loadingModels || !llmEnabled()) return;
     const ollama = provider() === 'ollama',
       key = modelKey(),
       picker = modelPicker(),
@@ -394,6 +421,7 @@
     if (status) status.hidden = true;
     try {
       const data = await api(ollama ? '/api/chat/models?provider=ollama' : '/api/chat/models');
+      if (!llmEnabled()) return;
       if (ollama) ollamaModels = data.models;
       const showLocation = ollama && data.models.some((item) => item.cloud);
       picker.replaceChildren();
@@ -431,6 +459,7 @@
       if (picker.value) message('Ready. Type or speak a question.');
       else if (ollama) message('Select an Ollama model');
     } catch (error) {
+      if (!llmEnabled()) return;
       if (ollama) ollamaModels = [];
       picker.replaceChildren(new Option('Unable to load models', ''));
       if (status) {
@@ -439,7 +468,7 @@
       }
       message(error.message, true);
     } finally {
-      loadedFor = key;
+      loadedFor = llmEnabled() ? key : null;
       loadingModels = false;
       controls();
     }
@@ -817,6 +846,13 @@
       el('summaryWarning').textContent = chat.summary_warning || '';
       el('summaryWarning').hidden = !chat.summary_warning;
     }
+    if (summaryUpdatedAt !== (chat.summary_updated_at ?? null)) {
+      summaryUpdatedAt = chat.summary_updated_at ?? null;
+      if (summaryUpdatedAt)
+        window.dispatchEvent(
+          new CustomEvent('hlas:summary-updated', { detail: { id: chat.conversation_id } }),
+        );
+    }
     window.dispatchEvent(
       new CustomEvent('hlas:chat-view', {
         detail: { id: chat.conversation_id, phase: chat.phase, count: chat.history?.length || 0 },
@@ -956,6 +992,24 @@
     }
   };
   el('reloadModels').onclick = models;
+  el('llmEnabled')?.addEventListener('change', async () => {
+    clearVoiceQueue();
+    controls();
+    if (!llmEnabled()) {
+      message(localOnlyMessage);
+      return;
+    }
+    try {
+      await window.HlasSettings?.beforeSend?.();
+      if (!llmEnabled()) return;
+      message(
+        modelReady() ? 'Ready. Type or speak a question.' : 'Select an AI provider and model.',
+      );
+      await refresh();
+    } catch (error) {
+      message(error.message, true);
+    }
+  });
   el('llmProvider')?.addEventListener(
     'change',
     (event) => {
@@ -1028,7 +1082,8 @@
       return;
     }
     const remember = window.HlasMemory?.isCommand(question) && !window.HlasAttachments?.hasFiles();
-    if (!remember && needsCloudConfirmation()) {
+    const localOnly = !llmEnabled();
+    if (!localOnly && !remember && needsCloudConfirmation()) {
       if (automatic) {
         clearVoiceQueue();
         message('Review the cloud notice and send the question manually.');
@@ -1045,15 +1100,18 @@
       if (window.HlasSettings?.beforeSend) await window.HlasSettings.beforeSend();
       else await window.HlasSettings?.flush();
       if (version !== submissionVersion) return;
-      const location = window.HlasLocation ? await window.HlasLocation.resolve() : null;
+      if (!localOnly && !llmEnabled()) return;
+      const location =
+        !localOnly && window.HlasLocation ? await window.HlasLocation.resolve() : null;
       if (version !== submissionVersion) return;
-      const attachments = window.HlasAttachments ? await window.HlasAttachments.prepare() : [];
-      if (version !== submissionVersion) return;
+      const attachments =
+        !localOnly && window.HlasAttachments ? await window.HlasAttachments.prepare() : [];
+      if (version !== submissionVersion || (!localOnly && !llmEnabled())) return;
       const client_clock = window.HlasTime?.capture();
       const accepted = await api('/api/chat/send', {
         question,
-        ...requestModel(),
-        web_search: provider() === 'chatgpt' && el('webSearch').checked,
+        ...(localOnly ? { local_only: true } : requestModel()),
+        web_search: !localOnly && provider() === 'chatgpt' && el('webSearch').checked,
         location,
         conversation_id: chat.conversation_id,
         attachments,
@@ -1212,7 +1270,10 @@
   for (const id of ['profileDisplayName', 'assistantName'])
     for (const event of ['input', 'change'])
       el(id)?.addEventListener(event, () => refreshMessageHeaders());
-  window.addEventListener('hlas:ui-language', () => refreshMessageHeaders(true));
+  window.addEventListener('hlas:ui-language', () => {
+    refreshMessageHeaders(true);
+    updateOllamaModelInfo();
+  });
   window.addEventListener('focus', refresh);
   window.addEventListener('pagehide', () => {
     disposed = true;
@@ -1229,5 +1290,6 @@
   // Remove callback-result markers, never keep OAuth parameters in the app URL.
   if (new URLSearchParams(window.location.search).has('auth'))
     history.replaceState(null, '', window.location.pathname);
+  if (!llmEnabled()) message(localOnlyMessage);
   refresh();
 })();

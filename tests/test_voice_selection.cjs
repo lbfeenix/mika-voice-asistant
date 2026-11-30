@@ -80,11 +80,23 @@ const settle = async () => {
 };
 (async () => {
   el('communicationLanguage').value = 'cs';
+  el('speechEnabled').checked = false;
   w.eval(fs.readFileSync('web/speech.js', 'utf8'));
   await settle();
   w.eval(fs.readFileSync('web/voice-library.js', 'utf8'));
   await settle();
   assert.equal(el('speechVoice').options.length, 2);
+  assert.ok(!calls.some((call) => call.path === '/api/speech/prepare'));
+  assert.equal(el('speechSettings').children[1], el('speechEnabled').closest('label'));
+  el('speechEnabled').checked = true;
+  el('speechEnabled').dispatchEvent(new w.Event('change'));
+  await settle();
+  assert.ok(
+    calls.some(
+      (call) =>
+        call.path === '/api/speech/prepare' && JSON.parse(call.options.body).voice === 'cs-ready',
+    ),
+  );
   assert.match(el('speechVoice').options[1].textContent, /Stáhnout model.*64\.0 MB/);
   el('speechVoice').value = 'cs-missing';
   el('speechVoice').dispatchEvent(new w.Event('change'));

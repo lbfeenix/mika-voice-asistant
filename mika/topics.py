@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import threading
 
+from mika.config_defaults import LLM_DISABLED
+
 
 class TopicOrganizer:
     def __init__(self, store, client, foreground_busy=lambda: False, ollama=None):
@@ -36,6 +38,8 @@ class TopicOrganizer:
 
     def recompute(self, mode):
         with self.lock:
+            if not self.store.effective_settings()["llmEnabled"]:
+                raise ValueError(LLM_DISABLED)
             if self.running or self.job:
                 raise ValueError("An organization job is already active. Stop it first.")
             self.job = self.store.topic_job(mode)
@@ -53,7 +57,8 @@ class TopicOrganizer:
 
     def settings_changed(self):
         with self.lock:
-            if not self.store.effective_settings()["topicsEnabled"] and not self.job:
+            values = self.store.effective_settings()
+            if not values["llmEnabled"] or (not values["topicsEnabled"] and not self.job):
                 self.cancel.set()
         self.wake.set()
 
@@ -83,6 +88,9 @@ class TopicOrganizer:
             if self.running or self.foreground_busy():
                 return False
             values = self.store.effective_settings()
+            if not values["llmEnabled"]:
+                self.message = LLM_DISABLED
+                return False
             job = self.job
             if not values["topicsEnabled"] and not job:
                 self.message = "Automatic topic assignment is off."
@@ -142,8 +150,11 @@ class TopicOrganizer:
                 raise ValueError("The organization response exceeded its size limit.")
             result = json.loads(text)
             with self.lock:
-                if self.cancel.is_set() or (
-                    job is None and not self.store.effective_settings()["topicsEnabled"]
+                current = self.store.effective_settings()
+                if (
+                    self.cancel.is_set()
+                    or not current["llmEnabled"]
+                    or (job is None and not current["topicsEnabled"])
                 ):
                     status = "cancelled"
                 elif self.store.apply_topic_result(snapshot, result, values["topicMinMessages"]):

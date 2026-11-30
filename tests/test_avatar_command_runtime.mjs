@@ -257,6 +257,11 @@ const disposeMusic = mountMusicPanel(w.document, w, musicInput);
 w.eval(fs.readFileSync('web/listen.js', 'utf8'));
 w.eval(fs.readFileSync('web/chat.js', 'utf8'));
 for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+const llm = w.document.getElementById('llmEnabled');
+llm.checked = false;
+llm.dispatchEvent(new w.Event('change'));
+assert.equal(w.HlasLLM.ready(), false);
+assert.equal(w.document.getElementById('reloadModels').disabled, true);
 const question = w.document.getElementById('question'),
   send = w.document.getElementById('sendQuestion');
 const musicText = async (text) => {

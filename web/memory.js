@@ -290,6 +290,15 @@
       if (el('conversationMemory').open && !working && !dirty) refresh();
     }
   });
+  window.addEventListener('hlas:summary-updated', (event) => {
+    if (
+      event.detail.id === el('conversationPicker').value &&
+      el('conversationMemory').open &&
+      !working &&
+      !dirty
+    )
+      refresh();
+  });
   window.addEventListener('hlas:ui-language', () => {
     if (el('conversationMemory').open && !dirty) refresh();
   });

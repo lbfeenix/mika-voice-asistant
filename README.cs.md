@@ -40,6 +40,10 @@ Mika posílá Ollamě u každého požadavku `think: false`. Počet vrstev GPU n
 Výchozí nastavení spouští místní modely na CPU. O vypnutí přemýšlení Mika žádá i u
 překladů, souhrnů a navazujících kol po volání nástroje. U modelů bez možnosti vypnutí použije
 Ollama nejnižší dostupnou úroveň přemýšlení. Hardware cloudových modelů určuje Ollama Cloud.
+Vedle vrstev GPU lze nastavit **Dobu držení modelu v paměti** po skončení požadavku.
+Hodnota 0 místní model ihned uvolní. Delší doba pomáhá zrychlit navazující dotazy,
+protože model zůstane načtený. Výchozí volba respektuje nastavení serveru Ollama
+(standardně 5 minut).
 V chatu se při generování zobrazí dočasný stav požadavku a případný výstup `thinking`
 z Ollamy. Položka **Nástroje Ollamy** ukazuje nástroje nabídnuté modelu a nástroje,
 které si vyžádal. Po dokončení, chybě nebo přerušení stav zmizí.
@@ -102,7 +106,7 @@ zůstává prázdná.
 Trvalý požadavek aplikace, potvrzený 18. listopadu 2026: LLM (rozhovor), STT (přepis řeči), TTS (syntéza řeči) a vizuální avatar musí být navzájem nezávislé volitelné komponenty. Chybějící instalace, model, připojení nebo vypnutí jedné komponenty nesmí blokovat spuštění aplikace ani ostatní dostupné funkce. Tento požadavek musí zůstat zachovaný při dalším vývoji.
 
 - Základ animované postavičky musí fungovat i bez LLM, STT a TTS současně: místní psané povely, ruční ovládání, animace a nakonfigurované události nepotřebují konverzační ani hlasové modely.
-- Bez LLM se používají nastavené místní fráze a reakce; volné formulace a obecné otázky vyžadující model nejsou dostupné. Hlasové povely potřebují pouze dostupné STT, nikoli LLM.
+- V **Nastavení → AI model a chat (LLM)** lze vypnout jazykový model. Mika dál zpracovává psané i hlasové místní povely, například nastavené spouštěcí fráze, místní příkazy pro práci s pamětí a podporované přímé dotazy na kalendář. Hlasové povely vyžadují zapnuté STT. Vypnutí LLM přeruší probíhající požadavky na model, včetně generování odpovědí, souhrnů a překladů, a pozastaví třídění témat.
 - Bez STT zůstávají dostupné psané povely a ovládací prvky. Bez TTS se neprovádí syntéza hlasových odpovědí; provedení povelu ani animace nesmí na hlas čekat.
 - Bez načteného nebo zobrazeného avatara musí zůstat použitelné ostatní zapnuté komponenty. Požadovaným příkladem je hlasový asistent s LLM + STT + TTS bez vizuální postavy; přehrání animace nesmí být podmínkou dokončení rozhovoru nebo povelu.
 
@@ -343,6 +347,8 @@ ukládání; `.editorconfig` poskytuje základní odsazení a konce řádků. P�
 - **Nastavení → Přepis řeči na text (STT) → Test a porovnání přepisů:** přepis stejné nahrávky s různými modely, na CPU/GPU a s různým nastavením VAD; porovnání přepisů, času načítání modelu a přepisu, RTF a přibližné slovní chybovosti proti očekávanému textu; export výsledků do JSON. Poslední přijatá hlasová nahrávka je také dostupná pro přehrání, stažení WAV a porovnání po vypnutí naslouchání.
 - **Nastavení → Analýza hudby → Diagnostika hudby:** úroveň vstupu, BPM, jistota/stav tempa, počítadla nástupů a snímků, délka analýzy, energie a frekvenční pásma. Ve stejné sekci zůstává ovládání spuštění a zastavení analýzy.
 - **Bublina vlevo dole přes avatara:** aktuální stav avatara a poslední část těla zasažená dvojklikem. Spouštění animací dvojklikem nadále funguje.
+
+Volba **Zapnout přepis řeči** zastaví po vypnutí naslouchání i ruční přepis, ukončí proces Whisperu a uvolní model z paměti. Po zapnutí se vybraný model znovu načte z disku, pokud je už stažený. Volba **Povolit přehrávání hlasu** při zapnutí připraví vybraný hlas. Vypnutí zastaví přehrávání i syntézu odpovědí, událostí a upozornění a uvolní model Piperu nebo XTTS z paměti. Volba **Automaticky přehrávat text odpovědi** ovládá jen automatické čtení odpovědí.
 
 Diagnostika avatara je přímo v náhledu; ostatní diagnostika zůstává v Nastavení. Pro sledování avatara zavři Nastavení; analýza hudby pokračuje, dokud je stránka viditelná.
 
@@ -720,7 +726,7 @@ Osvětlení lze přepínat v **Nastavení → Avatar → Styl osvětlení**. Pro
 
 - Jediná obrazovka rozhovoru je na http://127.0.0.1:8765/. Staré odkazy `/conversation` přesměrují na `/` se zachováním parametrů dotazu. Načítací obrazovka s drobnou animací zakryje úvodní HTML, dokud se nedokončí inicializace nastavení, ovládání a avatara. Při chybě startu zobrazí zprávu a tlačítko pro opětovné načtení.
 - Samostatná stránka Laboratoř byla odstraněna. Všechny testy nahrávání, porovnání přepisů a diagnostika jsou dostupné v Nastavení.
-- Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat hlasové otázky** a **Přehrávat hlas odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
+- Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat hlasové otázky** a **Automaticky přehrávat text odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
 - V **Nastavení → Avatar** najdeš modely, zobrazení, záběr, reset pozice. **Nastavení → Animace** obsahuje pohyby, sledování kamery, výrazy, zastavení tance a knihovnu animací s jejich spouštěči. Samostatné tlačítko a dialog Avatar byly odstraněny.
 - **Zastavit vše** vypne naslouchání, zastaví hlas a požádá o přerušení rozpracované odpovědi. Textovou otázku lze odeslat tlačítkem nebo Ctrl+Enter.
 - **Miko, stop** (systémová událost **Zastavit akce**) zruší generování odpovědi, dotazy ve frontě, řeč a animace mimo hudbu. Hlasové naslouchání, analýza hudby a tanec na hudbu zůstanou aktivní. Pokud je mikrofon během odpovědí pozastavený, použijte psaný povel nebo zapněte naslouchání během řeči. Povel pro rozloučení zůstává samostatný.
@@ -787,6 +793,8 @@ Pokročilé ladění mikrofonu a STT je v hlavní sekci `speechRecognition` soub
 **Používat uloženou řeč pro krátké povely** (`referenceAudio`, standardně vypnuto) uchovává poslední přijatou větu alespoň o `referenceMinWords` slovech (výchozí hodnota 6, povolený rozsah 5–30) a nejvýše `referenceMaxSeconds` sekundách (12). Reference se ukládají místně do `.local/recognition-references/`, zvlášť podle názvu skutečně použitého mikrofonu a jazyka rozpoznávání. Přežijí obnovení stránky, zavření a otevření prohlížeče, zastavení naslouchání i restart Miky. Časově nevyprší; původní nastavení `referenceMaxAgeSeconds` se kvůli kompatibilitě přijímá, ale ignoruje. Nová vyhovující věta nahradí referenci pro daný mikrofon/jazyk, včetně věty od dalšího mluvčího; nejde o identifikaci mluvčího ani trénování modelu. Za nahrávky do `referenceTargetMaxSeconds` sekund (4) stránka připojí vzorek po pauze `referenceGapMs` milisekund (350). Do směrování vstupují pouze slova časově umístěná celá do nové nahrávky; slova překračující hranici způsobí odmítnutí. Jistota povelu se kontroluje bez převzetí vyšší jistoty z reference. Volbu kontextu povelů určuje původní délka povelu. Při spuštění se odpovídající uložený WAV načte a převzorkuje před začátkem naslouchání. Neplatné nahrávky a neúspěšné uložení zachovají původní soubor; chyba úložiště se zobrazí ve stavu reference a běžné rozpoznávání zůstává dostupné. Vypnutí funkce uložené reference ponechá. Přesná kontrola oslovení se nemění. Při zapnuté diagnostice obsahuje odeslaný diagnostický WAV i připojenou referenci a její hranice/zdrojové ID jsou v `options.reference` a `result.reference_audio`; přehrávání na stránce zachovává původní zvuk povelu. Trvalé reference jsou nezávislé na rotaci 30 diagnostických záznamů. Skript `scripts/benchmark_stt_reference.py` porovnává původní zvuk, referenci před ním a za ním při stejném nastavení dekodéru, uchovává vstupy v `test-output/` a zahrnuje kontroly s tichem. Výsledky uložených vzorků nejsou změřenou úspěšností pro jiné mluvčí či podmínky.
 
 Pro místní diagnostiku zastav naslouchání a zapni **Nastavení → Přepis řeči na text (STT) → Diagnostika rozpoznávání → Ukládat místní diagnostiku rozpoznávání**. Volba se automaticky uloží jako `values.speechRecognition.diagnosticRecording` v `.local/config.json` a platí od dalšího přepisu. Každý požadavek STT pak uloží metadata, původní přepis, skóre jistoty a výsledek směrování v prohlížeči do `logs/recognition/<ID>.json` spolu s přesně odeslanou nahrávkou WAV v `test-output/recognition/<ID>.wav`. ID a časové značky v UTC odlišují opakované pokusy. Výsledek směrování `pending` znamená, že prohlížeč zatím nenahlásil rozhodnutí; `question` znamená předání textu do toku chatu, nikoli dokončení odpovědi. Nahrazené snímky řeči jsou označeny `stale`. Ukládání je ve výchozím stavu vypnuté; `diagnosticMaxRecords` omezuje počet uchovaných dvojic standardně na 30 (1–200). Vypnutím stejné volby ukládání nahrávek zastavíš. Existující soubory zůstávají místní až do rotace nebo odstranění.
+
+Ve stejné sekci lze zapnout **Ukládat nahrávky hlasových dotazů** (`questionArchive`, ve výchozím nastavení vypnuto). Každý dotaz předaný z trvalého naslouchání do chatu uloží původní zvuk do `test-output/voice-questions/<ID>.wav` a záznam do `logs/voice-questions/<ID>.json`. Text může být předán i jako koncept při vypnutém automatickém odesílání. Záznam obsahuje původní přepis, text předaný do chatu a důvod přijetí: oslovení (`address`), fráze pro zahájení rozhovoru (`wake_phrase`) nebo už otevřený rozhovor (`open_conversation`). K WAV se nepřipojuje referenční řeč. **Nejvyšší počet uchovaných hlasových dotazů** (`questionArchiveMaxRecords`) má výchozí hodnotu 5 a rozsah 1–200. Při uložení dalšího dotazu se smažou dvojice nad nastavený limit. Archiv funguje i při vypnuté obecné diagnostice. Vypnutí archivu ponechá dosavadní soubory.
 
 Volba **Používat textový slovník povelů při přepisu** je standardně zapnutá (`commandContext`). Pro automatické nahrávky do `commandContextMaxSeconds` sekund (výchozí hodnota 6, včetně ticha) přidává jako kontext oslovení a fráze zapnutých událostí v jazyce rozpoznávání. Kontext se načítá z existující konfigurace; prázdné seznamy zůstávají prázdné. Ruční diagnostika, automatická detekce jazyka a delší nahrávky používají původní přepis. Kontext může zlepšit krátké povely, ale také ovlivnit krátké běžné odpovědi; nenahrazuje kontrolu jistoty a nezaručuje správný přepis. Údaj `command_context_applied` ve výsledku ukazuje, zda byl použit. Přepínač i časový limit jsou v nastavení rozpoznávání řeči mezi volbami dekodéru.
 Všechny tyto volby lze upravovat také v **Pokročilém rozpoznávání řeči**, v Nastavení konverzace.
@@ -1079,9 +1087,12 @@ V **Nastavení → Souhrny rozhovorů a vzpomínky** jsou dvě nezávislé volby
 **Používat automatické souhrny rozhovorů** a **Používat uložené vzpomínky napříč rozhovory**.
 Vypnutí používání nesmaže uložená data. Souhrn patří jednomu rozhovoru; vzpomínky jsou společné pro tuto instalaci.
 
-Před běžnou odpovědí se starší dokončené zprávy mimo aktuální okno kontextu shrnou vybraným modelem,
-až přibudou alespoň čtyři dosud nezahrnuté výměny. Automaticky se zpracuje nejvýše 16 výměn na jednu otázku;
-případný větší archiv se doplňuje postupně. Požadavky mají omezenou velikost a dlouhé texty se rozdělí bez zahození konce.
+Po uložení běžné odpovědi se na pozadí aktualizuje souhrn starších dokončených zpráv mimo okno kontextu,
+až přibudou alespoň čtyři dosud nezahrnuté výměny. Hlas může mezitím pokračovat v přehrávání.
+Nová otázka má přednost, rozpracovaná aktualizace se zruší a model dostane poslední uložený souhrn, pokud se
+nepřekrývá s aktuálním oknem. Po další dokončené odpovědi se souhrn může zkusit doplnit znovu.
+Automaticky se zpracuje nejvýše 16 výměn na jednu aktualizaci. Větší archiv se doplňuje postupně.
+Požadavky mají omezenou velikost a dlouhé texty se rozdělí bez zahození konce.
 Zadání žádá stručné body bez opakování a běžných pozdravů, cílově 1 000–1 500 znaků u delšího rozhovoru a méně u krátkého; jde o pokyn modelu, nikoli zaručenou délku. Souhrn má nejvýše 6 000 znaků, navazuje na předchozí verzi a uchovává čísla zdrojových zpráv. Přílohy ani jejich obsah se při shrnování znovu nenačítají.
 Model dostává souhrn společně s posledními výměnami. Při nulovém limitu aktuálního kontextu se souhrny nepředávají ani automaticky nevytvářejí.
 Zvětšení okna kontextu nesmí přidat souhrn překrývající stejné zprávy.
@@ -1089,8 +1100,8 @@ Zvětšení okna kontextu nesmí přidat souhrn překrývající stejné zprávy
 V přehledu je souhrn rozhovoru vybraného v **Uložených rozhovorech**, datum, použitý model a rozbalitelné původní zprávy.
 **Znovu vytvořit souhrn vybraným modelem** znovu zpracuje celou starší část; i menší než čtyři výměny.
 Původní zprávy zůstávají zachované. Souhrn může být nepřesný; ověřuj ho podle zdrojů.
-Tvorba používá další požadavky a limity připojeného účtu a může zpozdit odpověď. Při chybě se zachová předchozí verze,
-zobrazí upozornění a běžná odpověď pokračuje s dostupným kontextem. Přerušení běžné odpovědi ruší i probíhající shrnování.
+Tvorba používá další požadavky a limity připojeného účtu. Při chybě se zachová předchozí verze a u příslušné odpovědi
+se zobrazí upozornění.
 
 Řekni nebo napiš například **Miko, zapamatuj si, mám rád astronomii**. Uloží se přesně `mám rád astronomii`,
 bez odhadování modelem a bez volání LLM; potvrzení vznikne až společně s úspěšným zápisem vzpomínky.
@@ -1177,7 +1188,7 @@ V **Nastavení → Úspora prostředků a oznámení** zvol **Vypnuto** (výchoz
 
 Do **Hry, které mají vždy dostat přednost** lze zadat názvy `.exe`, každý na samostatný řádek (`resourceGames`). Jejich běh spouští úsporu při nejbližší kontrole i bez vysokého vytížení. U zadané hry nebo procesu rozpoznaného podle 3D zátěže se prostředky neobnovují během menu, načítání ani Alt+Tab: čeká se na ukončení procesu a poté na nastavenou dobu klidu (výchozí 45 sekund). Bez dostupných GPU čítačů zůstávají funkční zadané hry a CPU; měření volné VRAM vyžaduje dostupnou NVIDIA NVML. Automatika je reakce na měřenou zátěž, nikoli záruka, že hra nikdy nenarazí na nedostatek paměti. Selhání přidělení paměti při hlasovém zpracování vyvolá v automatickém režimu okamžité pozastavení a následný úklid, bez automatického opakování neúspěšného požadavku.
 
-Úspora zastaví naslouchání, hlasové přehrávání, hudební analýzu a přípravu zvukových projevů, přeruší pracovní procesy Whisperu a XTTS a uvolní hlasové modely. Avatar ztratí svůj WebGL kontext řízeně, pokud to prohlížeč podporuje, aby uvolnil také GPU textury a geometrii. CPU kopie postavy zůstává pro návrat; nejde o vypnutí celého Firefoxu ani záruku nulové spotřeby VRAM ovladače. Backend, uložená data a plánované připomínky pokračují. Po návratu se obnoví obraz a dříve zapnuté naslouchání; STT se znovu načte a TTS se načítá až při použití. Výslovné **Zastavit vše** během úspory zruší automatický návrat naslouchání.
+Úspora zastaví naslouchání, hlasové přehrávání, hudební analýzu a přípravu zvukových projevů, přeruší pracovní procesy Whisperu a XTTS a uvolní hlasové modely. Avatar ztratí svůj WebGL kontext řízeně, pokud to prohlížeč podporuje, aby uvolnil také GPU textury a geometrii. CPU kopie postavy zůstává pro návrat; nejde o vypnutí celého Firefoxu ani záruku nulové spotřeby VRAM ovladače. Backend, uložená data a plánované připomínky pokračují. Po návratu se obnoví obraz a dříve zapnuté naslouchání. Whisper se připraví při obnovení naslouchání a vybraný hlas při zapnuté volbě **Povolit přehrávání hlasu**. Výslovné **Zastavit vše** během úspory zruší automatický návrat naslouchání.
 
 Pracovní procesy Whisperu a XTTS jsou ve Windows chráněny samostatnými Job Objects s automatickým ukončením při zániku serveru. Ochrana se připojuje před spuštěním kódu pracovního procesu; zahrnuje také jeho potomky, například další Python spuštěný prostředím venv. Při pádu nebo násilném ukončení serveru je Windows ukončí i bez provedení aplikačního úklidu, takže nemohou dál držet hlasové modely ve VRAM. Pokud ochranu nelze připojit, pracovní proces se ukončí ještě před načtením modelu a požadavek ohlásí chybu. Ochrana funguje nezávisle na úsporném režimu; neukončuje prohlížeč ani jiné aplikace a neřeší závady grafického ovladače. Aktivuje se po restartu aktualizovaného serveru.
 
@@ -1625,9 +1636,12 @@ předá modelu nástroj `web_search`; model rozhoduje o jeho použití podle ot�
 vyhledání aktuálních informací, například předpovědi počasí, zpráv, cen nebo otevírací doby.
 Do kontextu se předává i aktuální místní datum a čas. U počasí je potřeba určit město nebo obec.
 
-Při vyhledávání se objeví **Hledám na internetu…**. Citované odkazy jsou klikatelné přímo v textu;
-pokud služba vrátí i strukturované citační údaje, zobrazí se navíc seznam zdrojů pod odpovědí.
-Odkazy se nečtou nahlas. Webové vyhledávání běží na straně OpenAI přes stejné připojení a předplatné,
+Při vyhledávání se objeví **Hledám na internetu…**. Když služba vrátí citační údaje, Mika zobrazí
+klikatelné odkazy v seznamu **Zdroje** pod odpovědí. Text se zobrazuje průběžně a při zapnutém
+průběžném čtení může hlas začít už během psaní odpovědi. Zdroje se doplňují, jakmile dorazí.
+Pokud model vloží odkaz přímo do textu, Mika může podržet část od tohoto odkazu, aby z ní po
+doručení citačních údajů odstranila duplicitní odkaz.
+Webové vyhledávání běží na straně OpenAI přes stejné připojení a předplatné,
 aplikace nezakládá další placenou službu a nepoužívá žádný API klíč jako náhradní fakturaci.
 Funkčnost byla ověřena skutečným požadavkem přes připojený účet a model `gpt-6.1-sol`.
 Podpora dalších modelů a limity se mohou lišit; při odmítnutí nástroje se zobrazí chyba místo tichého
@@ -1649,7 +1663,7 @@ U **Ollamy** je hledání výchozí vypnuté. Ve stejné sekci vyber místní mo
   2026 vrátil účet bez kreditů HTTP 402. [Dokumentace Ollama Web Search](https://docs.ollama.com/capabilities/web-search).
 
 Mika pošle krátký dotaz vytvořený modelem a předá modelu až pět výsledků. Model je zpracuje
-místně. Mika zobrazí průběh hledání a odkazy se zobrazí u odpovědi i v historii.
+místně. Mika zobrazí průběh hledání a odkazy připojí v seznamu **Zdroje** pod odpovědí i v historii.
 Jestliže hledání selže, Mika zobrazí důvod u otázky.
 
 Fungování DDGS uživatel potvrdil při běžném používání Miky. Při živé zkoušce vrátilo odkazy

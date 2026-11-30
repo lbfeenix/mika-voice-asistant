@@ -87,6 +87,8 @@
     const blocked = busy || working;
     for (const node of dialog.querySelectorAll('button,input,select')) node.disabled = blocked;
     el('closeTopics').disabled = false;
+    for (const id of ['recomputeAll', 'recomputeUnassigned'])
+      el(id).disabled = blocked || el('llmEnabled')?.checked === false;
     for (const id of ['addTopicMessages', 'removeTopicMessages', 'releaseTopicMessages'])
       el(id).disabled = blocked || !selected.size || !checkedTopics.size;
     for (const id of [

@@ -13,6 +13,7 @@ import tempfile
 import time
 import threading
 import socket
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
@@ -169,12 +170,14 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(restored.account()["client_id"], "oaiapp_test")
 
     def test_streamed_answer_requires_terminal_success(self):
-        self.prepare()
-        self.finish(self.tokens())
+        self.auth.token = lambda: "synthetic-token"
         self.auth.catalog = [{"id": "test-model", "name": "Test"}]
         history = [{"role": "user", "content": "Ahoj"}]
         events = [
             {"type": "response.web_search_call.searching"},
+            {"type": "response.output_text.delta", "delta": "Dobrý "},
+            {"type": "response.output_text.delta", "delta": "den ([Zdroj](https://exa"},
+            {"type": "response.output_text.delta", "delta": "mple.com?utm_source=chatgpt.com))."},
             {
                 "type": "response.output_text.annotation.added",
                 "annotation": {
@@ -183,20 +186,24 @@ class ConnectionTests(unittest.TestCase):
                     "title": "Zdroj",
                 },
             },
-            {"type": "response.output_text.delta", "delta": "Dobrý "},
-            {"type": "response.output_text.delta", "delta": "den."},
             {"type": "response.completed", "response": {"usage": {}}},
         ]
         data = "".join("data: " + json.dumps(e) + "\n\n" for e in events).encode()
         chunks = []
         web_events = []
+
+        def on_web(event):
+            if event.get("annotations"):
+                self.assertEqual("".join(chunks), "Dobrý den")
+            web_events.append(event)
+
         with patch("mika.chatgpt.request", return_value=io.BytesIO(data)) as network:
             answer, _ = self.auth.answer(
                 "test-model",
                 history,
                 chunks.append,
                 web_search=True,
-                on_web=web_events.append,
+                on_web=on_web,
                 location={"mode": "static", "text": "Brno", "timezone": "Europe/Prague"},
                 profile={"address": "Anno", "language": "čeština"},
                 persona={"name": "Mika", "role": "Virtuální společnice"},
@@ -209,7 +216,7 @@ class ConnectionTests(unittest.TestCase):
             sent = network.call_args.kwargs["body"]
             self.assertEqual(network.call_args.kwargs["timeout"], 45)
         self.assertEqual(answer, "Dobrý den.")
-        self.assertEqual(chunks, ["Dobrý ", "den."])
+        self.assertEqual("".join(chunks), answer)
         self.assertIs(sent["store"], False)
         self.assertIs(sent["stream"], True)
         self.assertEqual(sent["input"], history)
@@ -259,6 +266,80 @@ class ConnectionTests(unittest.TestCase):
         ):
             self.auth.answer("test-model", history, lambda _: cancel.set(), cancel_event=cancel)
         self.assertTrue(stream.closed)
+
+    def test_web_final_answer_streams_with_local_tools_before_sources_arrive(self):
+        self.auth.token = lambda: "synthetic-token"
+        self.auth.catalog = [{"id": "test-model"}]
+        citation = {"type": "url_citation", "url": "https://example.com", "title": "Source"}
+        events = [
+            {
+                "type": "response.output_item.added",
+                "output_index": 0,
+                "item": {"type": "message", "phase": "commentary"},
+            },
+            {"type": "response.output_text.delta", "output_index": 0, "delta": "Searching."},
+            {
+                "type": "response.output_item.added",
+                "output_index": 1,
+                "item": {"type": "web_search_call"},
+            },
+            {
+                "type": "response.output_item.added",
+                "output_index": 2,
+                "item": {"type": "message", "phase": "final_answer"},
+            },
+            {
+                "type": "response.output_text.delta",
+                "output_index": 2,
+                "delta": "It will rain. ",
+            },
+            {"type": "response.output_text.delta", "output_index": 2, "delta": "Take an umbrella."},
+            {
+                "type": "response.completed",
+                "response": {
+                    "output": [
+                        {"type": "message", "phase": "commentary"},
+                        {"type": "web_search_call"},
+                        {
+                            "type": "message",
+                            "phase": "final_answer",
+                            "content": [
+                                {
+                                    "type": "output_text",
+                                    "text": "It will rain. Take an umbrella.",
+                                    "annotations": [citation],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            },
+        ]
+        chunks = []
+        annotations = []
+
+        def stream(_response):
+            for event in events:
+                yield event
+                if event is events[4]:
+                    self.assertEqual(chunks, ["It will rain. "])
+                    self.assertEqual(annotations, [])
+
+        with (
+            patch("mika.chatgpt.request", return_value=io.BytesIO()),
+            patch("mika.chatgpt.sse_events", side_effect=stream),
+        ):
+            answer, _ = self.auth.answer(
+                "test-model",
+                [{"role": "user", "content": "Weather?"}],
+                chunks.append,
+                web_search=True,
+                on_web=lambda event: annotations.extend(event.get("annotations", [])),
+                mcp_tools=SimpleNamespace(definitions=[]),
+            )
+        self.assertEqual(answer, "It will rain. Take an umbrella.")
+        self.assertEqual("".join(chunks), answer)
+        self.assertEqual(annotations, [citation])
 
     def test_stream_read_error_preserves_safe_failure_detail(self):
         class BrokenStream(io.BytesIO):

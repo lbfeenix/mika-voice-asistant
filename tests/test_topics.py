@@ -365,6 +365,23 @@ class Topics(unittest.TestCase):
         self.assertEqual(organizer.status()["last_call"]["status"], "failed")
         self.assertFalse(self.store.list_topics(drafts=True))
 
+    def test_disabling_llm_pauses_a_saved_recomputation(self):
+        self.exchange()
+        job = self.store.topic_job("all")
+        self.store.saved_topic_job(job, write=True)
+        organizer, client = self.organizer()
+        self.store.patch_settings({"llmEnabled": False})
+        organizer.settings_changed()
+        self.assertTrue(organizer.cancel.is_set())
+        self.assertFalse(organizer.run_once())
+        self.assertEqual(organizer.job, job)
+        self.assertEqual(self.store.saved_topic_job(), job)
+        client.answer.assert_not_called()
+
+        self.store.patch_settings({"llmEnabled": True})
+        self.assertTrue(organizer.run_once())
+        client.answer.assert_called_once()
+
     def test_deletion_during_inference_cannot_restore_removed_data(self):
         ids = self.exchange()
         organizer, client = self.organizer()
