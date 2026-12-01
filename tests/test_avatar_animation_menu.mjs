@@ -1,8 +1,8 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { setupAnimationMenu } from '../web/avatar-animation-menu.mjs';
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), { pretendToBeVisual: true });
+const dom = new JSDOM(readPageHtml(), { pretendToBeVisual: true });
 const w = dom.window,
   d = w.document,
   button = d.getElementById('avatarAnimationMenuButton'),

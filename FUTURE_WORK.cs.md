@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 29. listopadu 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 1. prosince 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly a sekce ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -135,15 +135,17 @@ i desktopovou Miku. Volba vývojového agenta je nezávislá na modelu používa
   [API VS Code](https://code.visualstudio.com/api/references/vscode-api) ·
   [Claude Code ve VS Code](https://code.claude.com/docs/en/vs-code)
 
-## 💡 Jarvis: další rozvoj systémového avatara
+## 💡 Jarvis: další rozvoj holografického zobrazení
 
 Záměr potvrzený uživatelem 20. listopadu 2026.
 
-Dále jej postupně rozšiřovat a dolaďovat podle zkušeností z používání a domluvy s uživatelem, zejména jeho vizuální podobu, reakce na zvuk a interakce. Konkrétní nové funkce, jejich rozsah a prioritu určit průběžně; současný zápis nestanovuje pevný seznam rozšíření. Při rozvoji zachovat přehlednost, možnost přepínat mezi Jarvis a VRM avatary a ověřovat výkon při běžném hlasovém provozu.
+Dále jej postupně rozšiřovat a dolaďovat podle zkušeností z používání a domluvy s uživatelem, zejména jeho vizuální podobu, reakce na zvuk a interakce. Konkrétní nové funkce, jejich rozsah a prioritu určit průběžně; současný zápis nestanovuje pevný seznam rozšíření. Při rozvoji zachovat přehlednost, možnost přepínat mezi režimy Jarvis a Avatar a ověřovat výkon při běžném hlasovém provozu.
 
 Námět uživatele z 20. listopadu 2026: časem doplnit na Zemi města, zajímavá místa či nadmořské výšky jako další datové vrstvy. Současná stažená mapa obsahuje pouze pobřeží, takže tyto údaje vyžadují samostatné zdroje. Způsob zobrazení a rozsah teprve navrhnout s ohledem na přehlednost a výkon. Zatím pouze zaznamenat do budoucích úkolů, neimplementovat.
 
 Námět uživatele z 20. listopadu 2026: při povelu k tanci podle hudby u Jarvise zapnout hudební vizualizaci jeho vln. Vlnění řídit skutečnou amplitudou a frekvenčním spektrem snímané hudby; hlasitost ovlivní velikost vln a frekvenční složky jejich tvar. Využít hudební vstup aplikace, aby vizualizace fungovala také při snímání systémového zvuku, nejen mikrofonu. Zatím pouze zaznamenat do budoucích úkolů, neimplementovat. Další náměty z této diskuse, například vlastní úklonu hologramu, do seznamu nepřidávat.
+
+Další náměty pro Jarvise jsou v místních poznámkách `.local/jarvis-inspirace.md`.
 
 ## 💡 Kamera: přítomnost, pozdravy a rozbor obrazu
 
@@ -206,7 +208,7 @@ Automatické návrhy dlouhodobých vzpomínek zůstávají odložené; nejprve n
 - Volitelně doplnit občasné generování nových variant přes LLM.
 - Případně rozšířit pohybový doprovod o pohupování nebo taneční prvky.
 - Pro skutečně hudební pobrukování zvážit samostatné krátké zvukové prostředky postavy; nezavádět trvalé ukládání generovaných odpovědí ani audiohistorii.
-- Případné faktické hlášky (například o počasí) podmínit odpovídajícím zdrojem dat.
+- Případné faktické hlášky podmínit odpovídajícím zdrojem dat. Pro hlášky o počasí využít údaje panelu Dnes, pokud jsou dostupné pro aktuálně používanou polohu.
 
 ## 💡 Rozšíření tance podle živé hudby
 

@@ -229,8 +229,7 @@ export function mountStates(document, window) {
       remove.title = t('Remove state');
       remove.setAttribute('aria-label', t('Remove state'));
       remove.dataset.removeState = item.id;
-      remove.innerHTML =
-        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
+      remove.innerHTML = '<span class="ph-light ph-trash" aria-hidden="true"></span>';
       remove.onclick = async () => {
         if (!(await confirmDeletion(document, 'Remove this state?', item.name))) return;
         drafts = drafts.filter((draft) => draft.id !== item.id);

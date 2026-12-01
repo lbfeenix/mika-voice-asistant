@@ -1,8 +1,9 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 const distribution = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
-const html = fs.readFileSync('web/index.html', 'utf8');
+const html = readPageHtml();
 const clone = (value) => JSON.parse(JSON.stringify(value));
 function merge(base, patch) {
   const result = clone(base);
@@ -17,10 +18,7 @@ let config = { values: {} },
   reject = false,
   requests = 0;
 async function page(conversation = false, earlyView = false) {
-  const dom = new JSDOM(
-    conversation ? html.replace('<body>', '<body class="conversation-page">') : html,
-    { url: 'http://localhost:8765', runScripts: 'outside-only' },
-  );
+  const dom = new JSDOM(html, { url: 'http://localhost:8765', runScripts: 'outside-only' });
   const w = dom.window;
   w.fetch = async (path, options = {}) => {
     if (options.method) {

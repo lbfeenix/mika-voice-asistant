@@ -104,7 +104,10 @@ let viewWidth = 0,
   viewHeight = 0;
 let cameraState = null;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-if (reduced.matches && !window.HlasSettings?.has('avatarIdle')) el('avatarIdle').checked = false;
+if (reduced.matches) {
+  for (const id of ['avatarIdle', 'jarvisIdle'])
+    if (!window.HlasSettings?.has(id)) el(id).checked = false;
+}
 const bones = {};
 const poseFrame = new AvatarPoseFrame();
 const status = (text, error = false) => {
@@ -581,8 +584,9 @@ function animate(now, dt) {
     dance: music.gaze,
     dt,
   });
-  // Smooth interruptions and resets as well as the start/end of every gesture.
-  const blend = 1 - Math.exp(-dt * 14 * (music.rate || 1));
+  // Let standalone clips follow fast keyframes with less inter-frame lag.
+  const smoothingRate = importedMotion.playing && !musicClip ? 24 : 14;
+  const blend = 1 - Math.exp(-dt * smoothingRate * (music.rate || 1));
   if (!stateMotion.playing) poseFrame.blend(blend);
   if (!musicClip) musicLegs.solve(music.lowerBody);
   // Music clips already crossfade against the live dance through their envelope.
@@ -671,12 +675,8 @@ function animate(now, dt) {
 function syncAvatarType() {
   stage.dataset.avatarRenderer = systemAvatar ? 'jarvis' : 'vrm';
   el('jarvisSettingsFields').hidden = !systemAvatar;
-  const badge = document.querySelector('.avatar-panel .badge');
-  if (badge) badge.textContent = systemAvatar ? 'Jarvis' : '3D · VRM';
+  el('avatarStatus').hidden = systemAvatar;
   el('avatarCanvas').hidden = systemAvatar || !el('avatarEnabled').checked;
-  el('jarvisAvatarHelp').hidden = !systemAvatar;
-  const idleLabel = systemAvatar ? 'Automatic planet rotation' : 'Idle body movement';
-  el('avatarIdleLabel').textContent = window.HlasI18n?.t(idleLabel) || idleLabel;
   for (const id of [
     'avatarView',
     'avatarAutoMinDuration',
@@ -689,7 +689,9 @@ function syncAvatarType() {
     'avatarGround',
     'avatarGroundColor',
     'avatarGroundModel',
+    'avatarIdle',
     'avatarAnimationMenuButton',
+    'avatarResetPosition',
   ]) {
     const node = el(id);
     if (node) node.disabled = systemAvatar;
@@ -725,10 +727,8 @@ async function loadModel(url, item) {
     vrmaUI?.setReady(false);
     window.HlasJarvis.setActive(true);
     syncAvatarType();
-    el('avatarResetPosition').disabled = false;
     for (const button of document.querySelectorAll('[data-avatar-action]')) button.disabled = true;
     renderLoop.wake();
-    status('Jarvis is ready. Drag to rotate, scroll to zoom; Reset restores the view.');
     return;
   }
   await ensureGraphics();
@@ -970,8 +970,8 @@ window.addEventListener('hlas:desktop-mode', () => {
   desktopCompanion = companion;
   renderLoop.wake();
 });
-el('avatarResetPosition').onclick = () =>
-  systemAvatar ? window.HlasJarvis.reset() : cameraState?.reset();
+el('avatarResetPosition').onclick = () => cameraState?.reset();
+el('jarvisResetPosition').onclick = () => window.HlasJarvis.reset();
 const manual = (kind, label) => {
   resourceSnapshot = null;
   window.HlasReactions?.cancel();
@@ -1063,7 +1063,7 @@ vrmaUI = new VRMAUI({
   exportGesture: (kind) =>
     exportGestureVRMA(vrm, kind, systemGestureIntensity(vrmaUI?.systemItems || [], { kind })),
   loadAnimation: loadVRMA,
-  prepareUpload: (data) => prepareVRMAUpload(data, vrm),
+  prepareUpload: (data, filename) => prepareVRMAUpload(data, vrm, filename),
   estimateBpm: estimateVRMABpm,
   playSystem: (item, options = {}) => {
     if (!vrm || !el('avatarEnabled').checked) throw Error('Nejprve zapni avatara.');

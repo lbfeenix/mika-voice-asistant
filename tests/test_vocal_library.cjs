@@ -1,8 +1,9 @@
+const readPageHtml = require('./page-fixture.cjs');
 // The editable library previews originals/conversions and uses delete-only file controls.
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   { JSDOM } = require('jsdom');
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://127.0.0.1:8765',
   runScripts: 'outside-only',
 });

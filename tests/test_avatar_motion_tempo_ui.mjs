@@ -1,9 +1,10 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
 
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://localhost:8765',
   runScripts: 'outside-only',
 });

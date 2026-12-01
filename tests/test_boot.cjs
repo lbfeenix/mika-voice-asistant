@@ -4,13 +4,14 @@ const assert = require('node:assert/strict'),
 const scripts = [];
 let release;
 let releaseAvatar;
+let releaseFragment;
 const window = {
   HlasSettings: { ready: new Promise((r) => (release = r)) },
   HlasAvatarReady: new Promise((r) => (releaseAvatar = r)),
   dispatchEvent() {},
 };
 const elements = Object.fromEntries(
-  ['appStartup', 'appStartupMessage', 'appStartupReload'].map((id) => [
+  ['appStartup', 'appStartupMessage', 'appStartupReload', 'sharedSettings'].map((id) => [
     id,
     { hidden: false, addEventListener() {} },
   ]),
@@ -41,8 +42,20 @@ const settle = async () => {
     window,
     document,
     CustomEvent: class {},
+    fetch(path) {
+      assert.equal(path, '/settings.html');
+      return new Promise((resolve) => (releaseFragment = resolve));
+    },
   });
   await settle();
+  assert.deepEqual(
+    scripts.map((s) => s.src),
+    ['/i18n.js'],
+  );
+  const fragment = fs.readFileSync('web/settings.html', 'utf8');
+  releaseFragment({ ok: true, text: async () => fragment });
+  await settle();
+  assert.equal(elements.sharedSettings.innerHTML, fragment);
   assert.deepEqual(
     scripts.map((s) => s.src),
     ['/i18n.js', '/message-format.js', '/settings.js'],
@@ -84,6 +97,23 @@ const settle = async () => {
   elements.appStartup.hidden = false;
   elements.appStartupReload.hidden = true;
   main.inert = true;
+  document.documentElement.dataset.appState = 'loading';
+  scripts.length = 0;
+  vm.runInNewContext(fs.readFileSync('web/boot.js', 'utf8'), {
+    window,
+    document,
+    fetch: async () => ({ ok: false }),
+  });
+  await settle();
+  assert.deepEqual(
+    scripts.map((s) => s.src),
+    ['/i18n.js'],
+  );
+  assert.equal(document.documentElement.dataset.appState, 'error');
+  assert.match(elements.appStartupMessage.textContent, /Unable to load \/settings\.html/);
+  assert.equal(main.inert, true);
+
+  elements.appStartupReload.hidden = true;
   document.documentElement.dataset.appState = 'loading';
   document.body.append = (node) => setImmediate(() => node.onerror());
   vm.runInNewContext(fs.readFileSync('web/boot.js', 'utf8'), { window, document });

@@ -1,3 +1,4 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -25,9 +26,7 @@ import { VRMAPlayback, loadVRMA, exportGestureVRMA, estimateVRMABpm } from '../w
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
 
 // Real conversation layout, panel, avatar frame loop and humanoid; synthetic audio/GPU only.
-const html = fs
-  .readFileSync('web/index.html', 'utf8')
-  .replace('<body>', '<body class="conversation-page">');
+const html = readPageHtml();
 const dom = new JSDOM(html, {
   url: 'http://localhost:8765/conversation',
   runScripts: 'outside-only',

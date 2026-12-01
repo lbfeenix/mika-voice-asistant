@@ -1,7 +1,8 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const html = fs.readFileSync('web/index.html', 'utf8'),
+const html = readPageHtml(),
   source = fs.readFileSync('web/memory.js', 'utf8');
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
 const settle = async () => {

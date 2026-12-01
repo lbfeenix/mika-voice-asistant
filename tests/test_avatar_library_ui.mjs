@@ -1,16 +1,17 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { AvatarLibraryUI } from '../web/avatar-library.mjs';
 import { AvatarTest } from '../web/avatar-test.mjs';
 import { AvatarGestures } from '../web/avatar-gestures.mjs';
 
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'));
+const dom = new JSDOM(readPageHtml());
 const document = dom.window.document,
   el = (id) => document.getElementById(id);
 const base = { id: 'builtin', name: 'Záložní', version: '1.0', url: '/builtin', builtin: true };
 let items = [base],
   selected = 'builtin',
+  selectedAvatar = 'builtin',
   badUrl = null,
   failSave = false,
   number = 0;
@@ -24,7 +25,7 @@ const fetch = async function (path, options = {}) {
   );
   calls.push({ path, options });
   let payload;
-  if (path === '/api/avatars') payload = { items, selected, csrf: 'test' };
+  if (path === '/api/avatars') payload = { items, selected, selectedAvatar, csrf: 'test' };
   else {
     assert.equal(options.headers['X-Local-Token'], 'test');
     if (path.startsWith('/api/avatars/upload?')) {
@@ -38,12 +39,13 @@ const fetch = async function (path, options = {}) {
     } else if (path === '/api/avatars/select') {
       if (failSave) return { ok: false, json: async () => ({ error: 'disk full' }) };
       selected = JSON.parse(options.body).id;
-      payload = { items, selected };
+      if (selected !== 'builtin-jarvis') selectedAvatar = selected;
+      payload = { items, selected, selectedAvatar };
     } else if (path === '/api/avatars/delete') {
       const id = JSON.parse(options.body).id;
       items = items.filter((item) => item.id !== id);
-      selected = 'builtin';
-      payload = { items, selected };
+      selected = selectedAvatar = 'builtin';
+      payload = { items, selected, selectedAvatar };
     } else throw Error(path);
   }
   return { ok: true, json: async () => payload };
@@ -105,7 +107,7 @@ ui.items.find((item) => item.id === 'builtin').repairs = ['Enabled expression ey
 ui.render();
 assert.ok(el('avatarModelInfo').textContent.includes('Automatic facial repairs applied.'));
 // A persisted broken model is recovered to the built-in model on startup.
-selected = 'model-1';
+selected = selectedAvatar = 'model-1';
 badUrl = '/model/model-1';
 await ui.start();
 assert.equal(selected, 'builtin');
@@ -119,13 +121,41 @@ items.push({
   url: '',
 });
 await ui.refresh();
-await ui.choose('builtin-jarvis');
+await ui.choose('model-3');
+const mode = el('visualizationMode');
+assert.equal(mode.disabled, false);
+assert.equal(mode.value, 'avatar');
+assert.equal(el('avatarModel').querySelector('[value="builtin-jarvis"]'), null);
+mode.value = 'jarvis';
+await mode.onchange();
 assert.equal(selected, 'builtin-jarvis');
 assert.equal(loaded.at(-1), '');
-assert.ok(el('avatarModelInfo').textContent.includes('System avatar'));
+assert.equal(el('avatarModel').disabled, true);
 assert.equal(el('avatarDelete').disabled, true);
 assert.equal(el('avatarModelWarning').hidden, true);
-await ui.choose('builtin');
+await ui.start();
+assert.equal(mode.value, 'jarvis');
+assert.equal(el('avatarModel').value, 'model-3');
+failSave = true;
+mode.value = 'avatar';
+await mode.onchange();
+assert.equal(mode.value, 'jarvis');
+assert.equal(loaded.at(-1), '');
+assert.equal(el('visualizationStatus').textContent, 'Could not switch visualization.');
+failSave = false;
+mode.value = 'avatar';
+await mode.onchange();
+assert.equal(selected, 'model-3');
+assert.equal(loaded.at(-1), '/model/model-3');
+assert.equal(el('avatarModel').disabled, false);
+mode.value = 'jarvis';
+await mode.onchange();
+badUrl = '/model/model-3';
+mode.value = 'avatar';
+await mode.onchange();
+assert.equal(selected, 'builtin');
+assert.equal(loaded.at(-1), '/builtin');
+assert.match(el('visualizationStatus').textContent, /fallback avatar was loaded/);
 const demo = new AvatarTest(),
   gestures = new AvatarGestures();
 demo.start(10, gestures);

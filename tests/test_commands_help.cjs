@@ -1,3 +1,4 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM, VirtualConsole } = require('jsdom');
@@ -8,7 +9,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
     const errors = [],
       virtualConsole = new VirtualConsole();
     virtualConsole.on('jsdomError', (error) => errors.push(error));
-    const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+    const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost:8765',
       runScripts: 'outside-only',
       virtualConsole,

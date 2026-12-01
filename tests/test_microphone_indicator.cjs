@@ -1,10 +1,11 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const dom = new JSDOM(
-  fs.readFileSync('web/index.html', 'utf8').replace('<body>', '<body class="conversation-page">'),
-  { url: 'http://localhost/conversation', runScripts: 'outside-only' },
-);
+const dom = new JSDOM(readPageHtml(), {
+  url: 'http://localhost/conversation',
+  runScripts: 'outside-only',
+});
 const w = dom.window,
   el = (id) => w.document.getElementById(id),
   timers = new Map();
@@ -79,7 +80,8 @@ const expire = () => {
   fire('transcribing', 49);
   assert.equal(state(), 'warning');
   assert.equal(el('microphoneCountdown').textContent, '6 s');
-  assert.ok(indicator.querySelector('svg rect'), 'The control uses a microphone icon');
+  assert.ok(indicator.querySelector('.ph-light.ph-microphone[aria-hidden="true"]'));
+  assert.ok(indicator.querySelector('.ph-light.ph-microphone-slash[aria-hidden="true"]'));
   fire('transcribing', 55, 'limit');
   fire('listening');
   assert.equal(state(), 'limit', 'Limit remains visible after STT finishes');

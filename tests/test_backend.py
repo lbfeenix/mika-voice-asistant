@@ -70,7 +70,7 @@ class HttpBoundary(unittest.TestCase):
         with urlopen(self.url + "/") as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.geturl(), self.url + "/")
-            self.assertIn(b"Continue with ChatGPT", response.read())
+            self.assertIn(b'id="openSettings"', response.read())
         with urlopen(self.url + "/?auth=returned") as response:
             self.assertEqual(response.geturl(), self.url + "/?auth=returned")
         with urlopen(self.url + "/conversation?auth=returned") as response:
@@ -158,7 +158,17 @@ class HttpBoundary(unittest.TestCase):
     def test_conversation_and_shared_assets(self):
         with urlopen(self.url + "/conversation") as response:
             self.assertEqual(response.status, 200)
-            self.assertIn(b'<body class="conversation-page">', response.read())
+            page = response.read()
+            self.assertIn(b'<body class="conversation-page">', page)
+            self.assertIn(b'id="chatMessages"', page)
+            self.assertIn(b'id="sharedSettings"></div>', page)
+            self.assertNotIn(b'id="speechEnabled"', page)
+        with urlopen(self.url + "/settings.html") as response:
+            self.assertEqual(response.headers.get_content_type(), "text/html")
+            fragment = response.read()
+            self.assertIn(b"Continue with ChatGPT", fragment)
+            self.assertIn(b'id="speechEnabled"', fragment)
+            self.assertNotIn(b'id="chatMessages"', fragment)
         for route, kind in [
             ("/music-timing.mjs", "text/javascript"),
             ("/music-periodicity.mjs", "text/javascript"),
@@ -187,6 +197,8 @@ class HttpBoundary(unittest.TestCase):
             ("/styles/desktop.css", "text/css"),
             ("/vendor/avatar.bundle.js", "text/javascript"),
             ("/vendor/markdown.bundle.js", "text/javascript"),
+            ("/vendor/phosphor/light/Phosphor-Light.woff2", "font/woff2"),
+            ("/vendor/phosphor/light/style.css", "text/css"),
             ("/assets/avatars/avatar.vrm", "model/gltf-binary"),
             ("/assets/avatars/catalog.json", "application/json"),
         ]:

@@ -1,9 +1,10 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 
 (async () => {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
     url: 'http://127.0.0.1:8765/',
     runScripts: 'outside-only',
   });
@@ -69,6 +70,7 @@ const { JSDOM } = require('jsdom');
   w.eval(fs.readFileSync('web/components.js', 'utf8'));
   assert.equal(calls.length, 0, 'Closed settings do not scan component directories.');
   const panel = d.getElementById('componentPanel');
+  d.getElementById('conversationSettings').open = true;
   panel.open = true;
   panel.dispatchEvent(new w.Event('toggle'));
   await settle();

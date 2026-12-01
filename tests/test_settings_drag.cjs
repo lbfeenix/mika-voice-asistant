@@ -1,9 +1,8 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const html = fs
-  .readFileSync('web/index.html', 'utf8')
-  .replace('<body>', '<body class="conversation-page">');
+const html = readPageHtml();
 const dom = new JSDOM(html, {
   url: 'http://127.0.0.1:8765/conversation',
   runScripts: 'outside-only',

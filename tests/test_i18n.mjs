@@ -1,3 +1,4 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -28,7 +29,7 @@ let config = {
   },
 };
 async function page() {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
       url: 'http://127.0.0.1:8765',
       runScripts: 'outside-only',
     }),
@@ -74,10 +75,11 @@ assert.equal(
   el('musicDanceRandomTurning').parentElement.nextElementSibling.textContent.trim(),
   cs['Random turns and pauses, up to 30° to either side.'],
 );
-assert.equal(el('vrmaUpload').accept, '.vrma,.vroidpose');
+assert.equal(el('vrmaUpload').accept, '.fbx,.vroidpose,.vrma');
+assert.equal(d.querySelector('label[for="vrmaUpload"]').textContent.trim(), 'Nahrát animace');
 assert.equal(
-  d.querySelector('label[for="vrmaUpload"]').textContent.trim(),
-  'Nahrát animace: binární .vrma, JSON .vrma, .vroidpose',
+  el('vrmaUpload').nextElementSibling.textContent.trim(),
+  'Soubory Mixamo FBX do 32 MiB se převedou na VRMA přímo v aplikaci.',
 );
 el('speechVoice').replaceChildren(
   new w.Option('Kasandra', 'cs_CZ-kasandra-medium'),
@@ -88,11 +90,23 @@ assert.equal(w.HlasI18n.t('Languages'), 'Jazyky');
 assert.match(el('ollamaToolsWarning').textContent, /Tento model nepodporuje volání nástrojů/);
 assert.match(el('ollamaToolsWarning').textContent, /Ovládání Home Assistantu a volně formulované/);
 for (const [selector, title] of [
-  ['#recognitionSettings', 'Přepis řeči na text (STT)'],
+  ['#assistantSettings', 'Profil asistenta'],
+  ['#cameraSettings', 'Kamera'],
+  ['#componentPanel', 'Hlasové komponenty'],
   ['#connectionSettings', 'AI model a chat (LLM)'],
+  ['#conversationMemory', 'Souhrny a vzpomínky'],
+  ['#profileSettings', 'Můj profil'],
+  ['#recognitionSettings', 'Přepis řeči na text (STT)'],
+  ['#resourceSettings', 'Úspora prostředků'],
   ['#speechSettings', 'Hlas odpovědi (TTS)'],
+  ['#vocalReactionSettings', 'Hlasové projevy'],
 ]) {
-  assert.ok(d.querySelector(selector + '>summary').textContent.startsWith(title));
+  assert.ok(
+    d
+      .querySelector(selector + '>summary')
+      .textContent.trimStart()
+      .startsWith(title),
+  );
 }
 
 assert.equal(
@@ -138,9 +152,10 @@ settingsLabels.push(
   [el('uiLanguage').options[1], 'English', 'Angličtina'],
 );
 for (const [node, , czech] of settingsLabels) assert.equal(node.textContent.trim(), czech);
-assert.match(
-  w.HlasI18n.sourceText(el('recognitionEnabled').parentElement),
-  /speech\s*\n\s*recognition/,
+assert.match(w.HlasI18n.sourceText(el('splitSpeechClauses').parentElement), /smaller\s+clauses/);
+assert.equal(
+  w.HlasI18n.t('Split sentences into smaller\n    clauses'),
+  'Rozdělovat souvětí po částech',
 );
 assert.match(el('avatarAnimationLibrary').textContent, /Přehrává se první klip do 300 sekund/);
 assert.equal(w.HlasI18n.t('Unlisted\n    text'), 'Unlisted\n    text');
@@ -156,7 +171,12 @@ for (const [selector, title] of [
   ['#connectionSettings', 'AI model and chat (LLM)'],
   ['#speechSettings', 'Response voice (TTS)'],
 ]) {
-  assert.ok(d.querySelector(selector + '>summary').textContent.startsWith(title));
+  assert.ok(
+    d
+      .querySelector(selector + '>summary')
+      .textContent.trimStart()
+      .startsWith(title),
+  );
 }
 assert.equal(el('assistantAddress').value, 'Anno');
 assert.equal(el('communicationLanguage').value, 'cs');

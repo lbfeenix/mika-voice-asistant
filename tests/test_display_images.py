@@ -31,12 +31,15 @@ class DisplayImageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = Store(directory)
             values = json.loads(store.config_path.read_text(encoding="utf-8"))
-            values["values"].update(avatarDisplayMode="jarvis", avatarEnabled=False)
+            values["values"].update(
+                avatarDisplayMode="jarvis", avatarEnabled=False, avatarIdle=False
+            )
             store.config_path.write_text(json.dumps(values), encoding="utf-8")
             migrated = Store(directory).effective_settings()
             self.assertEqual(migrated["avatarDisplayMode"], "transparent")
             self.assertEqual(migrated["avatarModel"], "builtin-jarvis")
             self.assertTrue(migrated["avatarEnabled"])
+            self.assertFalse(migrated["jarvisIdle"])
             self.assertEqual(Store(directory).effective_settings(), migrated)
 
     def test_restart_backup_and_delete_preserve_display_mode(self):

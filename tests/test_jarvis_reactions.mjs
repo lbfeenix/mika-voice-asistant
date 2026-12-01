@@ -1,10 +1,11 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { mountReactions } from '../web/reactions.mjs';
 
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), { runScripts: 'outside-only' });
+const dom = new JSDOM(readPageHtml(), { runScripts: 'outside-only' });
 const w = dom.window;
 const d = w.document;
 const values = structuredClone(defaults);

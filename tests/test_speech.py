@@ -21,7 +21,12 @@ class SpeechInput(unittest.TestCase):
         )
         for example in cases:
             with self.subTest(text=example["text"]):
-                self.assertEqual(spoken_text(example["text"]), example["clean"])
+                self.assertEqual(
+                    spoken_text(example["text"]), example.get("spoken", example["clean"])
+                )
+        self.assertEqual(
+            spoken_text("https://www.auto.cz/nakup?test=1", "en"), "www dot auto dot cz"
+        )
 
     def test_preloaded_voice_is_reused_by_synthesis_and_released_on_delete(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -132,13 +137,22 @@ class SpeechInput(unittest.TestCase):
             self.assertIsNone(speech.voice)
 
     def test_markdown_cleanup_preserves_czech_answer(self):
-        text = "# Ahoj\n**Česká odpověď.** [Odkaz](https://example.test)\n```python\nprint(1)\n```"
+        text = "# Ahoj\n**Česká odpověď.** [Odkaz](https://example.test)\n```python\nprint(1)\nprint(2)\n```"
         cleaned = spoken_text(text)
         self.assertIn("Česká odpověď.", cleaned)
         self.assertIn("Odkaz", cleaned)
         self.assertNotIn("https://", cleaned)
         self.assertNotIn("print(1)", cleaned)
         self.assertNotIn("**", cleaned)
+
+    def test_single_line_code_blocks_are_spoken_without_the_fences(self):
+        for marker in ("```", "````", "~~~"):
+            with self.subTest(marker=marker):
+                text = f"{marker}sh\r\ngit restore cesta/k/souboru\r\n{marker[0]}{marker}\r\n"
+                self.assertEqual(spoken_text(text), "git restore cesta/k/souboru")
+        self.assertEqual(spoken_text("```sh\necho $FILE_NAME | cat\n```"), "echo $FILE_NAME | cat")
+        self.assertEqual(spoken_text("```sh\necho $FILE_NAME\n"), "echo $FILE_NAME")
+        self.assertEqual(spoken_text("```sh\necho a\n\n```"), "Ukázka kódu je v textu.")
 
     def test_invalid_requests_and_busy_synthesizer(self):
         with tempfile.TemporaryDirectory() as directory:

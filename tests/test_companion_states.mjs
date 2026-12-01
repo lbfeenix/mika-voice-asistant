@@ -1,5 +1,5 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { CompanionStates, StateAnimation } from '../web/state-runtime.mjs';
 import { ReactionRunner } from '../web/reaction-runner.mjs';
@@ -108,7 +108,7 @@ assert.equal(runtime.active, null, 'Removing an active definition restores norma
 }
 
 {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
     url: 'http://localhost',
     runScripts: 'outside-only',
   });

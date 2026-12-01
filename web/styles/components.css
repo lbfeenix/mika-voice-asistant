@@ -1,5 +1,5 @@
 .component-item {
-  font-size: 13px;
+  font-size: var(--font-size-standard);
 }
 
 .component-item dl {
@@ -29,7 +29,7 @@
   overflow-wrap: anywhere;
   max-height: 16rem;
   overflow: auto;
-  font-size: 0.8rem;
+  font-size: var(--font-size-note);
 }
 
 #componentProgress {

@@ -13,8 +13,8 @@
     summaryUpdatedAt = null;
   let chat = { phase: 'idle', history: [], question: '', text: '' };
   const failedReplies = new Map();
-  let ollamaModels = [],
-    cloudConversation = null;
+  const confirmedCloudContext = new Map();
+  let ollamaModels = [];
   const cloudWarning =
     'Cloud models receive your question and relevant context from this conversation, including messages written with a local model.';
   const localOnlyMessage = 'The language model is disabled. Only local commands are available.';
@@ -28,11 +28,34 @@
     model: modelPicker().value,
     provider: provider(),
   });
-  const needsCloudConfirmation = () =>
-    cloudModel() &&
-    cloudConversation !== chat.conversation_id &&
-    chat.saved_messages?.some((item) => item.model?.startsWith('ollama:'));
   const confirmCloud = () => window.confirm(window.HlasI18n?.t(cloudWarning) || cloudWarning);
+  const cloudContextKey = () => provider() + ':' + chat.conversation_id;
+  const isCompleteReply = (item) => item.role === 'assistant' && item.status === 'complete';
+  const isLocalReply = (item) => isCompleteReply(item) && item.model?.startsWith('ollama:');
+  function needsCloudConfirmation() {
+    const messages = chat.saved_messages;
+    if (!cloudModel() || !messages) return false;
+    const localIndex = messages.findLastIndex(isLocalReply);
+    if (localIndex < 0 || confirmedCloudContext.get(cloudContextKey()) === messages[localIndex].id)
+      return false;
+    const ollama = provider() === 'ollama';
+    // A completed reply from this provider after the local context survives a page reload.
+    const cloudIndex = messages.findLastIndex(
+      (item) =>
+        isCompleteReply(item) &&
+        item.model &&
+        (ollama
+          ? item.model.startsWith('ollama-cloud:')
+          : !/^(?:ollama:|ollama-cloud:|local-)/.test(item.model)),
+    );
+    return cloudIndex < localIndex;
+  }
+  function confirmCloudContext() {
+    if (!confirmCloud()) return false;
+    const localReply = chat.saved_messages?.findLast(isLocalReply);
+    if (localReply) confirmedCloudContext.set(cloudContextKey(), localReply.id);
+    return true;
+  }
   const modelKey = () =>
     provider() === 'ollama' ? 'ollama' : connection.active + ':' + connection.revision;
   const canLoadModels = () =>
@@ -568,7 +591,10 @@
     article._answerText = text;
     const label = document.createElement('div');
     label.className = 'eyebrow chat-message-meta';
-    messageHeaders.push({ node: label, role, partial, metadata });
+    const details = document.createElement('div');
+    details.className = 'chat-message-details';
+    label.append(details);
+    messageHeaders.push({ node: details, role, partial, metadata });
     const content = document.createElement('div');
     content.className = 'chat-content';
     if (role === 'assistant' && window.HlasMarkdown) {
@@ -634,28 +660,26 @@
     copy.className = 'text-button message-copy';
     copy.title = 'Copy message';
     copy.setAttribute('aria-label', 'Copy message');
-    copy.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg>';
+    copy.innerHTML = '<span class="ph-light ph-copy" aria-hidden="true"></span>';
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(copyText);
         copy.title = 'Message copied';
         copy.setAttribute('aria-label', 'Message copied');
-        copy.innerHTML =
-          '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m5 12 4 4L19 6"/></svg>';
+        copy.innerHTML = '<span class="ph-light ph-check" aria-hidden="true"></span>';
       } catch {
         copy.title = 'Could not copy message. Try again.';
         copy.setAttribute('aria-label', 'Could not copy message. Try again.');
       }
     };
     actions.append(copy);
+    label.append(actions);
     if (role === 'user' && metadata.replyFailed) {
-      const failure = document.createElement('span');
+      const failure = document.createElement('div');
       failure.className = 'reply-failure';
       failure.textContent = metadata.replyFailed;
-      actions.prepend(failure);
+      article.append(failure);
     }
-    article.append(actions);
     return article;
   }
   function renderChat() {
@@ -1013,7 +1037,7 @@
   el('llmProvider')?.addEventListener(
     'change',
     (event) => {
-      if (provider() === 'chatgpt' && !confirmCloud()) {
+      if (provider() === 'chatgpt' && !confirmCloudContext()) {
         event.target.value = 'ollama';
         event.stopImmediatePropagation();
       }
@@ -1023,7 +1047,7 @@
   el('ollamaModel')?.addEventListener(
     'change',
     (event) => {
-      if (!ollamaModel()?.cloud || confirmCloud()) return;
+      if (!ollamaModel()?.cloud || confirmCloudContext()) return;
       event.target.value = window.HlasSettings?.get?.('ollamaModel') || '';
       event.stopImmediatePropagation();
     },
@@ -1031,7 +1055,6 @@
   );
   el('llmProvider')?.addEventListener('change', () => {
     loadedFor = null;
-    cloudConversation = provider() === 'chatgpt' ? chat.conversation_id : null;
     clearVoiceQueue();
     const status = el('llmModelStatus');
     if (status) status.hidden = true;
@@ -1041,8 +1064,6 @@
   for (const id of ['chatModel', 'ollamaModel']) {
     el(id)?.addEventListener('change', () => {
       if (id === 'ollamaModel') updateOllamaModelInfo();
-      cloudConversation =
-        provider() === 'ollama' && ollamaModel()?.cloud ? chat.conversation_id : null;
       clearVoiceQueue();
       if (modelReady()) message('Ready. Type or speak a question.');
       controls();
@@ -1089,8 +1110,7 @@
         message('Review the cloud notice and send the question manually.');
         return;
       }
-      if (!confirmCloud()) return;
-      cloudConversation = chat.conversation_id;
+      if (!confirmCloudContext()) return;
     }
     window.dispatchEvent(new CustomEvent('hlas:question-submitting'));
     const version = submissionVersion;

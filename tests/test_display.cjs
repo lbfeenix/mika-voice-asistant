@@ -1,10 +1,11 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
 const frame = JSON.parse(fs.readFileSync('web/assets/frames/catalog.json', 'utf8')).frames[0];
 async function page(saved) {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost/',
       runScripts: 'outside-only',
     }),
@@ -56,10 +57,10 @@ async function page(saved) {
     avatarBackgroundImage: 'a'.repeat(32),
     avatarPictureFrame: '01',
   });
-  assert.ok(el('avatarDisplayMode').closest('#avatarSettingsSection'));
   const display = el('avatarDisplayMode').closest('#displaySettings');
-  assert.equal(display.parentElement.id, 'avatarSettingsSection');
-  assert.equal(display.tagName, 'DIV', 'Display controls cannot be collapsed');
+  assert.equal(display.parentElement.id, 'applicationSettings');
+  assert.equal(display.tagName, 'FIELDSET');
+  assert.equal(display.firstElementChild.textContent, 'Background and border');
   assert.equal(display.querySelector('summary'), null);
   assert.equal(display.classList.contains('card'), false);
   const pictureFields = el('displayPictureFields');

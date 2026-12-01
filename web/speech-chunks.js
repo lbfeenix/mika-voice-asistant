@@ -9,14 +9,45 @@ class SpeechChunks {
     this.finished = false;
     this.scopes = [];
   }
-  static clean(text) {
-    text = SpeechChunks.markdownLinks(text.replace(/(`{3,})[\s\S]*?(?:\1|$)/g, ' '));
+  static *codeBlocks(text, offset = 0) {
+    const opening = /^[ ]{0,3}(?:`{3,}(?=[^`\r\n]*\r?$)|~{3,})/gm;
+    opening.lastIndex = offset;
+    let match;
+    while ((match = opening.exec(text))) {
+      const marker = match[0].trimStart();
+      const firstLineEnd = text.indexOf('\n', opening.lastIndex);
+      const closing = new RegExp(`^[ \\t]{0,3}${marker[0]}{${marker.length},}[ \\t]*\\r?$`, 'gm');
+      closing.lastIndex = firstLineEnd + 1;
+      const close = firstLineEnd === -1 ? null : closing.exec(text);
+      const end = close ? closing.lastIndex : text.length;
+      const body =
+        firstLineEnd === -1 ? '' : text.slice(firstLineEnd + 1, close?.index).replace(/\r?\n$/, '');
+      yield { start: match.index, end, line: /[\r\n]/.test(body) ? '' : body.trim() };
+      opening.lastIndex = end;
+    }
+  }
+  static clean(text, forSynthesis = false) {
+    const parts = [];
+    let offset = 0;
+    for (const { start, end, line } of SpeechChunks.codeBlocks(text)) {
+      parts.push(SpeechChunks.cleanProse(text.slice(offset, start), forSynthesis));
+      if (line) parts.push(forSynthesis ? `\n${text.slice(start, end)}\n` : line);
+      offset = end;
+    }
+    parts.push(SpeechChunks.cleanProse(text.slice(offset), forSynthesis));
+    return parts.filter(Boolean).join(' ').trim();
+  }
+  static cleanProse(text, forSynthesis) {
+    text = SpeechChunks.markdownLinks(text).replace(/<(https?:\/\/[^\s<>]+)>/gi, '$1');
     const ranges = SpeechChunks.urlRanges(text);
-    for (let i = ranges.length - 1; i >= 0; i--)
-      text = text.slice(0, ranges[i].start) + ' ' + text.slice(ranges[i].end);
+    for (const { start, end, host } of ranges.reverse()) {
+      // Mark the hostname as a URL for the server, including filename-like hosts.
+      const replacement = host && forSynthesis ? `https://${host}` : host || ' ';
+      text = text.slice(0, start) + replacement + text.slice(end);
+    }
     return text
       .replace(/<\s*>/g, ' ')
-      .replace(/<\/?[A-Za-z][\w:-]*(?:\s[^>\n]*)?\/?>|<!--[\s\S]*?-->/g, ' ')
+      .replace(/<\/?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?\/?>|<!--[\s\S]*?-->/g, ' ')
       .replace(/^[ \t]*[-|: ]{3,}$/gm, ' ')
       .replace(/^[ \t]*(?:#{1,6}\s+|>(?!\s*=?\s*[+−-]?\d)\s*|[-*+]\s+)/gm, '')
       .replace(/(\d)\s*\*(?=\s*[+−-]?\d)/g, '$1 × ')
@@ -80,7 +111,17 @@ class SpeechChunks {
           end--;
         } else break;
       }
-      if (end) ranges.push({ start: match.index, end: match.index + end });
+      if (end) {
+        const authority = value
+          .slice(0, end)
+          .replace(/^https?:\/\//i, '')
+          .split(/[/?#]/, 1)[0];
+        const host = authority
+          .slice(authority.lastIndexOf('@') + 1)
+          .match(/^(?:\[[a-f\d:.]+\]|[\p{L}\p{N}.-]+)/iu)?.[0]
+          .replace(/\.+$/, '');
+        ranges.push({ start: match.index, end: match.index + end, host });
+      }
     }
     return ranges;
   }
@@ -94,8 +135,7 @@ class SpeechChunks {
     }
     this.text = snapshot;
     const result = [];
-    let fence = 0,
-      inline = false,
+    let inline = false,
       brackets = 0,
       linkDepth = 0;
     const scopes = this.scopes.slice();
@@ -105,6 +145,8 @@ class SpeechChunks {
         end: range.end + base,
       }));
     let urlIndex = 0;
+    const blocks = SpeechChunks.codeBlocks(snapshot, base);
+    let block = blocks.next().value;
     const word = (char) => !!char && /[\p{L}\p{N}]/u.test(char);
     const escaped = (index) => {
       let count = 0;
@@ -112,25 +154,21 @@ class SpeechChunks {
       return count % 2 === 1;
     };
     const emit = (end) => {
-      const text = SpeechChunks.clean(snapshot.slice(this.offset, end));
+      const raw = snapshot.slice(this.offset, end);
+      const text = SpeechChunks.clean(raw);
       this.offset = end;
       if (/[\p{L}\p{N}]/u.test(text) || globalThis.AvatarExpressions?.parse(text).cues.length)
-        result.push(text);
+        result.push(SpeechChunks.clean(raw, true));
     };
     // Keep quote state at the emitted boundary, then rescan only the pending
     // suffix. Completed speech must not be scanned again on every LLM token.
     for (let i = this.offset; i < snapshot.length; i++) {
       if (i === this.offset) this.scopes = scopes.slice();
-      if (snapshot.slice(i, i + 3) === '```') {
-        let end = i + 3;
-        while (snapshot[end] === '`') end++;
-        const length = end - i;
-        if (!fence) fence = length;
-        else if (length >= fence) fence = 0;
-        i = end - 1;
+      while (block && block.end <= i) block = blocks.next().value;
+      if (block && block.start <= i) {
+        i = block.end - 1;
         continue;
       }
-      if (fence) continue;
       const char = snapshot[i];
       if (char === '`') {
         inline = !inline;
@@ -150,7 +188,14 @@ class SpeechChunks {
       if (char === ']') brackets = Math.max(0, brackets - 1);
       if (brackets) continue;
       if (char === '<' && /[\p{L}/!]/u.test(snapshot[i + 1] || '')) {
-        while (i + 1 < snapshot.length && snapshot[i] !== '>') i++;
+        let quote = '';
+        for (i++; i < snapshot.length; i++) {
+          const current = snapshot[i];
+          if (quote) {
+            if (current === quote) quote = '';
+          } else if (current === '"' || current === "'") quote = current;
+          else if (current === '>') break;
+        }
         continue;
       }
       while (urlIndex < urls.length && urls[urlIndex].end <= i) urlIndex++;

@@ -1,7 +1,8 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   runScripts: 'outside-only',
   url: 'http://localhost',
 });
@@ -197,7 +198,7 @@ const end = async () => {
   answer(5, 'error');
   assert.equal(timers.size, 0);
   answer(8);
-  answer(8, 'done', '```python\npass\n```');
+  answer(8, 'done', '```python\n# Skip this block.\npass\n```');
   assert.equal(timers.size, 0, 'An answer without readable text cancels the filler');
   w.HlasListener = { capturing: true, occupied: true };
   answer(6);

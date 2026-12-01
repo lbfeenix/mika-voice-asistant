@@ -3,6 +3,7 @@ import { ReactionRunner } from '../web/reaction-runner.mjs';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { confirmDeletion } from '../web/confirm-deletion.mjs';
+import readPageHtml from './page-fixture.cjs';
 
 const reminderSource = fs.readFileSync('web/reminders.js', 'utf8').replace(/^import .*;\r?\n/, '');
 
@@ -96,10 +97,7 @@ for (const [google, success] of [
 console.log('Reminder frontend acknowledgement tests passed.');
 
 {
-  const dom = new JSDOM(
-    '<div id="reminderItems"></div><div id="reminderStatus"></div><button id="addReminder"></button>',
-    { runScripts: 'outside-only' },
-  );
+  const dom = new JSDOM(readPageHtml(), { runScripts: 'outside-only' });
   const w = dom.window,
     d = w.document,
     requests = [];
@@ -147,7 +145,7 @@ console.log('Reminder frontend acknowledgement tests passed.');
   assert.deepEqual(requests, []);
   remove().click();
   await settle();
-  d.querySelector('dialog').close();
+  d.querySelector('dialog.delete-confirmation').close();
   await settle();
   assert.ok(remove());
   assert.deepEqual(requests, [], 'Dismissing the dialog keeps the reminder');

@@ -10,6 +10,42 @@
   canvas.hidden = true;
   stage.prepend(canvas);
 
+  const svgNamespace = 'http://www.w3.org/2000/svg';
+  const colorFilters = document.createElementNS(svgNamespace, 'svg');
+  colorFilters.setAttribute('width', '0');
+  colorFilters.setAttribute('height', '0');
+  colorFilters.setAttribute('aria-hidden', 'true');
+  colorFilters.style.position = 'absolute';
+  const colorFilter = document.createElementNS(svgNamespace, 'filter');
+  colorFilter.id = 'jarvisColorFilter';
+  colorFilter.setAttribute('color-interpolation-filters', 'sRGB');
+  const colorMatrix = document.createElementNS(svgNamespace, 'feColorMatrix');
+  colorFilter.append(colorMatrix);
+  colorFilters.append(colorFilter);
+  canvas.after(colorFilters);
+
+  const themeRoot = document.documentElement;
+  function updateColorFilter() {
+    const hue = Number(getComputedStyle(themeRoot).getPropertyValue('--hue'));
+    const sector = (((hue % 360) + 360) % 360) / 60;
+    const middle = 1 - Math.abs((sector % 2) - 1);
+    const channels = [
+      [1, middle, 0],
+      [middle, 1, 0],
+      [0, 1, middle],
+      [0, middle, 1],
+      [middle, 0, 1],
+      [1, 0, middle],
+    ][Math.floor(sector)];
+    // The original hologram has red as its dimmest channel and blue as its brightest.
+    // Keep that range and the alpha channel while moving the hue to the theme's hue.
+    const rows = channels.map((channel) => `${1 - channel} 0 ${channel} 0 0`);
+    colorMatrix.setAttribute('values', [...rows, '0 0 0 1 0'].join(' '));
+  }
+  updateColorFilter();
+  const colorObserver = new MutationObserver(updateColorFilter);
+  colorObserver.observe(themeRoot, { attributeFilter: ['data-color'] });
+
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let enabled = false,
     visible = true,
@@ -251,7 +287,7 @@
       spinBlend += ((drag || now < resumeAt ? 0 : 1) - spinBlend) * smoothing;
       if (!reducedMotion?.matches) {
         phase += dt * speed;
-        if (document.getElementById('avatarIdle')?.checked !== false)
+        if (document.getElementById('jarvisIdle')?.checked !== false)
           spin += dt * speed * spinBlend;
       }
       paint();
@@ -489,6 +525,7 @@
   window.addEventListener('pagehide', () => {
     disposed = true;
     microphone = null;
+    colorObserver.disconnect();
     wake();
   });
 })();

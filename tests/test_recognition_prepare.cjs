@@ -1,8 +1,9 @@
+const readPageHtml = require('./page-fixture.cjs');
 // Exercise optional recognition preloading without opening a real microphone.
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://127.0.0.1:8765/',
   runScripts: 'outside-only',
 });

@@ -1,9 +1,10 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { mountMusicPanel } from '../web/music-ui.mjs';
 import { mountReactions } from '../web/reactions.mjs';
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://localhost:8765',
   runScripts: 'outside-only',
 });

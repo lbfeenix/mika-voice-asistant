@@ -7,6 +7,7 @@ import sqlite3
 from pathlib import Path
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -20,6 +21,55 @@ from mika.storage import Store
 
 
 class NotificationTests(unittest.TestCase):
+    def test_codex_limits_are_unread_without_a_browser_and_survive_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = Store(directory)
+            store.patch_settings({"uiLanguage": "cs"})
+            scheduler = ReminderScheduler(directory)
+            reset = int(time.time()) + 3600
+            payload = {
+                "rateLimits": {
+                    "primary": {"usedPercent": 91, "resetsAt": reset, "windowDurationMins": 300},
+                    "secondary": {
+                        "usedPercent": 81.5,
+                        "resetsAt": reset + 604800,
+                        "windowDurationMins": 10080,
+                    },
+                }
+            }
+            with (
+                patch.object(server, "ROOT", Path(__file__).resolve().parents[1]),
+                patch.object(server, "data_store", return_value=store),
+                patch.object(server, "reminder_scheduler", return_value=scheduler),
+            ):
+                monitor = server.CodexLimitMonitor(
+                    directory, record_alerts=server.record_codex_limit_notifications
+                )
+                monitor.enabled = True
+                monitor.account = "test-account"
+                with patch.object(monitor.ledger.path.__class__, "replace", side_effect=OSError):
+                    with self.assertRaises(OSError):
+                        monitor._accept(payload)
+                self.assertEqual(monitor.snapshot()["events"], [])
+                self.assertEqual(scheduler.notifications.summary(), {"latest": 2, "unread": 2})
+
+                monitor._accept(payload)
+                self.assertEqual(len(monitor.snapshot()["events"]), 2)
+                monitor._accept(payload)
+                self.assertEqual(monitor.snapshot()["events"], [])
+
+            restarted = ReminderScheduler(directory)
+            self.assertEqual(restarted.list(), [])
+            items = restarted.notifications.browse()["items"]
+            self.assertEqual(
+                [item["text"] for item in items],
+                [
+                    "Codex · Týdenní limit · Zbývá: 18,5 %",
+                    "Codex · Pětihodinový limit · Zbývá: 9 %",
+                ],
+            )
+            self.assertTrue(all(item["readAt"] is None for item in items))
+
     def test_legacy_migration_preserves_ids_read_state_and_source_links(self):
         with tempfile.TemporaryDirectory() as directory:
             now = datetime.now(timezone.utc).isoformat()

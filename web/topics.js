@@ -2,47 +2,10 @@
   'use strict';
   const el = (id) => document.getElementById(id),
     t = (text) => window.HlasI18n?.t(text) || text;
-  const dialog = document.createElement('dialog');
-  dialog.id = 'topicManager';
-  dialog.className = 'topic-manager';
-  dialog.innerHTML = `<header class="topic-heading" data-dialog-handle title="Drag the header to move this window"><h2>Topics and message history</h2><button id="closeTopics" type="button" class="secondary">Close</button></header>
-    <p class="hint">Select messages with checkboxes. Shift-click selects a range on the current page. Manual assignments are marked and protected from automatic removal.</p>
-    <div class="topic-layout"><section class="topic-sidebar"><h3>Topics</h3>
-      <form id="topicSearchForm"><label for="topicSearch">Search topics</label><input id="topicSearch" maxlength="300"><button type="submit" class="secondary">Search</button></form>
-      <div id="topicList"></div><div class="button-row"><button id="topicPrevious" class="secondary">Previous topics</button><button id="topicNext" class="secondary">More topics</button></div>
-      <button id="createTopic" class="secondary">Create topic from selected messages</button>
-      <p class="hint">Checked topics are the targets of bulk actions. Open a topic to browse its messages.</p>
-      <div class="button-row"><button id="recomputeUnassigned" class="secondary">Recompute unassigned</button><button id="recomputeAll" class="secondary">Recompute all</button><button id="stopTopics" class="secondary">Stop organization</button></div>
-      <button id="purgeDeletedMessages" class="danger" type="button" disabled>Permanently clean deleted messages (0)</button>
-      <p class="hint">Messages and attachments remain stored after deletion. Permanent cleanup removes them from the current database and disk. Existing exports and backups are retained.</p>
-      <p class="hint">Recomputation uses additional AI requests and respects manual assignments, exclusions and request limits. Full recomputation includes old history. Completed batches remain saved if stopped.</p>
-      <p id="topicJobStatus" class="hint" role="status" data-i18n-ignore></p>
-    </section><section class="topic-history"><h3 id="historyHeading">Message history</h3>
-      <form id="historySearchForm"><label for="historySearch">Search messages</label><input id="historySearch" maxlength="300"><label for="historyScope">History scope</label><select id="historyScope"><option value="all">All messages</option><option value="conversation">Current conversation</option></select><button type="submit" class="secondary">Search</button></form>
-      <div class="button-row"><button id="showAllMessages" class="secondary">Show message history</button><button id="clearTopicResume" class="secondary">Clear topic continuation</button></div>
-      <p id="topicDetail" class="memory-content" data-i18n-ignore></p><div id="topicDetailActions" class="button-row"></div>
-      <div class="topic-bulk"><span id="selectedMessages" data-i18n-ignore></span><button id="selectMessagePage" class="secondary">Select this page</button><button id="clearMessageSelection" class="secondary">Clear selection</button>
-        <button id="addTopicMessages">Add to checked topics</button><button id="removeTopicMessages" class="secondary">Remove from checked topics</button>
-        <button id="releaseTopicMessages" class="secondary">Release manual assignments</button><button id="allowTopicMessages" class="secondary">Allow automatic assignment again</button>
-        <button id="excludeTopicMessages" class="secondary">Keep without automatic topics</button><button id="undoTopicAssignment" class="secondary" disabled>Undo assignment change</button><button id="deleteSelectedMessages" class="danger">Delete selected messages</button></div>
-      <div id="topicMessages"></div><div class="button-row"><button id="historyNewer" class="secondary">Newer messages</button><button id="historyOlder" class="secondary">Older messages</button></div>
-    </section></div><p id="topicStatus" role="status" aria-live="polite"></p>`;
-  document.body.append(dialog);
-  const confirmation = document.createElement('dialog');
-  confirmation.id = 'messageDeleteConfirmation';
-  confirmation.className = 'message-delete-confirmation';
-  confirmation.innerHTML = `<h2>Mark selected messages as deleted?</h2><p id="deleteMessageCount" data-i18n-ignore></p><p>Messages will be hidden from history, search, topics and AI context. Their original rows and attachments remain stored until permanent cleanup. Affected summaries will be invalidated.</p><h3>Attachments retained until cleanup</h3><ul id="deleteAttachmentList" data-i18n-ignore></ul><label class="checkbox"><input id="deleteMessageMemories" type="checkbox"> Also mark saved memories sourced from these messages as deleted</label><div id="deleteMemoryList" data-i18n-ignore></div><div class="button-row"><button id="confirmMessageDelete" class="danger">Yes, mark messages as deleted</button><button id="cancelMessageDelete" class="secondary">No, keep messages</button></div>`;
-  document.body.append(confirmation);
-  const cleanup = document.createElement('dialog');
-  cleanup.id = 'messageCleanupConfirmation';
-  cleanup.className = 'message-delete-confirmation';
-  cleanup.innerHTML = `<h2>Permanently clean deleted messages?</h2><p>This permanently removes all messages marked as deleted, their attachments and memories marked with them. It cannot be undone in the app or by restoring the deleted rows in the current database. Existing exports and backups are retained.</p><p id="cleanupMessageCount" data-i18n-ignore></p><p id="cleanupAttachmentCount" data-i18n-ignore></p><p id="cleanupMemoryCount" data-i18n-ignore></p><div class="button-row"><button id="confirmMessageCleanup" class="danger">Yes, permanently clean deleted messages</button><button id="cancelMessageCleanup" class="secondary">No, keep stored data</button></div>`;
-  document.body.append(cleanup);
-  const openButton = document.createElement('button');
-  openButton.type = 'button';
-  openButton.className = 'secondary chat-topics-button';
-  openButton.textContent = 'Topics and message history';
-  el('supplementMenu').before(openButton);
+  const dialog = el('topicManager');
+  const confirmation = el('messageDeleteConfirmation');
+  const cleanup = el('messageCleanupConfirmation');
+  const openButton = el('openTopics');
   let working = false,
     busy = false,
     rows = [],

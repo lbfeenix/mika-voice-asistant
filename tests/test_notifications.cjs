@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 
 (async () => {
-  const dom = new JSDOM('<main><nav class="companion-actions"></nav></main>', {
+  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
     runScripts: 'outside-only',
   });
   const w = dom.window,
@@ -49,7 +49,7 @@ const { JSDOM } = require('jsdom');
   w.eval(fs.readFileSync('web/notifications.js', 'utf8'));
   await settle();
   assert.equal(d.querySelector('.notification-count').textContent, '2');
-  assert.equal(d.querySelector('img'), null, 'User content stays plain text');
+  assert.equal(d.querySelector('#notificationCenter img'), null, 'User content stays plain text');
   d.getElementById('openNotifications').click();
   await settle();
   assert.equal(unread, 2, 'Opening history does not mark it read');
@@ -62,7 +62,7 @@ const { JSDOM } = require('jsdom');
   assert.equal(d.querySelector('.notification-count').textContent, '1');
   assert.equal(d.querySelectorAll('.notification-item.unread').length, 1);
   d.querySelector('.notification-close').click();
-  assert.equal(d.querySelector('dialog').open, false);
+  assert.equal(d.getElementById('notificationCenter').open, false);
   w.dispatchEvent(
     new w.CustomEvent('hlas:notification-summary', { detail: { latest: 2, unread: 0 } }),
   );

@@ -82,6 +82,7 @@ from mika.config_defaults import merge_defaults
 from mika.message_format import format_message
 from mika.message_translation import MessageTranslation
 from mika.codex_limits import CodexLimitMonitor
+from mika.weather import WeatherUnavailable, current_weather
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
@@ -146,11 +147,27 @@ CODEX_LIMITS = None
 CODEX_LIMITS_LOCK = threading.Lock()
 
 
+def record_codex_limit_notifications(alerts):
+    language = data_store().effective_settings()["uiLanguage"]
+    messages = json.loads((ROOT / "web/locales" / (language + ".json")).read_text(encoding="utf-8"))
+    items = []
+    for alert in alerts:
+        key = "Five-hour limit" if alert["window"] == "primary" else "Weekly limit"
+        remaining = f"{alert['remainingPercent']:g}"
+        if language == "cs":
+            remaining = remaining.replace(".", ",")
+        text = f"Codex · {messages.get(key, key)} · {messages.get('Remaining', 'Remaining')}: {remaining} %"
+        items.append({"id": alert["id"], "text": text})
+    reminder_scheduler().notifications.record(items)
+
+
 def codex_limit_monitor():
     global CODEX_LIMITS
     with CODEX_LIMITS_LOCK:
         if CODEX_LIMITS is None:
-            CODEX_LIMITS = CodexLimitMonitor(ROOT / ".local")
+            CODEX_LIMITS = CodexLimitMonitor(
+                ROOT / ".local", record_alerts=record_codex_limit_notifications
+            )
         CODEX_LIMITS.configure(data_store().effective_settings()["codexLimitsEnabled"])
         return CODEX_LIMITS
 
@@ -1826,6 +1843,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(
                     404, {"error": "Camera detection is unavailable. Run npm run setup:camera."}
                 )
+        elif route == "/vendor/phosphor/light/Phosphor-Light.woff2":
+            self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "font/woff2")
         elif route in (
             "/codex-limits.mjs",
             "/confirm-deletion.mjs",
@@ -1943,6 +1962,8 @@ class Handler(BaseHTTPRequestHandler):
             "/lip-sync.js",
             "/vendor/avatar.bundle.js",
             "/vendor/markdown.bundle.js",
+            "/vendor/phosphor/light/style.css",
+            "/settings.html",
             "/settings.js",
             "/resources.js",
             "/components.js",
@@ -1974,6 +1995,7 @@ class Handler(BaseHTTPRequestHandler):
             "/notifications.js",
             "/time.js",
             "/attachments.js",
+            "/weather.js",
         ):
             name = "index.html" if route == "/" else route[1:]
             kind = {
@@ -1999,6 +2021,30 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == "/api/weather":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            settings = data_store().effective_settings()
+            if not settings["weatherEnabled"]:
+                self.reply(200, {"enabled": False})
+                return
+            try:
+                body = self.json_body(maximum=4096)
+                location = validate_location(body.get("location"))
+            except (ValueError, OverflowError) as error:
+                self.reply(400, {"error": str(error)})
+                return
+            try:
+                language = "en" if body.get("language") == "en" else "cs"
+                provider = settings["weatherProvider"]
+                weather = current_weather(
+                    location, language, provider, int(settings["weatherRefreshMinutes"])
+                )
+                self.reply(200, {"provider": provider, "weather": weather})
+            except WeatherUnavailable:
+                self.reply(502, {"error": "Weather is temporarily unavailable."})
+            return
         if route == "/mcp":
             if self.local_mcp_request():
                 try:

@@ -94,7 +94,7 @@
           ['install', item.present ? 'Repair or retry installation' : 'Install component'],
           ['uninstall', 'Uninstall environment'],
         ]) {
-          const button = node('button', t(label), action === 'uninstall' ? 'secondary' : '');
+          const button = node('button', t(label), 'secondary');
           button.type = 'button';
           button.disabled =
             busy() ||

@@ -54,8 +54,10 @@ Generic Home Assistant power commands require a device name, or a room or floor 
 
 Changing models continues the same saved conversation. The selected model receives the question
 and available context according to the configured limits, including any enabled memories and profile.
-Mika shows a context-sharing notice before switching to the cloud. If a provider is unavailable,
-Mika displays an error and waits for the user to choose.
+Mika shows a context-sharing notice before switching to the cloud. If the same cloud provider
+has already answered since the last local answer, Mika can send further questions automatically
+according to the dictation settings. When confirmation is required, the transcript stays in the input
+field until you send it. If a provider is unavailable, Mika displays an error and waits for you to choose.
 
 Exact local commands and voice features work independently of the provider. Flexible local commands
 require a model that supports tools. Ollama accepts documents processed as text and images when the
@@ -81,9 +83,10 @@ alone. The monitor reconnects automatically after disconnection and shuts down i
 when disabled or when the server stops.
 
 Each limit warns separately when remaining capacity falls **below 20%**, **below 10%**, and to **0%**.
-If several thresholds are crossed at once, only the most severe warning plays. Threshold history
+If several thresholds are crossed at once, only the most severe warning plays. The notification history immediately records the limit type and
+remaining capacity, even while the interface is closed. Threshold history
 survives restarts in `.local/codex-limit-alerts.json`, which contains account fingerprints, reset
-times and reached thresholds. A fresh server response confirms a new window. Unknown, incomplete or
+times and reached thresholds. A fresh server response confirms a new window. Elapsed time alone is insufficient. Unknown, incomplete or
 expired data appear unavailable and do not trigger warnings.
 
 **Limit warning text** edits the same conversation-language reaction as **Codex - usage limit warning**
@@ -173,7 +176,8 @@ This variant has no plans for automatic synchronization or history import.
 
 Application Python modules live in `mika/`; run the server from the project root with `.\.venv\Scripts\python.exe -m mika.server --open` or `start.cmd`. `web/` contains the browser interface, `data/` editable content resources, `scripts/` maintenance and diagnostic tools, and `tests/` automated tests. Distribution defaults remain in `config.defaults.json`; user data stays in `.local/`.
 
-Stylesheets live in `web/styles/` and are served directly without compilation.
+The conversation page and popups are in `web/index.html`. At startup, `web/settings.html` loads
+into the Settings dialog. Styles in `web/styles/` load directly without compilation.
 
 Saved test output and diagnostic logs belong in `logs/` in the project root. This directory is ignored by Git; non-log test artifacts remain in `test-output/`. The application writes runtime messages to the console; resource-saving transitions are also persistently recorded in `logs/resource-saving.jsonl`.
 
@@ -516,12 +520,12 @@ Only one server instance can listen on a port. Stop the old server with Ctrl+C b
 
 1. For the first installation, run `setup.cmd` (Python 3.13 and internet access required). The base installs Piper with the Czech female Kasandra voice and the English female Amy voice (both medium); it does not install STT, XTTS or CosyVoice.
 2. Run `start.cmd`. It opens http://127.0.0.1:8765/.
-3. For voice input, install STT in **Settings → Optional voice components**. On first installation, you can alternatively run `setup_stt.cmd` and restart Mika. Allow microphone access in Edge / Chrome, select your headset and click **Connect microphone**. Typed conversations and Piper speech work without STT.
+3. For voice input, install STT in **Settings → Voice components**. On first installation, you can alternatively run `setup_stt.cmd` and restart Mika. Allow microphone access in Edge / Chrome, select your headset and click **Connect microphone**. Typed conversations and Piper speech work without STT.
 
 STT libraries are installed separately in `.local/stt-venv` from `scripts/stt-requirements.txt`.
 The first transcription downloads the selected Whisper model into the existing `models/huggingface` cache;
 offline use requires this initial download. `setup_stt.cmd` can be rerun after a failed installation.
-Components can now also be installed, repaired and uninstalled in **Settings → Optional voice components**; see below.
+Components can now also be installed, repaired and uninstalled in **Settings → Voice components**; see below.
 `recognitionRuntime` in `.local/config.json` overrides `config.defaults.json`: `pythonPath` selects the
 STT interpreter and `allowLegacyEnvironment` defaults to `true` to preserve existing installations using
 Whisper in `.venv`. Set it to `false` to require the separate runtime; an explicitly empty `pythonPath`
@@ -530,7 +534,7 @@ preserved. Updating `requirements.txt` does not uninstall old STT packages or re
 
 ### Optional voice component management
 
-**Settings → Optional voice components** has separate cards for Whisper STT, XTTS and CosyVoice sound conversion. They show runtime/model presence, approximate download and installed sizes, required free space, and measured disk space used by environments and retained models. Estimates are planning reserves, not independently measured complete installations of every optional engine; the catalog is in `data/components.json`. Disk allocation counts hard links once within each folder. Sharing with another cache can reduce the space actually reclaimed by uninstallation. Sizes are measured in the background on first opening, after an operation and after manual refresh. CosyVoice additionally reports helper and cache space beyond the environment: it subtracts environment allocation from combined storage, so shared hard links are not counted again. New installations share a retained pip cache in `.local/component-cache/pip`.
+**Settings → Voice components** has separate cards for Whisper STT, XTTS and CosyVoice sound conversion. They show runtime/model presence, approximate download and installed sizes, required free space, and measured disk space used by environments and retained models. Estimates are planning reserves, not independently measured complete installations of every optional engine; the catalog is in `data/components.json`. Disk allocation counts hard links once within each folder. Sharing with another cache can reduce the space actually reclaimed by uninstallation. Sizes are measured in the background on first opening, after an operation and after manual refresh. CosyVoice additionally reports helper and cache space beyond the environment: it subtracts environment allocation from combined storage, so shared hard links are not counted again. New installations share a retained pip cache in `.local/component-cache/pip`.
 
 **Install component** or **Repair or retry installation** starts one background operation. The interface streams installer stages and output; verified XTTS model downloads also report downloaded bytes. When an installer does not report exact bytes, the indicator remains indeterminate. Full logs are in `logs/component-*.log`; the latest operation state in `.local/component-operation.json` lets a restarted server report an interruption and offer retry. In-app STT installation includes the default Whisper model; standalone `setup_stt.cmd` still installs only its environment. Free space is checked before installation. Concurrent voice processing, sound preparation or model downloads prevent environment changes; typed conversation remains available.
 
@@ -565,13 +569,15 @@ Lighting can be switched immediately in **Settings → Avatar → Lighting style
 - Open **Settings** on the conversation screen and check the ChatGPT connection and microphone.
   Turn on **Automatically send voice questions** and **Automatically read response text aloud** as needed.
   Listening starts separately using its button; opening the page does not enable it.
-- **Settings → Avatar** contains models, visibility, framing, position reset. **Settings → Animations** contains movement, camera tracking, expressions, stopping dance and the animation library with its triggers. The separate Avatar button and dialog have been removed.
+- **Settings → Avatar** contains models, framing and position reset. **Avatar - animations** contains movement, camera tracking, expressions, stopping dance and the animation library. Assign triggers in **Event reactions**. Choose the mode and visibility under **Application settings → Visualization**.
 - **Stop all** disables listening, stops speech and requests cancellation of an unfinished response.
 - **Miko, stop** (the **Stop actions** system event) cancels reply generation, queued questions, speech and non-music animations. It keeps voice listening, music analysis and music dancing active. With microphone input paused during replies, use the typed command or enable listening while speaking. The farewell command remains separate.
   Send a text question using the button or Ctrl+Enter.
 
-On the conversation page, automatic sending, speech and web search are under Settings → Automatic behavior.
-The combined listening/chat/speech status and current address phrases appear in the top bar. Its icons control listening, notifications, chat visibility, settings and help.
+Set automatic sending and web search in **Settings → AI model and chat (LLM)** and speech playback in **Settings → Response voice (TTS)**.
+The combined listening/chat/speech status and current address phrases appear in the top bar. Its icons control listening, notifications, side panels, settings and help. The chat icon
+shows or hides both side panels together. In a narrow window, the visualization is at the top,
+followed by the left panel and then the chat.
 The player and download for the current WAV segment appear inside the corresponding answer.
 Each answer also has **Play response**, which locally regenerates speech for its full text and explicitly
 replaces current playback. This also works for saved answers after restarting; audio files are not archived permanently.
@@ -703,9 +709,10 @@ Classic Bluetooth headsets use A2DP for high-quality stereo music and HFP/HSP fo
 
 ## Appearance
 
-Open **Settings → Appearance** on the conversation page.
+Open **Settings → Application settings → Appearance** on the conversation page.
 Choose a **Dark / Light** theme and **Green, Blue, Violet, Rose, Amber or Jarvis** palette.
-The **Jarvis** variant uses turquoise shades matching the system avatar of the same name; its dark theme has an almost black base and an accent matching the outer waves. It also works in the light theme and can be selected independently of the avatar background.
+The **Jarvis** variant uses turquoise shades matching the display mode of the same name; its dark theme has an almost black base and an accent matching the outer waves. It also works in the light theme and can be selected independently of the avatar background.
+The hologram and its glow use the selected palette's hue. The **Jarvis** palette preserves its original turquoise.
 Changes immediately affect forms, chat, Markdown, statuses, notifications and the avatar background.
 They do not alter the VRM model's lighting or materials.
 
@@ -717,7 +724,30 @@ The default is dark green. Themes require no CDN or additional service.
 Verification: `node tests/test_theme.cjs` checks all ten combinations and a minimum 4.5:1 contrast for primary
 text, buttons and errors; `tests/test_settings_view.cjs` checks immediate updates and persistence across pages.
 
-## Local date and time
+## Local date, time and weather
+
+The **Today** panel in the left conversation column shows the date and time based on the device clock
+and time zone. It updates every minute and when you return to the tab or window.
+The temperature in °C and the weather icon show modeled conditions for the configured location.
+While the panel is visible, it checks the weather every 1, 5, 10, 30 or 60 minutes. Weather is on by default,
+with a 10-minute interval. The provider determines how often new data becomes available. If a check fails,
+Mika marks the last reading for the same location as outdated and displays it for up to an hour after fetching it.
+
+In **Settings → Integrations → Weather**, choose a provider and refresh interval or turn weather off.
+The default provider, [Open-Meteo](https://open-meteo.com/en/docs), requires no key and is free for
+noncommercial use. [MET Norway](https://api.met.no/doc/locationforecast/HowTO) offers a global forecast
+without a key. Mika waits until a cached MET Norway response expires before requesting another one.
+The weather settings link to the data sources, license and MET Weather API terms.
+
+The selected provider receives coordinates rounded to two decimal places. MET Weather API terms apply
+when you select MET Norway. Mika uses the browser location or looks up the town through Open-Meteo. For example, it looks up “Praha, CZ” from the full address
+“Václavské náměstí 68, 110 00 Praha 1, Česko”. It also accepts a town, a town and country, or a postal code
+known to Open-Meteo. Weather does not prompt for location permission on load. It uses the browser
+location when **Use current browser location** is enabled and permission is granted. Otherwise it uses the default
+location. Geocoding and weather results are cached temporarily in memory.
+The interface and weather icons use the locally bundled [Phosphor Light](https://github.com/phosphor-icons/web)
+webfont under the MIT license. `python -m unittest tests.test_weather` and `node tests/test_weather.cjs`
+cover weather and refresh behavior.
 
 Each question includes current UTC time, the browser's local offset and its time zone.
 This works with location disabled and no address entered. “Today” and “tomorrow” refer to this time,
@@ -788,7 +818,7 @@ are retained after reloading. Legacy messages without a valid timestamp do not r
 
 Settings uses a wider dialog with vertical text tabs on the left and the selected section on the right, without navigation icons or search. The section list and content scroll independently. Use the up/down arrows or Home/End to switch tabs; reopening the dialog preserves the selected section. Nested collapsible groups keep their existing behavior.
 
-Conversation Settings includes **Basic profile and response style**, also available in **Settings** for the large avatar. It offers preferred address, formal/informal address, response length, user information and extra instructions. The conversation language controls reply language. Enter the address exactly as the assistant should use it, for example “Anno”. **Gender when addressing you** controls forms such as “máš rád” / “máš ráda” (male or female only). It is independent of the assistant character's gender and is saved with the other profile settings.
+Conversation Settings includes the **My profile** tab. It offers preferred address, formal/informal address, response length, user information and extra instructions. The conversation language controls reply language. Enter the address exactly as the assistant should use it, for example “Anno”. **Gender when addressing you** controls forms such as “máš rád” / “máš ráda” (male or female only). It is independent of the assistant character's gender and is saved with the other profile settings.
 
 The optional **Approximate age group** offers Not specified (default), Under 8 years, 8–12, 13–15, 16–17 and 18 years and older.
 When the profile is enabled, the selected group is sent to the model as guidance for vocabulary, examples and explanation complexity;
@@ -833,7 +863,7 @@ Tests: `python -m unittest tests.test_profile tests.test_backend tests.test_chat
 
 ## Response formatting
 
-Under **Basic profile and response preferences → Response formatting**, choose:
+Under **My profile → Response formatting**, choose:
 
 - **Plain text**: display original markup without interpreting it.
 - **Markdown · CommonMark**: bold, italics, headings, lists, quotations, links and code blocks.
@@ -849,9 +879,9 @@ Message HTML is not executed, Markdown images are not fetched, and clickable lin
 Attachments retain separate links. Code and tables scroll horizontally.
 After changing the renderer, run `npm.cmd run build:markdown`; licenses are in `web/vendor/markdown.LICENSE.txt`.
 
-## Assistant persona
+## Assistant profile
 
-**Assistant character · name, role and expression** in Conversation Settings independently controls the assistant's name, conversational role, personality and self-reference gender. For example: **Mika**, **friendly virtual companion**, feminine gender and a calm, direct style. Feminine gender produces “ráda”, “připravená”; masculine produces “rád”, “připravený”. Automatic and neutral choices are unavailable; gender is selected explicitly.
+The **Assistant profile** tab in conversation settings independently controls the assistant's name, conversational role, personality and self-reference gender. For example: **Mika**, **friendly virtual companion**, feminine gender and a calm, direct style. Feminine gender produces “ráda”, “připravená”; masculine produces “rád”, “připravený”. Automatic and neutral choices are unavailable; gender is selected explicitly.
 
 Settings are saved automatically as `assistant*` fields in `config.json` and included with each question when enabled.
 They are independent of the user profile and apply to new chats. The checkbox disables them without clearing values.
@@ -920,13 +950,13 @@ After a failed restore, choose another empty target. Restoration does not modify
 Tests: `python -m unittest tests.test_storage tests.test_backend`; `node tests/test_settings_view.cjs`,
 `node tests/test_library.cjs`, `node tests/test_boot.cjs`.
 
-### Conversation summaries and memories
+### Summaries and memories
 
 The settings panel contains three permanently expanded boxes: **Summary of the selected saved conversation** (summary option, content, sources and rebuilding), **Topics and message history** (automatic assignment, opening history and nested collapsible **Topic organization** limits) and **Saved memories** (memory use, search, pagination and editing). The shared summary/memory refresh control sits above the boxes; original summary messages remain separately expandable.
 
 When topic organization is enabled, background topic classification and summaries replace automatic summaries of individual conversations. The following automatic conversation-summary behavior applies when topic organization is disabled. Manually rebuilding an old summary remains available and uses an additional AI request.
 
-**Settings → Conversation summaries and memories** has two independent options, both enabled by default:
+**Settings → Summaries and memories** has two independent options, both enabled by default:
 **Use automatic conversation summaries** and **Use saved memories across conversations**.
 Disabling use does not delete saved data. A summary belongs to one conversation; memories are shared by this installation.
 
@@ -1028,7 +1058,7 @@ Validation: `python -m unittest tests.test_local_tools tests.test_backend tests.
 
 ## Automatic resource saving and Windows notifications
 
-In **Settings → Resource saving and notifications**, choose **Off** (default), **Automatically on Windows** or **Always save resources**. The choice is saved as `resourceMode` in `.local/config.json`. Detection is independent of Firefox focus: native Windows counters sample other processes every 3 seconds. Default triggers are at least 60% 3D utilization or 85% overall CPU with another application in the foreground for 6 seconds, or less than 768 MiB of free NVIDIA VRAM. CPU utilization with another foreground application estimates overall system load; it does not attribute that CPU usage to the application. Mika and its descendants are excluded from 3D detection; common browsers and the system desktop are ignored by default.
+In **Settings → Resource saving**, choose **Off** (default), **Automatically on Windows** or **Always save resources**. The choice is saved as `resourceMode` in `.local/config.json`. Detection is independent of Firefox focus: native Windows counters sample other processes every 3 seconds. Default triggers are at least 60% 3D utilization or 85% overall CPU with another application in the foreground for 6 seconds, or less than 768 MiB of free NVIDIA VRAM. CPU utilization with another foreground application estimates overall system load; it does not attribute that CPU usage to the application. Mika and its descendants are excluded from 3D detection; common browsers and the system desktop are ignored by default.
 
 Enter executable names under **Games that should always take priority**, one per line (`resourceGames`). A listed process triggers saving at the next sample even without high utilization. For listed games and applications detected through 3D load, saving remains active through menus, loading screens and Alt+Tab until the process exits, followed by the configured quiet period (45 seconds by default). Configured games and CPU detection remain available without GPU counters; free-VRAM monitoring requires NVIDIA NVML. Automatic detection responds to observed load and cannot guarantee that a game never encounters memory pressure. A memory-allocation failure during voice processing triggers immediate admission blocking and subsequent cleanup in automatic mode, without automatically retrying the failed request.
 
@@ -1060,7 +1090,7 @@ Lighting and shadows were completed and accepted by the user on November 10, 202
 
 ### Custom avatars and selection
 
-**Settings → Avatar → Keep at most 30 FPS** reduces CPU usage by limiting avatar updates to 30 frames per second. It is enabled by default. Turning it off uses the display refresh rate. Changes apply immediately and are saved as `avatarLimitFps` in `.local/config.json`; hidden avatars remain paused in either mode.
+**Settings → Avatar - animations → Keep at most 30 FPS** reduces CPU usage by limiting avatar updates to 30 frames per second. It is enabled by default. Turning it off uses the display refresh rate. Changes apply immediately and are saved as `avatarLimitFps` in `.local/config.json`; hidden avatars remain paused in either mode.
 
 When the window is minimized, another tab is selected or the avatar leaves the visible page area, the render loop stops completely without polling. Render buffers and shadow maps are released; the model and its textures remain ready for a quick return. This does not disable STT, TTS or audio playback. Returning restores the image without catching up on hidden time. An unfocused window keeps animating, allowing Mika to run on a second monitor. Full coverage by another application suspends rendering only if the browser reports the page as hidden; this cannot be relied on in every Firefox environment.
 
@@ -1173,9 +1203,9 @@ Emoji and common text emoticons (`:)`, `:-(`, `;-)`, etc.) are not spoken, but r
 Recognized emoticons trigger smiles, sadness, anger, surprise, calm expressions or winks during playback.
 Unmapped emoji are simply omitted from speech. Timing is estimated from position within the segment, not aligned to words.
 An emoji-only response becomes a 1.6-second silent expression segment. Pausing or stopping clears expressions.
-**Facial expressions from response emoji** is enabled by default in **Settings → Animations** and saved with the other options.
+**Facial expressions from response emoji** is enabled by default in **Settings → Avatar - animations** and saved with the other options.
 
-Edit mappings in **Settings → Animations → Response emoji mappings**: add space-separated emoji, choose a face and a built-in or uploaded VRMA animation, disable an entry or delete it after confirmation. Changes are saved automatically. Use the play button beside an animation to preview it directly. Defaults map 👋 to waving and 🤷 to shrugging, including skin-tone and gender variants. Gestures use approximate speech timing, run once per cue and are skipped while the avatar is occupied. Pausing stops the gesture. The user `emojiMappings` list in `.local/config.json` replaces distribution defaults in `config.defaults.json`, including an explicitly empty list.
+Edit mappings in **Settings → Avatar - animations → Response emoji mappings**: add space-separated emoji, choose a face and a built-in or uploaded VRMA animation, disable an entry or delete it after confirmation. Changes are saved automatically. Use the play button beside an animation to preview it directly. Defaults map 👋 to waving and 🤷 to shrugging, including skin-tone and gender variants. Gestures use approximate speech timing, run once per cue and are skipped while the avatar is occupied. Pausing stops the gesture. The user `emojiMappings` list in `.local/config.json` replaces distribution defaults in `config.defaults.json`, including an explicitly empty list.
 
 Model `VRM1_Constraint_Twist_Sample` v1.0.1: © 2022 pixiv Inc.,
 [source](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
@@ -1533,7 +1563,7 @@ potential provider.
 
 ### Default and current location
 
-Location settings provide **Use current browser location** and **Default town or address** in conversation Settings.
+**Settings → My profile** contains **Use current browser location** and **Default town or address**.
 The checkbox is initially off and belongs to the browser; the static location is shared in server configuration.
 
 - Off: the entered static town/address is sent with the question. An empty field means no default location.
@@ -1541,13 +1571,13 @@ The checkbox is initially off and belongs to the browser; the static location is
   the browser may reuse a position up to 30 seconds old. No continuous tracking is used.
 - If permission is denied, lookup times out or location is unavailable, the static location is used and the panel
   explains why. A denial is not requested repeatedly on the same page; toggle the checkbox off/on to retry.
-- After reloading, a saved enabled choice performs location lookup only when a question is sent.
+- After reloading, a saved enabled choice does not prompt for permission on its own. The browser may
+  request permission when you send a question. Weather uses the browser location once access is granted.
 
 Coordinates are not saved in `localStorage` or a separate location history. Location information is context for
 the question sent to OpenAI; the assistant may mention the area in an answer retained in history.
 Current browser location replaces the static location. A place explicitly named in the question takes priority.
-The browser time zone is also sent while traveling. No additional geocoding service is used;
-coordinates and any town identification are handled by the model with web search.
+The browser time zone is also sent while traveling. Coordinates and any town identification are handled by the model with web search.
 
 Geolocation requires browser permission and a secure context (HTTPS or local loopback).
 The server is still accessible only on this PC through `127.0.0.1`; network/mobile access and HTTPS are not configured.
@@ -1617,11 +1647,13 @@ finishes, it waits for the same speech lock; preloading failure falls back to no
 Model loading is measured separately from synthesis. It can still delay speech immediately after startup or a voice change.
 Cancelling a wait does not stop CPU work already running, but its result will not play.
 Trying another voice too quickly reports that the previous one is still being prepared.
-Reading strips Markdown formatting, web addresses and source-code blocks without changing history text.
-HTTP(S) addresses, `www.` addresses and bare domains with optional paths/query strings are omitted as whole units,
-so dots, slashes, commas or balanced parentheses inside a URL never split it into spoken fragments. Markdown links
-retain descriptive labels; a label that is itself a web address is omitted too. Nested parentheses in link targets
-are handled consistently in browser segmentation and server speech cleanup, for both engines and saved answers.
+Mika reads single-line code blocks. It skips multiline blocks during streaming and says
+“The code sample is in the text” when synthesizing the full text in one pass. Reading leaves the history text intact.
+Mika reads the hostname of any visible web address, for example `www.auto.cz` from
+`https://www.auto.cz/nakup?test=1`. This applies to HTTP(S) addresses, `www.` addresses and bare domains.
+For links, Mika reads the visible label and shortens any address in the label the same way. It skips link targets,
+image addresses and the source list below the answer. Streaming keeps an address in one segment. Dots in the hostname
+are spoken as “tečka” or “dot” according to the language.
 Surrounding sentence punctuation remains available for segmentation. Bare-domain recognition is heuristic;
 standalone common filenames such as `README.md` and `config.defaults.json` remain readable.
 A single reading is limited to 16,000 characters. Audio is generated in memory and written to disk only by the save button.
@@ -1752,7 +1784,7 @@ Verified on November 8, 2026 with an RTX 3070: first load 30.5 s, speaker change
 
 ### Vocal reaction management and listening experiments
 
-In **Settings → Response voice → Saved vocal reactions**, create named reactions and upload several source recordings per reaction. Each reaction has a collapsible row styled like the animation list. The heading shows its name and recording count; click it to reveal recordings and controls. Delete the entire reaction with the trash icon in the heading, then confirm in the dialog. At most one reaction remains expanded, and its state survives list updates. Names save automatically after a short typing pause or when leaving the field; event assignments retain their identity. Choose a female or male source before selecting files. Uploads start automatically when files are selected. Multiple files can be uploaded together: mono or stereo 16-bit PCM WAV, 16–48 kHz, up to 30 seconds and 12 MiB per file. Stereo is downmixed to mono without gain adjustment.
+In **Settings → Vocal reactions**, create named reactions and upload several source recordings per reaction. Each reaction has a collapsible row styled like the animation list. The heading shows its name and recording count; click it to reveal recordings and controls. Delete the entire reaction with the trash icon in the heading, then confirm in the dialog. At most one reaction remains expanded, and its state survives list updates. Names save automatically after a short typing pause or when leaving the field; event assignments retain their identity. Choose a female or male source before selecting files. Uploads start automatically when files are selected. Multiple files can be uploaded together: mono or stereo 16-bit PCM WAV, 16–48 kHz, up to 30 seconds and 12 MiB per file. Stereo is downmixed to mono without gain adjustment.
 
 Recordings appear in an always-open bordered panel as compact rows without expansion, styled like the animation list. Each row has three icons on the right: **Play original**, **Play converted** and **Delete recording**. Conversion preview becomes available after preparation for the current voice and speed. Deletion removes the original and its conversions for every voice; use the shared upload action to add another recording. There are no file-disable controls, separate replacement actions or per-voice rejection states. **Delete reaction** removes the entire group and its recordings; existing event references remain unavailable until reassigned.
 
@@ -1768,20 +1800,20 @@ Library verification on November 15, 2026: 54 targeted vocal-reaction Python tes
 
 #### Waiting vocals and recording limits
 
-In **Settings → Saved vocals → Conversation vocal reactions**, enable **Fill response waiting with vocals**, set **Waiting delay (seconds)** and check one or more **Waiting groups**. Default delay is 2.5 s; range is 0.5–3600 s. This is disabled by default and requires automatic reply reading and a selected voice. Manage groups and recordings in the same saved vocals section. Group names use the interface language; system groups precede user groups, both sorted alphabetically. No checked groups means silence; an empty selection survives library loading.
+In **Settings → Vocal reactions → Conversation vocal reactions**, enable **Fill response waiting**, set **Waiting delay (seconds)** and check one or more **Waiting sound groups**. Default delay is 2.5 s; range is 0.5–3600 s. This is disabled by default and requires automatic reply reading and a selected voice. Manage groups and recordings in the same saved vocals section. Group names use the interface language; system groups precede user groups, both sorted alphabetically. No checked groups means silence; an empty selection survives library loading.
 
 During the initial wait for reply audio, each vocal first randomly selects a checked group, then an existing recording within it. Groups have equal probability regardless of recording count; the delay restarts after each completed vocal. Recordings may repeat within a pause and across replies. Playback uses the existing voice player, current voice and prepared conversions, reaction volume and current audio output. Missing audio is skipped; fillers never generate audio or request an LLM. Short neutral sounds such as “hmm…” suit waiting; users choose recordings.
 
 Fillers stop when the first reply audio is ready, rather than at the first incomplete token. Reply audio takes priority even during a vocal, for streamed and whole-response reading. A new question, user speech or manual recording, stopping speech, cancellation or request errors cancel fillers. Vocals are not saved to chat or history. `waitingVocalDelay`, `waitingVocalEnabled` and `waitingVocalGroup` are saved in `.local/config.json` with defaults in `config.defaults.json`. Custom assignments and explicit empty values are preserved. `waitingVocalGroup` and `monologueVocalGroup` are lists of group identifiers. A legacy single group loads as a one-item list and an empty string as an empty list. Each mode has an independent selection; unavailable assigned groups remain checked and can be unchecked.
 
-**Recording - approaching limit** and **Recording - time limit reached** have separate assignments in the reaction editor. The first occurs once at 45 s when microphone warning begins; the second once at the actual 55 s limit. Continuing the same utterance does not repeat the warning; short recordings and manual stopping do not trigger the limit event. Reaching the limit does not automatically submit an incomplete question. New events preserve custom assignments and explicitly empty event libraries. Assign animations, text or saved vocals. **Audio during recording**, described below, controls voice playback during ongoing listening; animations work in both modes.
+**Recording - approaching limit** and **Recording - time limit reached** have separate assignments in the reaction editor. The first occurs once at 45 s when microphone warning begins; the second once at the actual 55 s limit. Continuing the same utterance does not repeat the warning; short recordings and manual stopping do not trigger the limit event. Reaching the limit does not automatically submit an incomplete question. New events preserve custom assignments and explicitly empty event libraries. Assign animations, text or saved vocals. **Sound during recording**, described below, controls voice playback during ongoing listening; animations work in both modes.
 
-For simultaneous playback and ongoing recording, configure **Audio during recording** in the same section. Choose according to actual output wiring; it is not inferred from device names. The same output can feed headphones or speakers, so names and enabled browser echo cancellation do not establish transcript protection.
+For simultaneous playback and ongoing recording, configure **Sound during recording** in the same section. Choose according to actual output wiring; it is not inferred from device names. The same output can feed headphones or speakers, so names and enabled browser echo cancellation do not establish transcript protection.
 
-- **Speaker / unknown output — skip sounds during recording:** default. Listener sounds and spoken warnings are skipped during recording to prevent Mika's voice entering STT. Recording is not interrupted. Event animations remain available; waiting fillers still work after submitting a question.
-- **Headphones — audio does not reach the microphone:** permits listener sounds and spoken limit events during ongoing recording. Choose only when actually using headphones without microphone leakage, and switch back before returning to speakers. This is the user's declaration of wiring, not an automatic echo measurement. Changing the mode stops a currently playing recording reaction.
+- **Speakers / unknown output — skip recording sounds**. default. Listener sounds and spoken warnings are skipped during recording to prevent Mika's voice entering STT. Recording is not interrupted. Event animations remain available; waiting fillers still work after submitting a question.
+- **Headphones — no sound leakage into the microphone**. This mode permits listener sounds and spoken limit events during ongoing recording. Choose only when actually using headphones without microphone leakage, and switch back before returning to speakers. This is the user's declaration of wiring, not an automatic echo measurement. Changing the mode stops a currently playing recording reaction.
 
-For listener reactions, enable **Listener reactions during monologue**, set **Listener reaction delay (seconds)** (default 15 s, range 0.5–3600 s) and check one or more **Listener reaction groups**. This is independent of automatic reply reading and waiting fillers and disabled by default. After the configured recording duration, a checked group is randomly selected, then one of its recordings. The delay restarts after playback; repeated recordings are allowed. Reactions do not interrupt recording, clear PCM, reset its limit or submit a question. No vocal starts during a pause, transcription or other speech; continuing the utterance does not start a new recording. Completion or stopping cancels pending vocal loads. Stopping speech suppresses further listener vocals until the current recording ends.
+For listener reactions, enable **Listener reactions during monologues**, set **Listener reaction delay (seconds)** (default 15 s, range 0.5–3600 s) and check one or more **Listener sound groups**. This is independent of automatic reply reading and waiting fillers and disabled by default. After the configured recording duration, a checked group is randomly selected, then one of its recordings. The delay restarts after playback; repeated recordings are allowed. Reactions do not interrupt recording, clear PCM, reset its limit or submit a question. No vocal starts during a pause, transcription or other speech; continuing the utterance does not start a new recording. Completion or stopping cancels pending vocal loads. Stopping speech suppresses further listener vocals until the current recording ends.
 
 The 45 s warning interrupts and takes priority over ordinary listener vocals; no ordinary listener reactions continue in the last 10 seconds. Spoken warnings, including any TTS text, respect the same output mode as saved sounds. Recording stays continuous even when general listening during replies is disabled; that general setting for other speech is unchanged. Actually reaching 55 s triggers a second independent event.
 
@@ -2090,8 +2122,8 @@ Conversations and attachment metadata are saved to SQLite; attachment content is
 For baseline measurements, browser noise suppression, automatic gain and echo cancellation are requested off;
 the headset or driver may still process audio. Voice mode requests echo cancellation and noise suppression on,
 automatic gain off. Actual support depends on the browser and device.
-The original recognition setup used fixed Czech, beam size 5 and temperature 0; language can now be selected
-in **Languages**. Models replace each other in memory rather than running simultaneously.
+Speech recognition uses the configured STT language or automatic detection. The default beam size is 5
+and the default temperature is 0. Models take turns in memory.
 
 ## Troubleshooting
 
@@ -2351,7 +2383,7 @@ Orbit/pan dragging is excluded. A single click currently performs no additional 
 
 ### Camera tracking
 
-**Follow the camera with eyes and head** is available in **Settings → Animations**, off by default.
+**Follow the camera with eyes and head** is available in **Settings → Avatar - animations**, off by default.
 The model smoothly looks toward the scene camera during modest view rotations.
 Head/neck motion is limited to about 32° horizontally and 14° vertically in total; viewing from behind does not
 make the head twist around. Head gestures and imported VRMA take priority over head tracking; eyes can continue following.
@@ -2363,10 +2395,10 @@ The scene camera represents the observer; the feature does not detect a real per
 
 ### Test animations and automatic gestures
 
-**Settings → Animations → Animation library · VRMA** lists system animations first with the automatic **System - ** prefix,
+**Settings → Avatar - animations → Animation library · VRMA** lists system animations first with the automatic **System - ** prefix,
 then uploaded animations with their custom names under a separate heading.
 Icons play/download animations; only uploaded ones can be deleted.
-Click a name to edit its name, description, events, idle usage and minimum repeat interval.
+Click a name to edit its name, description and playback properties. Assign events and trigger phrases in **Event reactions**.
 
 The catalog includes **Wave with both hands** (2.6 s, smiling wave) and **Explaining with left hand** (4.4 s).
 The original explanation is named **Explaining with right hand**; custom renamed titles are retained.
@@ -2377,7 +2409,7 @@ The default right-hand greeting is assigned to addressing, and the left-hand ack
 and the stop phrase. Thinking/explaining inherit the former **Automatic gestures while waiting and speaking** choice;
 other animations start without events. Every assignment can be changed or disabled.
 Built-in repeat intervals default to 0 s; uploaded ones to 30 s.
-**Restore default assignments**, beside return-to-rest and gesture-test controls, resets all system animations
+**Restore default animation properties**, beside the idle and gesture-test controls, restores all system animation properties
 including intensities and names. Uploaded animations remain unchanged.
 System rules are in `.local/config.json` (`systemAnimationRules`), uploaded rules in SQLite; both are backed up.
 
@@ -2385,8 +2417,6 @@ System rules are in `.local/config.json` (`systemAnimationRules`), uploaded rule
 Each system animation has its own 50, 100, 150 or 200% intensity for both playback and export.
 The former global value remains for gestures not yet edited; restoring defaults returns 100%.
 Uploaded motions have their intensity authored in the file. Different avatar proportions may require adjustments.
-
-During import, a missing `specVersion` is filled in as `1.0` only after structural validation; explicitly specified unsupported versions are still rejected.
 
 Hands use a relaxed default pose in idle, gestures and dancing: slightly curled finger joints, progressively more curl
 toward the little finger, and a thumb brought inward toward the palm with softly bent joints. Greeting hands open more while retaining a soft bend.
@@ -2409,7 +2439,7 @@ First roundtrip in Blender with the current **VRM format** add-on:
 4. Play it on the timeline; try an unchanged roundtrip before editing.
 5. A 3.6-second bow corresponds to frames **1–109** at 30 fps. Set the range to the actual Action Editor keyframes.
 6. **File → Export → VRM Animation (.vrma)**: save a new animation file.
-7. In the app, use **Upload VRMA animations**, then **Play** beside the uploaded motion.
+7. In the app, use **Upload animations**, then **Play** beside the uploaded motion.
 
 The library supports uploading, playing, downloading and deleting files.
 Animations stay local in `.local/files/`, with metadata in SQLite `avatar_animations`, and are included in normal backups/restores.
@@ -2422,6 +2452,12 @@ Humanoid bone motion and vertical hip translation are loaded.
 Horizontal travel, jaw/eye bone rotation, facial expressions and VRMA Look At are omitted to preserve speech and app expressions.
 Stored animations are self-contained binary VRMA 1.0 without external references, models or textures.
 Behavior also depends on body proportions. Imported animation can replace a built-in gesture through event assignments below.
+
+The same button accepts binary or ASCII `.fbx` files with a Mixamo rig, up to 32 MiB.
+Mika maps the named bones locally and saves the first clip as a binary VRMA file up to 10 MiB.
+The conversion includes rotations, including fingers, and vertical hip movement. Mika discards the bundled model
+and textures. You can play the clip on another avatar, assign it to an event or download it as `.vrma`.
+`node tests/test_avatar_fbx.mjs` verifies the conversion.
 
 Text `.vrma` exports from [VRM Pose Maker](https://marmooo.github.io/vrm-pose-maker/) can be uploaded
 with the same button. Before uploading, select the same avatar you used in the editor.
@@ -2455,6 +2491,8 @@ Imported VRMA also receives a 50% torso/head idle layer around the animated pose
 start/end transitions blend smoothly with full idle. Disabling idle motion also disables this layer.
 VRMA exports still contain only the authored gesture without idle motion.
 
+During import, structural validation fills in a missing `specVersion` as `1.0` and rejects explicitly specified unsupported versions.
+
 ### Random and event-driven VRMA animations
 
 Assignments belong exclusively to **Event reactions**. System events include idle activity, waiting for a response, speaking, completion of a voice question and dance animations during music. **Enable scheduled event animations** controls automatic scheduling; explicit commands and previews remain independent. The idle interval range still controls gaps between random animations and dance clips. Configure the individual event repeat interval in its definition.
@@ -2468,7 +2506,7 @@ MediaPipe runtime and EfficientDet-Lite0 model from Google's official storage, v
 SHA-256 and saves them in ignored `web/vendor/camera/`. Runtime operation makes no internet downloads.
 Detection uses the camera's ordinary video input, rather than PIXY's internal tracking or PTZ API.
 
-In **Camera presence**, enable **Detect people locally**, allow browser camera access
+In **Camera**, enable **Detect people locally**, allow browser camera access
 and optionally select a camera. Preview and inference stay local without saving or
 uploading frames. A browser worker analyzes frames approximately once per second. Default confirmation delays
 are 3 seconds for presence and 10 seconds for absence; both delays and the confidence
@@ -2597,6 +2635,7 @@ The animation list contains names, descriptions, built-in gesture intensity, upl
 User-recommended source, noted November 6, 2026:
 [BOOTH – free 3D Motion & Animation](https://booth.pm/en/browse/3D%20Motion%20&%20Animation?max_price=0&q=vrma).
 [BOOTH – Yatsuhashi Maron's shop](https://maronvtuber.booth.pm/items).
+[Mixamo Animations](https://www.mixamo.com/#/?page=1&type=Motion%2CMotionPack).
 [VRM Pose Maker](https://marmooo.github.io/vrm-pose-maker/).
 [VRM Pose Maker documentation](https://github.com/marmooo/vrm-pose-maker#file-formats).
 
@@ -2620,21 +2659,21 @@ Applications for managing and editing avatars include:
 [VTuber Maker](https://store.steampowered.com/app/1368950/VTuber_Maker/).
 [VRoidStudio](https://vroid.com/en/studio).
 
-**Settings → Avatar** contains the combined **Background and border** choice: **Transparent** shows a transparent background without a border, **Application default** restores the original gradient with its thin border, **Full screen** expands the conversation below the header to the full window width with a transparent avatar background, and **Image** offers a background from the local PNG/JPG/WebP library and a picture frame selector. Changes apply immediately and persist on the server; images are included in backups. The Picture frame selector offers No frame and frame 01. The decorative frame extends beyond the avatar view by the `main` element padding: 24 px above and below and 32 px on either side on desktop (+48 px in height and +64 px in width). Narrow screens use the current page padding. The picture frame does not change avatar camera framing or content layout. Images fill the view while preserving their aspect ratio and may be cropped.
+**Settings → Application settings → Background and border** offers these background styles: **Transparent** shows a transparent background without a border, **Application default** restores the original gradient with its thin border, **Full screen** expands the conversation below the header to the full window width with a transparent avatar background, and **Image** offers a background from the local PNG/JPG/WebP library and a picture frame selector. Changes apply immediately and persist on the server; images are included in backups. The Picture frame selector offers No frame and frame 01. The decorative frame extends beyond the avatar view by the `main` element padding: 24 px above and below and 32 px on either side on desktop (+48 px in height and +64 px in width). Narrow screens use the current page padding. The picture frame does not change avatar camera framing or content layout. Images fill the view while preserving their aspect ratio and may be cropped.
 
-### Jarvis system avatar
+### Jarvis display mode
 
-With Jarvis selected, **Settings → Avatar and display**, immediately after **Selected character**, accepts motion command replies in the current conversation language; switching opens the other saved version. Text supports the same ICU templates as event reactions. Each nonempty line is a randomly selected alternative; an empty language field means silence without fallback. For Jarvis, these texts replace the original text and vocal audio of custom events with at least one assigned animation. Skeletal animations are skipped. System events and custom events without animations use their normal reactions. Settings are saved in `.local/config.json`; distribution defaults are empty. Recognition and response selection are local, without an LLM.
+In **Settings → Application settings → Visualization**, choose **Avatar** or **Jarvis**. Returning to Avatar mode loads the last selected VRM model. Selecting Jarvis displays the motion command replies in the same section. Switching the conversation language opens the other saved version. Text supports the same ICU templates as event reactions. Each nonempty line is a randomly selected alternative; an empty language field means silence without fallback. For Jarvis, these texts replace the original text and vocal audio of custom events with at least one assigned animation. Skeletal animations are skipped. System events and custom events without animations use their normal reactions. Settings are saved in `.local/config.json`; distribution defaults are empty. Recognition and response selection are local, without an LLM.
 
-**Jarvis** is a system avatar under **Avatar → Selected avatar**. The hologram consists of Earth, spatial sound waves, a cube ring and light points distributed through a volume; it uses no VRM or skeleton. Each voice ring consists of three open, undulating bands with a fine mesh and depth even from the side. Speech produces short irregular ripples and local mesh tearing. Four thin technical circles, 2,600 light points concentrated near the voice rings and a subdued glow complete the scene; the glow slowly varies at rest and strengthens during speech. The whole scene shares spatial rotation and perspective projection. Cubes have shaded faces and glowing edges; the planet occludes distant parts of the hologram. Rendering prefers WebGL 2: particle motion, ring deformation, lighting and projection run in GPU shaders. Geometry uploads once, without textures or additional image buffers; at rest the CPU only passes animation parameters. If WebGL 2 is unavailable, the original Canvas 2D renderer is used. Selecting Jarvis does not load a human character. Outer waves react to an attached microphone (manual recording or continuous listening), inner waves to Mika's speech including streamed TTS. It does not activate the microphone itself. The planet rotates on all three axes, with bright front and subdued rear continent outlines over a fine wireframe. Bundled map data in `web/assets/jarvis/earth-coastlines.json` requires no internet.
+**Jarvis** displays a hologram outside the VRM model library. The hologram consists of Earth, spatial sound waves, a cube ring and light points distributed through a volume; it uses no VRM or skeleton. Each voice ring consists of three open, undulating bands with a fine mesh and depth even from the side. Speech produces short irregular ripples and local mesh tearing. Four thin technical circles, 2,600 light points concentrated near the voice rings and a subdued glow complete the scene; the glow slowly varies at rest and strengthens during speech. The whole scene shares spatial rotation and perspective projection. Cubes have shaded faces and glowing edges; the planet occludes distant parts of the hologram. Rendering prefers WebGL 2: particle motion, ring deformation, lighting and projection run in GPU shaders. Geometry uploads once, without textures or additional image buffers; at rest the CPU only passes animation parameters. If WebGL 2 is unavailable, the original Canvas 2D renderer is used. Selecting Jarvis does not load a human character. Outer waves react to an attached microphone (manual recording or continuous listening), inner waves to Mika's speech including streamed TTS. It does not activate the microphone itself. The planet rotates on all three axes, with bright front and subdued rear continent outlines over a fine wireframe. Bundled map data in `web/assets/jarvis/earth-coastlines.json` requires no internet.
 
 Zooming in or enlarging the window makes WebGL automatically switch to more detailed coastlines in `web/assets/jarvis/earth-coastlines-detail.json` (5,128 points instead of 2,797). Both geometries are prepared once; resizing only selects the GPU buffer. Switching accounts for display pixel density and uses separate thresholds for enabling and disabling detail to prevent flicker during small size changes. Canvas 2D retains the lightweight map.
 
-Drag to rotate the entire hologram, **Shift + drag** to roll it in the screen plane, and scroll to zoom. Automatic planet rotation pauses during interaction and smoothly resumes after a short delay. When focused, use arrows, **+/-** and **Home**. **Reset position** restores the view; adjustments last for the page session and survive avatar switching. The shared **Show avatar** choice also controls Jarvis. The hologram works in desktop companion mode; disable click-through to unlock mouse controls. Basic double-click reactions support Whole avatar and Outside avatar regions. Skeletal animations and body, lighting or ground settings do not apply to Jarvis; vocal reactions continue. Background and border are independent of avatar selection.
+Drag to rotate the entire hologram, **Shift + drag** to roll it in the screen plane, and scroll to zoom. Automatic planet rotation pauses during interaction and smoothly resumes after a short delay. When focused, use arrows, **+/-** and **Home**. **Reset position** under **Visualization** restores the view. Adjustments last for the page session and survive switching modes. **Automatic planet rotation** is saved separately, and **Show visualization** controls visibility in both modes. The hologram works in desktop companion mode; disable click-through to unlock mouse controls. Basic double-click reactions support Whole avatar and Outside avatar regions. Skeletal animations and body, lighting or ground settings do not apply to Jarvis; vocal reactions continue. Background and border are shared by both modes.
 
-Jarvis respects reduced motion and pauses rendering while hidden or saving resources. Hiding the avatar or switching avatars releases GPU geometry and shaders and shrinks the drawing buffer. Resource saving also deliberately releases the WebGL context where supported; the scene is restored on return. Base geometry including both coastline detail levels occupies approximately 2.17 MiB; the drawing buffer and driver consume additional memory according to window size and pixel density. Legacy Jarvis background settings migrate on load to the system avatar with display enabled and a transparent background. The Jarvis application palette remains separate.
+Jarvis respects reduced motion and pauses rendering while hidden or saving resources. Hiding the display or switching to Avatar mode releases GPU geometry and shaders and shrinks the drawing buffer. Resource saving also deliberately releases the WebGL context where supported; the scene is restored on return. Base geometry including both coastline detail levels occupies approximately 2.17 MiB; the drawing buffer and driver consume additional memory according to window size and pixel density. Legacy Jarvis background settings migrate on load to Jarvis mode with display enabled and a transparent background. The Jarvis application palette remains separate.
 
-Jarvis provides a working foundation for further system-avatar development. Its appearance, audio reactions and interactions will evolve through use and agreement with the user; specific enhancements and priorities remain undefined. Further development is tracked in [FUTURE_WORK.md](FUTURE_WORK.md). `web/jarvis-webgl.js` contains the GPU renderer and shaders, `web/jarvis-scene.js` the reference Canvas renderer and picking geometry, and `web/jarvis.js` audio inputs, controls and animation lifecycle. `node scripts/check_jarvis_webgl.cjs` checks actual shader compilation, comparison screenshots and context recovery, saving results to `test-output/jarvis-webgl/`. This Electron test does not replace total CPU measurements in Firefox.
+Jarvis provides a working foundation for further hologram development. Its appearance, audio reactions and interactions will evolve through use and agreement with the user; specific enhancements and priorities remain undefined. Further development is tracked in [FUTURE_WORK.md](FUTURE_WORK.md). `web/jarvis-webgl.js` contains the GPU renderer and shaders, `web/jarvis-scene.js` the reference Canvas renderer and picking geometry, and `web/jarvis.js` audio inputs, controls and animation lifecycle. `node scripts/check_jarvis_webgl.cjs` checks actual shader compilation, comparison screenshots and context recovery, saving results to `test-output/jarvis-webgl/`. This Electron test does not replace total CPU measurements in Firefox.
 
 ### Avatar shadows and color adjustments
 

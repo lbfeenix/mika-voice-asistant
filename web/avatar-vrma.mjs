@@ -10,6 +10,7 @@ import { AvatarTest } from './avatar-test.mjs';
 import { AvatarGestures, gestureDuration } from './avatar-gestures.mjs';
 import { estimateMotionTempo } from './avatar-motion-tempo.mjs';
 import { vroidPoseDocument } from './avatar-vroid-pose.mjs';
+import { readMixamoFBX } from './avatar-fbx.mjs';
 
 const motionSources = new WeakMap();
 
@@ -81,7 +82,12 @@ export const MAX_VRMA_BYTES = 10 * 1024 * 1024;
 
 // Pose Maker exports normalized local motion without a scene or a rest skeleton.
 // Resolve that skeleton at upload time so the stored clip remains self-contained.
-export function prepareVRMAUpload(buffer, vrm) {
+export function prepareVRMAUpload(buffer, vrm, filename = '') {
+  if (/\.fbx$/i.test(filename)) {
+    const output = encodeHumanoidVRMA(readMixamoFBX(buffer));
+    inspectVRMA(output);
+    return output;
+  }
   if (!(buffer instanceof ArrayBuffer) || buffer.byteLength > MAX_VRMA_BYTES)
     throw Error('Select .vrma or .vroidpose files up to 10 MiB.');
   if (buffer.byteLength >= 4 && new DataView(buffer).getUint32(0, true) === 0x46546c67)
@@ -145,9 +151,17 @@ export function prepareVRMAUpload(buffer, vrm) {
   doc.scenes = [
     { nodes: doc.nodes.map((_, index) => index).filter((index) => !children.has(index)) },
   ];
+  const result = encodeVRMAGlb(doc, [binary]);
+  inspectVRMA(result);
+  return result;
+}
+
+function encodeVRMAGlb(doc, chunks) {
   const json = new TextEncoder().encode(JSON.stringify(doc));
-  const jsonSize = Math.ceil(json.length / 4) * 4;
-  const binarySize = Math.ceil(binary.length / 4) * 4;
+  const jsonSize = (json.length + 3) & ~3;
+  const binaryLength = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+  const binarySize = (binaryLength + 3) & ~3;
+  if (28 + jsonSize + binarySize > MAX_VRMA_BYTES) throw Error('VRMA must not exceed 10 MiB.');
   const result = new ArrayBuffer(28 + jsonSize + binarySize);
   const view = new DataView(result);
   const bytes = new Uint8Array(result);
@@ -158,8 +172,11 @@ export function prepareVRMAUpload(buffer, vrm) {
   bytes.set(json, 20);
   view.setUint32(20 + jsonSize, binarySize, true);
   view.setUint32(24 + jsonSize, 0x004e4942, true);
-  bytes.set(binary, 28 + jsonSize);
-  inspectVRMA(result);
+  let offset = 28 + jsonSize;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   return result;
 }
 
@@ -326,6 +343,15 @@ export function exportGestureVRMA(vrm, kind = 'bow', intensity = 1) {
       values[i].set(q, frame * 4);
     }
   }
+  return encodeHumanoidVRMA({
+    nodes,
+    roots: root.children.map((node) => indices.get(node.name)),
+    tracks: values.map((values, node) => ({ node, path: 'rotation', times, values })),
+    name: kind,
+  });
+}
+
+function encodeHumanoidVRMA({ nodes, roots, tracks, name }) {
   const chunks = [],
     bufferViews = [],
     accessors = [];
@@ -333,59 +359,49 @@ export function exportGestureVRMA(vrm, kind = 'bow', intensity = 1) {
   const accessor = (array, type, range) => {
     const index = bufferViews.length;
     bufferViews.push({ buffer: 0, byteOffset: byteLength, byteLength: array.byteLength });
-    chunks.push(new Uint8Array(array.buffer));
+    chunks.push(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
     byteLength += array.byteLength;
     accessors.push({
       bufferView: index,
       componentType: 5126,
-      count: array.length / (type === 'VEC4' ? 4 : 1),
+      count: array.length / { SCALAR: 1, VEC3: 3, VEC4: 4 }[type],
       type,
       ...range,
     });
     return accessors.length - 1;
   };
-  const input = accessor(times, 'SCALAR', { min: [0], max: [duration] });
-  const samplers = [],
-    channels = [];
-  names.forEach((name, i) => {
-    samplers.push({ input, output: accessor(values[i], 'VEC4'), interpolation: 'LINEAR' });
-    channels.push({ sampler: i, target: { node: i, path: 'rotation' } });
+  const inputs = new Map();
+  const samplers = tracks.map(({ path, times, values }) => {
+    if (!inputs.has(times)) {
+      inputs.set(times, accessor(times, 'SCALAR', { min: [times[0]], max: [times.at(-1)] }));
+    }
+    return {
+      input: inputs.get(times),
+      output: accessor(values, path === 'rotation' ? 'VEC4' : 'VEC3'),
+      interpolation: 'LINEAR',
+    };
   });
+  const channels = tracks.map(({ node, path }, sampler) => ({ sampler, target: { node, path } }));
   const doc = {
     asset: { version: '2.0', generator: 'Mika voice avatar' },
     scene: 0,
-    scenes: [{ nodes: root.children.map((node) => indices.get(node.name)) }],
+    scenes: [{ nodes: roots }],
     nodes,
     extensionsUsed: ['VRMC_vrm_animation'],
     extensions: {
       VRMC_vrm_animation: {
         specVersion: '1.0',
-        humanoid: { humanBones: Object.fromEntries(names.map((name, node) => [name, { node }])) },
+        humanoid: {
+          humanBones: Object.fromEntries(nodes.map(({ name }, node) => [name, { node }])),
+        },
       },
     },
-    animations: [{ name: kind, samplers, channels }],
+    animations: [{ name, samplers, channels }],
     buffers: [{ byteLength }],
     bufferViews,
     accessors,
   };
-  const json = new TextEncoder().encode(JSON.stringify(doc)),
-    jsonLength = (json.length + 3) & ~3;
-  const output = new ArrayBuffer(28 + jsonLength + byteLength),
-    view = new DataView(output),
-    bytes = new Uint8Array(output);
-  [0x46546c67, 2, output.byteLength, jsonLength, 0x4e4f534a].forEach((v, i) =>
-    view.setUint32(i * 4, v, true),
-  );
-  bytes.fill(32, 20, 20 + jsonLength);
-  bytes.set(json, 20);
-  view.setUint32(20 + jsonLength, byteLength, true);
-  view.setUint32(24 + jsonLength, 0x004e4942, true);
-  let offset = 28 + jsonLength;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return output;
+  return encodeVRMAGlb(doc, chunks);
 }
 
 // Some authoring exports store relaxed arms as the skeleton's rest pose instead

@@ -1,8 +1,9 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   { JSDOM } = require('jsdom');
 (async () => {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), { runScripts: 'outside-only' }),
+  const dom = new JSDOM(readPageHtml(), { runScripts: 'outside-only' }),
     w = dom.window;
   let saved,
     saves = 0,
@@ -68,7 +69,7 @@ const assert = require('node:assert/strict'),
   ]);
   const remove = row.querySelector('.emoji-mapping-delete');
   assert.equal(remove.textContent, '');
-  assert.ok(remove.querySelector('svg'));
+  assert.ok(remove.querySelector('.ph-light.ph-trash[aria-hidden="true"]'));
   assert.equal(row.lastElementChild, remove);
   remove.click();
   await new Promise((resolve) => setImmediate(resolve));

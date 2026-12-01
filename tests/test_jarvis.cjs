@@ -4,7 +4,7 @@ const { JSDOM } = require('jsdom');
 
 (async () => {
   const dom = new JSDOM(
-    '<div id="avatarStage"></div><audio id="speechPlayer"></audio><input id="avatarEnabled" type="checkbox" checked><input id="avatarIdle" type="checkbox" checked>',
+    '<div id="avatarStage"></div><audio id="speechPlayer"></audio><input id="avatarEnabled" type="checkbox" checked><input id="jarvisIdle" type="checkbox" checked>',
     {
       url: 'http://localhost/',
       runScripts: 'outside-only',
@@ -84,6 +84,10 @@ const { JSDOM } = require('jsdom');
     next(now);
   };
   w.HlasResources = { active: false };
+  const themeStyle = w.document.createElement('style');
+  themeStyle.textContent = fs.readFileSync('web/styles/theme.css', 'utf8');
+  w.document.head.append(themeStyle);
+  w.eval(fs.readFileSync('web/theme.js', 'utf8'));
   w.AvatarLipSync = {
     envelope: () => ({ duration: 1 }),
     sample: (...args) => {
@@ -141,6 +145,18 @@ const { JSDOM } = require('jsdom');
   }
   assert.equal(reads, 1);
   assert.equal(paints, 1);
+  const colorMatrix = w.document.querySelector('#jarvisColorFilter feColorMatrix');
+  const blueContribution = () => {
+    const coefficients = colorMatrix.getAttribute('values').split(' ').map(Number);
+    return [coefficients[2], coefficients[7], coefficients[12]];
+  };
+  const [greenRed, greenGreen, greenBlue] = blueContribution();
+  assert.ok(greenGreen > greenRed && greenRed > greenBlue, 'The initial tint follows green');
+  w.HlasTheme.apply('dark', 'rose');
+  await Promise.resolve();
+  const [roseRed, roseGreen, roseBlue] = blueContribution();
+  assert.ok(roseRed > roseBlue && roseBlue > roseGreen, 'Changing themes updates the tint');
+  assert.equal(paints, 1, 'The tint update does not redraw the hologram');
   assert.ok(glowAlpha.at(-1) > 0.065, 'Microphone audio brightens the background glow');
   assert.equal(canvas.width, 500);
   assert.equal(sampleArgs, undefined, 'Microphone input does not drive the speech envelope');

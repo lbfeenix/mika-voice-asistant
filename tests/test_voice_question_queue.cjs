@@ -1,8 +1,9 @@
+const readPageHtml = require('./page-fixture.cjs');
 // LLM requests keep their order while previous answers continue playing.
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://127.0.0.1:8765',
   runScripts: 'outside-only',
 });
@@ -194,6 +195,74 @@ function question(text, id) {
     'Manual failed request',
     'Manual failures retain their recoverable draft',
   );
+
+  const reply = (id, model, status = 'complete') => ({
+    id,
+    role: 'assistant',
+    content: 'Stored reply',
+    model,
+    status,
+  });
+  const cloudReply = reply(2, 'gpt-test');
+  chat = {
+    ...chat,
+    conversation_id: 'previously-shared',
+    phase: 'idle',
+    question: '',
+    saved_messages: [reply(1, 'ollama:local'), cloudReply],
+  };
+  el('question').value = '';
+  let confirmations = 0;
+  let allowCloud = false;
+  w.confirm = () => {
+    confirmations++;
+    return allowCloud;
+  };
+  await refresh();
+  const beforeCloud = sends().length;
+  assert.equal(el('cloudChatNotice').hidden, true);
+  question('Voice question in a previously shared chat', 'shared');
+  await wait();
+  assert.equal(sends().length, beforeCloud + 1);
+  assert.equal(el('question').value, '');
+  assert.equal(confirmations, 0);
+
+  chat = {
+    ...chat,
+    phase: 'idle',
+    saved_messages: [
+      ...chat.saved_messages,
+      reply(3, 'ollama:local'),
+      reply(4, 'ollama-cloud:remote'),
+      reply(5, 'local-memory'),
+      reply(6, 'gpt-test', 'error'),
+    ],
+  };
+  await refresh();
+  assert.equal(el('cloudChatNotice').hidden, false);
+  question('Voice question after new local context', 'new-local');
+  await wait();
+  assert.equal(sends().length, beforeCloud + 1);
+  assert.equal(confirmations, 0, 'Automatic sending never opens a confirmation dialog');
+  assert.equal(el('question').value, 'Voice question after new local context');
+  await el('sendQuestion').onclick();
+  assert.equal(confirmations, 1);
+  assert.equal(sends().length, beforeCloud + 1);
+  assert.equal(el('question').value, 'Voice question after new local context');
+  allowCloud = true;
+  await el('sendQuestion').onclick();
+  await wait();
+  assert.equal(confirmations, 2);
+  assert.equal(sends().length, beforeCloud + 2);
+  assert.equal(el('question').value, '');
+  chat = { ...chat, phase: 'idle' };
+  await refresh();
+  el('chatModel').dispatchEvent(new w.Event('change'));
+  question('Voice question after confirmation', 'confirmed');
+  await wait();
+  assert.equal(sends().length, beforeCloud + 3);
+  assert.equal(confirmations, 2, 'Changing the ChatGPT model preserves the confirmation');
+
   dom.window.close();
   console.log(
     'OK: voice FIFO waits only for LLM, preserves playing speech and drafts, rejects duplicates and clears on cancel/chat switch/stop.',

@@ -1,8 +1,9 @@
+const readPageHtml = require('./page-fixture.cjs');
 // Saved audio shares the speech queue and never calls synthesis or model loading.
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   { JSDOM } = require('jsdom');
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://127.0.0.1:8765',
   runScripts: 'outside-only',
 });
@@ -19,9 +20,9 @@ let paused = true,
 const savedSection = el('vocalReactionStatus').closest('details');
 assert.ok(savedSection, 'Saved reactions have their own collapsible section');
 assert.equal(
-  savedSection.previousElementSibling,
-  d.querySelector('#speechSettings'),
-  'Saved reactions have a separate section immediately after TTS settings',
+  savedSection.parentElement,
+  d.querySelector('.settings-content'),
+  'Saved reactions have their own settings tab',
 );
 assert.equal(
   savedSection.closest('#speechTest'),

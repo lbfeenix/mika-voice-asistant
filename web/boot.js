@@ -16,7 +16,9 @@
   }
   try {
     await script('/i18n.js');
-    await window.HlasI18n?.ready;
+    const [settingsResponse] = await Promise.all([fetch('/settings.html'), window.HlasI18n?.ready]);
+    if (!settingsResponse.ok) throw new Error('Unable to load /settings.html');
+    document.getElementById('sharedSettings').innerHTML = await settingsResponse.text();
     await script('/message-format.js');
     await script('/settings.js');
     await window.HlasSettings.ready;
@@ -37,6 +39,7 @@
       'help',
       'time',
       'location',
+      'weather',
       'attachments',
       'expressions',
       'voice-routing',

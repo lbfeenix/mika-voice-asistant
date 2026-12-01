@@ -1,3 +1,4 @@
+import readPageHtml from './page-fixture.cjs';
 import { AnimationClicks } from '../web/avatar-clicks.mjs';
 import { AvatarPicker, bindAvatarDoubleClick } from '../web/avatar-picking.mjs';
 import { AvatarGaze } from '../web/avatar-gaze.mjs';
@@ -22,7 +23,7 @@ import { MusicLegs } from '../web/avatar-music-legs.mjs';
 import { MusicAnimations } from '../web/music-animations.mjs';
 import { mountMusicPanel } from '../web/music-ui.mjs';
 import { mountReactions } from '../web/reactions.mjs';
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://127.0.0.1:8765',
   runScripts: 'outside-only',
   pretendToBeVisual: true,
@@ -461,7 +462,9 @@ assert.deepEqual(JSON.parse(JSON.stringify(await w.testUseJarvis())), {
 assert.equal(w.document.getElementById('avatarCanvas').hidden, true);
 assert.equal(w.document.getElementById('jarvisAvatar').hidden, false);
 assert.equal(w.document.getElementById('avatarStage').dataset.avatarRenderer, 'jarvis');
-assert.equal(w.document.getElementById('avatarResetPosition').disabled, false);
+assert.equal(w.document.getElementById('avatarResetPosition').disabled, true);
+assert.equal(w.document.getElementById('jarvisResetPosition').disabled, false);
+assert.equal(w.document.getElementById('jarvisSettingsFields').hidden, false);
 assert.equal(await w.HlasAvatarReactions.playList(['missing-animation']), true);
 assert.equal(w.HlasAvatarRemarks.initiativeBusy, false);
 assert.equal(w.HlasAvatarRemarks.prepare(), true, 'System avatars retain automatic voice remarks');

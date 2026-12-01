@@ -1,3 +1,4 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -124,7 +125,7 @@ const settle = async () => {
   assert.equal(runner.busy, false, 'Failure handlers cannot recurse');
 }
 {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost:8765',
       runScripts: 'outside-only',
     }),
@@ -489,7 +490,7 @@ const settle = async () => {
   dom.window.close();
 }
 {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost:8765',
     }),
     w = dom.window,
@@ -548,7 +549,7 @@ for (const initial of [
   defaults.eventReactions.filter((item) => !item.event.startsWith('photo-')),
   [],
 ]) {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
     url: 'http://localhost:8765',
   });
   const w = dom.window,
@@ -589,7 +590,7 @@ console.log(
 );
 
 {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost:8765',
     }),
     w = dom.window,
@@ -634,7 +635,7 @@ console.log(
 }
 
 {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost:8765',
     }),
     w = dom.window,

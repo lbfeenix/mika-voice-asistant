@@ -40,10 +40,11 @@ FILE_SUFFIX = re.compile(
     r"\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|md|txt|csv|wav|mp3|pdf|docx|xlsx|pptx|onnx|vrm|vrma|html|css|xml|exe|cmd|ps1|log|yaml|yml|toml|ini)$",
     re.IGNORECASE,
 )
+FENCE_OPENING = re.compile(r"^ {0,3}(?:`{3,}(?=[^`\r\n]*\r?$)|~{3,})", re.MULTILINE)
 
 
-def speech_links(text):
-    """Keep descriptive link labels and remove URL bodies without eating prose."""
+def speech_links(text, language):
+    """Keep descriptive labels and read only the hostname of visible URLs."""
     pattern = re.compile(r"(!?)\[([^\]\n]*)\]\(")
     result, offset = [], 0
     while match := pattern.search(text, offset):
@@ -60,9 +61,9 @@ def speech_links(text):
             end += 1
         offset = min(end, len(text))
     result.append(text[offset:])
-    text = "".join(result)
+    text = re.sub(r"<(https?://[^\s<>]+)>", r"\1", "".join(result), flags=re.IGNORECASE)
 
-    def remove(match):
+    def shorten(match):
         value = match[0]
         previous = text[match.start() - 1 : match.start()] if match.start() else ""
         if previous and (previous.isalnum() or previous in "_@/\\"):
@@ -87,9 +88,53 @@ def speech_links(text):
                 end -= 1
             else:
                 break
-        return " " + value[end:]
+        authority = re.split(
+            r"[/?#]", re.sub(r"^https?://", "", value[:end], flags=re.I), maxsplit=1
+        )[0]
+        host = re.match(r"(?:\[[a-f\d:.]+\]|(?:[^\W_]|[.-])+)", authority.rsplit("@", 1)[-1], re.I)
+        hostname = host[0].rstrip(".") if host else " "
+        dot = " tečka " if language == "cs" else " dot "
+        return hostname.replace(".", dot) + value[end:]
 
-    return WEB_ADDRESS.sub(remove, text)
+    return WEB_ADDRESS.sub(shorten, text)
+
+
+def speech_markup(text, language):
+    def prose(value):
+        value = speech_links(value, language)
+        value = re.sub(r"<\s*>", "", value)
+        value = re.sub(
+            r"""</?[A-Za-z][\w:-]*(?:\s(?:"[^"]*"|'[^']*'|[^"'<>])*)?/?>|<!--[\s\S]*?-->""",
+            "",
+            value,
+        )
+        value = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s+|>(?!\s*=?\s*[+−-]?\d)\s*|[-*+]\s+)", "", value)
+        value = re.sub(r"(?m)^\s*[-|: ]{3,}\s*$", "", value)
+        value = re.sub(r"(\d)\s*\*(?=\s*[+−-]?\d)", r"\1 × ", value)
+        return normalize_abbreviations(value, language).translate(str.maketrans("", "", "*_`|"))
+
+    parts, offset = [], 0
+    while opening := FENCE_OPENING.search(text, offset):
+        parts.append(prose(text[offset : opening.start()]))
+        marker = opening[0].lstrip()
+        first_line_end = text.find("\n", opening.end())
+        closing = re.compile(rf"^[ \t]{{0,3}}{marker[0]}{{{len(marker)},}}[ \t]*\r?$", re.MULTILINE)
+        close = closing.search(text, first_line_end + 1) if first_line_end != -1 else None
+        body = ""
+        if first_line_end != -1:
+            body_end = close.start() if close else len(text)
+            body = re.sub(r"\r?\n\Z", "", text[first_line_end + 1 : body_end])
+        if "\n" in body or "\r" in body:
+            parts.append(
+                " The code sample is in the text. "
+                if language == "en"
+                else " Ukázka kódu je v textu. "
+            )
+        elif body.strip():
+            parts.extend(("\n", speech_links(body.strip(), language), "\n"))
+        offset = close.end() if close else len(text)
+    parts.append(prose(text[offset:]))
+    return "".join(parts)
 
 
 def add_audio_lead_in(data, milliseconds=125):
@@ -116,20 +161,7 @@ def add_audio_lead_in(data, milliseconds=125):
 
 
 def spoken_text(text, language="cs"):
-    # Avoid narrating formatting, raw web addresses and fenced source code.
-    text = re.sub(
-        r"```[\s\S]*?```",
-        (" The code sample is in the text. " if language == "en" else " Ukázka kódu je v textu. "),
-        text,
-    )
-    text = speech_links(text)
-    text = re.sub(r"<\s*>", "", text)
-    text = re.sub(r"</?[A-Za-z][\w:-]*(?:\s[^>\n]*)?/?>|<!--[\s\S]*?-->", "", text)
-    text = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s+|>(?!\s*=?\s*[+−-]?\d)\s*|[-*+]\s+)", "", text)
-    text = re.sub(r"(?m)^\s*[-|: ]{3,}\s*$", "", text)
-    text = re.sub(r"(\d)\s*\*(?=\s*[+−-]?\d)", r"\1 × ", text)
-    text = normalize_abbreviations(text, language)
-    text = re.sub(r"[*_`|]", "", text)
+    text = speech_markup(text, language)
     text = normalize_notation(text, language)
     text = EMOTICON.sub(" ", EMOJI.sub(" ", text))
     signs = json.loads(SYMBOLS_PATH.read_text(encoding="utf-8")).get(language, {})

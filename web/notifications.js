@@ -1,25 +1,9 @@
 (() => {
   'use strict';
-  const nav = document.querySelector('.companion-actions');
-  if (!nav) return;
   const t = (value) => window.HlasI18n?.t(value) || value;
-  const button = document.createElement('button');
-  button.id = 'openNotifications';
-  button.type = 'button';
-  button.className = 'secondary header-icon notification-bell';
-  button.setAttribute('aria-haspopup', 'dialog');
-  button.setAttribute('aria-controls', 'notificationCenter');
-  button.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="notification-count" hidden></span>`;
-  const chatToggle = nav.querySelector('#toggleChat');
-  if (chatToggle) chatToggle.before(button);
-  else nav.prepend(button);
-  const badge = button.querySelector('span');
-  const dialog = document.createElement('dialog');
-  dialog.id = 'notificationCenter';
-  dialog.className = 'notification-center';
-  dialog.setAttribute('aria-labelledby', 'notificationHeading');
-  dialog.innerHTML = `<div class="notification-heading" data-dialog-handle title="Drag the header to move this window"><h2 id="notificationHeading">Notifications</h2><button type="button" class="secondary notification-close">Close</button></div><p class="hint">Select a notification to mark it as read.</p><div class="notification-items"></div><p class="hint notification-status" role="status" aria-live="polite"></p><button type="button" class="secondary notification-more" hidden>Load more</button>`;
-  document.querySelector('main').append(dialog);
+  const button = document.getElementById('openNotifications');
+  const badge = button.querySelector('.notification-count');
+  const dialog = document.getElementById('notificationCenter');
   const list = dialog.querySelector('.notification-items'),
     status = dialog.querySelector('.notification-status'),
     more = dialog.querySelector('.notification-more');

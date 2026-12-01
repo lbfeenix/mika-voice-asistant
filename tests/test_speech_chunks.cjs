@@ -32,11 +32,35 @@ assert.deepEqual(chunks.push('Hodnota je 3.14 a např. pět metrů. Další'), [
 ]);
 assert.deepEqual(chunks.push('Hodnota je 3.14 a např. pět metrů. Další', true), ['Další']);
 chunks = new SpeechChunks();
-const code = 'Zde je kód:\n```js\nprint("Nečti tuto větu.");\n```\nPotom pokračuj. Ještě něco.';
+const code =
+  'Zde je kód:\n```js\nprint("Nečti tuto větu.");\nprint("Ani tuto.");\n```\nPotom pokračuj. Ještě něco.';
 const pieces = chunks.push(code, true);
 assert.equal(pieces.join(' '), 'Zde je kód: Potom pokračuj. Ještě něco.');
+for (const marker of ['```', '````', '~~~']) {
+  const command = 'git restore cesta/k/souboru';
+  const block = `${marker}sh\r\n${command}\r\n${marker[0]}${marker}`;
+  const answer = `Příkaz.\n${block}\r\nHotovo.`;
+  const parser = new SpeechChunks(20);
+  const parts = [];
+  for (let i = 1; i <= answer.length; i++)
+    parts.push(...parser.push(answer.slice(0, i), i === answer.length));
+  assert.equal(SpeechChunks.clean(block), command);
+  assert.equal(
+    parts.map((part) => SpeechChunks.clean(part)).join(' '),
+    `Příkaz. ${command} Hotovo.`,
+  );
+  assert.ok(
+    parts.some((part) => part.includes(block)),
+    'Preserve the complete command for synthesis',
+  );
+}
 chunks = new SpeechChunks();
-assert.deepEqual(chunks.push('Před kódem. ```js\nneukončený kód', true), ['Před kódem.']);
+assert.deepEqual(chunks.push('Před kódem.\n```js\nneukončený kód\ndruhý řádek', true), [
+  'Před kódem.',
+]);
+chunks = new SpeechChunks();
+assert.deepEqual(chunks.push('```sh\necho $FILE_NAME\n'), []);
+assert.deepEqual(chunks.push('```sh\necho $FILE_NAME\n', true), ['```sh\necho $FILE_NAME']);
 chunks = new SpeechChunks();
 const long = 'slovo '.repeat(150).trim();
 const bounded = chunks.push(long, true);
@@ -215,12 +239,17 @@ for (const example of linkCases) {
     for (let i = 1; i <= example.text.length; i++)
       parts.push(...parser.push(example.text.slice(0, i), i === example.text.length));
     assert.deepEqual(
-      words(parts.join(' ')),
+      words(parts.map((part) => SpeechChunks.clean(part)).join(' ')),
       words(example.clean),
       'No spoken URL fragments during incremental parsing: ' + example.text,
     );
     assert.deepEqual(
-      words(new SpeechChunks(80, 0, split).push(example.text, true).join(' ')),
+      words(
+        new SpeechChunks(80, 0, split)
+          .push(example.text, true)
+          .map((part) => SpeechChunks.clean(part))
+          .join(' '),
+      ),
       words(example.clean),
       'Saved-answer URL cleanup: ' + example.text,
     );
@@ -235,9 +264,13 @@ for (let i = 1; i <= longAddress.length; i++)
     ...longAddressParser.push(longAddress.slice(0, i), i === longAddress.length),
   );
 assert.deepEqual(
-  words(longAddressParts.join(' ')),
-  ['Read', 'then', 'continue'],
+  words(longAddressParts.map((part) => SpeechChunks.clean(part)).join(' ')),
+  ['Read', 'example', 'org', 'then', 'continue'],
   'The length limit must never split a URL',
+);
+assert.equal(
+  SpeechChunks.clean('[https://example.md/path](https://other.example/target)', true),
+  'https://example.md',
 );
 console.log(
   'OK: protocols, bare domains, www, URL punctuation/parentheses, nested Markdown links and no partial URLs in incremental speech.',

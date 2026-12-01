@@ -57,3 +57,11 @@
 ## Build form controls
 
 - Keep the design consistent across forms. Reuse existing designs or CSS classes whenever possible.
+
+## Style interface typography and controls
+
+- Use the shared font sizes from `web/styles/style.css` at every viewport width. Use --font-size-badge only for badges containing at most three words or a number, --font-size-note for supplementary text such as hints and metadata, and --font-size-standard for standard text, field labels, buttons, links, disclosure summaries and section headings. For H1 - H6 use corresponding predefined sizes --font-size-h...
+- Use H1 - H6 for real headings not in settings texts for highlighting.
+- Choose a clear, consistent appearance for each control based on its purpose. A button can use link styling and a link can use button styling. Avoid mixing visual cues from both styles on a single control when the result is ambiguous.
+- Use theme accents where they identify interactive controls or their states, including tabs and carousel controls. Keep passive text and headings neutral when an accent would suggest that they are interactive. Preserve meaningful status colors.
+- Fix specific ambiguities using the existing component styles.

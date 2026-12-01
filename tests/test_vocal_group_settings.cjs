@@ -1,3 +1,4 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
@@ -5,7 +6,7 @@ const distribution = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'))
 let saved = { waitingVocalGroup: 'first', monologueVocalGroup: '' };
 const pages = [];
 async function page() {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
     url: 'http://localhost',
     runScripts: 'outside-only',
   });

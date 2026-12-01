@@ -46,6 +46,7 @@
     'avatarEnabled',
     'avatarLimitFps',
     'avatarIdle',
+    'jarvisIdle',
     'avatarLookAt',
     'avatarEmotions',
     'avatarRandomIdle',
@@ -58,6 +59,7 @@
     'summaryEnabled',
     'memoryEnabled',
     'topicsEnabled',
+    'weatherEnabled',
     'localCommandsLLM',
     'profileEnabled',
     'assistantEnabled',
@@ -101,6 +103,8 @@
     'musicOutput',
     'musicDanceIntensity',
     'musicDanceRhythm',
+    'weatherProvider',
+    'weatherRefreshMinutes',
   ];
   const texts = [
     'jarvisMotionRepliesCs',
@@ -210,6 +214,8 @@
   };
   const device = read(deviceKey);
   const fixedSelects = new Set([
+    'weatherProvider',
+    'weatherRefreshMinutes',
     'ollamaKeepAliveSeconds',
     'resourceMode',
     'avatarDisplayMode',

@@ -1,3 +1,4 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -5,7 +6,7 @@ import { mountReactions } from '../web/reactions.mjs';
 import { mountMusicPanel } from '../web/music-ui.mjs';
 
 const distributionDefaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
-const html = fs.readFileSync('web/index.html', 'utf8'),
+const html = readPageHtml(),
   settings = fs.readFileSync('web/settings.js', 'utf8');
 const settle = async () => {
   for (let i = 0; i < 4; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -28,10 +29,7 @@ const catalog = {
 };
 let values = { assistantAddress: 'Miko' };
 async function page(device = null, { blocked = false, conversation = false } = {}) {
-  const dom = new JSDOM(
-      conversation ? html.replace('<body>', '<body class="conversation-page">') : html,
-      { url: 'http://localhost:8765', runScripts: 'outside-only' },
-    ),
+  const dom = new JSDOM(html, { url: 'http://localhost:8765', runScripts: 'outside-only' }),
     w = dom.window,
     d = w.document;
   Object.defineProperty(d, 'hidden', { value: false, configurable: true });

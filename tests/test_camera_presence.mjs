@@ -1,3 +1,4 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -249,7 +250,7 @@ function fixture() {
   assert.equal(frameClosed, 1);
 }
 {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
     url: 'http://localhost',
     pretendToBeVisual: true,
   });

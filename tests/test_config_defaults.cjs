@@ -1,8 +1,9 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 const distribution = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
-const html = fs.readFileSync('web/index.html', 'utf8'),
+const html = readPageHtml(),
   script = fs.readFileSync('web/settings.js', 'utf8');
 let config = { values: {} },
   defaults = structuredClone(distribution.settings),
@@ -51,18 +52,22 @@ async function page(device = null) {
     el = (id) => w.document.getElementById(id);
   w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
   assert.equal(el('companionChat').hidden, false);
+  assert.equal(el('companionTools').hidden, false);
   el('toggleChat').click();
   await w.HlasSettings.flush();
   assert.equal(config.values.chatVisible, false);
   const hiddenPage = await page();
   hiddenPage.window.eval(fs.readFileSync('web/conversation.js', 'utf8'));
   const hiddenChat = hiddenPage.window.document.getElementById('companionChat');
+  const hiddenTools = hiddenPage.window.document.getElementById('companionTools');
   assert.equal(hiddenChat.hidden, true, 'A reload restores the saved hidden chat');
+  assert.equal(hiddenTools.hidden, true, 'The saved setting also hides the left panel');
   assert.equal(
     hiddenPage.window.document.getElementById('toggleChat').getAttribute('aria-expanded'),
     'false',
   );
   hiddenPage.window.document.getElementById('toggleChat').click();
+  assert.equal(hiddenTools.hidden, false);
   await hiddenPage.window.HlasSettings.flush();
   assert.equal(config.values.chatVisible, true);
   hiddenPage.window.close();

@@ -120,7 +120,7 @@ class LimitLedger:
         except (OSError, ValueError):
             self.state = {}
 
-    def update(self, account, windows, now=None):
+    def update(self, account, windows, now=None, *, record_alerts=None):
         now = time.time() if now is None else now
         state = deepcopy(self.state)
         state["version"] = 1
@@ -140,12 +140,27 @@ class LimitLedger:
             highest = 0 if renewed else previous.get("severity", 0)
             remaining = window["remainingPercent"]
             severity = 3 if remaining == 0 else 2 if remaining < 10 else 1 if remaining < 20 else 0
+            period_reset = reset if renewed or not previous else previous["resetsAt"]
             if severity > highest:
-                alerts.append({"window": key, "threshold": (20, 10, 0)[severity - 1], **window})
+                threshold = (20, 10, 0)[severity - 1]
+                fingerprint = hashlib.sha256(
+                    f"{account}:{key}:{float(period_reset).hex()}:{threshold}".encode()
+                ).hexdigest()
+                alerts.append(
+                    {
+                        "id": f"codex-limit:{fingerprint}",
+                        "window": key,
+                        "threshold": threshold,
+                        **window,
+                    }
+                )
             account_windows[key] = {
-                "resetsAt": reset if renewed or not previous else previous["resetsAt"],
+                "resetsAt": period_reset,
                 "severity": max(highest, severity),
             }
+        if alerts and record_alerts is not None:
+            # A failed history write leaves the threshold eligible for retry.
+            record_alerts(alerts)
         if state != self.state:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             temporary = self.path.with_suffix(".tmp")
@@ -156,11 +171,14 @@ class LimitLedger:
 
 
 class CodexLimitMonitor:
-    def __init__(self, directory, *, command=codex_command, interval=60, timeout=20):
+    def __init__(
+        self, directory, *, command=codex_command, interval=60, timeout=20, record_alerts=None
+    ):
         self.ledger = LimitLedger(Path(directory) / "codex-limit-alerts.json")
         self.command = command
         self.interval = interval
         self.timeout = timeout
+        self.record_alerts = record_alerts
         self.condition = threading.Condition(threading.RLock())
         self.stop = threading.Event()
         self.wake = threading.Event()
@@ -221,10 +239,10 @@ class CodexLimitMonitor:
             if isinstance(account_id, str) and account_id
             else self.account
         )
-        alerts = self.ledger.update(account, windows)
         with self.condition:
             if not self.enabled or self.stop.is_set():
                 return
+            alerts = self.ledger.update(account, windows, record_alerts=self.record_alerts)
             self.events.extend({"event": "codex-limit", **alert} for alert in alerts)
             self.events = self.events[-20:]
             self._status("ready" if windows or credits else "unavailable", windows, credits)

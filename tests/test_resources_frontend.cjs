@@ -1,9 +1,10 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 
 (async () => {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
     url: 'http://127.0.0.1:8765/',
     runScripts: 'outside-only',
   });
@@ -50,6 +51,17 @@ const { JSDOM } = require('jsdom');
   assert.equal(window.HlasResources.active, false);
   assert.equal(window.HlasResources.nativeReminders, true);
   assert.equal(window.document.getElementById('resourceBanner').hidden, true);
+
+  const avatarStatus = el('avatarStatus');
+  assert.equal(el('companionPhase').textContent, 'Loading avatar…');
+  avatarStatus.hidden = true;
+  await new Promise(setImmediate);
+  assert.equal(el('companionPhase').textContent, 'Voice listening is off');
+  assert.equal(el('companionTooltip').textContent, 'Voice listening is off');
+  avatarStatus.hidden = false;
+  await new Promise(setImmediate);
+  assert.equal(el('companionPhase').textContent, 'Loading avatar…');
+  assert.equal(el('companionTooltip').textContent, 'Loading local model…');
 
   async function poll() {
     const callback = timers.values().next().value;

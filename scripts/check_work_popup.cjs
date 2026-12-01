@@ -115,6 +115,9 @@ app
         const item = document.createElement('script'); item.src = src; item.onload = resolve; item.onerror = reject; document.body.append(item);
       });
       await script('/i18n.js'); await HlasI18n.ready;
+      const settings = await fetch('/settings.html');
+      if (!settings.ok) throw Error('Unable to load /settings.html');
+      document.getElementById('sharedSettings').innerHTML = await settings.text();
       const defaults = (await (await fetch('/api/settings')).json()).defaults;
       window.HlasSettings = { defaults, get: key => defaults[key], updateBrand() {}, notify(message) { throw Error(message); } };
       await script('/conversation.js'); await script('/topics.js'); await script('/attachments.js');
@@ -127,11 +130,55 @@ app
       const stream = canvas.captureStream(1);
       window.photo = mountPhotoCamera(document, window, { acquire: async () => ({ stream, release() {} }) });
       window.HlasWorkPopup.close();
-      document.querySelector('.chat-compose-actions').scrollIntoView({ block: 'center' });
-      document.getElementById('supplementMenu').open = true;
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return true;
     })()`);
+      for (const [width, height, fullscreen] of [
+        [1320, 720, false],
+        [1320, 720, true],
+        [520, 720, false],
+      ]) {
+        window.setContentSize(width, height);
+        const layout = await window.webContents.executeJavaScript(`(async () => {
+          document.body.classList.toggle('display-fullscreen', ${fullscreen});
+          const details = document.getElementById('supplementMenu');
+          const trigger = details.querySelector('summary');
+          const menu = details.querySelector('.supplement-options');
+          const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          trigger.scrollIntoView({ block: 'end' });
+          trigger.click();
+          await nextPaint();
+          const anchor = trigger.getBoundingClientRect();
+          const bounds = menu.getBoundingClientRect();
+          const buttons = [...menu.querySelectorAll('button')].map(button => {
+            const rect = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+          });
+          menu.firstElementChild.focus();
+          menu.firstElementChild.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          await nextPaint();
+          return {
+            visible: bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight,
+            anchored: Math.abs(bounds.left - anchor.left) < 1 &&
+              (Math.abs(bounds.top - anchor.bottom - 4) < 1 || Math.abs(anchor.top - bounds.bottom - 4) < 1),
+            buttons,
+            dismissed: !details.open && !menu.getBoundingClientRect().width && document.activeElement === trigger
+          };
+        })()`);
+        const mode = `${width}x${height}${fullscreen ? ' fullscreen' : ''}`;
+        assert.ok(
+          layout.visible && layout.anchored,
+          `Supplement menu must fit next to its trigger in ${mode}`,
+        );
+        assert.deepEqual(layout.buttons, [true, true], `Both options must be clickable in ${mode}`);
+        assert.ok(layout.dismissed, `Escape must close the menu and focus its trigger in ${mode}`);
+      }
+      window.setContentSize(1320, 980);
+      await window.webContents.executeJavaScript(`(async () => {
+        const trigger = document.querySelector('#supplementMenu > summary');
+        trigger.scrollIntoView({ block: 'end' });
+        trigger.click();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      })()`);
       fs.writeFileSync(
         path.join(output, 'menu.png'),
         (await window.webContents.capturePage()).toPNG(),

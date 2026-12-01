@@ -1,11 +1,12 @@
+const readPageHtml = require('./page-fixture.cjs');
 // Real view, chat and speech controllers with synthetic audio/network only.
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const dom = new JSDOM(
-  fs.readFileSync('web/index.html', 'utf8').replace('<body>', '<body class="conversation-page">'),
-  { url: 'http://127.0.0.1:8765/conversation', runScripts: 'outside-only' },
-);
+const dom = new JSDOM(readPageHtml(), {
+  url: 'http://127.0.0.1:8765/conversation',
+  runScripts: 'outside-only',
+});
 const w = dom.window,
   el = (id) => w.document.getElementById(id),
   played = [],
@@ -76,26 +77,47 @@ const refresh = async () => {
   assert.ok(el('companionPhase').closest('.brand'));
   assert.equal(w.document.querySelector('.companion-status'), null);
   const actions = el('chatMessages').querySelector('.chat-message-actions');
-  assert.ok(actions.querySelector('.answer-replay'));
+  const replay = actions.querySelector('.answer-replay');
+  assert.ok(actions.parentElement.matches('.eyebrow.chat-message-meta'));
+  assert.ok(replay.querySelector('.ph-light.ph-play[aria-hidden="true"]'));
+  assert.equal(replay.textContent.trim(), '');
+  assert.equal(replay.getAttribute('aria-label'), 'Play response');
   assert.equal(actions.lastElementChild.classList.contains('message-copy'), true);
-  el('chatMessages').querySelector('.answer-replay').click();
+  el('assistantName').value = 'Mika';
+  el('assistantName').dispatchEvent(new w.Event('input'));
+  assert.equal(el('chatMessages').querySelector('.answer-replay'), replay);
+  replay.click();
   await settle();
   const player = el('speechPlayer'),
     original = player.closest('.chat-message');
   assert.equal(original.dataset.messageKey, 'old');
   assert.equal(played.length, 1);
+  const grid = el('companionVisual').parentElement;
+  assert.deepEqual(
+    Array.from(grid.children, (panel) => panel.id),
+    ['companionVisual', 'companionTools', 'companionChat'],
+  );
+  assert.equal(el('toggleChat').getAttribute('aria-controls'), 'companionTools companionChat');
+  const scrollPositions = [];
+  Object.defineProperty(w, 'scrollY', {
+    get: () => (el('companionChat').hidden ? 0 : 120),
+  });
+  w.scrollTo = (_x, y) => scrollPositions.push(y);
   el('toggleChat').click();
   assert.equal(el('companionChat').hidden, true);
-  assert.ok(el('companionVisual').closest('.companion-grid').classList.contains('chat-hidden'));
+  assert.equal(el('companionTools').hidden, true);
+  assert.ok(grid.classList.contains('side-panels-hidden'));
   assert.ok(w.document.body.classList.contains('avatar-focus'));
   assert.ok(el('toggleChat').classList.contains('secondary'));
   assert.equal(el('toggleChat').getAttribute('aria-pressed'), 'false');
-  assert.ok(el('toggleChat').querySelector('svg.chat-icon path'));
-  assert.equal(el('toggleChat').textContent, '');
+  assert.ok(el('toggleChat').querySelector('.ph-light.ph-chat-circle-dots[aria-hidden="true"]'));
+  assert.equal(el('toggleChat').textContent.trim(), '');
   assert.equal(el('toggleChat').getAttribute('aria-expanded'), 'false');
   assert.equal(player.paused, false);
   el('toggleChat').click();
   assert.equal(el('companionChat').hidden, false);
+  assert.equal(el('companionTools').hidden, false);
+  assert.deepEqual(scrollPositions, [0, 120]);
   assert.equal(played.length, 1, 'Hiding and showing chat must not restart audio');
   assert.equal(w.document.body.classList.contains('avatar-focus'), false);
   assert.equal(el('toggleChat').classList.contains('secondary'), false);

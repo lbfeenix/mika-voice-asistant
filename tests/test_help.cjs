@@ -1,3 +1,4 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
@@ -6,7 +7,7 @@ const settle = async () => {
 };
 (async () => {
   for (const conversation of [false, true]) {
-    const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+    const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost:8765',
       runScripts: 'outside-only',
     });

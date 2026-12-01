@@ -1,0 +1,2235 @@
+<p id="settingsStatus" class="hint" role="alert" hidden></p>
+<div class="settings-tabs" role="tablist" aria-label="Settings" aria-orientation="vertical"></div>
+<div class="settings-content">
+  <details id="applicationSettings" class="card settings-panel">
+    <summary>Application settings</summary>
+    <fieldset id="appearanceSettings" class="form-fieldset" aria-labelledby="appearanceHeading">
+      <legend id="appearanceHeading">Appearance</legend>
+
+      <div class="appearance-grid">
+        <div>
+          <label for="themeMode">Theme</label>
+          <select id="themeMode">
+            <option value="dark" selected>Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+        <div>
+          <label for="themeColor">Color variant</label>
+          <select id="themeColor">
+            <option value="green" selected>Green</option>
+            <option value="blue">Blue</option>
+            <option value="violet">Purple</option>
+            <option value="rose">Rose</option>
+            <option value="amber">Amber</option>
+            <option value="jarvis" data-i18n-ignore>Jarvis</option>
+          </select>
+        </div>
+      </div>
+    </fieldset>
+    <fieldset id="languageSettings" class="form-fieldset" aria-labelledby="languageHeading">
+      <legend id="languageHeading">Languages</legend>
+
+      <div class="appearance-grid">
+        <div>
+          <label for="uiLanguage">Interface language</label>
+          <select id="uiLanguage">
+            <option value="cs">Czech</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div>
+          <label for="communicationLanguage">Conversation language</label>
+          <select id="communicationLanguage">
+            <option value="cs">Czech</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div>
+          <label for="recognitionLanguage">Speech recognition language</label>
+          <select id="recognitionLanguage">
+            <option value="communication">Match conversation language</option>
+            <option value="cs">Czech</option>
+            <option value="en">English</option>
+            <option value="auto">Detect language automatically</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint" data-template-help>
+        Interface and conversation languages are independent. The address and voice are saved per
+        conversation language; event phrases follow the conversation language. For short commands,
+        selecting a language is more accurate than automatic detection.
+      </p>
+      <p class="hint" data-template-help>
+        Edit texts in the conversation language. ICU templates select assistantGender and userGender
+        using female and male. The required other branch copies male. Identical forms use plain
+        text. Put each alternative on one line.
+      </p>
+      <p class="hint" data-template-help>
+        Regeneration sends saved texts to the selected model in batches of up to 25 texts and
+        replaces texts in the other languages, including manual edits. The current language stays
+        unchanged. Previous texts can be restored.
+      </p>
+      <div class="button-row">
+        <button id="regenerateLanguages" type="button" class="secondary">
+          Regenerate other languages
+        </button>
+        <button id="cancelLanguageGeneration" type="button" class="secondary" hidden>
+          Cancel generation
+        </button>
+        <button id="undoLanguageGeneration" type="button" class="secondary" disabled>
+          Restore previous texts
+        </button>
+      </div>
+      <progress id="languageGenerationProgress" hidden></progress>
+      <p id="languageGenerationStatus" class="hint" role="status" aria-live="polite"></p>
+    </fieldset>
+    <fieldset id="displaySettings" class="form-fieldset">
+      <legend>Background and border</legend>
+      <label for="avatarDisplayMode">Background style</label>
+      <select id="avatarDisplayMode">
+        <option value="application" selected>Application default</option>
+        <option value="fullscreen">Full screen</option>
+        <option value="image">Image</option>
+        <option value="transparent">Transparent</option>
+      </select>
+      <div id="displayPictureFields" class="form-group" hidden>
+        <div id="displayImageFields" hidden>
+          <label for="avatarBackgroundImage">Background image</label>
+          <select id="avatarBackgroundImage">
+            <option value="">No image selected</option>
+          </select>
+          <label for="displayImageUpload">Upload images</label>
+          <input
+            id="displayImageUpload"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            multiple
+            disabled
+          />
+          <p class="hint">
+            PNG, JPG or WebP, up to 20 MiB per image. Images fill the view and may be cropped.
+          </p>
+          <button id="displayImageDelete" type="button" class="secondary" disabled>
+            Delete selected image
+          </button>
+          <p id="displayImageStatus" class="hint" role="status" aria-live="polite"></p>
+        </div>
+        <div id="displayFrameFields" hidden>
+          <label for="avatarPictureFrame">Picture frame</label>
+          <select id="avatarPictureFrame">
+            <option value="">No frame</option>
+          </select>
+        </div>
+      </div>
+    </fieldset>
+    <fieldset id="visualizationSettings" class="form-fieldset">
+      <legend>Visualization</legend>
+      <label for="visualizationMode">Visualization mode</label>
+      <select id="visualizationMode" disabled>
+        <option value="avatar">Avatar</option>
+        <option value="jarvis" data-i18n-ignore>Jarvis</option>
+      </select>
+      <label class="checkbox">
+        <input type="checkbox" id="avatarEnabled" checked />
+        Show visualization
+      </label>
+      <p id="visualizationStatus" class="hint" role="status"></p>
+      <div id="jarvisSettingsFields" class="form-group" hidden>
+        <label class="checkbox">
+          <input type="checkbox" id="jarvisIdle" checked />
+          Automatic planet rotation
+        </label>
+        <button id="jarvisResetPosition" type="button" class="secondary">Reset position</button>
+        <p class="hint">
+          Drag to rotate the hologram; Shift-drag to roll, scroll to zoom. Use arrow keys, +/- and
+          Home when focused. Reset restores the view. Jarvis uses sound-reactive waves instead of
+          skeletal animations. View adjustments last for this session.
+        </p>
+        <p class="hint">
+          <span>Custom events with animations use these replies while Jarvis is selected.</span>
+          <span>One reply per line, randomly selected in the communication language.</span>
+          <span>Leave empty for silence.</span>
+        </p>
+        <label for="jarvisMotionRepliesCs">Movement command replies — Czech</label>
+        <textarea id="jarvisMotionRepliesCs" rows="5" maxlength="40039" data-i18n-ignore></textarea>
+        <label for="jarvisMotionRepliesEn">Movement command replies — English</label>
+        <textarea id="jarvisMotionRepliesEn" rows="5" maxlength="40039" data-i18n-ignore></textarea>
+      </div>
+    </fieldset>
+  </details>
+
+  <details id="resourceSettings" class="card settings-panel">
+    <summary>Resource saving</summary>
+    <label for="resourceMode">Yield resources to other applications</label>
+    <select id="resourceMode">
+      <option value="off">Off</option>
+      <option value="automatic">Automatically on Windows</option>
+      <option value="paused">Always save resources</option>
+    </select>
+    <p class="hint">
+      Resource saving pauses listening, speech, animations and voice preparation. Scheduled
+      reminders continue through Windows notifications, even without an open browser tab.
+    </p>
+    <label for="resourceGames">Games that should always take priority</label>
+    <textarea
+      id="resourceGames"
+      rows="3"
+      maxlength="4000"
+      placeholder="One executable name per line, for example game.exe"
+    ></textarea>
+    <p class="hint">
+      Automatic mode watches sustained external 3D/CPU load and low NVIDIA video memory. Listed
+      games trigger saving immediately and keep it active until they exit. GPU detection also keeps
+      saving active until the detected application exits.
+    </p>
+    <label class="checkbox">
+      <input id="nativeReminders" type="checkbox" />
+      Deliver reminders through Windows notifications
+    </label>
+    <p class="hint">
+      Windows notifications are always used while saving resources. Allow Mika in Windows priority
+      notifications to see banners during Do Not Disturb. Failed deliveries stay pending and are
+      retried.
+    </p>
+    <button id="testNativeNotification" class="secondary" type="button">
+      Test Windows notification
+    </button>
+    <p id="resourceStatus" class="hint" role="status"></p>
+  </details>
+  <details id="componentPanel" class="card settings-panel">
+    <summary>Voice components</summary>
+    <p class="hint">Piper and saved vocal sounds work without these components.</p>
+    <p class="hint">
+      Installation temporarily blocks voice processing. Uninstallation removes only the managed
+      environment; downloaded models, settings and saved sounds are retained.
+    </p>
+    <p class="hint">
+      Download and installation estimates are approximate. Required space includes temporary files;
+      actual downloads depend on cached packages and models.
+    </p>
+    <p class="hint">
+      Disk allocation counts each file once per folder. Removing an environment can free less space
+      when another cache shares its files through hard links.
+    </p>
+    <button id="refreshComponents" type="button" class="secondary">Refresh component sizes</button>
+    <p id="componentFreeSpace" class="hint"></p>
+    <p id="componentSharedCache" class="hint"></p>
+    <div id="componentItems" class="component-items"></div>
+    <p id="componentStatus" role="status" aria-live="polite"></p>
+    <progress id="componentProgress" hidden aria-label="Component installation progress"></progress>
+    <details id="componentLogDetails" class="settings-disclosure" hidden>
+      <summary>Installation log</summary>
+      <pre id="componentLog" class="component-log"></pre>
+    </details>
+  </details>
+  <details id="cameraSettings" class="card settings-panel">
+    <summary>Camera</summary>
+    <label class="checkbox">
+      <input id="cameraEnabled" type="checkbox" />
+      Detect people locally
+    </label>
+    <p class="hint">
+      The camera image stays on this computer and is not recorded. Detection does not identify
+      people. Camera access stops while the page is hidden or saving resources.
+    </p>
+    <label for="cameraDevice">Camera</label>
+    <select id="cameraDevice">
+      <option value="">Default camera</option>
+    </select>
+    <div class="camera-thresholds">
+      <div>
+        <label for="cameraArrivalSeconds">Presence confirmation (seconds)</label>
+        <input id="cameraArrivalSeconds" type="number" min="0.5" max="3600" step="0.5" />
+      </div>
+      <div>
+        <label for="cameraDepartureSeconds">Absence confirmation (seconds)</label>
+        <input id="cameraDepartureSeconds" type="number" min="0.5" max="3600" step="0.5" />
+      </div>
+      <div>
+        <label for="cameraConfidence">Detection confidence threshold</label>
+        <input id="cameraConfidence" type="number" min="0.1" max="1" step="0.05" />
+      </div>
+    </div>
+    <video
+      id="cameraPreview"
+      autoplay
+      muted
+      playsinline
+      width="320"
+      aria-label="Local camera preview"
+    ></video>
+    <p id="cameraStatus" class="hint" role="status" aria-live="polite">Camera detection is off.</p>
+    <button id="cameraRetry" type="button" class="secondary">Retry camera</button>
+    <p class="hint">
+      Assign reactions in Events using Person in front of camera and No person in front of camera.
+      Unavailable video never triggers absence. Reactions are skipped during a conversation.
+    </p>
+  </details>
+  <details id="microphoneSettings" class="card settings-panel">
+    <summary>Microphone</summary>
+    <label class="checkbox">
+      <input id="autoStartListening" type="checkbox" />
+      Start listening automatically on startup
+    </label>
+    <p class="hint">
+      If the browser blocks automatic startup, use the listening button at the top.
+    </p>
+    <label for="microphone">Input device</label>
+    <select id="microphone">
+      <option value="">System default microphone</option>
+    </select>
+    <button id="refreshMicrophones" class="secondary">Load microphones</button>
+    <p class="hint">
+      If microphone names are missing, load microphones and allow access in the browser. The
+      microphone is briefly opened to load device names, then released.
+    </p>
+
+    <div class="listen-panel">
+      <label class="checkbox">
+        <input id="continuousListen" type="checkbox" />
+        Continuous listening with a start phrase
+      </label>
+      <label class="checkbox">
+        <input id="listenWhileSpeaking" type="checkbox" />
+        Keep listening during responses with a headset
+      </label>
+      <label class="checkbox">
+        <input id="interruptOnQuestion" type="checkbox" />
+        Interrupt the reply with a new question
+      </label>
+      <p class="hint">
+        Without interruption, the next question is processed after the previous text finishes. Audio
+        is prepared ahead and played after the preceding answer.
+      </p>
+      <p class="hint">
+        Interruption requires listening during responses. A recognized start phrase or accepted
+        question interrupts speech and generation. Use a headset to prevent the microphone from
+        picking up the assistant.
+      </p>
+      <p class="hint">
+        Set start and stop phrases in Event reactions and the address in Assistant identity.
+        Addressed questions always work while listening is on. Start a conversation to speak without
+        an address.
+      </p>
+      <div class="listen-settings">
+        <label for="listenTimeout">End conversation without an address after inactivity</label>
+        <select id="listenTimeout">
+          <option value="0">Never</option>
+          <option value="10">10 seconds</option>
+          <option value="20" selected>20 seconds</option>
+          <option value="30">30 seconds</option>
+          <option value="45">45 seconds</option>
+          <option value="60">60 seconds</option>
+          <option value="90">90 seconds</option>
+          <option value="120">2 minutes</option>
+          <option value="300">5 minutes</option>
+          <option value="600">10 minutes</option>
+          <option value="900">15 minutes</option>
+          <option value="1800">30 minutes</option>
+        </select>
+        <label for="listenSilence">Pause that ends a question</label>
+        <select id="listenSilence">
+          <option value="500">0.5 seconds</option>
+          <option value="1000">1 second</option>
+          <option value="1500">1.5 seconds</option>
+          <option value="2000" selected>2 seconds</option>
+          <option value="2500">2.5 seconds</option>
+          <option value="3000">3 seconds</option>
+        </select>
+        <label for="sttStrictness">Transcription strictness · cough and noise filtering</label>
+        <select id="sttStrictness">
+          <option value="relaxed">Relaxed · accepts less certain speech</option>
+          <option value="normal">Normal · original thresholds</option>
+          <option value="strict" selected>Strict · recommended</option>
+          <option value="very-strict">Very strict · may reject short responses</option>
+        </select>
+        <p class="hint">
+          Applies to continuous listening from the next transcription. Single-word results are
+          checked more strictly. Reduce strictness if actual speech is rejected. Manual
+          transcription tests are not filtered.
+        </p>
+        <label for="listenThreshold">
+          Speech detection threshold:
+          <span id="listenThresholdValue">-42 dBFS</span>
+        </label>
+        <input id="listenThreshold" type="range" min="-60" max="-20" value="-42" step="1" />
+        <p class="hint">
+          A lower threshold captures quieter speech and more noise. Segments use sound levels and
+          pauses, not grammatical sentence detection.
+        </p>
+      </div>
+      <p id="listenStatus" role="status" aria-live="polite">Listening is off.</p>
+      <p id="listenLevel" class="hint">Voice-mode microphone is off.</p>
+      <p class="hint">
+        Speech segments are transcribed locally. Addressed questions and all speech in an open
+        conversation are accepted. Automatic sending controls submission to the selected model.
+        Without headset mode, listening pauses during AI responses and speech.
+      </p>
+    </div>
+    <div id="microphoneProcessingFields" class="microphone-processing"></div>
+    <details id="recordingTest" class="settings-disclosure">
+      <summary>Test recording</summary>
+      <button id="connect" class="secondary">Connect microphone</button>
+      <p id="recordingStatus" class="hint" role="status" aria-live="polite">
+        Record a test sentence first.
+      </p>
+      <div
+        class="meter"
+        role="meter"
+        aria-label="Microphone level"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      >
+        <div id="level"></div>
+      </div>
+      <div class="meter-label">
+        <span id="levelText">Microphone is not connected yet</span>
+        <span id="timer">00:00</span>
+      </div>
+      <div class="record-row">
+        <button id="record" disabled>
+          <span class="record-dot"></span>
+          Record a sentence
+        </button>
+        <button id="stop" class="secondary" disabled>Stop recording</button>
+      </div>
+      <div class="sample">
+        <p class="eyebrow">FIRST TEST SENTENCE</p>
+        <p id="sampleText">
+          Ahoj, dnes zkouším české rozpoznávání řeči. Zítra v půl třetí mi připomeň schůzku s
+          Petrem.
+        </p>
+        <button id="useSample" class="text-button">Use as expected transcript ↓</button>
+      </div>
+      <audio id="playback" controls hidden></audio>
+      <div class="file-row">
+        <span id="audioInfo">Recordings are limited to 60 seconds.</span>
+        <a id="download" hidden>Save WAV</a>
+      </div>
+      <p class="hint">
+        Check that the recording is clear, loud enough, and includes the start and end of the
+        sentence. The microphone is released after recording.
+      </p>
+    </details>
+  </details>
+  <details
+    id="musicPanel"
+    class="card settings-panel music-panel settings-section"
+    aria-labelledby="musicHeading"
+  >
+    <summary id="musicHeading">Music analysis</summary>
+    <div class="music-command-row">
+      <label class="checkbox">
+        <input id="musicAnalysis" type="checkbox" />
+        Enable music analysis
+      </label>
+      <div hidden>
+        <label for="musicStartPhrase">Analysis start phrase</label>
+        <textarea
+          id="musicStartPhrase"
+          rows="2"
+          maxlength="809"
+          aria-describedby="voicePhraseHint"
+          data-i18n-ignore
+        >
+poslouchej hudbu</textarea>
+      </div>
+      <div hidden>
+        <label for="musicStopPhrase">Analysis stop phrase</label>
+        <textarea
+          id="musicStopPhrase"
+          rows="2"
+          maxlength="809"
+          aria-describedby="voicePhraseHint"
+          data-i18n-ignore
+        >
+neposlouchej hudbu</textarea>
+      </div>
+    </div>
+    <div class="music-command-row">
+      <label class="checkbox">
+        <input id="musicDance" type="checkbox" />
+        Let the avatar move to the music
+      </label>
+      <div hidden>
+        <label for="musicDanceStartPhrase">Dance start phrase</label>
+        <textarea
+          id="musicDanceStartPhrase"
+          rows="2"
+          maxlength="809"
+          aria-describedby="voicePhraseHint"
+          data-i18n-ignore
+        >
+tanči podle hudby</textarea>
+      </div>
+      <div hidden>
+        <label for="musicDanceStopPhrase">Dance stop phrase</label>
+        <textarea
+          id="musicDanceStopPhrase"
+          rows="2"
+          maxlength="809"
+          aria-describedby="voicePhraseHint"
+          data-i18n-ignore
+        >
+přestaň tančit</textarea>
+      </div>
+    </div>
+    <p class="hint">
+      Set command phrases in Event reactions and precede them with the assistant's address. Starting
+      dance also starts analysis; stopping dance leaves analysis running. Audio access may require
+      browser permission.
+    </p>
+    <label for="musicSource">Music source</label>
+    <select id="musicSource">
+      <option value="microphone">Microphone selected above</option>
+      <option value="shared">Shared tab or computer audio</option>
+      <option value="windows-loopback">Computer audio through Windows (WASAPI)</option>
+    </select>
+    <div id="musicNativeControls" hidden>
+      <label for="musicOutput">Audio output to analyze</label>
+      <select id="musicOutput" data-i18n-ignore>
+        <option value="">System default audio output</option>
+      </select>
+      <button id="musicRefreshOutputs" class="text-button">Refresh audio outputs</button>
+      <p id="musicNativeStatus" class="hint" role="status"></p>
+      <p class="hint">
+        Windows capture works with Firefox and headphones without sharing the screen. Choose the
+        output that plays your music. All sound on that output is analyzed, including notifications
+        and the assistant's voice.
+      </p>
+    </div>
+    <p id="musicSharedHelp" class="hint" hidden>
+      Firefox currently does not provide shared audio. Use Windows audio capture, or open this page
+      in Chrome or Edge and enable audio sharing in the source picker.
+    </p>
+    <p class="hint">
+      For computer playback, use Windows capture or shared audio with audio sharing enabled in the
+      browser picker. For room music, use the microphone selected under Microphone.
+    </p>
+    <div id="musicTransport">
+      <p id="musicStatus" class="hint" role="status" aria-live="polite">Music analysis is off.</p>
+    </div>
+    <label for="musicDanceIntensity">Music movement intensity</label>
+    <select id="musicDanceIntensity">
+      <option value="0.5">Gentle</option>
+      <option value="1" selected>Normal</option>
+      <option value="1.5">Lively</option>
+      <option value="2">Very lively</option>
+    </select>
+    <label for="musicDanceRhythm">Dance rhythm</label>
+    <select id="musicDanceRhythm">
+      <option value="auto">Automatic</option>
+      <option value="every" selected>Every beat</option>
+      <option value="half">Every other beat (slower)</option>
+    </select>
+    <label class="checkbox">
+      <input id="musicDanceRandomTurning" type="checkbox" />
+      Random dance turning
+    </label>
+    <p class="hint">Random turns and pauses, up to 30° to either side.</p>
+    <label for="musicBpmTolerance">Dance animation BPM tolerance (± %)</label>
+    <input id="musicBpmTolerance" type="number" min="0" max="50" step="1" value="10" required />
+    <p class="hint">
+      Maximum tempo difference relative to the animation BPM. For a 120 BPM animation, 10% allows
+      music from 108 to 132 BPM. Applies to all uploaded dance animations.
+    </p>
+    <div class="appearance-grid">
+      <div>
+        <label for="musicTempoHold">Remember tempo after rhythm loss (seconds)</label>
+        <input id="musicTempoHold" type="number" min="0" max="60" step="any" value="10" required />
+      </div>
+      <div>
+        <label for="musicTempoFade">Fade after tempo hold (seconds)</label>
+        <input id="musicTempoFade" type="number" min="0.1" max="30" step="any" value="6" required />
+      </div>
+      <div>
+        <label for="musicDanceAttack">Dance start time (seconds)</label>
+        <input
+          id="musicDanceAttack"
+          type="number"
+          min="0.1"
+          max="5"
+          step="any"
+          value="0.5"
+          required
+        />
+      </div>
+      <div>
+        <label for="musicDanceRelease">Dance stop time (seconds)</label>
+        <input
+          id="musicDanceRelease"
+          type="number"
+          min="0.1"
+          max="60"
+          step="any"
+          value="1"
+          required
+        />
+      </div>
+    </div>
+    <p class="hint">
+      Hold also applies to very quiet or silent musical breaks while capture continues. Fade
+      controls how gradually movement weakens afterwards. Start time controls the response to a
+      reliable beat; stop time controls fading when movement is switched off or capture is lost.
+      Priority actions still take precedence.
+    </p>
+    <p class="hint">
+      Uploaded dance animations use the idle animation interval from Avatar settings and each clip's
+      minimum repeat interval. Between clips, the avatar uses procedural music movement.
+    </p>
+    <details id="musicDiagnostics" class="settings-disclosure">
+      <summary>Music diagnostics</summary>
+      <dl class="music-readings">
+        <div>
+          <dt>Input level</dt>
+          <dd id="musicLevel" data-i18n-ignore>—</dd>
+        </div>
+        <div>
+          <dt>Estimated tempo</dt>
+          <dd id="musicTempo" data-i18n-ignore>—</dd>
+        </div>
+        <div>
+          <dt>Tempo confidence</dt>
+          <dd id="musicConfidence" data-i18n-ignore>—</dd>
+        </div>
+        <div>
+          <dt>Onset candidates</dt>
+          <dd id="musicOnsets" data-i18n-ignore>0</dd>
+        </div>
+        <div>
+          <dt>Processed frames</dt>
+          <dd id="musicFrames" data-i18n-ignore>0</dd>
+        </div>
+        <div>
+          <dt>Analyzed duration</dt>
+          <dd id="musicDuration" data-i18n-ignore>0 s</dd>
+        </div>
+      </dl>
+      <p id="musicTempoStatus" class="hint" data-i18n-ignore>
+        Tempo analysis is waiting for audio.
+      </p>
+      <div class="music-bands">
+        <label>
+          <span>Energy</span>
+          <meter id="musicEnergy" min="0" max="1" value="0"></meter>
+        </label>
+        <label>
+          <span>Bass</span>
+          <meter id="musicBass" min="0" max="1" value="0"></meter>
+        </label>
+        <label>
+          <span>Midrange</span>
+          <meter id="musicMid" min="0" max="1" value="0"></meter>
+        </label>
+        <label>
+          <span>Treble</span>
+          <meter id="musicTreble" min="0" max="1" value="0"></meter>
+        </label>
+      </div>
+      <p class="hint">
+        The counters and meters show local processing. Tempo needs several regular onsets and may be
+        inaccurate; speech can also trigger onsets. Band meters show relative power. Audio is not
+        recorded or sent anywhere. The test stops when you leave or hide this page.
+      </p>
+    </details>
+  </details>
+  <details id="recognitionSettings" class="card settings-panel">
+    <summary>Speech to text (STT)</summary>
+    <label class="checkbox">
+      <input id="recognitionEnabled" type="checkbox" checked />
+      Enable speech recognition
+    </label>
+    <label for="model">Recognition model</label>
+    <select id="model">
+      <option value="turbo">Whisper large-v3-turbo · first test</option>
+      <option value="large-v3">Whisper large-v3 · accuracy comparison</option>
+    </select>
+    <label for="device">Compute device</label>
+    <select id="device">
+      <option value="cuda">NVIDIA GPU · INT8 / FP16</option>
+      <option value="cpu">CPU · INT8 (slower)</option>
+    </select>
+    <label class="checkbox">
+      <input id="vad" type="checkbox" />
+      Filter silence with VAD
+    </label>
+    <p class="hint">
+      Applies to manual transcription tests. Automatic listening has a separate Silero VAD setting
+      below.
+    </p>
+
+    <div id="recognitionTuningFields">
+      <p class="hint">
+        Changes are saved automatically. Stop listening or recording to edit. Reconnect an already
+        connected manual microphone after changing its processing.
+      </p>
+      <p id="recognitionTuningStatus" class="hint" role="status" aria-live="polite"></p>
+      <p id="recognitionReferenceStatus" class="hint" role="status" aria-live="polite">
+        Reference audio is off.
+      </p>
+    </div>
+    <details id="recognitionComparison" class="settings-disclosure">
+      <summary>Transcription test and comparison</summary>
+      <label class="checkbox">
+        <input id="autoTranscribe" type="checkbox" />
+        Automatically transcribe manual recordings when finished
+      </label>
+      <p class="hint">
+        Create a recording under Microphone → Test recording. Turn listening off, then transcribe
+        the same recording with different settings to compare results.
+      </p>
+      <button id="transcribe" disabled>
+        Transcribe recording
+        <span>↗</span>
+      </button>
+      <p class="hint">
+        First use downloads the model (about 1.5–3 GB). Later transcriptions use it from disk.
+        Loading time is measured separately.
+      </p>
+      <div class="results">
+        <div class="section-title">
+          <div id="status" role="status" aria-live="polite">Record a test sentence first.</div>
+          <button id="export" class="text-button" disabled>Save results as JSON</button>
+        </div>
+        <label for="reference">
+          What did you actually say?
+          <span class="optional">Optional — for an approximate word error rate.</span>
+        </label>
+        <textarea
+          id="reference"
+          rows="2"
+          placeholder="Enter the exact wording. Spell out numbers for a fair comparison."
+        ></textarea>
+        <div id="results">
+          <p class="empty">Transcripts and measured times will appear here.</p>
+        </div>
+        <p class="hint">
+          Error rate ignores capitalization and punctuation, but does not normalize numbers or
+          abbreviations. A lower RTF means faster transcription, not the total conversation latency.
+        </p>
+      </div>
+    </details>
+  </details>
+  <details id="connectionSettings" class="settings-panel settings-disclosure">
+    <summary>AI model and chat (LLM)</summary>
+    <label class="checkbox">
+      <input id="llmEnabled" type="checkbox" checked />
+      Enable language model (LLM)
+    </label>
+    <p class="hint">When disabled, Mika responds only to local commands.</p>
+    <label for="llmProvider">AI provider</label>
+    <select id="llmProvider">
+      <option value="ollama">Ollama</option>
+      <option value="chatgpt" selected>ChatGPT</option>
+    </select>
+    <div class="chat-settings">
+      <div id="chatgptModelPicker">
+        <label for="chatModel">Model available to your account</label>
+        <select id="chatModel" disabled>
+          <option value="">Connect ChatGPT first</option>
+        </select>
+      </div>
+      <div id="ollamaModelPicker" hidden>
+        <label for="ollamaModel">Ollama model</label>
+        <select id="ollamaModel" disabled>
+          <option value="">Select an Ollama model</option>
+        </select>
+        <p id="ollamaModelInfo" class="hint" role="status" hidden></p>
+        <p id="ollamaToolsWarning" class="hint" role="status" hidden>
+          This model does not support tool calling.
+          <span>Home Assistant control and flexible Mika commands are unavailable.</span>
+        </p>
+      </div>
+      <div id="ollamaGpuSettings" hidden>
+        <div class="form-grid">
+          <div>
+            <label for="ollamaNumGpu">Ollama GPU layers</label>
+            <input id="ollamaNumGpu" type="number" min="-1" max="9999" step="1" value="0" />
+            <p class="hint">
+              Use 0 for CPU only, -1 to let Ollama choose, or a positive value to limit GPU layers.
+            </p>
+          </div>
+          <div>
+            <label for="ollamaKeepAliveSeconds">Ollama model retention</label>
+            <select id="ollamaKeepAliveSeconds" aria-describedby="ollamaKeepAliveHint">
+              <option value="">Ollama default</option>
+              <option value="0">0 minutes</option>
+              <option value="30">30 seconds</option>
+              <option value="60">1 minute</option>
+              <option value="120">2 minutes</option>
+              <option value="300">5 minutes</option>
+              <option value="600">10 minutes</option>
+              <option value="1800">30 minutes</option>
+              <option value="3600">60 minutes</option>
+            </select>
+            <p id="ollamaKeepAliveHint" class="hint">
+              How long a local model stays loaded after a request. Use 0 to unload it immediately.
+            </p>
+          </div>
+        </div>
+      </div>
+      <button id="reloadModels" class="secondary" disabled>Refresh models</button>
+      <button id="newChat" class="secondary" disabled>New conversation</button>
+    </div>
+    <p id="llmModelStatus" class="hint" role="status" hidden></p>
+    <div id="chatgptSettings">
+      <div class="account-panel">
+        <div class="account-info">
+          <strong id="accountStatus">Loading connection…</strong>
+          <p class="hint" id="accountNote">
+            Signing in uses the available limits of your ChatGPT subscription.
+          </p>
+        </div>
+        <div class="account-actions">
+          <select id="accountPicker" aria-label="ChatGPT connection">
+            <option value="">Connect another account / workspace</option>
+          </select>
+          <button id="chatLogin" class="chatgpt-login" data-oai-siwc-button>
+            Continue with ChatGPT
+          </button>
+          <button id="cancelLogin" class="text-button" hidden>Cancel sign-in</button>
+          <button id="chatLogout" class="text-button" hidden>Sign out</button>
+        </div>
+      </div>
+      <p class="hint">
+        Submitting sends OpenAI the question, relevant history, attachments, enabled profile, local
+        time and optional location. Audio is not sent. This connection does not import your ChatGPT
+        conversations or memories.
+      </p>
+      <label class="checkbox">
+        <input id="webSearch" type="checkbox" checked />
+        Allow web search for current information
+      </label>
+      <a
+        href="https://chatgpt.com/#settings/Usage"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-button manage-usage"
+      >
+        Manage usage ↗
+      </a>
+    </div>
+    <label class="checkbox">
+      <input id="llmRequestLogging" type="checkbox" />
+      Save detailed LLM request logs
+    </label>
+    <p class="hint">
+      Logs include full questions, conversation context, attachments, instructions, tool calls, tool
+      results and answers. They may contain sensitive data. Logging is off by default. Entries are
+      appended to logs/llm-requests.jsonl and are not removed when logging is turned off.
+    </p>
+    <p id="ollamaSettings" class="hint" hidden>
+      Start Ollama to list its installed models. To use Home Assistant or flexible Mika commands,
+      choose a local model that supports tool calling.
+    </p>
+    <fieldset id="ollamaWebSettings" class="form-fieldset form-group" hidden>
+      <legend class="form-legend-medium">Web search</legend>
+      <label for="ollamaWebProvider">Search provider</label>
+      <select id="ollamaWebProvider" disabled>
+        <option value="ddgs">DDGS</option>
+        <option value="none" selected>None (disabled)</option>
+        <option value="ollama">Ollama Web Search</option>
+      </select>
+      <div id="ddgsWebOptions" hidden>
+        <label for="ddgsWebRegion">Search region</label>
+        <select id="ddgsWebRegion" disabled>
+          <option value="auto">Automatic (conversation language)</option>
+          <option value="cz-cs">Czechia</option>
+          <option value="wt-wt">Worldwide</option>
+        </select>
+        <p class="hint">DDGS selects a search engine automatically. No API key is needed.</p>
+      </div>
+      <div id="ollamaWebOptions" hidden>
+        <label for="ollamaWebKey">Ollama API key</label>
+        <input
+          id="ollamaWebKey"
+          type="password"
+          autocomplete="new-password"
+          maxlength="4096"
+          disabled
+        />
+        <p class="hint">Ollama Web Search may require usage credits or a subscription.</p>
+      </div>
+      <div class="button-row">
+        <button id="ollamaWebSave" class="secondary" type="button" disabled>
+          Save web search settings
+        </button>
+        <button id="ollamaWebRemove" class="text-button" type="button" disabled hidden>
+          Remove Ollama API key
+        </button>
+      </div>
+      <p class="hint">
+        Web search sends the search query to the selected service. Choose a local model with tool
+        support.
+      </p>
+      <p id="ollamaWebStatus" class="hint" role="status"></p>
+    </fieldset>
+    <label class="checkbox">
+      <input id="autoSendSTT" type="checkbox" />
+      Automatically send voice questions
+    </label>
+    <p class="hint">Repeating a test of the same manual recording does not send it again.</p>
+    <div id="modelCommandsSettings">
+      <label class="checkbox">
+        <input id="localCommandsLLM" type="checkbox" checked />
+        Understand flexible local commands with the conversation model
+      </label>
+      <p class="hint">
+        Exact local phrases still run immediately. Other questions include enabled commands in the
+        same model request. When saved memories are enabled, their catalog can also be sent to
+        identify a memory to forget.
+      </p>
+    </div>
+  </details>
+  <details
+    id="speechSettings"
+    class="card speech-panel settings-panel"
+    aria-label="Response voice (TTS)"
+  >
+    <summary>
+      Response voice (TTS)
+      <span class="badge">LOCAL · NO FEES</span>
+    </summary>
+    <label class="checkbox">
+      <input id="speechEnabled" type="checkbox" checked />
+      Enable voice playback
+    </label>
+    <div class="speech-settings">
+      <div>
+        <label for="speechVoice">Response voice</label>
+        <select id="speechVoice" disabled>
+          <option value="">Loading voices…</option>
+        </select>
+      </div>
+      <div>
+        <label for="speechSpeed">Speech speed</label>
+        <select id="speechSpeed">
+          <option value="0.5">Slowest · 0.5×</option>
+          <option value="0.7">Slower · 0.7×</option>
+          <option value="0.85">Slow · 0.85×</option>
+          <option value="1" selected>Normal · 1×</option>
+          <option value="1.15">Fast · 1.15×</option>
+          <option value="1.3">Faster · 1.3×</option>
+          <option value="1.5">Fastest · 1.5×</option>
+        </select>
+      </div>
+    </div>
+    <p class="hint">
+      Piper uses the CPU. XTTS uses the NVIDIA GPU and shares one model across its voices. Its first
+      load can take about a minute.
+    </p>
+    <p class="hint">
+      Choose a voice. Missing models download automatically and stay cached for next time.
+    </p>
+    <progress id="voiceCacheProgress" max="1" value="0" hidden></progress>
+    <p id="voiceCacheStatus" class="hint" role="status" aria-live="polite"></p>
+    <button id="voiceCacheRetry" type="button" class="secondary" hidden>
+      Retry voice preparation
+    </button>
+    <p>
+      <a id="voiceCacheLicense" target="_blank" rel="noopener noreferrer" hidden>
+        Model card and usage terms ↗
+      </a>
+    </p>
+    <p class="hint">
+      Cleanup keeps the current voice and voices saved for each conversation language. All XTTS
+      voices share one model. The local voice engine stays installed.
+    </p>
+    <button id="voiceCacheClean" type="button" class="secondary">Remove unused voice models</button>
+    <label class="checkbox">
+      <input id="autoSpeak" type="checkbox" />
+      Automatically read response text aloud
+    </label>
+    <label class="checkbox">
+      <input id="streamSpeech" type="checkbox" checked />
+      Start reading sentence by sentence before the response is complete
+    </label>
+    <label class="checkbox">
+      <input id="splitSpeechClauses" type="checkbox" checked />
+      Split sentences into smaller clauses
+    </label>
+    <p class="hint">
+      Split at commas, quotes, parentheses and similar boundaries. Applies to Piper and XTTS,
+      including saved answers.
+    </p>
+    <label class="checkbox">
+      <input id="xttsAudioStreaming" type="checkbox" />
+      Stream XTTS audio while it is generated
+    </label>
+    <p class="hint">
+      XTTS only. Starts playback before the complete segment is ready. Total generation may take
+      longer; pause and stop remain available. Seeking is available after the segment finishes.
+    </p>
+    <label for="speechVolume">Conversation volume</label>
+    <input
+      id="speechVolume"
+      type="range"
+      min="0"
+      max="100"
+      step="1"
+      aria-describedby="speechVolumeHelp"
+    />
+    <output id="speechVolumeValue" for="speechVolume" data-i18n-ignore></output>
+    <p id="speechVolumeHelp" class="hint">
+      Applies to answers, repeated reading and voice samples. Zero mutes playback.
+    </p>
+    <p class="hint">
+      Reading uses an ordered queue, including saved answers. Sentence splitting and XTTS audio
+      streaming are independent. Stopping speech also clears the queue. WAV download saves the
+      current segment.
+    </p>
+    <details id="speechTest" class="settings-disclosure">
+      <summary>Voice test</summary>
+      <label for="speechTestText">Custom test text</label>
+      <textarea id="speechTestText" rows="4" aria-describedby="speechTestTextHelp"></textarea>
+      <p id="speechTestTextHelp" class="hint">
+        Play sample reads your text using the selected voice and speed. Leave empty to use the
+        default sample in the conversation language.
+      </p>
+      <div class="button-row">
+        <button id="voiceSample" class="secondary" disabled>Play sample</button>
+        <button id="readAnswer" class="secondary" disabled>Read latest response</button>
+        <button id="stopSpeech" class="secondary" disabled>Stop speech</button>
+      </div>
+
+      <div class="file-row">
+        <span id="speechMetrics"></span>
+      </div>
+      <p id="speechStatus" role="status" aria-live="polite">Loading voice list.</p>
+      <p class="hint">
+        Reads the assistant's response. Speech stops before a new recording. Code blocks and web
+        addresses are skipped; use the sample to judge voice quality.
+      </p>
+    </details>
+    <div id="answerAudioHome">
+      <div class="answer-audio" hidden>
+        <audio id="speechPlayer" controls hidden></audio>
+        <a id="downloadSpeech" hidden>Save speech as WAV</a>
+      </div>
+    </div>
+  </details>
+  <details id="integrationsSettings" class="card settings-panel">
+    <summary>Integrations</summary>
+    <details id="codexMonitoringSettings" class="settings-panel settings-disclosure">
+      <summary>Codex usage monitoring</summary>
+      <label class="checkbox">
+        <input id="codexLimitsEnabled" type="checkbox" />
+        Monitor Codex subscription limits
+      </label>
+      <p class="hint">
+        Uses the account already signed in to Codex CLI. These are Codex limits; Mika's connected
+        account and other ChatGPT limits may differ. Monitoring runs no AI tasks.
+      </p>
+      <label for="codexLimitText">Limit warning text</label>
+      <input id="codexLimitText" type="text" maxlength="1000" data-i18n-ignore />
+      <p class="hint">
+        Edits the Codex warning event in the conversation language. Language generation includes
+        this text with other event replies. Use {limit}, {remaining} and {reset} for the limit name,
+        remaining percent and reset time.
+      </p>
+      <p id="codexLimitSaveStatus" class="hint" role="status"></p>
+      <p id="codexLimitStatus" class="hint" role="status">Monitoring is disabled.</p>
+      <div id="codexLimitWindows" class="hint" aria-live="polite"></div>
+    </details>
+    <details id="googleAgendaSettings" class="settings-panel settings-disclosure">
+      <summary>Google Calendar and Tasks</summary>
+      <p class="hint">
+        Create a Desktop app client in Google Personal Mode and download its JSON file.
+      </p>
+      <p>
+        <a
+          href="https://console.cloud.google.com/auth/overview/personal?apis=ws%2Cwsmcp%2Ctasksmcp&amp;clientType=desktop&amp;isAgent=true"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open Google Personal Mode
+        </a>
+      </p>
+      <label for="googleClientFile">Google OAuth client JSON</label>
+      <input id="googleClientFile" type="file" accept=".json,application/json" disabled />
+      <label for="googleSyncInterval">Calendar refresh interval</label>
+      <select id="googleSyncInterval" disabled>
+        <option value="30">30 seconds</option>
+        <option value="60" selected>1 minute</option>
+        <option value="300">5 minutes</option>
+        <option value="600">10 minutes</option>
+        <option value="1800">30 minutes</option>
+        <option value="3600">60 minutes</option>
+      </select>
+      <div class="button-row">
+        <button id="googleConnect" type="button" class="secondary" disabled>
+          Connect Google account
+        </button>
+        <a id="googleAuthorization" target="_blank" rel="noopener noreferrer" hidden>
+          Sign in with Google
+        </a>
+        <button id="googleCancel" type="button" class="text-button" hidden>
+          Cancel Google sign-in
+        </button>
+        <button id="googleSources" type="button" class="secondary" hidden>
+          Check Google access
+        </button>
+        <button id="googleDisconnect" type="button" class="text-button" hidden>
+          Disconnect Google account
+        </button>
+      </div>
+      <p id="googleStatus" class="hint" role="status"></p>
+      <div id="googleSourceLists" class="hint" hidden>
+        <p>Choose which calendars and task lists Mika should use.</p>
+        <p>Calendars</p>
+        <ul id="googleCalendars"></ul>
+        <p>Task lists</p>
+        <ul id="googleTaskLists"></ul>
+        <button id="googleSaveSources" type="button" class="secondary" disabled>
+          Save Google sources
+        </button>
+      </div>
+      <details id="googleUpcomingPanel" class="settings-panel settings-disclosure" hidden>
+        <summary>Upcoming Google events</summary>
+        <p class="hint">Selected calendars, next 29 days.</p>
+        <p id="googleUpcomingStatus" class="hint" role="status"></p>
+        <ul id="googleUpcomingItems"></ul>
+      </details>
+    </details>
+    <details id="homeAssistantSettings" class="settings-panel settings-disclosure">
+      <summary>Home Assistant</summary>
+      <label class="checkbox">
+        <input id="homeEnabled" type="checkbox" />
+        Enable Home Assistant tools in conversations
+      </label>
+      <p class="hint">
+        Connect over your local network or Tailscale. No ChatGPT plugin or public address is
+        required.
+      </p>
+      <label for="homeUrl">Home Assistant address</label>
+      <input
+        id="homeUrl"
+        type="url"
+        maxlength="2048"
+        placeholder="http://homeassistant.local:8123"
+        autocomplete="off"
+      />
+      <label for="homeToken">Home Assistant long-lived access token</label>
+      <input id="homeToken" type="password" maxlength="8192" autocomplete="new-password" />
+      <p class="hint">
+        Create a token in your Home Assistant user profile. A blank field keeps the saved token. The
+        token is encrypted for this Windows user and is not included in backups.
+      </p>
+      <p class="hint">
+        Only devices exposed to Assist are available. Device commands can execute immediately.
+        Questions and tool results are processed by OpenAI. Stop cannot undo an action already sent.
+      </p>
+      <div class="button-row">
+        <button id="homeSave" type="button" class="secondary" disabled>Save connection</button>
+        <button id="homeTest" type="button" class="secondary" disabled>Test connection</button>
+        <button id="homeDelete" type="button" class="text-button" disabled>
+          Remove connection
+        </button>
+      </div>
+      <p id="homeStatus" class="hint" role="status">Loading Home Assistant connection…</p>
+    </details>
+    <details id="weatherSettings" class="settings-panel settings-disclosure">
+      <summary>Weather</summary>
+      <label class="checkbox">
+        <input id="weatherEnabled" type="checkbox" checked />
+        Show weather
+      </label>
+      <label for="weatherProvider">Weather provider</label>
+      <select id="weatherProvider" aria-describedby="weatherMetTerms">
+        <option value="met-norway">MET Norway</option>
+        <option value="open-meteo" selected>Open-Meteo</option>
+      </select>
+      <label for="weatherRefreshMinutes">Weather refresh interval</label>
+      <select id="weatherRefreshMinutes" aria-describedby="weatherRefreshHelp">
+        <option value="1">1 minute</option>
+        <option value="5">5 minutes</option>
+        <option value="10" selected>10 minutes</option>
+        <option value="30">30 minutes</option>
+        <option value="60">60 minutes</option>
+      </select>
+      <p id="weatherRefreshHelp" class="hint">
+        The panel checks at this interval. New data become available according to the provider’s
+        update schedule.
+      </p>
+      <p class="hint">
+        Open-Meteo finds the town from the default address. The selected weather provider receives
+        approximate coordinates.
+      </p>
+      <p id="weatherMetTerms" class="hint">
+        By selecting MET Norway, you accept the
+        <a href="https://api.met.no/doc/TermsOfService" target="_blank" rel="noopener noreferrer">
+          MET Weather API terms
+        </a>
+        .
+      </p>
+      <p class="hint">Mika formats the temperature and maps weather conditions to its own icons.</p>
+      <p class="hint">
+        <a href="https://api.met.no/" target="_blank" rel="noopener noreferrer">MET Norway</a>
+        ·
+        <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+        ·
+        <a
+          href="https://creativecommons.org/licenses/by/4.0/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          CC BY 4.0
+        </a>
+      </p>
+    </details>
+  </details>
+  <details id="conversationMemory" class="settings-panel settings-disclosure">
+    <summary>Summaries and memories</summary>
+    <button id="refreshMemory" type="button" class="secondary">
+      Refresh summaries and memories
+    </button>
+    <fieldset
+      id="conversationSummaryBox"
+      class="form-fieldset"
+      aria-labelledby="conversationSummaryHeading"
+    >
+      <legend id="conversationSummaryHeading">Summary of the selected saved conversation</legend>
+      <label class="checkbox">
+        <input id="summaryEnabled" type="checkbox" checked />
+        Use automatic conversation summaries
+      </label>
+      <p class="hint">
+        Older completed messages in this conversation are summarized with the selected model. This
+        uses additional requests and may delay a response. Original messages are retained.
+      </p>
+      <p id="summaryMetadata" class="hint" data-i18n-ignore></p>
+      <pre id="summaryContent" class="memory-content" data-i18n-ignore></pre>
+      <button id="rebuildSummary" type="button" class="secondary">
+        Rebuild summary with selected model
+      </button>
+      <details class="settings-disclosure">
+        <summary>Original summary messages</summary>
+        <div id="summarySources" data-i18n-ignore></div>
+      </details>
+    </fieldset>
+    <fieldset id="topicHistoryBox" class="form-fieldset" aria-labelledby="topicHistoryHeading">
+      <legend id="topicHistoryHeading">Topics and message history</legend>
+      <label class="checkbox">
+        <input id="topicsEnabled" type="checkbox" checked />
+        Automatically organize messages into topics
+      </label>
+      <p class="hint">
+        Topic assignment and topic summaries use occasional background requests with the
+        conversation model. While enabled, they replace automatic conversation-summary requests.
+        Manual topic controls remain available when disabled.
+      </p>
+      <button id="manageTopics" type="button" class="secondary">Topics and message history</button>
+    </fieldset>
+    <fieldset id="savedMemoriesBox" class="form-fieldset" aria-labelledby="savedMemoriesHeading">
+      <legend id="savedMemoriesHeading">Saved memories</legend>
+      <label class="checkbox">
+        <input id="memoryEnabled" type="checkbox" checked />
+        Use saved memories across conversations
+      </label>
+      <p class="hint">
+        Memories are saved only by an explicit remember command or in this editor. Relevant entries
+        and recent memories are sent to the selected model when enabled. Disabling use retains saved
+        entries.
+      </p>
+      <p class="hint">
+        Say “Mika, remember that I prefer short answers”. Only the text after the command is saved;
+        the command does not resolve references such as “this”.
+      </p>
+      <p class="hint">
+        To forget, say “Mika, forget that I like astronomy”. An exact saved fact is removed locally;
+        flexible wording can be resolved by the conversation model when enabled. Original messages
+        and summaries are retained.
+      </p>
+      <label for="memorySearch">Search saved memories</label>
+      <input id="memorySearch" maxlength="300" />
+      <div class="button-row">
+        <button id="searchMemories" type="button" class="secondary">Search memories</button>
+        <button id="previousMemories" type="button" class="secondary">Previous memories</button>
+        <button id="nextMemories" type="button" class="secondary">More memories</button>
+      </div>
+      <label for="newMemory">New memory (up to 1,000 characters)</label>
+      <textarea id="newMemory" rows="2" maxlength="1000"></textarea>
+      <button id="addMemory" type="button" class="secondary">Save new memory</button>
+      <div id="memoryItems"></div>
+      <p id="memoryStatus" class="hint" role="status" aria-live="polite"></p>
+    </fieldset>
+  </details>
+  <details id="reminderSettings" class="card settings-panel" aria-label="Reminders">
+    <summary>Reminders</summary>
+    <p class="hint">
+      Mika stores reminders locally and checks due times while its backend is running. A due
+      reminder is spoken while this page is open.
+    </p>
+    <div class="form-grid">
+      <div>
+        <label for="reminderText">Reminder</label>
+        <input id="reminderText" type="text" maxlength="1000" />
+      </div>
+      <div>
+        <label for="reminderDueAt">Due date and time</label>
+        <input id="reminderDueAt" type="datetime-local" />
+      </div>
+    </div>
+    <button id="addReminder" type="button">Add reminder</button>
+    <div id="reminderItems" class="event-list"></div>
+    <p id="reminderStatus" class="hint" role="status" aria-live="polite"></p>
+  </details>
+  <details id="profileSettings" class="settings-disclosure">
+    <summary>My profile</summary>
+    <label class="checkbox">
+      <input id="profileEnabled" type="checkbox" checked />
+      Use profile in conversations
+    </label>
+    <div class="profile-grid">
+      <div>
+        <label for="profileDisplayName">What is your name?</label>
+        <input id="profileDisplayName" type="text" maxlength="80" placeholder="E.g. Anna" />
+      </div>
+      <div>
+        <label for="profileName">What should I call you?</label>
+        <input id="profileName" type="text" maxlength="80" placeholder="E.g. Alex" />
+      </div>
+      <div>
+        <label for="profileAddress">Form of address</label>
+        <select id="profileAddress">
+          <option value="auto">Based on conversation</option>
+          <option value="informal">Informal address</option>
+          <option value="formal">Formal address</option>
+        </select>
+      </div>
+      <div>
+        <label for="profileResponseLength">Response length</label>
+        <select id="profileResponseLength">
+          <option value="auto">Match the question</option>
+          <option value="brief">Brief · suitable for listening</option>
+          <option value="detailed">Detailed</option>
+        </select>
+      </div>
+    </div>
+    <div class="profile-grid">
+      <div>
+        <label for="profileGender">Gender / grammatical form of address</label>
+        <select id="profileGender">
+          <option value="masculine">Masculine forms</option>
+          <option value="feminine">Feminine grammatical form (user)</option>
+        </select>
+      </div>
+      <div>
+        <label for="responseFormat">Response formatting</label>
+        <select id="responseFormat">
+          <option value="plain">Plain text · no formatting</option>
+          <option value="markdown">Markdown · CommonMark</option>
+          <option value="markdown-extended" selected>
+            Extended Markdown · tables and strikethrough
+          </option>
+        </select>
+        <p class="hint">
+          Controls text rendering in this app. Does not change model instructions or saved
+          responses.
+        </p>
+      </div>
+    </div>
+    <label for="profileAgeGroup">Approximate age group (optional)</label>
+    <select id="profileAgeGroup" aria-describedby="profileAgeHint">
+      <option value="auto">Not specified</option>
+      <option value="under8">Under 8 years</option>
+      <option value="8-12">8–12 years</option>
+      <option value="13-15">13–15 years</option>
+      <option value="16-17">16–17 years</option>
+      <option value="18plus">18 years and older</option>
+    </select>
+    <p id="profileAgeHint" class="hint">
+      The age group helps the model adapt vocabulary, examples and explanation complexity. It does
+      not set access restrictions or determine actual knowledge. It is optional guidance for
+      communication, not age verification; service terms and model safety rules still apply.
+    </p>
+    <label for="profileAbout">What should the assistant know about you?</label>
+    <textarea
+      id="profileAbout"
+      rows="3"
+      maxlength="2000"
+      placeholder="Interests, experience, projects or other context you want to share."
+    ></textarea>
+    <label for="profileInstructions">Additional response instructions</label>
+    <textarea
+      id="profileInstructions"
+      rows="3"
+      maxlength="3000"
+      placeholder="E.g. use plain language and explain technical procedures step by step."
+    ></textarea>
+    <details id="profileTransfer" class="settings-disclosure">
+      <summary>Bring selected preferences from ChatGPT</summary>
+      <p class="hint">
+        The prompt follows the enabled assistant persona. Only its name, role and personality are
+        included; your user profile and conversations are not included. Nothing is sent
+        automatically.
+      </p>
+      <div class="profile-transfer-heading">
+        <label for="profileTransferPrompt">Prompt to copy into ChatGPT</label>
+        <div class="profile-transfer-actions">
+          <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
+          <button
+            id="profileTransferCopy"
+            type="button"
+            class="secondary"
+            title="Copy prompt"
+            aria-label="Copy prompt"
+            disabled
+          >
+            <span class="ph-light ph-copy" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+      <textarea
+        id="profileTransferPrompt"
+        rows="10"
+        readonly
+        aria-describedby="profileTransferSteps"
+      ></textarea>
+      <ol id="profileTransferSteps" class="hint">
+        <li>
+          Copy the prompt and send it in a new regular chat in ChatGPT. The question and answer will
+          appear in your ChatGPT history. This app cannot read that history or your ChatGPT
+          memories.
+        </li>
+        <li>
+          Review the answer in ChatGPT first. Copy only specific information you want this assistant
+          to know; leave private information there.
+        </li>
+        <li>
+          Copy Interests and habits into What should the assistant know about you? above. Copy
+          Communication preferences into Additional response instructions. Keep any existing
+          information you still want.
+        </li>
+        <li>
+          Fill in your name, preferred address and response length in the existing fields if needed.
+          All profile fields save automatically; there is no separate import or save button.
+        </li>
+      </ol>
+      <p class="hint">
+        Only the text you put into the profile is retained here. When the profile is enabled, it is
+        sent to the selected model with each question and included in local backups.
+      </p>
+    </details>
+    <div id="locationSettings">
+      <div class="location-row">
+        <label class="checkbox">
+          <input id="browserLocation" type="checkbox" />
+          Use current browser location
+        </label>
+        <div>
+          <label for="staticLocation">Default town or address</label>
+          <input
+            id="staticLocation"
+            type="text"
+            maxlength="300"
+            placeholder="E.g. city, region, country"
+          />
+        </div>
+      </div>
+      <p class="hint">
+        The default location is used when browser location is off or unavailable. Location is sent
+        to the selected model with the question; coordinates are not saved in settings.
+      </p>
+      <p id="locationStatus" class="hint" role="status" hidden></p>
+    </div>
+    <p class="hint">
+      The profile is saved automatically on the server and, when enabled, sent to the selected model
+      with each question. It also applies to new conversations. Clearing a field removes it from the
+      profile; older messages stay unchanged.
+    </p>
+  </details>
+  <details id="assistantSettings" class="settings-disclosure">
+    <summary>Assistant profile</summary>
+    <label class="checkbox">
+      <input id="assistantEnabled" type="checkbox" checked />
+      Use custom assistant persona
+    </label>
+    <div class="profile-grid">
+      <div>
+        <label for="assistantName">What should I call myself?</label>
+        <input id="assistantName" type="text" maxlength="80" placeholder="E.g. Mika" />
+      </div>
+      <div>
+        <label for="assistantGender">How should the assistant refer to itself?</label>
+        <select id="assistantGender">
+          <option value="masculine">Masculine grammatical form</option>
+          <option value="feminine">Feminine grammatical form (assistant)</option>
+        </select>
+      </div>
+    </div>
+    <div class="profile-grid">
+      <div>
+        <label for="assistantAddress">Assistant's form of address</label>
+        <input id="assistantAddress" type="text" maxlength="80" value="Miko" />
+      </div>
+      <div>
+        <label for="assistantRole">What role should the assistant take?</label>
+        <input
+          id="assistantRole"
+          type="text"
+          maxlength="300"
+          placeholder="E.g. a friendly virtual companion or a patient programming tutor."
+        />
+      </div>
+    </div>
+    <div hidden>
+      <label for="wakePhrase">Start phrase (without address)</label>
+      <textarea id="wakePhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint">
+Ahoj</textarea>
+    </div>
+    <div hidden>
+      <label for="stopPhrase">Stop phrase (without address)</label>
+      <textarea id="stopPhrase" rows="2" maxlength="809" aria-describedby="voicePhraseHint">
+Konec</textarea>
+    </div>
+    <p id="voicePhraseHint" class="hint">
+      Enter the address here without a command. Edit start, stop, music and animation phrases in
+      Event reactions.
+    </p>
+    <p class="hint">
+      Start and stop phrases accept the address before or after the phrase. Other voice commands
+      require an address outside an open conversation. Typed commands require an address.
+    </p>
+    <p class="hint">
+      Addressed questions always work while listening is on. The start phrase opens a conversation
+      without an address. The stop phrase or inactivity ends only this mode; addressed questions
+      still work and chat history is preserved.
+    </p>
+    <label for="assistantPersona">Personality and manner</label>
+    <textarea
+      id="assistantPersona"
+      rows="3"
+      maxlength="2000"
+      placeholder="E.g. calm, direct, with gentle humor; does not reintroduce itself in every answer."
+    ></textarea>
+    <p class="hint">
+      This is the assistant persona; your own details belong in the basic profile. It is saved
+      automatically and applies to new chats too. Voice, avatar appearance and start phrases are
+      configured separately.
+    </p>
+  </details>
+  <details id="vocalReactionSettings" class="card settings-panel">
+    <summary>Vocal reactions</summary>
+    <details class="settings-disclosure">
+      <summary>Conversation vocal reactions</summary>
+      <label class="checkbox">
+        <input id="waitingVocalEnabled" type="checkbox" />
+        Fill response waiting
+      </label>
+      <label class="checkbox">
+        <input id="monologueVocalEnabled" type="checkbox" />
+        Listener reactions during monologues
+      </label>
+      <label for="waitingVocalDelay">Waiting delay (seconds)</label>
+      <input id="waitingVocalDelay" type="number" min="0.5" max="3600" step="0.5" />
+      <span id="waitingVocalGroupLabel">Waiting sound groups</span>
+      <div
+        id="waitingVocalGroup"
+        class="event-animations"
+        role="group"
+        aria-labelledby="waitingVocalGroupLabel"
+      ></div>
+      <label for="monologueVocalDelay">Listener reaction delay (seconds)</label>
+      <input id="monologueVocalDelay" type="number" min="0.5" max="3600" step="0.5" />
+      <span id="monologueVocalGroupLabel">Listener sound groups</span>
+      <div
+        id="monologueVocalGroup"
+        class="event-animations"
+        role="group"
+        aria-labelledby="monologueVocalGroupLabel"
+      ></div>
+      <p class="hint">
+        Select any number of groups. Each reaction randomly chooses a group, then a recording from
+        that group. Leave all groups unchecked for silence.
+      </p>
+      <p class="hint">Random sounds may repeat. The delay starts again after each sound.</p>
+      <label for="recordingPlaybackMode">Sound during recording</label>
+      <select id="recordingPlaybackMode">
+        <option value="speakers">Speakers / unknown output — skip recording sounds</option>
+        <option value="headphones">Headphones — no sound leakage into the microphone</option>
+      </select>
+      <p class="hint">
+        Select headphones only when Mika cannot be heard by the microphone. Switch back before using
+        speakers. Recording sounds require headphones; speaker echo isolation is not verified.
+      </p>
+    </details>
+    <label for="reactionVolume">Voice reaction volume</label>
+    <input
+      id="reactionVolume"
+      type="range"
+      min="0"
+      max="100"
+      step="1"
+      aria-describedby="reactionVolumeHelp"
+    />
+    <output id="reactionVolumeValue" for="reactionVolume" data-i18n-ignore></output>
+    <p id="reactionVolumeHelp" class="hint">
+      Used for spoken event reactions, saved vocal reactions and their previews. Zero mutes
+      playback.
+    </p>
+    <p class="hint">
+      Prepared sounds for the selected voice. Playback does not generate new audio.
+    </p>
+    <div id="vocalLibrary" class="vocal-library">
+      <p class="hint">
+        Create a reaction and upload female or male recordings. Mika's gender selects the sources.
+        Missing conversions use the original recording.
+      </p>
+      <div class="button-row">
+        <input
+          id="vocalLibraryName"
+          maxlength="80"
+          placeholder="New vocal reaction name"
+          aria-label="New vocal reaction name"
+        />
+        <button id="vocalLibraryAdd" type="button" class="secondary">Add vocal reaction</button>
+        <button id="vocalLibraryPrepare" type="button" class="secondary">
+          Prepare missing sounds
+        </button>
+      </div>
+      <div id="vocalLibraryGroups" class="vrma-items"></div>
+      <p id="vocalLibraryStatus" class="hint" role="status" aria-live="polite"></p>
+    </div>
+    <p id="vocalReactionStatus" class="hint" role="status">Loading saved vocal reactions…</p>
+    <progress id="vocalReactionProgress" max="1" value="0" hidden></progress>
+    <div class="button-row">
+      <button id="vocalReactionCancel" type="button" class="secondary" hidden>
+        Cancel sound preparation
+      </button>
+      <button id="vocalReactionRetry" type="button" class="secondary" hidden>
+        Retry sound preparation
+      </button>
+    </div>
+  </details>
+  <details id="reactionSettings" class="card settings-panel" aria-label="Event reactions">
+    <summary>Event reactions</summary>
+    <p class="hint">
+      Configure trigger phrases, animations and spoken responses for each event. System event names
+      follow the interface language; custom names are editable.
+    </p>
+    <div class="record-row">
+      <button id="newReaction" type="button" class="secondary">New event</button>
+    </div>
+    <div id="reactionItems" class="event-list"></div>
+    <p id="reactionStatus" class="hint" role="status" aria-live="polite" data-template-help>
+      Reactions use the conversation volume. Their phrases and response variants use the
+      conversation language. Regenerate other languages in Languages.
+    </p>
+  </details>
+  <details id="remarksSettings" class="card settings-panel" aria-label="Spontaneous remarks">
+    <summary>Spontaneous remarks</summary>
+    <label class="checkbox">
+      <input id="remarksAutomatic" type="checkbox" />
+      Play remarks automatically while idle
+    </label>
+    <label for="remarkVolume">Remark volume</label>
+    <input
+      id="remarkVolume"
+      type="range"
+      min="0"
+      max="100"
+      step="1"
+      aria-describedby="remarkVolumeHelp"
+    />
+    <output id="remarkVolumeValue" for="remarkVolume" data-i18n-ignore></output>
+    <p id="remarkVolumeHelp" class="hint">
+      Used automatically for spontaneous remarks and their previews. Zero mutes playback.
+    </p>
+    <p class="hint">
+      Remarks use the current voice and speed, without an LLM or starting a conversation. Automatic
+      playback is off by default. Switching apps or tabs, clicking and typing do not reset the
+      interval or stop playback.
+    </p>
+    <div class="form-grid">
+      <div>
+        <label for="remarkIntervalMin">Minimum interval (seconds)</label>
+        <input id="remarkIntervalMin" type="number" min="1" max="86400" step="1" />
+      </div>
+      <div>
+        <label for="remarkIntervalMax">Maximum interval (seconds)</label>
+        <input id="remarkIntervalMax" type="number" min="1" max="86400" step="1" />
+      </div>
+      <div>
+        <label for="remarkRepeatMinutes">Repeat cooldown (seconds)</label>
+        <input id="remarkRepeatMinutes" type="number" min="1" max="604800" step="1" />
+      </div>
+    </div>
+    <label class="checkbox">
+      <input id="remarkQuietHours" type="checkbox" checked />
+      Respect quiet hours
+    </label>
+    <div class="form-grid">
+      <div>
+        <label for="remarkQuietStart">Quiet hours start</label>
+        <input id="remarkQuietStart" type="time" />
+      </div>
+      <div>
+        <label for="remarkQuietEnd">Quiet hours end</label>
+        <input id="remarkQuietEnd" type="time" />
+      </div>
+    </div>
+    <p class="hint">
+      Quiet hours use your browser's local time and apply to automatic remarks. Equal start and end
+      times mean all day. Missed remarks are skipped.
+    </p>
+    <p id="remarkAutomaticStatus" class="hint" role="status" aria-live="polite"></p>
+    <details id="remarkEditor" class="settings-disclosure">
+      <summary>Add or edit remark</summary>
+      <label for="newRemarkCs">Czech text</label>
+      <textarea id="newRemarkCs" rows="2" maxlength="1000" required></textarea>
+      <label for="newRemarkEn">English text</label>
+      <textarea id="newRemarkEn" rows="2" maxlength="1000" required></textarea>
+      <div class="form-grid">
+        <div>
+          <label for="newRemarkMood">Remark mood</label>
+          <select id="newRemarkMood">
+            <option value="Cheerful">Cheerful</option>
+            <option value="Playful">Playful</option>
+            <option value="Thoughtful">Thoughtful</option>
+            <option value="Vocal expressions">Vocal expressions</option>
+          </select>
+        </div>
+        <div>
+          <label for="newRemarkEmotion">Facial expression</label>
+          <select id="newRemarkEmotion">
+            <option value="">None</option>
+            <option value="happy" selected>Happy</option>
+            <option value="relaxed">Relaxed</option>
+            <option value="wink">Wink</option>
+            <option value="sad">Sad</option>
+            <option value="surprised">Surprised</option>
+            <option value="angry">Angry</option>
+          </select>
+        </div>
+        <div>
+          <label for="newRemarkGesture">Accompanying gesture</label>
+          <select id="newRemarkGesture">
+            <option value="">None</option>
+            <option value="nod">Nod</option>
+            <option value="amused">Amusement</option>
+            <option value="curious">Curiosity</option>
+            <option value="think">Thinking (animation)</option>
+          </select>
+        </div>
+      </div>
+      <button id="addRemark" type="button">Add remark</button>
+      <button id="cancelRemarkEdit" type="button" class="secondary" hidden>Cancel editing</button>
+      <p class="hint">
+        Provide both language versions. Adding or removing a remark saves your own library; the
+        default library stays unchanged.
+      </p>
+    </details>
+    <label for="remarkMood">Remark mood</label>
+    <select id="remarkMood">
+      <option value="">All moods</option>
+      <option value="Cheerful">Cheerful</option>
+      <option value="Playful">Playful</option>
+      <option value="Thoughtful">Thoughtful</option>
+      <option value="Vocal expressions">Vocal expressions</option>
+    </select>
+    <label for="remarkChoice">Remark</label>
+    <select id="remarkChoice" data-i18n-ignore></select>
+    <p id="remarkText" data-i18n-ignore></p>
+    <button id="removeRemark" type="button" class="secondary" disabled>
+      Remove selected remark
+    </button>
+    <button id="editRemark" type="button" class="secondary" disabled>Edit selected remark</button>
+    <label class="checkbox">
+      <input id="remarkGestures" type="checkbox" checked />
+      Accompany remarks with gestures
+    </label>
+    <div class="button-row">
+      <button id="previewRemark" type="button" disabled>Preview remark</button>
+      <button id="randomRemark" type="button" class="secondary">Choose another remark</button>
+      <button id="stopRemark" type="button" class="secondary" disabled>Stop remark</button>
+    </div>
+    <p id="remarkStatus" role="status" aria-live="polite">Choose a remark to try.</p>
+    <p class="hint">
+      Remarks follow the conversation language. Finish an active voice conversation before
+      previewing. Speech recognition pauses during remarks, including in simultaneous listening
+      mode. Humming is an experimental TTS rendition.
+    </p>
+  </details>
+  <details id="avatarSettingsSection" class="settings-panel settings-disclosure">
+    <summary>Avatar</summary>
+    <div class="avatar-controls">
+      <div class="avatar-basic-controls">
+        <p class="hint">
+          Lip movement follows the assistant's speech. Try “Play sample” in Response voice.
+        </p>
+        <div class="avatar-library">
+          <label for="avatarModel">Selected avatar</label>
+          <select id="avatarModel" disabled>
+            <option value="builtin">Sample avatar · pixiv</option>
+          </select>
+          <p
+            id="avatarModelWarning"
+            class="hint error avatar-model-warning"
+            role="status"
+            hidden
+          ></p>
+          <p id="avatarModelInfo" class="hint"></p>
+          <label for="avatarUpload">Add VRM avatars</label>
+          <input id="avatarUpload" type="file" accept=".vrm" multiple disabled />
+          <p id="avatarLibraryStatus" class="hint" role="status">Loading avatar library…</p>
+          <div class="button-row">
+            <button id="avatarDelete" class="secondary" disabled>Delete selected avatar</button>
+          </div>
+          <p class="hint">
+            VRM 0.x and 1.0, up to 100 MiB per file and 50 custom avatars. Use models you are
+            permitted to use; textures must be embedded. Avatars stay local and are not sent to the
+            LLM.
+          </p>
+        </div>
+        <label for="avatarView">Framing</label>
+        <select id="avatarView">
+          <option value="portrait">Portrait</option>
+          <option value="body">Full body</option>
+          <option value="free">Free</option>
+          <option value="auto">Automatic</option>
+        </select>
+        <button id="avatarResetPosition" type="button" class="secondary" disabled>
+          Reset position
+        </button>
+        <p class="hint">
+          Camera adjustments are shared by all avatars. Rotation is saved in every mode. Free also
+          saves zoom and pan. In other modes, zoom and pan last until the next long animation,
+          conversation utterance or reset. Automatic chooses framing for the situation.
+        </p>
+        <p class="hint">
+          Reset restores the front angle. Free resets to a full-body view; Automatic uses the
+          current situation. The selected mode stays unchanged.
+        </p>
+        <label for="avatarAutoMinDuration">
+          Minimum animation length for restoring framing (seconds)
+        </label>
+        <input
+          id="avatarAutoMinDuration"
+          type="number"
+          min="0"
+          max="3600"
+          step="any"
+          aria-describedby="avatarAutoMinDurationHelp"
+        />
+        <p id="avatarAutoMinDurationHelp" class="hint">
+          Applies to Portrait, Full body and Automatic. Includes repeats; zero permits every
+          animation. Free ignores these actions. Music keeps a full-body view in Automatic while
+          analysis and music movement are enabled, including silence. Conversation takes priority.
+        </p>
+        <label for="avatarLightingStyle">Lighting style</label>
+        <select id="avatarLightingStyle"></select>
+        <div class="form-grid avatar-color-controls">
+          <div>
+            <label for="avatarLightingBrightness">Lighting brightness</label>
+            <input
+              id="avatarLightingBrightness"
+              type="range"
+              min="0.25"
+              max="2"
+              step="0.05"
+              aria-describedby="avatarLightingBrightnessHelp"
+            />
+            <output
+              id="avatarLightingBrightnessValue"
+              for="avatarLightingBrightness"
+              data-i18n-ignore
+            ></output>
+            <p id="avatarLightingBrightnessHelp" class="hint">
+              Adjusts all lights together. 100% preserves the selected style.
+            </p>
+          </div>
+          <div>
+            <label for="avatarColorContrast">Color contrast</label>
+            <input
+              id="avatarColorContrast"
+              type="range"
+              min="0"
+              max="2"
+              step="0.05"
+              aria-describedby="avatarColorContrastHelp"
+            />
+            <output
+              id="avatarColorContrastValue"
+              for="avatarColorContrast"
+              data-i18n-ignore
+            ></output>
+            <p id="avatarColorContrastHelp" class="hint">
+              Adjusts avatar contrast. 100% preserves the original colors.
+            </p>
+          </div>
+          <div>
+            <label for="avatarColorSaturation">Color saturation</label>
+            <input
+              id="avatarColorSaturation"
+              type="range"
+              min="0"
+              max="2"
+              step="0.05"
+              aria-describedby="avatarColorSaturationHelp"
+            />
+            <output
+              id="avatarColorSaturationValue"
+              for="avatarColorSaturation"
+              data-i18n-ignore
+            ></output>
+            <p id="avatarColorSaturationHelp" class="hint">
+              Adjusts avatar saturation. 0% is grayscale; 100% preserves the original colors. The
+              background is unchanged.
+            </p>
+          </div>
+        </div>
+        <div class="avatar-ground-row">
+          <div>
+            <label for="avatarGround">Ground</label>
+            <select id="avatarGround">
+              <option value="none">No ground</option>
+              <option value="pedestal">Pedestal</option>
+              <option value="floor">Floor</option>
+              <option value="custom">Custom pedestal</option>
+            </select>
+          </div>
+          <div>
+            <label for="avatarGroundColor">Ground color</label>
+            <input id="avatarGroundColor" type="color" />
+          </div>
+        </div>
+        <div id="avatarGroundCustom" hidden>
+          <label for="avatarGroundModel">Custom pedestal model</label>
+          <select id="avatarGroundModel">
+            <option value="">No pedestal selected</option>
+          </select>
+          <label for="avatarGroundUpload">Upload pedestals</label>
+          <input id="avatarGroundUpload" type="file" accept=".glb" multiple />
+          <button id="avatarGroundDelete" class="secondary" type="button" disabled>
+            Delete pedestal
+          </button>
+          <div class="avatar-ground-adjustments">
+            <div>
+              <label for="avatarGroundScale">Pedestal size</label>
+              <input id="avatarGroundScale" type="number" min="0.05" max="10" step="0.05" />
+            </div>
+            <div>
+              <label for="avatarGroundRotation">Pedestal rotation (degrees)</label>
+              <input id="avatarGroundRotation" type="number" min="-180" max="180" step="1" />
+            </div>
+            <div>
+              <label for="avatarGroundOffset">Pedestal height offset</label>
+              <input id="avatarGroundOffset" type="number" min="-2" max="2" step="0.01" />
+            </div>
+          </div>
+          <p class="hint">
+            Upload GLB files with embedded textures, up to 50 MiB each. The surface at X=0, Z=0 is
+            aligned beneath the feet. Size and height offset are relative to avatar height. Model
+            materials keep their original colors.
+          </p>
+          <p id="avatarGroundStatus" class="hint" role="status"></p>
+        </div>
+        <label for="avatarShadows">Cast shadows</label>
+        <select id="avatarShadows">
+          <option value="none">No shadows</option>
+          <option value="left">From the left</option>
+          <option value="right">From the right</option>
+        </select>
+        <label for="avatarShadowContrast">Shadow strength</label>
+        <input
+          id="avatarShadowContrast"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          aria-describedby="avatarShadowContrastHelp"
+        />
+        <output id="avatarShadowContrastValue" for="avatarShadowContrast" data-i18n-ignore></output>
+        <p id="avatarShadowContrastHelp" class="hint">
+          Adjusts body and floor shadows together. 55% preserves the previous appearance. Only
+          applies when shadows are enabled.
+        </p>
+        <p class="hint">
+          Choose the light source side relative to the screen. Shadows fall on the opposite side.
+          May increase graphics load; appearance depends on model materials.
+        </p>
+
+        <p id="avatarStatus" class="hint" role="status">Loading local model…</p>
+
+        <p class="hint">
+          Left-drag to orbit, right-drag to pan, and use the middle button or wheel to zoom. Facial
+          expression support depends on the model.
+        </p>
+        <p class="hint">
+          Fallback sample avatar: pixiv Inc. ·
+          <a
+            href="https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            source
+          </a>
+          ·
+          <a href="https://vrm.dev/licenses/1.0/" target="_blank" rel="noopener noreferrer">
+            VRM 1.0 license
+          </a>
+          .
+        </p>
+      </div>
+    </div>
+  </details>
+  <details id="animationSettingsSection" class="settings-panel settings-disclosure">
+    <summary>Avatar - animations</summary>
+    <div class="avatar-controls">
+      <div id="avatarMotionSettings">
+        <label class="checkbox">
+          <input type="checkbox" id="avatarIdle" checked />
+          Idle body movement
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" id="avatarLimitFps" checked />
+          Keep at most 30 FPS
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" id="avatarLookAt" />
+          Follow the camera with eyes and head
+        </label>
+        <p class="hint">
+          The avatar looks toward the camera. Head gestures and imported animations take priority.
+          Eye movement requires Look At support in the model.
+        </p>
+        <label class="checkbox">
+          <input type="checkbox" id="avatarEmotions" checked />
+          Facial expressions from response emoji
+        </label>
+      </div>
+      <details id="emojiMappingEditor" class="settings-disclosure">
+        <summary>Response emoji mappings</summary>
+        <p class="hint">
+          Assign space-separated emoji or emoticons to a face and an optional animation. Busy
+          animations take priority. Changes are saved automatically.
+        </p>
+        <button type="button" id="emojiMappingAdd">Add mapping</button>
+        <div id="emojiMappingRows"></div>
+        <p id="emojiMappingStatus" role="status"></p>
+      </details>
+      <div id="musicAvatarSettings">
+        <p id="avatarMusicStatus" class="hint" role="status">Music movement is off.</p>
+      </div>
+      <fieldset id="avatarAnimationLibrary" class="form-fieldset">
+        <legend>Animation library · VRMA</legend>
+        <label class="checkbox">
+          <input id="avatarRandomIdle" type="checkbox" />
+          Enable scheduled event animations
+        </label>
+        <div class="button-row">
+          <button type="button" class="secondary" data-avatar-action="avatarReset" disabled>
+            Return to idle
+          </button>
+          <button type="button" class="secondary" data-avatar-action="avatarTest" disabled>
+            Test gestures and expressions
+          </button>
+          <button id="resetSystemAnimations" type="button" class="secondary" disabled>
+            Restore default animation properties
+          </button>
+        </div>
+        <div class="animation-dropdown" hidden>
+          <button
+            id="avatarAnimationMenuButton"
+            type="button"
+            class="secondary"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="avatarAnimationMenu"
+            disabled
+          >
+            Play animation
+            <span aria-hidden="true">▾</span>
+          </button>
+          <div
+            id="avatarAnimationMenu"
+            class="animation-menu"
+            role="menu"
+            aria-label="Test animations"
+            hidden
+          >
+            <button
+              id="avatarWave"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Wave
+            </button>
+            <button
+              id="avatarNod"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Nod (action)
+            </button>
+            <button
+              id="avatarShake"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Shake head
+            </button>
+            <button
+              id="avatarThink"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Thinking (animation)
+            </button>
+            <button
+              id="avatarExplain"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Explaining
+            </button>
+            <button
+              id="avatarShrug"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Shrug shoulders
+            </button>
+            <button
+              id="avatarExplainBoth"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Explaining with both hands
+            </button>
+            <button
+              id="avatarBow"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Bow
+            </button>
+            <button
+              id="avatarWelcome"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Welcome
+            </button>
+            <button
+              id="avatarAmused"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Amusement
+            </button>
+            <button
+              id="avatarCurious"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Curiosity
+            </button>
+            <button
+              id="avatarReset"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Return to idle
+            </button>
+            <button
+              id="avatarTest"
+              class="animation-menu-item"
+              role="menuitem"
+              tabindex="-1"
+              type="button"
+              disabled
+            >
+              Test gestures and expressions
+            </button>
+          </div>
+        </div>
+        <p class="hint">
+          Use the icons to play or download an animation. Open its name to edit properties; triggers
+          and phrases belong to Event reactions.
+        </p>
+        <label for="vrmaUpload">Upload animations</label>
+        <input id="vrmaUpload" type="file" accept=".fbx,.vroidpose,.vrma" multiple disabled />
+        <p class="hint">Mixamo FBX files up to 32 MiB are converted to VRMA locally.</p>
+        <p class="hint">
+          JSON .vrma from VRM Pose Maker and .vroidpose from VRoid Studio use the loaded avatar's
+          skeleton. Select the original avatar before uploading. VRoid hand presets are approximate.
+        </p>
+        <p id="vrmaStatus" class="hint" role="status">Loading animation library…</p>
+        <p class="hint">
+          VRMA and VRoid pose files can be up to 10 MiB. The library holds up to 100 uploads. Plays
+          the first clip, up to 300 seconds. File expressions and horizontal root motion are
+          ignored; speech controls the mouth. Return to idle also stops VRMA playback.
+        </p>
+        <div class="appearance-grid">
+          <div>
+            <label for="avatarIdleMin">Minimum idle interval (seconds)</label>
+            <input id="avatarIdleMin" type="number" min="5" max="3600" step="1" value="30" />
+          </div>
+          <div>
+            <label for="avatarIdleMax">Maximum idle interval (seconds)</label>
+            <input id="avatarIdleMax" type="number" min="5" max="3600" step="1" value="90" />
+          </div>
+        </div>
+        <p class="hint">
+          Scheduled idle, thinking and speaking animations use the assignments in Event reactions.
+          Explicit commands and event previews remain available independently.
+        </p>
+        <div id="vrmaItems" class="vrma-items"></div>
+      </fieldset>
+    </div>
+  </details>
+  <details id="stateSettings" class="card settings-panel" aria-label="Avatar - states">
+    <summary>Avatar - states</summary>
+    <p class="hint">
+      States persist until an ending event or another state starts. Temporary reactions return to
+      the current state. States can use bundled or custom definitions.
+    </p>
+    <p class="hint">
+      Each starting event can start only one state. Enable its definition in Event reactions.
+    </p>
+    <button id="newState" type="button" class="secondary">New state</button>
+    <p id="activeState" class="hint" role="status" data-i18n-ignore></p>
+    <div id="stateItems" class="event-list"></div>
+    <p id="stateStatus" class="hint" role="status" aria-live="polite"></p>
+  </details>
+</div>

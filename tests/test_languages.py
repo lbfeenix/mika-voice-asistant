@@ -81,5 +81,6 @@ class Languages(unittest.TestCase):
         self.assertEqual(
             next(v for v in voices if v["id"] == "en_US-lessac-medium")["language"], "en"
         )
-        self.assertIn("code sample", spoken_text("```python\nprint(1)\n```", "en"))
-        self.assertIn("Ukázka kódu", spoken_text("```python\nprint(1)\n```"))
+        code = "```python\nprint(1)\nprint(2)\n```"
+        self.assertIn("code sample", spoken_text(code, "en"))
+        self.assertIn("Ukázka kódu", spoken_text(code))

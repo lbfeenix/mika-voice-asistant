@@ -57,8 +57,10 @@ Mika vyžaduje název zařízení, případně místnost nebo patro spolu s jedn
 
 Přepnutí modelu pokračuje ve stejném uloženém rozhovoru. Použitý model dostane otázku a
 dostupný kontext podle nastavených limitů včetně případných povolených vzpomínek a profilu.
-Před přechodem do cloudu Mika upozorní na předání kontextu. Při nedostupnosti poskytovatele
-zobrazí chybu a počká na výběr uživatele.
+Před přechodem do cloudu Mika upozorní na předání kontextu. Pokud stejný cloudový poskytovatel
+už v rozhovoru odpověděl po poslední místní odpovědi, Mika může další otázky posílat automaticky
+podle nastavení diktování. Když je potřeba potvrzení, přepis počká v poli na ruční odeslání.
+Při nedostupnosti poskytovatele Mika zobrazí chybu a počká na výběr uživatele.
 
 Přesné místní povely a hlasové funkce jsou na poskytovateli nezávislé. Volné formulace
 místních povelů vyžadují podporu nástrojů v modelu. Ollama přijímá dokumenty zpracované
@@ -87,6 +89,7 @@ připojí znovu; při vypnutí funkce nebo ukončení serveru svůj proces ukon�
 
 Každý limit samostatně upozorní při zbývající kapacitě **pod 20 %**, **pod 10 %**
 a při **0 %**. Při přeskočení více hranic přijde jen nejzávažnější aktuální upozornění.
+Do historie oznámení se hned zapíše typ limitu a zbývající kapacita, i když je rozhraní zavřené.
 Evidence hranic pro účty a období přežívá restart v `.local/codex-limit-alerts.json`;
 obsahuje pouze otisky účtů, časy obnovy a dosažené hranice. Nové období potvrdí
 čerstvá odpověď serveru, samotné uplynutí času nestačí. Neznámá, neúplná nebo prošlá
@@ -253,7 +256,8 @@ V této variantě se automatická synchronizace ani převzetí historie neplánu
 
 Python moduly aplikace jsou v `mika/`; server spustíte z kořene projektu příkazem `.\.venv\Scripts\python.exe -m mika.server --open` nebo pomocí `start.cmd`. `web/` obsahuje rozhraní prohlížeče, `data/` upravitelné obsahové prostředky, `scripts/` nástroje pro údržbu a diagnostiku a `tests/` automatické testy. Distribuční výchozí hodnoty zůstávají v `config.defaults.json`; uživatelská data v `.local/`.
 
-Styly jsou v `web/styles/` a načítají se přímo bez kompilace.
+Stránka rozhovoru a vyskakovací okna jsou v `web/index.html`. Při startu se obsah
+`web/settings.html` vloží do dialogu Nastavení. Styly jsou v `web/styles/` a načítají se přímo bez kompilace.
 
 Uložené výstupy testů a diagnostické logy patří do `logs/` v kořeni projektu. Git tento adresář ignoruje; ostatní testovací výstupy zůstávají v `test-output/`. Aplikace vypisuje provozní zprávy do konzole; přechody úsporného režimu navíc trvale zaznamenává do `logs/resource-saving.jsonl`.
 
@@ -680,12 +684,12 @@ Na jednom portu může běžet pouze jedna instance serveru. Před spuštěním 
 
 1. Při první instalaci spusť `setup.cmd` (Python 3.13 a internet). Základ instaluje Piper s českým ženským hlasem Kasandra a anglickým ženským hlasem Amy (oba medium); neinstaluje STT, XTTS ani CosyVoice.
 2. Spusť `start.cmd`. Otevře se http://127.0.0.1:8765/.
-3. Pro hlasový vstup nainstaluj STT v **Nastavení → Volitelné hlasové komponenty**. Při první instalaci lze alternativně spustit `setup_stt.cmd` a restartovat Miku. Povol mikrofon v Edge / Chrome, vyber headset a klikni **Připojit mikrofon**. Psaný rozhovor a řeč Piperu fungují bez STT.
+3. Pro hlasový vstup nainstaluj STT v **Nastavení → Hlasové komponenty**. Při první instalaci lze alternativně spustit `setup_stt.cmd` a restartovat Miku. Povol mikrofon v Edge / Chrome, vyber headset a klikni **Připojit mikrofon**. Psaný rozhovor a řeč Piperu fungují bez STT.
 
 Knihovny STT se instalují samostatně do `.local/stt-venv` ze `scripts/stt-requirements.txt`.
 První přepis stáhne zvolený model Whisper do stávající cache `models/huggingface`;
 offline použití vyžaduje toto úvodní stažení. Po neúspěšné instalaci lze `setup_stt.cmd` spustit znovu.
-Komponenty lze nyní instalovat, opravovat a odinstalovat také v **Nastavení → Volitelné hlasové komponenty**; podrobnosti jsou níže.
+Komponenty lze nyní instalovat, opravovat a odinstalovat také v **Nastavení → Hlasové komponenty**; podrobnosti jsou níže.
 Sekce `recognitionRuntime` v `.local/config.json` přepisuje `config.defaults.json`: `pythonPath` vybírá
 interpret STT a `allowLegacyEnvironment` má výchozí hodnotu `true`, aby zachoval starší instalace s
 Whisperem v `.venv`. Hodnota `false` vyžaduje samostatné prostředí; explicitně prázdné `pythonPath`
@@ -694,7 +698,7 @@ zachované. Aktualizace `requirements.txt` neodinstaluje staré balíčky STT an
 
 ### Správa volitelných hlasových komponent
 
-V **Nastavení → Volitelné hlasové komponenty** jsou samostatné karty pro Whisper STT, XTTS a převod zvuků CosyVoice. Zobrazují přítomnost prostředí a modelů, orientační velikost stažení a instalace, požadované volné místo a skutečně obsazené místo prostředí a zachovaných modelů. Odhady jsou rezervy pro plánování, nikoli přesně změřené kompletní instalace všech volitelných enginů; katalog je v `data/components.json`. Pevné odkazy se při měření obsazeného místa počítají jednou v každé složce. Sdílení s další mezipamětí může snížit prostor skutečně uvolněný odinstalací. Velikosti se měří na pozadí při prvním otevření, po operaci a po ručním obnovení. CosyVoice navíc uvádí místo pomocných souborů a cache nad rámec prostředí: od společně obsazeného místa odečítá prostředí, takže sdílené pevné odkazy nezapočítává znovu. Sdílená pip cache nových instalací je v `.local/component-cache/pip` a zůstává zachovaná.
+V **Nastavení → Hlasové komponenty** jsou samostatné karty pro Whisper STT, XTTS a převod zvuků CosyVoice. Zobrazují přítomnost prostředí a modelů, orientační velikost stažení a instalace, požadované volné místo a skutečně obsazené místo prostředí a zachovaných modelů. Odhady jsou rezervy pro plánování, nikoli přesně změřené kompletní instalace všech volitelných enginů; katalog je v `data/components.json`. Pevné odkazy se při měření obsazeného místa počítají jednou v každé složce. Sdílení s další mezipamětí může snížit prostor skutečně uvolněný odinstalací. Velikosti se měří na pozadí při prvním otevření, po operaci a po ručním obnovení. CosyVoice navíc uvádí místo pomocných souborů a cache nad rámec prostředí: od společně obsazeného místa odečítá prostředí, takže sdílené pevné odkazy nezapočítává znovu. Sdílená pip cache nových instalací je v `.local/component-cache/pip` a zůstává zachovaná.
 
 **Nainstalovat komponentu** nebo **Opravit nebo opakovat instalaci** spustí jednu operaci na pozadí. Rozhraní průběžně zobrazuje kroky a výstup instalátoru, u ověřovaného stahování modelu XTTS také počet stažených bajtů. Pokud instalátor přesné bajty nehlásí, indikátor zůstává neurčitý. Úplný protokol je v `logs/component-*.log`; stav poslední operace v `.local/component-operation.json` umožní po restartu upozornit na přerušení a nabídnout opakování. Instalace STT z aplikace zahrnuje výchozí model Whisper; samostatný `setup_stt.cmd` dál instaluje pouze prostředí. Před instalací se kontroluje volné místo. Souběžné hlasové zpracování, příprava zvuků nebo stahování modelů zabrání změně prostředí; psaný rozhovor zůstává dostupný.
 
@@ -727,12 +731,12 @@ Osvětlení lze přepínat v **Nastavení → Avatar → Styl osvětlení**. Pro
 - Jediná obrazovka rozhovoru je na http://127.0.0.1:8765/. Staré odkazy `/conversation` přesměrují na `/` se zachováním parametrů dotazu. Načítací obrazovka s drobnou animací zakryje úvodní HTML, dokud se nedokončí inicializace nastavení, ovládání a avatara. Při chybě startu zobrazí zprávu a tlačítko pro opětovné načtení.
 - Samostatná stránka Laboratoř byla odstraněna. Všechny testy nahrávání, porovnání přepisů a diagnostika jsou dostupné v Nastavení.
 - Na nové obrazovce otevři **Nastavení**, zkontroluj připojení ChatGPT a mikrofon. Zapni podle potřeby **Automaticky odesílat hlasové otázky** a **Automaticky přehrávat text odpovědi**. Naslouchání se spouští samostatně tlačítkem; samotné otevření stránky je nezapne.
-- V **Nastavení → Avatar** najdeš modely, zobrazení, záběr, reset pozice. **Nastavení → Animace** obsahuje pohyby, sledování kamery, výrazy, zastavení tance a knihovnu animací s jejich spouštěči. Samostatné tlačítko a dialog Avatar byly odstraněny.
+- V **Nastavení → Avatar** najdeš modely, záběr a reset pozice. **Avatar - animace** obsahuje pohyby, sledování kamery, výrazy, zastavení tance a knihovnu animací. Spouštěče se přiřazují v **Reakcích na události**. Režim a viditelnost vybereš v **Nastavení aplikace → Zobrazení**.
 - **Zastavit vše** vypne naslouchání, zastaví hlas a požádá o přerušení rozpracované odpovědi. Textovou otázku lze odeslat tlačítkem nebo Ctrl+Enter.
 - **Miko, stop** (systémová událost **Zastavit akce**) zruší generování odpovědi, dotazy ve frontě, řeč a animace mimo hudbu. Hlasové naslouchání, analýza hudby a tanec na hudbu zůstanou aktivní. Pokud je mikrofon během odpovědí pozastavený, použijte psaný povel nebo zapněte naslouchání během řeči. Povel pro rozloučení zůstává samostatný.
 
-Na stránce rozhovoru jsou volby automatického odesílání, hlasu a hledání na webu v Nastavení → Automatické chování.
-Společný stav naslouchání, chatu a hlasu i aktuální oslovení jsou v horní liště. Ikony v této liště ovládají naslouchání, oznámení, skrytí chatu, nastavení a nápovědu.
+Automatické odesílání a hledání na webu nastavíš v **Nastavení → AI model a chat (LLM)**, předčítání v **Nastavení → Hlas odpovědi (TTS)**.
+Společný stav naslouchání, chatu a hlasu i aktuální oslovení jsou v horní liště. Ikony v této liště ovládají naslouchání, oznámení, postranní panely, nastavení a nápovědu. Ikona chatu zobrazí nebo skryje oba postranní panely najednou. V úzkém okně je nahoře prostřední panel s vizualizací, pod ním levý panel a nakonec chat.
 Přehrávač a stažení právě přehrávaného WAV úseku se zobrazují uvnitř příslušné odpovědi.
 U každé odpovědi je také **Přehrát odpověď**: místně znovu vytvoří hlas celého textu a výslovně nahradí dosavadní přehrávání.
 Toto tlačítko funguje i pro uložené odpovědi po restartu; hlasové soubory se trvale nearchivují.
@@ -855,10 +859,11 @@ Klasické Bluetooth headsety používají A2DP pro kvalitní stereofonní hudbu 
 
 ## Vzhled aplikace
 
-Na stránce rozhovoru otevři **Nastavení → Vzhled aplikace**.
+Na stránce rozhovoru otevři **Nastavení → Nastavení aplikace → Vzhled**.
 Vyber **Tmavý / Světlý** motiv a barevnou variantu **Zelená, Modrá, Fialová, Růžová, Jantarová nebo Jarvis**.
-Varianta **Jarvis** používá tyrkysové odstíny podle stejnojmenného systémového avatara; v tmavém motivu má téměř černý základ a akcent ve stejné barvě jako vnější vlny. Funguje i ve světlém motivu a lze ji vybrat nezávisle na pozadí avatara.
+Varianta **Jarvis** používá tyrkysové odstíny podle stejnojmenného režimu zobrazení; v tmavém motivu má téměř černý základ a akcent ve stejné barvě jako vnější vlny. Funguje i ve světlém motivu a lze ji vybrat nezávisle na pozadí avatara.
 Změna se projeví hned v celé aplikaci včetně formulářů, chatu, Markdownu, stavů, notifikací a pozadí avatara.
+Hologram Jarvise včetně záře přebírá odstín z vybrané barevné varianty. Varianta **Jarvis** zachovává jeho původní tyrkysovou.
 Nemění osvětlení ani materiály samotného VRM modelu.
 
 Volby `themeMode` a `themeColor` jsou uložené ve společném serverovém `config.json` a zálohách.
@@ -870,7 +875,30 @@ Výchozí motiv je tmavý se zelenou variantou. Témata nepotřebují žádnou C
 Ověření: `node tests/test_theme.cjs` kontroluje všech deset kombinací a kontrast hlavních textů,
 tlačítek a chyb alespoň 4,5:1; `tests/test_settings_view.cjs` kontroluje okamžitou změnu a uložení mezi stránkami.
 
-## Místní datum a čas
+## Místní datum, čas a počasí
+
+Panel **Dnes** v levém sloupci rozhovoru zobrazuje datum a čas podle hodin a časového pásma zařízení.
+Zobrazení se obnovuje po minutě a při návratu do záložky nebo okna.
+Aktuální teplota ve °C a ikona ukazují modelové podmínky pro nastavenou polohu. Když je panel
+zobrazený, kontroluje počasí po 1, 5, 10, 30 nebo 60 minutách. Počasí je ve výchozím nastavení zapnuté s intervalem 10 minut.
+Četnost nových dat určuje poskytovatel. Při výpadku zůstane poslední dostupný údaj pro
+stejnou polohu označený jako starší, nejvýše hodinu od jeho načtení.
+
+V **Nastavení → Integrace → Počasí** lze zvolit poskytovatele a interval nebo vypnout počasí.
+Výchozí [Open-Meteo](https://open-meteo.com/en/docs) je bez klíče a zdarma pro nekomerční použití.
+[MET Norway](https://api.met.no/doc/locationforecast/HowTO) nabízí globální předpověď bez klíče.
+Mika u něj opakuje dotaz až po vypršení platnosti uložené odpovědi. Odkazy na zdroje, licenci
+a podmínky MET Weather API jsou v nastavení počasí.
+
+Vybraný poskytovatel dostává souřadnice zaokrouhlené na dvě desetinná místa. Při výběru MET Norway platí podmínky MET Weather API. Souřadnice pocházejí
+z prohlížeče nebo z vyhledání obce přes Open-Meteo. Z běžného zápisu celé adresy Mika vybere obec a případnou zemi, například z
+„Václavské náměstí 68, 110 00 Praha 1, Česko“ použije „Praha, CZ“. Funguje také samotná obec,
+obec se zemí nebo PSČ, která Open-Meteo zná.
+Počasí při načtení samo nežádá o povolení polohy. Polohu prohlížeče používá při zapnuté volbě **Používat aktuální polohu z prohlížeče** a uděleném oprávnění. Jinak použije výchozí místo.
+Výsledky geokódování a počasí se ukládají dočasně v paměti.
+Ikony rozhraní i počasí používají lokální webfont [Phosphor Light](https://github.com/phosphor-icons/web)
+pod licencí MIT. Počasí a jeho aktualizaci ověřují `python -m unittest tests.test_weather`
+a `node tests/test_weather.cjs`.
 
 S každou odeslanou otázkou se předá aktuální UTC čas, místní posun a časové pásmo z prohlížeče.
 Funguje to i při vypnuté poloze a bez vyplněné adresy. „Dnes“ a „zítra“ se vztahují k tomuto času,
@@ -939,8 +967,8 @@ Uložené časy zůstávají po obnovení stránky. Starším zprávám bez plat
 
 Nastavení používá širší dialog se svislými textovými záložkami vlevo a vybranou sekcí vpravo, bez ikon v navigaci a bez vyhledávání. Seznam sekcí a obsah se posouvají nezávisle. Záložky lze přepínat šipkami nahoru/dolů nebo klávesami Home/End; při opětovném otevření dialogu zůstane vybraná stejná sekce. Vnořené rozbalovací skupiny zachovávají dosavadní chování.
 
-V Nastavení rozhovoru je záložka **Základní profil a způsob odpovědí**.
-U velkého avatara je stejný panel v **Nastavení**. Nabízí oslovení, tykání/vykání,
+V Nastavení rozhovoru je záložka **Můj profil**.
+Nabízí oslovení, tykání/vykání,
 délku odpovědí, informace o uživateli a další pokyny. Jazyk odpovědí určuje nastavení „Jazyk komunikace“.
 Oslovení lze zadat rovnou ve tvaru, který má asistent používat, například „Anno“.
 Volba **Pohlaví / rod při oslovování** určuje tvary jako „máš rád“ / „máš ráda“ (pouze muž nebo žena).
@@ -989,7 +1017,7 @@ Testy: `python -m unittest tests.test_profile tests.test_backend tests.test_chat
 
 ## Formátování odpovědí
 
-V **Základní profil a způsob odpovědí → Zobrazení odpovědí** lze zvolit:
+V **Můj profil → Zobrazení odpovědí** lze zvolit:
 
 - **Prostý text**: zobrazí původní značky bez interpretace.
 - **Markdown · CommonMark**: tučné písmo, kurzíva, nadpisy, seznamy, citace, odkazy a bloky kódu.
@@ -1005,9 +1033,9 @@ HTML ve zprávách se nespouští, obrázky vložené Markdownem se nestahují a
 Přílohy mají nadále své samostatné odkazy. Kód a tabulky lze vodorovně posouvat.
 Při úpravě rendereru vytvoř balíček pomocí `npm.cmd run build:markdown`; licence jsou v `web/vendor/markdown.LICENSE.txt`.
 
-## Postava asistenta
+## Profil asistenta
 
-Panel **Postava asistenta · jméno, role a vyjadřování** je v Nastavení rozhovoru.
+V Nastavení rozhovoru je záložka **Profil asistenta**.
 Samostatně určuje jméno asistenta, konverzační roli, povahu a rod, ve kterém o sobě mluví.
 Například jméno **Mika**, role **přátelská virtuální společnice**, ženský rod a klidný přímý styl.
 Ženský rod vede k tvarům „ráda“, „připravená“; mužský k „rád“, „připravený“.
@@ -1077,13 +1105,13 @@ Při neúspěšné obnově zvol pro další pokus nový prázdný cíl. Původn�
 
 Testy: `python -m unittest tests.test_storage tests.test_backend`; `node tests/test_settings_view.cjs`, `node tests/test_library.cjs`, `node tests/test_boot.cjs`.
 
-### Souhrny rozhovorů a vzpomínky
+### Souhrny a vzpomínky
 
 Panel nastavení je rozdělený do tří trvale otevřených boxů: **Souhrn vybraného uloženého rozhovoru** (volba souhrnů, obsah, zdroje a přegenerování), **Témata a historie zpráv** (automatické zařazování, otevření historie a vnořená sbalovací **Organizace témat** s limity) a **Uložené vzpomínky** (používání paměti, hledání, stránkování a editor). Společné obnovení souhrnů a vzpomínek je nad boxy; původní zprávy souhrnu zůstávají samostatně rozbalitelné.
 
 Při zapnuté organizaci témat se automatické dotazy na souhrny jednotlivých rozhovorů nahrazují tříděním a souhrny témat na pozadí. Následující popis automatických souhrnů rozhovorů platí při vypnuté organizaci témat. Ruční přegenerování starého souhrnu zůstává dostupné a používá další AI požadavek.
 
-V **Nastavení → Souhrny rozhovorů a vzpomínky** jsou dvě nezávislé volby, výchozí zapnuté:
+V **Nastavení → Souhrny a vzpomínky** jsou dvě nezávislé volby, výchozí zapnuté:
 **Používat automatické souhrny rozhovorů** a **Používat uložené vzpomínky napříč rozhovory**.
 Vypnutí používání nesmaže uložená data. Souhrn patří jednomu rozhovoru; vzpomínky jsou společné pro tuto instalaci.
 
@@ -1184,7 +1212,7 @@ Ověření: `python -m unittest tests.test_local_tools tests.test_backend tests.
 
 ## Automatická úspora prostředků a oznámení Windows
 
-V **Nastavení → Úspora prostředků a oznámení** zvol **Vypnuto** (výchozí), **Automaticky ve Windows** nebo **Trvale úsporný režim**. Volba se ukládá jako `resourceMode` do `.local/config.json`. Automatika nezávisí na fokusu Firefoxu: každé 3 sekundy sleduje zátěž jiných procesů přes nativní čítače Windows. Výchozí podmínky jsou nejméně 60 % 3D zátěže nebo 85 % celkového CPU při jiné aplikaci v popředí po dobu 6 sekund, případně méně než 768 MiB volné VRAM NVIDIA. Spotřeba CPU při jiné aplikaci v popředí je odhad zátěže počítače, nikoli přesné přiřazení spotřeby této aplikaci. Procesy Miky a jejich potomci se z detekce 3D vylučují; běžné prohlížeče a systémová plocha se výchozím seznamem ignorují.
+V **Nastavení → Úspora prostředků** zvol **Vypnuto** (výchozí), **Automaticky ve Windows** nebo **Trvale úsporný režim**. Volba se ukládá jako `resourceMode` do `.local/config.json`. Automatika nezávisí na fokusu Firefoxu: každé 3 sekundy sleduje zátěž jiných procesů přes nativní čítače Windows. Výchozí podmínky jsou nejméně 60 % 3D zátěže nebo 85 % celkového CPU při jiné aplikaci v popředí po dobu 6 sekund, případně méně než 768 MiB volné VRAM NVIDIA. Spotřeba CPU při jiné aplikaci v popředí je odhad zátěže počítače, nikoli přesné přiřazení spotřeby této aplikaci. Procesy Miky a jejich potomci se z detekce 3D vylučují; běžné prohlížeče a systémová plocha se výchozím seznamem ignorují.
 
 Do **Hry, které mají vždy dostat přednost** lze zadat názvy `.exe`, každý na samostatný řádek (`resourceGames`). Jejich běh spouští úsporu při nejbližší kontrole i bez vysokého vytížení. U zadané hry nebo procesu rozpoznaného podle 3D zátěže se prostředky neobnovují během menu, načítání ani Alt+Tab: čeká se na ukončení procesu a poté na nastavenou dobu klidu (výchozí 45 sekund). Bez dostupných GPU čítačů zůstávají funkční zadané hry a CPU; měření volné VRAM vyžaduje dostupnou NVIDIA NVML. Automatika je reakce na měřenou zátěž, nikoli záruka, že hra nikdy nenarazí na nedostatek paměti. Selhání přidělení paměti při hlasovém zpracování vyvolá v automatickém režimu okamžité pozastavení a následný úklid, bez automatického opakování neúspěšného požadavku.
 
@@ -1225,7 +1253,7 @@ V sekci **Nastavení → Avatar** je knihovna postav:
 4. **Smazat vybranou postavu** odstraní vlastní model a vrátí výběr k záložní postavě. Přibalené modely smazat nelze.
 
 Pohled ve všech režimech ovládáš levým tlačítkem (otáčení), pravým tlačítkem (posouvání) a prostředním tlačítkem nebo kolečkem (přiblížení). Shift + levé tlačítko je vypnuté.
-**Nastavení → Avatar → Udržovat maximálně 30 FPS** snižuje zatížení procesoru omezením přepočtů avatara na 30 snímků za sekundu. Ve výchozím stavu je zapnuté. Po vypnutí se využije obnovovací frekvence monitoru. Změna platí ihned a ukládá se jako `avatarLimitFps` do `.local/config.json`; skrytý avatar zůstává v obou režimech pozastavený.
+**Nastavení → Avatar - animace → Udržovat maximálně 30 FPS** snižuje zatížení procesoru omezením přepočtů avatara na 30 snímků za sekundu. Ve výchozím stavu je zapnuté. Po vypnutí se využije obnovovací frekvence monitoru. Změna platí ihned a ukládá se jako `avatarLimitFps` do `.local/config.json`; skrytý avatar zůstává v obou režimech pozastavený.
 
 Při minimalizaci okna, přepnutí na jiný tab nebo odsunutí avatara mimo zobrazenou část stránky se vykreslovací smyčka úplně zastaví, bez pravidelného kontrolování. Uvolní se vykreslovací buffery a mapy stínů; model a jeho textury zůstávají připravené pro rychlý návrat. STT, TTS a přehrávání zvuku se tím nevypínají. Po návratu se obraz obnoví bez dohánění skrytého času. Samotná neaktivita okna animaci nepozastaví, takže Mika může běžet na druhém monitoru. Úplné překrytí jinou aplikací uspí obraz pouze tehdy, pokud prohlížeč nahlásí stránku jako skrytou; ve Firefoxu na to nelze spoléhat ve všech prostředích.
 
@@ -1331,9 +1359,9 @@ V textu chatu zůstávají. Známé smajlíky během přehrávání vyvolají ú
 překvapení, klidný výraz nebo mrknutí. Emoji bez přiřazení se pouze vynechají z hlasu.
 Poloha výrazu se odhaduje z polohy smajlíku v úseku; nejde o přesné časování ke slovům.
 Samotný smajlík se přehraje jako 1,6 s tichý úsek s výrazem. Pauza či zastavení výrazy vypne.
-Volba **Výrazy obličeje podle smajlíků v odpovědi** je v **Nastavení → Animace**, výchozí stav je zapnuto a ukládá se společně s dalšími volbami.
+Volba **Výrazy obličeje podle smajlíků v odpovědi** je v **Nastavení → Avatar - animace**, výchozí stav je zapnuto a ukládá se společně s dalšími volbami.
 
-Přiřazení lze upravit v **Nastavení → Animace → Přiřazení smajlíků v odpovědi**: přidat smajlíky oddělené mezerami, vybrat výraz a systémovou nebo nahranou VRMA animaci, vypnout položku nebo ji s potvrzením smazat. Změny se ukládají automaticky. Tlačítkem přehrání vedle animace lze přímo vyzkoušet její náhled. Výchozí 👋 spouští mávnutí a 🤷 pokrčení ramen; podporovány jsou varianty odstínu kůže a pohlaví. Gesta se časují přibližně podle řeči, neopakují se při každém snímku a při obsazeném avataru se přeskočí. Pauza gesto zastaví. Uživatelský seznam `emojiMappings` v `.local/config.json` nahrazuje výchozí seznam z `config.defaults.json`, včetně prázdného seznamu.
+Přiřazení lze upravit v **Nastavení → Avatar - animace → Přiřazení smajlíků v odpovědi**: přidat smajlíky oddělené mezerami, vybrat výraz a systémovou nebo nahranou VRMA animaci, vypnout položku nebo ji s potvrzením smazat. Změny se ukládají automaticky. Tlačítkem přehrání vedle animace lze přímo vyzkoušet její náhled. Výchozí 👋 spouští mávnutí a 🤷 pokrčení ramen; podporovány jsou varianty odstínu kůže a pohlaví. Gesta se časují přibližně podle řeči, neopakují se při každém snímku a při obsazeném avataru se přeskočí. Pauza gesto zastaví. Uživatelský seznam `emojiMappings` v `.local/config.json` nahrazuje výchozí seznam z `config.defaults.json`, včetně prázdného seznamu.
 
 Model `VRM1_Constraint_Twist_Sample` v1.0.1: © 2022 pixiv Inc.,
 [zdroj](https://github.com/pixiv/three-vrm/blob/dev/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm),
@@ -1673,8 +1701,8 @@ Další možný poskytovatel je [SearXNG](FUTURE_WORK.cs.md#-searxng-jako-dalš�
 
 ### Výchozí a aktuální poloha
 
-V Nastavení rozhovoru v základním profilu je panel s checkboxem **Používat aktuální polohu z prohlížeče** a polem
-**Výchozí obec nebo adresa**. Na obrazovce s velkým avatarem je stejný panel v Nastavení, u připojení a modelu.
+V **Nastavení → Můj profil** je volba **Používat aktuální polohu z prohlížeče** a pole
+**Výchozí obec nebo adresa**.
 Checkbox je při prvním použití vypnutý. Jeho stav patří konkrétnímu prohlížeči; statické místo je ve společné konfiguraci serveru.
 
 - Vypnuto: s otázkou se odešle vyplněná statická obec nebo adresa. Prázdné pole znamená žádnou výchozí polohu.
@@ -1682,13 +1710,14 @@ Checkbox je při prvním použití vypnutý. Jeho stav patří konkrétnímu pro
   prohlížeč může použít polohu starou nejvýše 30 sekund. Nepoužívá se průběžné sledování.
 - Pokud přístup odmítneš, vyprší zjišťování nebo poloha není dostupná, použije se statické místo a panel vysvětlí proč.
   Odmítnutý přístup se v téže stránce nevyžaduje znovu; opětovný pokus umožní vypnutí a zapnutí checkboxu.
-- Po obnovení stránky se uložená zapnutá volba projeví až při odeslání otázky; sama nevyvolá zjišťování polohy.
+- Po obnovení stránky uložená zapnutá volba sama nevyvolá žádost o oprávnění. Při odeslání otázky
+  si může prohlížeč vyžádat souhlas. Počasí použije polohu prohlížeče, jakmile je přístup povolený.
 
 Souřadnice se neukládají do `localStorage` ani do samostatného souboru historie. Spolu se statickým místem
 jsou kontextem odeslané otázky pro OpenAI; asistent může použitou oblast zmínit v odpovědi, která zůstane
 v historii rozhovoru. Aktuální browserová poloha nahrazuje statickou. Místo výslovně uvedené v otázce má přednost.
-Při cestování se předává také časové pásmo prohlížeče. Není používán další geokódovací servis;
-souřadnice a případné určení obce zpracuje model s webovým vyhledáváním.
+Při cestování se předává také časové pásmo prohlížeče. Souřadnice a případné určení obce pro
+odpověď zpracuje model s webovým vyhledáváním.
 
 Geolokace potřebuje povolení prohlížeče a bezpečný kontext (HTTPS nebo lokální loopback).
 Současný server je stále dostupný jen na tomto PC přes `127.0.0.1`; mobilní přístup po síti a HTTPS zatím nejsou nastavené.
@@ -1756,11 +1785,12 @@ načítání, počká na stejný zámek syntézy; při selhání přednačtení 
 Načítání modelu se měří odděleně od syntézy. Bezprostředně po spuštění nebo změně hlasu může čtení stále zdržet.
 Rušení čekání nezastaví již běžící výpočet na CPU, ale jeho výsledek se nepřehraje. Pokud zkusíš nový hlas příliš rychle,
 aplikace oznámí, že předchozí se ještě připravuje.
-Čtení vynechává Markdown formátování, webové adresy a bloky zdrojového kódu. Nemění samotný text v historii.
-Adresy HTTP(S), adresy s `www.` i holé domény s případnou cestou či parametry se vynechávají jako celek,
-takže tečky, lomítka, čárky nebo párové závorky uvnitř URL nikdy nerozdělí adresu na čtené fragmenty. Markdown odkazy
-zachovávají popisný text; pokud je popisek sám webovou adresou, vynechá se také. Vnořené závorky v cíli odkazu
-se zpracovávají shodně při dělení v prohlížeči i při čištění textu na serveru, pro oba moduly i uložené odpovědi.
+Mika čte jednořádkové bloky kódu. Víceřádkové bloky při průběžném čtení přeskočí a při syntéze celého
+textu v jednom kuse je nahradí větou „Ukázka kódu je v textu.“ Text v historii se při předčítání nemění.
+Z viditelné webové adresy Mika přečte jen název hostitele, například `www.auto.cz` z adresy
+`https://www.auto.cz/nakup?test=1`. Platí to pro adresy HTTP(S), adresy s `www.` i holé domény.
+U odkazu čte jeho viditelný popisek, případnou adresu v popisku zkrátí stejně jako adresu v běžném textu.
+Cíl odkazu, adresu obrázku a seznam zdrojů pod odpovědí nečte. Při průběžném čtení zůstává adresa v jednom úseku. Tečky v názvu hostitele vysloví jako „tečka“ nebo „dot“ podle jazyka.
 Okolní větná interpunkce zůstává dostupná pro dělení. Rozpoznání holých domén je heuristické;
 samostatné běžné názvy souborů jako `README.md` a `config.defaults.json` se nadále čtou.
 Limit jednoho čtení je 16 000 znaků. Zvuk se vytváří v paměti, na disk se uloží až tlačítkem pro uložení.
@@ -1897,7 +1927,7 @@ Ověřeno 8. listopadu 2026 na RTX 3070: první načtení 30,5 s, přepnutí mlu
 
 ### Správa hlasových reakcí a poslechové experimenty
 
-V **Nastavení → Hlas odpovědi → Uložené hlasové projevy** lze vytvářet pojmenované reakce a nahrávat k nim několik zvukových předloh. Každá reakce má sbalovací řádek ve stejném stylu jako seznam animací. Záhlaví ukazuje název a počet nahrávek, kliknutím rozbalíš soubory a ovládání. Smazání celé reakce je dostupné ikonou koše v záhlaví a vyžaduje potvrzení v dialogu. Rozbalená zůstává nejvýše jedna reakce a její stav se zachová při aktualizaci seznamu. Název se ukládá automaticky po krátké pauze v psaní nebo při opuštění pole; přiřazení k událostem se zachová. Před výběrem souborů zvol ženskou nebo mužskou předlohu. Nahrávání začne automaticky po výběru souborů. Lze nahrát více souborů najednou: podporované jsou mono nebo stereo WAVy s 16bitovým PCM, 16–48 kHz, nejvýše 30 sekund a 12 MiB na soubor. Stereo se převede na mono beze změny hlasitosti.
+V **Nastavení → Hlasové projevy** lze vytvářet pojmenované reakce a nahrávat k nim několik zvukových předloh. Každá reakce má sbalovací řádek ve stejném stylu jako seznam animací. Záhlaví ukazuje název a počet nahrávek, kliknutím rozbalíš soubory a ovládání. Smazání celé reakce je dostupné ikonou koše v záhlaví a vyžaduje potvrzení v dialogu. Rozbalená zůstává nejvýše jedna reakce a její stav se zachová při aktualizaci seznamu. Název se ukládá automaticky po krátké pauze v psaní nebo při opuštění pole; přiřazení k událostem se zachová. Před výběrem souborů zvol ženskou nebo mužskou předlohu. Nahrávání začne automaticky po výběru souborů. Lze nahrát více souborů najednou: podporované jsou mono nebo stereo WAVy s 16bitovým PCM, 16–48 kHz, nejvýše 30 sekund a 12 MiB na soubor. Stereo se převede na mono beze změny hlasitosti.
 
 Nahrávky jsou ve stále otevřeném ohraničeném panelu jako kompaktní seznam bez rozbalování, ve stejném stylu jako animace. Každý řádek má vpravo tři ikony: **Přehrát originál**, **Přehrát převod** a **Smazat nahrávku**. Převod lze přehrát až po jeho přípravě pro aktuální hlas a rychlost. Smazání odstraní originál i jeho převody pro všechny hlasy; další nahrávku přidej společným uploadem. Není zde vypínání souborů, samostatná výměna ani vyřazování převodů podle hlasu. **Smazat reakci** odstraní celou skupinu se soubory; existující odkaz události zůstane neobsazený, dokud se nezmění přiřazení.
 
@@ -1913,7 +1943,7 @@ Ověření správy knihovny z 15. listopadu 2026: prošlo 54 cílených Python t
 
 #### Hlasové vyplnění čekání a limity nahrávání
 
-V **Nastavení → Uložené hlasové projevy → Hlasové reakce při rozhovoru** zapni
+V **Nastavení → Hlasové projevy → Hlasové reakce při rozhovoru** zapni
 **Hlasově vyplňovat čekání na odpověď**, nastav **Prodlevu při čekání (sekundy)**
 a zaškrtni jednu nebo více položek ve **Skupinách pro čekání**. Výchozí prodleva je 2,5 s; povolený rozsah je 0,5–3600 s.
 Funkce je výchozně vypnutá a vyžaduje zapnuté automatické čtení odpovědí a vybraný hlas.
@@ -2299,7 +2329,7 @@ Do souboru se zvuk nebo výsledky přepisů zapíšou jen při ručním Uložit 
 Na serveru je poslední přepis v paměti; další přepis nahradí předchozí výsledek. Rozhovory a metadata příloh se ukládají do SQLite, obsah příloh do `.local/files/`.
 Potlačení šumu, automatické zesílení a rušení ozvěny v prohlížeči jsou pro základní měření vyžádány vypnuté; headset nebo jeho ovladač mohou mít vlastní zpracování.
 Hlasový režim vyžaduje rušení ozvěny a potlačení šumu zapnuté, automatické zesílení vypnuté. Skutečná podpora závisí na prohlížeči a zařízení.
-Český jazyk je pevně nastavený, beam size 5, temperature 0. Modely se střídají v paměti, neběží současně.
+Rozpoznávání používá nastavený jazyk STT nebo automatickou detekci. Výchozí šířka svazku je 5 a výchozí teplota je 0. Modely se střídají v paměti.
 
 ## Potíže
 
@@ -2571,7 +2601,7 @@ zatím neprovádí žádnou další akci.
 
 ### Sledování kamery
 
-V **Nastavení → Animace** je volba **Sledovat kameru očima a hlavou**,
+V **Nastavení → Avatar - animace** je volba **Sledovat kameru očima a hlavou**,
 výchozí vypnutá. Model plynule udržuje pohled ke kameře scény při mírném otáčení
 pohledu; hlava s krkem mají omezený rozsah (celkem přibližně 32° vodorovně
 a 14° svisle). Při pohledu zezadu se hlava nekroutí za kamerou.
@@ -2585,11 +2615,11 @@ je místem pozorovatele; funkce nezjišťuje skutečnou polohu člověka.
 
 ### Testovací animace a automatická gesta
 
-V **Nastavení → Animace** je **Knihovna animací · VRMA**.
+V **Nastavení → Avatar - animace** je **Knihovna animací · VRMA**.
 Nahoře jsou vestavěná gesta s automatickým prefixem **System - **, pod odděleným
 nadpisem nahrané animace s vlastními názvy. Ikony slouží k přehrání a stažení;
 smazat lze pouze nahrané animace. Kliknutí na název rozbalí editor názvu,
-popisu, událostí, nečinnosti a minimálního odstupu opakování.
+popisu a vlastností přehrávání. Události a spouštěcí fráze patří do **Reakcí na události**.
 
 Katalog obsahuje také **Pozdrav oběma rukama** (2,6 s, mávání s úsměvem) a
 **Vysvětlování levou rukou** (4,4 s). Dosavadní vysvětlování je označeno
@@ -2601,8 +2631,8 @@ Výchozí pozdrav pravou rukou patří k oslovení, levá ruka k dokončení ot�
 a ukončovací frázi. Zamyšlení a vysvětlování převezmou dřívější volbu
 **Automatická gesta při čekání a mluvení**; ostatní začínají bez událostí.
 Každé přiřazení lze změnit či vypnout. Vestavěné minimum opakování je 0 s,
-u nahraných souborů 30 s. **Obnovit výchozí přiřazení** vedle tlačítek pro návrat do klidu a test pohybů
-obnoví nastavení všech systémových animací najednou, včetně intenzit a názvů.
+u nahraných souborů 30 s. **Obnovit výchozí vlastnosti animací** vedle tlačítek pro návrat do klidu a test pohybů
+obnoví vlastnosti všech systémových animací najednou, včetně intenzit a názvů.
 Nahrané animace se nemění. Pravidla vestavěných jsou v `.local/config.json`
 (`systemAnimationRules`), pravidla nahraných v SQLite; obě jsou součástí záloh.
 
@@ -2633,7 +2663,7 @@ První ověření v Blenderu s aktuálním doplňkem **VRM format**:
 4. Přehraj animaci na časové ose; před první úpravou je vhodné vyzkoušet přenos beze změn.
 5. Pro úklonu o délce 3,6 s odpovídá rozsah **1–109** při 30 fps. Rozsah nastav podle skutečných klíčových snímků v Action Editoru.
 6. **File → Export → VRM Animation (.vrma)**: ulož animaci do nového souboru.
-7. V aplikaci použij **Nahrát animace VRMA** a u nahrané animace **Přehrát**.
+7. V aplikaci použij **Nahrát animace** a u nahrané animace **Přehrát**.
 
 Knihovna podporuje nahrání, přehrání, stažení a smazání souborů. Animace zůstávají
 místně jako soubory v `.local/files/`, metadata jsou v SQLite `avatar_animations`;
@@ -2649,6 +2679,12 @@ postavy, rotace čelistní/okulárních kostí, mimika a Look At z VRMA se nepř
 aby přehrávání nenarušovalo artikulaci a vlastní výrazy asistenta. Uložené animace jsou
 binární, samostatné VRMA 1.0 bez externích odkazů, modelů či textur. Chování závisí
 i na proporcích postavy. Vestavěné gesto může import nahradit podle přiřazených situačních událostí níže.
+
+Stejným tlačítkem lze nahrát binární i textový (ASCII) soubor `.fbx` s kostrou Mixamo do 32 MiB.
+Mika lokálně přiřadí pojmenované kosti a uloží první klip jako binární VRMA do 10 MiB.
+Převedou se rotace včetně prstů a svislý pohyb pánve. Přibalený model ani textury se neukládají.
+Klip lze přehrát na jiném avatarovi, přiřadit k události nebo stáhnout jako `.vrma`.
+Převod ověřuje `node tests/test_avatar_fbx.mjs`.
 
 Textové exporty `.vrma` z [VRM Pose Maker](https://marmooo.github.io/vrm-pose-maker/) lze nahrát
 stejným tlačítkem. Před nahráním vyber stejného avatara, kterého jsi použil v editoru.
@@ -2699,7 +2735,7 @@ MediaPipe runtime a model EfficientDet-Lite0 z oficiálního úložiště Google
 a uloží je do ignorovaného `web/vendor/camera/`. Za běhu se nic nestahuje z internetu.
 Detekce používá běžný obrazový vstup kamery, nikoli interní sledování nebo PTZ rozhraní PIXY.
 
-V panelu **Přítomnost před kamerou** zapni **Místní detekci člověka**, povol přístup
+V panelu **Kamera** zapni **Místní detekci člověka**, povol přístup
 prohlížeči a případně vyber kameru. Náhled i vyhodnocení běží místně bez ukládání
 nebo odesílání snímků. Snímky vyhodnocuje pracovní vlákno prohlížeče přibližně jednou za sekundu.
 Výchozí potvrzení přítomnosti trvá 3 sekundy, nepřítomnosti 10 sekund. Obě prodlevy i práh jistoty lze změnit.
@@ -2831,6 +2867,7 @@ Seznam animací obsahuje názvy, popisy, intenzitu vestavěných gest, BPM nahra
 Uživatelem doporučený zdroj (poznámka z 6. listopadu 2026):
 [BOOTH – 3D Motion & Animation zdarma](https://booth.pm/en/browse/3D%20Motion%20&%20Animation?max_price=0&q=vrma).
 [BOOTH – Yatsuhashi Maron's shop](https://maronvtuber.booth.pm/items).
+[Mixamo Animations](https://www.mixamo.com/#/?page=1&type=Motion%2CMotionPack).
 [VRM Pose Maker](https://marmooo.github.io/vrm-pose-maker/).
 [VRM Pose Maker documentation](https://github.com/marmooo/vrm-pose-maker#file-formats).
 
@@ -2856,21 +2893,21 @@ Aplikace na správu avatarů a jejich editaci jsou:
 [VTuber Maker](https://store.steampowered.com/app/1368950/VTuber_Maker/).
 [VRoidStudio](https://vroid.com/en/studio).
 
-Sekce **Nastavení → Avatar** obsahuje společnou volbu **Pozadí a orámování**: **Transparentní** zobrazuje průhledné pozadí bez rámečku, **Dle aplikace** původní gradient s tenkým rámečkem, **Celá obrazovka** rozšíří rozhovor pod horní lištou na celou šířku okna s průhledným pozadím avatara a **Obraz** nabízí obrázek z místní knihovny PNG/JPG/WebP a výběr rámu obrazu. Změny se projeví ihned a ukládají se na serveru; obrázky jsou součástí záloh. Výběr Rám obrazu nabízí Bez rámu a rám 01. Dekorativní rám přesahuje oblast avatara o odsazení elementu `main`: na desktopu o 24 px nahoře a dole a 32 px vlevo a vpravo (celkem +48 px na výšku a +64 px na šířku). Na užším displeji přebírá aktuální odsazení stránky. Rám obrazu nemění záběr avatara ani rozvržení obsahu. Obrázky vyplňují plochu se zachováním poměru stran a mohou se oříznout.
+V **Nastavení → Nastavení aplikace → Pozadí a orámování** vyber styl pozadí: **Transparentní** zobrazuje průhledné pozadí bez rámečku, **Dle aplikace** původní gradient s tenkým rámečkem, **Celá obrazovka** rozšíří rozhovor pod horní lištou na celou šířku okna s průhledným pozadím avatara a **Obraz** nabízí obrázek z místní knihovny PNG/JPG/WebP a výběr rámu obrazu. Změny se projeví ihned a ukládají se na serveru; obrázky jsou součástí záloh. Výběr Rám obrazu nabízí Bez rámu a rám 01. Dekorativní rám přesahuje oblast avatara o odsazení elementu `main`: na desktopu o 24 px nahoře a dole a 32 px vlevo a vpravo (celkem +48 px na výšku a +64 px na šířku). Na užším displeji přebírá aktuální odsazení stránky. Rám obrazu nemění záběr avatara ani rozvržení obsahu. Obrázky vyplňují plochu se zachováním poměru stran a mohou se oříznout.
 
-### Systémový avatar Jarvis
+### Režim zobrazení Jarvis
 
-Při vybraném avataru Jarvis lze v **Nastavení → Avatar a jeho zobrazení**, v bloku hned za **Vybranou postavou**, zadat odpovědi na pohybové příkazy v aktuálním jazyce komunikace; přepnutí jazyka otevře druhou uloženou verzi. Texty podporují stejné ICU šablony jako reakce na události. Každý neprázdný řádek představuje jednu náhodně vybíranou variantu; použije se jazyk komunikace bez přepnutí na druhý jazyk při prázdném poli. Prázdné pole znamená ticho. Je-li vybraný Jarvis, u vlastních událostí s alespoň jednou přiřazenou animací tyto texty nahrazují původní text i hlasový zvuk reakce. Kosterní animace se přeskočí. Systémové události a vlastní události bez animací používají své běžné reakce. Nastavení se ukládá do `.local/config.json`; distribuční výchozí hodnoty jsou prázdné. Rozpoznání a výběr odpovědi probíhají místně bez LLM.
+V **Nastavení → Nastavení aplikace → Zobrazení** vyber režim **Avatar** nebo **Jarvis**. Po návratu do režimu Avatar se načte naposledy vybraný VRM model. Při zvoleném režimu Jarvis se v témže bloku zobrazí odpovědi na pohybové příkazy. Přepnutí jazyka komunikace otevře druhou uloženou verzi. Texty podporují stejné ICU šablony jako reakce na události. Každý neprázdný řádek představuje jednu náhodně vybíranou variantu; použije se jazyk komunikace bez přepnutí na druhý jazyk při prázdném poli. Prázdné pole znamená ticho. Je-li vybraný Jarvis, u vlastních událostí s alespoň jednou přiřazenou animací tyto texty nahrazují původní text i hlasový zvuk reakce. Kosterní animace se přeskočí. Systémové události a vlastní události bez animací používají své běžné reakce. Nastavení se ukládá do `.local/config.json`; distribuční výchozí hodnoty jsou prázdné. Rozpoznání a výběr odpovědi probíhají místně bez LLM.
 
-**Jarvis** je systémový avatar v nabídce **Avatar → Vybraný avatar**. Celý hologram tvoří planeta Země, prostorové zvukové vlny, prstenec z krychlí a světelné body rozmístěné v objemu; nepoužívá VRM ani kostru. Každý hlasový prstenec tvoří tři otevřené zvlněné pásy s jemnou sítí; mají hloubku i při pohledu z boku. Při řeči se objevují kratší nepravidelné vlnky a lokální trhání sítě. Scénu doplňují čtyři tenké technické kružnice, 2 600 světelných teček zahuštěných u hlasových prstenců a tlumená záře, která v klidu pomalu kolísá a při řeči zesílí. Celá scéna používá společné prostorové otáčení a perspektivní projekci. Krychle mají stínované stěny a svítící hrany; planeta zakrývá vzdálenější části hologramu. Vykreslování přednostně používá WebGL 2: pohyb částic, deformace prstenců, osvětlení a prostorová projekce se počítají v GPU shaderech. Geometrie se nahrává jednou, bez textur a dodatečných obrazových bufferů; při nečinnosti CPU předává pouze parametry animace. Není-li WebGL 2 dostupné, použije se původní Canvas 2D. Při jeho výběru se lidská postava nenačítá. Vnější vlny reagují na připojený mikrofon (ruční i průběžné naslouchání), vnitřní na přehrávaný hlas Miky včetně streamovaného TTS. Mikrofon sám nezapíná. Planeta se otáčí ve všech třech osách, s jasnými předními a tlumenými zadními obrysy kontinentů nad jemnou drátěnou sítí. Mapová data jsou přibalená v `web/assets/jarvis/earth-coastlines.json` a nevyžadují internet.
+**Jarvis** zobrazuje hologram mimo knihovnu VRM modelů. Celý hologram tvoří planeta Země, prostorové zvukové vlny, prstenec z krychlí a světelné body rozmístěné v objemu; nepoužívá VRM ani kostru. Každý hlasový prstenec tvoří tři otevřené zvlněné pásy s jemnou sítí; mají hloubku i při pohledu z boku. Při řeči se objevují kratší nepravidelné vlnky a lokální trhání sítě. Scénu doplňují čtyři tenké technické kružnice, 2 600 světelných teček zahuštěných u hlasových prstenců a tlumená záře, která v klidu pomalu kolísá a při řeči zesílí. Celá scéna používá společné prostorové otáčení a perspektivní projekci. Krychle mají stínované stěny a svítící hrany; planeta zakrývá vzdálenější části hologramu. Vykreslování přednostně používá WebGL 2: pohyb částic, deformace prstenců, osvětlení a prostorová projekce se počítají v GPU shaderech. Geometrie se nahrává jednou, bez textur a dodatečných obrazových bufferů; při nečinnosti CPU předává pouze parametry animace. Není-li WebGL 2 dostupné, použije se původní Canvas 2D. Při jeho výběru se lidská postava nenačítá. Vnější vlny reagují na připojený mikrofon (ruční i průběžné naslouchání), vnitřní na přehrávaný hlas Miky včetně streamovaného TTS. Mikrofon sám nezapíná. Planeta se otáčí ve všech třech osách, s jasnými předními a tlumenými zadními obrysy kontinentů nad jemnou drátěnou sítí. Mapová data jsou přibalená v `web/assets/jarvis/earth-coastlines.json` a nevyžadují internet.
 
 Při přiblížení nebo zvětšení okna WebGL automaticky přepíná na podrobnější pobřeží v `web/assets/jarvis/earth-coastlines-detail.json` (5 128 bodů místo 2 797). Obě geometrie připraví jednou; při změně velikosti pouze vybere GPU buffer. Přepnutí zohledňuje hustotu pixelů displeje a má odstup mezi zapnutím a vypnutím detailů, aby mapa při drobných změnách velikosti neblikala. Canvas 2D zachovává úspornou mapu.
 
-Tažením myší otáčej celým hologramem, **Shift + tažení** jej otáčí v rovině obrazovky a kolečko mění jeho velikost. Automatické otáčení planety se při manipulaci pozastaví a po krátké prodlevě plynule pokračuje. Po zaměření avatara lze použít šipky, **+/-** a **Home**. **Reset pozice** obnoví pohled; úpravy se uchovávají po dobu otevření stránky a mezi přepnutími avatarů. Společná volba **Zobrazit avatara** ovládá také Jarvis. V režimu postavičky na ploše funguje i hologram; při proklikávání lze ovládání myší odemknout vypnutím proklikávání. Základní reakce na dvojklik podporují oblasti Celý avatar a Mimo avatara. Kosterní animace a nastavení těla, osvětlení či podstavce pro Jarvis neplatí; hlasové reakce pokračují. Pozadí a orámování jsou na volbě avatara nezávislé.
+Tažením myší otáčej celým hologramem, **Shift + tažení** jej otáčí v rovině obrazovky a kolečko mění jeho velikost. Automatické otáčení planety se při manipulaci pozastaví a po krátké prodlevě plynule pokračuje. Po zaměření hologramu lze použít šipky, **+/-** a **Home**. **Reset pozice** v části **Zobrazení** obnoví pohled. Úpravy se uchovávají po dobu otevření stránky i při přepínání režimů. **Automatické otáčení planety** se ukládá samostatně a volba **Zobrazit Jarvise nebo avatara** ovládá viditelnost obou režimů. V režimu postavičky na ploše funguje i hologram; při proklikávání lze ovládání myší odemknout vypnutím proklikávání. Základní reakce na dvojklik podporují oblasti Celý avatar a Mimo avatara. Kosterní animace a nastavení těla, osvětlení či podstavce pro Jarvis neplatí; hlasové reakce pokračují. Pozadí a orámování jsou společné pro oba režimy.
 
-Jarvis respektuje omezení pohybu a pozastaví vykreslování při skrytí či úsporném režimu. Při vypnutí zobrazení nebo přepnutí avatara uvolní GPU geometrii a shadery a zmenší kreslicí buffer. Úsporný režim navíc řízeně uvolní WebGL kontext, pokud to prohlížeč podporuje; po návratu se scéna obnoví. Základní geometrie včetně obou podrobností pobřeží má přibližně 2,17 MiB; další paměť spotřebují kreslicí buffer a ovladač podle velikosti okna a hustoty pixelů. Dosavadní nastavení pozadí Jarvis se při načtení převede na systémového avatara se zapnutým zobrazením a transparentním pozadím. Barevná varianta aplikace Jarvis zůstává samostatná.
+Jarvis respektuje omezení pohybu a pozastaví vykreslování při skrytí či úsporném režimu. Při vypnutí zobrazení nebo přepnutí na režim Avatar uvolní GPU geometrii a shadery a zmenší kreslicí buffer. Úsporný režim navíc řízeně uvolní WebGL kontext, pokud to prohlížeč podporuje; po návratu se scéna obnoví. Základní geometrie včetně obou podrobností pobřeží má přibližně 2,17 MiB; další paměť spotřebují kreslicí buffer a ovladač podle velikosti okna a hustoty pixelů. Dosavadní nastavení pozadí Jarvis se při načtení převede na režim Jarvis se zapnutým zobrazením a transparentním pozadím. Barevná varianta aplikace Jarvis zůstává samostatná.
 
-Jarvis je funkční základ pro další rozšiřování systémového avatara. Jeho vzhled, reakce na zvuk a interakce budeme dále postupně rozvíjet podle používání a domluvy s uživatelem; konkrétní rozšíření a jejich priority zatím nejsou pevně stanovené. Záměr dalšího rozvoje je vedený ve [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md). GPU renderer a shadery obsahuje `web/jarvis-webgl.js`, referenční Canvas renderer a geometrii pro výběr myší `web/jarvis-scene.js`, zvukové vstupy, ovládání a běh animace `web/jarvis.js`. Skutečnou kompilaci shaderů, porovnávací snímky a obnovu kontextu ověřuje `node scripts/check_jarvis_webgl.cjs`; výsledky ukládá do `test-output/jarvis-webgl/`. Tento test používá Electron a nenahrazuje měření celkové spotřeby CPU ve Firefoxu.
+Jarvis je funkční základ pro další rozšiřování holografického zobrazení. Jeho vzhled, reakce na zvuk a interakce budeme dále postupně rozvíjet podle používání a domluvy s uživatelem; konkrétní rozšíření a jejich priority zatím nejsou pevně stanovené. Záměr dalšího rozvoje je vedený ve [FUTURE_WORK.cs.md](FUTURE_WORK.cs.md). GPU renderer a shadery obsahuje `web/jarvis-webgl.js`, referenční Canvas renderer a geometrii pro výběr myší `web/jarvis-scene.js`, zvukové vstupy, ovládání a běh animace `web/jarvis.js`. Skutečnou kompilaci shaderů, porovnávací snímky a obnovu kontextu ověřuje `node scripts/check_jarvis_webgl.cjs`; výsledky ukládá do `test-output/jarvis-webgl/`. Tento test používá Electron a nenahrazuje měření celkové spotřeby CPU ve Firefoxu.
 
 ### Stíny a barevné úpravy avatara
 

@@ -1,3 +1,4 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -9,7 +10,7 @@ const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).set
   settle = async () => {
     for (let index = 0; index < 12; index++) await new Promise(setImmediate);
   };
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
     url: 'http://127.0.0.1:8765',
     runScripts: 'outside-only',
   }),

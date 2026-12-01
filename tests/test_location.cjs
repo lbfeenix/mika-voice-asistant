@@ -1,3 +1,4 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
@@ -7,7 +8,7 @@ Object.assign(distributionDefaults.settings, {
   locationTimeoutMs: 12000,
   locationMaxAgeMs: 90000,
 });
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://127.0.0.1:8765/',
   runScripts: 'outside-only',
 });

@@ -2,6 +2,8 @@ import { sortLibraryItems } from './library-order.mjs';
 import { confirmDeletion } from './confirm-deletion.mjs';
 import { systemAnimations } from './avatar-system.mjs';
 import { animationDurationLabel } from './avatar-gestures.mjs';
+import { MAX_FBX_BYTES } from './avatar-fbx.mjs';
+import { MAX_VRMA_BYTES } from './avatar-vrma.mjs';
 
 export class VRMAUI {
   constructor({
@@ -140,7 +142,7 @@ export class VRMAUI {
       const play = this.document.createElement('button');
       play.type = 'button';
       play.className = 'vrma-icon';
-      this.actionIcon(play, 'Play', item.name, 'M8 5v14l11-7z');
+      this.actionIcon(play, 'Play', item.name, 'ph-light ph-play');
       play.disabled = !this.ready || this.busy;
       play.dataset.playAnimation = item.id;
       this.playIcon(play, item);
@@ -156,7 +158,7 @@ export class VRMAUI {
       const download = this.document.createElement('a');
       download.className = 'vrma-icon';
       download.dataset.downloadAnimation = item.id;
-      this.actionIcon(download, 'Download', item.name, 'M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5');
+      this.actionIcon(download, 'Download', item.name, 'ph-light ph-download');
       download.href = item.url || '#';
       download.download = item.name + '.vrma';
       if (item.system)
@@ -168,12 +170,7 @@ export class VRMAUI {
       const remove = this.document.createElement('button');
       remove.type = 'button';
       remove.className = 'vrma-icon';
-      this.actionIcon(
-        remove,
-        'Delete',
-        item.name,
-        'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
-      );
+      this.actionIcon(remove, 'Delete', item.name, 'ph-light ph-trash');
       remove.disabled = this.busy;
       remove.dataset.removeAnimation = item.id;
       remove.setAttribute('aria-label', 'Delete animation ' + item.name);
@@ -261,17 +258,17 @@ export class VRMAUI {
       button,
       stopping ? 'Stop' : 'Play',
       item.name,
-      stopping ? 'M6 6h12v12H6z' : 'M8 5v14l11-7z',
+      stopping ? 'ph-light ph-stop' : 'ph-light ph-play',
     );
     if (!item.system) button.setAttribute('aria-pressed', String(stopping));
   }
   refreshSystem() {
     this.systemItems = systemAnimations(this.systemRules, this.distributionRules);
   }
-  actionIcon(node, action, name, path) {
+  actionIcon(node, action, name, iconClass) {
     node.title = action;
     node.setAttribute('aria-label', action + ' animation ' + name);
-    node.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+    node.innerHTML = `<span class="${iconClass}" aria-hidden="true"></span>`;
   }
   async buffer(url) {
     const response = await this.fetch(url);
@@ -315,12 +312,16 @@ export class VRMAUI {
     this.render();
     try {
       for (const file of files) {
-        if (!/\.(vrma|vroidpose)$/i.test(file.name) || file.size > 10 * 1024 * 1024)
+        if (!/\.(fbx|vroidpose|vrma)$/i.test(file.name))
+          throw Error('Select .fbx, .vroidpose, or .vrma files.');
+        const fbx = /\.fbx$/i.test(file.name);
+        if (fbx && file.size > MAX_FBX_BYTES) throw Error('Select a Mixamo FBX file up to 32 MiB.');
+        if (!fbx && file.size > MAX_VRMA_BYTES)
           throw Error('Select .vrma or .vroidpose files up to 10 MiB.');
         this.note('Checking ' + file.name + '…');
-        const data = await this.prepareUpload(await file.arrayBuffer());
+        const data = await this.prepareUpload(await file.arrayBuffer(), file.name);
         await this.loadAnimation(data);
-        const name = file.name.replace(/\.vroidpose$/i, '.vrma');
+        const name = file.name.replace(/\.(fbx|vroidpose)$/i, '.vrma');
         await this.request('/api/animations/upload?name=' + encodeURIComponent(name), {
           method: 'POST',
           headers: { 'X-Local-Token': this.document.defaultView.HlasSettings.csrf },

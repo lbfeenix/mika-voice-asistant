@@ -21,6 +21,9 @@ export function mountWorkPopup(document, window) {
   const el = (id) => document.getElementById(id);
   const dialog = el('cameraPhotoDialog');
   if (!dialog) return;
+  const supplementMenu = el('supplementMenu');
+  const supplementTrigger = supplementMenu.querySelector('summary');
+  const supplementOptions = supplementMenu.querySelector('.supplement-options');
   const t = (text) => window.HlasI18n?.t(text) || text;
   const tools = new Map();
   const shared = {
@@ -100,15 +103,14 @@ export function mountWorkPopup(document, window) {
       select.replaceChildren(...options);
       select.value = current || '';
     }
-    const menu = el('supplementMenu').querySelector('.supplement-options');
-    const buttons = [...menu.children].sort((a, b) =>
+    const buttons = [...supplementOptions.children].sort((a, b) =>
       t(tools.get(a.dataset.workOpen)?.label || '').localeCompare(
         t(tools.get(b.dataset.workOpen)?.label || ''),
         window.HlasI18n?.language || 'en',
       ),
     );
-    if (buttons.some((button, index) => menu.children[index] !== button))
-      menu.replaceChildren(...buttons);
+    if (buttons.some((button, index) => supplementOptions.children[index] !== button))
+      supplementOptions.replaceChildren(...buttons);
   }
   function changed() {
     window.dispatchEvent(new window.Event('hlas:work-state'));
@@ -229,10 +231,10 @@ export function mountWorkPopup(document, window) {
         button.className = 'secondary';
         button.dataset.workOpen = id;
         button.textContent = entry.label;
-        el('supplementMenu').querySelector('.supplement-options').append(button);
+        supplementOptions.append(button);
       }
       button.addEventListener('click', () => {
-        el('supplementMenu').open = false;
+        supplementMenu.open = false;
         void perform(Object.keys(entry.events).find((event) => entry.events[event].open));
       });
       const option = document.createElement('option');
@@ -355,31 +357,36 @@ export function mountWorkPopup(document, window) {
   for (const event of ['hlas:ui-language', 'hlas:communication-language', 'hlas:event-phrases'])
     window.addEventListener(event, render);
   document.addEventListener('pointerdown', (event) => {
-    if (!el('supplementMenu').contains(event.target)) el('supplementMenu').open = false;
+    if (!supplementMenu.contains(event.target)) supplementMenu.open = false;
   });
-  el('supplementMenu').addEventListener('keydown', (event) => {
-    const menu = el('supplementMenu');
-    if (event.key === 'Escape' && menu.open) {
+  supplementMenu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && supplementMenu.open) {
       event.preventDefault();
-      menu.open = false;
-      menu.querySelector('summary').focus();
+      supplementMenu.open = false;
+      supplementTrigger.focus();
     }
   });
   function positionMenu() {
-    const details = el('supplementMenu');
-    if (!details.open) return;
-    const menu = details.querySelector('.supplement-options');
-    const anchor = details.querySelector('summary').getBoundingClientRect();
-    const bounds = menu.getBoundingClientRect();
+    if (!supplementMenu.open) return;
+    const anchor = supplementTrigger.getBoundingClientRect();
+    const bounds = supplementOptions.getBoundingClientRect();
     const top =
       anchor.bottom + bounds.height + 8 <= window.innerHeight
         ? anchor.bottom + 4
         : Math.max(8, anchor.top - bounds.height - 4);
-    menu.style.left =
+    supplementOptions.style.left =
       Math.max(8, Math.min(anchor.left, window.innerWidth - bounds.width - 8)) + 'px';
-    menu.style.top = top + 'px';
+    supplementOptions.style.top = top + 'px';
   }
-  el('supplementMenu').addEventListener('toggle', positionMenu);
+  supplementMenu.addEventListener('toggle', () => {
+    if (supplementMenu.open) {
+      // Use the top layer so the transformed chat cannot shift or clip the menu.
+      supplementOptions.showPopover();
+      positionMenu();
+    } else {
+      supplementOptions.hidePopover();
+    }
+  });
   window.addEventListener('resize', positionMenu);
   document.addEventListener('scroll', positionMenu, true);
   return api;

@@ -1,8 +1,9 @@
+const readPageHtml = require('./page-fixture.cjs');
 // Exercise the actual settings layout, remarks controller and TTS queue together.
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://localhost:8765/conversation',
   runScripts: 'outside-only',
 });

@@ -456,8 +456,8 @@ const stream = (turn, text, phase = 'answering') =>
   await settle();
   assert.deepEqual(
     calls.slice(linkCalls),
-    ['Read the source.'],
-    'Send descriptive labels, never URL fragments, to the speech backend',
+    ['Read the source.', '(https://webcal.guru)'],
+    'Send descriptive labels and visible hostnames to the speech backend',
   );
   fire('hlas:speech-stop');
   // Saved answers use the same parser even when automatic/streamed reading is off.

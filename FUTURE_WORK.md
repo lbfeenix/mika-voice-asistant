@@ -2,7 +2,7 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated November 29, 2026.
+Open tasks and deferred ideas. Updated December 1, 2026.
 Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks. Sections marked ❌ contain deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
@@ -132,15 +132,17 @@ for ordinary conversation.
   [VS Code API](https://code.visualstudio.com/api/references/vscode-api) ·
   [Claude Code in VS Code](https://code.claude.com/docs/en/vs-code)
 
-## 💡 Jarvis: further system-avatar development
+## 💡 Jarvis: further hologram development
 
 Intent confirmed by the user on November 20, 2026.
 
-Continue gradually extending and refining it through everyday experience and agreement with the user, especially its visual appearance, audio reactions and interactions. Determine specific features, scope and priorities as development proceeds; this entry establishes no fixed enhancement list. Preserve clarity and switching between Jarvis and VRM avatars, and verify performance during ordinary voice operation.
+Continue gradually extending and refining it through everyday experience and agreement with the user, especially its visual appearance, audio reactions and interactions. Determine specific features, scope and priorities as development proceeds; this entry establishes no fixed enhancement list. Preserve clarity and switching between Jarvis and Avatar display modes, and verify performance during ordinary voice operation.
 
 User idea from November 20, 2026: eventually add cities, places of interest or elevations on Earth as additional data layers. The downloaded map currently contains only coastlines, so these require separate sources. Design presentation and scope later with clarity and performance in mind. Record as future work only, without implementation.
 
-User idea from November 20, 2026: when commanding Jarvis to dance to music, enable music visualization through its waves. Drive them using the actual amplitude and frequency spectrum of captured music; volume affects wave size and frequency components their shape. Reuse the application's music input so visualization also works with system audio capture, not only a microphone. Record as future work only, without implementation. Do not add other ideas from this discussion, such as a custom hologram bow, to the list.
+User idea from November 20, 2026: when commanding Jarvis to dance to music, enable music visualization through its waves. Drive them using the actual amplitude and frequency spectrum of captured music; volume affects wave size and frequency components their shape. Reuse the application's music input so visualization also works with system audio capture, not only a microphone. Record as future work only, without implementation. Other ideas from that discussion, such as a custom hologram bow, are outside the scope of this task.
+
+Additional Jarvis ideas are in the local notes at `.local/jarvis-inspirace.md`.
 
 ## 💡 Camera: presence, greetings and visual analysis
 
@@ -204,7 +206,7 @@ Automatic long-term memory suggestions remain deferred; first design consent and
 - Optionally generate new variants occasionally through an LLM.
 - Consider swaying or dancing accompaniment.
 - For musical humming, consider separate short character audio assets; do not permanently retain generated replies or audio history.
-- Require appropriate data sources for factual remarks, such as weather.
+- Require an appropriate data source for factual remarks. For weather remarks, use the data shown in the Today panel when it is available for the location in use.
 
 ## 💡 Extensions to dancing to live music
 

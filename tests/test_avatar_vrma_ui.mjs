@@ -1,9 +1,9 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { setupAnimationMenu } from '../web/avatar-animation-menu.mjs';
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), { url: 'http://127.0.0.1:8765' }),
+const dom = new JSDOM(readPageHtml(), { url: 'http://127.0.0.1:8765' }),
   w = dom.window,
   d = w.document;
 w.HlasSettings = { csrf: 'token' };
@@ -18,6 +18,7 @@ let items = [],
   invalid = false,
   exported = null,
   preparedUpload = null,
+  preparedFilename = null,
   uploadedName = null,
   downloaded = null,
   revoked = false;
@@ -79,7 +80,8 @@ const ui = new VRMAUI({
     if (invalid) throw Error('bad VRMA');
     return { duration: 3 };
   },
-  prepareUpload: (data) => {
+  prepareUpload: (data, filename) => {
+    preparedFilename = filename;
     preparedUpload = data.slice(0);
     return preparedUpload;
   },
@@ -232,15 +234,39 @@ Object.defineProperty(input, 'files', {
 await ui.upload();
 assert.equal(items.length, 1);
 assert.equal(uploadedName, 'Cutesy.vrma', 'Converted poses use the binary library filename');
-assert.equal(input.accept, '.vrma,.vroidpose');
+assert.equal(input.accept, '.fbx,.vroidpose,.vrma');
 await ui.remove(items[0]);
+Object.defineProperty(input, 'files', {
+  configurable: true,
+  value: [
+    { name: 'Jump.FBX', size: 24 * 1024 * 1024, arrayBuffer: async () => new ArrayBuffer(30) },
+  ],
+});
+await ui.upload();
+assert.equal(items.length, 1);
+assert.equal(preparedFilename, 'Jump.FBX');
+assert.equal(uploadedName, 'Jump.vrma');
+await ui.remove(items[0]);
+Object.defineProperty(input, 'files', {
+  configurable: true,
+  value: [
+    {
+      name: 'Large.fbx',
+      size: 32 * 1024 * 1024 + 1,
+      arrayBuffer: async () => assert.fail('Oversized FBX must not be read'),
+    },
+  ],
+});
+await ui.upload();
+assert.equal(items.length, 0);
+assert.match(d.getElementById('vrmaStatus').textContent, /Mixamo FBX file up to 32 MiB/);
 Object.defineProperty(input, 'files', {
   configurable: true,
   value: [{ name: 'invalid.exe', size: 30, arrayBuffer: async () => new ArrayBuffer(30) }],
 });
 await ui.upload();
 assert.equal(items.length, 0, 'Other formats are rejected before upload');
-assert.match(d.getElementById('vrmaStatus').textContent, /Select .vrma or .vroidpose/);
+assert.match(d.getElementById('vrmaStatus').textContent, /Select \.fbx, \.vroidpose, or \.vrma/);
 ui.items = [
   {
     id: 'builtin-sample',

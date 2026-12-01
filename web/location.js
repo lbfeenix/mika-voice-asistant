@@ -15,18 +15,27 @@
       return '';
     }
   };
-  function fallback(reason = '') {
+  function fallback(reason = '', passive = false) {
     const text = el('staticLocation').value.trim();
-    status(reason.trim());
+    if (!passive) status(reason.trim());
     return text ? { mode: 'static', text, timezone: timezone() } : null;
   }
-  async function resolve() {
-    if (!el('browserLocation').checked) return fallback();
-    if (denied) return fallback('Location access was denied. ');
+  async function resolve({ passive = false } = {}) {
+    const useDefault = (reason) => fallback(reason, passive);
+    if (!el('browserLocation').checked) return useDefault();
+    if (denied && !passive) return useDefault('Location access was denied.');
     if (!navigator.geolocation || window.isSecureContext === false)
-      return fallback('Browser location is unavailable at this address. ');
+      return useDefault('Browser location is unavailable at this address.');
     const current = revision;
-    status('Getting current browser location…');
+    if (passive && !pending) {
+      try {
+        const permission = await navigator.permissions.query({ name: 'geolocation' });
+        if (permission.state !== 'granted' || current !== revision) return useDefault();
+      } catch {
+        return useDefault();
+      }
+    }
+    if (!passive) status('Getting current browser location…');
     if (!pending) {
       pending = new Promise((resolve) => {
         try {
@@ -48,11 +57,11 @@
     }
     const result = await pending;
     // A late permission/GPS result must not override a switch back to static mode.
-    if (current !== revision || !el('browserLocation').checked) return fallback();
+    if (current !== revision || !el('browserLocation').checked) return useDefault();
     if (result.error) {
       denied = result.error.code === 1;
-      return fallback(
-        denied ? 'Location access was denied. ' : 'Unable to determine your current location. ',
+      return useDefault(
+        denied ? 'Location access was denied.' : 'Unable to determine your current location.',
       );
     }
     const { latitude, longitude, accuracy } = result.position.coords;
@@ -62,10 +71,12 @@
       Math.abs(latitude) > 90 ||
       Math.abs(longitude) > 180
     )
-      return fallback('The browser returned an invalid location. ');
-    status(
-      `Using current browser location${Number.isFinite(accuracy) ? ` (accuracy approximately ${Math.round(accuracy)} m)` : ''}.`,
-    );
+      return useDefault('The browser returned an invalid location.');
+    denied = false;
+    if (!passive)
+      status(
+        `Using current browser location${Number.isFinite(accuracy) ? ` (accuracy approximately ${Math.round(accuracy)} m)` : ''}.`,
+      );
     const value = { mode: 'browser', latitude, longitude, timezone: timezone() };
     if (Number.isFinite(accuracy) && accuracy >= 0) value.accuracy = accuracy;
     return value;

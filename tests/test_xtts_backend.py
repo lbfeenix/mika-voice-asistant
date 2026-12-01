@@ -104,7 +104,9 @@ class XttsIntegration(unittest.TestCase):
             self.assertEqual(audio.getnframes(), 8400)
             self.assertEqual(audio.readframes(6000), b"\0\0" * 6000)
         self.assertEqual(metrics["audio_seconds"], 0.35)
-        self.speech.synthesize("```example```", "xtts:en:barbora-maclean", lead_in_ms=0)
+        self.speech.synthesize(
+            "```python\nprint(1)\nprint(2)\n```", "xtts:en:barbora-maclean", lead_in_ms=0
+        )
         self.assertEqual(self.backend.process.pid, pid)
         requests = [
             json.loads(line)

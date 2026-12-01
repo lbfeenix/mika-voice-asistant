@@ -15,7 +15,7 @@
 .desktop-toolbar button {
   margin: 0;
   padding: 5px 8px;
-  font-size: 12px;
+  font-size: var(--font-size-standard);
   white-space: nowrap;
   app-region: no-drag;
 }
@@ -131,7 +131,7 @@ html[data-desktop='companion'] body > main {
 }
 html[data-desktop='companion'] main > :not(.companion-shell),
 html[data-desktop='companion'] .companion-shell > :not(.companion-grid),
-html[data-desktop='companion'] #companionChat,
+html[data-desktop='companion'] .companion-side,
 html[data-desktop='companion'] #toggleChat,
 html[data-desktop='companion'] #avatarFrameLayer {
   display: none !important;
@@ -152,7 +152,7 @@ html[data-desktop='companion'] #avatarStage {
   box-shadow: none;
 }
 html[data-desktop='companion'] .avatar-status-bubble {
-  font-size: 11px;
+  font-size: var(--font-size-note);
   max-width: calc(100% - 20px);
   bottom: 6px;
   left: 10px;

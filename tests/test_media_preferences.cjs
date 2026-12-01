@@ -1,3 +1,4 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
@@ -6,7 +7,7 @@ let config = { values: {} };
 let rejectSave = false;
 
 async function page(legacy) {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
     url: 'http://localhost:8765',
     runScripts: 'outside-only',
   });

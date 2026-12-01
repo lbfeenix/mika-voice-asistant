@@ -1,3 +1,4 @@
+const readPageHtml = require('./page-fixture.cjs');
 // Real settings persistence and remarks UI; synthetic local HTTP only.
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
@@ -9,7 +10,7 @@ let config = { values: {} },
   release = null;
 const writes = [];
 async function page() {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost:8765',
       runScripts: 'outside-only',
     }),

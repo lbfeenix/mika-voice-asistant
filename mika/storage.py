@@ -62,6 +62,7 @@ CHECKS = {
     "avatarEnabled",
     "avatarLimitFps",
     "avatarIdle",
+    "jarvisIdle",
     "avatarLookAt",
     "avatarEmotions",
     "avatarRandomIdle",
@@ -76,6 +77,7 @@ CHECKS = {
     "memoryEnabled",
     "localCommandsLLM",
     "topicsEnabled",
+    "weatherEnabled",
 }
 CHOICES = {
     "llmProvider": {"chatgpt", "ollama"},
@@ -121,6 +123,8 @@ CHOICES = {
     "profileGender": {"masculine", "feminine"},
     "profileAgeGroup": {"auto", "under8", "8-12", "13-15", "16-17", "18plus"},
     "assistantGender": {"feminine", "masculine"},
+    "weatherProvider": {"met-norway", "open-meteo"},
+    "weatherRefreshMinutes": {"1", "5", "10", "30", "60"},
 }
 TEXTS = {
     "jarvisMotionRepliesCs": 40039,
@@ -372,10 +376,12 @@ def validated_settings(values):
                         break
         elif key == "avatarCamera":
             valid = value is None or valid_camera_pose(value)
-        elif key == "avatarModel":
+        elif key in {"avatarLastVrm", "avatarModel"}:
             valid = isinstance(value, str) and bool(
                 re.fullmatch(r"builtin(?:-[a-z0-9][a-z0-9_-]{0,63})?|[0-9a-f]{32}", value)
             )
+            if key == "avatarLastVrm" and value == "builtin-jarvis":
+                valid = False
         elif key in RUNTIME_OPTIONS:
             validate_runtime({key: value}, partial=True)
             valid = True
@@ -457,6 +463,7 @@ class Store(TopicStorage):
                     "systemAnimationRules",
                     "languageProfiles",
                     "avatarCamera",
+                    "avatarLastVrm",
                     "avatarModel",
                     "remarkIntervalMin",
                     "remarkIntervalMax",
@@ -586,6 +593,12 @@ class Store(TopicStorage):
                 removed_auto_start = "autoStartConversation" in self.config["values"]
                 self.config["values"].pop("autoStartConversation", None)
                 migrated_jarvis = self.config["values"].get("avatarDisplayMode") == "jarvis"
+                migrated_jarvis_idle = (
+                    "avatarIdle" in self.config["values"]
+                    and "jarvisIdle" not in self.config["values"]
+                )
+                if migrated_jarvis_idle:
+                    self.config["values"]["jarvisIdle"] = self.config["values"]["avatarIdle"]
                 migrated_question_event = self._migrate_question_input_event()
                 normalized = validated_settings(self.config["values"])
                 migrated_vocal_groups = False
@@ -611,6 +624,7 @@ class Store(TopicStorage):
                 removed_auto_start
                 or migrated_camera_commands
                 or migrated_jarvis
+                or migrated_jarvis_idle
                 or migrated_question_event
                 or migrated_genders
                 or migrated_vocal_groups

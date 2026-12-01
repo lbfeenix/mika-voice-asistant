@@ -1,21 +1,19 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 const distributionDefaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
-const html = fs.readFileSync('web/index.html', 'utf8'),
+const html = readPageHtml(),
   settings = fs.readFileSync('web/settings.js', 'utf8'),
   view = fs.readFileSync('web/conversation.js', 'utf8');
 let config = { version: 1, revision: 0, values: {} },
   rejectSave = false;
 const patches = [];
 async function page(conversation = false, legacy = null) {
-  const dom = new JSDOM(
-    conversation ? html.replace('<body>', '<body class="conversation-page">') : html,
-    {
-      url: 'http://127.0.0.1:8765' + (conversation ? '/conversation' : '/'),
-      runScripts: 'outside-only',
-    },
-  );
+  const dom = new JSDOM(html, {
+    url: 'http://127.0.0.1:8765' + (conversation ? '/conversation' : '/'),
+    runScripts: 'outside-only',
+  });
   const w = dom.window;
   w.HTMLDialogElement.prototype.close = function () {
     this.removeAttribute('open');
@@ -303,13 +301,19 @@ async function page(conversation = false, legacy = null) {
   ce('closeSettings').click();
   for (const document of [w.document, cw.document]) {
     for (const [selector, title] of [
-      ['#recognitionSettings', 'Speech to text (STT)'],
-      ['#connectionSettings', 'AI model and chat'],
-      ['#speechSettings', 'Response voice (TTS)'],
-      ['#vocalReactionSettings', 'Saved vocal reactions'],
       ['#applicationSettings', 'Application settings'],
+      ['#assistantSettings', 'Assistant profile'],
+      ['#cameraSettings', 'Camera'],
+      ['#componentPanel', 'Voice components'],
+      ['#connectionSettings', 'AI model and chat'],
+      ['#conversationMemory', 'Summaries and memories'],
       ['#microphoneSettings', 'Microphone'],
       ['#musicPanel', 'Music analysis'],
+      ['#profileSettings', 'My profile'],
+      ['#recognitionSettings', 'Speech to text (STT)'],
+      ['#resourceSettings', 'Resource saving'],
+      ['#speechSettings', 'Response voice (TTS)'],
+      ['#vocalReactionSettings', 'Vocal reactions'],
     ]) {
       const panel = document.querySelector(selector);
       assert.equal(panel.tagName, 'DETAILS');
@@ -317,13 +321,12 @@ async function page(conversation = false, legacy = null) {
       assert.equal(panel.open, selector === '#applicationSettings');
       assert.equal(panel.hidden, selector !== '#applicationSettings');
       assert.equal(panel.querySelector(':scope > summary').hidden, true);
-      assert.ok(panel.querySelector(':scope > h3').textContent.startsWith(title));
+      assert.ok(panel.querySelector(':scope > h3').textContent.trimStart().startsWith(title));
     }
     for (const id of ['autoSendSTT', 'webSearch'])
       assert.ok(document.getElementById(id).closest('#connectionSettings'));
     assert.ok(document.getElementById('autoSpeak').closest('#speechSettings'));
     for (const [panel, control] of [
-      ['avatarSettingsSection', 'avatarEnabled'],
       ['cameraSettings', 'cameraEnabled'],
       ['connectionSettings', 'llmEnabled'],
       ['recognitionSettings', 'recognitionEnabled'],
@@ -339,9 +342,14 @@ async function page(conversation = false, legacy = null) {
       document.getElementById('streamSpeech').closest('label'),
     );
     assert.equal(
-      document.querySelector('#speechSettings').nextElementSibling,
-      document.querySelector('#vocalReactionSettings'),
-      'Saved vocal reactions follow TTS as a separate settings section',
+      document.querySelector('#connectionSettings').nextElementSibling,
+      document.querySelector('#speechSettings'),
+      'Response voice follows AI model and chat',
+    );
+    assert.equal(
+      document.querySelector('#reminderSettings').nextElementSibling,
+      document.querySelector('#profileSettings'),
+      'Reminders precede My profile',
     );
     const speechTest = document.getElementById('speechTest');
     assert.equal(speechTest.tagName, 'DETAILS');
@@ -401,11 +409,19 @@ async function page(conversation = false, legacy = null) {
   assert.ok(sections.length >= 10);
   assert.equal(tabs.length, sections.length);
   assert.equal(tabs[0].parentElement.getAttribute('aria-orientation'), 'vertical');
+  assert.deepEqual(
+    tabs.slice(-3).map((tab) => [tab.getAttribute('aria-controls'), tab.textContent]),
+    [
+      ['avatarSettingsSection', 'Avatar'],
+      ['animationSettingsSection', 'Avatar - animations'],
+      ['stateSettings', 'Avatar - states'],
+    ],
+  );
   for (const [index, section] of sections.entries()) {
     const tab = tabs[index];
     assert.equal(tab.getAttribute('aria-controls'), section.id);
     assert.equal(section.getAttribute('aria-labelledby'), tab.id);
-    assert.equal(tab.querySelector('svg,input'), null, 'Navigation contains text only');
+    assert.equal(tab.querySelector('.ph-light,svg,input'), null, 'Navigation contains text only');
     tab.click();
     await settleToggle();
     assert.equal(sections.filter((panel) => panel.open).length, 1);
@@ -455,8 +471,8 @@ async function page(conversation = false, legacy = null) {
   assert.ok(ce('assistantPersona').closest('#conversationSettings'));
   assert.equal(ce('avatarLookAt').checked, true);
   assert.ok(ce('avatarLookAt').closest('#animationSettingsSection'));
-  assert.ok(ce('avatarEnabled').closest('#avatarSettingsSection'));
-  assert.ok(ce('avatarEnabled').closest('#conversationSettings'));
+  assert.ok(ce('avatarEnabled').closest('#visualizationSettings'));
+  assert.ok(ce('visualizationMode').closest('#visualizationSettings'));
   assert.equal(ce('openAvatarSettings'), null);
   assert.equal(ce('avatarSettings'), null);
   for (const id of [
@@ -500,7 +516,12 @@ async function page(conversation = false, legacy = null) {
     el('applicationSettings'),
     'Application settings must be the first settings section',
   );
-  for (const id of ['appearanceSettings', 'languageSettings']) {
+  for (const id of [
+    'appearanceSettings',
+    'displaySettings',
+    'languageSettings',
+    'visualizationSettings',
+  ]) {
     assert.equal(ce(id).tagName, 'FIELDSET');
     assert.equal(ce(id).parentElement, ce('applicationSettings'));
     assert.equal(ce(id).firstElementChild.tagName, 'LEGEND');
@@ -569,18 +590,18 @@ async function page(conversation = false, legacy = null) {
   assert.equal(config.values.assistantGender, 'feminine');
   let interrupts = 0;
   cw.addEventListener('hlas:interrupt', () => interrupts++);
-  const microphoneIcon = ce('startConversation').querySelector('svg');
+  const microphoneIcon = ce('startConversation').querySelector('.ph-microphone');
   assert.ok(microphoneIcon);
   ce('startConversation').click();
   assert.equal(ce('continuousListen').checked, true);
   assert.equal(ce('startConversation').getAttribute('aria-pressed'), 'true');
   assert.equal(ce('startConversation').getAttribute('aria-label'), 'Turn listening off');
-  assert.equal(ce('startConversation').querySelector('svg'), microphoneIcon);
+  assert.equal(ce('startConversation').querySelector('.ph-microphone'), microphoneIcon);
   ce('stopConversation').click();
   assert.equal(ce('continuousListen').checked, false);
   assert.equal(ce('startConversation').getAttribute('aria-pressed'), 'false');
   assert.equal(ce('startConversation').getAttribute('aria-label'), 'Turn listening on');
-  assert.equal(ce('startConversation').querySelector('svg'), microphoneIcon);
+  assert.equal(ce('startConversation').querySelector('.ph-microphone'), microphoneIcon);
   assert.equal(interrupts, 1);
   rejectSave = true;
   el('device').value = 'cpu';
@@ -698,16 +719,17 @@ async function page(conversation = false, legacy = null) {
   const reopened = await page(true);
   const jarvisFields = ['jarvisMotionRepliesCs', 'jarvisMotionRepliesEn'];
   for (const id of jarvisFields) {
-    assert.equal(
-      re(id).closest('#jarvisSettingsFields').previousElementSibling.className,
-      'avatar-library',
-    );
-    assert.ok(re(id).closest('#avatarSettingsSection'));
+    assert.ok(re(id).closest('#jarvisSettingsFields').closest('#visualizationSettings'));
     re(id).value = 'First reply\nSecond reply';
     re(id).dispatchEvent(new rw.Event('change'));
   }
+  re('jarvisIdle').checked = true;
+  re('jarvisIdle').dispatchEvent(new rw.Event('change'));
   await rw.HlasSettings.beforeSend();
+  assert.equal(config.values.jarvisIdle, true);
   const jarvisReload = await page(true);
+  assert.equal(jarvisReload.window.document.getElementById('jarvisIdle').checked, true);
+  assert.equal(jarvisReload.window.document.getElementById('avatarIdle').checked, false);
   for (const id of jarvisFields) {
     assert.equal(
       jarvisReload.window.document.getElementById(id).value,
@@ -803,6 +825,12 @@ async function page(conversation = false, legacy = null) {
     'Selected model: size 1.5 GB, capabilities: text generation, image input, tool calling',
   );
   rw.HlasI18n.setLanguage('cs');
+  assert.deepEqual(
+    [...rw.document.querySelectorAll('.settings-tabs > [role="tab"]')]
+      .slice(-3)
+      .map((tab) => tab.textContent),
+    ['Avatar', 'Avatar - animace', 'Avatar - stavy'],
+  );
   assert.equal(
     re('ollamaModelInfo').textContent,
     'Vybraný model: velikost 1,5 GB, schopnosti: generování textu, obrazový vstup, volání nástrojů',

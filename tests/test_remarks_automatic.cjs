@@ -1,8 +1,9 @@
+const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   { JSDOM } = require('jsdom');
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://localhost:8765',
   runScripts: 'outside-only',
 });

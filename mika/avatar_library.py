@@ -12,6 +12,7 @@ from .avatar_repair import ALIASES_PATH, repair_vrm
 
 MAX_AVATAR_BYTES = 100 * 1024 * 1024
 AVATAR_DIRECTORY = Path(__file__).resolve().parent.parent / "web/assets/avatars"
+JARVIS_ID = "builtin-jarvis"
 
 
 def bundled_avatars():
@@ -28,7 +29,7 @@ def bundled_avatars():
         identifier, filename = entry.get("id"), entry.get("file")
         if entry.get("renderer") == "jarvis":
             if (
-                identifier != "builtin-jarvis"
+                identifier != JARVIS_ID
                 or identifier in identifiers
                 or filename is not None
                 or any(
@@ -316,9 +317,15 @@ class AvatarLibrary:
             for item in items:
                 item["camera"] = values.get("avatarCamera")
             selected = values.get("avatarModel", "builtin")
-            if selected not in {item["id"] for item in items}:
+            identifiers = {item["id"] for item in items}
+            if selected not in identifiers:
                 selected = "builtin"
-            return {"items": items, "selected": selected}
+            selected_avatar = (
+                values.get("avatarLastVrm", "builtin") if selected == JARVIS_ID else selected
+            )
+            if selected_avatar == JARVIS_ID or selected_avatar not in identifiers:
+                selected_avatar = "builtin"
+            return {"items": items, "selected": selected, "selectedAvatar": selected_avatar}
 
     def upload(self, name, data):
         if not isinstance(name, str) or not re.fullmatch(
@@ -353,9 +360,13 @@ class AvatarLibrary:
 
     def select(self, identifier):
         with self.store.lock:
-            if identifier not in {item["id"] for item in self.catalog()["items"]}:
+            catalog = self.catalog()
+            if identifier not in {item["id"] for item in catalog["items"]}:
                 raise ValueError("Avatar not found.")
-            self.store.patch_settings({"avatarModel": identifier})
+            changes = {"avatarModel": identifier}
+            if identifier == JARVIS_ID:
+                changes["avatarLastVrm"] = catalog["selectedAvatar"]
+            self.store.patch_settings(changes)
 
     def delete(self, identifier):
         if identifier in {item["id"] for item in bundled_avatars()}:
@@ -369,8 +380,11 @@ class AvatarLibrary:
                     raise ValueError("Avatar not found.")
                 path = row["path"]
             changes = {}
-            if self.catalog()["selected"] == identifier:
+            catalog = self.catalog()
+            if catalog["selected"] == identifier:
                 changes["avatarModel"] = "builtin"
+            if catalog["selectedAvatar"] == identifier:
+                changes["avatarLastVrm"] = "builtin"
             if changes:
                 self.store.patch_settings(changes)
             with self.store.connection() as db:

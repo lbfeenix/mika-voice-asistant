@@ -1,3 +1,4 @@
+const readPageHtml = require('./page-fixture.cjs');
 // Run real bulk selection and confirmation handlers against synthetic HTTP data.
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
@@ -6,7 +7,7 @@ const settle = async () => {
   for (let i = 0; i < 12; i++) await new Promise((resolve) => setImmediate(resolve));
 };
 (async () => {
-  const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+  const dom = new JSDOM(readPageHtml(), {
       url: 'http://127.0.0.1:8765/conversation',
       runScripts: 'outside-only',
     }),

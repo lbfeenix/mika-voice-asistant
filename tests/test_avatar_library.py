@@ -60,10 +60,17 @@ class AvatarFiles(unittest.TestCase):
             self.assertEqual(item["renderer"], "jarvis")
             self.assertEqual(item["url"], "")
             self.assertNotIn("file", item)
+            avatar = library.upload("test.vrm", glb(document()))
+            library.select(avatar)
             library.select(item["id"])
-            self.assertEqual(AvatarLibrary(Store(directory)).catalog()["selected"], item["id"])
+            reopened = AvatarLibrary(Store(directory))
+            self.assertEqual(reopened.catalog()["selected"], item["id"])
+            self.assertEqual(reopened.catalog()["selectedAvatar"], avatar)
             with self.assertRaises(ValueError):
                 library.delete(item["id"])
+            reopened.delete(avatar)
+            self.assertEqual(reopened.catalog()["selected"], item["id"])
+            self.assertEqual(reopened.catalog()["selectedAvatar"], "builtin")
 
     def test_multiple_bundled_avatars_use_catalog_metadata_and_persist_selection(self):
         with tempfile.TemporaryDirectory() as directory:

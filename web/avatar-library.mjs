@@ -7,30 +7,42 @@ export class AvatarLibraryUI {
     this.loadModel = loadModel;
     this.items = [];
     this.selected = 'builtin';
+    this.selectedAvatar = 'builtin';
     this.loaded = null;
     this.busy = true;
     this.csrf = '';
     this.el = (id) => document.getElementById(id);
     document.defaultView.addEventListener('hlas:ui-language', () => this.render());
     this.el('avatarModel').onchange = () => this.choose(this.el('avatarModel').value);
+    this.el('visualizationMode').onchange = () => {
+      const id =
+        this.el('visualizationMode').value === 'jarvis' ? this.jarvis?.id : this.selectedAvatar;
+      return this.choose(id, 'visualizationStatus');
+    };
     this.el('avatarUpload').onchange = () => this.upload();
     this.el('avatarDelete').onclick = () => this.remove();
   }
-  note(text, error = false) {
-    this.el('avatarLibraryStatus').textContent = text;
-    this.el('avatarLibraryStatus').className = error ? 'hint error' : 'hint';
+  get jarvis() {
+    return this.items.find((item) => item.renderer === 'jarvis');
+  }
+  note(text, error = false, id = 'avatarLibraryStatus') {
+    this.el(id).textContent = text;
+    this.el(id).className = error ? 'hint error' : 'hint';
   }
   controls() {
-    this.el('avatarModel').disabled = this.busy || !this.items.length;
+    const jarvisSelected = this.selected === this.jarvis?.id;
+    const avatar = this.items.find((item) => item.id === this.selectedAvatar);
+    this.el('visualizationMode').disabled = this.busy || !this.jarvis;
+    this.el('avatarModel').disabled = this.busy || jarvisSelected || !avatar;
     this.el('avatarUpload').disabled = this.busy;
-    this.el('avatarDelete').disabled =
-      this.busy || !!this.items.find((item) => item.id === this.selected)?.builtin;
+    this.el('avatarDelete').disabled = this.busy || jarvisSelected || !avatar || avatar.builtin;
   }
   render() {
     const select = this.el('avatarModel');
+    this.el('visualizationMode').value = this.selected === this.jarvis?.id ? 'jarvis' : 'avatar';
     select.replaceChildren();
     const items = sortLibraryItems(
-      this.items,
+      this.items.filter((item) => item.renderer !== 'jarvis'),
       this.document.documentElement.lang || 'en',
       (item) =>
         item.builtin ? this.document.defaultView.HlasI18n?.t(item.name) || item.name : item.name,
@@ -43,16 +55,14 @@ export class AvatarLibraryUI {
         : item.name;
       select.append(option);
     }
-    select.value = this.selected;
-    const item = this.items.find((item) => item.id === this.selected);
+    select.value = this.selectedAvatar;
+    const item = items.find((item) => item.id === this.selectedAvatar);
     this.el('avatarModelInfo').textContent = item
       ? [
           item.title,
           item.author &&
             (this.document.defaultView.HlasI18n?.t('Author:') || 'Author:') + ' ' + item.author,
-          item.system
-            ? this.document.defaultView.HlasI18n?.t('System avatar') || 'System avatar'
-            : 'VRM ' + item.version,
+          'VRM ' + item.version,
           item.size && (item.size / 1024 / 1024).toFixed(1) + ' MiB',
           item.license &&
             (this.document.defaultView.HlasI18n?.t('License:') || 'License:') + ' ' + item.license,
@@ -98,6 +108,7 @@ export class AvatarLibraryUI {
     const data = await this.api('/api/avatars');
     this.items = data.items;
     this.selected = data.selected;
+    this.selectedAvatar = data.selectedAvatar;
     this.csrf = data.csrf;
     this.render();
   }
@@ -114,7 +125,7 @@ export class AvatarLibraryUI {
         const fallback = this.items.find((item) => item.id === 'builtin');
         await this.loadModel(fallback.url, fallback);
         await this.api('/api/avatars/select', { id: 'builtin' });
-        this.selected = this.loaded = 'builtin';
+        this.selected = this.selectedAvatar = this.loaded = 'builtin';
         this.note(
           'The selected model cannot be displayed. A fallback avatar was loaded. ' + error.message,
           true,
@@ -128,23 +139,43 @@ export class AvatarLibraryUI {
       this.render();
     }
   }
-  async choose(id) {
-    if (this.busy) return;
+  async choose(id, status) {
+    if (this.busy || id === this.loaded) return;
     const item = this.items.find((item) => item.id === id);
     if (!item) return;
-    const previous = this.loaded,
-      previousSelection = this.selected;
-    this.selected = id;
+    const previous = this.loaded;
     this.busy = true;
-    this.render();
-    this.note('Loading selected avatar…');
+    this.controls();
+    const switchingMode = status === 'visualizationStatus';
+    this.note(
+      switchingMode ? 'Switching visualization…' : 'Loading selected avatar…',
+      false,
+      status,
+    );
     let changed = false;
     try {
-      await this.loadModel(item.url, item);
+      let next = item;
+      try {
+        await this.loadModel(item.url, item);
+      } catch (error) {
+        if (!switchingMode || item.renderer === 'jarvis' || id === 'builtin') throw error;
+        next = this.items.find((entry) => entry.id === 'builtin');
+        await this.loadModel(next.url, next);
+      }
       changed = true;
-      await this.api('/api/avatars/select', { id });
-      this.selected = this.loaded = id;
-      this.note('Selected avatar saved.');
+      const data = await this.api('/api/avatars/select', { id: next.id });
+      this.selected = this.loaded = next.id;
+      this.selectedAvatar = data.selectedAvatar;
+      const usedFallback = next !== item;
+      this.note(
+        usedFallback
+          ? 'The selected model cannot be displayed. A fallback avatar was loaded.'
+          : switchingMode
+            ? ''
+            : 'Selected avatar saved.',
+        usedFallback,
+        status,
+      );
     } catch (error) {
       if (changed && previous) {
         try {
@@ -152,8 +183,13 @@ export class AvatarLibraryUI {
           await this.loadModel(old.url, old);
         } catch {}
       }
-      this.selected = previousSelection;
-      this.note('Could not select avatar: ' + error.message, true);
+      this.note(
+        switchingMode
+          ? 'Could not switch visualization.'
+          : 'Could not select avatar: ' + error.message,
+        true,
+        status,
+      );
     } finally {
       this.busy = false;
       this.render();
@@ -198,7 +234,7 @@ export class AvatarLibraryUI {
     }
   }
   async remove() {
-    if (this.busy || !!this.items.find((item) => item.id === this.selected)?.builtin) return;
+    if (this.el('avatarDelete').disabled) return;
     this.busy = true;
     this.controls();
     const selected = this.selected;

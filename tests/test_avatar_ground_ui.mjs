@@ -1,3 +1,4 @@
+import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -10,7 +11,7 @@ const identifier = 'a'.repeat(32);
 const second = 'b'.repeat(32);
 const values = { avatarGround: 'custom', avatarGroundModel: identifier };
 let items = [{ id: identifier, name: 'First.glb' }];
-const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
+const dom = new JSDOM(readPageHtml(), {
   url: 'http://127.0.0.1:8765',
   runScripts: 'outside-only',
 });

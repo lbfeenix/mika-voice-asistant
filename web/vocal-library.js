@@ -30,15 +30,12 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     node.addEventListener('click', () => void action());
     return node;
   }
-  function icon(text, action, path, item) {
+  function icon(text, action, iconClass, item) {
     const node = button(text, action);
     node.className = 'vrma-icon';
     node.title = t(text);
     node.setAttribute('aria-label', t(text) + ' · ' + item);
-    node.innerHTML =
-      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
-      path +
-      '"/></svg>';
+    node.innerHTML = `<span class="${iconClass}" aria-hidden="true"></span>`;
     return node;
   }
   function controls() {
@@ -186,8 +183,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       remove.className = 'vrma-icon';
       remove.title = t('Delete reaction');
       remove.setAttribute('aria-label', t('Delete reaction') + ' · ' + label(group));
-      remove.innerHTML =
-        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg>';
+      remove.innerHTML = '<span class="ph-light ph-trash" aria-hidden="true"></span>';
       const actions = document.createElement('div');
       actions.className = 'vrma-item-heading';
       actions.append(remove);
@@ -212,14 +208,14 @@ import { confirmDeletion } from './confirm-deletion.mjs';
         const original = icon(
           'Play original',
           () => preview(file, true),
-          'M8 5v14l11-7z',
+          'ph-light ph-play',
           file.name,
         );
         original.dataset.preview = 'original';
         const converted = icon(
           'Play converted',
           () => preview(file, false),
-          'M8 5v14l11-7zM3 9v6M21 9v6',
+          'ph-light ph-play-circle',
           file.name,
         );
         converted.dataset.preview = 'converted';
@@ -238,7 +234,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
                   await request('delete', { id: group.id, file: file.id });
                 });
               },
-              'M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6',
+              'ph-light ph-trash',
               file.name,
             ),
           );
