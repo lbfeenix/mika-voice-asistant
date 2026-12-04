@@ -17,12 +17,13 @@
 
 ## Bilingual documentation
 
-- The primary documentation sources are the Czech versions, `README.cs.md` and `FUTURE_WORK.cs.md`.
-- During routine work, read only the relevant Czech version. Read the English counterparts, `README.md` and `FUTURE_WORK.md`, alongside the Czech versions only when translating or checking synchronization before a commit.
+- The Czech documentation is the source of truth: `README.cs.md`, the Czech topic files in `docs/`, and `FUTURE_WORK.cs.md`.
+- In `README.cs.md` and `README.md`, keep a brief introduction to Mika followed by an index that links to topic files in `docs/`. Sort each index alphabetically by its link labels. Put detailed documentation in the relevant topic file.
+- Name new topic files with the same English basename in both languages, for example `docs/speech-synthesis.cs.md` in Czech and `docs/speech-synthesis.md` in English.
+- During routine work, read and update only the relevant Czech documentation. Update `README.cs.md` when the introduction or topic index changes. Read the English counterparts alongside the Czech sources only when translating or checking synchronization before a commit.
 - Group sections in `FUTURE_WORK.cs.md` by their heading icon, with 💡 first, then ✔️, then ❌. Keep this grouping when adding sections or changing their status.
-- For README changes, update only `README.cs.md`. Synchronize `README.md` from the Czech version only before each commit.
-- For future work changes, update only `FUTURE_WORK.cs.md`. Synchronize `FUTURE_WORK.md` from the Czech version only before each commit.
-- Before committing, update `README.md` and `FUTURE_WORK.md` to match the Czech versions in content, including tables, order, task status, decisions and implementation deferrals.
+- For future work changes, update only `FUTURE_WORK.cs.md` during routine work.
+- Before each commit, synchronize `README.md`, the English topic files in `docs/`, and `FUTURE_WORK.md` from the Czech sources. Preserve content, tables, section order, task status, decisions and implementation deferrals. Verify that links and section anchors point to the matching language wherever a counterpart exists.
 
 ## Track future work
 

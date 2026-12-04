@@ -12,6 +12,8 @@
     localError = '';
   const visible = () => panel.open && (!panel.closest('dialog') || panel.closest('dialog').open);
   const busy = () => ['queued', 'running'].includes(state?.operation.phase);
+  const pending = () => busy() || requesting;
+  const confirmRemoval = (message) => window.confirm(t(message));
   function size(bytes) {
     if (!Number.isFinite(bytes)) return t('Measuring…');
     return (
@@ -38,6 +40,14 @@
       const cards = state.components.map((item) => {
         const card = node('fieldset', '', 'component-item form-fieldset');
         card.append(node('legend', t(item.name)), node('p', t(item.description), 'hint'));
+        if (item.id === 'cosyvoice')
+          card.append(
+            node(
+              'p',
+              t('Mika no longer needs CosyVoice. It is kept for possible future use.'),
+              'hint component-unused',
+            ),
+          );
         card.append(
           node(
             'p',
@@ -47,7 +57,13 @@
           ),
         );
         if (item.enabled === false)
-          card.append(node('p', t('Component is disabled until it is installed again.'), 'hint'));
+          card.append(
+            node(
+              'p',
+              t('Component is disabled until it is installed again.'),
+              'hint component-unused',
+            ),
+          );
         if (item.legacyAvailable)
           card.append(
             node(
@@ -72,16 +88,12 @@
           measuredSizes.append(node('dt', t(label)), node('dd', size(value)));
         card.append(measuredSizes);
         if (item.id === 'cosyvoice') {
-          const storage = node('dl');
-          const totalBytes = item.sizes.managedStorage?.allocatedBytes;
-          const runtimeBytes = item.sizes.runtime.allocatedBytes;
-          const helperBytes =
-            Number.isFinite(totalBytes) && Number.isFinite(runtimeBytes)
-              ? Math.max(0, totalBytes - runtimeBytes)
-              : null;
+          const storage = node('dl', '', 'component-measured-sizes');
           storage.append(
-            node('dt', t('Helpers and cache – disk space used')),
-            node('dd', size(helperBytes)),
+            node('dt', t('Helper files – disk space used')),
+            node('dd', size(item.sizes.helpers?.allocatedBytes)),
+            node('dt', t('CosyVoice installer cache')),
+            node('dd', size(item.sizes.installerCache?.allocatedBytes)),
           );
           card.append(storage);
         }
@@ -90,19 +102,37 @@
         if (!item.manageable) card.append(node('p', t(item.reason), 'hint'));
         if (item.measurementError) card.append(node('p', t(item.measurementError), 'hint'));
         const actions = node('div', '', 'component-actions');
-        for (const [action, label] of [
-          ['install', item.present ? 'Repair or retry installation' : 'Install component'],
-          ['uninstall', 'Uninstall environment'],
-        ]) {
+        const controls = [
+          [
+            'install',
+            item.present ? 'Reinstall' : 'Install',
+            !item.manageable || state.freeBytes < item.requiredFreeBytes,
+          ],
+          ['uninstall', 'Uninstall', !item.manageable || !item.present],
+          [
+            'remove-models',
+            'Remove models',
+            !item.modelsRemovable || !(item.modelReady || item.sizes.models.fileBytes > 0),
+          ],
+        ];
+        if (item.id === 'cosyvoice')
+          controls.push([
+            'clear-cache',
+            'Clear cache',
+            !(item.sizes.installerCache?.fileBytes > 0),
+          ]);
+        for (const [action, label, unavailable] of controls) {
           const button = node('button', t(label), 'secondary');
           button.type = 'button';
-          button.disabled =
-            busy() ||
-            requesting ||
-            !item.manageable ||
-            (action === 'uninstall' && !item.present) ||
-            (action === 'install' && state.freeBytes < item.requiredFreeBytes);
-          button.addEventListener('click', () => change(item.id, action));
+          button.disabled = pending() || unavailable;
+          button.addEventListener('click', () => {
+            if (
+              action === 'remove-models' &&
+              !confirmRemoval('Remove the downloaded models for this component and disable it?')
+            )
+              return;
+            change(item.id, action);
+          });
           actions.append(button);
         }
         card.append(actions);
@@ -113,7 +143,12 @@
     el('refreshComponents').disabled = requesting || state.measuring;
     el('componentFreeSpace').textContent = t('Available disk space') + ': ' + size(state.freeBytes);
     el('componentSharedCache').textContent =
-      t('Shared installer cache') + ': ' + size(state.sharedInstallerCache?.fileBytes);
+      t('Shared installer cache (pip)') + ': ' + size(state.sharedInstallerCache?.allocatedBytes);
+    el('componentSharedCacheClean').disabled =
+      pending() || !(state.sharedInstallerCache?.fileBytes > 0);
+    el('componentPiperModels').textContent =
+      t('Piper models') + ': ' + size(state.piperModels?.allocatedBytes);
+    el('componentPiperClean').disabled = pending() || !(state.piperModels?.fileBytes > 0);
     const operation = state.operation;
     el('componentStatus').textContent = t(
       localError || operation.message || 'Choose an optional component.',
@@ -139,14 +174,14 @@
       state = result;
       localError = '';
       render();
-      if (finished) window.HlasSpeech?.reloadVoices();
+      if (finished && result.operation.action !== 'clear-cache') window.HlasSpeech?.reloadVoices();
     } catch (error) {
       if (current !== revision || disposed) return;
       localError = error.message;
       render();
     } finally {
       if (current === revision && !disposed && visible())
-        timer = setTimeout(poll, busy() || state.measuring ? 1500 : 10000);
+        timer = setTimeout(poll, busy() || state?.measuring ? 1500 : 10000);
     }
   }
   async function change(component, action) {
@@ -166,7 +201,7 @@
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       state = result;
-      if (!['queued', 'running'].includes(result.operation.phase))
+      if (action !== 'clear-cache' && !['queued', 'running'].includes(result.operation.phase))
         window.HlasSpeech?.reloadVoices();
     } catch (error) {
       localError = error.message;
@@ -181,6 +216,15 @@
     else clearTimeout(timer);
   });
   el('refreshComponents').addEventListener('click', () => poll(true));
+  el('componentSharedCacheClean').addEventListener('click', () => change('shared', 'clear-cache'));
+  el('componentPiperClean').addEventListener('click', () => {
+    if (
+      confirmRemoval(
+        'Remove the downloaded Piper models? Piper will download them when used again.',
+      )
+    )
+      change('piper', 'remove-models');
+  });
   window.addEventListener('hlas:settings-visibility', () => {
     if (visible()) poll();
     else clearTimeout(timer);

@@ -137,7 +137,7 @@ function fixture(changes = {}) {
     d = w.document;
   const saved = [];
   let library = [structuredClone(definition)],
-    clips = [{ kind: 'laughter', labels: { en: 'Laughter' } }];
+    groups = [{ id: 'laughter', labels: { en: 'Laughter' } }];
   w.structuredClone = structuredClone;
   w.HlasSettings = {
     get: (key) => (key === 'eventReactions' ? library : undefined),
@@ -148,21 +148,21 @@ function fixture(changes = {}) {
     },
     notify: () => {},
   };
-  w.HlasVocalReactions = { clips: () => clips };
+  w.HlasVocalLibrary = { groups: () => groups };
   w.HlasSpeech = { busy: false };
   const api = mountReactions(d, w),
     select = () => d.querySelector('[data-event-id="amused"] [data-field="vocalReaction"]');
   assert.equal(select().value, 'laughter');
   assert.ok([...select().options].some((option) => option.textContent === 'Laughter'));
-  clips = [];
-  w.dispatchEvent(new w.Event('hlas:vocal-reactions'));
-  assert.equal(select().value, 'laughter', 'Keep an authored assignment when a voice has no pack');
+  groups = [];
+  w.dispatchEvent(new w.Event('hlas:vocal-library'));
+  assert.equal(select().value, 'laughter', 'Keep an authored assignment when a group is absent');
   select().value = '';
   select().dispatchEvent(new w.Event('change', { bubbles: true }));
   await settle();
   assert.equal(saved.at(-1)[0].vocalReaction, '');
-  clips = [{ kind: 'laughter', labels: { en: 'Laughter' } }];
-  w.dispatchEvent(new w.Event('hlas:vocal-reactions'));
+  groups = [{ id: 'laughter', labels: { en: 'Laughter' } }];
+  w.dispatchEvent(new w.Event('hlas:vocal-library'));
   assert.equal(select().value, '', 'Do not restore an explicitly cleared assignment');
   w.HlasVocalLibrary = {
     groups: () => [
@@ -175,7 +175,7 @@ function fixture(changes = {}) {
     [...select().options].some(
       (option) => option.value === 'custom-empty' && option.textContent === 'New empty reaction',
     ),
-    'Offer user groups before uploading a recording',
+    'Offer user groups before generating a recording',
   );
   assert.ok(
     [...select().options].some(

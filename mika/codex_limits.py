@@ -93,8 +93,9 @@ def quota_windows(payload):
 class LimitLedger:
     """Persist threshold high-water marks before publishing alerts, without credentials."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, event="codex-limit", window_keys=WINDOWS):
         self.path = Path(path)
+        self.event = event
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
             valid = (
@@ -105,7 +106,7 @@ class LimitLedger:
                     isinstance(account, str)
                     and isinstance(windows, dict)
                     and all(
-                        key in WINDOWS
+                        key in window_keys
                         and isinstance(value, dict)
                         and type(value.get("resetsAt")) in (int, float)
                         and math.isfinite(value["resetsAt"])
@@ -148,7 +149,7 @@ class LimitLedger:
                 ).hexdigest()
                 alerts.append(
                     {
-                        "id": f"codex-limit:{fingerprint}",
+                        "id": f"{self.event}:{fingerprint}",
                         "window": key,
                         "threshold": threshold,
                         **window,

@@ -90,14 +90,17 @@ async function prepareRecognitionOperation(model, device, revision) {
       if (!response.ok) throw new Error('Speech recognition status is unavailable.');
       const result = await response.json();
       if (result.phase !== 'loading') {
-        report(result.phase);
-        return;
+        report(
+          model === 'elevenlabs' && result.phase === 'unavailable' ? 'keyRequired' : result.phase,
+        );
+        return result.phase;
       }
       if (Date.now() >= deadline) throw new Error('Speech recognition preparation timed out.');
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   } catch {
     report('error');
+    return 'error';
   }
 }
 window.HlasRecognition = { prepare: prepareRecognition };
@@ -429,7 +432,10 @@ function renderResults() {
     article.className = 'result';
     const top = document.createElement('div');
     top.className = 'result-top';
-    top.textContent = `${r.model} / ${r.device === 'cuda' ? 'NVIDIA GPU' : 'CPU'} / VAD ${r.vad ? 'on' : 'off'}`;
+    top.textContent =
+      r.model === 'elevenlabs'
+        ? 'ElevenLabs - online'
+        : `${r.model} / ${r.device === 'cuda' ? 'NVIDIA GPU' : 'CPU'} / VAD ${r.vad ? 'on' : 'off'}`;
     const transcript = document.createElement('p');
     transcript.className = 'transcript';
     transcript.textContent = r.text || r.raw_text || 'No speech recognized.';
@@ -438,7 +444,7 @@ function renderResults() {
     const error = wer($('reference').value, r.text);
     for (const [label, value] of [
       ['Transcript', `${r.transcribe_seconds} s`],
-      ['Loading / download', `${r.load_seconds} s`],
+      ...(r.model === 'elevenlabs' ? [] : [['Loading / download', `${r.load_seconds} s`]]),
       ['RTF', r.rtf],
       ['Chybovost slov', error === null ? 'enter expected text' : `${error} %`],
       ...(r.diagnostic_id ? [['Diagnostic ID', r.diagnostic_id]] : []),
@@ -486,7 +492,10 @@ async function runTranscription() {
     );
     const response = await fetch('/api/transcribe?' + query, {
       method: 'POST',
-      headers: { 'Content-Type': 'audio/wav' },
+      headers: {
+        'Content-Type': 'audio/wav',
+        'X-Local-Token': window.HlasSettings?.csrf || '',
+      },
       body: wav,
       signal,
     });
@@ -536,6 +545,14 @@ $('microphone').onchange = () => {
   });
 };
 $('transcribe').onclick = runTranscription;
+$('model').addEventListener('change', () => void prepareRecognition());
+window.addEventListener('hlas:elevenlabs-key', () => {
+  if ($('model').value === 'elevenlabs') {
+    recognitionRevision++;
+    recognitionPreparation = null;
+    void prepareRecognition();
+  }
+});
 $('recognitionEnabled').addEventListener('change', () => {
   recognitionDeferred = recognitionEnabled() && !!window.HlasResources?.active;
   if (recognitionEnabled()) void prepareRecognition();

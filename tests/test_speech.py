@@ -71,6 +71,46 @@ class SpeechInput(unittest.TestCase):
             finally:
                 speech.lock.release()
 
+    def test_piper_cache_survives_restart_and_evicts_the_least_recently_used_clip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            models = root / "models"
+            models.mkdir()
+            identifier = "cs_CZ-jirka-medium"
+            for suffix in (".onnx", ".onnx.json"):
+                (models / (identifier + suffix)).touch()
+
+            def write_audio(text, audio, **kwargs):
+                audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+                audio.writeframes(b"\0\0" * 1600)
+
+            with (
+                patch("piper.PiperVoice.load") as load,
+                patch("mika.speech_audio_cache.MAX_ENTRIES", 2),
+            ):
+                synthesize = load.return_value.synthesize_wav
+                synthesize.side_effect = write_audio
+                speech = Speech(models, audio_cache=root / ".local")
+                speech.synthesize("Ordinary answer.", identifier)
+                self.assertFalse(speech.audio_cache.index.exists())
+                original, _ = speech.synthesize("Ahoj.", identifier, cache_audio=True)
+                speech.synthesize("Čau.", identifier, cache_audio=True)
+
+                restarted = Speech(models, audio_cache=root / ".local")
+                first, metrics = restarted.synthesize("Ahoj.", identifier, cache_audio=True)
+                self.assertEqual(first, original)
+                self.assertEqual(metrics["synthesis_seconds"], 0)
+                self.assertEqual(synthesize.call_count, 3)
+
+                restarted.synthesize("Ahoj.", identifier, speed=0.8, cache_audio=True)
+                self.assertEqual(synthesize.call_count, 4)
+                index = json.loads(restarted.audio_cache.index.read_text(encoding="utf-8"))
+                self.assertEqual(
+                    {(entry["text"], entry["speed"]) for entry in index["entries"].values()},
+                    {("Ahoj.", 1.0), ("Ahoj.", 0.8)},
+                )
+                self.assertEqual(len(list(restarted.audio_cache.directory.iterdir())), 2)
+
     def test_playback_lead_in_preserves_every_original_sample(self):
         # Audible markers at the very first and last sample detect any trimming.
         pcm = b"\xff\x3f" + b"\x12\x34" * 500 + b"\x01\x20"

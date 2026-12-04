@@ -4,6 +4,7 @@
   let csrf = '',
     connection = {},
     sending = false,
+    resettingChat = false,
     changingAccount = false,
     loadingModels = false;
   let latestTranscript = '',
@@ -148,7 +149,12 @@
     try {
       const action = await api('/api/chat/local-action/claim', payload);
       claimed = true;
-      await window.HlasReactions.execute(action.event_id, valid);
+      if (action.event === 'development-draft') {
+        if (!valid()) return;
+        window.HlasDevelopmentTasks.draft(action.draft, action.agent);
+      } else {
+        await window.HlasReactions.execute(action.event_id, valid);
+      }
       if (valid()) await api('/api/chat/local-action/complete', { ...payload, ok: true });
     } catch (error) {
       if (claimed && valid()) {
@@ -198,6 +204,7 @@
     }
     if (
       sending ||
+      resettingChat ||
       interruptionActive ||
       changingAccount ||
       refreshing ||
@@ -263,7 +270,10 @@
   }
   function controls() {
     const pending =
-      sending || interruptionActive || ['answering', 'cancelling'].includes(chat.phase);
+      sending ||
+      resettingChat ||
+      interruptionActive ||
+      ['answering', 'cancelling'].includes(chat.phase);
     const ollama = provider() === 'ollama';
     for (const [id, hidden] of [
       ['chatgptSettings', ollama],
@@ -303,7 +313,7 @@
     const localOnly =
       !llmEnabled() && el('question').value.trim() && !window.HlasAttachments?.hasFiles();
     el('sendQuestion').disabled = local
-      ? sending || changingAccount
+      ? sending || resettingChat || changingAccount
       : remember || localOnly
         ? pending || changingAccount
         : !modelReady() ||
@@ -829,11 +839,14 @@
       message(chat.message);
     } else if (chat.phase === 'cancelling') message('Interrupting previous response…');
     const ownReply = awaitingReply && chat.turn === awaitingTurn;
-    const memoryReply = ['memory-save', 'memory-forget', 'local-event'].includes(
-      chat.response_kind,
-    );
-    const memoryFinished = ownReply && memoryReply && chat.phase === 'done' && !!chat.reaction;
-    const memoryFailed = ownReply && memoryReply && chat.phase === 'error';
+    const localReply = [
+      'development-draft',
+      'local-event',
+      'memory-forget',
+      'memory-save',
+    ].includes(chat.response_kind);
+    const localFinished = ownReply && localReply && chat.phase === 'done' && !!chat.reaction;
+    const localFailed = ownReply && localReply && chat.phase === 'error';
     if (changed || (ownReply && chat.phase === 'done')) {
       const last = (chat.history || []).at(-1);
       window.dispatchEvent(
@@ -842,7 +855,7 @@
             turn: chat.turn,
             messageKey: String(chat.db_turn || chat.turn),
             phase: chat.phase,
-            own: ownReply && !memoryReply,
+            own: ownReply && !localReply,
             text:
               chat.phase === 'done'
                 ? last?.role === 'assistant'
@@ -858,7 +871,7 @@
             turn: chat.turn,
             messageKey: String(chat.db_turn || chat.turn),
             text: last?.role === 'assistant' ? last.content : '',
-            auto: ownReply && !memoryReply && chat.phase === 'done',
+            auto: ownReply && !localReply && chat.phase === 'done',
             reset: chat.phase === 'idle',
           },
         }),
@@ -884,7 +897,7 @@
     );
     controls();
     if (ownReply && chat.pending_local_action) void performLocalAction(chat.pending_local_action);
-    if (memoryFinished)
+    if (localFinished)
       window.dispatchEvent(
         new CustomEvent(
           chat.reaction.event === 'memory-save'
@@ -893,7 +906,7 @@
           { detail: chat.reaction },
         ),
       );
-    else if (memoryFailed)
+    else if (localFailed)
       window.HlasReactions?.run(chat.local_error_kind === 'rejection' ? 'rejection' : 'error');
   }
   async function pollUpdates() {
@@ -1069,7 +1082,10 @@
       controls();
     });
   }
-  el('newChat').onclick = async () => {
+  async function startNewConversation() {
+    if (el('newChat').disabled) return false;
+    resettingChat = true;
+    controls();
     clearVoiceQueue();
     window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
     try {
@@ -1079,10 +1095,19 @@
       chat = await api('/api/chat/status');
       renderChat();
       message('New conversation ready.');
+      if (window.HlasReactions?.definition?.('conversation-new')?.enabled)
+        window.HlasReactions.run('conversation-new');
+      return true;
     } catch (error) {
       message(error.message, true);
+      return false;
+    } finally {
+      resettingChat = false;
+      controls();
     }
-  };
+  }
+  window.HlasChat = { startNewConversation };
+  el('newChat').onclick = startNewConversation;
   el('question').oninput = controls;
   el('responseFormat').addEventListener('change', renderChat);
   el('question').onkeydown = (event) => {
@@ -1221,6 +1246,7 @@
       draftEmpty &&
       (speechBusy ||
         sending ||
+        resettingChat ||
         interruptionActive ||
         ['answering', 'cancelling'].includes(chat.phase) ||
         voiceQueue.length)

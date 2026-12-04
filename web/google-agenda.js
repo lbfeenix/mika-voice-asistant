@@ -15,6 +15,13 @@
   const upcoming = el('googleUpcomingPanel');
   const upcomingStatus = el('googleUpcomingStatus');
   const upcomingItems = el('googleUpcomingItems');
+  const sidebar = el('sidebarAgenda');
+  const defaultCalendarColor = '#3b82f6';
+  const calendarRoles = [
+    ['calendarIds', 'Events'],
+    ['nameDayCalendarIds', 'Name days'],
+    ['holidayCalendarIds', 'Public holidays'],
+  ];
   let csrf = '';
   let state = {};
   let savedInterval = interval.value;
@@ -23,6 +30,11 @@
   let busy = false;
   let poll;
   let upcomingRequest = 0;
+  let sidebarRequest = 0;
+  let sidebarTimer;
+  let sidebarData;
+  let sidebarDate;
+  let sidebarError = '';
 
   function note(message) {
     el('googleStatus').textContent = t(message);
@@ -54,6 +66,14 @@
     cancel.disabled = check.disabled = disconnect.disabled = busy;
     save.disabled = busy || !dirty || !state.connected;
     for (const input of lists.querySelectorAll('input')) input.disabled = busy;
+    for (const role of lists.querySelectorAll('[data-calendar-role]')) {
+      const item = role.closest('li');
+      const subscribed = item.querySelector('input[type="checkbox"]').checked;
+      const color = item.querySelector('input[type="color"]');
+      role.disabled = busy || !subscribed;
+      color.hidden = !subscribed || role.value !== 'calendarIds';
+      color.disabled = busy || color.hidden;
+    }
   }
 
   function apply(value) {
@@ -91,6 +111,7 @@
           : 'Choose the JSON file downloaded from Google Personal Mode.';
     note(value.message || status);
     controls();
+    refreshSidebar();
   }
 
   interval.onchange = () =>
@@ -99,6 +120,7 @@
         const value = await request('/interval', { syncSeconds: Number(interval.value) });
         savedInterval = String(value.syncSeconds);
         note('Calendar refresh interval saved.');
+        refreshSidebar();
       } catch (error) {
         interval.value = savedInterval;
         throw error;
@@ -138,7 +160,7 @@
     }
   }
 
-  function render(id, sources, selected) {
+  function render(id, sources, selected, roles, colors) {
     const labels = new Map(sources);
     for (const identifier of selected) {
       if (!labels.has(identifier)) labels.set(identifier, `${identifier} ${t('(unavailable)')}`);
@@ -152,8 +174,30 @@
       checkbox.type = 'checkbox';
       checkbox.value = identifier;
       checkbox.checked = selected.includes(identifier);
-      label.append(checkbox, name);
+      const sourceName = document.createElement('span');
+      sourceName.textContent = name;
+      sourceName.dataset.i18nIgnore = '';
+      label.append(checkbox, sourceName);
       item.append(label);
+      if (roles) {
+        const role = document.createElement('select');
+        role.dataset.calendarRole = '';
+        role.setAttribute('aria-label', t('Calendar purpose'));
+        for (const [key, title] of calendarRoles) {
+          const option = document.createElement('option');
+          option.value = key;
+          option.textContent = t(title);
+          role.append(option);
+        }
+        role.value = roles.get(identifier) || 'calendarIds';
+        const color = document.createElement('input');
+        color.type = 'color';
+        color.value =
+          colors && Object.hasOwn(colors, identifier) ? colors[identifier] : defaultCalendarColor;
+        color.title = t('Calendar color');
+        color.setAttribute('aria-label', t('Calendar color'));
+        item.append(role, color);
+      }
       return item;
     });
     if (!items.length) {
@@ -168,21 +212,136 @@
     return [...el(id).querySelectorAll('input:checked')].map((input) => input.value);
   }
 
+  function selectedCalendars() {
+    const value = Object.fromEntries(calendarRoles.map(([key]) => [key, []]));
+    const colors = new Map(Object.entries(selection?.calendarColors || {}));
+    for (const role of el('googleCalendars').querySelectorAll('[data-calendar-role]')) {
+      const item = role.closest('li');
+      const input = item.querySelector('input[type="checkbox"]');
+      const color = item.querySelector('input[type="color"]').value;
+      if (input.checked) value[role.value].push(input.value);
+      if (color === defaultCalendarColor) colors.delete(input.value);
+      else colors.set(input.value, color);
+    }
+    return { ...value, calendarColors: Object.fromEntries(colors) };
+  }
+
+  function localDate(now) {
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((part) => String(part).padStart(2, '0'))
+      .join('-');
+  }
+
+  function eventTime(event) {
+    const time = document.createElement('time');
+    const locale = document.documentElement.lang || 'en';
+    const options = event.allDay
+      ? { dateStyle: 'medium', timeZone: 'UTC' }
+      : { dateStyle: 'medium', timeStyle: 'short' };
+    const stamp = new Intl.DateTimeFormat(locale, options).format(new Date(event.start));
+    time.dateTime = event.start;
+    time.textContent = event.allDay ? `${stamp} (${t('All day')})` : stamp;
+    return time;
+  }
+
+  function renderSidebar() {
+    const { events = [], hasCalendars, unavailable, nameDays, holidays } = sidebarData || {};
+    const items = el('sidebarEvents');
+    const rows = events.map((event) => {
+      const row = document.createElement('li');
+      row.dataset.i18nIgnore = '';
+      for (const calendar of event.calendars) {
+        const dot = document.createElement('span');
+        dot.className = 'sidebar-calendar-dot';
+        dot.title = typeof calendar === 'string' ? calendar : calendar.name;
+        dot.setAttribute('role', 'img');
+        dot.setAttribute('aria-label', dot.title);
+        dot.style.backgroundColor = calendar.color || defaultCalendarColor;
+        row.append(dot);
+      }
+      const meta = document.createElement('span');
+      meta.className = 'sidebar-event-meta';
+      meta.append(eventTime(event));
+      row.append(event.title || t('Untitled event'), meta);
+      return row;
+    });
+    items.replaceChildren(...rows);
+    el('sidebarUpcoming').hidden = !hasCalendars;
+    el('sidebarEventsEmpty').hidden = rows.length > 0 || unavailable > 0;
+    for (const [id, values] of [
+      ['sidebarNameDays', nameDays],
+      ['sidebarHolidays', holidays],
+    ]) {
+      const entry = el(id);
+      entry.hidden = !values?.length;
+      entry.querySelector('[data-i18n-ignore]').textContent = values?.join(', ') ?? '';
+    }
+    const days = el('sidebarCalendarDays');
+    days.hidden = !nameDays?.length && !holidays?.length;
+    const status = el('sidebarCalendarStatus');
+    status.textContent = t(
+      sidebarError || (unavailable ? 'Some Google calendars could not be loaded.' : ''),
+    );
+    status.hidden = !status.textContent;
+    sidebar.hidden = !state.connected || (!hasCalendars && days.hidden && status.hidden);
+  }
+
+  async function refreshSidebar() {
+    clearTimeout(sidebarTimer);
+    const current = ++sidebarRequest;
+    if (!sidebar) return;
+    const now = new Date();
+    const today = localDate(now);
+    if (!state.connected || today !== sidebarDate) {
+      sidebarData = undefined;
+      sidebarError = '';
+      renderSidebar();
+    }
+    if (!state.connected || document.hidden) return;
+    sidebarDate = today;
+    try {
+      const result = await request('/events', {
+        sidebar: true,
+        today,
+        timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      });
+      if (current !== sidebarRequest || !Object.hasOwn(result, 'nameDays')) return;
+      sidebarData = result;
+      sidebarError = '';
+    } catch (error) {
+      if (current !== sidebarRequest) return;
+      sidebarData = undefined;
+      sidebarError = error.message;
+    }
+    if (localDate(new Date()) !== today) {
+      refreshSidebar();
+      return;
+    }
+    renderSidebar();
+    const after = new Date();
+    const midnight = new Date(after.getFullYear(), after.getMonth(), after.getDate() + 1);
+    if (!document.hidden)
+      sidebarTimer = setTimeout(
+        refreshSidebar,
+        Math.min(Number(savedInterval) * 1000, midnight - after),
+      );
+  }
+
+  document.addEventListener('visibilitychange', refreshSidebar);
+  window.addEventListener('hlas:ui-language', () => {
+    if (sidebar) renderSidebar();
+  });
+
   async function loadUpcoming() {
     if (!upcoming.open || !state.connected) return;
     const current = ++upcomingRequest;
-    const now = new Date();
-    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-      .map((part) => String(part).padStart(2, '0'))
-      .join('-');
+    const today = localDate(new Date());
     upcomingStatus.textContent = t('Loading Google events…');
     upcomingItems.replaceChildren();
     try {
       const { events, hasCalendars, unavailable } = await request('/events', { today });
       if (current !== upcomingRequest || !upcoming.open) return;
       const locale = document.documentElement.lang || 'en';
-      const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
-      const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
       const names = new Intl.Collator(locale);
       const rows = events.map((event) => ({
         ...event,
@@ -192,12 +351,7 @@
       const fragment = document.createDocumentFragment();
       for (const event of rows) {
         const row = document.createElement('li');
-        const start = document.createElement('time');
-        start.dateTime = event.start;
-        start.textContent = event.allDay
-          ? `${date.format(new Date(event.start))} (${t('All day')})`
-          : dateTime.format(new Date(event.start));
-        row.append(start, ' – ', event.title || t('Untitled event'));
+        row.append(eventTime(event), ' – ', event.title || t('Untitled event'));
         fragment.append(row);
       }
       upcomingItems.replaceChildren(fragment);
@@ -228,12 +382,13 @@
     action(async () => {
       selection = await request('/selection', {
         connectionId: selection.connectionId,
-        calendarIds: selectedIds('googleCalendars'),
+        ...selectedCalendars(),
         taskListIds: selectedIds('googleTaskLists'),
       });
       dirty = false;
       note('Google sources saved.');
       loadUpcoming();
+      refreshSidebar();
     });
 
   file.onchange = () => {
@@ -261,7 +416,10 @@
         const result = await request('/sources', {});
         dirty = dirty && selection?.connectionId === result.selection.connectionId;
         selection = result.selection;
-        const calendarIds = dirty ? selectedIds('googleCalendars') : selection.calendarIds;
+        const calendarIds = dirty ? selectedCalendars() : selection;
+        const roles = new Map(
+          calendarRoles.flatMap(([key]) => (calendarIds[key] || []).map((id) => [id, key])),
+        );
         const taskListIds = dirty ? selectedIds('googleTaskLists') : selection.taskListIds;
         render(
           'googleCalendars',
@@ -269,7 +427,9 @@
             entry.id,
             entry.summaryOverride || entry.summary || entry.id,
           ]),
-          calendarIds,
+          [...roles.keys()],
+          roles,
+          calendarIds.calendarColors,
         );
         render(
           'googleTaskLists',

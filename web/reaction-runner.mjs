@@ -92,6 +92,7 @@ export class ReactionRunner {
       requireSpeech = false,
       literalText = false,
       duringCapture = false,
+      localSpeech = false,
     } = {},
   ) {
     this.cancel();
@@ -245,6 +246,8 @@ export class ReactionRunner {
         }
         const accepted = this.speech()?.previewRemark({
           text,
+          cacheAudio: true,
+          ...(localSpeech ? { localSpeech } : {}),
           reaction: true,
           duringCapture,
           canPlay: alive,
@@ -278,6 +281,8 @@ export class ReactionRunner {
     state.speech = true;
     const accepted = this.speech()?.previewRemark({
       text,
+      cacheAudio: true,
+      ...(localSpeech ? { localSpeech } : {}),
       reaction: true,
       duringCapture,
       canPlay: alive,

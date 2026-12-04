@@ -17,7 +17,7 @@ let paused = true,
   holdAudio = false,
   resolveAudio,
   lastSignal;
-const savedSection = el('vocalReactionStatus').closest('details');
+const savedSection = el('vocalReactionSettings');
 assert.ok(savedSection, 'Saved reactions have their own collapsible section');
 assert.equal(
   savedSection.parentElement,
@@ -69,7 +69,10 @@ const audio = () => ({
 });
 w.fetch = async (path, options = {}) => {
   calls.push(path);
-  if (path.startsWith('/api/vocal-reactions/audio?')) {
+  if (
+    path.startsWith('/api/vocal-reactions/audio?') ||
+    path.startsWith('/api/vocal-library/audio?')
+  ) {
     lastSignal = options.signal;
     return holdAudio
       ? new Promise((resolve) => {
@@ -78,20 +81,8 @@ w.fetch = async (path, options = {}) => {
       : audio();
   }
   let payload;
-  if (path === '/api/vocal-reactions/ensure') {
-    const body = JSON.parse(options.body);
-    payload = {
-      operation: {
-        voice: body.voice,
-        phase: body.voice === voice ? 'ready' : 'disabled',
-        revision: 1,
-      },
-    };
-  } else if (path.startsWith('/api/vocal-reactions?'))
-    payload =
-      new URL(path, w.location).searchParams.get('voice') === voice
-        ? catalog
-        : { voice: 'other', clips: [] };
+  if (path.startsWith('/api/vocal-reactions?'))
+    payload = { ...catalog, voice: new URL(path, w.location).searchParams.get('voice') };
   else if (path === '/api/speech/voices')
     payload = {
       voices: [
@@ -110,17 +101,6 @@ const settle = async () => {
 (async () => {
   w.eval(fs.readFileSync('web/speech.js', 'utf8'));
   await settle();
-  w.eval(fs.readFileSync('web/vocal-reactions.js', 'utf8'));
-  await settle();
-  assert.equal(
-    el('vocalReactionItems'),
-    null,
-    'Playback controls belong only to the editable recording list',
-  );
-  assert.equal(w.HlasVocalReactions.clips().length, 1);
-  el('uiLanguage').value = 'en';
-  w.dispatchEvent(new w.Event('hlas:ui-language'));
-  assert.equal(w.HlasVocalReactions.clips()[0].labels.en, 'Laughter');
   calls.length = 0;
   assert.equal(w.HlasSpeech.previewVocalReaction({ ...catalog.clips[0], voice }), true);
   await settle();
@@ -176,6 +156,17 @@ const settle = async () => {
   await settle();
   assert.equal(w.HlasSpeech.busy, false);
   assert.ok(outputStops > 0, 'Release the shared output after playback');
+  const previousStream = streaming;
+  assert.equal(
+    w.HlasSpeech.previewVocalReaction({ ...catalog.clips[0], voice, libraryPreview: true }),
+    true,
+  );
+  await settle();
+  assert.equal(streaming, previousStream, 'A saved preview plays the WAV on the media element');
+  assert.match(player.src, /^blob:/);
+  paused = true;
+  player.dispatchEvent(new w.Event('ended'));
+  await settle();
   delete w.HlasAudioStream;
   let soundStarted = 0,
     soundEnded = 0;
@@ -238,6 +229,7 @@ const settle = async () => {
   w.dispatchEvent(new w.Event('hlas:microphone-start'));
   assert.equal(lastSignal.aborted, true);
   resolveAudio();
+  holdAudio = false;
   await settle();
   assert.equal(plays, completedPlays, 'Cancelled loading cannot start stale audio');
   assert.equal(w.HlasSpeech.busy, false);
@@ -245,11 +237,15 @@ const settle = async () => {
   el('speechVoice').value = 'other';
   el('speechVoice').dispatchEvent(new w.Event('change'));
   await settle();
-  assert.equal(
-    w.HlasVocalReactions.clips().length,
-    0,
-    'Never use a different voice pack as fallback',
-  );
+  assert.equal(w.HlasSpeech.previewVocalReactionKind({ kind: 'laughter' }), true);
+  await settle();
+  assert.equal(plays, completedPlays + 1, 'Play the stored clip after switching voices');
+  paused = true;
+  player.dispatchEvent(new w.Event('ended'));
+  el('speechVoice').value = '';
+  assert.equal(w.HlasSpeech.previewVocalReactionKind({ kind: 'laughter' }), true);
+  await settle();
+  assert.equal(plays, completedPlays + 2, 'Play even when no TTS voice can be loaded');
   dom.window.close();
   console.log(
     'OK: saved reaction playback, queue exclusion, microphone cancellation, localization and voice changes.',

@@ -61,6 +61,91 @@ class ComponentTests(unittest.TestCase):
         self.assertFalse(self.manager.worker.is_alive())
         return self.manager.catalog()
 
+    def write_file(self, name):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"test data")
+        return path
+
+    def test_explicit_cleanup_removes_only_selected_cache(self):
+        cosy = self.write_file(".local/cosyvoice/cache/archive-v0/torch.dll")
+        shared = self.write_file(".local/component-cache/pip/http-v2/download")
+        runtime = self.write_file(".local/cosyvoice/venv/Lib/site-packages/torch/torch.dll")
+        os.unlink(runtime)
+        os.link(cosy, runtime)
+        model = self.write_file("models/cosyvoice2-0.5b/llm.pt")
+        helper = self.write_file(".local/cosyvoice/python/python.exe")
+        self.configure({"values": {"model": "elevenlabs"}})
+        before = (self.root / ".local/config.json").read_bytes()
+        self.assertEqual(
+            self.run_operation("clear-cache", "cosyvoice")["operation"]["phase"], "done"
+        )
+        self.assertFalse(cosy.exists())
+        self.assertEqual(runtime.read_bytes(), b"test data")
+        self.assertTrue(shared.exists())
+        self.assertEqual(self.run_operation("clear-cache", "shared")["operation"]["phase"], "done")
+        self.assertFalse(shared.exists())
+        self.assertTrue(model.exists())
+        self.assertTrue(helper.exists())
+        self.assertEqual((self.root / ".local/config.json").read_bytes(), before)
+
+    def test_models_can_be_removed_after_uninstall(self):
+        runtime, model = self.ready_stt()
+        other = self.write_file("models/huggingface/hub/models--another--model/weights.bin")
+        self.run_operation("uninstall")
+        result = self.run_operation("remove-models")
+        self.assertEqual(result["operation"]["phase"], "done")
+        self.assertFalse(runtime.exists())
+        self.assertFalse(model.exists())
+        self.assertTrue(other.is_file())
+        self.assertFalse(
+            next(item for item in result["components"] if item["id"] == "stt")["modelReady"]
+        )
+
+    def test_whisper_removal_keeps_shared_blobs_used_by_other_repositories(self):
+        _, model = self.ready_stt()
+        shared = self.write_file("models/huggingface/hub/blobs/ab/referenced")
+        exclusive = self.write_file("models/huggingface/hub/blobs/cd/whisper-only")
+        repo_blobs = model.parents[2] / "blobs"
+        repo_blobs.mkdir()
+        other = self.root / "models/huggingface/hub/models--another--model/blobs"
+        other.mkdir(parents=True)
+        try:
+            (repo_blobs / "shared").symlink_to(shared)
+            (repo_blobs / "exclusive").symlink_to(exclusive)
+            (other / "shared").symlink_to(shared)
+        except OSError as error:
+            self.skipTest(f"Creating symbolic links is unavailable: {error}")
+        self.assertEqual(self.run_operation("remove-models")["operation"]["phase"], "done")
+        self.assertTrue(shared.is_file())
+        self.assertFalse(exclusive.exists())
+        self.assertTrue((other / "shared").is_file())
+
+    def test_model_removal_preserves_other_files_and_runtime(self):
+        for identifier, model, unrelated in (
+            ("cosyvoice", "cosyvoice2-0.5b/llm.pt", "cosyvoice2-0.5b/notes.txt"),
+            ("piper", "piper/cs_CZ-kasandra-medium.onnx", "piper/voice-catalog.json"),
+            ("xtts", "xtts-v2/model.pth", "xtts-v2/notes.txt"),
+        ):
+            with self.subTest(identifier=identifier):
+                target = self.write_file("models/" + model)
+                keep = self.write_file("models/" + unrelated)
+                runtime = self.write_file(".local/xtts-venv/Scripts/python.exe")
+                self.assertEqual(
+                    self.run_operation("remove-models", identifier)["operation"]["phase"], "done"
+                )
+                self.assertFalse(target.exists())
+                self.assertTrue(keep.exists())
+                self.assertTrue(runtime.exists())
+
+    def test_removing_models_from_custom_location_is_rejected(self):
+        model = self.write_file("models/custom-xtts/model.pth")
+        self.configure({"xtts": {"modelDirectory": "models/custom-xtts"}})
+        result = self.run_operation("remove-models", "xtts")
+        self.assertEqual(result["operation"]["phase"], "error")
+        self.assertTrue(model.is_file())
+        self.assertTrue(component_enabled(self.root, "xtts"))
+
     def test_uninstall_retains_models_audio_configuration_and_other_runtime(self):
         runtime, model = self.ready_stt()
         self.configure({"values": {"speechVoice": ""}})
@@ -122,6 +207,16 @@ class ComponentTests(unittest.TestCase):
             result = self.run_operation("install")
         self.assertEqual(result["operation"]["phase"], "done")
         self.assertTrue(component_enabled(self.root, "stt"))
+
+    def test_explicit_whisper_install_with_online_stt_selected(self):
+        self.configure({"values": {"model": "elevenlabs"}})
+        with patch.object(
+            self.manager, "_command", side_effect=lambda *args: self.ready_stt()
+        ) as command:
+            result = self.run_operation("install")
+        self.assertEqual(result["operation"]["phase"], "done")
+        self.assertEqual(command.call_args.args[0][-2:], ["--model", "turbo"])
+        self.assertEqual(self.manager.configuration()["values"]["model"], "elevenlabs")
 
     def test_busy_and_voice_lease_failures_leave_runtime_intact(self):
         runtime, _ = self.ready_stt()
@@ -202,10 +297,10 @@ class ComponentTests(unittest.TestCase):
         release = threading.Event()
         original = tree_size
 
-        def measure(path):
+        def measure(*paths, **options):
             entered.set()
             self.assertTrue(release.wait(5))
-            return original(path)
+            return original(*paths, **options)
 
         with patch("mika.components.tree_size", side_effect=measure):
             result = self.manager.catalog(refresh=True)

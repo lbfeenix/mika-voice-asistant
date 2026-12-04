@@ -3,6 +3,7 @@
 import io
 import base64
 from contextlib import contextmanager
+from datetime import timedelta
 import json
 import re
 import threading
@@ -77,6 +78,17 @@ class HttpBoundary(unittest.TestCase):
             self.assertEqual(response.geturl(), self.url + "/?auth=returned")
         with urlopen(self.url + "/api/status") as response:
             self.assertEqual(json.load(response)["phase"], "idle")
+
+    def test_help_serves_documentation_markdown(self):
+        for path in ("/README.cs.md", "/docs/getting-started.cs.md"):
+            with self.subTest(path=path), urlopen(self.url + path) as response:
+                self.assertEqual(response.headers.get_content_type(), "text/markdown")
+                self.assertEqual(response.read(), (server.ROOT / path[1:]).read_bytes())
+        for path in ("/docs/base-install-measurement.json", "/docs/missing.cs.md"):
+            with self.subTest(path=path), self.assertRaises(HTTPError) as error:
+                urlopen(self.url + path)
+            self.assertEqual(error.exception.code, 404)
+            error.exception.close()
 
     def test_mcp_discovery_requires_local_authorization(self):
         path = self.url + "/mcp"
@@ -416,7 +428,14 @@ class ChatHttpFlow(unittest.TestCase):
             selected = {**empty, "calendarIds": ["calendar"], "taskListIds": ["tasks"]}
             self.assertEqual(self.post(route + "/selection", selected), (200, selected))
             start = server.datetime.now(server.timezone.utc).date()
-            agenda.events.return_value = [{"id": "day", "summary": "Holiday", "start": start}]
+            agenda.events.return_value = [
+                {
+                    "id": "day",
+                    "summary": "Holiday",
+                    "start": start,
+                    "end": start + timedelta(days=1),
+                }
+            ]
             with self.assertRaises(HTTPError) as error:
                 self.post(route + "/events", {"today": start.isoformat()}, token=False)
             self.assertEqual(error.exception.code, 403)
@@ -895,6 +914,40 @@ class ChatHttpFlow(unittest.TestCase):
         with self.assertRaises(HTTPError):
             self.post("/api/chat/local-action/complete", {**pending, "ok": True})
 
+    def test_development_fallback_delivers_original_draft_without_running_an_agent(self):
+        question = "Miko, popros kodex, ať opraví ukládání a spustí testy."
+        self.post("/api/settings", {"values": {"developmentProjectPath": str(server.ROOT)}})
+
+        self.fake.answer.return_value = ("Previous answer.", None)
+        self.post("/api/chat/send", {"question": "First question.", "model": "test-model"})
+        previous = self.wait()["history"]
+        self.assertEqual(previous[-1]["content"], "Previous answer.")
+        self.fake.answer.reset_mock()
+
+        def reply(model, history, delta, **options):
+            return options["local_tools"].validate_call(
+                {"name": "draft_development_task", "arguments": '{"agent": "codex"}'}
+            ), None
+
+        self.fake.answer.side_effect = reply
+        with patch.object(server, "DEVELOPMENT_TASKS") as tasks:
+            self.post("/api/chat/send", {"question": question, "model": "test-model"})
+            pending = self.pending_local_action()
+            self.assertEqual(pending["event"], "development-draft")
+            self.assertEqual(server.CHAT["response_kind"], "development-draft")
+            self.assertNotIn("draft", pending)
+            _, claimed = self.post("/api/chat/local-action/claim", pending)
+            self.assertEqual(claimed["draft"], question)
+            self.assertEqual(claimed["agent"], "codex")
+            self.post("/api/chat/local-action/complete", {**pending, "ok": True})
+            state = self.wait()
+            self.assertEqual(state["phase"], "done", state["message"])
+            self.assertEqual(state["response_kind"], "development-draft")
+            self.assertEqual(state["history"], previous)
+            self.assertEqual(server.DATA.history(server.DATA.active()), previous)
+            self.fake.answer.assert_called_once()
+            tasks.start.assert_not_called()
+
     def test_model_event_failure_never_commits_success(self):
         pending = self.start_model_event()
         self.post("/api/chat/local-action/claim", pending)
@@ -1068,6 +1121,46 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(len(result["summary"]["message_ids"]), 4)
         self.assertEqual(server.DATA.history(server.DATA.active()), original)
         self.assertIn("task_instructions", self.fake.answer.call_args.kwargs)
+
+    def test_google_calendar_roles_are_applied_to_the_sidebar_and_upcoming_routes(self):
+        connection = Mock(lock=threading.RLock())
+        connection.connection_id.return_value = "a" * 32
+        agenda = connection.agenda.return_value
+        today = server.date(2026, 12, 2)
+        event = {"id": "sample", "start": today, "end": today.replace(day=3), "summary": "Sample"}
+        agenda.calendars.return_value = [{"id": "selected", "summary": "Personal"}]
+        agenda.iter_events.return_value = iter([event])
+        agenda.events.side_effect = lambda calendar, *_: {
+            "names": [{**event, "summary": "Blanka"}],
+            "holidays": [],
+            "selected": [event],
+        }[calendar]
+        selection = {
+            "connectionId": "a" * 32,
+            "calendarColors": {"selected": "#f97316"},
+            "calendarIds": ["selected"],
+            "holidayCalendarIds": ["holidays"],
+            "nameDayCalendarIds": ["names"],
+            "taskListIds": [],
+        }
+        with patch.object(server, "GOOGLE_CONNECTION", connection):
+            self.assertEqual(self.post("/api/google-agenda/selection", selection), (200, selection))
+            code, result = self.post(
+                "/api/google-agenda/events",
+                {"today": today.isoformat(), "sidebar": True, "timeZone": "Europe/Prague"},
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(
+                result["events"][0]["calendars"], [{"name": "Personal", "color": "#f97316"}]
+            )
+            self.assertEqual(result["nameDays"], ["Blanka"])
+            self.assertEqual(result["holidays"], [])
+            agenda.events.reset_mock()
+            code, result = self.post("/api/google-agenda/events", {"today": today.isoformat()})
+            self.assertEqual(code, 200)
+            self.assertEqual([row["title"] for row in result["events"]], ["Sample"])
+            self.assertEqual(agenda.events.call_args.args[0], "selected")
+            agenda.events.assert_called_once()
 
     def test_calendar_mcp_is_available_in_a_regular_chat(self):
         connection = Mock(lock=threading.RLock())

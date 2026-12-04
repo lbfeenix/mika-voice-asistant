@@ -201,8 +201,8 @@
     <summary>Voice components</summary>
     <p class="hint">Piper and saved vocal sounds work without these components.</p>
     <p class="hint">
-      Installation temporarily blocks voice processing. Uninstallation removes only the managed
-      environment; downloaded models, settings and saved sounds are retained.
+      Remove the environment and downloaded models separately. Either action disables the component
+      until it is installed again. Saved sounds and voice selections are retained.
     </p>
     <p class="hint">
       Download and installation estimates are approximate. Required space includes temporary files;
@@ -214,7 +214,20 @@
     </p>
     <button id="refreshComponents" type="button" class="secondary">Refresh component sizes</button>
     <p id="componentFreeSpace" class="hint"></p>
-    <p id="componentSharedCache" class="hint"></p>
+    <div class="component-cleanup">
+      <div>
+        <p id="componentSharedCache" class="hint"></p>
+        <button id="componentSharedCacheClean" type="button" class="secondary" disabled>
+          Clear shared installer cache
+        </button>
+      </div>
+      <div>
+        <p id="componentPiperModels" class="hint"></p>
+        <button id="componentPiperClean" type="button" class="secondary" disabled>
+          Remove Piper models
+        </button>
+      </div>
+    </div>
     <div id="componentItems" class="component-items"></div>
     <p id="componentStatus" role="status" aria-live="polite"></p>
     <progress id="componentProgress" hidden aria-label="Component installation progress"></progress>
@@ -337,18 +350,20 @@
           <option value="2500">2.5 seconds</option>
           <option value="3000">3 seconds</option>
         </select>
-        <label for="sttStrictness">Transcription strictness · cough and noise filtering</label>
-        <select id="sttStrictness">
-          <option value="relaxed">Relaxed · accepts less certain speech</option>
-          <option value="normal">Normal · original thresholds</option>
-          <option value="strict" selected>Strict · recommended</option>
-          <option value="very-strict">Very strict · may reject short responses</option>
-        </select>
-        <p class="hint">
-          Applies to continuous listening from the next transcription. Single-word results are
-          checked more strictly. Reduce strictness if actual speech is rejected. Manual
-          transcription tests are not filtered.
-        </p>
+        <div data-local-stt>
+          <label for="sttStrictness">Transcription strictness · cough and noise filtering</label>
+          <select id="sttStrictness">
+            <option value="relaxed">Relaxed · accepts less certain speech</option>
+            <option value="normal">Normal · original thresholds</option>
+            <option value="strict" selected>Strict · recommended</option>
+            <option value="very-strict">Very strict · may reject short responses</option>
+          </select>
+          <p class="hint">
+            Applies to continuous listening from the next transcription. Single-word results are
+            checked more strictly. Reduce strictness if actual speech is rejected. Manual
+            transcription tests are not filtered.
+          </p>
+        </div>
         <label for="listenThreshold">
           Speech detection threshold:
           <span id="listenThresholdValue">-42 dBFS</span>
@@ -643,22 +658,32 @@ přestaň tančit</textarea>
     </label>
     <label for="model">Recognition model</label>
     <select id="model">
-      <option value="turbo">Whisper large-v3-turbo · first test</option>
+      <option value="elevenlabs">ElevenLabs - online</option>
       <option value="large-v3">Whisper large-v3 · accuracy comparison</option>
+      <option value="turbo" selected>Whisper large-v3-turbo · first test</option>
     </select>
-    <label for="device">Compute device</label>
-    <select id="device">
-      <option value="cuda">NVIDIA GPU · INT8 / FP16</option>
-      <option value="cpu">CPU · INT8 (slower)</option>
-    </select>
-    <label class="checkbox">
-      <input id="vad" type="checkbox" />
-      Filter silence with VAD
-    </label>
-    <p class="hint">
-      Applies to manual transcription tests. Automatic listening has a separate Silero VAD setting
-      below.
-    </p>
+    <div data-online-stt hidden>
+      <p class="hint">
+        ElevenLabs receives microphone recordings, including clips captured before the wake phrase
+        is recognized.
+      </p>
+      <button type="button" class="secondary" data-elevenlabs-open>ElevenLabs settings</button>
+    </div>
+    <div data-local-stt>
+      <label for="device">Compute device</label>
+      <select id="device">
+        <option value="cuda">NVIDIA GPU · INT8 / FP16</option>
+        <option value="cpu">CPU · INT8 (slower)</option>
+      </select>
+      <label class="checkbox">
+        <input id="vad" type="checkbox" />
+        Filter silence with VAD
+      </label>
+      <p class="hint">
+        Applies to manual transcription tests. Automatic listening has a separate Silero VAD setting
+        below.
+      </p>
+    </div>
 
     <div id="recognitionTuningFields">
       <p class="hint">
@@ -888,22 +913,62 @@ přestaň tančit</textarea>
     class="card speech-panel settings-panel"
     aria-label="Response voice (TTS)"
   >
-    <summary>
-      Response voice (TTS)
-      <span class="badge">LOCAL · NO FEES</span>
-    </summary>
+    <summary>Response voice (TTS)</summary>
     <label class="checkbox">
       <input id="speechEnabled" type="checkbox" checked />
       Enable voice playback
     </label>
+    <label for="speechEngine">Speech synthesis engine</label>
+    <select id="speechEngine">
+      <option value="elevenlabs">ElevenLabs - online</option>
+      <option value="piper" selected>Piper</option>
+      <option value="xtts">XTTS</option>
+    </select>
+    <div data-online-tts hidden>
+      <label for="elevenLabsTtsModel">ElevenLabs speech model</label>
+      <select id="elevenLabsTtsModel" aria-describedby="elevenLabsModelHint">
+        <option value="eleven_v3">Eleven v3 · 1 credit/character</option>
+        <option value="eleven_v3_conversational">
+          Eleven v3 Conversational · 0.5 credits/character
+        </option>
+        <option value="eleven_v4">Eleven v4 · 1 credit/character</option>
+        <option value="eleven_v4_turbo">Eleven v4 Turbo · 0.5 credits/character</option>
+        <option value="eleven_flash_v2_5" data-speech-speed selected>
+          Flash v2.5 · 0.5 credits/character
+        </option>
+        <option value="eleven_multilingual_v2" data-speech-speed>
+          Multilingual v2 · 1 credit/character
+        </option>
+      </select>
+      <p id="elevenLabsModelHint" class="hint">
+        Flash v2.5 is tuned for quick replies. ElevenLabs receives the text to read aloud.
+      </p>
+      <p class="hint" id="elevenLabsFixedSpeed" hidden>
+        Speed adjustment is unavailable for this model.
+      </p>
+      <p class="hint">
+        Save Infinity voices to My Voices in ElevenLabs, then reload the list here. Using them
+        through the API requires a paid plan.
+      </p>
+      <div class="button-row">
+        <button type="button" class="secondary" data-elevenlabs-open>ElevenLabs settings</button>
+        <button id="elevenLabsRefreshVoices" type="button" class="secondary">
+          Reload ElevenLabs voices
+        </button>
+      </div>
+      <a href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noopener noreferrer">
+        Open ElevenLabs Voice Library
+      </a>
+    </div>
     <div class="speech-settings">
       <div>
         <label for="speechVoice">Response voice</label>
         <select id="speechVoice" disabled>
           <option value="">Loading voices…</option>
         </select>
+        <p id="speechVoiceCatalogStatus" class="hint error" role="status" hidden></p>
       </div>
-      <div>
+      <div data-speech-speed-settings>
         <label for="speechSpeed">Speech speed</label>
         <select id="speechSpeed">
           <option value="0.5">Slowest · 0.5×</option>
@@ -916,28 +981,32 @@ přestaň tančit</textarea>
         </select>
       </div>
     </div>
-    <p class="hint">
-      Piper uses the CPU. XTTS uses the NVIDIA GPU and shares one model across its voices. Its first
-      load can take about a minute.
-    </p>
-    <p class="hint">
-      Choose a voice. Missing models download automatically and stay cached for next time.
-    </p>
-    <progress id="voiceCacheProgress" max="1" value="0" hidden></progress>
-    <p id="voiceCacheStatus" class="hint" role="status" aria-live="polite"></p>
-    <button id="voiceCacheRetry" type="button" class="secondary" hidden>
-      Retry voice preparation
-    </button>
-    <p>
-      <a id="voiceCacheLicense" target="_blank" rel="noopener noreferrer" hidden>
-        Model card and usage terms ↗
-      </a>
-    </p>
-    <p class="hint">
-      Cleanup keeps the current voice and voices saved for each conversation language. All XTTS
-      voices share one model. The local voice engine stays installed.
-    </p>
-    <button id="voiceCacheClean" type="button" class="secondary">Remove unused voice models</button>
+    <div data-local-tts>
+      <p class="hint" data-piper-tts>Piper uses the CPU.</p>
+      <p class="hint" data-xtts-tts hidden>
+        XTTS uses the NVIDIA GPU. Its first load can take about a minute.
+      </p>
+      <p class="hint">
+        Choose a voice. Missing models download automatically and stay cached for next time.
+      </p>
+      <progress id="voiceCacheProgress" max="1" value="0" hidden></progress>
+      <p id="voiceCacheStatus" class="hint" role="status" aria-live="polite"></p>
+      <button id="voiceCacheRetry" type="button" class="secondary" hidden>
+        Retry voice preparation
+      </button>
+      <p>
+        <a id="voiceCacheLicense" target="_blank" rel="noopener noreferrer" hidden>
+          Model card and usage terms ↗
+        </a>
+      </p>
+      <p class="hint">
+        Cleanup keeps the current voice and voices saved for each conversation language. All XTTS
+        voices share one model. The local voice engine stays installed.
+      </p>
+      <button id="voiceCacheClean" type="button" class="secondary">
+        Remove unused voice models
+      </button>
+    </div>
     <label class="checkbox">
       <input id="autoSpeak" type="checkbox" />
       Automatically read response text aloud
@@ -951,17 +1020,18 @@ přestaň tančit</textarea>
       Split sentences into smaller clauses
     </label>
     <p class="hint">
-      Split at commas, quotes, parentheses and similar boundaries. Applies to Piper and XTTS,
-      including saved answers.
+      Split at commas, quotes, parentheses and similar boundaries, including saved answers.
     </p>
-    <label class="checkbox">
-      <input id="xttsAudioStreaming" type="checkbox" />
-      Stream XTTS audio while it is generated
-    </label>
-    <p class="hint">
-      XTTS only. Starts playback before the complete segment is ready. Total generation may take
-      longer; pause and stop remain available. Seeking is available after the segment finishes.
-    </p>
+    <div data-xtts-tts hidden>
+      <label class="checkbox">
+        <input id="xttsAudioStreaming" type="checkbox" />
+        Stream XTTS audio while it is generated
+      </label>
+      <p class="hint">
+        XTTS only. Starts playback before the complete segment is ready. Total generation may take
+        longer; pause and stop remain available. Seeking is available after the segment finishes.
+      </p>
+    </div>
     <label for="speechVolume">Conversation volume</label>
     <input
       id="speechVolume"
@@ -1033,6 +1103,42 @@ přestaň tančit</textarea>
       <p id="codexLimitStatus" class="hint" role="status">Monitoring is disabled.</p>
       <div id="codexLimitWindows" class="hint" aria-live="polite"></div>
     </details>
+    <details id="elevenLabsSettings" class="settings-panel settings-disclosure">
+      <summary>ElevenLabs</summary>
+      <label for="elevenLabsKey">ElevenLabs API key</label>
+      <input id="elevenLabsKey" type="password" maxlength="512" autocomplete="off" />
+      <p class="hint">
+        The key is stored encrypted on this computer. Speech to Text and Text to Speech allow voice
+        processing. Reading the voice list requires Voices Read, and checking credits requires User
+        Read.
+      </p>
+      <div class="button-row">
+        <button id="elevenLabsSave" type="button" class="secondary">Save API key</button>
+        <button id="elevenLabsRemove" type="button" class="secondary" disabled>
+          Remove API key
+        </button>
+        <button id="elevenLabsRefresh" type="button" class="secondary">
+          Check permissions and credits
+        </button>
+      </div>
+      <p id="elevenLabsKeyStatus" class="hint" role="status"></p>
+      <p id="elevenLabsPlan" class="hint" role="status"></p>
+      <p id="elevenLabsPermissions" class="hint" role="status"></p>
+      <p id="elevenLabsCredits" class="hint" role="status"></p>
+      <p id="elevenLabsReset" class="hint" role="status"></p>
+      <label class="checkbox">
+        <input id="elevenLabsLimitsEnabled" type="checkbox" />
+        Monitor ElevenLabs credits
+      </label>
+      <label for="elevenLabsLimitText">Limit warning text</label>
+      <input id="elevenLabsLimitText" type="text" maxlength="1000" data-i18n-ignore />
+      <p class="hint">
+        Mika warns below 20%, below 10%, and at 0%. Use {remaining} for the remaining percent,
+        {credits} for the remaining credits, and {reset} for the reset time.
+      </p>
+      <p id="elevenLabsLimitStatus" class="hint" role="status">Monitoring is disabled.</p>
+      <p id="elevenLabsLimitSaveStatus" class="hint" role="status"></p>
+    </details>
     <details id="googleAgendaSettings" class="settings-panel settings-disclosure">
       <summary>Google Calendar and Tasks</summary>
       <p class="hint">
@@ -1079,7 +1185,10 @@ přestaň tančit</textarea>
       <div id="googleSourceLists" class="hint" hidden>
         <p>Choose which calendars and task lists Mika should use.</p>
         <p>Calendars</p>
-        <ul id="googleCalendars"></ul>
+        <p class="hint">
+          Calendars marked for name days or public holidays appear in the sidebar for today only.
+        </p>
+        <ul id="googleCalendars" class="google-calendars"></ul>
         <p>Task lists</p>
         <ul id="googleTaskLists"></ul>
         <button id="googleSaveSources" type="button" class="secondary" disabled>
@@ -1571,13 +1680,26 @@ Konec</textarea>
       playback.
     </p>
     <p class="hint">
-      Prepared sounds for the selected voice. Playback does not generate new audio.
+      Saved reactions play offline. Generate a new sound when you want to replace it.
     </p>
     <div id="vocalLibrary" class="vocal-library">
       <p class="hint">
-        Create a reaction and upload female or male recordings. Mika's gender selects the sources.
-        Missing conversions use the original recording.
+        Write one variant per line. You can add a sentence after | and Mika will cut it from the
+        result. Mika adds a sentence automatically when a line contains only audio tags.
       </p>
+      <p class="hint">
+        <a
+          href="https://elevenlabs.io/blog/elevenlabs-audio-tags-list#human-like-reaction-audio-tags-list"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          ElevenLabs audio tags
+        </a>
+      </p>
+      <p id="vocalLibraryAvailability" class="hint" hidden></p>
+      <button id="vocalLibraryKeyLink" type="button" class="secondary" data-elevenlabs-open hidden>
+        ElevenLabs settings
+      </button>
       <div class="button-row">
         <input
           id="vocalLibraryName"
@@ -1586,22 +1708,9 @@ Konec</textarea>
           aria-label="New vocal reaction name"
         />
         <button id="vocalLibraryAdd" type="button" class="secondary">Add vocal reaction</button>
-        <button id="vocalLibraryPrepare" type="button" class="secondary">
-          Prepare missing sounds
-        </button>
       </div>
       <div id="vocalLibraryGroups" class="vrma-items"></div>
       <p id="vocalLibraryStatus" class="hint" role="status" aria-live="polite"></p>
-    </div>
-    <p id="vocalReactionStatus" class="hint" role="status">Loading saved vocal reactions…</p>
-    <progress id="vocalReactionProgress" max="1" value="0" hidden></progress>
-    <div class="button-row">
-      <button id="vocalReactionCancel" type="button" class="secondary" hidden>
-        Cancel sound preparation
-      </button>
-      <button id="vocalReactionRetry" type="button" class="secondary" hidden>
-        Retry sound preparation
-      </button>
     </div>
   </details>
   <details id="reactionSettings" class="card settings-panel" aria-label="Event reactions">

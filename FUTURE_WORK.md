@@ -2,13 +2,13 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated December 1, 2026.
+Open tasks and deferred ideas. Updated December 4, 2026.
 Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
-Sections marked 💡 contain open tasks. Sections marked ❌ contain deferred or rejected options. Recording a task does not authorize starting implementation automatically.
+Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
 ## 💡 Automatic organization of continuous communication
 
-Remaining parts of the November 12, 2026 proposal, clarified November 15. The following list contains only remaining implementation; [README.md](README.md#topics-and-bulk-message-management) describes completed features and controls. Do not start further work automatically without choosing a task with the user.
+Remaining parts of the November 12, 2026 proposal, clarified November 15. The following list contains only remaining implementation; [Topics and bulk message management](docs/conversation.md#topics-and-bulk-message-management) describes completed features and controls. Do not start further work automatically without choosing a task with the user.
 
 - **Automatic sessions and boundaries.** Group activity by inactivity, farewells and renewed address; allow correcting or merging incorrectly split sessions. Explicit continuity takes precedence over elapsed time. Boundaries must not mean forgetting a topic; normal use should gradually stop requiring manual creation and switching of discussions. Current saved conversations are not these automatic sessions.
 - **Unified views.** Complete Now, History, Conversations, Topics and Memory views over one message stream. Browsing old content must not change the destination of new messages; never copy messages between views.
@@ -105,33 +105,6 @@ Idea confirmed by the user on November 15, 2026.
   or hidden. Account for speech playback, the tray icon and Windows notifications. Reminders
   while the computer is powered off are outside this proposal.
 
-## 💡 Voice input for development tasks in VS Code projects
-
-The priority is to give Codex tasks by voice or text in Mika and review the results in VS Code.
-A typical command is “Mika, fix this function and run the tests.” A local backend will serve both
-the web and desktop versions of Mika. The choice of coding agent is independent of the model used
-for ordinary conversation.
-
-- **Claude Code as an additional agent.** After the first version with Codex, evaluate the local CLI
-  (`claude -p` with structured output) or the Claude Agent SDK for progress reporting, session
-  resumption and interactive approvals. Reuse Mika's project picker and results view. Verify
-  sign-in, billing, permissions and process cancellation on Windows for the selected integration.
-  [Programmatic use of Claude Code](https://code.claude.com/docs/en/headless) ·
-  [Agent SDK permissions](https://code.claude.com/docs/en/agent-sdk/permissions)
-- **Codex as the first implementation.** Use `codex app-server` in a dedicated session for the
-  selected project folder. The agent reads and edits files, runs relevant tests and can continue
-  based on their results. Show progress, approval requests, a stop control, changed files and actual
-  test results. Preserve the user's project changes and respect the agent's permissions. Build on
-  experience with Mika's existing usage-limit monitor.
-  [Codex App Server](https://learn.chatgpt.com/docs/app-server)
-- **VS Code.** In the first version, open the project or a changed file and let the user review diffs.
-  For commands referring to the active file, selected code or an editor error, provide context through
-  the extension API. Account for unsaved edits and select the correct window. For Claude Code, check
-  whether its existing integration can access selected text and open diffs for a session launched
-  by Mika. Also consider prefilling the prompt in the Claude Code panel for manual submission.
-  [VS Code API](https://code.visualstudio.com/api/references/vscode-api) ·
-  [Claude Code in VS Code](https://code.claude.com/docs/en/vs-code)
-
 ## 💡 Jarvis: further hologram development
 
 Intent confirmed by the user on November 20, 2026.
@@ -156,9 +129,13 @@ Ideas confirmed by the user on November 13, 2026. The user has an EMEET PIXY Dua
 ## 💡 Small application core and optional voice components
 
 - **Exact optional component requirements.** Use clean installations to refine download, installed size and temporary free-space estimates in `data/components.json`, including auxiliary environments, sources and caches. Distinguish file size, occupied space and hard links shared across directories. Old approximate XTTS/CosyVoice totals do not establish current package sizes. Verify CPU/GPU variants, compatible dependency sharing and environment reduction separately; optional downloads do not reduce an installation with every feature enabled.
-- **Scope of further cleanup.** For possible removal of models, sources and shared caches, design a separate option and check whether other features use them. Preserve user sounds and settings. Continue avoiding automatic removal of custom paths and shared environments.
+- **CosyVoice source cleanup.** Managed models and installation caches can already be removed separately. Before adding removal of CosyVoice helper sources, check whether other features use them. Preserve custom paths, shared environments, user sounds and settings.
 - **CosyVoice for ordinary TTS.** Separate uploaded vocal template conversion from full TTS and investigate already downloaded CosyVoice2-0.5B. Czech is not a declared supported language; verify pronunciation, reliability, quality and latency before offering it. Installing both engines does not guarantee the best quality for every voice or language.
 - **Standalone distribution and clean computer.** Finish packaging with its own Python runtime and desktop wrapper and measure actual size, first installation, update and removal on a clean machine. Exclude work backups, test data and personal assets. Follow the related distributable Windows application task for licensing and distribution terms.
+
+## 💡 Mobile app
+
+Ideas for the mobile app are in the local notes at `.local/mobile-app.md`.
 
 ## 💡 Controlling browsers and Windows applications
 
@@ -210,7 +187,7 @@ Automatic long-term memory suggestions remain deferred; first design consent and
 
 ## 💡 Extensions to dancing to live music
 
-Implemented features, individual movements and the in-place dance decision are documented in [README – Completed dance features and movements](README.md#completed-dance-features-and-movements). Only further work remains here:
+Implemented features, individual movements and the in-place dance decision are documented in [Completed dance features and movements](docs/music-and-dance.md#completed-dance-features-and-movements). Only further work remains here:
 
 - Improve rhythm tracking, especially dense syncopation and half/double-time ambiguity.
 - Consider steps and full-leg lifts only as separate complex animations outside ordinary dancing in place.
@@ -250,6 +227,10 @@ Send queries to `/search` with `format=json` and reuse the current `web_search` 
 and error reporting. Users can select one search provider for their local model.
 [SearXNG JSON API documentation](https://docs.searxng.org/dev/search_api.html).
 
+## 💡 Watch data synchronization
+
+A dedicated mobile app is the preferred approach. See the local notes in `.local/mobile-app.md`.
+
 ## 💡 Retain dictation between work window sessions
 
 This extends the original November 20, 2026 proposal.
@@ -257,11 +238,30 @@ This extends the original November 20, 2026 proposal.
 - Design a retention period and explicit deletion for saved text.
 - Preserve the last dictation after the work window closes and offer to resume it or start a new one.
 
+## 💡 Development tasks with VS Code editor context
+
+- Use the VS Code extension API to include the active file, code selection or error.
+  Account for unsaved edits and select the correct window.
+  [VS Code API](https://code.visualstudio.com/api/references/vscode-api)
+- Explore opening the session in the VS Code extension panel, opening diffs for a specific
+  task and prefilling the prompt in the selected agent’s panel.
+  [Claude Code in VS Code](https://code.claude.com/docs/en/vs-code)
+
 ## 💡 Living picture: composition, camera and video
 
 - Add a living-picture mode with a locked camera: prevent orbiting, zooming, panning and automatic reframing while preserving speech, expressions, gestures and optional double-click interactions.
 - In living-picture mode, preserve a shared aspect ratio and composition for the background, character and frame when resizing the window. Choose framing based on animation reach; any hands being cropped by the frame should be a deliberate decision.
 - As another optional improvement, allow uploading background videos alongside the current images; idea noted November 15, 2026, with implementation deferred. For the first version, consider short videos in supported formats (such as MP4/WebM), playing automatically in a muted loop, with animated Mika in front and an optional static frame. Retain image background selection and a shared composition when resizing the window. Extend the library, upload validation, storage and backups; define size limits and serve video in portions without loading the entire file into memory. Handle unsupported videos, playback errors and pausing when the view is not visible; verify the impact on performance and backup size. Assess automatic conversion and compression of arbitrary formats separately. This is an option for the living picture within the application, not a change to the preferred desktop-character direction.
+
+## ✔️ Voice input for development tasks in VS Code projects
+
+Mika accepts spoken and typed tasks and runs the selected agent in the chosen project folder.
+The panel shows progress, approval requests, command output and reported changes, and lets you
+stop the task. You can open the project and changed files in VS Code. Codex uses App Server.
+Claude Code and GitHub Copilot use ACP. A direct voice command bypasses Mika’s conversation
+model. A free-form request can use the model’s local tool to copy the original transcript into
+the draft. Phrases and replies have their own event reactions.
+[Usage](docs/development-tasks.md#voice-input-for-development-tasks-in-vs-code-projects)
 
 ## ❌ 3D avatar environment
 

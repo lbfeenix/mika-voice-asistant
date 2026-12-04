@@ -218,113 +218,228 @@
                   </div>
                 </div>
               </section>
+              <section id="sidebarAgenda" class="sidebar-agenda" hidden>
+                <section id="sidebarUpcoming" hidden>
+                  <h2>Upcoming events</h2>
+                  <ul id="sidebarEvents" class="sidebar-events"></ul>
+                  <p id="sidebarEventsEmpty" class="hint" hidden>No upcoming Google events.</p>
+                </section>
+                <div class="sidebar-calendar-days" id="sidebarCalendarDays" hidden>
+                  <div id="sidebarNameDays" hidden>
+                    <span>Name day today:</span>
+                    <span data-i18n-ignore></span>
+                  </div>
+                  <div id="sidebarHolidays" hidden>
+                    <span>Public holiday today:</span>
+                    <span data-i18n-ignore></span>
+                  </div>
+                </div>
+                <p id="sidebarCalendarStatus" class="hint" role="status" hidden></p>
+              </section>
             </div>
           </div>
           <div id="companionChat" class="companion-side companion-chat">
-            <section class="card conversation companion-side-card" aria-label="AI conversation">
-              <details class="chat-library settings-disclosure">
-                <summary>Saved conversations</summary>
-                <label for="conversationPicker">Conversation on this server</label>
-                <select id="conversationPicker">
-                  <option value="">Loading conversations…</option>
-                </select>
-                <div class="button-row" id="libraryActions">
-                  <button id="openConversation" class="secondary" disabled>Open</button>
-                  <button id="deleteConversation" class="secondary" disabled>Delete</button>
-                </div>
-                <label for="conversationTitle">Selected conversation title</label>
-                <div class="library-rename">
-                  <input id="conversationTitle" type="text" maxlength="120" />
-                  <button id="renameConversation" class="secondary" disabled>Rename</button>
-                </div>
-                <div class="library-exports">
-                  <a id="exportConversationJson" hidden>Export JSON</a>
-                  <a id="exportConversationMd" hidden>Export Markdown</a>
-                  <button id="backupData" class="text-button">Back up now</button>
-                </div>
-                <p id="libraryStatus" class="hint" role="status">
-                  Conversations are saved on this computer.
-                </p>
-              </details>
-
-              <div id="chatMessages" class="chat-messages" aria-label="Conversation history">
-                <p class="empty">
-                  Select a model and send your first question by typing or speaking.
-                </p>
-              </div>
-
-              <p id="cloudChatNotice" class="hint" hidden>
-                Cloud models receive your question and relevant context from this conversation,
-                including messages written with a local model.
-              </p>
-              <label for="question">Your question</label>
-              <textarea
-                id="question"
-                rows="3"
-                maxlength="12000"
-                placeholder="Type a question or insert the latest voice transcript."
-              ></textarea>
-              <div class="attachment-compose">
-                <label
-                  for="attachFiles"
-                  title="DOCX is read as text; use PDF for embedded images. Attachments are saved with the conversation and sent to the model."
+            <div class="card companion-side-card">
+              <div class="companion-tabs" role="tablist" aria-label="Conversation and development">
+                <button
+                  id="conversationTab"
+                  type="button"
+                  class="secondary"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="conversationPanel"
                 >
-                  <span id="attachFilesLabel">Attach an image or document</span>
-                  <span id="attachmentLimits" class="hint"></span>
-                </label>
-                <div class="attachment-actions">
-                  <input
-                    id="attachFiles"
-                    type="file"
-                    multiple
-                    accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"
-                  />
-                </div>
-                <p id="attachmentStatus" class="hint" role="status"></p>
-                <div id="attachmentList"></div>
-              </div>
-              <div class="chat-compose-actions">
-                <button id="openTopics" type="button" class="secondary chat-topics-button">
-                  Topics and message history
+                  Conversation
                 </button>
-                <details id="supplementMenu" class="supplement-menu">
-                  <summary class="secondary">
-                    <span>Supplement</span>
-                    <span aria-hidden="true">▾</span>
-                  </summary>
-                  <div class="supplement-options" popover="manual">
-                    <button
-                      id="openDictation"
-                      type="button"
-                      class="secondary"
-                      data-work-open="dictation"
-                    >
-                      Dictation
+                <button
+                  id="developmentTab"
+                  type="button"
+                  class="secondary"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="developmentTasks"
+                  tabindex="-1"
+                >
+                  Development
+                </button>
+              </div>
+              <section
+                id="conversationPanel"
+                class="companion-tab-panel"
+                role="tabpanel"
+                aria-labelledby="conversationTab"
+                tabindex="0"
+              >
+                <details class="chat-library settings-disclosure">
+                  <summary>Saved conversations</summary>
+                  <label for="conversationPicker">Conversation on this server</label>
+                  <select id="conversationPicker">
+                    <option value="">Loading conversations…</option>
+                  </select>
+                  <div class="button-row" id="libraryActions">
+                    <button id="openConversation" class="secondary" disabled>Open</button>
+                    <button id="deleteConversation" class="secondary" disabled>Delete</button>
+                  </div>
+                  <label for="conversationTitle">Selected conversation title</label>
+                  <div class="library-rename">
+                    <input id="conversationTitle" type="text" maxlength="120" />
+                    <button id="renameConversation" class="secondary" disabled>Rename</button>
+                  </div>
+                  <div class="library-exports">
+                    <a id="exportConversationJson" hidden>Export JSON</a>
+                    <a id="exportConversationMd" hidden>Export Markdown</a>
+                    <button id="backupData" class="text-button">Back up now</button>
+                  </div>
+                  <p id="libraryStatus" class="hint" role="status">
+                    Conversations are saved on this computer.
+                  </p>
+                </details>
+
+                <div id="chatMessages" class="chat-messages" aria-label="Conversation history">
+                  <p class="empty">
+                    Select a model and send your first question by typing or speaking.
+                  </p>
+                </div>
+
+                <p id="cloudChatNotice" class="hint" hidden>
+                  Cloud models receive your question and relevant context from this conversation,
+                  including messages written with a local model.
+                </p>
+                <label for="question">Your question</label>
+                <textarea
+                  id="question"
+                  rows="3"
+                  maxlength="12000"
+                  placeholder="Type a question or insert the latest voice transcript."
+                ></textarea>
+                <div class="attachment-compose">
+                  <label
+                    for="attachFiles"
+                    title="DOCX is read as text; use PDF for embedded images. Attachments are saved with the conversation and sent to the model."
+                  >
+                    <span id="attachFilesLabel">Attach an image or document</span>
+                    <span id="attachmentLimits" class="hint"></span>
+                  </label>
+                  <div class="attachment-actions">
+                    <input
+                      id="attachFiles"
+                      type="file"
+                      multiple
+                      accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"
+                    />
+                  </div>
+                  <p id="attachmentStatus" class="hint" role="status"></p>
+                  <div id="attachmentList"></div>
+                </div>
+                <div class="chat-compose-actions">
+                  <button id="openTopics" type="button" class="secondary chat-topics-button">
+                    Topics and message history
+                  </button>
+                  <details id="supplementMenu" class="supplement-menu">
+                    <summary class="secondary">
+                      <span>Supplement</span>
+                      <span aria-hidden="true">▾</span>
+                    </summary>
+                    <div class="supplement-options" popover="manual">
+                      <button
+                        id="openDictation"
+                        type="button"
+                        class="secondary"
+                        data-work-open="dictation"
+                      >
+                        Dictation
+                      </button>
+                      <button
+                        id="openPhotoCamera"
+                        type="button"
+                        class="secondary"
+                        data-work-open="photo"
+                      >
+                        Photo camera
+                      </button>
+                    </div>
+                  </details>
+                  <button id="useTranscript" class="text-button" disabled>
+                    Use latest transcript ↑
+                  </button>
+                  <button id="sendQuestion" disabled>Send question ↗</button>
+                </div>
+                <div id="chatStatus" role="status" aria-live="polite" hidden>
+                  Select an AI provider and model.
+                </div>
+                <p id="summaryWarning" class="hint error" role="status" hidden></p>
+                <p id="voiceQueueStatus" class="hint" role="status" aria-live="polite"></p>
+                <button id="clearVoiceQueue" class="text-button" hidden>
+                  Cancel queued voice questions
+                </button>
+              </section>
+              <section
+                id="developmentTasks"
+                class="companion-tab-panel"
+                role="tabpanel"
+                aria-labelledby="developmentTab"
+                tabindex="0"
+                hidden
+              >
+                <div class="development-basic-data">
+                  <div>
+                    <label for="developmentAgent">Development agent</label>
+                    <select id="developmentAgent">
+                      <option value="claude-code">Claude Code</option>
+                      <option value="codex">Codex</option>
+                      <option value="github-copilot">GitHub Copilot</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="developmentProjectPath">Project folder</label>
+                    <input
+                      id="developmentProjectPath"
+                      type="text"
+                      maxlength="1024"
+                      spellcheck="false"
+                    />
+                  </div>
+                </div>
+                <form id="developmentTaskForm">
+                  <textarea
+                    id="developmentTaskPrompt"
+                    placeholder="Task description"
+                    rows="4"
+                    maxlength="12000"
+                    required
+                  ></textarea>
+                  <p id="developmentVoiceHint" class="hint" data-i18n-ignore></p>
+                  <div class="button-row">
+                    <button id="developmentOpenProject" type="button" class="secondary">
+                      Open project in VS Code
                     </button>
-                    <button
-                      id="openPhotoCamera"
-                      type="button"
-                      class="secondary"
-                      data-work-open="photo"
-                    >
-                      Photo camera
+                    <button id="developmentStartTask" type="submit">Start task</button>
+                    <button id="developmentStopTask" type="button" class="danger" hidden>
+                      Stop task
                     </button>
                   </div>
-                </details>
-                <button id="useTranscript" class="text-button" disabled>
-                  Use latest transcript ↑
-                </button>
-                <button id="sendQuestion" disabled>Send question ↗</button>
-              </div>
-              <div id="chatStatus" role="status" aria-live="polite" hidden>
-                Select an AI provider and model.
-              </div>
-              <p id="summaryWarning" class="hint error" role="status" hidden></p>
-              <p id="voiceQueueStatus" class="hint" role="status" aria-live="polite"></p>
-              <button id="clearVoiceQueue" class="text-button" hidden>
-                Cancel queued voice questions
-              </button>
-            </section>
+                </form>
+                <section id="developmentTaskResult" hidden>
+                  <h3 id="developmentTaskStatus" class="hint" role="status"></h3>
+                  <p id="developmentTaskError" class="hint error" role="alert"></p>
+                  <p id="developmentRunningTask" class="hint" data-i18n-ignore></p>
+                  <div id="developmentApprovals"></div>
+                  <pre id="developmentAgentMessage" class="development-output" hidden></pre>
+                  <details id="developmentCommandDetails" class="settings-disclosure" hidden>
+                    <summary>Commands and test output</summary>
+                    <div id="developmentCommands"></div>
+                  </details>
+                  <details id="developmentFileDetails" class="settings-disclosure" hidden>
+                    <summary>Changed files reported by the agent</summary>
+                    <ul id="developmentFiles"></ul>
+                    <pre id="developmentDiff" class="development-output" hidden></pre>
+                    <p id="developmentDiffTruncated" class="hint" hidden>
+                      The diff is truncated. See Source Control in VS Code for the full diff.
+                    </p>
+                  </details>
+                </section>
+              </section>
+            </div>
           </div>
         </div>
         <dialog id="conversationSettings" class="conversation-settings">

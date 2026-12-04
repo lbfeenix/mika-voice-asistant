@@ -71,6 +71,33 @@ const settle = async () => {
     commandsTab.click();
     readmeTab.click();
     assert.equal(content.querySelector('h2').textContent, 'Starting the app');
+
+    function showDocument(path) {
+      const request = requests.at(-1);
+      assert.equal(request.path, path);
+      request.resolve({ ok: true, text: async () => fs.readFileSync(path.slice(1), 'utf8') });
+    }
+    w.HlasI18n.language = 'cs';
+    w.dispatchEvent(new w.Event('hlas:ui-language'));
+    showDocument('/README.cs.md');
+    await settle();
+    const experiments = content.querySelector('a[href$="/docs/experiments.cs.md"]');
+    assert.ok(experiments);
+    experiments.click();
+    showDocument('/docs/experiments.cs.md');
+    await settle();
+    assert.equal(d.activeElement, content.querySelector('h1'));
+    assert.equal(content.lang, 'cs');
+    content.querySelector('a[href*="model-providers.cs.md#"]').click();
+    showDocument('/docs/model-providers.cs.md');
+    await settle();
+    assert.equal(d.activeElement.textContent, 'Výběr poskytovatele a modelu');
+    assert.equal(content.querySelector('a[href*="FUTURE_WORK.cs.md"]'), null);
+    content.querySelector('a[href$="/README.cs.md"]').click();
+    showDocument('/README.cs.md');
+    await settle();
+    assert.equal(d.activeElement, content.querySelector('h1'));
+
     commandsTab.click();
     d.getElementById('closeHelp').click();
     assert.equal(dialog.open, false);
@@ -78,13 +105,13 @@ const settle = async () => {
     button.click();
     assert.equal(readmePanel.hidden, false);
     assert.equal(commandsPanel.hidden, true);
-    requests[2].resolve({ ok: false });
+    requests.at(-1).resolve({ ok: false });
     await settle();
     assert.match(d.getElementById('helpStatus').textContent, /could not be loaded/);
     dom.window.close();
   }
   console.log(
-    'OK: Help in the unified conversation, README language selection, stale requests, safe Markdown, section menu, close focus and loading errors.',
+    'OK: Help language selection, stale requests, safe Markdown, section menu, documentation links and anchors, close focus and loading errors.',
   );
 })().catch((error) => {
   console.error(error);

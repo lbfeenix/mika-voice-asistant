@@ -13,6 +13,13 @@ def resources():
     return json.loads(RESOURCE.read_text(encoding="utf-8"))
 
 
+def development_draft_available(values):
+    return bool(values.get("developmentProjectPath")) and any(
+        item["event"] == "development-draft" and item["enabled"] and item.get("modelCallable")
+        for item in values["eventReactions"]
+    )
+
+
 @dataclass(frozen=True)
 class LocalAction:
     event_id: str
@@ -22,6 +29,7 @@ class LocalAction:
     reminder_text: str | None = None
     reminder_due_at: str | None = None
     reminder_id: str | None = None
+    development_agent: str | None = None
 
 
 class LocalTools:
@@ -45,6 +53,19 @@ class LocalTools:
         self.memories = {item["id"]: item for item in memories} if values["memoryEnabled"] else {}
         self.reminders = {item["id"]: item for item in reminders if item["status"] == "pending"}
         self.tools = []
+        if development_draft_available(values):
+            self.tools.append(
+                self.tool(
+                    "draft_development_task",
+                    self.data["development_draft_description"],
+                    {
+                        "agent": {
+                            "type": "string",
+                            "enum": ["claude-code", "codex", "github-copilot", "selected"],
+                        }
+                    },
+                )
+            )
         ordinary = [
             item
             for item in self.events.values()
@@ -149,6 +170,16 @@ class LocalTools:
             args = json.loads(call.get("arguments", ""))
         except (TypeError, ValueError):
             raise ValueError("The model returned invalid local command arguments.") from None
+        if name == "draft_development_task":
+            if (
+                not isinstance(args, dict)
+                or set(args) != {"agent"}
+                or args["agent"] not in ("claude-code", "codex", "github-copilot", "selected")
+            ):
+                raise ValueError("The model returned invalid local command arguments.")
+            return LocalAction(
+                "development-draft", "development-draft", development_agent=args["agent"]
+            )
         if name == "list_reminders":
             if args != {}:
                 raise ValueError("The model returned invalid local command arguments.")

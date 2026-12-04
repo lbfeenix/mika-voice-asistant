@@ -32,6 +32,7 @@ const settle = async () => {
     operation: async () => false,
   });
   const initial = callback;
+  assert.equal(initial.cacheAudio, true);
   initial.onPlay();
   initial.onEnd();
   await settle();
@@ -184,6 +185,18 @@ const settle = async () => {
     'The event editor is a list, never a dropdown',
   );
   assert.equal(d.querySelectorAll('[data-event-id]').length, stored.length);
+  const newConversation = api.match('nový rozhovor', { peek: true });
+  assert.equal(newConversation.event, 'conversation-new');
+  let newConversations = 0;
+  w.HlasChat = {
+    async startNewConversation() {
+      newConversations++;
+      return true;
+    },
+  };
+  assert.equal(await api.request(newConversation.event, { definition: newConversation }), true);
+  assert.equal(newConversations, 1);
+  assert.equal(motions.length, 0, 'The chat runs the reaction after the reset');
   assert.ok(api.definition('memory-save'));
   assert.equal(
     api.match('zapamatuj si'),

@@ -32,37 +32,68 @@
   }
   let revision = 0;
   const t = (text) => window.HlasI18n?.t(text) || text;
-  async function load() {
+  const documentPath = /^\/(?:README|docs\/[a-z\d_-]+)(?:\.cs)?\.md$/i;
+  function focusHeading(heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
+  }
+  async function load(destination) {
     const current = ++revision,
-      language = window.HlasI18n?.language === 'en' ? 'en' : 'cs';
+      language = window.HlasI18n?.language === 'en' ? 'en' : 'cs',
+      url =
+        destination ?? new URL(language === 'en' ? '/README.md' : '/README.cs.md', location.href);
     content.replaceChildren();
     sections.replaceChildren();
     dialog.scrollTop = 0;
     status.hidden = false;
     status.textContent = t('Loading help…');
     try {
-      const response = await fetch(language === 'en' ? '/README.md' : '/README.cs.md', {
+      const response = await fetch(url.pathname, {
         cache: 'no-cache',
       });
       if (!response.ok) throw new Error('Help request failed.');
       const text = await response.text();
       if (current !== revision || !dialog.open) return;
-      window.HlasMarkdown.render(content, text, 'markdown-extended');
-      content.lang = language;
-      for (const heading of content.querySelectorAll('h2')) {
+      window.HlasMarkdown.render(content, text, 'documentation', url.href);
+      content.lang = url.pathname.endsWith('.cs.md') ? 'cs' : 'en';
+      const headings = [...content.querySelectorAll('h1,h2,h3,h4,h5,h6')];
+      for (const heading of headings) {
+        heading.id = heading.textContent
+          .toLowerCase()
+          .trim()
+          .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
+          .replace(/ /g, '-');
+        if (heading.tagName !== 'H2') continue;
         const jump = document.createElement('button');
         jump.type = 'button';
         jump.className = 'secondary';
         jump.textContent = heading.textContent;
         jump.setAttribute('data-i18n-ignore', '');
-        jump.onclick = () => {
-          heading.tabIndex = -1;
-          heading.focus({ preventScroll: true });
-          heading.scrollIntoView({ block: 'start' });
-        };
+        jump.onclick = () => focusHeading(heading);
         sections.append(jump);
       }
+      for (const link of content.querySelectorAll('a[href]')) {
+        const target = new URL(link.href);
+        if (target.origin !== url.origin) continue;
+        if (!documentPath.test(target.pathname)) {
+          link.replaceWith(...link.childNodes);
+          continue;
+        }
+        link.removeAttribute('target');
+        link.onclick = (event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          load(target);
+        };
+      }
       status.hidden = true;
+      if (destination) {
+        const heading =
+          headings.find((item) => new URL(`#${item.id}`, url).hash === url.hash) ?? headings[0];
+        if (heading) focusHeading(heading);
+        else content.querySelector('a')?.focus();
+      }
     } catch {
       if (current === revision && dialog.open)
         status.textContent = t('Help could not be loaded. Close this window and try again.');

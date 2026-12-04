@@ -98,6 +98,10 @@
     "autoTranscribe": false,
     "autoSendSTT": false,
     "codexLimitsEnabled": false,
+    "elevenLabsLimitsEnabled": false,
+    "elevenLabsTtsModel": "eleven_flash_v2_5",
+    "developmentAgent": "codex",
+    "developmentProjectPath": "",
     "weatherEnabled": true,
     "weatherProvider": "open-meteo",
     "weatherRefreshMinutes": "10",
@@ -118,8 +122,11 @@
     "avatarRandomIdle": false,
     "musicDance": false,
     "googleAgendaSources": {
+      "calendarColors": {},
       "connectionId": "",
       "calendarIds": [],
+      "holidayCalendarIds": [],
+      "nameDayCalendarIds": [],
       "taskListIds": []
     },
     "googleCalendarSyncSeconds": 60,
@@ -540,6 +547,28 @@
         "clickParts": [],
         "modelCallable": true,
         "modelDescription": "Close the photo camera preview without taking a picture."
+      },
+      {
+        "id": "conversation-new",
+        "event": "conversation-new",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": ["nový rozhovor"],
+          "en": ["new conversation"]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": ""
       },
       {
         "id": "wake",
@@ -1540,6 +1569,28 @@
         "modelDescription": "React when camera presence detection reports no person."
       },
       {
+        "id": "development-draft",
+        "event": "development-draft",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": ["Vývojové zadání je připravené."],
+          "en": ["The development task draft is ready."]
+        },
+        "phrases": {
+          "cs": ["vývojová úloha"],
+          "en": ["development task"]
+        },
+        "animations": [],
+        "selection": "random",
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": ""
+      },
+      {
         "id": "codex-limit",
         "event": "codex-limit",
         "name": "",
@@ -1563,6 +1614,46 @@
         "clickParts": [],
         "modelCallable": false,
         "modelDescription": "Warn when a Codex subscription quota is running low or exhausted."
+      },
+      {
+        "id": "development-start",
+        "event": "development-start",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "phrases": {
+          "cs": ["spusť vývojovou úlohu"],
+          "en": ["start the development task"]
+        },
+        "animations": [],
+        "selection": "random",
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": ""
+      },
+      {
+        "id": "elevenlabs-limit",
+        "event": "elevenlabs-limit",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": ["Pozor, u ElevenLabs zbývá {remaining} procent kreditů. Obnoví se {reset}."],
+          "en": ["Warning, ElevenLabs has {remaining} percent of its credits remaining. They reset at {reset}."]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": { "cs": [], "en": [] },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Warn when monthly ElevenLabs credits are running low or exhausted."
       },
       {
         "id": "recording-warning",

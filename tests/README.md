@@ -57,7 +57,7 @@ and uploaded pedestals, placement, settings, GLB validation, deletion and backup
 `test_bridge_probe.py` and `test_bridge_probe.cjs` cover the archived, opt-in ChatGPT bridge:
 MCP discovery, correlated replies, direct speech, cancellation, expiry, origin/token checks,
 normal-mode isolation and simulated panel forwarding. No live tunnel or ChatGPT account is required.
-See the [experiment protocol](../docs/CHATGPT_BRIDGE_PROBE.md) for live-test results and limitations.
+See the [experiment protocol](../docs/chatgpt-bridge-probe.md) for live-test results and limitations.
 
 Voice-routing and listening tests cover addressed questions without a greeting, unaddressed follow-ups
 in an explicitly opened conversation, stop phrases, paused inactivity timeouts and startup without

@@ -1,4 +1,4 @@
-"""Serialized optional component installation with retained user content and models."""
+"""Install optional voice components and manage their local disk usage."""
 
 from contextlib import nullcontext
 import atexit
@@ -14,8 +14,10 @@ import time
 import uuid
 
 from mika.config_defaults import load_defaults, merge_defaults
+from mika.recognition_model import LOCAL_MODELS
 from mika.install_sizes import tree_size
-from mika.xtts_resources import download as download_xtts, manifest
+from mika.voice_library import managed_voice_files
+from mika.xtts_resources import download as download_xtts, manifest, removal_targets
 from mika.xtts_backend import XttsBackend
 from mika.component_config import component_enabled, component_preferences
 
@@ -24,6 +26,30 @@ RUNTIMES = {
     "xtts": ("xtts", ".local/xtts-venv", ".voice-install-incomplete", "TTS"),
     "cosyvoice": ("vocalReactionLab", ".local/cosyvoice/venv", ".component-incomplete", "torch"),
 }
+INSTALLER_CACHES = {
+    "cosyvoice": ".local/cosyvoice/cache",
+    "shared": ".local/component-cache/pip",
+}
+COSYVOICE_MODEL_FILES = (
+    "campplus.onnx",
+    "cosyvoice2.yaml",
+    "flow.pt",
+    "hift.pt",
+    "llm.pt",
+    "speech_tokenizer_v2.onnx",
+)
+
+
+def is_link(path):
+    return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
+
+
+def tree_entries(directory):
+    """Walk these managed directories without following links and surface access errors."""
+    for path in directory.iterdir():
+        yield path
+        if not is_link(path) and path.is_dir():
+            yield from tree_entries(path)
 
 
 class ComponentBusy(RuntimeError):
@@ -44,6 +70,7 @@ class Components:
         self.measurement_epoch = 0
         self.measurement_errors = {}
         self.shared_cache = None
+        self.piper_models = None
         self.worker = None
         self.process = None
         self.stopping = threading.Event()
@@ -130,24 +157,134 @@ class Components:
                 raise ValueError("User sounds share this environment; preserve it.")
         return expected
 
+    def managed_path(self, path):
+        if not path.is_relative_to(self.root) or path.resolve() != path:
+            raise ValueError("Cleanup requires a default managed path without directory links.")
+        if any(
+            is_link(parent)
+            for parent in (path, *path.parents)
+            if parent != self.root and parent.is_relative_to(self.root)
+        ):
+            raise ValueError("Cleanup requires a default managed path without directory links.")
+        return path
+
+    def protect_content(self, target, config, identifier):
+        protected = []
+        for section, key in (
+            ("vocalReactions", "libraryDirectory"),
+            ("vocalReactionLab", "sourceDirectory"),
+            ("vocalReactionLab", "outputDirectory"),
+            ("xttsLab", "outputDirectory"),
+        ):
+            if config[section][key]:
+                protected.append(self.root / config[section][key])
+        for other in RUNTIMES:
+            _, runtime, model = self.paths(other, config)
+            protected.append(runtime)
+            if other != identifier:
+                protected.append(model)
+        if identifier != "xtts" or (
+            (self.root / config["xttsLab"]["modelDirectory"]).resolve()
+            != self.paths("xtts", config)[2].resolve()
+        ):
+            if config["xttsLab"]["modelDirectory"]:
+                protected.append(self.root / config["xttsLab"]["modelDirectory"])
+        for path in protected:
+            resolved = path.resolve()
+            if target.is_relative_to(resolved) or resolved.is_relative_to(target):
+                raise ValueError("Another component or user content shares this location.")
+
+    def whisper_repositories(self, hub):
+        repositories = (
+            hub / ("models--" + name.replace("/", "--")) for name in LOCAL_MODELS.values()
+        )
+        return sorted(path for path in repositories if path.exists() or is_link(path))
+
+    def whisper_removal(self, model):
+        hub = self.managed_path(model / "hub")
+        repositories = self.whisper_repositories(hub)
+        shared = self.managed_path(hub / "blobs")
+        used, retained = set(), set()
+        for repository in repositories:
+            self.managed_path(repository)
+        if not repositories:
+            return []
+        # Newer hub caches store some model files in a pool shared by repositories.
+        for path in tree_entries(hub):
+            if not is_link(path):
+                continue
+            removing = any(path.is_relative_to(repo) for repo in repositories)
+            if path.is_dir() or not path.is_symlink():
+                raise ValueError("Cleanup requires a default managed path without directory links.")
+            target = path.resolve()
+            if target.is_relative_to(shared) and target != shared:
+                self.managed_path(target)
+                (used if removing else retained).add(target)
+        return sorted(used - retained) + repositories
+
+    def model_removal(self, identifier, config):
+        if identifier == "piper":
+            directory = self.managed_path(self.root / "models/piper")
+            targets = sorted(managed_voice_files(directory))
+            self.protect_content(directory, config, identifier)
+            for path in targets:
+                self.managed_path(path)
+                if path.is_dir():
+                    raise ValueError("A Piper model file was replaced by a directory.")
+            return targets
+        _, _, model = self.paths(identifier, config)
+        _, _, default = self.paths(identifier, load_defaults(self.root / "config.defaults.json"))
+        if model != default:
+            raise ValueError("Only models in the default managed location can be removed here.")
+        self.managed_path(model)
+        if identifier == "stt":
+            targets = self.whisper_removal(model)
+        elif identifier == "xtts":
+            targets = removal_targets(self.root, model) + [
+                *sorted(model.glob(".download-*.part")),
+                model / ".cache/huggingface",
+            ]
+        else:
+            targets = [
+                model / name
+                for name in (*COSYVOICE_MODEL_FILES, "CosyVoice-BlankEN", ".cache/huggingface")
+            ]
+        self.protect_content(model, config, identifier)
+        for path in targets:
+            self.managed_path(path)
+            if path.is_dir() and identifier != "stt":
+                if path not in (model / ".cache/huggingface", model / "CosyVoice-BlankEN"):
+                    raise ValueError("A model file was replaced by a directory.")
+                self.require_link_free(path)
+        return targets
+
+    @staticmethod
+    def require_link_free(directory):
+        if directory.is_dir() and any(is_link(path) for path in tree_entries(directory)):
+            raise ValueError("The environment contains links; automatic removal is disabled.")
+
+    def clear_cache(self, identifier, config):
+        cache = self.managed_path(self.root / INSTALLER_CACHES[identifier])
+        self.protect_content(cache, config, "")
+        self.require_link_free(cache)
+        if identifier == "cosyvoice":
+            _, runtime, _ = self.paths(identifier, config)
+            self.managed_path(runtime)
+            self.require_link_free(runtime)
+        if cache.exists():
+            shutil.rmtree(cache)
+
     def _model_ready(self, identifier, model):
         if identifier == "stt":
             return any(
                 path.is_file()
-                for path in model.glob("hub/models--*faster-whisper*/snapshots/*/model.bin")
+                for repo in self.whisper_repositories(model / "hub")
+                for path in repo.glob("snapshots/*/model.bin")
             )
         files = (
             manifest(self.root)["files"]
             if identifier == "xtts"
-            else (
-                "cosyvoice2.yaml",
-                "flow.pt",
-                "hift.pt",
-                "llm.pt",
-                "campplus.onnx",
-                "speech_tokenizer_v2.onnx",
-                "CosyVoice-BlankEN/config.json",
-            )
+            else (*COSYVOICE_MODEL_FILES, "CosyVoice-BlankEN/config.json")
         )
         return (
             all((model / name).is_file() for name in files)
@@ -161,9 +298,18 @@ class Components:
                     return
                 try:
                     _, runtime, model = self.paths(identifier, config)
-                    sizes = {"runtime": tree_size(runtime), "models": tree_size(model)}
+                    try:
+                        model_paths = self.model_removal(identifier, config)
+                    except ValueError:
+                        model_paths = [model]
+                    sizes = {"runtime": tree_size(runtime), "models": tree_size(*model_paths)}
                     if identifier == "cosyvoice":
-                        sizes["managedStorage"] = tree_size(self.root / ".local/cosyvoice")
+                        cache = self.root / INSTALLER_CACHES[identifier]
+                        base = self.root / ".local/cosyvoice"
+                        sizes["helpers"] = tree_size(
+                            base, exclude=(cache, base / "venv", runtime, model)
+                        )
+                        sizes["installerCache"] = tree_size(cache)
                     with self.state_lock:
                         if epoch == self.measurement_epoch:
                             self.measurements[identifier] = sizes
@@ -174,9 +320,12 @@ class Components:
                             "Could not measure this component. Refresh sizes to retry."
                         )
             if epoch == self.measurement_epoch:
-                cache = tree_size(self.root / ".local/component-cache")
+                cache = tree_size(self.root / INSTALLER_CACHES["shared"])
+                piper = tree_size(*managed_voice_files(self.root / "models/piper"))
                 with self.state_lock:
-                    self.shared_cache = cache
+                    if epoch == self.measurement_epoch:
+                        self.shared_cache = cache
+                        self.piper_models = piper
         finally:
             with self.state_lock:
                 if epoch == self.measurement_epoch:
@@ -185,6 +334,7 @@ class Components:
     def catalog(self, *, refresh=False):
         with self.state_lock:
             config = self.configuration()
+            defaults = load_defaults(self.root / "config.defaults.json")
             descriptions = json.loads(
                 (self.root / "data/components.json").read_text(encoding="utf-8")
             )["components"]
@@ -216,6 +366,7 @@ class Components:
                         **entry,
                         "runtimeReady": ready,
                         "modelReady": self._model_ready(identifier, model),
+                        "modelsRemovable": model == self.paths(identifier, defaults)[2],
                         "present": runtime.exists(),
                         "enabled": component_enabled(self.root, identifier),
                         "manageable": not reason,
@@ -242,6 +393,7 @@ class Components:
                 "freeBytes": shutil.disk_usage(self.root).free,
                 "measuring": self.measure_thread.is_alive(),
                 "sharedInstallerCache": self.shared_cache,
+                "piperModels": self.piper_models,
             }
 
     def _update(self, **values):
@@ -256,17 +408,21 @@ class Components:
     def start(self, identifier, action):
         if self.stopping.is_set():
             raise ComponentBusy("The server is shutting down. Restart Mika and retry.")
-        if (
-            not isinstance(identifier, str)
-            or identifier not in RUNTIMES
-            or action not in ("install", "uninstall")
+        if not isinstance(identifier, str) or not (
+            action == "clear-cache"
+            and identifier in INSTALLER_CACHES
+            or action == "remove-models"
+            and (identifier in RUNTIMES or identifier == "piper")
+            or action in ("install", "uninstall")
+            and identifier in RUNTIMES
         ):
             raise ValueError("Unknown component action.")
         if not self.lock.acquire(blocking=False):
             raise ComponentBusy("Another component operation is already running.")
         try:
             config = self.configuration()
-            self.managed_runtime(identifier, config)
+            if action in ("install", "uninstall"):
+                self.managed_runtime(identifier, config)
             if action == "install":
                 entry = next(
                     item for item in self.catalog()["components"] if item["id"] == identifier
@@ -299,7 +455,7 @@ class Components:
             PYTHONUNBUFFERED="1",
             PIP_PROGRESS_BAR="off",
             PIP_NO_INPUT="1",
-            PIP_CACHE_DIR=str(self.root / ".local/component-cache/pip"),
+            PIP_CACHE_DIR=str(self.root / INSTALLER_CACHES["shared"]),
             PIP_DISABLE_PIP_VERSION_CHECK="1",
             PYTHONIOENCODING="utf-8",
             HF_HOME=str(self.root / "models/huggingface"),
@@ -334,10 +490,27 @@ class Components:
 
     def _work(self, identifier, action, config):
         try:
+            if action == "clear-cache":
+                self._update(phase="running", message="Clearing installer cache…")
+                self.clear_cache(identifier, self.configuration())
+                self._update(phase="done", message="Installer cache cleared.")
+                return
             with self.lease():
-                runtime = self.managed_runtime(identifier, self.configuration())
                 if self.configuration() != config:
                     raise ValueError("Configuration changed. Refresh components and try again.")
+                if action == "remove-models":
+                    self._update(phase="running", message="Removing downloaded models…")
+                    targets = self.model_removal(identifier, config)
+                    if identifier != "piper":
+                        self.configure_enabled(identifier, False)
+                    for path in targets:
+                        if path.is_dir():
+                            shutil.rmtree(path)
+                        else:
+                            path.unlink(missing_ok=True)
+                    self._update(phase="done", message="Downloaded models removed.")
+                    return
+                runtime = self.managed_runtime(identifier, config)
                 self._update(
                     phase="running",
                     message="Removing the component environment…"
@@ -347,13 +520,7 @@ class Components:
                 if action == "uninstall":
                     if runtime.exists():
                         # Validate every descendant before removing a managed tree on Windows.
-                        for path in runtime.rglob("*"):
-                            if path.is_symlink() or (
-                                hasattr(path, "is_junction") and path.is_junction()
-                            ):
-                                raise ValueError(
-                                    "The environment contains links; automatic removal is disabled."
-                                )
+                        self.require_link_free(runtime)
                         if not runtime.resolve().is_relative_to(self.root / ".local"):
                             raise ValueError(
                                 "Component removal must stay inside the managed local directory."
@@ -371,13 +538,18 @@ class Components:
                     log.parent.mkdir(parents=True, exist_ok=True)
                     self._update(logFile=str(log.relative_to(self.root)))
                     if identifier == "stt":
+                        model = config.get("values", {}).get("model", config["settings"]["model"])
+                        if model not in LOCAL_MODELS:
+                            model = load_defaults(self.root / "config.defaults.json")["settings"][
+                                "model"
+                            ]
                         self._command(
                             [
                                 sys.executable,
                                 "-m",
                                 "scripts.install_stt_runtime",
                                 "--model",
-                                config["settings"]["model"],
+                                model,
                             ],
                             log,
                         )

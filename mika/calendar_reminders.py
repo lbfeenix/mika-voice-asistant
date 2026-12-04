@@ -1,6 +1,6 @@
 """Synchronize Google event reminders and keep their local delivery state."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time as datetime_time, timedelta, timezone
 import hashlib
 import json
 import threading
@@ -60,21 +60,28 @@ def event_reminders(account, source, events, now):
     return rows
 
 
+def _event_has_ended(event, now, today):
+    end = event["end"]
+    return end <= now if isinstance(end, datetime) else end <= today
+
+
 def upcoming_events(agenda, calendars, now, today):
-    """Read the selected calendars for display, including entries without reminders."""
+    """Read ongoing and upcoming events, including entries without reminders."""
+    # All-day dates are interpreted in the Google calendar's time zone.
+    since = now - timedelta(days=2)
     until = now + CALENDAR_LOOKAHEAD
     items = {}
     unavailable = 0
     for calendar in calendars:
         try:
-            events = agenda.events(calendar, now - timedelta(days=1), until)
+            events = agenda.events(calendar, since, until)
         except GoogleAgendaError:
             unavailable += 1
             continue
         for event in events:
             start = event["start"]
             all_day = not isinstance(start, datetime)
-            if (all_day and start < today) or (not all_day and start < now):
+            if _event_has_ended(event, now, today):
                 continue
             identifier = calendar_occurrence_key("", calendar, event)
             title = " ".join((event.get("summary") or "").split())
@@ -85,6 +92,100 @@ def upcoming_events(agenda, calendars, now, today):
                     "title": title,
                 }
     return {"events": list(items.values()), "unavailable": unavailable}
+
+
+def sidebar_agenda(agenda, selection, now, today, zone):
+    """Return up to five ongoing or future events and today's dedicated entries."""
+    limit = 5
+    midnight = datetime.combine(today, datetime_time.min, zone)
+    tomorrow = datetime.combine(today + timedelta(days=1), datetime_time.min, zone)
+    utc_midnight = datetime.combine(today, datetime_time.min, timezone.utc)
+    calendars = selection["calendarIds"]
+    colors = selection.get("calendarColors", {})
+    names = {}
+    if calendars:
+        try:
+            names = {
+                row["id"]: row.get("summaryOverride") or row.get("summary") or row["id"]
+                for row in agenda.calendars()
+                if row.get("id")
+            }
+        except GoogleAgendaError:
+            pass
+
+    items = {}
+    unavailable = 0
+    for calendar in calendars:
+        candidates = {}
+        source = {"name": names.get(calendar, calendar), "color": colors.get(calendar)}
+        cutoff = None
+        try:
+            for event in agenda.iter_events(calendar, utc_midnight - timedelta(days=1)):
+                start = event["start"]
+                all_day = not isinstance(start, datetime)
+                stamp = datetime.combine(start, datetime_time.min, zone) if all_day else start
+                stamp = stamp.astimezone(timezone.utc)
+                if cutoff is not None and stamp > cutoff:
+                    break
+                if _event_has_ended(event, now, today):
+                    continue
+                identifier = calendar_occurrence_key("", calendar, event)
+                title = " ".join((event.get("summary") or "").split())
+                candidates[identifier] = (stamp, start, all_day, title)
+                if len(candidates) == limit and cutoff is None:
+                    # Google orders all-day events in the source calendar's time zone.
+                    # Allow for differences between that zone and the display zone.
+                    cutoff = stamp + timedelta(days=2)
+        except GoogleAgendaError:
+            unavailable += 1
+            continue
+        for identifier, (stamp, start, all_day, title) in candidates.items():
+            _, row = items.setdefault(
+                identifier,
+                (
+                    stamp,
+                    {
+                        "start": start.isoformat(),
+                        "allDay": all_day,
+                        "title": title,
+                        "calendars": [],
+                    },
+                ),
+            )
+            if title and not row["title"]:
+                row["title"] = title
+            row["calendars"].append(source)
+
+    closest = sorted(items.values(), key=lambda item: (item[0], item[1]["title"].casefold()))
+    events = [row for _, row in closest[:limit]]
+    for row in events:
+        row["calendars"].sort(key=lambda source: source["name"].casefold())
+    result = {"events": events, "hasCalendars": bool(calendars)}
+    for key, output in (("holidayCalendarIds", "holidays"), ("nameDayCalendarIds", "nameDays")):
+        sources = selection.get(key, [])
+        titles = set()
+        loaded = False
+        for calendar in sources:
+            try:
+                # The API evaluates all-day dates in each source calendar's zone.
+                events = agenda.events(
+                    calendar, utc_midnight - timedelta(days=1), utc_midnight + timedelta(days=2)
+                )
+            except GoogleAgendaError:
+                unavailable += 1
+                continue
+            loaded = True
+            for event in events:
+                start, end = event["start"], event["end"]
+                if isinstance(start, datetime):
+                    matches = start < tomorrow and end > midnight
+                else:
+                    matches = start <= today < end
+                title = " ".join((event.get("summary") or "").split())
+                if matches and title:
+                    titles.add(title)
+        result[output] = sorted(titles, key=str.casefold) if loaded else None
+    return {**result, "unavailable": unavailable}
 
 
 class CalendarReminderQueue:

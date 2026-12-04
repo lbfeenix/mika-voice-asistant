@@ -10,7 +10,8 @@ from types import SimpleNamespace
 import unittest
 from urllib.parse import parse_qs, urlencode, urlparse
 
-from mika.vocal_library import MAX_UPLOAD_BYTES, VocalLibrary
+from mika.vocal_generation import generation_error, reaction_model
+from mika.vocal_library import VocalLibrary
 from tests.test_vocal_library import wav
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,22 +40,63 @@ class VocalLibraryHTTPTests(unittest.TestCase):
             for node in handler.body
             if isinstance(node, ast.FunctionDef) and node.name in ("do_GET", "do_POST")
         ]
-        self.invalidations = []
+        self.generation_failure = None
+        self.voice = "elevenlabs:cs:fixture"
+        self.model = "eleven_v4"
+        self.provider = SimpleNamespace(configured=lambda: True, synthesize=self.synthesize)
+
+    def synthesize(self, text, voice, speed, *, model):
+        self.assertEqual((voice, model), (self.voice, self.model))
+        if self.generation_failure:
+            raise ValueError(self.generation_failure)
+        return wav()
+
+    def test_multiple_variants_use_expressive_fallback_and_survive_a_failed_replacement(self):
+        group = self.request("/api/vocal-library/create", {"name": "Thinking"})[1]["id"]
+        model = "eleven_flash_v2_5"
+        body = {
+            "id": group,
+            "prompt": "Hmm…\n[thoughtful] Hmm… hmm…",
+            "voice": self.voice,
+            "model": model,
+        }
+        self.assertEqual(self.request("/api/vocal-library/generate", body)[0], 200)
+        query = urlencode({"voice": self.voice, "model": model})
+        catalog = self.request("/api/vocal-library?" + query)[1]
+        self.assertEqual(catalog["generationModel"], self.model)
+        self.assertEqual(catalog["generationError"], "")
+        files = catalog["groups"][0]["files"]
+        self.assertEqual([x["generated"]["prompt"] for x in files], body["prompt"].splitlines())
+        self.assertTrue(all(not clip["outdated"] for clip in files))
+        self.assertEqual(len({clip["id"] for clip in catalog["clips"]}), 2)
+
+        original_synthesize = self.provider.synthesize
+
+        def fail_second(text, voice, speed, *, model):
+            if text == "Second variant":
+                raise ValueError("ElevenLabs credits are exhausted.")
+            return original_synthesize(text, voice, speed, model=model)
+
+        self.provider.synthesize = fail_second
+        body["prompt"] = "First variant\nSecond variant"
+        self.assertEqual(self.request("/api/vocal-library/generate", body)[0], 400)
+        self.assertEqual(
+            self.request("/api/vocal-library?" + query)[1]["groups"][0]["files"], files
+        )
 
     def request(self, path, body=None, raw=None, token="token", origin=None):
         namespace = {
             "resources_active": lambda: False,
             "ROOT": self.root,
             "VocalLibrary": VocalLibrary,
-            "MAX_VOCAL_UPLOAD_BYTES": MAX_UPLOAD_BYTES,
+            "generation_error": generation_error,
+            "reaction_model": reaction_model,
+            "ELEVENLABS": self.provider,
             "APP_TOKEN": "token",
             "data_store": lambda: SimpleNamespace(boolean_setting=lambda key: True),
             "urlparse": urlparse,
             "parse_qs": parse_qs,
             "secrets": secrets,
-            "vocal_preparation": lambda: SimpleNamespace(
-                library_changed=lambda: self.invalidations.append(True)
-            ),
         }
         exec(
             compile(
@@ -81,35 +123,41 @@ class VocalLibraryHTTPTests(unittest.TestCase):
         namespace["do_GET" if body is None and raw is None else "do_POST"](fake)
         return replies[0]
 
-    def test_create_upload_preview_rename_and_delete(self):
+    def test_generate_replace_play_without_a_cloud_voice_and_delete(self):
         reply = self.request("/api/vocal-library?voice=a")
         self.assertEqual(reply[0], 200)
-        group = self.request("/api/vocal-library/create", {"name": "Custom laugh"})[1]["id"]
-        query = urlencode({"group": group, "name": "male laugh.wav", "gender": "masculine"})
-        uploaded = self.request("/api/vocal-library/upload?" + query, raw=wav())
-        self.assertEqual(uploaded[0], 200)
-        identifier = uploaded[1]["id"]
-        catalog = self.request("/api/vocal-library?voice=a")[1]
-        self.assertTrue(catalog["clips"][0]["original"])
-        original = self.request(
-            "/api/vocal-library/audio?"
-            + urlencode({"voice": "a", "id": identifier, "mode": "original"})
+        self.assertIn("Select an ElevenLabs voice", reply[1]["generationError"])
+        group = self.request("/api/vocal-library/create", {"name": "Thinking"})[1]["id"]
+        body = {
+            "id": group,
+            "prompt": "[thoughtful] Hmm…",
+            "voice": self.voice,
+            "model": self.model,
+        }
+        generated = self.request("/api/vocal-library/generate", body)
+        self.assertEqual(generated[0], 200)
+        identifier = generated[1]["id"]
+        current = self.request(
+            "/api/vocal-library?" + urlencode({"voice": self.voice, "model": self.model})
+        )[1]
+        self.assertFalse(current["groups"][0]["files"][0]["outdated"])
+        self.assertEqual(current["groups"][0]["files"][0]["generated"]["prompt"], body["prompt"])
+        catalog = self.request("/api/vocal-library?voice=local")[1]
+        self.assertTrue(catalog["groups"][0]["files"][0]["outdated"])
+        self.assertEqual(catalog["clips"][0]["kind"], group)
+        preview = self.request(
+            "/api/vocal-library/audio?" + urlencode({"voice": "local", "id": identifier})
         )
-        self.assertEqual(original[:3], (200, wav(), "audio/wav"))
-        missing = self.request(
-            "/api/vocal-library/audio?"
-            + urlencode({"voice": "a", "id": identifier, "mode": "converted"})
-        )
-        self.assertEqual(missing[0], 400)
-        self.assertEqual(
-            self.request("/api/vocal-library/rename", {"id": group, "name": "Renamed"})[0], 200
-        )
-        self.assertEqual(self.request("/api/vocal-library?voice=a")[1]["clips"][0]["kind"], group)
-        self.assertEqual(
-            self.request("/api/vocal-library/delete", {"id": group, "file": identifier})[0], 200
-        )
-        self.assertEqual(self.request("/api/vocal-library?voice=a")[1]["clips"], [])
-        self.assertGreaterEqual(len(self.invalidations), 5)
+        self.assertEqual(preview[:3], (200, wav(), "audio/wav"))
+        self.generation_failure = "ElevenLabs credits are exhausted."
+        self.assertEqual(self.request("/api/vocal-library/generate", body)[0], 400)
+        self.assertEqual(self.request("/api/vocal-library")[1]["clips"][0]["id"], identifier)
+        self.generation_failure = None
+        self.assertEqual(self.request("/api/vocal-library/generate", body)[0], 200)
+        self.assertNotEqual(self.request("/api/vocal-library")[1]["clips"][0]["id"], identifier)
+        self.assertEqual(len(list((self.root / "library/sources").iterdir())), 1)
+        self.assertEqual(self.request("/api/vocal-library/delete", {"id": group})[0], 200)
+        self.assertEqual(self.request("/api/vocal-library")[1]["clips"], [])
 
     def test_bad_tokens_and_remote_origins_do_not_mutate(self):
         for extra in ({"token": "bad"}, {"origin": "https://example.com"}):
@@ -118,12 +166,11 @@ class VocalLibraryHTTPTests(unittest.TestCase):
                     self.request("/api/vocal-library/create", {"name": "Blocked"}, **extra)[0], 403
                 )
         self.assertFalse(VocalLibrary(self.root).active())
-        self.assertEqual(self.invalidations, [])
 
-    def test_invalid_upload_and_unknown_group_fail_without_new_files(self):
+    def test_upload_and_unknown_group_fail_without_new_files(self):
         group = self.request("/api/vocal-library/create", {"name": "Test"})[1]["id"]
         query = urlencode({"group": group, "name": "bad.wav", "gender": "masculine"})
-        self.assertEqual(self.request("/api/vocal-library/upload?" + query, raw=b"not wav")[0], 400)
+        self.assertEqual(self.request("/api/vocal-library/upload?" + query, raw=b"not wav")[0], 404)
         self.assertEqual(self.request("/api/vocal-library/delete", {"id": "../outside"})[0], 400)
         self.assertEqual(list((self.root / "library/sources").iterdir()), [])
 

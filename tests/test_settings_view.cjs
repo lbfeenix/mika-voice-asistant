@@ -398,7 +398,7 @@ async function page(conversation = false, legacy = null) {
     assert.equal(results.classList.contains('card'), false);
     assert.equal(document.getElementById('results').closest('details'), comparison);
   }
-  for (const selector of ['.conversation', '.avatar-panel'])
+  for (const selector of ['#conversationPanel', '.avatar-panel'])
     assert.equal(
       cw.document.querySelector(selector).tagName,
       'SECTION',

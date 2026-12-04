@@ -32,6 +32,7 @@
     'autoTranscribe',
     'autoSendSTT',
     'codexLimitsEnabled',
+    'elevenLabsLimitsEnabled',
     'listenWhileSpeaking',
     'interruptOnQuestion',
     'autoSpeak',
@@ -65,6 +66,8 @@
     'assistantEnabled',
   ];
   const selects = [
+    'developmentAgent',
+    'elevenLabsTtsModel',
     'recordingPlaybackMode',
     'cameraDevice',
     'resourceMode',
@@ -107,6 +110,7 @@
     'weatherRefreshMinutes',
   ];
   const texts = [
+    'developmentProjectPath',
     'jarvisMotionRepliesCs',
     'jarvisMotionRepliesEn',
     'avatarGroundColor',
@@ -214,6 +218,8 @@
   };
   const device = read(deviceKey);
   const fixedSelects = new Set([
+    'developmentAgent',
+    'elevenLabsTtsModel',
     'weatherProvider',
     'weatherRefreshMinutes',
     'ollamaKeepAliveSeconds',
@@ -248,6 +254,7 @@
     jarvisMotionRepliesEn: 40039,
     resourceGames: 4000,
     staticLocation: 300,
+    developmentProjectPath: 1024,
     profileAbout: 2000,
     profileInstructions: 3000,
     assistantRole: 300,
@@ -407,6 +414,19 @@
       .split(/\r\n?|\n/)
       .filter((line) => line.trim().length > 0)
       .join('\n');
+  const voiceEngine = (voice) =>
+    voice?.startsWith('elevenlabs:') ? 'elevenlabs' : voice?.startsWith('xtts:') ? 'xtts' : 'piper';
+  function speechSelection() {
+    const language = values.communicationLanguage,
+      profile = values.languageProfiles?.[language] || {},
+      current = values.speechVoice,
+      engine = profile.speechEngine || voiceEngine(current),
+      voice =
+        profile.speechVoices?.[engine] ??
+        (current && voiceEngine(current) === engine ? current : undefined) ??
+        (!profile.speechEngine && explicit.has('speechVoice') ? '' : undefined);
+    return { engine, voice };
+  }
   for (const id of ['profileAbout', 'profileInstructions']) {
     const node = el(id);
     node.addEventListener('paste', (event) => {
@@ -483,9 +503,10 @@
       if (id === 'communicationLanguage') {
         const profiles = JSON.parse(JSON.stringify(values.languageProfiles || {})),
           fields = ['assistantAddress', 'speechVoice'];
-        profiles[previousLanguage] = Object.fromEntries(
-          fields.map((field) => [field, values[field] ?? el(field).value]),
-        );
+        profiles[previousLanguage] = {
+          ...profiles[previousLanguage],
+          ...Object.fromEntries(fields.map((field) => [field, values[field] ?? el(field).value])),
+        };
         const profile = { ...defaults.languageProfiles[value], ...profiles[value] };
         for (const field of fields) {
           values[field] = profile[field] || '';
@@ -496,6 +517,7 @@
         profiles[value] = { ...profile };
         values.languageProfiles = profiles;
         outbox.languageProfiles = profiles;
+        if (el('speechEngine')) el('speechEngine').value = speechSelection().engine;
         window.dispatchEvent(
           new CustomEvent('hlas:communication-language', { detail: { language: value } }),
         );
@@ -510,6 +532,10 @@
             ]),
           ),
         };
+        if (id === 'speechVoice' && profiles[previousLanguage].speechEngine) {
+          const profile = profiles[previousLanguage];
+          profile.speechVoices = { ...profile.speechVoices, [profile.speechEngine]: value };
+        }
         values.languageProfiles = profiles;
         outbox.languageProfiles = profiles;
       }
@@ -579,6 +605,33 @@
       window.dispatchEvent(new CustomEvent('hlas:texts-updated'));
     },
     get: (id) => (mediaIds.has(id) ? (resolvedMedia.get(id) ?? '') : values[id]),
+    speechSelection,
+    setSpeechEngine(engine) {
+      const previous = speechSelection();
+      if (
+        !loaded ||
+        previous.engine === engine ||
+        !['elevenlabs', 'piper', 'xtts'].includes(engine)
+      )
+        return;
+      const language = values.communicationLanguage,
+        profile = values.languageProfiles[language],
+        speechVoices = { ...profile.speechVoices };
+      if (previous.voice !== undefined) speechVoices[previous.engine] = previous.voice;
+      values.speechVoice = speechVoices[engine] ?? '';
+      values.languageProfiles = {
+        ...values.languageProfiles,
+        [language]: {
+          ...profile,
+          speechEngine: engine,
+          speechVoice: values.speechVoice,
+          speechVoices,
+        },
+      };
+      outbox.speechVoice = values.speechVoice;
+      outbox.languageProfiles = values.languageProfiles;
+      void flush();
+    },
     get speechRecognition() {
       return recognition;
     },
@@ -1018,6 +1071,7 @@
       'Decoder and speech filter',
       'Decoder and Silero values apply to the next manual or automatic transcription. Automatic VAD is independent of the manual VAD checkbox.',
     );
+    decoder.parentElement.dataset.localStt = '';
     for (const row of [
       [
         'beamSize',
@@ -1102,6 +1156,7 @@
       'Saves the last accepted longer sentence on this computer without expiry. It is restored for the same microphone and language; a new longer sentence replaces it.',
     );
     references.parentElement.id = 'recognitionReferenceSettings';
+    references.parentElement.dataset.localStt = '';
     const referenceSwitch = field(
       references,
       'referenceAudio',
@@ -1370,6 +1425,12 @@
         { ...profile, ...config.values?.languageProfiles?.[language] },
       ]),
     );
+    const savedProfile = config.values?.languageProfiles?.[values.communicationLanguage];
+    if (!explicit.has('speechVoice') && typeof savedProfile?.speechVoice === 'string') {
+      values.speechVoice = savedProfile.speechVoice;
+      explicit.add('speechVoice');
+    }
+    if (el('speechEngine')) el('speechEngine').value = speechSelection().engine;
     setupRuntime(runtimeSchema, config.values || {});
     setupRecognition();
     apply();

@@ -15,6 +15,15 @@ MODEL_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 BUNDLED_CATALOG = Path(__file__).resolve().parents[1] / "data" / "piper-voices.json"
 MAX_CATALOG_BYTES = 2_000_000
 ID_PATTERN = re.compile(r"(cs_CZ|en_[A-Z]{2})-[a-z0-9_]{1,80}-(?:x_low|low|medium|high)")
+MODEL_SUFFIXES = (".MODEL_CARD", ".onnx", ".onnx.json")
+
+
+def managed_voice_files(directory):
+    for path in directory.glob("*"):
+        for suffix in MODEL_SUFFIXES:
+            if path.name.endswith(suffix) and ID_PATTERN.fullmatch(path.name.removesuffix(suffix)):
+                yield path
+                break
 
 
 class VoiceLibraryBusy(ValueError):
@@ -288,7 +297,7 @@ class VoiceLibrary:
         try:
             if release:
                 release()
-            for suffix in (".onnx", ".onnx.json", ".MODEL_CARD"):
+            for suffix in MODEL_SUFFIXES:
                 (self.directory / (identifier + suffix)).unlink(missing_ok=True)
             with self.state_lock:
                 self.operation = {

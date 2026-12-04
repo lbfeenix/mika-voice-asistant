@@ -56,6 +56,8 @@ class Element {
 const elements = new Map(),
   handlers = new Map(),
   calls = [],
+  synthesisModels = [],
+  synthesisCacheFlags = [],
   prepared = [],
   played = [],
   blobs = new Map(),
@@ -133,13 +135,20 @@ async function fetch(path, options = {}) {
       ok: true,
       json: async () => ({
         voices: [
-          { id: 'test-voice', name: 'Test', installed: true, language: 'cs' },
-          { id: 'en-voice', name: 'English', installed: englishInstalled, language: 'en' },
+          { id: 'test-voice', name: 'Test', installed: true, language: 'cs', engine: 'piper' },
+          {
+            id: 'en-voice',
+            name: 'English',
+            installed: englishInstalled,
+            language: 'en',
+            engine: 'piper',
+          },
           {
             id: 'xtts:cs:ana-florence',
-            name: 'XTTS · Ana Florence',
+            name: 'Ana Florence',
             installed: xttsInstalled,
             language: 'cs',
+            engine: 'xtts',
           },
         ],
       }),
@@ -163,6 +172,8 @@ async function fetch(path, options = {}) {
   }
   if (path === '/api/speech/synthesize') {
     const body = JSON.parse(options.body);
+    synthesisModels.push(body.model);
+    synthesisCacheFlags.push(body.cacheAudio);
     calls.push(body.text);
     if (busyOnce) {
       busyOnce = false;
@@ -524,8 +535,12 @@ const stream = (turn, text, phase = 'answering') =>
     'Stopping a manual replay clears its pending segments',
   );
   el('autoSpeak').checked = true;
-  assert.equal(context.window.HlasSpeech.previewRemark({ text: 'Event speech.' }), true);
+  assert.equal(
+    context.window.HlasSpeech.previewRemark({ text: 'Event speech.', cacheAudio: true }),
+    true,
+  );
   await settle();
+  assert.equal(synthesisCacheFlags.at(-1), true);
   assert.equal(el('speechPlayer').paused, false);
   el('autoSpeak').checked = false;
   el('autoSpeak').onchange();
@@ -677,6 +692,7 @@ const stream = (turn, text, phase = 'answering') =>
   el('voiceSample').onclick();
   await settle();
   assert.equal(el('speechPlayer').volume, 0.8, 'Voice samples use conversation volume');
+  assert.equal(synthesisCacheFlags.at(-1), undefined);
   el('remarkVolume').value = '20';
   el('remarkVolume').emit('input');
   assert.equal(el('speechPlayer').volume, 0.8, 'Changing remark volume must not change an answer');
@@ -852,8 +868,134 @@ const stream = (turn, text, phase = 'answering') =>
   );
   assert.match(el('speechStatus').textContent, /Playing/);
   fire('hlas:speech-stop');
+
+  let engine = 'piper',
+    paid = false,
+    deliverVoices;
+  context.window.HlasSettings = {
+    speechSelection: () => ({ engine, voice: engine === 'piper' ? 'test-voice' : undefined }),
+    defaults: { languageProfiles: { cs: { speechVoice: 'test-voice' } } },
+    setSpeechEngine(value) {
+      engine = value;
+    },
+  };
+  context.window.HlasElevenLabs = {
+    request(action, { language }) {
+      assert.equal(action, 'voices');
+      assert.equal(language, 'cs');
+      return new Promise((resolve) => {
+        deliverVoices = () =>
+          resolve({
+            voices: [
+              {
+                id: 'elevenlabs:cs:cloud',
+                name: 'Cloud',
+                system: true,
+                installed: true,
+                language,
+                engine: 'elevenlabs',
+              },
+              {
+                id: 'elevenlabs:cs:library',
+                name: 'A Library Voice',
+                installed: true,
+                language,
+                engine: 'elevenlabs',
+                selectable: paid,
+                unavailability: paid ? undefined : 'Requires a paid ElevenLabs plan',
+              },
+            ],
+          });
+      });
+    },
+  };
+  const chooseEngine = async (value) => {
+    el('speechEngine').value = value;
+    el('speechEngine').emit('change');
+    await settle();
+  };
+  await chooseEngine('elevenlabs');
+  assert.equal(el('speechVoice').value, '', 'Retire the local voice while the cloud catalog loads');
+  await chooseEngine('piper');
+  deliverVoices();
+  await settle();
+  assert.deepEqual(
+    el('speechVoice').childNodes.map(({ value }) => value),
+    ['test-voice'],
+  );
+  await chooseEngine('elevenlabs');
+  deliverVoices();
+  await settle();
+  assert.equal(el('speechVoice').value, 'elevenlabs:cs:cloud');
+  assert.equal(el('speechVoice').childNodes[0].value, 'elevenlabs:cs:cloud');
+  const libraryOption = () =>
+    el('speechVoice').childNodes.find((option) => option.value === 'elevenlabs:cs:library');
+  assert.equal(libraryOption().disabled, true, 'Keep the Library voice visible on Free');
+  paid = true;
+  fire('hlas:elevenlabs-plan');
+  await settle();
+  deliverVoices();
+  await settle();
+  assert.equal(
+    libraryOption().disabled,
+    false,
+    'Unlock the Library voice after refreshing the plan',
+  );
+  el('elevenLabsRefreshVoices').emit('click');
+  await settle();
+  deliverVoices();
+  await settle();
+  assert.equal(libraryOption().disabled, false, 'Reload the account catalog from the TTS settings');
+  assert.equal(el('speechVoice').value, 'elevenlabs:cs:cloud');
+  const cacheChecks = [];
+  context.window.HlasVoiceCache = {
+    async ensureReady(voice) {
+      cacheChecks.push(voice);
+      if (voice.startsWith('elevenlabs:'))
+        throw new Error('ElevenLabs voices do not require a local model.');
+    },
+  };
+  el('elevenLabsTtsModel').value = 'eleven_multilingual_v2';
+  fire('hlas:read-answer', { text: 'Online WAV.', messageKey: 'cloud-wav' });
+  await settle();
+  assert.equal(calls.at(-1), 'Online WAV.');
+  assert.equal(synthesisModels.at(-1), 'eleven_multilingual_v2');
+  assert.deepEqual(cacheChecks, [], 'Replay skips the local model cache for an ElevenLabs voice');
+  fire('hlas:speech-stop');
+  stream(100, 'Online automatic playback.', 'done');
+  await settle();
+  assert.equal(calls.at(-1), 'Online automatic playback.');
+  assert.deepEqual(cacheChecks, [], 'Automatic speech also skips the local model cache');
+  fire('hlas:speech-stop');
+  assert.equal(
+    context.window.HlasSpeech.previewRemark({
+      text: 'ElevenLabs credits are exhausted.',
+      reaction: true,
+      localSpeech: true,
+    }),
+    true,
+  );
+  await settle();
+  assert.equal(calls.at(-1), 'ElevenLabs credits are exhausted.');
+  assert.deepEqual(cacheChecks.splice(0), ['test-voice']);
+  assert.equal(el('speechVoice').value, 'elevenlabs:cs:cloud');
+  await chooseEngine('piper');
+  assert.equal(el('speechVoice').value, 'test-voice');
+  fire('hlas:read-answer', { text: 'Local replay.', messageKey: 'local-wav' });
+  await settle();
+  assert.equal(synthesisModels.at(-1), undefined);
+  assert.deepEqual(cacheChecks, ['test-voice']);
+  xttsInstalled = false;
+  const preparationsBeforeXtts = prepared.length;
+  await chooseEngine('xtts');
+  assert.equal(el('speechVoice').value, '');
+  assert.equal(
+    prepared.length,
+    preparationsBeforeXtts,
+    'Browsing XTTS voices does not install a model',
+  );
   console.log(
-    'OK: early playback, ordered bounded prefetch, cancellation, stale rejection, busy retry and facial cues in normal/emoji-only clips.',
+    'OK: speech playback, cancellation, busy retry, facial cues, provider switching and stale catalog rejection.',
   );
 })().catch((error) => {
   console.error(error);

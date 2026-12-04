@@ -1,5 +1,5 @@
 const readPageHtml = require('./page-fixture.cjs');
-// The editable library previews originals/conversions and uses delete-only file controls.
+// Text generation replaces the previous sound, with playback available after a voice switch.
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   { JSDOM } = require('jsdom');
@@ -10,15 +10,20 @@ const dom = new JSDOM(readPageHtml(), {
 const w = dom.window,
   d = w.document,
   el = (id) => d.getElementById(id);
-el('speechVoice').replaceChildren(new w.Option('Voice A', 'a'));
-el('speechVoice').value = 'a';
+const voice = 'elevenlabs:cs:voice-a';
+el('speechVoice').replaceChildren(new w.Option('Loading voices', ''));
+el('elevenLabsTtsModel').value = 'eleven_v4';
 const previews = [],
   requests = [];
-let prepare = 0,
-  stops = 0,
+let stops = 0,
+  generationFailure = false,
   changes = 0,
   renameGate = null;
-w.HlasSettings = { csrf: 'token', beforeSend: async () => {} };
+w.HlasSettings = {
+  csrf: 'token',
+  beforeSend: async () => {},
+  speechSelection: () => ({ voice, engine: 'elevenlabs' }),
+};
 w.HlasSpeech = {
   busy: false,
   previewVocalReaction: (clip) => {
@@ -27,15 +32,19 @@ w.HlasSpeech = {
   },
   stopRemark: () => stops++,
 };
-w.HlasVocalReactions = { prepare: () => prepare++ };
 w.addEventListener('hlas:vocal-library-changed', () => changes++);
 let groups = [
   {
     id: 'laughter',
     labels: { en: 'Laughter', cs: 'Smích' },
     files: [
-      { id: 'female', name: 'female.wav', gender: 'feminine', converted: true, eligible: true },
-      { id: 'male', name: 'male.wav', gender: 'masculine', converted: false, eligible: false },
+      { id: 'initial-sound', name: 'laugh.wav', eligible: true, generated: { prompt: '[laughs]' } },
+      {
+        id: 'second-sound',
+        name: 'chuckle.wav',
+        eligible: true,
+        generated: { prompt: '[chuckles]' },
+      },
     ],
   },
 ];
@@ -47,37 +56,42 @@ w.fetch = async (url, options = {}) => {
       ok: true,
       json: async () =>
         structuredClone({
-          voice: el('speechVoice').value,
+          voice: path.searchParams.get('voice'),
           csrf: 'token',
-          gender: 'feminine',
-          groups,
+          generationError:
+            path.searchParams.get('voice') !== voice
+              ? 'Select an ElevenLabs voice to generate vocal reactions.'
+              : '',
+          groups: groups.map((group) => ({
+            ...group,
+            files: group.files.map((file) => ({
+              ...file,
+              outdated: file.generated && path.searchParams.get('voice') !== voice,
+            })),
+          })),
         }),
     };
   assert.equal(options.headers['X-Local-Token'], 'token');
-  if (path.pathname.endsWith('/upload')) {
-    groups[0].files.push({
-      id: 'uploaded-' + groups[0].files.length,
-      name: path.searchParams.get('name'),
-      gender: path.searchParams.get('gender'),
-      converted: false,
-      eligible: false,
-    });
-  } else {
-    const body = JSON.parse(options.body);
-    if (path.pathname.endsWith('/create'))
-      groups.push({ id: 'new-group', labels: { en: body.name, cs: body.name }, files: [] });
-    if (path.pathname.endsWith('/rename')) {
-      if (renameGate) await renameGate;
-      groups.find((g) => g.id === body.id).labels = { en: body.name, cs: body.name };
-    }
-    if (path.pathname.endsWith('/delete')) {
-      if (body.file)
-        groups.find((g) => g.id === body.id).files = groups
-          .find((g) => g.id === body.id)
-          .files.filter((f) => f.id !== body.file);
-      else groups = groups.filter((g) => g.id !== body.id);
-    }
+  const body = JSON.parse(options.body);
+  if (path.pathname.endsWith('/generate')) {
+    if (generationFailure)
+      return { ok: false, json: async () => ({ error: 'ElevenLabs credits are exhausted.' }) };
+    groups.find((g) => g.id === body.id).files = [
+      {
+        id: 'new-sound',
+        name: 'vocal-reaction.wav',
+        eligible: true,
+        generated: { prompt: body.prompt },
+      },
+    ];
   }
+  if (path.pathname.endsWith('/create'))
+    groups.push({ id: 'new-group', labels: { en: body.name, cs: body.name }, files: [] });
+  if (path.pathname.endsWith('/rename')) {
+    if (renameGate) await renameGate;
+    groups.find((g) => g.id === body.id).labels = { en: body.name, cs: body.name };
+  }
+  if (path.pathname.endsWith('/delete')) groups = groups.filter((g) => g.id !== body.id);
   return {
     ok: true,
     json: async () => ({ id: path.pathname.endsWith('/create') ? 'new-group' : 'ok' }),
@@ -107,29 +121,39 @@ w.HTMLDialogElement.prototype.close = function (value) {
   await settle();
   assert.equal(el('vocalReactionItems'), null, 'No duplicate playback button list');
   assert.equal(w.HlasVocalLibrary.groups()[0].id, 'laughter');
-  const female = el('vocalLibraryGroups').querySelector('[data-file="female"]');
-  assert.equal(female.parentElement.tagName, 'DIV');
-  assert.ok(female.parentElement.classList.contains('vocal-library-files'));
-  assert.equal(female.querySelector('details'), null);
-  assert.equal(female.querySelectorAll('.vrma-item-heading .vrma-icon').length, 3);
-  action('Play original', female).click();
-  assert.equal(previews.at(-1).originalPreview, true);
-  action('Play converted', female).click();
-  assert.equal(previews.at(-1).originalPreview, false);
-  assert.equal(previews.at(-1).libraryPreview, true);
-  assert.equal(previews.at(-1).voice, 'a');
+  let group = el('vocalLibraryGroups').querySelector('[data-group="laughter"]');
+  assert.equal(group.querySelector('textarea').value, '[laughs]\n[chuckles]');
   assert.equal(
-    action('Play converted', el('vocalLibraryGroups').querySelector('[data-file="male"]')).disabled,
-    true,
+    requests[0].path.searchParams.get('voice'),
+    voice,
+    'Use the saved voice before the list loads',
   );
+  assert.equal(action('Generate vocal reaction', group).disabled, false);
+  assert.doesNotMatch(group.textContent, /different voice or model|\[chuckles\]/);
+  assert.equal(
+    action('Play vocal reaction', group).nextElementSibling,
+    action('Delete reaction', group),
+  );
+  el('speechVoice').replaceChildren(new w.Option('Voice A', voice), new w.Option('Piper', 'local'));
+  el('speechVoice').value = voice;
+  w.dispatchEvent(new w.Event('hlas:voice-list'));
+  await settle();
+  group = el('vocalLibraryGroups').querySelector('[data-group="laughter"]');
+  assert.equal(group.querySelector('input[type="file"]'), null);
+  assert.match(el('vocalLibrary').querySelector('a').href, /elevenlabs-audio-tags-list/);
+  action('Play vocal reaction', group).click();
+  assert.equal(previews.at(-1).libraryPreview, true);
+  assert.equal(previews.at(-1).voice, voice);
+  assert.equal(previews.at(-1).id, 'initial-sound');
+  group.querySelector('select').value = 'second-sound';
+  group.querySelector('select').dispatchEvent(new w.Event('change'));
+  action('Play vocal reaction', group).click();
+  assert.equal(previews.at(-1).id, 'second-sound');
   w.HlasSpeech.busy = true;
   w.dispatchEvent(new w.Event('hlas:speech-state'));
-  assert.equal(action('Play original', female).disabled, true);
+  assert.equal(action('Play vocal reaction', group).disabled, true);
   w.HlasSpeech.busy = false;
   w.dispatchEvent(new w.Event('hlas:speech-state'));
-  let group = el('vocalLibraryGroups').querySelector('[data-group="laughter"]');
-  assert.equal(find('Save name', group), undefined);
-  assert.equal(find('Upload recordings', group), undefined);
   const name = group.querySelector('input');
   name.focus();
   name.value = 'Renamed laughter';
@@ -159,48 +183,44 @@ w.HTMLDialogElement.prototype.close = function (value) {
     'A newer edit is queued while the previous save is pending',
   );
   group = el('vocalLibraryGroups').querySelector('[data-group="laughter"]');
-  const files = group.querySelector('input[type="file"]');
-  Object.defineProperty(files, 'files', {
-    value: [new w.File(['wav'], 'new male.wav'), new w.File(['wav'], 'another.wav')],
+  const prompt = group.querySelector('textarea');
+  prompt.value = '[thoughtful] Hmm…';
+  prompt.dispatchEvent(new w.Event('input'));
+  action('Generate vocal reaction', group).click();
+  await settle();
+  const generated = requests.find((entry) => entry.path.pathname.endsWith('/generate'));
+  assert.deepEqual(JSON.parse(generated.options.body), {
+    id: 'laughter',
+    prompt: prompt.value,
+    voice,
+    model: 'eleven_v4',
   });
-  group.querySelector('select').value = 'masculine';
-  files.dispatchEvent(new w.Event('change'));
+  group = el('vocalLibraryGroups').querySelector('[data-group="laughter"]');
+  action('Play vocal reaction', group).click();
+  assert.equal(previews.at(-1).id, 'new-sound');
+  generationFailure = true;
+  action('Generate vocal reaction', group).click();
   await settle();
-  const uploads = requests.filter((r) => r.path.pathname.endsWith('/upload'));
-  assert.equal(uploads.length, 2);
-  assert.equal(uploads[0].path.searchParams.get('gender'), 'masculine');
-  assert.equal(uploads[0].path.searchParams.get('name'), 'new male.wav');
-  const male = el('vocalLibraryGroups').querySelector('[data-file="male"]');
-  action('Delete recording', male).click();
+  assert.match(el('vocalLibraryStatus').textContent, /credits/);
+  action('Play vocal reaction', group).click();
+  assert.equal(previews.at(-1).id, 'new-sound');
+  el('speechVoice').value = 'local';
+  el('speechVoice').dispatchEvent(new w.Event('change'));
   await settle();
-  assert.equal(d.querySelector('.delete-confirmation p').textContent, 'male.wav');
-  assert.equal(
-    requests.filter((r) => r.path.pathname.endsWith('/delete')).length,
-    0,
-    'Opening the dialog does not delete a recording',
+  group = el('vocalLibraryGroups').querySelector('[data-group="laughter"]');
+  assert.equal(action('Generate vocal reaction', group).disabled, true);
+  assert.match(
+    action('Generate vocal reaction', group).nextElementSibling.textContent,
+    /different voice or model/,
   );
-  find('No', d.querySelector('.delete-confirmation')).click();
-  await settle();
-  assert.ok(male.isConnected);
-  assert.equal(stops, 0, 'Cancellation leaves playback untouched');
-  action('Delete recording', male).click();
-  await settle();
-  find('Yes', d.querySelector('.delete-confirmation')).click();
-  await settle();
-  assert.ok(!el('vocalLibraryGroups').querySelector('[data-file="male"]'));
-  assert.equal(stops, 1);
-  assert.ok(
-    !el('vocalLibraryGroups').querySelector('input[type="checkbox"]'),
-    'No per-file enable/disable controls',
-  );
+  action('Play vocal reaction', group).click();
+  assert.equal(previews.at(-1).id, 'new-sound');
   el('vocalLibraryName').value = 'Sigh';
   el('vocalLibraryAdd').click();
   await settle();
   assert.equal(w.HlasVocalLibrary.groups().length, 2);
   assert.equal(el('vocalLibraryGroups').lastElementChild.dataset.group, 'new-group');
   assert.equal(el('vocalLibraryGroups').lastElementChild.querySelector('details').open, true);
-  el('vocalLibraryPrepare').click();
-  assert.equal(prepare, 1);
   group = el('vocalLibraryGroups').querySelector('[data-group="laughter"]');
   action('Delete reaction', group).click();
   await settle();
@@ -209,14 +229,14 @@ w.HTMLDialogElement.prototype.close = function (value) {
   find('No', d.querySelector('.delete-confirmation')).click();
   await settle();
   assert.equal(w.HlasVocalLibrary.groups().length, 2);
-  assert.equal(stops, 1);
+  assert.equal(stops, 0);
   action('Delete reaction', group).click();
   await settle();
   find('Yes', d.querySelector('.delete-confirmation')).click();
   await settle();
   assert.equal(w.HlasVocalLibrary.groups().length, 1);
-  assert.equal(stops, 2);
-  assert.ok(changes >= 5);
+  assert.equal(stops, 1);
+  assert.ok(changes >= 4);
   groups.push({
     id: 'builtin-reaction',
     labels: { en: 'Bundled reaction' },
@@ -232,24 +252,18 @@ w.HTMLDialogElement.prototype.close = function (value) {
       },
     ],
   });
-  w.dispatchEvent(new w.Event('hlas:vocal-reactions'));
+  w.dispatchEvent(new w.Event('hlas:elevenlabs-key'));
   await settle();
   const bundledGroup = d.querySelector('[data-group="builtin-reaction"]');
   assert.equal(bundledGroup.querySelector('[data-autosave]').disabled, true);
   assert.equal(bundledGroup.querySelector('input[type="file"]'), null);
-  assert.equal(bundledGroup.querySelector(':scope > .vrma-item-heading'), null);
-  assert.equal(
-    bundledGroup.querySelector('.vocal-library-file .vrma-item-heading').querySelectorAll('button')
-      .length,
-    2,
-  );
-  assert.equal(bundledGroup.querySelector('[data-preview="original"]').disabled, false);
+  assert.equal(bundledGroup.querySelector(':scope > .vrma-item-heading').childElementCount, 1);
+  assert.equal(bundledGroup.querySelector('textarea'), null);
+  assert.equal(bundledGroup.querySelector('[data-preview]').disabled, false);
   w.dispatchEvent(new w.Event('hlas:speech-state'));
   assert.equal(bundledGroup.querySelector('[data-autosave]').disabled, true);
   dom.window.close();
-  console.log(
-    'OK: grouped library, source/converted previews, missing-conversion state, rename, multi-upload, deletion, shared preparation and playback ownership.',
-  );
+  console.log('OK: generated library, replacement, errors, offline preview, rename and deletion.');
 })().catch((error) => {
   console.error(error);
   dom.window.close();

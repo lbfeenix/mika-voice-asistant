@@ -5,7 +5,9 @@ import { confirmDeletion } from './confirm-deletion.mjs';
   'use strict';
   const el = (id) => document.getElementById(id),
     host = el('vocalLibraryGroups'),
-    status = el('vocalLibraryStatus');
+    status = el('vocalLibraryStatus'),
+    availability = el('vocalLibraryAvailability'),
+    keyLink = el('vocalLibraryKeyLink');
   if (!host || !status) return;
   const t = (text) => window.HlasI18n?.t(text) || text;
   let catalog = { groups: [] },
@@ -16,11 +18,19 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     openNewGroup = false;
   let saving = Promise.resolve();
   const drafts = new Map(),
+    prompts = new Map(),
+    previews = new Map(),
     timers = new Map();
+  const speechSelection = () => ({
+    voice: el('speechVoice').value || window.HlasSettings?.speechSelection?.()?.voice || '',
+    model:
+      el('elevenLabsTtsModel')?.value || window.HlasSettings?.get?.('elevenLabsTtsModel') || '',
+  });
   const label = (group) =>
     group.labels[el('uiLanguage')?.value || 'en'] || group.labels.en || group.labels.cs || group.id;
-  const say = (message) => {
+  const say = (message, error = false) => {
     status.textContent = message;
+    status.classList.toggle('vocal-library-warning', error);
   };
   function button(text, action) {
     const node = document.createElement('button');
@@ -39,24 +49,38 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     return node;
   }
   function controls() {
-    const playing = !!window.HlasSpeech?.busy,
-      speechDisabled = window.HlasSpeech?.enabled === false;
-    for (const node of host.querySelectorAll('button,input,select'))
+    const playing = !!window.HlasSpeech?.busy;
+    for (const node of host.querySelectorAll('button,input,textarea'))
       node.disabled =
         node.hasAttribute('data-readonly') || (busy && !node.hasAttribute('data-autosave'));
     for (const node of host.querySelectorAll('[data-preview]'))
-      node.disabled = speechDisabled || busy || playing || node.dataset.unavailable === 'true';
+      node.disabled = busy || playing || node.dataset.unavailable === 'true';
     el('vocalLibraryAdd').disabled = busy;
-    el('vocalLibraryPrepare').disabled = speechDisabled || busy || !el('speechVoice').value;
+    for (const node of host.querySelectorAll('[data-generate]'))
+      node.disabled = busy || !!catalog.generationError || !node.dataset.prompt;
+    if (availability) {
+      const { model: selectedModel } = speechSelection();
+      const notice =
+        catalog.generationError ||
+        (catalog.generationModel && catalog.generationModel !== selectedModel
+          ? 'Vocal reactions use Eleven v4 with the selected voice.'
+          : '');
+      availability.hidden = !notice;
+      availability.textContent = t(notice);
+    }
+    if (keyLink)
+      keyLink.hidden =
+        catalog.generationError !== 'Set an ElevenLabs API key in voice settings first.';
   }
-  async function request(action, body, query) {
+  async function request(action, body) {
     await window.HlasSettings?.beforeSend?.();
-    const headers = { 'X-Local-Token': window.HlasSettings?.csrf || catalog.csrf || '' };
-    if (!query) headers['Content-Type'] = 'application/json';
-    const response = await fetch('/api/vocal-library/' + action + (query ? '?' + query : ''), {
+    const response = await fetch('/api/vocal-library/' + action, {
       method: 'POST',
-      headers,
-      body: query ? body : JSON.stringify(body),
+      headers: {
+        'X-Local-Token': window.HlasSettings?.csrf || catalog.csrf || '',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
       keepalive: action === 'rename',
     });
     const result = await response.json();
@@ -64,18 +88,18 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       throw new Error(result.error || t('Could not save the vocal reaction library.'));
     return result;
   }
-  function mutate(action, refresh = true) {
+  function mutate(action, refresh = true, generating = false) {
     saving = saving.then(async () => {
       busy = true;
       controls();
-      say(t('Saving vocal reactions…'));
+      say(t(generating ? 'Generating vocal reaction…' : 'Saving vocal reactions…'));
       try {
         await action();
         window.dispatchEvent(new Event('hlas:vocal-library-changed'));
         if (refresh) await reload();
-        say(t('Vocal reaction library saved.'));
+        say(t(generating ? 'Vocal reaction generated.' : 'Vocal reaction library saved.'));
       } catch (error) {
-        say(t(error.message));
+        say(t(error.message), true);
       } finally {
         busy = false;
         controls();
@@ -102,16 +126,30 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       window.dispatchEvent(new Event('hlas:vocal-library'));
     }, false);
   }
-  function preview(file, original) {
+  function preview(file) {
+    if (window.HlasSpeech?.enabled === false) {
+      say(t('Voice playback is disabled.'), true);
+      return;
+    }
+    if (window.HlasResources?.active) {
+      say(t('Voice processing is paused to save resources.'), true);
+      return;
+    }
+    if (el('reactionVolume')?.value === '0') {
+      say(t('Voice reaction volume is muted.'), true);
+      return;
+    }
     if (
       !window.HlasSpeech?.previewVocalReaction({
         id: file.id,
         voice: el('speechVoice').value,
         libraryPreview: true,
-        originalPreview: original,
+        onPlay: () => say(t('Playing saved vocal reaction.')),
+        onEnd: (result) =>
+          say(result instanceof Error ? t(result.message) : '', result instanceof Error),
       })
     )
-      say(t('Wait for the current audio to finish.'));
+      say(t('Wait for the current audio to finish.'), true);
   }
   function render() {
     const active = document.activeElement;
@@ -175,6 +213,8 @@ import { confirmDeletion } from './confirm-deletion.mjs';
         clearTimeout(timers.get(group.id));
         timers.delete(group.id);
         drafts.delete(group.id);
+        prompts.delete(group.id);
+        previews.delete(group.id);
         await mutate(async () => {
           window.HlasSpeech?.stopRemark?.();
           await request('delete', { id: group.id });
@@ -186,122 +226,85 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       remove.innerHTML = '<span class="ph-light ph-trash" aria-hidden="true"></span>';
       const actions = document.createElement('div');
       actions.className = 'vrma-item-heading';
-      actions.append(remove);
-      const list = document.createElement('div');
-      list.className = 'vocal-library-files';
-      list.setAttribute('role', 'list');
-      list.setAttribute('aria-label', t('WAV recordings'));
-      for (const file of sortLibraryItems(group.files, el('uiLanguage')?.value || 'en')) {
-        const row = document.createElement('div');
-        row.className = 'vrma-item vocal-library-file';
-        row.dataset.file = file.id;
-        row.setAttribute('role', 'listitem');
-        const info = document.createElement('span');
-        info.className = 'vocal-library-file-name';
-        info.textContent =
-          file.name +
-          ' · ' +
-          t(file.gender === 'masculine' ? 'Male source' : 'Female source') +
-          ' · ' +
-          t(file.converted ? 'Converted sound ready' : 'Original used until conversion is ready') +
-          (file.eligible ? '' : ' · ' + t("Not selected by Mika's gender"));
-        const original = icon(
-          'Play original',
-          () => preview(file, true),
+      const files = group.files.filter((file) => file.eligible);
+      if (files.length) {
+        const selected = () => files.find((file) => file.id === previews.get(group.id)) || files[0];
+        const play = icon(
+          'Play vocal reaction',
+          () => preview(selected()),
           'ph-light ph-play',
-          file.name,
+          label(group),
         );
-        original.dataset.preview = 'original';
-        const converted = icon(
-          'Play converted',
-          () => preview(file, false),
-          'ph-light ph-play-circle',
-          file.name,
-        );
-        converted.dataset.preview = 'converted';
-        converted.dataset.unavailable = String(!file.converted || !el('speechVoice').value);
-        const fileActions = document.createElement('div');
-        fileActions.className = 'vrma-item-heading';
-        fileActions.append(original, converted);
-        if (!group.builtin)
-          fileActions.append(
-            icon(
-              'Delete recording',
-              async () => {
-                if (!(await confirmDeletion(document, 'Delete recording?', file.name))) return;
-                await mutate(async () => {
-                  window.HlasSpeech?.stopRemark?.();
-                  await request('delete', { id: group.id, file: file.id });
-                });
-              },
-              'ph-light ph-trash',
-              file.name,
-            ),
-          );
-        row.append(info, fileActions);
-        list.append(row);
+        play.dataset.preview = '';
+        actions.append(play);
+        if (files.length > 1) {
+          const variants = document.createElement('select');
+          variants.setAttribute('aria-label', t('Variant to preview'));
+          files.forEach((file, index) => {
+            variants.add(new Option(t('Variant {0}').replace('{0}', index + 1), file.id));
+          });
+          variants.value = selected().id;
+          variants.addEventListener('change', () => previews.set(group.id, variants.value));
+          detail.append(variants);
+        }
       }
-      if (!group.files.length) {
-        const empty = document.createElement('p');
-        empty.className = 'hint';
-        empty.textContent = t('No recordings yet.');
-        list.append(empty);
-      }
-      detail.append(list);
-      const upload = document.createElement('div');
-      upload.className = 'button-row';
-      const gender = document.createElement('select');
-      gender.setAttribute('aria-label', t('Source gender'));
-      gender.add(new Option(t('Female source'), 'feminine'));
-      gender.add(new Option(t('Male source'), 'masculine'));
-      gender.value = catalog.gender || 'feminine';
-      const files = document.createElement('input');
-      files.type = 'file';
-      files.accept = '.wav,audio/wav';
-      files.multiple = true;
-      files.setAttribute('aria-label', t('WAV recordings'));
-      files.addEventListener('change', () => {
-        const selected = Array.from(files.files || []);
-        if (!selected.length) return;
-        const sourceGender = gender.value;
-        void mutate(async () => {
-          let uploaded = 0;
-          try {
-            for (const file of selected) {
-              const query = new URLSearchParams({
-                group: group.id,
-                gender: sourceGender,
-                name: file.name,
-              });
-              await request('upload', file, query);
-              uploaded++;
-            }
-          } finally {
-            files.value = '';
-            if (uploaded) {
-              window.dispatchEvent(new Event('hlas:vocal-library-changed'));
-              await reload();
-            }
-          }
-        }, false);
-      });
-      upload.append(gender, files);
-      const help = document.createElement('p');
-      help.className = 'hint';
-      help.textContent = t('WAV: 16-bit PCM, mono or stereo, 16–48 kHz, up to 30 seconds.');
+      if (!group.builtin) actions.append(remove);
       if (group.builtin) {
         name.dataset.readonly = '';
         name.disabled = true;
       } else {
-        detail.append(upload, help);
+        const promptLabel = document.createElement('label');
+        promptLabel.textContent = t('Vocal reaction prompt');
+        const prompt = document.createElement('textarea');
+        prompt.id = `vocal-prompt-${group.id}`;
+        promptLabel.htmlFor = prompt.id;
+        prompt.rows = 3;
+        prompt.maxLength = 500;
+        prompt.placeholder = '[thoughtful] Hmm…';
+        prompt.value =
+          prompts.get(group.id) ??
+          group.files
+            .flatMap((file) =>
+              file.generated ? [file.generated.prompt.replace(/\r?\n/g, ' | ')] : [],
+            )
+            .join('\n');
+        const generate = button('Generate vocal reaction', () => {
+          const text = prompt.value.trim();
+          const { voice, model } = speechSelection();
+          return mutate(
+            async () => {
+              await request('generate', { id: group.id, prompt: text, voice, model });
+              if (prompts.get(group.id)?.trim() === text) prompts.delete(group.id);
+            },
+            true,
+            true,
+          );
+        });
+        generate.dataset.generate = '';
+        generate.dataset.prompt = prompt.value.trim();
+        prompt.addEventListener('input', () => {
+          prompts.set(group.id, prompt.value);
+          generate.dataset.prompt = prompt.value.trim();
+          controls();
+        });
+        const generationActions = document.createElement('div');
+        generationActions.className = 'button-row';
+        generationActions.append(generate);
+        if (group.files.some((file) => file.outdated)) {
+          const warning = document.createElement('small');
+          warning.className = 'hint vocal-library-warning';
+          warning.textContent = t('Generated for a different voice or model.');
+          generationActions.append(warning);
+        }
+        detail.append(promptLabel, prompt, generationActions);
       }
       section.append(detail);
-      if (!group.builtin) section.append(actions);
+      if (actions.childElementCount) section.append(actions);
       host.append(section);
     }
     if (!catalog.groups.length) {
       const empty = document.createElement('p');
-      empty.textContent = t('Add a vocal reaction to start uploading sounds.');
+      empty.textContent = t('Add a vocal reaction to start generating sounds.');
       host.append(empty);
     }
     openNewGroup = false;
@@ -320,8 +323,8 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     try {
       await window.HlasSettings?.beforeSend?.();
       if (run !== revision) return;
-      const voice = el('speechVoice').value;
-      const response = await fetch('/api/vocal-library?' + new URLSearchParams({ voice }), {
+      const { voice, model } = speechSelection();
+      const response = await fetch('/api/vocal-library?' + new URLSearchParams({ voice, model }), {
         signal: controller.signal,
       });
       const result = await response.json();
@@ -332,7 +335,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       render();
       window.dispatchEvent(new Event('hlas:vocal-library'));
     } catch (error) {
-      if (run === revision && error.name !== 'AbortError') say(t(error.message));
+      if (run === revision && error.name !== 'AbortError') say(t(error.message), true);
     }
   }
   el('vocalLibraryAdd').addEventListener(
@@ -345,15 +348,16 @@ import { confirmDeletion } from './confirm-deletion.mjs';
         el('vocalLibraryName').value = '';
       }),
   );
-  el('vocalLibraryPrepare').addEventListener('click', () => window.HlasVocalReactions?.prepare?.());
-  for (const id of ['speechVoice', 'speechSpeed', 'assistantGender'])
+  for (const id of ['speechVoice', 'speechEngine', 'elevenLabsTtsModel', 'assistantGender'])
     el(id)?.addEventListener('change', () => void reload());
-  window.addEventListener('hlas:vocal-reactions', () => void reload());
+  window.addEventListener('hlas:elevenlabs-key', () => void reload());
+  window.addEventListener('hlas:voice-list', () => void reload());
+  window.addEventListener('hlas:communication-language', () => void reload());
   window.addEventListener('hlas:speech-state', controls);
   window.addEventListener('hlas:ui-language', render);
   window.addEventListener('pagehide', () => {
     for (const id of timers.keys()) void saveName(id);
   });
   window.HlasVocalLibrary = { groups: () => catalog.groups.slice() };
-  void reload().then(() => window.dispatchEvent(new Event('hlas:vocal-library-changed')));
+  void reload();
 })();

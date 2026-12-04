@@ -15,7 +15,8 @@
     voiceCatalog = [];
   const sessions = [];
   const voicePreparations = new Map();
-  let voicePreparationRevision = 0;
+  let voicePreparationRevision = 0,
+    voiceCatalogRevision = 0;
   const lastVocal = new Map();
   let playbackKind = 'single';
   let playbackBlocked = false;
@@ -69,6 +70,7 @@
     el('speechVoice').disabled =
       busy || !(el('speechVoice').options || el('speechVoice').childNodes || []).length;
     el('speechSpeed').disabled = busy;
+    if (el('elevenLabsTtsModel')) el('elevenLabsTtsModel').disabled = busy;
     el('streamSpeech').disabled = busy;
     el('splitSpeechClauses').disabled = busy;
     el('xttsAudioStreaming').disabled = busy || !el('speechVoice').value.startsWith('xtts:');
@@ -123,6 +125,7 @@
     reaction = false,
     filler = false,
     duringCapture = false,
+    voice = el('speechVoice').value,
   ) {
     const s = {
       kind,
@@ -133,10 +136,12 @@
       reaction,
       generation,
       segmented: kind === 'stream',
-      voice: el('speechVoice').value,
+      voice,
+      elevenLabsModel: voice.startsWith('elevenlabs:')
+        ? el('elevenLabsTtsModel')?.value
+        : undefined,
       speed: Number(el('speechSpeed').value),
-      audioStreaming:
-        el('speechVoice').value.startsWith('xtts:') && preference('xttsAudioStreaming', false),
+      audioStreaming: voice.startsWith('xtts:') && preference('xttsAudioStreaming', false),
       parser: new SpeechChunks(
         preference('speechChunkChars', 320),
         preference('speechClauseMinChars', 24),
@@ -242,7 +247,8 @@
     if (!valid(s)) return null;
     const cues = s.cues || window.AvatarExpressions?.parse(SpeechChunks.clean(text)).cues || [];
     const signal = s.controller.signal;
-    await window.HlasVoiceCache?.ensureReady(s.voice, signal);
+    if (!s.voice.startsWith('elevenlabs:'))
+      await window.HlasVoiceCache?.ensureReady(s.voice, signal);
     const preparation = voicePreparations.get(s.voice);
     if (preparation) {
       if (s === session && !s.current)
@@ -263,7 +269,16 @@
           method: 'POST',
           signal,
           headers: { 'Content-Type': 'application/json', 'X-Local-Token': app.csrf },
-          body: JSON.stringify({ text, voice: s.voice, speed: s.speed }),
+          body: JSON.stringify({
+            text,
+            voice: s.voice,
+            speed: s.speed,
+            model: s.elevenLabsModel || undefined,
+            cacheAudio: s.cacheAudio || undefined,
+            voiceName: s.cacheAudio
+              ? voiceCatalog.find((voice) => voice.id === s.voice)?.name
+              : undefined,
+          }),
         },
       );
       if (!response.ok) {
@@ -462,7 +477,14 @@
       .catch(() => {
         if (valid(s) && s.current === item) {
           if (s.kind === 'remark')
-            fail(s, new Error('Playback was blocked. Try the remark again.'));
+            fail(
+              s,
+              new Error(
+                s.savedReaction
+                  ? 'Playback was blocked. Try playing the vocal reaction again.'
+                  : 'Playback was blocked. Try the remark again.',
+              ),
+            );
           else status('Audio is ready. Click ▶ in the player to continue the queue.');
         }
       });
@@ -611,28 +633,45 @@
         );
     } catch (error) {
       report('error');
-      if (current() && voice.startsWith('xtts:') && !session)
+      if (current() && /^(xtts|elevenlabs):/.test(voice) && !session)
         status(error.message || 'Unable to prepare the selected voice.', true);
       return { error };
     }
   }
   async function loadVoices(persistFallback = false) {
+    const revision = ++voiceCatalogRevision;
     const previous = el('speechVoice').value;
+    const catalogStatus = el('speechVoiceCatalogStatus');
+    catalogStatus.hidden = true;
     try {
       await window.HlasSettings?.ready;
-      const response = await fetch('/api/speech/voices');
-      if (!response.ok) throw new Error('Unable to load voices. Restart the updated server.');
-      const data = await response.json();
+      const online = window.HlasSettings?.speechSelection?.().engine === 'elevenlabs',
+        language = el('communicationLanguage')?.value || 'cs';
+      let data;
+      if (online) {
+        data = await window.HlasElevenLabs.request('voices', { language });
+      } else {
+        const response = await fetch('/api/speech/voices');
+        if (!response.ok) throw new Error('Unable to load voices. Restart the updated server.');
+        data = await response.json();
+      }
+      if (revision !== voiceCatalogRevision) return;
       voiceCatalog = data.voices;
       renderVoiceOptions();
-      if (
-        Array.from(el('speechVoice').options || el('speechVoice').childNodes || []).some(
-          (option) => option.value === previous,
+      const selection = window.HlasSettings?.speechSelection?.();
+      if (!selection) {
+        if (
+          Array.from(el('speechVoice').options || el('speechVoice').childNodes || []).some(
+            (option) => option.value === previous,
+          )
         )
+          el('speechVoice').value = previous;
+        window.HlasSettings?.restoreSelect('speechVoice');
+      }
+      if (
+        (persistFallback && previous !== el('speechVoice').value) ||
+        (selection && el('speechVoice').value && selection.voice !== el('speechVoice').value)
       )
-        el('speechVoice').value = previous;
-      window.HlasSettings?.restoreSelect('speechVoice');
-      if (persistFallback && previous !== el('speechVoice').value)
         el('speechVoice').dispatchEvent(new Event('change'));
       if (!(el('speechVoice').options || el('speechVoice').childNodes || []).length)
         throw new Error('No voices are available for this conversation language.');
@@ -642,62 +681,100 @@
       else window.HlasVoiceReadiness?.set('speech', 'unavailable');
       window.dispatchEvent(new CustomEvent('hlas:voice-list'));
     } catch (error) {
+      if (revision !== voiceCatalogRevision) return;
+      catalogStatus.textContent = error.message;
+      catalogStatus.hidden = false;
       if (speechEnabled()) {
         window.HlasVoiceReadiness?.set('speech', 'error');
         status(error.message, true);
       } else void prepareVoice();
     } finally {
-      buttons();
+      if (revision === voiceCatalogRevision) buttons();
     }
   }
   function renderVoiceOptions() {
     const selected = el('speechVoice').value,
-      t = (text) => window.HlasI18n?.t(text) || text;
-    const choices = voiceCatalog.filter(
-      (voice) =>
-        voice.selectable !== false &&
-        (!voice.language || voice.language === (el('communicationLanguage')?.value || 'cs')),
-    );
-    const saved = window.HlasSettings?.get?.('speechVoice');
-    const explicitEmpty = saved === '' && window.HlasSettings?.has?.('speechVoice');
+      t = (text) => window.HlasI18n?.t(text) || text,
+      selection = window.HlasSettings?.speechSelection?.(),
+      language = el('communicationLanguage')?.value || 'cs';
+    const choices = voiceCatalog
+      .filter(
+        (voice) =>
+          (voice.selectable !== false || voice.unavailability) &&
+          (!selection || voice.engine === selection.engine) &&
+          (!voice.language || voice.language === language),
+      )
+      .sort(
+        (a, b) =>
+          Number(b.system === true) - Number(a.system === true) ||
+          a.name.localeCompare(b.name, document.documentElement?.lang || 'en', {
+            numeric: true,
+            sensitivity: 'base',
+          }),
+      );
+    const selectable = choices.filter((voice) => voice.selectable !== false);
+    const saved = selection ? selection.voice : window.HlasSettings?.get?.('speechVoice');
+    const explicitEmpty = saved === '' && (selection || window.HlasSettings?.has?.('speechVoice'));
+    const defaultVoice = window.HlasSettings?.defaults?.languageProfiles?.[language]?.speechVoice;
     const desired = explicitEmpty
       ? ''
-      : choices.some((voice) => voice.id === selected)
-        ? selected
-        : choices.some((voice) => voice.id === saved)
-          ? saved
-          : choices.find((voice) => voice.installed)?.id || '';
+      : selectable.find((voice) => voice.id === saved)?.id ||
+        selectable.find((voice) => voice.id === selected)?.id ||
+        selectable.find((voice) => voice.id === defaultVoice && voice.installed)?.id ||
+        selectable.find((voice) => voice.installed)?.id ||
+        '';
     el('speechVoice').replaceChildren();
     if (!desired && choices.length) el('speechVoice').add(new Option(t('Choose a voice…'), ''));
-    [...choices]
-      .sort((a, b) =>
-        a.name.localeCompare(b.name, document.documentElement?.lang || 'en', {
-          numeric: true,
-          sensitivity: 'base',
-        }),
-      )
-      .forEach((voice) => {
-        const size =
-          voice.size_bytes >= 1e9
-            ? (voice.size_bytes / 1e9).toFixed(2) + ' GB'
-            : (voice.size_bytes / 1e6).toFixed(1) + ' MB';
-        const availability =
-          t(voice.installed ? 'Ready to speak' : 'Download model') +
-          (!voice.installed && voice.size_bytes ? ' · ' + size : '');
-        el('speechVoice').add(
-          new Option(
-            (voice.engine === 'piper' ? 'Piper · ' : '') + voice.name + ' · ' + availability,
-            voice.id,
-          ),
-        );
-      });
+    for (const voice of choices) {
+      const size =
+        voice.size_bytes >= 1e9
+          ? (voice.size_bytes / 1e9).toFixed(2) + ' GB'
+          : (voice.size_bytes / 1e6).toFixed(1) + ' MB';
+      const availability =
+        t(voice.installed ? 'Ready to speak' : 'Download model') +
+        (!voice.installed && voice.size_bytes ? ' · ' + size : '');
+      const option = new Option(
+        voice.unavailability
+          ? voice.name + ' · ' + t(voice.unavailability)
+          : voice.engine === 'elevenlabs'
+            ? voice.name
+            : voice.name + ' · ' + availability,
+        voice.id,
+      );
+      option.disabled = voice.selectable === false;
+      el('speechVoice').add(option);
+    }
     el('speechVoice').value = desired;
   }
   window.addEventListener('hlas:ui-language', renderVoiceOptions);
   window.addEventListener('hlas:communication-language', () => {
+    if (window.HlasSettings?.speechSelection) {
+      voiceCatalog = [];
+      renderVoiceOptions();
+    }
     stop(false);
-    loadVoices();
+    void loadVoices();
   });
+  function reloadSelectedEngine() {
+    voiceCatalog = [];
+    renderVoiceOptions();
+    voicePreparationRevision++;
+    voicePreparations.clear();
+    stop(false);
+    void loadVoices();
+  }
+  el('speechEngine')?.addEventListener('change', () => {
+    window.HlasSettings.setSpeechEngine(el('speechEngine').value);
+    reloadSelectedEngine();
+  });
+  window.addEventListener('hlas:elevenlabs-key', () => {
+    if (window.HlasSettings?.speechSelection?.().engine === 'elevenlabs') reloadSelectedEngine();
+  });
+  function reloadOnlineVoices() {
+    if (window.HlasSettings?.speechSelection?.().engine === 'elevenlabs') void loadVoices();
+  }
+  el('elevenLabsRefreshVoices')?.addEventListener('click', reloadOnlineVoices);
+  window.addEventListener('hlas:elevenlabs-plan', reloadOnlineVoices);
   el('speechVoice').addEventListener('change', prepareVoice);
   player.addEventListener('playing', () => {
     session?.current?.stream?.resume(true);
@@ -861,7 +938,7 @@
           sessions.every((s) => s.kind !== 'remark' && !s.current && !s.ready.length && !s.played)
         )) ||
       !player.paused ||
-      (!clip?.voice && !clip?.originalPreview) ||
+      !clip ||
       clip.voice !== el('speechVoice').value
     )
       return false;
@@ -899,7 +976,6 @@
           lastVocal.set(key, identifier);
         }
         const query = new URLSearchParams({ voice: s.voice, id: identifier });
-        if (clip.libraryPreview) query.set('mode', clip.originalPreview ? 'original' : 'converted');
         const response = await fetch(
           (clip.libraryPreview ? '/api/vocal-library/audio?' : '/api/vocal-reactions/audio?') +
             query,
@@ -914,7 +990,7 @@
         const url = URL.createObjectURL(blob);
         s.urls.add(url);
         let stream = null;
-        if (window.HlasAudioStream?.Output) {
+        if (!clip.libraryPreview && window.HlasAudioStream?.Output) {
           stream = new window.HlasAudioStream.Playback([]);
           stream.appendBytes(new Uint8Array(await blob.arrayBuffer()));
           stream.complete();
@@ -972,7 +1048,10 @@
       speak(text, null, false, messageKey);
       return true;
     },
-    reloadVoices: loadVoices,
+    reloadVoices(persistFallback) {
+      if (window.HlasSettings?.speechSelection?.().engine !== 'elevenlabs')
+        return loadVoices(persistFallback);
+    },
     stopCaptureReaction() {
       if (session?.duringCapture) stop(false);
     },
@@ -1001,12 +1080,23 @@
       canPlay,
       reaction = false,
       duringCapture = false,
+      localSpeech = false,
+      cacheAudio = false,
     }) {
       if (!available()) return false;
       if (duringCapture && !window.HlasListener?.capturePlaybackAllowed) return false;
       if (reaction && session?.kind === 'remark' && !session.reaction) stop(false);
-      if (session || !player.paused || !el('speechVoice').value) return false;
-      const s = begin('remark', null, null, reaction, false, duringCapture);
+      let voice = el('speechVoice').value;
+      if (localSpeech && (!voice || voice.startsWith('elevenlabs:'))) {
+        const language = el('communicationLanguage')?.value || 'cs';
+        voice =
+          preference('languageProfiles', {})[language]?.speechVoices?.piper ||
+          window.HlasSettings?.defaults?.languageProfiles?.[language]?.speechVoice ||
+          '';
+      }
+      if (session || !player.paused || !voice) return false;
+      const s = begin('remark', null, null, reaction, false, duringCapture, voice);
+      s.cacheAudio = cacheAudio;
       s.cues = emotion ? [{ emotion, at: 0 }] : [];
       s.onPlay = onPlay;
       s.onEnd = onEnd;

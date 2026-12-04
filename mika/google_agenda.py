@@ -15,26 +15,45 @@ READ_SCOPES = (
     "https://www.googleapis.com/auth/calendar.events.readonly",
     "https://www.googleapis.com/auth/tasks.readonly",
 )
+CALENDAR_SOURCE_KEYS = ("calendarIds", "holidayCalendarIds", "nameDayCalendarIds")
+
+
+def _valid_source_id(identifier):
+    return (
+        isinstance(identifier, str)
+        and 0 < len(identifier) <= 1024
+        and not any(ord(character) < 32 for character in identifier)
+    )
 
 
 def valid_sources(value):
-    if not isinstance(value, dict) or set(value) != {"connectionId", "calendarIds", "taskListIds"}:
+    required = {"connectionId", "calendarIds", "taskListIds"}
+    optional = (set(CALENDAR_SOURCE_KEYS) - required) | {"calendarColors"}
+    if not isinstance(value, dict) or not required <= value.keys() <= required | optional:
         return False
     connection_id = value["connectionId"]
     if not isinstance(connection_id, str) or not re.fullmatch(r"(?:[0-9a-f]{32})?", connection_id):
         return False
-    for name in ("calendarIds", "taskListIds"):
-        identifiers = value[name]
+    assigned = set()
+    for name in (*CALENDAR_SOURCE_KEYS, "taskListIds"):
+        identifiers = value.get(name, [])
         if not isinstance(identifiers, list) or not all(
-            isinstance(identifier, str)
-            and 0 < len(identifier) <= 1024
-            and not any(ord(character) < 32 for character in identifier)
-            for identifier in identifiers
+            _valid_source_id(identifier) for identifier in identifiers
         ):
             return False
         if len(set(identifiers)) != len(identifiers):
             return False
-    return True
+        if name in CALENDAR_SOURCE_KEYS:
+            if assigned.intersection(identifiers):
+                return False
+            assigned.update(identifiers)
+    colors = value.get("calendarColors", {})
+    return isinstance(colors, dict) and all(
+        _valid_source_id(identifier)
+        and isinstance(color, str)
+        and re.fullmatch(r"#[a-fA-F0-9]{6}", color)
+        for identifier, color in colors.items()
+    )
 
 
 class GoogleAgendaError(RuntimeError):
@@ -119,26 +138,34 @@ class GoogleAgenda:
 
     def events(self, calendar_id, start, end):
         """Read a complete window with recurring events already expanded by Google."""
-        if start.utcoffset() is None or end.utcoffset() is None:
+        return list(self.iter_events(calendar_id, start, end))
+
+    def iter_events(self, calendar_id, start, end=None):
+        """Read expanded occurrences, ordered by start time for an open-ended search."""
+        if start.utcoffset() is None or (end is not None and end.utcoffset() is None):
             raise ValueError("An increasing event window with timezone-aware bounds is required.")
         start = start.astimezone(timezone.utc).replace(microsecond=0)
-        end = end.astimezone(timezone.utc).replace(microsecond=0)
-        if start >= end:
-            raise ValueError("An increasing event window with timezone-aware bounds is required.")
+        if end is None:
+            window = {"orderBy": "startTime", "maxResults": 25}
+        else:
+            end = end.astimezone(timezone.utc).replace(microsecond=0)
+            if start >= end:
+                raise ValueError(
+                    "An increasing event window with timezone-aware bounds is required."
+                )
+            window = {"timeMax": end.isoformat(timespec="seconds"), "maxResults": 2500}
         pages = self._pages(
             f"{CALENDAR_API}/calendars/{quote(calendar_id, safe='')}/events",
             timeMin=start.isoformat(timespec="seconds"),
-            timeMax=end.isoformat(timespec="seconds"),
             singleEvents="true",
             showDeleted="false",
-            maxResults=2500,
             fields=(
                 "nextPageToken,defaultReminders(minutes),"
                 "items(id,iCalUID,originalStartTime,status,summary,start,end,"
                 "reminders(useDefault,overrides(minutes)))"
             ),
+            **window,
         )
-        events = []
         defaults = []
         try:
             for page, entries in pages:
@@ -156,10 +183,9 @@ class GoogleAgenda:
                     )
                     event["start"] = _event_time(event["start"])
                     event["end"] = _event_time(event["end"])
-                    events.append(event)
+                    yield event
         except (AttributeError, KeyError, TypeError, ValueError):
             raise GoogleAgendaError("Google returned invalid event times or reminders.") from None
-        return events
 
     def task_lists(self):
         return self._items(

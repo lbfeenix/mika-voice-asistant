@@ -6,7 +6,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
-from mika.google_agenda import GoogleAgenda, GoogleAgendaError
+from mika.google_agenda import GoogleAgenda, GoogleAgendaError, valid_sources
 
 
 def page(**payload):
@@ -18,6 +18,40 @@ class GoogleAgendaTests(unittest.TestCase):
         self.agenda = GoogleAgenda("test-token")
         self.start = datetime(2026, 11, 27, tzinfo=timezone.utc)
         self.end = datetime(2026, 11, 29, tzinfo=timezone.utc)
+
+    def test_calendar_roles_are_exclusive_and_old_selections_are_valid(self):
+        selection = {"connectionId": "a" * 32, "calendarIds": ["work"], "taskListIds": ["work"]}
+        self.assertTrue(valid_sources(selection))
+        self.assertTrue(
+            valid_sources(
+                {**selection, "holidayCalendarIds": ["public"], "nameDayCalendarIds": ["names"]}
+            )
+        )
+        self.assertFalse(valid_sources({**selection, "holidayCalendarIds": ["work"]}))
+        self.assertFalse(
+            valid_sources(
+                {**selection, "holidayCalendarIds": ["same"], "nameDayCalendarIds": ["same"]}
+            )
+        )
+
+    def test_calendar_colors_must_be_full_hex_colors(self):
+        selection = {"connectionId": "a" * 32, "calendarIds": ["work"], "taskListIds": []}
+        self.assertTrue(valid_sources({**selection, "calendarColors": {"work": "#ABC123"}}))
+        for invalid in ([], {"work": "red"}, {"work": "#123"}, {"work": 123}, {"": "#ABC123"}):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(valid_sources({**selection, "calendarColors": invalid}))
+
+    @patch("mika.google_agenda.urlopen")
+    def test_event_iterator_pages_without_an_ending_date(self, urlopen):
+        event = {"id": "future", "start": {"date": "2027-01-14"}, "end": {"date": "2027-01-15"}}
+        urlopen.side_effect = [page(nextPageToken="more"), page(items=[event])]
+        (future,) = self.agenda.iter_events("calendar", self.start)
+        self.assertEqual(future["start"], date(2027, 1, 14))
+        first, second = [call.args[0] for call in urlopen.call_args_list]
+        parameters = parse_qs(urlsplit(first.full_url).query)
+        self.assertNotIn("timeMax", parameters)
+        self.assertEqual(parameters["orderBy"], ["startTime"])
+        self.assertEqual(parse_qs(urlsplit(second.full_url).query)["pageToken"], ["more"])
 
     @patch("mika.google_agenda.urlopen")
     def test_calendars_read_all_pages(self, urlopen):

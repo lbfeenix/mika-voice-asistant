@@ -199,6 +199,115 @@ async function change(w, path, value) {
   assert.ok(cw.document.getElementById('recognitionTuningStatus').closest('#microphoneSettings'));
   await change(cw, 'beamSize', 0);
   assert.ok(cw.document.getElementById('recognitionTuningStatus').closest('#recognitionSettings'));
+
+  const el = (id) => w.document.getElementById(id);
+  const changeSelect = async (id, value) => {
+    el(id).value = value;
+    el(id).dispatchEvent(new w.Event('change'));
+    await w.HlasSettings.flush();
+  };
+  const fetchSettings = w.fetch;
+  const accountActions = [];
+  let tier = 'free',
+    planChanges = 0;
+  w.addEventListener('hlas:elevenlabs-plan', () => planChanges++);
+  w.fetch = async (path, options) => {
+    if (path !== '/api/elevenlabs') return fetchSettings(path, options);
+    assert.equal(options.headers['X-Local-Token'], 'test');
+    const { action } = JSON.parse(options.body);
+    accountActions.push(action);
+    return {
+      ok: true,
+      json: async () =>
+        action === 'permissions'
+          ? {
+              credits: { remaining: 88, limit: 100, resetsAt: 1797052137 },
+              tier,
+              permissions: {
+                speech_to_text: 'unverified',
+                text_to_speech: 'available',
+                user_read: 'available',
+                voices_read: 'missing',
+              },
+            }
+          : { configured: true, saved: true },
+    };
+  };
+  w.eval(fs.readFileSync('web/elevenlabs.js', 'utf8'));
+  const open = (id) => el(el(id).getAttribute('aria-labelledby')).click();
+  el('conversationSettings').setAttribute('open', '');
+  open('recognitionSettings');
+  await changeSelect('model', 'elevenlabs');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(config.values.model, 'elevenlabs');
+  assert.equal(el('device').closest('[data-local-stt]').hidden, true);
+  assert.equal(el('recognitionDiagnosticsSettings').hidden, false);
+  const onlineRecognition = el('recognitionSettings').querySelector('[data-online-stt]');
+  assert.equal(onlineRecognition.hidden, false);
+  assert.deepEqual(accountActions, [], 'Opening STT never reads the credit balance');
+  open('integrationsSettings');
+  assert.equal(el('elevenLabsSettings').open, false);
+  assert.equal(el('elevenLabsSettings').parentElement, el('integrationsSettings'));
+  assert.equal(w.document.querySelector('[aria-controls="elevenLabsSettings"]'), null);
+  assert.deepEqual(accountActions, [], 'The closed integration never reads the credit balance');
+  open('recognitionSettings');
+  onlineRecognition.querySelector('[data-elevenlabs-open]').click();
+  el('elevenLabsSettings').dispatchEvent(new w.Event('toggle'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(el('integrationsSettings').hidden, false);
+  assert.equal(el('elevenLabsSettings').open, true);
+  assert.match(el('elevenLabsCredits').textContent, /88.*100/);
+  assert.match(el('elevenLabsCredits').textContent, /88\s*%/);
+  assert.match(el('elevenLabsReset').textContent, /2026/);
+  assert.match(el('elevenLabsPlan').textContent, /Free/);
+  assert.deepEqual(accountActions, ['status', 'permissions']);
+  assert.equal(el('elevenLabsKey').placeholder, '••••••••');
+  assert.equal(el('elevenLabsKey').value, '');
+  assert.match(el('elevenLabsPermissions').textContent, /Missing.*Voices → Read/);
+  assert.match(el('elevenLabsPermissions').textContent, /Could not verify.*Speech to Text/);
+  el('elevenLabsKey').value = 'synthetic-key';
+  el('elevenLabsSave').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(accountActions, ['status', 'permissions', 'key', 'status', 'permissions']);
+  assert.equal(el('elevenLabsKey').value, '');
+
+  const piper = 'cs_CZ-jirka-medium';
+  el('speechVoice').add(new w.Option('Jirka', piper));
+  await changeSelect('speechVoice', piper);
+  await changeSelect('speechSpeed', '0.5');
+  open('speechSettings');
+  w.HlasSettings.setSpeechEngine('elevenlabs');
+  await changeSelect('speechEngine', 'elevenlabs');
+  assert.deepEqual(
+    accountActions.slice(2),
+    ['key', 'status', 'permissions'],
+    'Opening online TTS does not load credits',
+  );
+  assert.equal(el('speechSpeed').value, '1');
+  assert.equal(el('elevenLabsTtsModel').value, 'eleven_flash_v2_5');
+  await changeSelect('elevenLabsTtsModel', 'eleven_v4');
+  assert.equal(config.values.elevenLabsTtsModel, 'eleven_v4');
+  assert.equal(el('speechSpeed').closest('[data-speech-speed-settings]').hidden, true);
+  await changeSelect('elevenLabsTtsModel', 'eleven_multilingual_v2');
+  assert.equal(el('speechSpeed').closest('[data-speech-speed-settings]').hidden, false);
+  assert.equal(el('xttsAudioStreaming').closest('[data-xtts-tts]').hidden, true);
+  const onlineVoice = 'elevenlabs:cs:example';
+  el('speechVoice').add(new w.Option('Example', onlineVoice));
+  await changeSelect('speechVoice', onlineVoice);
+  w.HlasSettings.setSpeechEngine('piper');
+  await changeSelect('speechEngine', 'piper');
+  assert.equal(el('speechSpeed').value, '0.5');
+  assert.equal(config.values.elevenLabsTtsModel, 'eleven_multilingual_v2');
+  assert.equal(w.HlasSettings.speechSelection().voice, piper);
+  assert.equal(config.values.languageProfiles.cs.speechVoices.elevenlabs, onlineVoice);
+
+  assert.equal(planChanges, 2, 'The saved key triggers a fresh plan check');
+  tier = 'starter';
+  open('integrationsSettings');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(el('elevenLabsPlan').textContent, /Starter/);
+  assert.equal(planChanges, 3, 'A paid plan refreshes the voice list without changing the key');
+
   for (const dom of [lab, companion, reloaded, early]) dom.window.close();
   console.log(
     'OK: shared STT controls, sparse persistence, nested profiles, validation, capture locks, retry and reload.',

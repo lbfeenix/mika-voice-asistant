@@ -46,11 +46,11 @@
       'speech-chunks',
       'speech-stream',
       'voice-readiness',
+      'elevenlabs',
       'app',
       'listen',
       'speech',
       'voice-library',
-      'vocal-reactions',
       'conversation-vocals',
       'remarks-scheduler',
       'remarks',
@@ -64,6 +64,8 @@
     await script('/vocal-library.js', true);
     await script('/reactions.mjs', true);
     await script('/codex-limits.mjs', true);
+    await script('/elevenlabs-limits.mjs', true);
+    await script('/development-tasks.mjs', true);
     await script('/message-translation.js');
     await script('/states.mjs', true);
     await script('/camera-presence.mjs', true);

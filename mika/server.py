@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
 import subprocess
 import socket
@@ -22,12 +23,18 @@ import webbrowser
 from mika.chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancelled
 from mika.llm_diagnostics import create_logger as create_llm_logger
 from mika.ollama import Ollama
+from mika.elevenlabs import (
+    KEY_REQUIRED,
+    PROVIDER as ELEVENLABS_MODEL,
+    ElevenLabs,
+    is_elevenlabs_voice,
+)
 from mika.speech import SPEECH_DISABLED, Speech, SpeechBusy
 from mika.xtts_backend import XttsBackend
 from mika.voice_library import VoiceLibraryBusy
 from mika.vocal_reactions import VocalReactions
-from mika.vocal_preparation import VocalPreparation
-from mika.vocal_library import VocalLibrary, MAX_UPLOAD_BYTES as MAX_VOCAL_UPLOAD_BYTES
+from mika.vocal_generation import generation_error, reaction_model
+from mika.vocal_library import VocalLibrary
 from mika.location_context import validate_location
 from mika.config_defaults import LLM_DISABLED, load_defaults
 from mika.storage import Store, StorageError, recent_context, validated_settings
@@ -38,7 +45,7 @@ from mika.conversation_memory import (
     memory_context,
     update_summary,
 )
-from mika.local_tools import LocalAction, LocalTools
+from mika.local_tools import LocalAction, LocalTools, development_draft_available
 from mika.profile_context import profile_from_settings
 from mika.assistant_context import assistant_from_settings
 from mika.time_context import validate_clock
@@ -56,14 +63,15 @@ from mika.state_config import bundled_states
 from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES, bundled_avatars
 from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnectionCache
-from mika.google_agenda import GoogleAgendaError
+from mika.google_agenda import CALENDAR_SOURCE_KEYS, GoogleAgendaError
 from mika.google_oauth import GoogleConnection
-from mika.calendar_reminders import GoogleCalendarSync, upcoming_events
+from mika.calendar_reminders import GoogleCalendarSync, sidebar_agenda, upcoming_events
 from mika.calendar_mcp import (
     CALENDAR_TOOL,
     CALENDAR_RANGE_TOOL,
     RELATIVE_CALENDAR_TOOL,
     CalendarQuery,
+    calendar_zone,
     relative_calendar_events,
 )
 from mika.calendar_questions import calendar_answer, calendar_request
@@ -82,9 +90,12 @@ from mika.config_defaults import merge_defaults
 from mika.message_format import format_message
 from mika.message_translation import MessageTranslation
 from mika.codex_limits import CodexLimitMonitor
+from mika.elevenlabs_limits import ElevenLabsLimitMonitor
+from mika.development_tasks import DevelopmentTasks, TaskConflict
 from mika.weather import WeatherUnavailable, current_weather
 
 ROOT = Path(__file__).resolve().parents[1]
+ELEVENLABS = ElevenLabs(ROOT / ".local")
 HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
 GOOGLE_CONNECTION = GoogleConnection(ROOT / ".local")
 GOOGLE_SYNC = None
@@ -116,9 +127,9 @@ SPEECH = Speech(
     ROOT / "models" / "piper",
     xtts=XttsBackend(ROOT),
     enabled=lambda: data_store().boolean_setting("speechEnabled"),
+    elevenlabs=ELEVENLABS,
+    audio_cache=ROOT / ".local",
 )
-VOCAL_PREPARATION = None
-VOCAL_PREPARATION_LOCK = threading.Lock()
 AUTH = None
 AUTH_INIT_LOCK = threading.Lock()
 CHAT_LOCK = threading.Lock()
@@ -145,18 +156,29 @@ COMPONENTS = None
 COMPONENTS_LOCK = threading.Lock()
 CODEX_LIMITS = None
 CODEX_LIMITS_LOCK = threading.Lock()
+ELEVENLABS_LIMITS = None
+ELEVENLABS_LIMITS_LOCK = threading.Lock()
+DEVELOPMENT_TASKS = DevelopmentTasks()
 
 
 def record_codex_limit_notifications(alerts):
+    record_limit_notifications(alerts, "Codex")
+
+
+def record_limit_notifications(alerts, service):
     language = data_store().effective_settings()["uiLanguage"]
     messages = json.loads((ROOT / "web/locales" / (language + ".json")).read_text(encoding="utf-8"))
     items = []
     for alert in alerts:
-        key = "Five-hour limit" if alert["window"] == "primary" else "Weekly limit"
+        key = {
+            "monthly": "Monthly credit limit",
+            "primary": "Five-hour limit",
+            "secondary": "Weekly limit",
+        }[alert["window"]]
         remaining = f"{alert['remainingPercent']:g}"
         if language == "cs":
             remaining = remaining.replace(".", ",")
-        text = f"Codex · {messages.get(key, key)} · {messages.get('Remaining', 'Remaining')}: {remaining} %"
+        text = f"{service} · {messages.get(key, key)} · {messages.get('Remaining', 'Remaining')}: {remaining} %"
         items.append({"id": alert["id"], "text": text})
     reminder_scheduler().notifications.record(items)
 
@@ -172,14 +194,27 @@ def codex_limit_monitor():
         return CODEX_LIMITS
 
 
+def elevenlabs_limit_monitor(*, refresh=False):
+    global ELEVENLABS_LIMITS
+    with ELEVENLABS_LIMITS_LOCK:
+        if ELEVENLABS_LIMITS is None:
+            ELEVENLABS_LIMITS = ElevenLabsLimitMonitor(
+                ROOT / ".local",
+                read=ELEVENLABS.limits,
+                record_alerts=lambda alerts: record_limit_notifications(alerts, "ElevenLabs"),
+            )
+        ELEVENLABS_LIMITS.configure(
+            data_store().boolean_setting("elevenLabsLimitsEnabled"), refresh=refresh
+        )
+        return ELEVENLABS_LIMITS
+
+
 @contextmanager
 def component_lease():
-    """Prevent model loading, synthesis and conversion while changing a runtime."""
+    """Prevent model loading and local synthesis while changing a runtime."""
     global MODEL, MODEL_KEY
     locks = (JOB_LOCK, MODEL_LOCK, SPEECH.cache.lock, SPEECH.lock, SPEECH.library.operation_lock)
     acquired = []
-    preparation = vocal_preparation()
-    paused = None
     try:
         for lock in locks:
             if not lock.acquire(blocking=False):
@@ -187,21 +222,14 @@ def component_lease():
                     "Wait for voice processing or model downloads to finish and retry."
                 )
             acquired.append(lock)
-        with preparation.condition:
-            if preparation.active or preparation.pending:
-                raise ComponentBusy("Wait for vocal sound preparation to finish and retry.")
-            paused = preparation.paused
-            preparation.paused = True
         RECOGNITION.close()
         MODEL = None
         MODEL_KEY = None
         SPEECH.xtts.shutdown()
+        SPEECH.voice = None
+        SPEECH.voice_id = None
         yield
     finally:
-        if paused is not None:
-            with preparation.condition:
-                preparation.paused = paused or resources_active()
-                preparation.condition.notify_all()
         for lock in reversed(acquired):
             lock.release()
 
@@ -252,8 +280,6 @@ def release_resources():
     RECOGNITION.close()
     speech_released = SPEECH.release_resources()
     MUSIC_CAPTURE.pause()
-    if VOCAL_PREPARATION is not None:
-        VOCAL_PREPARATION.pause()
     if TOPICS is not None:
         TOPICS.cancel.set()
     with CHAT_STATE_LOCK:
@@ -276,8 +302,6 @@ def resume_resources():
     SPEECH.suspended = False
     SPEECH.xtts.suspended = False
     RECOGNITION.suspended = False
-    if VOCAL_PREPARATION is not None:
-        VOCAL_PREPARATION.resume()
     if TOPICS is not None:
         TOPICS.wake.set()
 
@@ -372,16 +396,6 @@ def wait_reminder_events(scheduler, timeout=25):
                 "notifications": notifications,
             }
         time.sleep(min(1 if resources_active() else 0.15, remaining))
-
-
-def vocal_preparation():
-    global VOCAL_PREPARATION
-    with VOCAL_PREPARATION_LOCK:
-        if VOCAL_PREPARATION is None:
-            VOCAL_PREPARATION = VocalPreparation(ROOT, SPEECH, check_speech=SPEECH.check_enabled)
-            if resources_active():
-                VOCAL_PREPARATION.pause()
-        return VOCAL_PREPARATION
 
 
 def data_store():
@@ -528,7 +542,7 @@ def prepare_home_connection(force=False):
     )
 
 
-def wait_browser_action(action, identifier, timeout):
+def wait_browser_action(action, identifier, timeout, *, draft=None):
     token = secrets.token_urlsafe(24)
     state = {"done": threading.Event(), "claimed": False, "result": None}
     with CHAT_STATE_LOCK:
@@ -539,6 +553,9 @@ def wait_browser_action(action, identifier, timeout):
             "conversation_id": identifier,
             "turn": CHAT["turn"],
         }
+        if draft is not None:
+            state["draft"] = draft
+            state["agent"] = action.development_agent
         LOCAL_ACTIONS[token] = state
         CHAT["pending_local_action"] = public
     try:
@@ -873,7 +890,15 @@ def answer(
                 action = text
                 model_action = True
         reaction = None
-        if action:
+        if action and action.event == "development-draft":
+            current = data_store().effective_settings()
+            if not current["localCommandsLLM"] or not development_draft_available(current):
+                raise ValueError("The requested local event is no longer available.")
+            with CHAT_STATE_LOCK:
+                CHAT["response_kind"] = "development-draft"
+            wait_browser_action(action, identifier, values["chatTimeoutSeconds"], draft=question)
+            text = ""
+        elif action:
             current = data_store().effective_settings()
             definition = next(
                 (
@@ -1140,7 +1165,9 @@ def transcribe(
 ):
     created_at = datetime.now(timezone.utc).isoformat() if archive_id else None
     started = time.perf_counter()
-    MODEL_LOCK.acquire()
+    online = model_name == ELEVENLABS_MODEL
+    if not online:
+        MODEL_LOCK.acquire()
     try:
         tuning = tuning if tuning is not None else load_defaults()["speechRecognition"]
         duration = validate_wav(data)
@@ -1168,46 +1195,59 @@ def transcribe(
             except OSError as exc:
                 diagnostic_error = str(exc)
         use_context = bool(
-            automatic
+            not online
+            and automatic
             and tuning["commandContext"]
             and target_duration <= tuning["commandContextMaxSeconds"]
             and context
             and language in ("cs", "en")
         )
-        if MODEL_KEY != (model_name, device):
-            update(
-                phase="loading",
-                message="Loading model. First use downloads it from Hugging Face; progress is shown in the server window.",
+        if online:
+            check_online_recognition()
+            load_seconds = 0
+            started = time.perf_counter()
+            update(phase="transcribing", message="Transcribing recording with ElevenLabs…")
+            raw_text, detected_language = ELEVENLABS.transcribe(data, language)
+            check_online_recognition()
+            parts, quality_warning = [], None
+        else:
+            if MODEL_KEY != (model_name, device):
+                update(
+                    phase="loading",
+                    message="Loading model. First use downloads it from Hugging Face; progress is shown in the server window.",
+                )
+            load_recognition_model(model_name, device)
+            load_seconds = time.perf_counter() - started
+            update(phase="transcribing", message="Transcribing recording…")
+            started = time.perf_counter()
+            segments, info = MODEL.transcribe(
+                io.BytesIO(data),
+                language=None if language == "auto" else language,
+                task="transcribe",
+                beam_size=tuning["beamSize"],
+                temperature=tuning["temperature"],
+                **({"hotwords": hints} if automatic and hints and not use_context else {}),
+                **({"initial_prompt": context} if use_context else {}),
+                condition_on_previous_text=tuning["conditionOnPreviousText"],
+                vad_filter=vad,
+                **({"word_timestamps": True} if reference else {}),
+                vad_parameters={
+                    "threshold": tuning["vadThreshold"],
+                    "min_speech_duration_ms": tuning["vadMinSpeechMs"],
+                    "min_silence_duration_ms": tuning["vadSilenceMs"],
+                    "speech_pad_ms": tuning["vadSpeechPadMs"],
+                },
             )
-        load_recognition_model(model_name, device)
-        load_seconds = time.perf_counter() - started
-        update(phase="transcribing", message="Transcribing recording…")
-        started = time.perf_counter()
-        segments, info = MODEL.transcribe(
-            io.BytesIO(data),
-            language=None if language == "auto" else language,
-            task="transcribe",
-            beam_size=tuning["beamSize"],
-            temperature=tuning["temperature"],
-            **({"hotwords": hints} if automatic and hints and not use_context else {}),
-            **({"initial_prompt": context} if use_context else {}),
-            condition_on_previous_text=tuning["conditionOnPreviousText"],
-            vad_filter=vad,
-            **({"word_timestamps": True} if reference else {}),
-            vad_parameters={
-                "threshold": tuning["vadThreshold"],
-                "min_speech_duration_ms": tuning["vadMinSpeechMs"],
-                "min_silence_duration_ms": tuning["vadSilenceMs"],
-                "speech_pad_ms": tuning["vadSpeechPadMs"],
-            },
-        )
-        boundary_ambiguous = False
-        if reference:
-            segments, boundary_ambiguous = target_segments(segments, target_duration)
-        parts, quality_warning = transcription_quality(segments, quality, tuning["qualityLevels"])
-        if boundary_ambiguous:
-            quality_warning = "reference_boundary_overlap"
-        raw_text = " ".join(p["text"] for p in parts)
+            boundary_ambiguous = False
+            if reference:
+                segments, boundary_ambiguous = target_segments(segments, target_duration)
+            parts, quality_warning = transcription_quality(
+                segments, quality, tuning["qualityLevels"]
+            )
+            if boundary_ambiguous:
+                quality_warning = "reference_boundary_overlap"
+            raw_text = " ".join(p["text"] for p in parts)
+            detected_language = getattr(info, "language", None) or language
         rejected = automatic and quality_warning is not None
         elapsed = time.perf_counter() - started
         result = {
@@ -1225,8 +1265,8 @@ def transcribe(
             "load_seconds": round(load_seconds, 2),
             "transcribe_seconds": round(elapsed, 2),
             "rtf": round(elapsed / target_duration, 3),
-            "language": getattr(info, "language", None) or language,
-            "compute_type": "int8_float16" if device == "cuda" else "int8",
+            "language": detected_language,
+            "compute_type": "online" if online else "int8_float16" if device == "cuda" else "int8",
         }
         if reference:
             result["reference_audio"] = reference
@@ -1260,8 +1300,17 @@ def transcribe(
             message += " | NVIDIA library missing. Run setup.cmd and restart the server."
         update(phase="error", message=message, result=None)
     finally:
-        MODEL_LOCK.release()
+        if not online:
+            MODEL_LOCK.release()
         JOB_LOCK.release()
+
+
+def check_online_recognition():
+    settings = data_store().effective_settings()
+    if RECOGNITION.suspended or not settings["recognitionEnabled"]:
+        raise ValueError("Speech recognition is disabled or paused.")
+    if settings["model"] != ELEVENLABS_MODEL:
+        raise ValueError("ElevenLabs speech recognition is not selected.")
 
 
 class LocalHTTPServer(ThreadingHTTPServer):
@@ -1392,12 +1441,23 @@ class Handler(BaseHTTPRequestHandler):
             if self.local_mcp_request():
                 self.reply(405, b"", extra_headers={"Allow": "POST"})
             return
-        if route == "/api/codex-limits/events":
+        if route in ("/api/codex-limits/events", "/api/elevenlabs-limits/events"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
             waiting = parse_qs(urlparse(self.path).query).get("wait") == ["1"]
-            self.reply(200, codex_limit_monitor().snapshot(wait=25 if waiting else 0))
+            monitor = (
+                codex_limit_monitor()
+                if route.startswith("/api/codex-")
+                else elevenlabs_limit_monitor()
+            )
+            self.reply(200, monitor.snapshot(wait=25 if waiting else 0))
+            return
+        if route == "/api/development-tasks":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            self.reply(200, DEVELOPMENT_TASKS.snapshot())
             return
         if route == "/api/recognition/reference":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
@@ -1636,16 +1696,21 @@ class Handler(BaseHTTPRequestHandler):
                     data, duration = library.read(
                         voice,
                         query.get("id", [""])[0],
-                        original=query.get("mode", [""])[0] == "original",
-                        require_converted=query.get("mode", [""])[0] == "converted",
+                        legacy_conversion=False,
                     )
                     self.reply(200, data, "audio/wav", {"X-Audio-Seconds": str(duration)})
                 else:
-                    initialized = library.active()
-                    catalog = library.catalog(voice)
-                    if not initialized:
-                        vocal_preparation().library_changed()
-                    self.reply(200, {**catalog, "csrf": APP_TOKEN})
+                    model = query.get("model", [""])[0]
+                    catalog = library.catalog(voice, model=model, legacy_conversion=False)
+                    self.reply(
+                        200,
+                        {
+                            **catalog,
+                            "csrf": APP_TOKEN,
+                            "generationError": generation_error(ELEVENLABS, voice, model),
+                            "generationModel": reaction_model(model),
+                        },
+                    )
             except ValueError as error:
                 self.reply(400, {"error": str(error)})
             except OSError:
@@ -1699,13 +1764,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, SPEECH.cache.catalog())
         elif route == "/api/speech/voices":
             self.reply(200, {"voices": SPEECH.cache.catalog()["voices"]})
-        elif route == "/api/vocal-reactions/preparation":
-            self.reply(200, {"operation": vocal_preparation().status()})
         elif route in ("/api/vocal-reactions", "/api/vocal-reactions/audio"):
             try:
                 query = parse_qs(urlparse(self.path).query)
                 voice = query.get("voice", [""])[0]
-                library = VocalReactions(ROOT)
+                library = VocalReactions(ROOT, legacy_conversion=False)
                 if route.endswith("/audio"):
                     data, duration = library.read(voice, query.get("id", [""])[0])
                     self.reply(200, data, "audio/wav", {"X-Audio-Seconds": str(duration)})
@@ -1797,6 +1860,18 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "/api/recognition/status":
             query = parse_qs(urlparse(self.path).query)
             key = (query.get("model", [""])[0], query.get("device", [""])[0])
+            if key[0] == ELEVENLABS_MODEL:
+                settings = data_store().effective_settings()
+                phase = "disabled"
+                if settings["recognitionEnabled"] and settings["model"] == ELEVENLABS_MODEL:
+                    try:
+                        phase = "ready" if ELEVENLABS.configured() else "unavailable"
+                    except ValueError:
+                        phase = "error"
+                    if RECOGNITION.suspended:
+                        phase = "paused"
+                self.reply(200, {"phase": phase})
+                return
             if key[0] not in MODELS or key[1] not in ("cpu", "cuda"):
                 self.reply(400, {"error": "Unknown recognition model or device."})
                 return
@@ -1819,7 +1894,9 @@ class Handler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 state = dict(STATE)
             self.reply(200, state)
-        elif route in ("/README.md", "/README.cs.md"):
+        elif route in ("/README.md", "/README.cs.md") or re.fullmatch(
+            r"/docs/[a-zA-Z0-9_-]+(?:\.cs)?\.md", route
+        ):
             try:
                 self.reply(200, (ROOT / route[1:]).read_bytes(), "text/markdown; charset=utf-8")
             except OSError:
@@ -1847,6 +1924,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "font/woff2")
         elif route in (
             "/codex-limits.mjs",
+            "/elevenlabs-limits.mjs",
+            "/development-tasks.mjs",
             "/confirm-deletion.mjs",
             "/library-order.mjs",
             "/camera-presence.mjs",
@@ -1941,9 +2020,9 @@ class Handler(BaseHTTPRequestHandler):
             "/app.js",
             "/chat.js",
             "/conversation-vocals.js",
+            "/elevenlabs.js",
             "/speech.js",
             "/voice-readiness.js",
-            "/vocal-reactions.js",
             "/vocal-library.js",
             "/speech-stream.js",
             "/remarks.js",
@@ -2021,6 +2100,62 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == "/api/elevenlabs":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                body = self.json_body(4096)
+                action = body.get("action")
+                if action == "voices":
+                    result = {"voices": ELEVENLABS.voices(body.get("language"))}
+                elif action == "credits":
+                    result = ELEVENLABS.credits()
+                elif action == "permissions":
+                    result = ELEVENLABS.check_permissions()
+                elif action in ("status", "key"):
+                    if action == "key":
+                        ELEVENLABS.save_key(body.get("key"))
+                        if ELEVENLABS_LIMITS is not None:
+                            elevenlabs_limit_monitor(refresh=True)
+                    result = {
+                        "configured": ELEVENLABS.configured(),
+                        "saved": ELEVENLABS.path.is_file(),
+                    }
+                else:
+                    raise ValueError("Invalid ElevenLabs settings request.")
+                self.reply(200, result)
+            except ValueError as exc:
+                self.reply(400, {"error": str(exc)})
+            except OSError:
+                self.reply(500, {"error": "Could not save the ElevenLabs API key."})
+            return
+        if route in (
+            "/api/development-tasks/start",
+            "/api/development-tasks/approval",
+            "/api/development-tasks/open",
+            "/api/development-tasks/stop",
+        ):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                body = self.json_body()
+                action = route.rsplit("/", 1)[1]
+                if action == "start":
+                    result = DEVELOPMENT_TASKS.start(
+                        body.get("project"), body.get("prompt"), body.get("agent", "codex")
+                    )
+                else:
+                    result = DEVELOPMENT_TASKS.action(action, body)
+                self.reply(202 if action == "start" else 200, result)
+            except TaskConflict as error:
+                self.reply(409, {"error": str(error)})
+            except ValueError as error:
+                self.reply(400, {"error": str(error)})
+            except OSError:
+                self.reply(500, {"error": "The local development action could not be completed."})
+            return
         if route == "/api/weather":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -2100,10 +2235,18 @@ class Handler(BaseHTTPRequestHandler):
                     if GOOGLE_SYNC is not None:
                         GOOGLE_SYNC.refresh(invalidate=False)
                 elif route.endswith("/events"):
-                    local_date = self.json_body(2048).get("today")
+                    body = self.json_body(2048)
+                    local_date = body.get("today")
                     if not isinstance(local_date, str):
                         raise ValueError("A local calendar date is required.")
                     today = date.fromisoformat(local_date)
+                    sidebar = body.get("sidebar") is True
+                    zone = timezone.utc
+                    if sidebar:
+                        zone_name = body.get("timeZone", "UTC")
+                        if not isinstance(zone_name, str) or not 2000 <= today.year <= 2200:
+                            raise ValueError("Invalid local time data.")
+                        zone = calendar_zone(zone_name)
                     store = data_store()
                     with GOOGLE_CONNECTION.lock:
                         connection_id = GOOGLE_CONNECTION.connection_id()
@@ -2114,8 +2257,15 @@ class Handler(BaseHTTPRequestHandler):
                             else store.defaults["settings"]["googleAgendaSources"]
                         )
                         calendars = selection["calendarIds"]
-                        agenda = GOOGLE_CONNECTION.agenda() if calendars else None
-                    result = upcoming_events(agenda, calendars, datetime.now(timezone.utc), today)
+                        keys = CALENDAR_SOURCE_KEYS if sidebar else ("calendarIds",)
+                        has_sources = any(selection.get(key) for key in keys)
+                        agenda = GOOGLE_CONNECTION.agenda() if has_sources else None
+                    now = datetime.now(timezone.utc)
+                    if sidebar:
+                        result = sidebar_agenda(agenda, selection, now, today, zone)
+                    else:
+                        result = upcoming_events(agenda, calendars, now, today)
+                        result["hasCalendars"] = bool(calendars)
                     with GOOGLE_CONNECTION.lock:
                         if (
                             GOOGLE_CONNECTION.connection_id() != connection_id
@@ -2124,7 +2274,6 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError(
                                 "The Google connection changed. Check Google access again."
                             )
-                    result["hasCalendars"] = bool(calendars)
                 else:
                     with GOOGLE_CONNECTION.lock:
                         agenda = GOOGLE_CONNECTION.agenda()
@@ -2256,7 +2405,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/speech/synthesize",
             "/api/speech/stream",
             "/api/speech/ensure",
-            "/api/vocal-reactions/ensure",
+            "/api/vocal-library/generate",
             "/api/music/start",
         }:
             self.reply(
@@ -2264,67 +2413,38 @@ class Handler(BaseHTTPRequestHandler):
                 {"error": "Voice processing is paused to save resources.", "resourcePaused": True},
             )
             return
-        if route.startswith("/api/vocal-library/"):
+        if route in {
+            "/api/vocal-library/create",
+            "/api/vocal-library/delete",
+            "/api/vocal-library/generate",
+            "/api/vocal-library/rename",
+        }:
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
                 library = VocalLibrary(ROOT)
-                if route == "/api/vocal-library/upload":
-                    size = int(self.headers.get("Content-Length", "0"))
-                    if not 44 <= size <= MAX_VOCAL_UPLOAD_BYTES:
-                        raise ValueError("Upload a WAV recording up to 12 MiB.")
-                    self.connection.settimeout(30)
-                    query = parse_qs(urlparse(self.path).query)
-                    identifier = library.upload(
-                        query.get("group", [""])[0],
-                        query.get("name", [""])[0],
-                        query.get("gender", [""])[0],
-                        self.rfile.read(size),
+                body = self.json_body(4096)
+                identifier = body.get("id")
+                if route == "/api/vocal-library/create":
+                    identifier = library.create(body.get("name"))
+                elif route == "/api/vocal-library/rename":
+                    library.rename(identifier, body.get("name"))
+                elif route == "/api/vocal-library/delete":
+                    library.delete(identifier)
+                elif route == "/api/vocal-library/generate":
+                    identifier = library.generate(
+                        identifier,
+                        body.get("prompt"),
+                        body.get("voice"),
+                        body.get("model"),
+                        ELEVENLABS,
                     )
-                else:
-                    body = self.json_body(4096)
-                    if route == "/api/vocal-library/create":
-                        identifier = library.create(body.get("name"))
-                    elif route == "/api/vocal-library/rename":
-                        library.rename(body.get("id"), body.get("name"))
-                        identifier = body.get("id")
-                    elif route == "/api/vocal-library/delete":
-                        library.delete(body.get("id"), body.get("file"))
-                        identifier = body.get("id")
-                    else:
-                        raise ValueError("Unknown vocal library action.")
-                vocal_preparation().library_changed()
                 self.reply(200, {"id": identifier})
             except ValueError as error:
                 self.reply(400, {"error": str(error)})
             except OSError:
                 self.reply(500, {"error": "Could not save the vocal reaction library."})
-            return
-        if route in ("/api/vocal-reactions/ensure", "/api/vocal-reactions/cancel"):
-            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
-                self.reply(403, {"error": "Reload the page and try again."})
-                return
-            try:
-                body = self.json_body(4096)
-                manager = vocal_preparation()
-                if route.endswith("/cancel"):
-                    operation = manager.cancel(body.get("voice", ""), body.get("revision"))
-                else:
-                    if type(body.get("retry", False)) is not bool:
-                        raise ValueError("Invalid vocal reaction preparation request.")
-                    operation = manager.ensure(
-                        body.get("voice", ""),
-                        body.get("speed", 1.0),
-                        body.get("retry", False),
-                        body.get("client", ""),
-                        body.get("selection", 0),
-                    )
-                self.reply(200, {"operation": operation})
-            except ValueError as error:
-                self.reply(400, {"error": str(error)})
-            except Exception:
-                self.reply(500, {"error": "Could not start vocal reaction preparation."})
             return
         if route == "/api/notifications":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
@@ -2408,6 +2528,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 body = self.json_body()
                 model, device = body.get("model"), body.get("device")
+                settings = data_store().effective_settings()
+                if model == ELEVENLABS_MODEL:
+                    if not settings["recognitionEnabled"] or settings["model"] != model:
+                        raise ValueError("ElevenLabs speech recognition is not selected.")
+                    self.reply(200, {"accepted": ELEVENLABS.configured()})
+                    return
                 if (
                     not isinstance(model, str)
                     or model not in MODELS
@@ -2592,6 +2718,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 body = self.json_body()
                 if route.endswith("/ensure"):
+                    if is_elevenlabs_voice(body.get("id")):
+                        raise ValueError("ElevenLabs voices do not require a local model.")
                     self.reply(202, SPEECH.cache.ensure(body.get("id")))
                 else:
                     values = data_store().effective_settings()
@@ -2599,6 +2727,12 @@ class Handler(BaseHTTPRequestHandler):
                     protected.update(
                         profile.get("speechVoice", "")
                         for profile in values.get("languageProfiles", {}).values()
+                    )
+                    protected.update(
+                        voice
+                        for profile in values.get("languageProfiles", {}).values()
+                        for voice in profile.get("speechVoices", {}).values()
+                        if not is_elevenlabs_voice(voice)
                     )
                     if body.get("id"):
                         SPEECH._item(body["id"])
@@ -2651,6 +2785,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, SPEECH.prepare(body.get("voice")))
                     return
                 values = data_store().effective_settings()
+                cache_audio = body.get("cacheAudio") is True
                 if route == "/api/speech/stream":
                     if not values["xttsAudioStreaming"]:
                         raise ValueError("XTTS audio streaming is disabled in settings.")
@@ -2659,6 +2794,7 @@ class Handler(BaseHTTPRequestHandler):
                         body.get("voice"),
                         body.get("speed", float(values["speechSpeed"])),
                         lead_in_ms=values["speechLeadInMs"],
+                        cache_audio=cache_audio,
                     )
                     try:
                         first = next(packets)
@@ -2702,11 +2838,20 @@ class Handler(BaseHTTPRequestHandler):
                     finally:
                         packets.close()
                     return
+                voice = body.get("voice")
+                cloud_options = (
+                    {"elevenlabs_model": body.get("model", values["elevenLabsTtsModel"])}
+                    if is_elevenlabs_voice(voice)
+                    else {}
+                )
                 data, metrics = SPEECH.synthesize(
                     body.get("text"),
-                    body.get("voice"),
+                    voice,
                     body.get("speed", float(values["speechSpeed"])),
                     lead_in_ms=values["speechLeadInMs"],
+                    cache_audio=cache_audio,
+                    voice_name=body.get("voiceName"),
+                    **cloud_options,
                 )
                 self.reply(
                     200,
@@ -2793,11 +2938,12 @@ class Handler(BaseHTTPRequestHandler):
                                     CHAT_CANCEL.set()
                             if MESSAGE_TRANSLATION is not None:
                                 MESSAGE_TRANSLATION.cancel()
-                        if changed.get("recognitionEnabled") is False:
+                        if (
+                            changed.get("recognitionEnabled") is False
+                            or changed.get("model") == ELEVENLABS_MODEL
+                        ):
                             unload_recognition()
                         if changed.get("speechEnabled") is False:
-                            if VOCAL_PREPARATION is not None:
-                                VOCAL_PREPARATION.disable_speech()
                             SPEECH.unload_voice()
                         if TOPICS is not None:
                             topic_organizer().settings_changed()
@@ -2808,6 +2954,8 @@ class Handler(BaseHTTPRequestHandler):
                         GOOGLE_SYNC.refresh(invalidate="googleAgendaSources" in changed)
                     if "codexLimitsEnabled" in data.get("values", {}):
                         codex_limit_monitor()
+                    if "elevenLabsLimitsEnabled" in changed:
+                        elevenlabs_limit_monitor()
                     if RESOURCES is not None:
                         RESOURCES.wake.set()
                     self.reply(200, result)
@@ -2909,14 +3057,19 @@ class Handler(BaseHTTPRequestHandler):
                             if state["claimed"]:
                                 self.reply(409, {"error": "The local action was already claimed."})
                                 return
-                            if not any(
-                                item["id"] == pending["event_id"]
-                                and item["event"] == pending["event"]
-                                and item["enabled"]
-                                and item.get("modelCallable", item["event"] == "custom")
-                                and item["phrases"][values["communicationLanguage"]]
-                                for item in values["eventReactions"]
-                            ):
+                            available = (
+                                values["localCommandsLLM"] and development_draft_available(values)
+                                if pending["event"] == "development-draft"
+                                else any(
+                                    item["id"] == pending["event_id"]
+                                    and item["event"] == pending["event"]
+                                    and item["enabled"]
+                                    and item.get("modelCallable", item["event"] == "custom")
+                                    and item["phrases"][values["communicationLanguage"]]
+                                    for item in values["eventReactions"]
+                                )
+                            )
+                            if not available:
                                 state["result"] = {
                                     "ok": False,
                                     "kind": "rejection",
@@ -2927,7 +3080,17 @@ class Handler(BaseHTTPRequestHandler):
                                     "The requested local event is no longer available."
                                 )
                             state["claimed"] = True
-                            self.reply(200, pending)
+                            self.reply(
+                                200,
+                                {
+                                    **pending,
+                                    **(
+                                        {"draft": state["draft"], "agent": state["agent"]}
+                                        if "draft" in state
+                                        else {}
+                                    ),
+                                },
+                            )
                         else:
                             if (
                                 not state["claimed"]
@@ -3218,6 +3381,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(409, {"error": "Speech recognition is disabled."})
                 return
             model = query.get("model", [defaults["model"]])[0]
+            online = model == ELEVENLABS_MODEL
+            if online:
+                if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                    self.reply(403, {"error": "Reload the page and try again."})
+                    return
+                if defaults["model"] != model:
+                    raise ValueError("ElevenLabs speech recognition is not selected.")
+                if self.headers.get("X-STT-Reference"):
+                    raise ValueError("Reference recordings are only available with Whisper.")
+                if not ELEVENLABS.configured():
+                    raise ValueError(KEY_REQUIRED)
             device = query.get("device", [defaults["device"]])[0]
             vad = query.get("vad", [str(defaults["vad"]).lower()])[0] == "true"
             automatic = query.get("automatic", ["false"])[0] == "true"
@@ -3232,11 +3406,17 @@ class Handler(BaseHTTPRequestHandler):
             if language not in ("cs", "en", "auto"):
                 raise ValueError("Invalid transcription language.")
             quality = query.get("quality", [defaults["sttStrictness"]])[0]
-            hints = decode_stt_hints(self.headers.get("X-STT-Hints")) if automatic else None
+            hints = (
+                decode_stt_hints(self.headers.get("X-STT-Hints"))
+                if automatic and not online
+                else None
+            )
             if quality not in QUALITY_LEVELS:
                 raise ValueError("Invalid transcription strictness.")
-            if model not in MODELS or device not in ("cpu", "cuda"):
+            if not online and (model not in MODELS or device not in ("cpu", "cuda")):
                 raise ValueError("Invalid model or device.")
+            if online:
+                device, vad = "online", False
             size = int(self.headers.get("Content-Length", "0"))
             if not 44 < size <= 2_100_000:
                 raise ValueError("The recording is empty or too large (maximum 65 seconds).")
@@ -3268,7 +3448,7 @@ class Handler(BaseHTTPRequestHandler):
                 hints,
                 language,
                 tuning,
-                command_context(defaults, language) if automatic else None,
+                command_context(defaults, language) if automatic and not online else None,
                 diagnostic_id,
                 reference,
             ),
@@ -3307,6 +3487,7 @@ if __name__ == "__main__":
         )
         GOOGLE_SYNC.start()
         codex_limit_monitor()
+        elevenlabs_limit_monitor()
         start_resource_services(args.port)
         ensure_chat()
         topic_organizer().start()
@@ -3341,6 +3522,9 @@ if __name__ == "__main__":
                 AUTO_SUMMARY_CANCEL.set()
         if CODEX_LIMITS is not None:
             CODEX_LIMITS.close()
+        if ELEVENLABS_LIMITS is not None:
+            ELEVENLABS_LIMITS.close()
+        DEVELOPMENT_TASKS.close()
         if COMPONENTS is not None:
             COMPONENTS.close()
         if NATIVE_REMINDERS is not None:

@@ -125,7 +125,13 @@ for (const type of [
   const line = el('remarkText').textContent;
   el('previewRemark').click();
   await settle();
-  assert.deepEqual(calls.at(-1), { text: line, voice: 'cs-test', speed: 1.15 });
+  assert.deepEqual(calls.at(-1), {
+    cacheAudio: true,
+    speed: 1.15,
+    text: line,
+    voice: 'cs-test',
+    voiceName: 'Czech',
+  });
   assert.equal(gesture, 'nod');
   assert.equal(el('stopRemark').disabled, false);
   assert.equal(

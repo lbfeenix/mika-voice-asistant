@@ -14,12 +14,16 @@ from mika.camera_config import validate_camera_commands
 
 ADDED_SYSTEM_EVENTS = {
     "codex-limit",
+    "conversation-new",
+    "development-draft",
+    "development-start",
     "dictation-close",
     "dictation-new",
     "dictation-open",
     "dictation-pause",
     "dictation-read",
     "dictation-resume",
+    "elevenlabs-limit",
     "photo-cancel",
     "photo-capture",
     "photo-open",

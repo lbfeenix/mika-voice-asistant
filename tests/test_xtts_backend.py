@@ -1,5 +1,7 @@
 """Exercise real subprocess lifecycle and routing without CUDA or model downloads."""
 
+import base64
+from contextlib import closing
 import io
 import json
 from pathlib import Path
@@ -84,6 +86,7 @@ class XttsIntegration(unittest.TestCase):
         voices = self.backend.voices()
         source = json.loads((self.root / "data/xtts-voices.json").read_text(encoding="utf-8"))
         self.assertEqual(len(voices), len(source["voices"]) * len(source["languages"]))
+        self.assertEqual({voice["name"] for voice in voices}, {v["name"] for v in source["voices"]})
         self.assertEqual(sum(v["language"] == "cs" for v in voices), len(source["voices"]))
         self.assertTrue(all(v["installed"] for v in voices))
         self.assertIsNone(self.backend.process)
@@ -167,6 +170,27 @@ class XttsIntegration(unittest.TestCase):
             ]
             spoken = [item for item in requests if item["action"] in ("synthesize", "stream")]
             self.assertEqual([item["text"] for item in spoken[-2:]], [expected, expected])
+
+    def test_stream_cache_reuses_complete_pcm_and_skips_cancelled_streams(self):
+        speech = Speech(self.root / "piper", xtts=self.backend, audio_cache=self.root / ".local")
+        voice = "xtts:cs:ana-florence"
+        with closing(speech.stream("Test speech.", voice, cache_audio=True)) as packets:
+            self.assertEqual(next(packets)["event"], "audio")
+        self.assertFalse(speech.audio_cache.index.exists())
+
+        fresh = list(speech.stream("Test speech.", voice, cache_audio=True))
+        cached = list(speech.stream("Test speech.", voice, cache_audio=True))
+        self.assertEqual([packet["event"] for packet in fresh], ["audio", "audio", "done"])
+        self.assertEqual([packet["event"] for packet in cached], ["audio", "done"])
+        self.assertEqual(cached[-1]["synthesis_seconds"], 0)
+
+        def pcm(packet):
+            with wave.open(io.BytesIO(base64.b64decode(packet["wav"])), "rb") as audio:
+                return audio.readframes(audio.getnframes())
+
+        self.assertEqual(pcm(cached[0]), pcm(fresh[0]) + pcm(fresh[1]))
+        requests = (self.root / "mika/requests.jsonl").read_text().splitlines()
+        self.assertEqual(len(requests), 2)
 
     def test_switching_to_piper_releases_the_xtts_process(self):
         self.speech.prepare("xtts:cs:ana-florence")

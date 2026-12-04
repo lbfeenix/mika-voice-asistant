@@ -58,6 +58,7 @@ const el = (id) => {
 let current = { phase: 'idle', history: [], text: '', question: '', turn: 0 };
 let connected = false;
 let localExecutions = 0;
+let resetFailure = false;
 let searchSettings = { provider: 'none', region: 'auto', has_key: false };
 const completedEvents = [];
 async function fetch(path, options = {}) {
@@ -92,8 +93,28 @@ async function fetch(path, options = {}) {
   } else if (path === '/api/chat/interrupt') {
     current = { ...current, phase: 'cancelled', message: 'Přerušeno' };
     payload = { phase: 'cancelled' };
-  } else if (path === '/api/chat/local-action/claim') payload = { event_id: 'dance-stop' };
+  } else if (path === '/api/chat/reset') {
+    if (resetFailure)
+      return { ok: false, json: async () => ({ error: 'Could not start a conversation.' }) };
+    current = {
+      conversation_id: 'new-' + current.turn,
+      phase: 'idle',
+      history: [],
+      text: '',
+      question: '',
+      turn: current.turn + 1,
+    };
+    payload = { ok: true };
+  } else if (path === '/api/chat/local-action/claim')
+    payload =
+      current.response_kind === 'development-draft'
+        ? { event: 'development-draft', draft: 'Prepare a fix', agent: 'codex' }
+        : { event_id: 'dance-stop' };
   else if (path === '/api/chat/local-action/complete') {
+    if (current.response_kind === 'development-draft') {
+      current = { ...current, phase: 'done', pending_local_action: null };
+      return { ok: true, json: async () => ({ ok: true }) };
+    }
     assert.equal(localExecutions, 1);
     assert.equal(completedEvents.length, 0, 'No acknowledgment is emitted before browser success');
     current = {
@@ -110,6 +131,7 @@ async function fetch(path, options = {}) {
   } else if (path === '/api/chat/send') {
     const body = JSON.parse(options.body);
     assert.equal(options.headers['X-Local-Token'], 'test-csrf');
+    const previousHistory = current.history;
     current = {
       phase: 'done',
       history: [
@@ -139,6 +161,20 @@ async function fetch(path, options = {}) {
           turn: current.turn,
           conversation_id: 'one',
           event_id: 'dance-stop',
+        },
+      };
+    if (body.question === 'Prepare a fix')
+      current = {
+        ...current,
+        phase: 'answering',
+        response_kind: 'development-draft',
+        conversation_id: 'one',
+        history: previousHistory,
+        pending_local_action: {
+          token: 'development-action-token',
+          turn: current.turn,
+          conversation_id: 'one',
+          event: 'development-draft',
         },
       };
     payload = { accepted: true, turn: current.turn };
@@ -408,6 +444,18 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   assert.equal(streams.at(-1).own, false);
   await listeners.get('focus')();
   assert.equal(localExecutions, 1, 'Polling cannot execute a claimed action twice');
+  const drafts = [];
+  window.HlasDevelopmentTasks = { draft: (...args) => drafts.push(args) };
+  el('question').value = 'Prepare a fix';
+  el('question').oninput();
+  await el('sendQuestion').onclick();
+  await settle();
+  await listeners.get('focus')();
+  assert.deepEqual(drafts, [['Prepare a fix', 'codex']]);
+  assert.equal(answers.at(-1).text, 'Dance stopped');
+  assert.equal(answers.at(-1).auto, false);
+  assert.equal(streams.at(-1).own, false);
+  assert.equal(completedEvents.length, 1);
   let releasePreparation;
   window.HlasSettings = {
     beforeSend: () =>
@@ -435,6 +483,31 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
     sendsBeforeStop,
     'Stop prevents a prepared question from reaching the LLM',
   );
+  const resetEvents = [];
+  window.addEventListener('hlas:speech-stop', () => resetEvents.push('speech-stop'));
+  window.addEventListener('hlas:answer', ({ detail }) => {
+    if (detail.reset) resetEvents.push('clear-answer');
+  });
+  window.HlasReactions.definition = (event) => ({ enabled: event === 'conversation-new' });
+  window.HlasReactions.run = (event) => resetEvents.push(event);
+  resetFailure = true;
+  assert.equal(await window.HlasChat.startNewConversation(), false);
+  assert.deepEqual(resetEvents, ['speech-stop']);
+  assert.equal(el('chatStatus').textContent, 'Could not start a conversation.');
+  assert.ok(messages.childNodes.length);
+  resetFailure = false;
+  resetEvents.length = 0;
+  const creating = el('newChat').onclick();
+  assert.equal(await window.HlasChat.startNewConversation(), false);
+  assert.equal(await creating, true);
+  assert.deepEqual(resetEvents, ['speech-stop', 'clear-answer', 'conversation-new']);
+  assert.deepEqual(
+    messages.childNodes.map((node) => node.className),
+    ['empty'],
+  );
+  assert.equal(el('chatStatus').textContent, 'New conversation ready.');
+  assert.equal(el('newChat').disabled, true);
+  assert.equal(requests.filter((request) => request.path === '/api/chat/reset').length, 2);
   console.log(
     'OK: sign-in state, model selection, transcript handoff, explicit question submission and response rendering.',
   );

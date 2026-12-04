@@ -1,0 +1,226 @@
+# Rozhovory, paměť a přílohy
+
+[Přehled dokumentace](../README.cs.md)
+
+## Formátování odpovědí
+
+V **Můj profil → Zobrazení odpovědí** lze zvolit:
+
+- **Prostý text**: zobrazí původní značky bez interpretace.
+- **Markdown · CommonMark**: tučné písmo, kurzíva, nadpisy, seznamy, citace, odkazy a bloky kódu.
+- **Rozšířený Markdown** (výchozí): navíc tabulky a přeškrtnutí. Není to kompletní implementace všech rozšíření GitHubu.
+
+Volba se ukládá na server jako `responseFormat`, platí pro obě obrazovky a překreslí i uložené odpovědi.
+Určuje pouze zobrazení; nemění instrukce LLM, historii ani text předaný hlasu. Uživatelovy zprávy zůstávají prostým textem.
+Různé modely mohou vracet různá rozšíření nebo jen obyčejný text; aplikace formát automaticky neurčuje.
+LaTeX a jiné značkovací jazyky zatím nemají zvláštní renderer.
+
+Používá se místně přibalený [markdown-it](https://github.com/markdown-it/markdown-it), bez CDN.
+HTML ve zprávách se nespouští, obrázky vložené Markdownem se nestahují a klikatelné jsou pouze odkazy HTTP/HTTPS bez přihlašovacích údajů.
+Přílohy mají nadále své samostatné odkazy. Kód a tabulky lze vodorovně posouvat.
+Při úpravě rendereru vytvoř balíček pomocí `npm.cmd run build:markdown`; licence jsou v `web/vendor/markdown.LICENSE.txt`.
+
+## Obrázky a dokumenty
+
+U otázky lze vybrat **Přiložit obrázek nebo dokument** v obou obrazovkách. Podporovány jsou:
+
+- PNG, JPEG a WebP jako obrazové vstupy s vysokým detailem.
+- PDF jako souborový vstup pro model včetně stránek s obrazovým obsahem.
+- DOCX jako lokálně získaný text (bez vložených obrázků); pro vizuální obsah použij PDF.
+- TXT, Markdown, CSV a JSON v UTF-8 jako text.
+
+Výchozí limit je 4 soubory k otázce, 5 MiB na soubor a 10 MiB dohromady; limity lze měnit v Nastavení. Textové přílohy mají navíc limit 60 000 znaků
+na soubor a 100 000 znaků dohromady. Před odesláním lze přílohy odebrat. Otázka může být i prázdná;
+pak se doplní žádost o popis/shrnutí souborů. Automatické odeslání hlasové otázky zahrne právě vybrané přílohy.
+
+Přílohy se ukládají do `.local/files/RRRR/MM/` pod názvem s časem UTC a náhodným ID;
+SQLite obsahuje jejich původní názvy, relativní cesty, velikosti, kontrolní součty a vazby na zprávy.
+Uloží se spolu s otázkou, i když odpověď později selže.
+V historii je lze stáhnout kliknutím na název. Po znovuotevření rozhovoru je model dostane znovu,
+pokud je původní výměna stále v používaném kontextu. Pro přílohy v jednom kontextu výchozí limit činí 20 MiB a 100 000 znaků textu; oba rozpočty lze nastavit.
+Přílohy jsou součástí zálohování. Smazání zpráv nebo rozhovoru je pouze měkké a přílohy zachová; jejich živé soubory odstraní až samostatně potvrzené trvalé vyčištění. Starší zálohy zůstávají.
+Export JSON/Markdown uvádí metadata a názvy příloh, ne jejich binární obsah; pro úplnou obnovu použij zálohu včetně složky `objects`.
+
+Vybrané soubory se při odeslání zpracují podle schopností vybraného poskytovatele a modelu.
+Přímé přílohy PDF podporuje ChatGPT. Chyba poskytovatele se zobrazí v rozhovoru. Není používán další placený převodní ani OCR servis.
+Databáze používá aktuální schéma verze 3. Starší databázová schémata se automaticky nepřevádějí.
+
+Ověření: `python -m unittest tests.test_time_attachments tests.test_backend`; `node tests/test_attachments.cjs`.
+Formáty API: [obrazové vstupy](https://developers.openai.com/api/docs/guides/images-vision),
+[souborové vstupy](https://developers.openai.com/api/docs/guides/file-inputs).
+
+### Soubory vytvořené z odpovědi
+
+Požádej například: **Vytvoř mi ke stažení CSV se sloupci město a počet a dvěma ukázkovými řádky.**
+ChatGPT připraví obsah a aplikace jej místně uloží jako TXT, MD, CSV nebo JSON. Pod odpovědí se objeví
+odkaz ke stažení; zůstane dostupný v historii i po restartu a soubor se zahrne do záloh.
+Obsah souborového bloku se v bublině nahradí názvem a hlas jej nečte. Zdrojový text zůstává v uložené zprávě.
+Limit jsou čtyři výstupní soubory po 1 MiB; kontroluje se název, přípona a u JSON také platnost obsahu.
+Kód ani příkazy z odpovědi se nespouštějí.
+
+Používané připojení **Sign in with ChatGPT** zatím nepodporuje nástroje Image Generation ani Code Interpreter.
+Proto tato funkce negeneruje obrázky, PDF nebo DOCX ani nestahuje soubory z virtuálního prostředí ChatGPT.
+Nevyžaduje další placené API. Viz [omezení připojení](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+
+## Úložiště, zálohy a správa rozhovorů
+
+Data jsou vždy ve složce `.local` v kořeni projektu, nezávisle na pracovním adresáři při spuštění:
+
+```text
+.local/
+  config.json               společné nastavení a verze
+  conversations.sqlite3     rozhovory, zprávy, stavy, modely, citované zdroje, připomínky a upozornění
+  connections.dpapi         přihlášení šifrované pro aktuálního uživatele Windows
+  files/RRRR/MM/            vstupní přílohy a vytvořené soubory
+  backups/RRRR-MM-DD.zip    posledních 7 denních snímků databáze, konfigurace a manifestu
+  backups/objects/          sdílené kopie souborů podle SHA-256
+  exports/                  ruční exporty JSON a Markdown
+```
+
+Společné nastavení se načítá ze serveru před spuštěním ovladačů aplikace. Původní úložiště `hlas.settings.v1` se nepoužívá; prohlížeč uchovává pouze vlastní volby zařízení.
+Konfigurace se zapisuje atomicky; při poškozeném JSONu se soubor automaticky nepřepíše.
+Po ruční úpravě konfigurace restartuj server. Tokeny nepatří do konfigurace ani exportů.
+
+V bloku rozhovoru je **Uložené rozhovory**: vyber, otevři, přejmenuj nebo smaž chat a stáhni JSON/Markdown.
+**Nový rozhovor** založí další chat a předchozí ponechá v seznamu. Po restartu se obnoví naposledy vybraný chat,
+bez automatického čtení starých odpovědí. Všechny klienty jedné instalace spojuje jeden aktuálně vybraný chat;
+změnu aktivního chatu během odesílání z jiné karty server odmítne.
+
+Otázka se uloží před zahájením požadavku. Rozpracovaný text se průběžně zapisuje přibližně po 0,8 s;
+poslední zlomek sekundy při tvrdém pádu nemusí být zachován. Po novém startu mají rozpracované zprávy
+stav `interrupted` a zobrazí se jako **NEDOKONČENO**. Přerušené a chybové výměny jsou v archivu,
+ale nepřidávají se do kontextu pro model. Ukládání běží lokálně i při výpadku připojení k OpenAI.
+
+Archiv nemá původní limit 25 výměn. Model ve výchozím nastavení dostane posledních nejvýše 24 dokončených výměn do 100 000 znaků
+a aktuální otázku. Limity počtu zpráv a znaků lze měnit v **Nastavení → Konverzace, ukládání a výkon**;
+kontext zachovává celé dvojice otázka/odpověď a jeho zkrácení nemaže archiv.
+Starší části zůstávají uložené; při zapnuté volbě se automaticky shrnují. K dispozici jsou také výslovně uložené vzpomínky; viz níže.
+Zbývající rozšíření jsou v [FUTURE_WORK.cs.md](../FUTURE_WORK.cs.md).
+
+Po spuštění, změně nastavení a dokončení/přerušení odpovědi se aktualizuje dnešní záloha přes SQLite backup API.
+Ve výchozím nastavení se uchovává posledních 7 dat, ve kterých záloha vznikla; počet lze nastavit. Tlačítko **Zálohovat nyní** ji aktualizuje ručně.
+Denní ZIP obsahuje databázi, konfiguraci a seznam souborů s kontrolními součty. Samotné přílohy jsou v `backups/objects/`;
+stejný obsah se uloží jen jednou a odstraní se až tehdy, když jej nepotřebuje žádná uchovávaná záloha.
+**Samotný ZIP nestačí: při přenosu záloh zachovej i celou složku `objects`.**
+Smazání chatu nesmaže existující exporty ani zálohy. Zálohy nejsou šifrované; obsahují rozhovory i přílohy.
+Přihlášení se do záloh nekopíruje a jeho DPAPI soubor není přenositelný na libovolného uživatele/počítač.
+Pro přesun celé instalace zastav server před kopírováním `.local`; u běžící SQLite databáze nekopíruj jen hlavní soubor,
+protože může používat soubory `-wal` a `-shm`. Nestačí přenést jen databázi: soubory jsou samostatně.
+
+Obnovu lze nejdříve bezpečně připravit do nového prázdného adresáře (datum nahraď názvem své zálohy):
+
+```powershell
+.\.venv\Scripts\python.exe scripts/restore_backup.py .local/backups 2026-11-05.zip .local-restored
+```
+
+Obnova ověří kontrolní součty, integritu databáze a shodu se seznamem souborů. Existující neprázdný cíl odmítne přepsat.
+Pro použití obnovených dat zastav server, odlož původní `.local` a přesuň obnovený adresář na její místo.
+Přihlášení není součástí zálohy; přihlas se znovu nebo zachovej svůj původní `connections.dpapi` pro stejného uživatele Windows.
+Při neúspěšné obnově zvol pro další pokus nový prázdný cíl. Původní data se při obnově nemění.
+
+Testy: `python -m unittest tests.test_storage tests.test_backend`; `node tests/test_settings_view.cjs`, `node tests/test_library.cjs`, `node tests/test_boot.cjs`.
+
+### Souhrny a vzpomínky
+
+Panel nastavení je rozdělený do tří trvale otevřených boxů: **Souhrn vybraného uloženého rozhovoru** (volba souhrnů, obsah, zdroje a přegenerování), **Témata a historie zpráv** (automatické zařazování, otevření historie a vnořená sbalovací **Organizace témat** s limity) a **Uložené vzpomínky** (používání paměti, hledání, stránkování a editor). Společné obnovení souhrnů a vzpomínek je nad boxy; původní zprávy souhrnu zůstávají samostatně rozbalitelné.
+
+Při zapnuté organizaci témat se automatické dotazy na souhrny jednotlivých rozhovorů nahrazují tříděním a souhrny témat na pozadí. Následující popis automatických souhrnů rozhovorů platí při vypnuté organizaci témat. Ruční přegenerování starého souhrnu zůstává dostupné a používá další AI požadavek.
+
+V **Nastavení → Souhrny a vzpomínky** jsou dvě nezávislé volby, výchozí zapnuté:
+**Používat automatické souhrny rozhovorů** a **Používat uložené vzpomínky napříč rozhovory**.
+Vypnutí používání nesmaže uložená data. Souhrn patří jednomu rozhovoru; vzpomínky jsou společné pro tuto instalaci.
+
+Po uložení běžné odpovědi se na pozadí aktualizuje souhrn starších dokončených zpráv mimo okno kontextu,
+až přibudou alespoň čtyři dosud nezahrnuté výměny. Hlas může mezitím pokračovat v přehrávání.
+Nová otázka má přednost, rozpracovaná aktualizace se zruší a model dostane poslední uložený souhrn, pokud se
+nepřekrývá s aktuálním oknem. Po další dokončené odpovědi se souhrn může zkusit doplnit znovu.
+Automaticky se zpracuje nejvýše 16 výměn na jednu aktualizaci. Větší archiv se doplňuje postupně.
+Požadavky mají omezenou velikost a dlouhé texty se rozdělí bez zahození konce.
+Zadání žádá stručné body bez opakování a běžných pozdravů, cílově 1 000–1 500 znaků u delšího rozhovoru a méně u krátkého; jde o pokyn modelu, nikoli zaručenou délku. Souhrn má nejvýše 6 000 znaků, navazuje na předchozí verzi a uchovává čísla zdrojových zpráv. Přílohy ani jejich obsah se při shrnování znovu nenačítají.
+Model dostává souhrn společně s posledními výměnami. Při nulovém limitu aktuálního kontextu se souhrny nepředávají ani automaticky nevytvářejí.
+Zvětšení okna kontextu nesmí přidat souhrn překrývající stejné zprávy.
+
+V přehledu je souhrn rozhovoru vybraného v **Uložených rozhovorech**, datum, použitý model a rozbalitelné původní zprávy.
+**Znovu vytvořit souhrn vybraným modelem** znovu zpracuje celou starší část; i menší než čtyři výměny.
+Původní zprávy zůstávají zachované. Souhrn může být nepřesný; ověřuj ho podle zdrojů.
+Tvorba používá další požadavky a limity připojeného účtu. Při chybě se zachová předchozí verze a u příslušné odpovědi
+se zobrazí upozornění.
+
+Řekni nebo napiš například **Miko, zapamatuj si, mám rád astronomii**. Uloží se přesně `mám rád astronomii`,
+bez odhadování modelem a bez volání LLM; potvrzení vznikne až společně s úspěšným zápisem vzpomínky.
+Povel funguje také bez oslovení, anglicky například **Mika, remember that I like astronomy**.
+Používá aktuální oslovení a jazykové profily, ignoruje velikost písmen a diakritiku a musí být na začátku otázky.
+Neřeší odkazy typu „zapamatuj si tohle“: uveď celý údaj. Otázky s přílohami se zpracují běžným modelem.
+Hlasový povel dál podléhá pravidlům oslovení a odesílání přepisu. Přehled **Povely** zobrazuje také ukládání vzpomínek podle aktuálního jazyka a nastavených prefixů. Úpravy vzpomínek se provádějí v přehledu; mazání je dostupné také povelem pro zapomenutí, viz níže.
+
+Přehled umožňuje ruční přidání, úpravu a smazání vzpomínek po 1 000 znacích, s hledáním a stránkováním po 100 položkách; shodný nový text nevytvoří duplicitu.
+Zachovává datum vzniku a úpravy i odkaz na zdrojový rozhovor a číslo zprávy, pokud vznikla povelem.
+Měkké smazání zdrojového chatu vzpomínku ponechá a označí její zdroj jako smazaný; vazby se fyzicky odstraní až při trvalém vyčištění. Rozepsané úpravy se při chybě zápisu zachovají.
+Pro otázku místní fulltextový index dohledá nejvýše 20 kandidátů a tři nejnovější vzpomínky. Z nich se vybírá podle společných slov bez diakritiky,
+nejvýše 12 položek a 8 000 znaků; jde o jednoduchý výběr bez embeddingů a rozpoznávání synonym.
+Při zapnutém používání dostává vybrané údaje model rozhovoru. Vypnutí vzpomínek nefiltruje stejné údaje z původních zpráv ani souhrnu aktuálního rozhovoru. Model je dostává jako referenční data;
+aktuální otázka a profil mají přednost. Při zapnutých modelových povelech jsou navíc dostupné ověřované nástroje pro výslovné uložení a zapomenutí, viz níže.
+
+Vzpomínky a souhrny se ukládají v SQLite a zahrnují do běžných záloh a obnovy.
+Smazání vzpomínky neodstraní údaj z původních zpráv, souhrnů, exportů ani starších záloh.
+Změna se projeví při dalším požadavku; již odeslaný kontext nelze vzít zpět.
+Automatické odvozování osobních údajů ani přebírání historie běžného ChatGPT se neprovádí.
+Volby a definice systémové události **Uložit vzpomínku** patří do `.local/config.json` s výchozími hodnotami v `config.defaults.json`. V **Reakcích na události** lze změnit české/anglické prefixy, odpovědi, animace, výběr, časování a odstup opakování. Výchozí reakce je krátké potvrzení a přikývnutí. Odpověď a animace se spustí až po úspěšném zápisu; běžné předčítání potvrzení se přitom vynechá, aby se hlas nezdvojil. Prázdné odpovědi ponechají potvrzení v chatu bez hlasové repliky; prázdné animace vypnou pohyb. Vypnutí události nebo vymazání jejích frází vypne odpovídající povel. Náhled přehraje reakci bez ukládání a dvojklik pro tuto událost není dostupný, protože chybí text k uložení.
+Povely pro uložení a zapomenutí vzpomínky se nastavují výhradně ve frázích příslušných událostí v `eventReactions`. Prázdné fráze vypnou povel; vlastní texty a jazykové varianty zůstávají zachované.
+Zadání pro souhrny a lokalizovaná potvrzení jsou samostatně v `data/conversation_memory.json`.
+
+Ověření: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
+
+### Témata a hromadná správa zpráv
+
+**Témata a historie zpráv** nad živým chatem a v nastavení otevírají historii po 50 zprávách, fulltextové hledání a témata. Živý chat načítá omezené poslední okno (nejméně 200 zpráv); starší obsah zůstává v historii. Samostatné vazby umožňují jednu zprávu v několika tématech nebo bez tématu.
+
+Checkboxy vybírají nejvýše 500 zpráv i napříč stránkami, Shift-klik blok na aktuální stránce. Zaškrtnutá témata jsou cílem hromadných akcí. Lze vytvořit téma z výběru, přejmenovat, uzavřít, znovu otevřít a sloučit témata. **Navázat na toto téma** upřednostní jeho kontext bez vynucení zařazení odboček; návaznost lze zrušit. Ruční přiřazení jsou označená a chráněná; odvolání vrací vazbu do automatické správy. Odebrání vytváří zákaz automatického návratu do tématu. **Znovu povolit automatické zařazení** tento zákaz ruší u zaškrtnutých témat a také ruší celkové vyloučení zpráv. Poslední hromadnou úpravu lze vrátit, pokud organizace mezitím nezměnila data.
+
+**Automaticky zařazovat zprávy do témat** je výchozí zapnuté, při zavedení pouze pro nové zprávy. Jeden občasný dotaz na stejný vybraný model jako rozhovor třídí zprávy a shrnuje témata bez akčních nástrojů. Výchozí hodnoty: dávka 12 zpráv, zveřejnění tématu po 4 souvisejících zprávách, nejvýše 8 pokusů za den UTC a odstup alespoň 600 sekund. Počítají se jednotlivé zprávy uživatele i asistenta. Nastavení je v **Organizaci témat**; nula denních dotazů zastaví organizační volání. Při použití ChatGPT se i pomocné dotazy započítávají do využití služby. Samostatná evidence počtů neposkytuje přesný údaj o kreditech.
+
+Vypnutí automatiky ponechá data a ruční správu. Přepočet nezařazených i celé historie včetně starých zpráv vyžaduje potvrzení, zachovává ruční zásahy a běží po dávkách s průběhem a zastavením; pokračuje po restartu. Je dostupný i s vypnutou automatikou. Limity a odstup zahrnují také ruční přepočty a neúspěšné pokusy a přežijí restart. Běžná odpověď na organizaci nečeká.
+
+Souhrny jsou omezený pracovní přehled, nikoli úplný přepis. Model dostává dávku textu, několik kandidátních témat a zdrojové výtahy; u dlouhé zprávy označený začátek a konec. Opravy a mazání zneplatní dotčené souhrny a k obnově zařadí pouze omezenou nedávnou dávku tématu, nikoli celý archiv. Souběžný výsledek nad změněnými daty se zahodí. Osobní vzpomínky se automaticky nevytvářejí.
+
+**Smazat vybrané zprávy** funguje nezávisle na automatice a provádí pouze měkké mazání: nastaví `messages.deleted_at`, původní obsah, vazby a přílohy zůstanou uložené. Označené zprávy se neukazují v historii, tématech ani nových exportech, nevracejí se z hledání a neposílají se AI; jejich přílohy nejdou stáhnout ani přes původní odkaz. Dotčené souhrny se zneplatní a zastaralý výsledek organizace se zahodí. Stejně funguje smazání celého rozhovoru, který se také skryje. Osamocená otázka či odpověď po částečném smazání výměny se neposílá jako kontext rozhovoru.
+
+Dialog vysvětluje zachování příloh. Výchozí nezaškrtnutý checkbox nabízí měkké smazání souvisejících uložených vzpomínek; ty se skryjí a přestanou používat. Ponechané vzpomínky označí smazaný zdroj a při pozdějším vyčištění ztratí fyzickou vazbu na zprávu. Samostatné mazání vzpomínek v jejich editoru a výslovné zapomenutí touto změnou nejsou dotčené.
+
+Tlačítko **Trvale vyčistit smazané zprávy (počet)** ukazuje celkový počet měkce smazaných zpráv v celé instalaci. Teprve samostatný potvrzovací dialog s počty zpráv, příloh a označených vzpomínek provede jejich tvrdé odstranění z aktuální databáze a disku. Při změně rozsahu je nutné potvrzení zopakovat. Fyzicky sdílený soubor zůstane, dokud ho používá jiná zachovaná příloha. Existující zálohy a exporty se nemění. Přehled smazaných zpráv ani tlačítko obnovení nejsou součástí rozhraní; před vyčištěním lze obnovu řešit jen ručním zásahem do databáze.
+
+Nastavení je v `.local/config.json` s výchozími hodnotami v `config.defaults.json`, zadání modelu v `data/topic_organization.json`. Testy bez skutečných AI volání: `python -m unittest tests.test_topics tests.test_topics_http`, `node tests/test_topics.cjs`. Měření větší historie: `python scripts/benchmark_topics.py`, výsledek `test-output/topics-benchmark.json`. Zbývající implementaci a ověření shrnuje následující tabulka; podrobný seznam je ve FUTURE_WORK.
+
+### Co ještě zbývá u organizace komunikace
+
+Stav k 15. listopadu 2026: témata, hromadné ovládání a měkké mazání s trvalým vyčištěním jsou implementované. [FUTURE_WORK.cs.md](../FUTURE_WORK.cs.md) obsahuje zbývající úkoly.
+
+| Oblast | Aktuální stav |
+| --- | --- |
+| Automatické časové rozdělení na setkání, jejich opravy a slučování | Zbývá implementovat; dnešní uložené rozhovory se takto samy nevytvářejí. |
+| Jednotné pohledy Právě teď / Historie / Rozhovory / Témata / Paměť | Částečně: existuje živý chat, historie s tématy a editor paměti; cílové sjednocení zbývá. |
+| Navázání na konkrétní starší zprávu a samostatný dočasný režim bez dlouhodobé paměti | Zbývá implementovat; navázání na celé téma již funguje. |
+| Hlasové a textové povely měnící přiřazení a slučování témat | Zbývá implementovat; nyní se změny provádějí tlačítky a checkboxy. |
+| Strukturovaná rozhodnutí, otevřené otázky, původ a platnost jednotlivých tvrzení | Zatím jeden textový souhrn a pokyny pro model; samostatný datový návrh zbývá. |
+| Sémantické hledání, synonyma a cílené načítání delších původních pasáží | Dnes místní fulltext a omezené výtahy; potřebu a podobu rozšíření je nutné ověřit. |
+| Skutečná kvalita třídění a souhrnů, čerpání ChatGPT a vizuální kontrola rozhraní | Zbývá ověřit v reálném provozu. Automatické testy skutečný model nevolaly a vzhled nebyl ověřen v prohlížeči. |
+
+Automatické ověření dokončené části: 118 Python testů ve vybrané sadě a všech 88 JavaScriptových testovacích souborů prošlo. Místní benchmark použil 100 000 zpráv a 10 000 vzpomínek; nejde o měření celé aplikace s AI, TTS a běžným zálohováním ani o záruku její kapacity. Výsledky jsou v `test-output/topics-benchmark.json`, logy v `logs/soft-delete-*.log`. Pro načtení nové verze restartuj server a obnov stránku.
+
+### Volně formulované místní povely přes model
+
+Volba **Rozumět volně formulovaným místním povelům pomocí modelu rozhovoru** v nastavení modelu je výchozí zapnutá (`localCommandsLLM`). Nejprve se zkoušejí současné místní fráze. Při neshodě dostane vybraný model otázku, kontext a strukturované nástroje pro dostupné zapnuté události. Pokud má místní model Ollama přístup i k Home Assistantu, probíhá první výběr ze společné nabídky v samostatném kroku. Například „už se přestaň vrtět“ může vybrat zastavení tance, zatímco otázka „proč lidé tancují?“ má dostat běžnou odpověď. Při nejasném záměru nebo cíli se má model doptat.
+
+Nabídka se při každé otázce sestavuje přímo z definic událostí, bez samostatného seznamu povolených akcí. V **Reakcích na události** má každá položka přepínač **Povolit modelu vyvolat tuto událost** (`modelCallable`) a upravitelný **Význam události pro model (anglicky)** (`modelDescription`). Výchozí hodnoty zpřístupňují uživatelské povely, včetně fotoaparátu, opakování odpovědi a zastavení řeči; automatické události jako nečinnost, čekání, mluvení, chyba nebo zamítnutí jsou pro model vypnuté. Událost musí být také zapnutá, mít alespoň jednu frázi v komunikačním jazyce a dostupnou obsluhu ve stránce odesílající otázku. Fráze jsou pro model příklady, takže může použít i významově shodnou obměnu. U vlastní události se při prázdném popisu použije její název. Starší definice převezmou chybějící modelová pole z distribučních výchozích hodnot podle systémové funkce; explicitní vypnutí, prázdné popisy a vlastní nastavení zůstávají zachované. Model vrací skutečný identifikátor, nikoli text povelu k opětovnému porovnání; server ověřuje identifikátor, argumenty a aktuální dostupnost.
+
+Potvrzovací texty místních akcí i uložení a zapomenutí vzpomínky pocházejí pouze z odpovědí příslušné události. Prázdný seznam textů nepřidává žádné náhradní potvrzení; přiřazená zvuková reakce nebo animace může proběhnout i bez textu.
+
+Model může výslovně požadovaný údaj formulovat stručněji nástrojem pro uložení vzpomínky. Přesný místní povel pro uložení dál zapisuje doslovný text. Systémová událost **Zapomenout vzpomínku** má vlastní fráze, odpovědi a animace; výchozí je krátké potvrzení a přikývnutí. **Miko, zapomeň, mám rád astronomii** odstraní místně jedinou přesně odpovídající vzpomínku (bez rozlišení velikosti písmen a diakritiky). Při jiné formulaci nebo překlepu může model vybrat významově odpovídající ID. Má-li více možných cílů, má se zeptat; jedna akce nikdy nemaže celý seznam.
+
+Pro výběr vzpomínky k zapomenutí se při zapnutém používání paměti může modelu předat omezený výběr nejvýše 23 kandidátních a nedávných vzpomínek po 1 000 znacích. To je navíc k běžnému výběru relevantních vzpomínek. Při vypnutém používání paměti se katalog nepředává a modelový nástroj pro zapomenutí není dostupný; přesné místní zapomenutí a ruční správa fungují dál. Zapomenutí nemaže původní zprávy, souhrny, exporty ani zálohy a stejné údaje mohou zůstat v kontextu aktuálního chatu.
+
+Změny paměti a text potvrzení se zapisují společně v jedné transakci. Hudbu a naslouchání provede pouze stránka, která otázku odeslala; server čeká na její potvrzení. Jednorázové převzetí brání opakování při pollingu a přerušení ruší dosud neprovedenou akci. Již zahájenou operaci nelze přerušením vzít zpět. Při chybě, zamítnutí či chybějícím potvrzení nevznikne úspěšná výměna a akce se automaticky neopakuje. Po úspěchu zazní nakonfigurovaná reakce a přehrají se její animace, bez druhého běžného předčítání.
+
+Jedna modelová odpověď může vybrat nejvýše jednu místní akci; současnou směs místních akcí a nástrojů Home Assistanta server odmítne před provedením této dávky. Pro běžné otázky není další síťové rozhodovací kolo; nabídka nástrojů však zvětšuje vstup. Výslovně finální text se streamuje, neurčené průběžné komentáře se zadrží do ověření dokončené odpovědi. Home Assistant a tvorba souhrnů mohou dál vyžadovat vlastní požadavky. Přístup ke zvukovým zdrojům podléhá oprávněním prohlížeče. Pokud vybraný model nástroje nepodporuje, vypni tuto volbu; přesné místní povely zůstanou funkční. Významy systémových akcí a pokyny modelu jsou v `data/local_tools.json`, vlastní názvy a fráze zůstávají v konfiguraci událostí.
+
+Ověření: `python -m unittest tests.test_local_tools tests.test_backend tests.test_event_reactions`; `node tests/test_chat_frontend.cjs`, `node tests/test_event_reactions.mjs`. Testy používají simulovaný model a prohlížeč; skutečná spolehlivost volných formulací a prodleva vyžadují ověření při používání.

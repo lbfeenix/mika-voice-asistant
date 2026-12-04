@@ -425,12 +425,14 @@ class ResourceHttpTests(unittest.TestCase):
                 self.addCleanup(http.shutdown)
                 url = f"http://127.0.0.1:{http.server_port}"
                 for route in (
-                    "/api/transcribe",
+                    "/api/music/start",
                     "/api/recognition/prepare",
+                    "/api/speech/ensure",
                     "/api/speech/prepare",
                     "/api/speech/stream",
-                    "/api/vocal-reactions/ensure",
-                    "/api/music/start",
+                    "/api/speech/synthesize",
+                    "/api/transcribe",
+                    "/api/vocal-library/generate",
                 ):
                     with self.subTest(route=route), self.assertRaises(HTTPError) as error:
                         urlopen(Request(url + route, data=b"{}"))

@@ -62,12 +62,14 @@ def allocated_size(path, info):
         kernel.CloseHandle(handle)
 
 
-def tree_size(directory):
+def tree_size(*paths, exclude=()):
     result = {"fileBytes": 0, "uniqueBytes": 0, "allocatedBytes": 0, "files": 0, "linksSkipped": 0}
     seen = set()
-    pending = [Path(os.path.abspath(directory))]
+    pending = [Path(os.path.abspath(path)) for path in paths]
     while pending:
         path = pending.pop()
+        if path in exclude:
+            continue
         try:
             info = path.lstat()
         except FileNotFoundError:

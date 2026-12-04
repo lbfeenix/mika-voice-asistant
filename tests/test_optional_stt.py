@@ -96,12 +96,19 @@ class BlockVoiceEngines(importlib.abc.MetaPathFinder):
 
 sys.meta_path.insert(0, BlockVoiceEngines())
 from mika import server
+from mika.vocal_library import VocalLibrary
 assert server.MODEL is None
 assert server.RECOGNITION.process is None
 assert server.SPEECH is not None
-assert server.VOCAL_PREPARATION is None
+library = VocalLibrary(sys.argv[1])
+identifier = library.create("Offline reaction")
+catalog = library.catalog(legacy_conversion=False)
+assert any(group["id"] == identifier for group in catalog["groups"])
+assert catalog["clips"] == []
 """
-        subprocess.run([sys.executable, "-c", script], cwd=ROOT, check=True, timeout=30)
+        subprocess.run(
+            [sys.executable, "-c", script, str(self.root)], cwd=ROOT, check=True, timeout=30
+        )
 
     def test_worker_protocol_starts_without_application_or_site_packages(self):
         result = subprocess.run(

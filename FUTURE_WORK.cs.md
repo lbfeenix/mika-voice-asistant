@@ -2,13 +2,13 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 1. prosince 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 4. prosince 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
-Sekce 💡 obsahují otevřené úkoly a sekce ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
+Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
 ## 💡 Automatická organizace nepřetržité komunikace
 
-Zbývající část návrhu z 12. listopadu 2026; stav upřesněn 15. listopadu 2026. Následující seznam obsahuje pouze zbývající implementaci; hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md#témata-a-hromadná-správa-zpráv). Další práci nezahajovat automaticky bez výběru úkolu s uživatelem.
+Zbývající část návrhu z 12. listopadu 2026; stav upřesněn 15. listopadu 2026. Následující seznam obsahuje pouze zbývající implementaci; hotové funkce a jejich ovládání popisuje [Témata a hromadná správa zpráv](docs/conversation.cs.md#témata-a-hromadná-správa-zpráv). Další práci nezahajovat automaticky bez výběru úkolu s uživatelem.
 
 - **Automatická setkání a jejich hranice.** Vytvářet časová seskupení podle neaktivity, rozloučení a opětovného oslovení, umožnit opravu či sloučení chybně rozdělených setkání. Výslovná návaznost má přednost před časovým odstupem. Hranice nesmí znamenat zapomenutí tématu; běžné používání má postupně přestat vyžadovat ruční zakládání a přepínání diskusí. Současné uložené rozhovory ještě nejsou tato automatická setkání.
 - **Sjednocení pohledů.** Dokončit pohledy Právě teď, Historie, Rozhovory, Témata a Paměť nad společným proudem zpráv. Prohlížení staršího obsahu nemá měnit cíl nových zpráv; mezi pohledy se zprávy nesmějí kopírovat.
@@ -109,32 +109,6 @@ Námět potvrzený uživatelem 15. listopadu 2026.
   minimalizovaném nebo skrytém okně. Zohlednit hlasové přehrávání, ikonu u hodin a oznámení Windows.
   Upozornění při vypnutém počítači jsou mimo rozsah návrhu.
 
-## 💡 Hlasové zadávání vývojových úloh v projektech VS Code
-
-Prioritou je zadávat práci Codexu hlasem nebo textem z Miky a výsledek prohlížet ve VS Code.
-Typický povel je „Miko, oprav tuhle funkci a spusť testy“. Místní backend obslouží webovou
-i desktopovou Miku. Volba vývojového agenta je nezávislá na modelu používaném pro běžný rozhovor.
-
-- **Claude Code jako další agent.** Po první verzi s Codexem prověřit místní CLI (`claude -p`
-  se strukturovaným výstupem) nebo Claude Agent SDK pro průběh, pokračování relace a interaktivní
-  schvalování. Použít stejný výběr projektu a zobrazení výsledku v Mice. Ověřit přihlášení,
-  účtování, oprávnění a zastavení procesu ve Windows pro zvolený způsob napojení.
-  [Programové použití Claude Code](https://code.claude.com/docs/en/headless) ·
-  [Oprávnění v Agent SDK](https://code.claude.com/docs/en/agent-sdk/permissions)
-- **Codex jako první implementace.** Využít `codex app-server` v samostatné pracovní relaci
-  pro vybranou složku projektu. Agent načte a upraví soubory, spustí relevantní testy a může
-  podle jejich výsledku pokračovat. Zobrazovat postup, žádosti o schválení, možnost zastavení,
-  změněné soubory a skutečné výsledky testů. Zachovat uživatelské změny v projektu a respektovat
-  oprávnění agenta. Navázat na zkušenosti se stávajícím monitorem limitů v Mice.
-  [Codex App Server](https://learn.chatgpt.com/docs/app-server)
-- **VS Code.** V první verzi otevřít projekt nebo změněný soubor a umožnit kontrolu rozdílů.
-  Pro povely odkazující na aktivní soubor, označený kód nebo chybu v editoru doplnit kontext přes
-  API rozšíření. Zohlednit neuložené úpravy a výběr správného okna. Pro Claude Code prověřit,
-  zda lze využít jeho existující integraci pro výběr textu a otevření rozdílů z relace spuštěné
-  Mikou. Zvážit také předvyplnění zadání v panelu Claude Code pro ruční odeslání.
-  [API VS Code](https://code.visualstudio.com/api/references/vscode-api) ·
-  [Claude Code ve VS Code](https://code.claude.com/docs/en/vs-code)
-
 ## 💡 Jarvis: další rozvoj holografického zobrazení
 
 Záměr potvrzený uživatelem 20. listopadu 2026.
@@ -159,9 +133,13 @@ Náměty potvrzené uživatelem 13. listopadu 2026. Uživatel má EMEET PIXY Dua
 ## 💡 Malý základ aplikace a volitelné hlasové komponenty
 
 - **Přesné nároky volitelných komponent.** Čistými instalacemi zpřesnit odhady stažení, výsledné instalace a dočasného volného místa v `data/components.json`, včetně pomocných prostředí, zdrojů a cache. Rozlišovat velikost souborů, obsazené místo a pevné odkazy sdílené i mezi různými složkami. Staré orientační součty XTTS/CosyVoice nepovažovat za ověřené velikosti současných instalačních balíčků. CPU/GPU varianty, kompatibilní sdílení závislostí a případné zmenšení prostředí ověřit samostatně; volitelné stažení samo nezmenší instalaci se všemi zapnutými funkcemi.
-- **Rozsah případného dalšího úklidu.** Pro případné odstraňování modelů, zdrojů a sdílených cache navrhnout samostatnou volbu a kontrolu využití jinými funkcemi; uživatelské zvuky a nastavení zachovat. Vlastní cesty a sdílená prostředí nadále neodstraňovat automaticky.
+- **Úklid zdrojů CosyVoice.** Spravované modely a instalační cache už lze odstranit samostatně. Případné mazání pomocných zdrojů CosyVoice navrhnout s kontrolou, zda je nepoužívají jiné funkce. Zachovat vlastní cesty, sdílená prostředí, uživatelské zvuky a nastavení.
 - **CosyVoice pro běžné TTS.** Oddělit převod uploadovaných zvukových šablon od rozšíření pro plné TTS a prověřit využití již staženého CosyVoice2-0.5B. Čeština není deklarovaným podporovaným jazykem; před její nabídkou ověřit výslovnost, spolehlivost, kvalitu a latenci. Instalace obou enginů sama nezaručuje nejlepší kvalitu pro každý hlas či jazyk.
 - **Samostatná distribuce a čistý počítač.** Dokončit sestavení včetně vlastního Python runtime a desktopového obalu, ověřit jeho skutečnou velikost a první instalaci, aktualizaci a odinstalaci na čistém počítači. Nepřibalovat pracovní zálohy, testovací data ani osobní prostředky. Licence a podmínky distribuce řešit podle souvisejícího úkolu „Distribuovatelná Windows aplikace a postavička na ploše“.
+
+## 💡 Mobilní aplikace
+
+Náměty k mobilní aplikaci jsou v místních poznámkách `.local/mobile-app.md`.
 
 ## 💡 Ovládání prohlížeče a aplikací ve Windows
 
@@ -212,7 +190,7 @@ Automatické návrhy dlouhodobých vzpomínek zůstávají odložené; nejprve n
 
 ## 💡 Rozšíření tance podle živé hudby
 
-Hotové funkce, jednotlivé pohyby a rozhodnutí o tanci na místě popisuje [README – Hotové funkce a pohyby při tanci](README.cs.md#hotové-funkce-a-pohyby-při-tanci). Zde zůstává pouze další práce:
+Hotové funkce, jednotlivé pohyby a rozhodnutí o tanci na místě popisuje [Hotové funkce a pohyby při tanci](docs/music-and-dance.cs.md#hotové-funkce-a-pohyby-při-tanci). Zde zůstává pouze další práce:
 
 - Zlepšit spolehlivost sledování rytmu, zejména husté synkopy a nejednoznačnost polovičního/dvojnásobného tempa.
 - Kroky a zvedání celých nohou zvažovat pouze jako samostatnou komplexnější animaci mimo běžný tanec na místě.
@@ -252,6 +230,10 @@ Dotazy vést přes `/search` s výstupem `format=json` a využít stávající n
 zobrazení zdrojů a hlášení chyb. Bude možné zvolit jednoho poskytovatele pro místní model.
 [Dokumentace JSON API SearXNG](https://docs.searxng.org/dev/search_api.html).
 
+## 💡 Synchronizace s daty z hodinek
+
+Preferovanou cestou je vlastní mobilní aplikace. Podrobnosti jsou v místních poznámkách `.local/mobile-app.md`.
+
 ## 💡 Uchování diktátů mezi otevřeními pracovního okna
 
 Navazující rozšíření původního záměru z 20. listopadu 2026.
@@ -259,11 +241,29 @@ Navazující rozšíření původního záměru z 20. listopadu 2026.
 - Navrhnout dobu uchování a výslovné odstranění uloženého textu.
 - Zachovat poslední diktát i po zavření pracovního okna a nabídnout pokračování nebo nový diktát.
 
+## 💡 Vývojové úlohy s kontextem editoru VS Code
+
+- Doplnit kontext aktivního souboru, označeného kódu nebo chyby přes API rozšíření VS Code.
+  Zohlednit neuložené úpravy a výběr správného okna.
+  [API VS Code](https://code.visualstudio.com/api/references/vscode-api)
+- Prověřit návaznost na relaci přímo v panelu rozšíření VS Code, včetně otevření rozdílů
+  konkrétní úlohy a předvyplnění zadání v panelu zvoleného agenta.
+  [Claude Code ve VS Code](https://code.claude.com/docs/en/vs-code)
+
 ## 💡 Živý obraz: kompozice, kamera a video
 
 - Doplnit režim živého obrazu se zamknutou kamerou: zablokovat otáčení, zoom, posun i automatické změny záběru; zachovat řeč, mimiku, gesta a případné dvojklikové interakce.
 - U živého obrazu zachovat společný poměr stran a kompozici pozadí, postavy i rámu při změně velikosti okna. Záběr navrhnout podle dosahu animací; případné ořezávání rukou rámem má být vědomé rozhodnutí.
 - Jako další volitelné vylepšení umožnit nahrát video na pozadí vedle současných obrázků; námět zaznamenaný 15. listopadu 2026, implementaci odložit. Pro první verzi zvážit krátká videa v podporovaných formátech (například MP4/WebM), přehrávaná automaticky ve smyčce bez zvuku, s animovanou Mikou před videem a volitelným statickým rámem. Zachovat výběr obrázkových pozadí a společnou kompozici při změně velikosti okna. Rozšířit knihovnu, kontrolu uploadu, ukládání a zálohy; navrhnout velikostní limity a poskytování videa po částech bez načítání celého souboru do paměti. Ošetřit nepodporované video, chyby přehrávání a pozastavení mimo viditelné zobrazení; ověřit dopad na výkon a velikost záloh. Automatický převod a kompresi libovolných formátů posoudit samostatně. Jde o možnost živého obrazu v aplikaci, nikoli o změnu preferovaného směru postavičky na ploše.
+
+## ✔️ Hlasové zadávání vývojových úloh v projektech VS Code
+
+Mika přijímá zadání hlasem i textem a spouští zvoleného agenta nad vybranou složkou projektu.
+Panel zobrazuje průběh, schválení, výstupy příkazů, hlášené změny a umožňuje zastavení. Projekt
+a změněné soubory se dají otevřít ve VS Code. Codex používá App Server, Claude Code a GitHub
+Copilot používají ACP. Přímý hlasový povel obchází konverzační model Miky. Volný pokyn může přes
+místní nástroj modelu vložit původní přepis do konceptu. Fráze a odpovědi mají vlastní reakce na
+události. [Použití](docs/development-tasks.cs.md#hlasové-zadávání-vývojových-úloh-v-projektech-vs-code)
 
 ## ❌ 3D prostředí avatara
 

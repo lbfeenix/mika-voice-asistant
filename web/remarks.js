@@ -326,6 +326,7 @@
     refresh();
     const accepted = window.HlasSpeech?.previewRemark({
       text: format(item.text[language()]),
+      cacheAudio: true,
       emotion: item.emotion,
       canPlay: () => !automatic || (el('remarksAutomatic').checked && automaticEnvironment()),
       onPlay() {

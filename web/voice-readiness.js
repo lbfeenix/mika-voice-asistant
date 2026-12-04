@@ -6,6 +6,7 @@
     recognition: {
       loading: 'Loading speech recognition… Please wait before giving a voice command.',
       error: 'Speech recognition could not be prepared. Check the voice settings and installation.',
+      keyRequired: 'Set an ElevenLabs API key in voice settings first.',
       unavailable:
         'Speech recognition model is not cached. It will download on first transcription.',
     },
@@ -24,7 +25,7 @@
     const t = (text) => window.HlasI18n?.t(text) || text;
     banner.hidden = paused || !pending.length;
     banner.textContent = pending.map(([kind, phase]) => t(messages[kind][phase])).join(' ');
-    const failed = pending.find(([, phase]) => phase === 'error');
+    const failed = pending.find(([, phase]) => phase === 'error' || phase === 'keyRequired');
     const loading = pending.filter(([, phase]) => phase === 'loading');
     banner.dataset.summary = failed
       ? failed[0] === 'recognition'
@@ -38,10 +39,7 @@
             : 'Preparing speech'
           : 'Speech recognition model is not downloaded';
     banner.dataset.loading = String(pending.some(([, phase]) => phase === 'loading'));
-    banner.classList.toggle(
-      'error',
-      pending.some(([, phase]) => phase === 'error'),
-    );
+    banner.classList.toggle('error', !!failed);
   }
   window.HlasVoiceReadiness = {
     set(kind, phase) {

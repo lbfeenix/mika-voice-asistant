@@ -99,6 +99,7 @@ const finish = () => w.HlasSpeech.stopRemark();
   assert.equal(plays.length, 0);
   advance(500);
   assert.equal(plays.length, 1);
+  assert.equal(plays[0].cacheAudio, true);
   start();
   const first = plays.at(-1).text;
   finish();

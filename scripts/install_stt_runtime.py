@@ -7,6 +7,7 @@ import subprocess
 import venv
 
 from mika.recognition_backend import RecognitionBackend
+from mika.recognition_model import LOCAL_MODELS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -37,7 +38,7 @@ def install(root=ROOT, model=None):
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
     )
     if model is not None:
-        if model not in ("turbo", "large-v3"):
+        if model not in LOCAL_MODELS:
             raise ValueError("Unknown recognition model.")
         subprocess.run(
             [
@@ -55,5 +56,5 @@ def install(root=ROOT, model=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=("turbo", "large-v3"))
+    parser.add_argument("--model", choices=LOCAL_MODELS)
     install(model=parser.parse_args().model)

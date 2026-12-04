@@ -1,13 +1,15 @@
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from tempfile import TemporaryDirectory
 import threading
 import unittest
 from unittest.mock import Mock
+from zoneinfo import ZoneInfo
 
 from mika.calendar_reminders import (
     GOOGLE_SOURCE,
     GoogleCalendarSync,
     event_reminders,
+    sidebar_agenda,
     upcoming_events,
 )
 from mika.google_agenda import GoogleAgendaError
@@ -21,10 +23,13 @@ class CalendarReminderTests(unittest.TestCase):
         self.now = datetime.now(timezone.utc)
 
     def event(self, **overrides):
+        start = overrides.get("start", self.now + timedelta(minutes=5))
+        duration = timedelta(hours=1) if isinstance(start, datetime) else timedelta(days=1)
         return {
             "id": "event-instance",
             "iCalUID": "meeting@calendar",
-            "start": self.now + timedelta(minutes=5),
+            "start": start,
+            "end": start + duration,
             "summary": "Review\n agenda",
             "reminderMinutes": [2, 10, 20],
             **overrides,
@@ -95,7 +100,7 @@ class CalendarReminderTests(unittest.TestCase):
         agenda = Mock()
         today = self.now.date()
         normal = self.event(reminderMinutes=[])
-        past = self.event(iCalUID="past", start=self.now - timedelta(minutes=1))
+        past = self.event(iCalUID="past", start=self.now - timedelta(hours=2))
         all_day = self.event(iCalUID="all-day", start=today, summary="Holiday")
         agenda.events.side_effect = [
             [normal, past, all_day],
@@ -114,6 +119,91 @@ class CalendarReminderTests(unittest.TestCase):
             ],
         )
         self.assertEqual(agenda.events.call_args_list[0].args[-1], self.now + timedelta(days=29))
+
+    def test_calendar_displays_keep_ongoing_events_until_the_end(self):
+        zone = ZoneInfo("Europe/Prague")
+        now = datetime(2026, 12, 2, 14, 38, tzinfo=zone)
+        today = now.date()
+        start = now.replace(hour=8, minute=0)
+        end = now.replace(hour=18, minute=0)
+        ongoing = self.event(iCalUID="appointment", start=start, end=end, summary="Appointment")
+        multi_day = self.event(
+            iCalUID="multi-day",
+            start=date(2026, 12, 1),
+            end=date(2026, 12, 3),
+            summary="Multi-day event",
+        )
+        finished = self.event(
+            iCalUID="finished", start=date(2026, 12, 1), summary="Finished all-day event"
+        )
+        entries = [multi_day, finished, ongoing]
+        agenda = Mock()
+        agenda.calendars.return_value = []
+        agenda.events.return_value = entries
+        agenda.iter_events.side_effect = lambda *_: iter(entries)
+        selection = {"calendarIds": ["selected"]}
+
+        for stamp, titles in (
+            (now, ["Multi-day event", "Appointment"]),
+            (end, ["Multi-day event"]),
+            (datetime(2026, 12, 3, 0, tzinfo=zone), []),
+        ):
+            with self.subTest(stamp=stamp):
+                utc_stamp = stamp.astimezone(timezone.utc)
+                upcoming = upcoming_events(
+                    agenda, selection["calendarIds"], utc_stamp, stamp.date()
+                )
+                sidebar = sidebar_agenda(agenda, selection, utc_stamp, stamp.date(), zone)
+                self.assertEqual([row["title"] for row in upcoming["events"]], titles)
+                self.assertEqual([row["title"] for row in sidebar["events"]], titles)
+
+    def test_sidebar_orders_five_future_events_and_reads_only_todays_special_sources(self):
+        now = datetime(2026, 12, 2, 12, tzinfo=timezone.utc)
+        today = date(2026, 12, 2)
+        zone = ZoneInfo("Europe/Prague")
+        series = [
+            self.event(iCalUID=str(day), start=now + timedelta(days=day), summary=f"Event {day}")
+            for day in (-1, 1, 30, 40, 50, 60)
+        ]
+        all_day = self.event(iCalUID="all-day", start=today, summary="All day")
+        agenda = Mock()
+        agenda.calendars.return_value = [
+            {"id": "personal", "summaryOverride": "Personal"},
+            {"id": "shared", "summary": "Family"},
+        ]
+        agenda.iter_events.side_effect = [iter(series), iter([all_day, series[1]])]
+        agenda.events.side_effect = [
+            [],
+            [
+                {"summary": "Blanka", "start": today, "end": date(2026, 12, 3)},
+                {"summary": "Tomorrow", "start": date(2026, 12, 3), "end": date(2026, 12, 4)},
+            ],
+        ]
+        selection = {
+            "calendarColors": {"personal": "#f97316"},
+            "calendarIds": ["personal", "shared"],
+            "nameDayCalendarIds": ["names"],
+            "holidayCalendarIds": ["holidays"],
+        }
+
+        result = sidebar_agenda(agenda, selection, now, today, zone)
+
+        self.assertEqual(result["holidays"], [])
+        self.assertEqual(result["nameDays"], ["Blanka"])
+        self.assertEqual(
+            [row["title"] for row in result["events"]],
+            ["All day", "Event 1", "Event 30", "Event 40", "Event 50"],
+        )
+        self.assertEqual(
+            result["events"][1]["calendars"],
+            [{"name": "Family", "color": None}, {"name": "Personal", "color": "#f97316"}],
+        )
+        self.assertEqual(
+            [call.args[0] for call in agenda.iter_events.call_args_list], ["personal", "shared"]
+        )
+        self.assertEqual(
+            [call.args[0] for call in agenda.events.call_args_list], ["holidays", "names"]
+        )
 
     def test_deliver_one_copy_and_keep_acknowledgement_across_restart(self):
         for source in ("one", "two"):

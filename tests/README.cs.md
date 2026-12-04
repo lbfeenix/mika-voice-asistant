@@ -57,7 +57,7 @@ a nahrané podstavce, umístění, nastavení, validaci GLB, mazání a obnoven�
 `test_bridge_probe.py` a `test_bridge_probe.cjs` pokrývají archivovaný, volitelný most do ChatGPT:
 zjišťování nástrojů MCP, párování odpovědí, přímou promluvu, zrušení, vypršení, kontrolu původu a tokenu,
 oddělení běžného režimu a simulované předávání panelem. Nepotřebují živý tunel ani účet ChatGPT.
-Živé výsledky a omezení popisuje [protokol experimentu](../docs/CHATGPT_BRIDGE_PROBE.cs.md).
+Živé výsledky a omezení popisuje [protokol experimentu](../docs/chatgpt-bridge-probe.cs.md).
 
 Testy směrování hlasu a naslouchání ověřují oslovené otázky bez pozdravu, neoslovené navazující otázky
 ve výslovně otevřeném rozhovoru, ukončovací fráze, pozastavené časové limity nečinnosti a spuštění

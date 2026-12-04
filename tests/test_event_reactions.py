@@ -78,6 +78,26 @@ class EventReactions(unittest.TestCase):
             store.patch_settings({"eventReactions": [resolved]})
             self.assertEqual(Store(directory).resolved_events()[0], resolved)
 
+    def test_new_conversation_defaults_preserve_existing_phrase_and_edits(self):
+        output = Path(__file__).resolve().parents[1] / "test-output"
+        output.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=output) as directory:
+            store = Store(directory)
+            existing = deepcopy(store.resolved_events()[0])
+            existing.update(id="custom-conversation", event="custom", name="My command")
+            existing["phrases"] = {"cs": ["Nový rozhovor!"], "en": []}
+            store.patch_settings({"eventReactions": [existing]})
+            events = store.resolved_events()
+            self.assertEqual(events[0], existing)
+            new = next(item for item in events if item["event"] == "conversation-new")
+            self.assertEqual(new["phrases"], {"cs": [], "en": ["new conversation"]})
+            new.update(enabled=False, phrases={"cs": [], "en": []})
+            store.patch_settings({"eventReactions": events})
+            self.assertEqual(
+                next(item for item in store.resolved_events() if item["event"] == new["event"]),
+                new,
+            )
+
     def test_equivalent_phrases_within_one_event_are_not_ambiguous(self):
         item = deepcopy(load_defaults()["settings"]["eventReactions"][0])
         item["phrases"] = {"cs": ["ahoj", "AHOJ!", "ahoj"], "en": []}
@@ -139,9 +159,13 @@ class EventReactions(unittest.TestCase):
                 self.assertEqual(
                     {item["event"] for item in migrated.resolved_events()[1:]},
                     {
+                        "conversation-new",
                         "recording-warning",
                         "recording-limit",
                         "codex-limit",
+                        "development-draft",
+                        "development-start",
+                        "elevenlabs-limit",
                         "photo-retake",
                         "dictation-close",
                         "dictation-new",

@@ -18,7 +18,10 @@ export const SYSTEM_EVENTS = {
   'dictation-resume': 'Dictation - resume',
   'photo-retake': 'Photo - retake',
 
+  'development-draft': 'Development - draft task',
   'codex-limit': 'Codex - usage limit warning',
+  'elevenlabs-limit': 'ElevenLabs - credit warning',
+  'development-start': 'Development - start task',
   'recording-warning': 'Recording - approaching limit',
   'recording-limit': 'Recording - time limit reached',
   'photo-open': 'Photo - open camera',
@@ -27,6 +30,7 @@ export const SYSTEM_EVENTS = {
   'person-present': 'Camera - person present',
   'person-absent': 'Camera - person absent',
   'actions-stop': 'Actions - stop',
+  'conversation-new': 'Conversation - start new',
   wake: 'Conversation - greet',
   stop: 'Conversation - say goodbye',
   'question-input-completed': 'Question - voice input completed',
@@ -112,6 +116,8 @@ export function mountReactions(document, window) {
             item.enabled &&
             window.HlasWorkPopup?.commandAvailable(item.event) !== false &&
             ![
+              'development-draft',
+              'development-start',
               'memory-save',
               'memory-forget',
               'reminder-created',
@@ -131,6 +137,8 @@ export function mountReactions(document, window) {
           (item) =>
             item.enabled &&
             ![
+              'development-draft',
+              'development-start',
               'memory-save',
               'memory-forget',
               'reminder-created',
@@ -176,6 +184,7 @@ export function mountReactions(document, window) {
         }),
       failureAction: (motion, valid) => bridgeAction(motion, valid, { origin: 'failure' }),
       stop,
+      ...(event === 'elevenlabs-limit' ? { localSpeech: true } : {}),
       ...provided,
       ...override,
     };
@@ -192,12 +201,13 @@ export function mountReactions(document, window) {
   for (const kind of ['reminder-created', 'reminder-cancelled', 'reminder-fired'])
     operations.set(kind, () => true);
   const api = {
-    async setCodexLimitText(text, code) {
+    setCodexLimitText: (text, code) => api.setLimitText('codex-limit', text, code),
+    async setLimitText(event, text, code) {
       await api.flush();
       return save(() => {
         const next = structuredClone(library),
-          item = next.find((entry) => entry.event === 'codex-limit');
-        if (!item) throw Error('The Codex warning event is unavailable.');
+          item = next.find((entry) => entry.event === event);
+        if (!item) throw Error('The limit warning event is unavailable.');
         item.text[code] = text ? [text] : [];
         return next;
       });
@@ -219,6 +229,7 @@ export function mountReactions(document, window) {
     },
     run: (event, provided) => runner.run(event, options(event, provided)),
     request: (event, provided = {}) => {
+      if (event === 'conversation-new') return window.HlasChat?.startNewConversation();
       if (event === 'speech-stop') {
         window.HlasSpeech.stopAnswer();
         return runner.run(event, options(event, provided));
@@ -440,33 +451,21 @@ export function mountReactions(document, window) {
   });
   function refreshVocal(editor, selected = editor.vocal.value) {
     const language = el('uiLanguage')?.value || 'en',
-      kinds = new Map();
-    for (const group of window.HlasVocalLibrary?.groups?.() || []) {
-      kinds.set(group.id, group.labels[language] || group.labels.en || group.labels.cs || group.id);
-    }
-    for (const clip of window.HlasVocalReactions?.clips?.() || []) {
-      if (clip.kind && !kinds.has(clip.kind))
-        kinds.set(
-          clip.kind,
-          clip.labels[language] || clip.labels.en || clip.labels.cs || clip.kind,
-        );
-    }
+      sounds = (window.HlasVocalLibrary?.groups?.() || []).map(({ id, labels, builtin }) => ({
+        id,
+        name: labels[language] || labels.en || labels.cs || id,
+        builtin,
+      }));
     editor.vocal.replaceChildren(new window.Option(t('No saved sound'), ''));
-    if (selected && !kinds.has(selected))
+    if (selected && !sounds.some((sound) => sound.id === selected))
       editor.vocal.add(
         new window.Option(t('Unavailable saved sound') + ' · ' + selected, selected),
       );
-    const groups = window.HlasVocalLibrary?.groups?.() || [];
-    const sounds = [...kinds].map(([id, name]) => ({
-      id,
-      name,
-      builtin: groups.find((group) => group.id === id)?.builtin,
-    }));
     for (const sound of sortLibraryItems(sounds, language))
       editor.vocal.add(new window.Option(sound.name, sound.id));
     editor.vocal.value = selected;
   }
-  for (const name of ['hlas:vocal-reactions', 'hlas:vocal-library', 'hlas:ui-language'])
+  for (const name of ['hlas:vocal-library', 'hlas:ui-language'])
     window.addEventListener(name, () => {
       for (const editor of editors.values()) refreshVocal(editor);
     });

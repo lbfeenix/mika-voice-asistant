@@ -83,15 +83,9 @@ class MessageTranslationTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(dir=output)
         self.addCleanup(self.temporary.cleanup)
         self.store = Store(self.temporary.name)
-        events = deepcopy(self.store.effective_settings()["eventReactions"][:1])
-        for template in self.store.effective_settings()["eventReactions"]:
-            if (
-                template["event"].startswith(("work-", "dictation-"))
-                or template["event"] == "photo-retake"
-            ):
-                item = deepcopy(template)
-                item.update(enabled=False, phrases={"cs": [], "en": []}, text={"cs": [], "en": []})
-                events.append(item)
+        events = self.store.effective_settings()["eventReactions"]
+        for item in events[1:]:
+            item.update(enabled=False, phrases={"cs": [], "en": []}, text={"cs": [], "en": []})
         events[0]["phrases"] = {"cs": ["ahoj"], "en": ["hello"]}
         events[0]["text"] = {"cs": ["Vítej, {user}."], "en": ["Welcome, {user}."]}
         self.store.patch_settings(
@@ -114,6 +108,17 @@ class MessageTranslationTests(unittest.TestCase):
         self.assertNotEqual(self.service.status()["phase"], "running")
         self.assertFalse(self.chat_lock.locked())
         return self.service.status()
+
+    def expected_requests(self, completed=()):
+        snapshot = text_settings(self.store.effective_settings())
+        entries = translation_entries(snapshot, "en", "cs")
+        batches = (
+            entries[offset : offset + BATCH_SIZE] for offset in range(0, len(entries), BATCH_SIZE)
+        )
+        return sum(
+            any(entry["value"] and entry["id"] not in completed for entry in batch)
+            for batch in batches
+        )
 
     def test_translation_keeps_source_orders_variants_and_undoes_after_restart(self):
         self.store.patch_settings(
@@ -172,6 +177,10 @@ class MessageTranslationTests(unittest.TestCase):
         self.assertEqual(self.finish()["phase"], "error")
         self.assertTrue(self.service.progress_path.exists())
         self.assertEqual(len(self.connection.calls), 3)
+        completed = json.loads(self.service.progress_path.read_text(encoding="utf-8"))["results"]
+        first_request = json.loads(self.connection.calls[0][1][0]["content"])
+        self.assertTrue({item["id"] for item in first_request["items"]} <= completed.keys())
+        remaining_batches = self.expected_requests(completed)
         connection = FakeConnection()
         self.service = MessageTranslation(
             Store(self.temporary.name), lambda: connection, self.chat_lock
@@ -179,10 +188,12 @@ class MessageTranslationTests(unittest.TestCase):
         self.service.start("en", "test-model")
         state = self.finish()
         self.assertEqual(state["phase"], "completed", state)
-        self.assertEqual(state["resumedItems"], 25)
-        remaining_batches = (state["total"] - state["resumedItems"] + BATCH_SIZE - 1) // BATCH_SIZE
+        self.assertEqual(state["resumedItems"], len(completed))
         self.assertEqual(len(connection.calls), remaining_batches)
         self.assertEqual(len(state["usage"]), 3 + remaining_batches)
+        for _, history, _ in connection.calls:
+            batch = json.loads(history[0]["content"])["items"]
+            self.assertTrue(all(item["id"] not in completed for item in batch))
         self.assertFalse(self.service.progress_path.exists())
 
     def test_changed_source_does_not_reuse_stale_partial_translations(self):
@@ -219,6 +230,7 @@ class MessageTranslationTests(unittest.TestCase):
 
     def test_malformed_json_is_retried_only_for_its_batch(self):
         original = self.connection.answer
+        requests = self.expected_requests()
 
         def answer(*args, **options):
             text, usage = original(*args, **options)
@@ -230,9 +242,7 @@ class MessageTranslationTests(unittest.TestCase):
             self.service.start("en", "test-model")
             state = self.finish()
         self.assertEqual(state["phase"], "completed", state)
-        self.assertEqual(
-            len(self.connection.calls), (state["total"] + BATCH_SIZE - 1) // BATCH_SIZE + 1
-        )
+        self.assertEqual(len(self.connection.calls), requests + 1)
         self.assertIn("validationError", json.loads(self.connection.calls[1][1][0]["content"]))
 
     def add_other_command(self):
@@ -287,6 +297,7 @@ class MessageTranslationTests(unittest.TestCase):
 
     def test_cross_event_collisions_repair_only_commands_and_preserve_other_translations(self):
         events = self.add_other_command()
+        requests = self.expected_requests()
 
         def translate(result):
             payload = json.loads(self.connection.calls[-1][1][0]["content"])
@@ -306,9 +317,7 @@ class MessageTranslationTests(unittest.TestCase):
         self.assertEqual(state["phase"], "completed", state)
         self.assertEqual(state["repairRounds"], 1)
         self.assertEqual(state["conflicts"], [])
-        self.assertEqual(
-            len(self.connection.calls), (state["total"] + BATCH_SIZE - 1) // BATCH_SIZE + 1
-        )
+        self.assertEqual(len(self.connection.calls), requests + 1)
         saved = self.store.effective_settings()
         self.assertEqual(saved["jarvisMotionRepliesCs"], saved["jarvisMotionRepliesEn"])
         self.assertEqual(saved["eventReactions"][0]["phrases"]["cs"], events[0]["phrases"]["en"])
@@ -316,6 +325,7 @@ class MessageTranslationTests(unittest.TestCase):
     def test_unresolved_cross_event_collisions_are_bounded_and_never_saved(self):
         self.add_other_command()
         before = self.store.config_path.read_bytes()
+        requests = self.expected_requests()
 
         def collide(result):
             for key in result:
@@ -327,9 +337,7 @@ class MessageTranslationTests(unittest.TestCase):
         state = self.finish()
         self.assertEqual(state["phase"], "error")
         self.assertEqual(state["repairRounds"], 2)
-        self.assertEqual(
-            len(self.connection.calls), (state["total"] + BATCH_SIZE - 1) // BATCH_SIZE + 2
-        )
+        self.assertEqual(len(self.connection.calls), requests + 2)
         self.assertEqual(
             state["conflicts"][0]["eventIds"],
             sorted([self.store.effective_settings()["eventReactions"][0]["id"], "other-command"]),

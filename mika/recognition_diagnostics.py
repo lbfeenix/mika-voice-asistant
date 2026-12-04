@@ -121,6 +121,7 @@ class RecognitionDiagnostics:
             "empty",
             "actions",
             "camera",
+            "development",
             "music",
             "animation",
             "wake",

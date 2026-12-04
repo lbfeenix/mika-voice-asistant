@@ -1034,6 +1034,19 @@ async function clip(text) {
   assert.equal(diagnosticReports.at(-1).reason, 'address');
   assert.equal(transcriptBefore(), beforeStartupSpeech + 1);
   assert.equal(window.HlasListener.conversationActive, false);
+  window.HlasDevelopmentTasks = {
+    voice(text, addressed, afterPrefix) {
+      assert.equal(text, 'zpust vývojovou úlohu.');
+      assert.equal(addressed, true);
+      assert.equal(afterPrefix(text, 'zpust vývojovou úlohu'), '');
+      return 'Submitting the development task…';
+    },
+  };
+  await clip('Miko, zpust vývojovou úlohu.');
+  delete window.HlasDevelopmentTasks;
+  assert.equal(diagnosticReports.at(-1).outcome, 'development');
+  assert.equal(diagnosticReports.at(-1).routed_text, 'zpust vývojovou úlohu.');
+  assert.equal(transcriptBefore(), beforeStartupSpeech + 1);
   fire('hlas:ready');
   await drain();
   assert.equal(

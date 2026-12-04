@@ -36,7 +36,6 @@
       turn !== null &&
       el('waitingVocalEnabled')?.checked &&
       el('speechEnabled')?.checked !== false &&
-      !!el('speechVoice')?.value &&
       selectedGroups('waitingVocalGroup').length > 0 &&
       !window.HlasListener?.capturing &&
       !window.HlasResources?.active
@@ -220,7 +219,6 @@
       el('monologueVocalEnabled')?.checked &&
       el('speechEnabled')?.checked !== false &&
       selectedGroups('monologueVocalGroup').length > 0 &&
-      !!el('speechVoice')?.value &&
       !!window.HlasListener?.capturePlaybackAllowed &&
       !window.HlasResources?.active
     );

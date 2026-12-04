@@ -7,7 +7,9 @@ from mika.config_defaults import (
     validate_remark_library,
     validate_remark_schedule,
 )
+from mika.elevenlabs import TTS_MODELS
 from mika.resource_policy import RESOURCE_THRESHOLDS
+from mika.message_translation import phrase_conflicts
 from mika.reaction_config import validate_reactions
 from mika.state_config import validate_states, bundled_states
 from mika.camera_config import LEGACY_CAMERA_ACTIONS, validate_camera_commands
@@ -48,6 +50,7 @@ CHECKS = {
     "autoTranscribe",
     "autoSendSTT",
     "codexLimitsEnabled",
+    "elevenLabsLimitsEnabled",
     "listenWhileSpeaking",
     "interruptOnQuestion",
     "autoSpeak",
@@ -80,6 +83,8 @@ CHECKS = {
     "weatherEnabled",
 }
 CHOICES = {
+    "developmentAgent": {"claude-code", "codex", "github-copilot"},
+    "elevenLabsTtsModel": TTS_MODELS,
     "llmProvider": {"chatgpt", "ollama"},
     "ollamaKeepAliveSeconds": {"", "0", "30", "60", "120", "300", "600", "1800", "3600"},
     "localWebSearchProvider": {"ddgs", "none", "ollama"},
@@ -92,7 +97,7 @@ CHOICES = {
     "uiLanguage": {"cs", "en"},
     "communicationLanguage": {"cs", "en"},
     "recognitionLanguage": {"communication", "cs", "en", "auto"},
-    "model": {"turbo", "large-v3"},
+    "model": {"elevenlabs", "large-v3", "turbo"},
     "device": {"cuda", "cpu"},
     "musicDanceIntensity": {"0.5", "1", "1.5", "2"},
     "musicDanceRhythm": {"auto", "half", "every"},
@@ -127,6 +132,7 @@ CHOICES = {
     "weatherRefreshMinutes": {"1", "5", "10", "30", "60"},
 }
 TEXTS = {
+    "developmentProjectPath": 1024,
     "jarvisMotionRepliesCs": 40039,
     "jarvisMotionRepliesEn": 40039,
     "microphone": 256,
@@ -358,11 +364,33 @@ def validated_settings(values):
                 for profile in value.values():
                     valid = isinstance(profile, dict) and set(profile) <= {
                         "assistantAddress",
+                        "speechEngine",
                         "speechVoice",
+                        "speechVoices",
                     }
                     if not valid:
                         break
                     for field, text in profile.items():
+                        engines = {"elevenlabs", "piper", "xtts"}
+                        if field == "speechEngine":
+                            valid = isinstance(text, str) and text in engines
+                            if not valid:
+                                break
+                            continue
+                        if field == "speechVoices":
+                            valid = (
+                                isinstance(text, dict)
+                                and set(text) <= engines
+                                and all(
+                                    isinstance(voice, str)
+                                    and len(voice) <= 256
+                                    and not any(ord(char) < 32 for char in voice)
+                                    for voice in text.values()
+                                )
+                            )
+                            if not valid:
+                                break
+                            continue
                         valid = (
                             isinstance(text, str)
                             and len(text) <= (256 if field == "speechVoice" else 80)
@@ -833,12 +861,28 @@ class Store(TopicStorage):
         for default in self.defaults["settings"]["eventReactions"]:
             if (
                 default["event"]
-                in {"recording-warning", "recording-limit", "codex-limit", "photo-retake"}
+                in {
+                    "conversation-new",
+                    "development-draft",
+                    "codex-limit",
+                    "development-start",
+                    "elevenlabs-limit",
+                    "photo-retake",
+                    "recording-limit",
+                    "recording-warning",
+                }
                 or default["event"].startswith(("work-", "dictation-"))
             ) and default["event"] not in existing:
                 item = deepcopy(default)
                 while item["id"] in identifiers:
                     item["id"] += "-system"
+                if item["event"] == "conversation-new":
+                    for language in item["phrases"]:
+                        if any(
+                            item["id"] in conflict["eventIds"]
+                            for conflict in phrase_conflicts([*items, item], language)
+                        ):
+                            item["phrases"][language] = []
                 identifiers.add(item["id"])
                 items.append(item)
         return items

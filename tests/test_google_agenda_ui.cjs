@@ -6,6 +6,7 @@ const { JSDOM } = require('jsdom');
 const dom = new JSDOM(readPageHtml(), {
   url: 'http://127.0.0.1:8765',
   runScripts: 'outside-only',
+  pretendToBeVisual: true,
 });
 const window = dom.window;
 const el = (id) => window.document.getElementById(id);
@@ -14,6 +15,8 @@ let selection = { connectionId: 'test-connection-id', calendarIds: [], taskListI
 let poll;
 let syncSeconds = 60;
 let eventReads = 0;
+let nameDays = ['Blanka'];
+let holidays = [];
 window.setTimeout = (callback) => {
   poll = callback;
 };
@@ -54,8 +57,31 @@ window.fetch = async (url, options) => {
       result = { syncSeconds };
       break;
     case 'events':
+      const body = JSON.parse(options.body);
+      assert.match(body.today, /^\d{4}-\d{2}-\d{2}$/);
+      if (body.sidebar) {
+        result = {
+          hasCalendars: selection.calendarIds.length > 0,
+          unavailable: 0,
+          events: selection.calendarIds.length
+            ? [
+                {
+                  title: '<b>Meeting</b>',
+                  start: '2026-11-28T13:00:00+01:00',
+                  allDay: false,
+                  calendars: [
+                    { name: '<b>calendar</b>', color: selection.calendarColors?.calendar },
+                    { name: 'Family', color: null },
+                  ],
+                },
+              ]
+            : [],
+          nameDays: selection.nameDayCalendarIds?.length ? nameDays : null,
+          holidays,
+        };
+        break;
+      }
       eventReads++;
-      assert.match(JSON.parse(options.body).today, /^\d{4}-\d{2}-\d{2}$/);
       result = {
         hasCalendars: true,
         unavailable: 0,
@@ -96,16 +122,70 @@ window.fetch = async (url, options) => {
   await poll();
   assert.equal(el('googleAuthorization').hidden, true);
   await el('googleSources').onclick();
-  assert.equal(el('googleCalendars').firstChild.textContent, '<b>calendar</b>');
+  assert.equal(
+    el('googleCalendars').firstChild.querySelector('label').textContent,
+    '<b>calendar</b>',
+  );
   assert.equal(el('googleCalendars').querySelector('b'), null);
   assert.equal(el('googleTaskLists').querySelector('input').checked, true);
   const calendar = el('googleCalendars').querySelector('input');
+  const color = el('googleCalendars').querySelector('input[type="color"]');
+  assert.equal(color.hidden, true);
   calendar.checked = true;
   calendar.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(color.hidden, false);
+  const second = el('googleCalendars').lastChild;
+  const secondCheckbox = second.querySelector('input');
+  const role = second.querySelector('select');
+  assert.equal(role.disabled, true);
+  secondCheckbox.checked = true;
+  secondCheckbox.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(role.disabled, false);
+  role.value = 'nameDayCalendarIds';
+  role.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(second.querySelector('input[type="color"]').hidden, true);
   assert.equal(el('googleSaveSources').disabled, false);
   await el('googleSaveSources').onclick();
   assert.deepEqual(selection.calendarIds, ['calendar']);
+  assert.equal(el('googleSaveSources').disabled, true);
+  color.value = '#f97316';
+  color.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(el('googleSaveSources').disabled, false);
+  await el('googleSaveSources').onclick();
+  assert.deepEqual(selection.calendarColors, { calendar: '#f97316' });
+  assert.deepEqual(selection.nameDayCalendarIds, ['z']);
   assert.deepEqual(selection.taskListIds, ['inbox']);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(el('sidebarAgenda').hidden, false);
+  const sidebarEvent = el('sidebarEvents').firstElementChild;
+  assert.match(sidebarEvent.textContent, /<b>Meeting<\/b>/);
+  assert.doesNotMatch(sidebarEvent.textContent, /calendar|Family/);
+  const [dot, fallbackDot] = sidebarEvent.querySelectorAll('.sidebar-calendar-dot');
+  assert.equal(dot, sidebarEvent.firstChild);
+  assert.equal(dot.title, '<b>calendar</b>');
+  assert.equal(dot.style.backgroundColor, 'rgb(249, 115, 22)');
+  assert.equal(fallbackDot.title, 'Family');
+  assert.equal(fallbackDot.style.backgroundColor, 'rgb(59, 130, 246)');
+  assert.equal(el('sidebarEvents').querySelector('b'), null);
+  const dayText = (id) => el(id).textContent.trim().replace(/\s+/g, ' ');
+  assert.equal(dayText('sidebarNameDays'), 'Name day today: Blanka');
+  assert.equal(el('sidebarNameDays').hidden, false);
+  assert.equal(el('sidebarHolidays').hidden, true);
+  holidays = ['Christmas'];
+  await poll();
+  assert.equal(dayText('sidebarHolidays'), 'Public holiday today: Christmas');
+  assert.equal(el('sidebarHolidays').hidden, false);
+  nameDays = [];
+  await poll();
+  assert.equal(el('sidebarNameDays').hidden, true);
+  assert.equal(el('sidebarHolidays').hidden, false);
+  holidays = [];
+  await poll();
+  assert.equal(el('sidebarCalendarDays').hidden, true);
+  assert.equal(el('sidebarUpcoming').hidden, false);
+  await el('googleSources').onclick();
+  assert.equal(el('googleCalendars').querySelector('input[type="color"]').value, '#f97316');
+  assert.equal(el('googleCalendars').lastChild.querySelector('select').value, 'nameDayCalendarIds');
   assert.equal(el('googleSaveSources').disabled, true);
   const upcoming = el('googleUpcomingPanel');
   assert.equal(upcoming.hidden, false);
@@ -124,6 +204,7 @@ window.fetch = async (url, options) => {
   assert.equal(el('googleCalendars').childElementCount, 0);
   assert.equal(upcoming.hidden, true);
   assert.equal(events.childElementCount, 0);
+  assert.equal(el('sidebarAgenda').hidden, true);
   console.log('Google Calendar and Tasks settings UI passed.');
 })()
   .catch((error) => {

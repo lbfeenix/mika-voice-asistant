@@ -14,9 +14,20 @@ import wave
 
 from mika.vocal_reactions import ID, MAX_AUDIO_BYTES, audio_details
 from mika.bundled_assets import BUNDLED_ID, asset_catalog, asset_path, require_custom
+from mika.elevenlabs import VOICE
+from mika.vocal_generation import (
+    MAX_PROMPT,
+    MODELS,
+    generation_error,
+    prompt_parts,
+    reaction_model,
+    synthesize,
+    variant_prompts,
+)
 
 MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 LOCK = threading.RLock()
+GENERATING = set()
 
 
 class VocalLibrary:
@@ -117,6 +128,17 @@ class VocalLibrary:
                     or not re.fullmatch("[0-9a-f]{64}", item["sha256"])
                 ):
                     raise ValueError("Invalid vocal recording metadata.")
+                generated = item.get("generated")
+                if generated is not None and (
+                    not isinstance(generated, dict)
+                    or not isinstance(generated.get("voice"), str)
+                    or not VOICE.fullmatch(generated["voice"])
+                    or not isinstance(generated.get("model"), str)
+                    or generated["model"] not in MODELS
+                    or not isinstance(generated.get("prompt"), str)
+                    or not 1 <= len(generated["prompt"]) <= MAX_PROMPT
+                ):
+                    raise ValueError("Invalid generated vocal reaction metadata.")
                 files.add(identifier)
         if len(files) > 200:
             raise ValueError("Too many vocal recordings.")
@@ -296,6 +318,71 @@ class VocalLibrary:
             for path in (self.directory / "cache").glob(identifier + "-*"):
                 path.unlink(missing_ok=True)
 
+    def generate(self, group_id, prompt, voice, model, provider):
+        require_custom(group_id)
+        if error := generation_error(provider, voice, model):
+            raise ValueError(error)
+        model = reaction_model(model)
+        language = VOICE.fullmatch(voice)[1]
+        variants = [prompt_parts(line, language)[0] for line in variant_prompts(prompt)]
+        self.initialize()
+        with LOCK:
+            self._group(self._load(), group_id)
+            key = (self.directory, group_id)
+            if key in GENERATING:
+                raise ValueError("This vocal reaction is already being generated.")
+            GENERATING.add(key)
+        try:
+            sounds = [synthesize(provider, line, voice, model) for line in variants]
+            if self.directory != key[0]:
+                raise ValueError("The vocal reaction library changed during generation.")
+            return self._replace_generated(group_id, voice, model, sounds)
+        finally:
+            with LOCK:
+                GENERATING.remove(key)
+
+    def _replace_generated(self, group_id, voice, model, sounds):
+        sounds = [(prompt, self.normalize(data)) for prompt, data in sounds]
+        with LOCK:
+            doc = self._load()
+            group = self._group(doc, group_id)
+            if (
+                sum(len(item["files"]) for item in doc["groups"] if item is not group) + len(sounds)
+                > 200
+            ):
+                raise ValueError("The vocal library supports at most 200 recordings.")
+            previous = [item["id"] for item in group["files"]]
+            paths = []
+            group["files"] = []
+            gender = self.gender()
+            try:
+                for prompt, data in sounds:
+                    identifier = "generated-" + uuid.uuid4().hex
+                    path = self.directory / "sources" / (identifier + ".wav")
+                    paths.append(path)
+                    path.write_bytes(data)
+                    group["files"].append(
+                        {
+                            **audio_details(data),
+                            "id": identifier,
+                            "name": "vocal-reaction.wav",
+                            "gender": gender,
+                            "generated": {"prompt": prompt, "voice": voice, "model": model},
+                        }
+                    )
+                doc["revision"] += 1
+                self._save(doc)
+            except BaseException:
+                for path in paths:
+                    path.unlink(missing_ok=True)
+                raise
+            try:
+                self._remove_files(previous)
+            except OSError:
+                # The index has already switched to the new sound. An old file may be in use.
+                pass
+            return group["files"][0]["id"]
+
     def delete(self, group_id, file_id=None):
         require_custom(group_id)
         require_custom(file_id)
@@ -354,7 +441,7 @@ class VocalLibrary:
         )
 
     def _converted(self, item, voice, speed):
-        if not voice:
+        if not voice or item.get("generated"):
             return None
         key = self._key(item, voice, speed)
         record = self.directory / "cache" / (key + ".json")
@@ -374,10 +461,11 @@ class VocalLibrary:
             # An unusable derivative is missing; the valid original remains usable.
             return None
 
-    def catalog(self, voice="", speed=None):
+    def catalog(self, voice="", speed=None, *, model="", legacy_conversion=True):
         if not isinstance(voice, str) or len(voice) > 256:
             raise ValueError("Invalid voice ID.")
         self.initialize()
+        model = reaction_model(model)
         speed = self.speed() if speed is None else self.validate_speed(speed)
         gender = self.gender()
         with LOCK:
@@ -391,14 +479,22 @@ class VocalLibrary:
                 )
                 files = []
                 for item in group["files"]:
-                    self._source(item)
-                    converted = self._converted(item, voice, speed)
-                    eligible = not gender or item["gender"] == gender
+                    generated = item.get("generated")
+                    try:
+                        self._source(item)
+                    except (OSError, ValueError):
+                        if generated or not legacy_conversion:
+                            continue
+                        raise
+                    converted = self._converted(item, voice, speed) if legacy_conversion else None
+                    eligible = bool(generated) or not gender or item["gender"] == gender
                     files.append(
                         {
                             **item,
                             "converted": converted is not None,
                             "eligible": eligible,
+                            "outdated": bool(generated)
+                            and (generated["voice"] != voice or generated["model"] != model),
                             "convertedSeconds": converted[1]["audio_seconds"]
                             if converted
                             else None,
@@ -416,7 +512,7 @@ class VocalLibrary:
                                 "id": item["id"],
                                 "kind": group["id"],
                                 "labels": labels,
-                                "original": converted is None,
+                                "original": converted is None and not generated,
                                 "unreviewed": bool(converted),
                             }
                         )
@@ -437,7 +533,16 @@ class VocalLibrary:
                 "clips": clips,
             }
 
-    def read(self, voice, file_id, original=False, speed=None, require_converted=False):
+    def read(
+        self,
+        voice,
+        file_id,
+        original=False,
+        speed=None,
+        require_converted=False,
+        *,
+        legacy_conversion=True,
+    ):
         self.initialize()
         self._identifier(file_id)
         speed = self.speed() if speed is None else self.validate_speed(speed)
@@ -455,7 +560,9 @@ class VocalLibrary:
             if item is None:
                 raise ValueError("Vocal recording not found.")
             source = self._source(item)
-            converted = None if original else self._converted(item, voice, speed)
+            converted = (
+                None if original or not legacy_conversion else self._converted(item, voice, speed)
+            )
             if require_converted and converted is None:
                 raise ValueError("The converted recording is not ready.")
             data = converted[0] if converted else source
@@ -467,7 +574,7 @@ class VocalLibrary:
         defaults = self.defaults()
         for group in catalog["groups"]:
             for item in group["files"]:
-                if item["eligible"] and not item["converted"]:
+                if not item.get("generated") and item["eligible"] and not item["converted"]:
                     clips.append(
                         {
                             "id": item["id"],

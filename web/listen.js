@@ -35,6 +35,7 @@
     lastReferenceStatus = '',
     referenceStorageError = false,
     referenceWrite = Promise.resolve();
+  const onlineRecognition = () => el('model').value === 'elevenlabs';
   function updateReferenceStatus() {
     if (referenceAudio && referenceAudio.language !== recognitionLanguage()) referenceAudio = null;
     const output = el('recognitionReferenceStatus');
@@ -83,7 +84,7 @@
     return referenceWrite;
   }
   async function restoreReference(audioContext, microphone, language, generation) {
-    if (!tuning().referenceAudio) return;
+    if (onlineRecognition() || !tuning().referenceAudio) return;
     await referenceWrite;
     if (generation !== run) return;
     const previous = referenceAudio;
@@ -348,7 +349,8 @@
     capturing = false;
     localPending = true;
     gate();
-    status('Recognizing speech locally…');
+    const online = onlineRecognition();
+    status(online ? 'Transcribing recording with ElevenLabs…' : 'Recognizing speech locally…');
     controller = new AbortController();
     const signal = controller.signal;
     try {
@@ -362,6 +364,7 @@
       let requestBlob = blob,
         reference = null;
       if (
+        !online &&
         tuning().referenceAudio &&
         referenceAudio &&
         referenceAudio.rate === rate &&
@@ -379,8 +382,7 @@
         const combined = await encode([...data.blocks, gap, ...referenceAudio.blocks], rate);
         requestBlob = combined.blob;
       }
-      // Silero filters non-speech before Whisper. Segmentation itself is based
-      // on input level and pauses, not semantic sentence boundaries.
+      // Input levels and pauses determine segmentation for either provider.
       const query = new URLSearchParams({
         model: el('model').value,
         device: el('device').value,
@@ -415,7 +417,9 @@
         method: 'POST',
         headers: {
           'Content-Type': 'audio/wav',
-          'X-STT-Hints': encodeURIComponent(JSON.stringify(phrases)),
+          ...(online
+            ? { 'X-Local-Token': window.HlasSettings?.csrf || '' }
+            : { 'X-STT-Hints': encodeURIComponent(JSON.stringify(phrases)) }),
           ...(reference
             ? { 'X-STT-Reference': encodeURIComponent(JSON.stringify(reference)) }
             : {}),
@@ -489,8 +493,23 @@
       const routed = router.route(result.text, Date.now());
       const matchedWake = router.afterWake(result.text) !== null;
       const matchedAddress = VoiceRouting.afterPrefix(result.text, router.address) !== null;
+      if (routed.kind === 'question' && !data.limit) {
+        const developmentStatus = window.HlasDevelopmentTasks?.voice(
+          routed.text,
+          matchedAddress || matchedWake,
+          VoiceRouting.afterPrefix,
+        );
+        if (developmentStatus) {
+          outcome = 'development';
+          routedText = routed.text;
+          lastCommandStatus = developmentStatus;
+          status(developmentStatus);
+          return;
+        }
+      }
       const wordCount = result.text.match(/[\p{L}\p{N}]+/gu)?.length || 0;
       if (
+        !online &&
         tuning().referenceAudio &&
         !result.quality_warning &&
         routed.kind === 'question' &&
@@ -668,9 +687,16 @@
     starting = true;
     lastCommandStatus = '';
     const generation = ++run;
-    window.HlasRecognition?.prepare();
+    const preparation = window.HlasRecognition?.prepare();
     try {
       await window.HlasSettings?.beforeSend?.();
+      if (onlineRecognition()) {
+        const phase = await preparation;
+        if (phase === 'unavailable')
+          throw new Error('Set an ElevenLabs API key in voice settings first.');
+        if (phase !== 'ready')
+          throw new Error('ElevenLabs speech recognition could not be prepared.');
+      }
       if (generation !== run) return;
       router = new VoiceRouting({
         address: el('assistantAddress').value.trim(),

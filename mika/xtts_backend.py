@@ -45,7 +45,7 @@ class XttsBackend:
                     raise ValueError("Duplicate XTTS voice ID.")
                 self.items[identifier] = {
                     "id": identifier,
-                    "name": "XTTS Â· " + voice["name"],
+                    "name": voice["name"],
                     "speaker": voice["name"],
                     "language": language,
                     "engine": "xtts",
@@ -105,6 +105,22 @@ class XttsBackend:
         if not isinstance(identifier, str) or identifier not in self.items:
             raise ValueError("Choose an available XTTS voice.")
         return self.items[identifier]
+
+    def audio_model_identity(self):
+        options = self.options()
+        source = manifest(self.root)
+        directory = self.root / options["modelDirectory"]
+        model_files = {}
+        for name in MODEL_FILES:
+            if name != "LICENSE.txt":
+                stat = (directory / name).stat()
+                model_files[name] = (stat.st_size, stat.st_mtime_ns)
+        return {
+            "model": source["repository"],
+            "modelDirectory": options["modelDirectory"],
+            "modelRevision": source["revision"],
+            "modelFiles": model_files,
+        }
 
     def voices(self):
         installed = self.available()

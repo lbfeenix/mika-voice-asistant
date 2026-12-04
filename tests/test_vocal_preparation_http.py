@@ -1,4 +1,4 @@
-"""Preparation routes enforce local request protection and forward job identity."""
+"""The former CosyVoice preparation endpoints are unavailable in the app."""
 
 import ast
 from pathlib import Path
@@ -56,36 +56,12 @@ class PreparationHTTPTests(unittest.TestCase):
         namespace["do_POST"](fake)
         return replies[0], calls
 
-    def test_start_preserves_voice_speed_and_selection_revision(self):
-        reply, calls = self.request(
-            "/api/vocal-reactions/ensure",
-            {"voice": "voice-a", "speed": 1.15, "retry": True, "client": "tab", "selection": 4},
-        )
-        self.assertEqual(reply[0], 200)
-        self.assertEqual(calls, [("ensure", ("voice-a", 1.15, True, "tab", 4))])
-
-    def test_cancel_includes_job_revision(self):
-        reply, calls = self.request(
-            "/api/vocal-reactions/cancel", {"voice": "voice-a", "revision": 3}
-        )
-        self.assertEqual(reply[0], 200)
-        self.assertEqual(calls, [("cancel", ("voice-a", 3))])
-
-    def test_bad_token_or_remote_origin_starts_nothing(self):
-        for extra in ({"token": "wrong"}, {"origin": "https://example.com"}):
-            with self.subTest(extra=extra):
-                reply, calls = self.request(
-                    "/api/vocal-reactions/ensure", {"voice": "voice-a"}, **extra
-                )
-                self.assertEqual(reply[0], 403)
+    def test_old_routes_do_not_start_or_cancel_conversion(self):
+        for route in ("ensure", "cancel"):
+            with self.subTest(route=route):
+                reply, calls = self.request(f"/api/vocal-reactions/{route}", {"voice": "local"})
+                self.assertEqual(reply[0], 404)
                 self.assertEqual(calls, [])
-
-    def test_invalid_retry_is_rejected(self):
-        reply, calls = self.request(
-            "/api/vocal-reactions/ensure", {"voice": "voice-a", "retry": "yes"}
-        )
-        self.assertEqual(reply[0], 400)
-        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

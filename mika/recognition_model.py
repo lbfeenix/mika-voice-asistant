@@ -2,6 +2,11 @@
 
 from pathlib import Path
 
+LOCAL_MODELS = {
+    "large-v3": "Systran/faster-whisper-large-v3",
+    "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+}
+
 
 def model_path(model_name, cached_only):
     from faster_whisper.utils import download_model
