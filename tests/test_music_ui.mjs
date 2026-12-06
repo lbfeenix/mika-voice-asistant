@@ -42,7 +42,10 @@ function fixture(conversation = false) {
     t: (text) => (w.HlasI18n.language === 'cs' ? cs[text] || text : text),
   };
   if (conversation) d.body.classList.add('conversation-page');
-  if (conversation) w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
+  if (conversation) {
+    readPageHtml.loadDialogs(w);
+    w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
+  }
   const input = {
     running: false,
     calls: [],

@@ -1,10 +1,13 @@
+const { readTemplates } = require('./page-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 
 (async () => {
   const dom = new JSDOM(
-    '<div id="avatarStage"></div><audio id="speechPlayer"></audio><input id="avatarEnabled" type="checkbox" checked><input id="jarvisIdle" type="checkbox" checked>',
+    '<div id="avatarStage"><div id="projectOrbit" hidden><canvas id="projectOrbitCanvas"></canvas>' +
+      '<div id="projectOrbitControls"></div></div></div><audio id="speechPlayer"></audio>' +
+      '<input id="avatarEnabled" type="checkbox" checked><input id="jarvisIdle" type="checkbox" checked>',
     {
       url: 'http://localhost/',
       runScripts: 'outside-only',
@@ -101,6 +104,10 @@ const { JSDOM } = require('jsdom');
     renderOptions.push(JSON.parse(JSON.stringify(options)));
     return renderScene.call(this, painter, options);
   };
+  w.document.body.insertAdjacentHTML(
+    'beforeend',
+    readTemplates('jarvisDisplayTemplate', 'projectOrbTemplate'),
+  );
   w.eval(fs.readFileSync('web/jarvis.js', 'utf8'));
   const api = w.HlasJarvis;
   const microphoneContext = {
@@ -218,10 +225,22 @@ const { JSDOM } = require('jsdom');
     Object.assign(event, { pointerId: 1, button: 0, ...values });
     canvas.dispatchEvent(event);
   };
+  w.eval(fs.readFileSync('web/project-orbit.js', 'utf8'));
+  const orbit = w.HlasProjectOrbit;
+  const first = { topic: 'test-topic', kind: 'project', label: 'Camera' };
+  orbit.setItems([first], () => {});
+  orbit.enable(true);
+  advance(1900);
+  const orb = w.document.querySelector('.project-orb');
+  const position = () => [parseFloat(orb.style.left), parseFloat(orb.style.top)];
+  const initialPosition = position();
+  const orbitLayer = w.document.getElementById('projectOrbit');
+  assert.equal(orbitLayer.hidden, false);
   pointer('pointerdown', { clientX: 200, clientY: 200 });
   assert.equal(captured, 1);
   pointer('pointermove', { clientX: 270, clientY: 240 });
   advance(2000);
+  assert.notDeepEqual(position(), initialPosition, 'The same rotation projects the orbit in 3D');
   assert.notDeepEqual(
     renderOptions.at(-1).rotation,
     { x: 0, y: 0, z: 0 },
@@ -233,15 +252,61 @@ const { JSDOM } = require('jsdom');
   pointer('pointerup', {});
   assert.equal(captured, null);
   const beforeZoom = scales.at(-1)[0];
+  const oldRadius = parseFloat(orb.style.width);
   const wheel = new w.WheelEvent('wheel', { deltaY: -120, cancelable: true });
   canvas.dispatchEvent(wheel);
   assert.equal(wheel.defaultPrevented, true);
   advance(2200);
   assert.ok(scales.at(-1)[0] > beforeZoom, 'Zoom scales the entire hologram');
+  assert.ok(parseFloat(orb.style.width) > oldRadius, 'Zoom scales the projected bubble');
+  const beforePan = position();
+  pointer('pointerdown', { button: 2, clientX: 200, clientY: 210 });
+  pointer('pointermove', { clientX: 230, clientY: 170 });
+  pointer('pointerup', {});
+  advance(2250);
+  const afterPan = position();
+  assert.ok(Math.abs(afterPan[0] - beforePan[0] - 30) < 0.001);
+  assert.ok(Math.abs(afterPan[1] - beforePan[1] + 40) < 0.001);
+  assert.equal(api.hitTest(280, 260), true, 'Picking follows the panned center');
   api.reset();
   advance(2300);
   assert.equal(scales.at(-1)[0], 470);
   assert.deepEqual(renderOptions.at(-1).rotation, { x: 0, y: 0, z: 0 });
+  assert.deepEqual(position(), initialPosition, 'Reset restores the original projected position');
+  orbit.setItems(
+    [
+      first,
+      ...Array.from({ length: 5 }, (_, i) => ({
+        topic: `topic-${i}`,
+        kind: 'project',
+        label: `Project ${i}`,
+      })),
+    ],
+    () => {},
+  );
+  advance(2350);
+  assert.deepEqual(position(), initialPosition, 'Appending projects keeps existing positions');
+  const orbs = [...w.document.querySelectorAll('.project-orb')];
+  assert.equal(orbs.length, 6);
+  const points = orbs.map((item) => [parseFloat(item.style.left), parseFloat(item.style.top)]);
+  for (const [index, [x, y]] of points.entries()) {
+    for (const [otherX, otherY] of points.slice(index + 1))
+      assert.ok(Math.hypot(x - otherX, y - otherY) > 65, 'Projects fill separate gaps');
+  }
+  const place = (x, y, depth) => ({ x: 250 + x * 370, y: 250 + y * 370, depth, scale: 370 });
+  orbit.paint('avatar', 500, 500, 'rear', ([x, y, z]) => place(-x, y, -z * 6 - 20));
+  assert.ok(+orb.style.opacity > 0.25 && +orb.style.opacity < 1);
+  orbit.paint('avatar', 500, 500, 'front', ([x, y, z]) => place(x, y, z * 8 - 20));
+  assert.equal(orb.style.opacity, '1');
+  const { rotationMatrix, transform } = w.JarvisMath;
+  const side = rotationMatrix(Math.PI / 2, -Math.PI / 4, 0);
+  orbit.paint('avatar', 500, 500, 'far-rear', (point) => {
+    const [x, y, z] = transform(side, point);
+    return place(x, y, z * 8 - 20);
+  });
+  assert.equal(orb.style.opacity, '0.25');
+  orbit.enable(false);
+  assert.equal(orbitLayer.hidden, true);
   const show = w.document.getElementById('avatarEnabled');
   show.checked = false;
   show.dispatchEvent(new w.Event('change'));

@@ -21,29 +21,18 @@ export function setupAnimationMenu(document) {
     const node = document.getElementById(id);
     node.dataset.animationLabel = node.dataset.animationLabel || node.textContent;
     node.textContent = `${node.dataset.animationLabel} (${animationDurationLabel(kind === 'test' ? 6.8 : gestureDuration(kind))})`;
-    const row = document.createElement('div');
-    row.className = 'animation-menu-row';
-    row.setAttribute('role', 'presentation');
-    node.before(row);
-    row.append(node);
-    const download = document.createElement('button');
-    download.type = 'button';
-    download.className = 'animation-download';
-    download.disabled = true;
-    download.setAttribute('role', 'menuitem');
-    download.tabIndex = -1;
+    const row = node.closest('[data-animation-menu-row]');
+    const download = row.querySelector('[data-animation-menu-download]');
     download.dataset.exportAnimation = kind === 'wave' ? 'wake' : kind;
     const label = 'Download VRMA: ' + node.dataset.animationLabel;
     download.title = label;
     download.setAttribute('aria-label', label);
-    download.innerHTML = '<span class="ph-light ph-download" aria-hidden="true"></span>';
     download.onclick = () =>
       window.dispatchEvent(
         new window.CustomEvent('hlas:export-animation', {
           detail: { kind: download.dataset.exportAnimation, label: node.dataset.animationLabel },
         }),
       );
-    row.append(download);
   }
   const items = () => [...menu.querySelectorAll('button:not(:disabled)')];
   function close(focus = false) {

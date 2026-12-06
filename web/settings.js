@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
+
   const el = (id) => document.getElementById(id),
     deviceKey = 'hlas.device.v1';
   const pendingOutputs = new Map();
@@ -45,6 +48,7 @@
     'remarkQuietHours',
     'remarkGestures',
     'avatarEnabled',
+    'projectBubblesVisible',
     'avatarLimitFps',
     'avatarIdle',
     'jarvisIdle',
@@ -189,9 +193,8 @@
   const toast = el('settingsToast');
   const note = (text, error = false) => {
     clearTimeout(toastTimer);
-    // A dialog lives in the browser's top layer; its notification must live
-    // inside it to remain visible above the settings drawer.
-    (document.querySelector('dialog[open]') || document.body).append(toast);
+    // Keep notifications in the top layer while a modal confirmation is open.
+    (document.querySelector('dialog:modal') || document.body).append(toast);
     toast.textContent = text;
     toast.classList.toggle('error', error);
     toast.setAttribute('role', error ? 'alert' : 'status');
@@ -784,12 +787,7 @@
     if (!schema) return;
     const controls = [],
       groups = new Map();
-    const status = document.createElement('p');
-    status.id = 'applicationOptionsStatus';
-    status.className = 'hint';
-    status.setAttribute('role', 'status');
-    status.setAttribute('aria-live', 'polite');
-    el('connectionSettings').append(status);
+    const status = el('applicationOptionsStatus');
     const targets = {
       'Conversation context and backups': 'connectionSettings',
       'Speech playback': 'speechSettings',
@@ -809,33 +807,29 @@
               : 'connectionSettings'
             : targets[spec.group],
         );
-        const group = document.createElement(
-          timeout
-            ? 'div'
-            : spec.group === 'Conversation context and backups'
-              ? 'fieldset'
-              : 'details',
-        );
+        const template = timeout
+          ? 'settingsTimeoutGroupTemplate'
+          : spec.group === 'Conversation context and backups'
+            ? 'settingsExpandedGroupTemplate'
+            : 'settingsDisclosureGroupTemplate';
+        const group = cloneTemplate(template);
         group.dataset.runtimeGroup = groupKey;
+        const grid = group.querySelector('[data-setting-grid]');
         if (!timeout) {
-          const expanded = group.tagName === 'FIELDSET';
-          group.className = expanded ? 'form-fieldset form-group' : 'settings-disclosure';
-          const title = document.createElement(expanded ? 'legend' : 'summary');
-          if (expanded) title.className = 'form-legend-medium';
-          title.textContent = spec.group;
-          group.append(title);
+          group.querySelector('[data-setting-title]').textContent = spec.group;
+          group.querySelector('[data-setting-help]').remove();
         }
-        const grid = document.createElement('div');
-        grid.className = 'form-grid';
-        group.append(grid);
         target.append(group);
         groups.set(groupKey, grid);
       }
-      const container = document.createElement('div'),
-        label = document.createElement('label'),
-        input = document.createElement('input'),
-        hint = document.createElement('p');
       const boolean = spec.min === null;
+      const container = cloneTemplate(
+        boolean ? 'settingsCheckboxTemplate' : 'settingsNumberTemplate',
+      );
+      const label = container.querySelector('label');
+      const input = container.querySelector('input');
+      const hint = container.querySelector('[data-setting-help]');
+      const message = hint.querySelector('[data-setting-message]');
       const valid = (value) =>
         boolean
           ? typeof value === 'boolean'
@@ -847,33 +841,21 @@
       }
       input.id = key;
       input.dataset.runtimeOption = key;
-      input.type = boolean ? 'checkbox' : 'number';
       label.htmlFor = key;
-      label.textContent = spec.label;
+      if (boolean) label.append(spec.label);
+      else label.textContent = spec.label;
       if (boolean) {
         input.checked = values[key];
-        label.className = 'checkbox';
-        label.prepend(input);
-        container.append(label);
       } else {
         input.min = spec.min;
         input.max = spec.max;
         input.step = 1;
         input.value = values[key];
-        container.append(label, input);
       }
       hint.id = key + '-help';
-      hint.className = 'hint';
-      hint.textContent = spec.help;
-      if (!boolean) {
-        const range = document.createElement('span'),
-          title = document.createElement('span');
-        range.className = 'field-range';
-        title.textContent = 'Allowed range';
-        range.append(title, `: ${spec.min} – ${spec.max}`);
-        hint.append(range);
-      }
-      container.append(hint);
+      message.textContent = spec.help;
+      if (!boolean)
+        hint.querySelector('[data-setting-range]').textContent = `: ${spec.min} – ${spec.max}`;
       input.setAttribute('aria-describedby', hint.id);
       groups.get(groupKey).append(container);
       controls.push(input);
@@ -932,38 +914,36 @@
       object[last] = value;
     }
     function group(title, help, parent = holder, collapsible = true) {
-      const details = document.createElement(collapsible ? 'details' : 'fieldset'),
-        summary = document.createElement(collapsible ? 'summary' : 'legend');
-      details.className = collapsible ? 'settings-disclosure' : 'form-fieldset form-group';
+      const details = cloneTemplate(
+        collapsible ? 'settingsDisclosureGroupTemplate' : 'settingsExpandedGroupTemplate',
+      );
       details.dataset.recognitionGroup = '';
+      const summary = details.querySelector('[data-setting-title]');
+      const hint = details.querySelector('[data-setting-help]');
+      const grid = details.querySelector('[data-setting-grid]');
+      if (!collapsible) summary.classList.remove('form-legend-medium');
       summary.textContent = title;
-      details.append(summary);
-      const hint = document.createElement('p');
-      hint.className = 'hint';
       hint.textContent = help;
-      details.append(hint);
       parent.append(details);
-      const grid = document.createElement('div');
-      grid.className = 'form-grid';
-      details.append(grid);
       return grid;
     }
     function field(parent, path, title, min, max, step, help) {
-      const container = document.createElement('div'),
-        label = document.createElement('label'),
-        input = document.createElement('input');
+      const checkbox = typeof at(recognition, path) === 'boolean';
+      const container = cloneTemplate(
+        checkbox ? 'settingsCheckboxTemplate' : 'settingsNumberTemplate',
+      );
+      const label = container.querySelector('label');
+      const input = container.querySelector('input');
+      const hint = container.querySelector('[data-setting-help]');
+      const message = hint.querySelector('[data-setting-message]');
       input.id = 'recognition-' + path.replaceAll('.', '-');
       input.dataset.recognition = path;
       label.htmlFor = input.id;
-      label.textContent = title;
-      const checkbox = typeof at(recognition, path) === 'boolean';
-      input.type = checkbox ? 'checkbox' : 'number';
       if (checkbox) {
+        label.append(title);
         input.checked = at(recognition, path);
-        label.className = 'checkbox';
-        label.prepend(input);
-        container.append(label);
       } else {
+        label.textContent = title;
         input.min = min;
         input.max = max;
         input.step = [
@@ -975,24 +955,13 @@
           ? step
           : 'any';
         input.value = at(recognition, path);
-        container.append(label, input);
       }
       if (help) {
-        const hint = document.createElement('p');
         hint.id = input.id + '-help';
-        hint.className = 'hint';
-        hint.textContent = help;
-        if (!checkbox) {
-          const range = document.createElement('span'),
-            title = document.createElement('span');
-          range.className = 'field-range';
-          title.textContent = 'Allowed range';
-          range.append(title, `: ${min} – ${max}`);
-          hint.append(range);
-        }
-        container.append(hint);
+        message.textContent = help;
+        if (!checkbox) hint.querySelector('[data-setting-range]').textContent = `: ${min} – ${max}`;
         input.setAttribute('aria-describedby', hint.id);
-      }
+      } else hint.remove();
       parent.append(container);
       controls.push(input);
       input.addEventListener('change', saveRecognition);
@@ -1008,10 +977,9 @@
       ['listener', 'Continuous listening'],
       ['manual', 'Manual recording'],
     ]) {
-      const box = document.createElement('fieldset'),
-        legend = document.createElement('legend');
+      const box = cloneTemplate('settingsBoxTemplate'),
+        legend = box.children[0];
       legend.textContent = title;
-      box.append(legend);
       microphone.append(box);
       for (const [key, label] of [
         ['echoCancellation', 'Echo cancellation'],

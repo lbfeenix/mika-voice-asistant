@@ -51,7 +51,8 @@ const expire = () => {
   );
   assert.equal(el('openNotifications').previousElementSibling.id, 'stopConversation');
   assert.equal(el('toggleChat').previousElementSibling.id, 'openNotifications');
-  assert.equal(el('toggleChat').nextElementSibling.id, 'openSettings');
+  assert.equal(el('toggleChat').nextElementSibling.id, 'openKnowledge');
+  assert.equal(el('openKnowledge').nextElementSibling.id, 'openSettings');
   assert.equal(el('avatarStage').querySelector('#toggleChat, #microphoneIndicator'), null);
   el('toggleChat').click();
   assert.equal(el('companionChat').hidden, true);
@@ -153,6 +154,14 @@ const expire = () => {
     w.getComputedStyle(indicator).getPropertyValue('--microphone-color').trim(),
     '#15803d',
   );
+  const classOnlyIndicator = indicator.cloneNode(false);
+  classOnlyIndicator.removeAttribute('id');
+  indicator.after(classOnlyIndicator);
+  assert.equal(
+    w.getComputedStyle(classOnlyIndicator).getPropertyValue('--microphone-color').trim(),
+    '#15803d',
+  );
+  classOnlyIndicator.remove();
   await new Promise((resolve) => setImmediate(resolve));
   dom.window.close();
   console.log(

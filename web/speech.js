@@ -50,8 +50,6 @@
   let pumpingGeneration = null;
   const streamedTurns = new Set(),
     suppressedTurns = new Set();
-  const sampleCs =
-    'Ahoj, jsem hlas tvého asistenta. Můžeme si spolu povídat česky. Jak se dnes máš?';
   function status(text, error = false) {
     el('speechStatus').textContent = text;
     el('speechStatus').className = error ? 'error' : '';
@@ -866,17 +864,12 @@
     )
       speak(lastAnswer, event.detail.turn, true, lastAnswerKey);
   });
-  el('voiceSample').onclick = () =>
-    speak(
+  el('voiceSample').onclick = () => {
+    const text =
       el('speechTestText')?.value.trim() ||
-        (el('communicationLanguage')?.value === 'en'
-          ? 'Hello, I am your assistant. We can talk in English. How are you today?'
-          : sampleCs),
-      null,
-      false,
-      null,
-      false,
-    );
+      window.HlasI18n?.forLanguage?.('Speech synthesis sample', el('communicationLanguage')?.value);
+    if (text) speak(text, null, false, null, false);
+  };
   el('readAnswer').onclick = () => speak(lastAnswer, null, false, lastAnswerKey);
   window.addEventListener('hlas:read-answer', (event) => {
     if (!speechEnabled()) return;

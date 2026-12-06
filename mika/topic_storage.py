@@ -303,6 +303,16 @@ class TopicStorage:
                         or not db.execute("SELECT 1 FROM topics WHERE id=?", (target,)).fetchone()
                     ):
                         raise ValueError("Select a different target topic.")
+                    if (
+                        db.execute(
+                            "SELECT count(*) FROM project_bubble WHERE topic_id IN (?,?)",
+                            (topic, target),
+                        ).fetchone()[0]
+                        == 2
+                    ):
+                        raise ValueError(
+                            "Both topics have project bubbles. Consolidate their entries before merging."
+                        )
                     db.execute(
                         """INSERT INTO topic_blocks SELECT ?,message_id FROM topic_blocks WHERE topic_id=?
                                   ON CONFLICT DO NOTHING""",
@@ -319,6 +329,11 @@ class TopicStorage:
                                   (SELECT message_id FROM topic_blocks WHERE topic_id=?)""",
                         (target, target),
                     )
+                    db.execute(
+                        "UPDATE project_bubble SET topic_id=?,revision=? WHERE topic_id=?",
+                        (target, uuid.uuid4().hex, topic),
+                    )
+                    self.merge_knowledge_topic(db, topic, target)
                     db.execute("DELETE FROM topics WHERE id=?", (topic,))
                     db.execute(
                         "UPDATE topics SET summary='',updated_at=? WHERE id=?", (stamp(), target)

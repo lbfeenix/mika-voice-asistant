@@ -64,6 +64,12 @@ class McpToolServer:
 class McpToolClient:
     """Expose discovered MCP tools to the model adapters using the same call interface."""
 
+    @staticmethod
+    def lookup_message(call):
+        if call["name"] in ("read_project_record", "search_project_records"):
+            return "Reading project records…"
+        return "Reading Google Calendar…"
+
     def __init__(self, transport):
         self.transport = transport
         self.identifier = 0

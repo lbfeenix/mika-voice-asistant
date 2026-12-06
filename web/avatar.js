@@ -103,6 +103,11 @@ let visible = true,
 let viewWidth = 0,
   viewHeight = 0;
 let cameraState = null;
+const orbitAnchor = new THREE.Vector3();
+const orbitVertex = new THREE.Vector3();
+const orbitCamera = new THREE.Matrix4();
+let orbitUnit = 1;
+let orbitRevision = 0;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 if (reduced.matches) {
   for (const id of ['avatarIdle', 'jarvisIdle'])
@@ -331,25 +336,39 @@ window.addEventListener('hlas:before-animation-play', () => {
   resourceSnapshot = null;
 });
 
+function cameraFrame(view, direction, aspect) {
+  const portrait = view === 'portrait';
+  if (portrait && portraitFrame)
+    return fitAvatarPortrait(portraitFrame, {
+      fov: camera.fov,
+      aspect,
+      direction,
+    });
+  const target = new THREE.Vector3(0, modelHeight * (portrait ? 0.83 : 0.51), 0);
+  const span = modelHeight * (portrait ? 0.333 : 0.98);
+  let distance =
+    (span / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))) * Math.max(1, 1 / aspect);
+  if (portrait) distance *= PORTRAIT_DISTANCE_SCALE;
+  return { target, distance };
+}
+function frameOrbit() {
+  if (!stage.clientWidth || !stage.clientHeight) return;
+  const aspect = stage.clientWidth / stage.clientHeight;
+  const { target, distance } = cameraFrame('portrait', new THREE.Vector3(0, 0, 1), aspect);
+  // Keep the orbit fixed in model space so the camera alone drives the zoom.
+  orbitAnchor.copy(target);
+  orbitUnit =
+    distance * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(aspect, 1) * 0.94;
+  orbitRevision++;
+}
 function frameCamera(
   view = window.HlasDesktop?.companion || el('avatarView').value === 'body' ? 'body' : 'portrait',
   direction = cameraState?.state.direction || [0, 0, 1],
 ) {
   if (!camera) return;
-  const portrait = view === 'portrait';
-  let target = new THREE.Vector3(0, modelHeight * (portrait ? 0.83 : 0.51), 0);
-  const span = modelHeight * (portrait ? 0.333 : 0.98),
-    aspect = stage.clientWidth / Math.max(1, stage.clientHeight);
-  let distance =
-    (span / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))) * Math.max(1, 1 / aspect);
+  const aspect = stage.clientWidth / Math.max(1, stage.clientHeight);
   const cameraDirection = new THREE.Vector3().fromArray(direction).normalize();
-  if (portrait && portraitFrame)
-    ({ target, distance } = fitAvatarPortrait(portraitFrame, {
-      fov: camera.fov,
-      aspect,
-      direction: cameraDirection,
-    }));
-  else if (portrait) distance *= PORTRAIT_DISTANCE_SCALE;
+  const { target, distance } = cameraFrame(view, cameraDirection, aspect);
   controls.target.copy(target);
   camera.position.copy(target).addScaledVector(cameraDirection, distance);
   controls.minDistance = Math.min(modelHeight * 0.35, distance * 0.5);
@@ -366,8 +385,25 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  frameOrbit();
   if (cameraState) cameraState.resize();
   else frameCamera();
+}
+function projectOrbitVertex([x, y, z]) {
+  orbitVertex
+    .set(x * orbitUnit, -y * orbitUnit, z * orbitUnit)
+    .add(orbitAnchor)
+    .applyMatrix4(camera.matrixWorldInverse);
+  const distance = -orbitVertex.z;
+  if (distance <= camera.near || distance >= camera.far) return null;
+  const scale = (camera.projectionMatrix.elements[5] * viewHeight * orbitUnit) / (2 * distance);
+  orbitVertex.applyMatrix4(camera.projectionMatrix);
+  return {
+    x: ((1 + orbitVertex.x) * viewWidth) / 2,
+    y: ((1 - orbitVertex.y) * viewHeight) / 2,
+    scale,
+    depth: -distance,
+  };
 }
 function pose(name, x = 0, y = 0, z = 0) {
   if (bones[name]) bones[name].rotation.set(x, y, z);
@@ -659,6 +695,14 @@ function animate(now, dt) {
   } finally {
     for (const [object, wasVisible] of desktopSurfaces) object.visible = wasVisible;
   }
+  const orbit = window.HlasProjectOrbit;
+  if (orbit?.active) {
+    if (!orbitCamera.equals(camera.matrixWorld)) {
+      orbitCamera.copy(camera.matrixWorld);
+      orbitRevision++;
+    }
+    orbit.paint('avatar', viewWidth, viewHeight, orbitRevision, projectOrbitVertex);
+  }
   const state = playing
     ? 'I am speaking'
     : thinking
@@ -786,6 +830,7 @@ async function loadModel(url, item) {
     vrmaUI?.setReady(true);
     modelHeight = height;
     portraitFrame = nextPortraitFrame;
+    frameOrbit();
     demo.clear();
     gestures.clear();
     mouth = 0;

@@ -171,6 +171,65 @@ Zadání pro souhrny a lokalizovaná potvrzení jsou samostatně v `data/convers
 
 Ověření: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
 
+### Mapa znalostí, Paměť a projekty
+
+Tlačítko **Znalosti** v hlavní liště otevírá přehled uložených rozhovorů, témat, seznamů
+v Paměti a projektů. Ke konkrétnímu rozhovoru nebo tématu se dá přejít i tlačítkem
+**Podrobnosti znalostí** v jeho původním přehledu. Třetí záložka nápovědy **Mapa znalostí**
+ukazuje strukturu a aktuální počty. Detail tématu ukazuje rozhovory, ze kterých čerpá,
+a detail rozhovoru témata, do kterých patří jeho zprávy. Číslo u vazby je počet zpráv.
+
+V **Paměti** je systémový seznam **Vzpomínky**, který používá i povel
+„zapamatuj si“. Vlastní seznamy můžeš pojmenovat a samostatně upravovat. Souhrn
+celé Paměti, souhrny seznamů a jejich záznamy se upravují ručně. Výběr uložených
+vzpomínek pro odpověď se řídí dosavadním nastavením paměti.
+Záznam vlastního seznamu může odkazovat na zprávu podle čísla uvedeného u zprávy
+v detailu tématu nebo rozhovoru.
+
+**Projekt** má vlastní souhrn a může odkazovat na libovolný počet rozhovorů, témat a seznamů
+z Paměti. Stejnou položku lze připojit k více projektům. Odpojení položky nebo smazání projektu
+odstraní jen příslušné vazby. Otevření z mapy ani z projektu nemění aktivní rozhovor.
+
+Akce **Připnout jako bublinu** zobrazí položku u Avatara i v Jarvisu. V přehledu
+**Připnuté bubliny** jsou položky k dispozici i při skrytém 3D zobrazení. Bublina
+načítá aktuální souhrn, metadata a obsah z původní položky. Odepnutí upravuje pouze
+seznam připnutých položek. Nové seznamy, projekty, odkazy a připnutí se ukládají
+v SQLite a jsou součástí běžných záloh.
+
+### Projektové záznamy
+
+[Projektová bublina](avatar.cs.md#projektová-bublina-v-jarvisu-a-u-avatara) uchovává ručně psaný stav, rozhodnutí,
+otevřené kroky a vazby na vybrané zprávy nebo přílohy. Záznamy mají vlastní identifikátory a časy
+vytvoření a změny. Ukládají se do stejné SQLite databáze jako témata a jsou součástí běžných záloh.
+Automatická organizace spravuje souhrn tématu samostatně. Každé téma může mít vlastní bublinu.
+Při sloučení témat se bublina přesune na cílové téma. Pokud mají bublinu obě témata, přenes
+potřebné záznamy do cílové bubliny a zdrojovou před sloučením odeber.
+Smazaný podklad se zobrazí jako nedostupný. Odebrání bubliny odstraní její
+projektové záznamy z živé databáze, původní zprávy a přílohy zůstanou v historii.
+
+Mika používá očekávaný postup **najít záznam → otevřít zdroj**. K vyhledávání používá místní
+fulltext. Vybraný projekt přidá do kontextu dotazu stručný stav a nejvýše několik úryvků.
+Při návaznosti na projekt může model s podporou nástrojů přes MCP dohledat konkrétní záznam
+a načíst delší úryvek zprávy.
+U připojené přílohy má k dispozici název a úryvek průvodní zprávy. Samotný soubor je dostupný
+z editoru bubliny.
+
+#### Čtení přes sdílené MCP
+
+Volba **Sdílet projektové záznamy přes MCP** zpřístupňuje název tématu a ručně zapsaný stav,
+rozhodnutí a kroky. Volba je samostatná pro každý projekt a při vytvoření je vypnutá.
+Nástroje `search_project_records` a
+`read_project_record` zpřístupňují tuto část bubliny přes samostatný endpoint `/mcp/projects`.
+Původní zprávy, přílohy a souhrn tématu jsou dostupné místně podle pravidel historie a kontextu.
+
+Endpoint se aktivuje nastavením proměnné prostředí `MIKA_PROJECT_MCP_TOKEN` pro proces Miky.
+Použij samostatný náhodný token nejméně o 32 znacích. Při připojení přes soukromý
+[Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
+nastav jako cíl pouze `http://127.0.0.1:<port>/mcp/projects`. V profilu tunnel-client přidej místní
+hlavičku `X-Mika-Project-Token: env:MIKA_PROJECT_MCP_TOKEN` do `mcp.extra_headers` a stejný token
+předej v prostředí procesu tunnel-client. Přístup k pluginu a tunelu řídí jejich oprávnění.
+[Konfigurace tunnel-client](https://github.com/openai/tunnel-client/blob/master/docs/configuration.md#static-mcp-headers).
+
 ### Témata a hromadná správa zpráv
 
 **Témata a historie zpráv** nad živým chatem a v nastavení otevírají historii po 50 zprávách, fulltextové hledání a témata. Živý chat načítá omezené poslední okno (nejméně 200 zpráv); starší obsah zůstává v historii. Samostatné vazby umožňují jednu zprávu v několika tématech nebo bez tématu.

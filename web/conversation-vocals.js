@@ -156,16 +156,15 @@
       );
       node.replaceChildren();
       for (const item of choices) {
-        const row = document.createElement('label'),
-          input = document.createElement('input'),
-          name = document.createElement('span');
-        row.className = 'checkbox';
-        input.type = 'checkbox';
+        const row = document
+            .getElementById('conversationVocalsCheckboxTemplate')
+            .content.firstElementChild.cloneNode(true),
+          input = row.children[0],
+          name = row.children[1];
         input.value = item.id;
         input.checked = selected.includes(item.id);
         name.dataset.i18nIgnore = '';
         name.textContent = label(item);
-        row.append(input, name);
         node.append(row);
         input.addEventListener('change', () => {
           const previous = selectedGroups(id);
@@ -184,8 +183,9 @@
         });
       }
       if (!choices.length) {
-        const hint = document.createElement('p');
-        hint.className = 'hint';
+        const hint = document
+          .getElementById('conversationVocalsHintTemplate')
+          .content.firstElementChild.cloneNode(true);
         hint.textContent = t('No vocal reaction groups. Add a group below.');
         node.append(hint);
       }

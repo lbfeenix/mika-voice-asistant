@@ -3,6 +3,9 @@ import { confirmDeletion } from './confirm-deletion.mjs';
 
 (() => {
   'use strict';
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
+
   const el = (id) => document.getElementById(id),
     host = el('vocalLibraryGroups'),
     status = el('vocalLibraryStatus'),
@@ -32,21 +35,10 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     status.textContent = message;
     status.classList.toggle('vocal-library-warning', error);
   };
-  function button(text, action) {
-    const node = document.createElement('button');
-    node.type = 'button';
-    node.className = 'secondary';
-    node.textContent = t(text);
-    node.addEventListener('click', () => void action());
-    return node;
-  }
-  function icon(text, action, iconClass, item) {
-    const node = button(text, action);
-    node.className = 'vrma-icon';
+  function bindAction(node, text, item, action) {
     node.title = t(text);
     node.setAttribute('aria-label', t(text) + ' · ' + item);
-    node.innerHTML = `<span class="${iconClass}" aria-hidden="true"></span>`;
-    return node;
+    node.addEventListener('click', () => void action());
   }
   function controls() {
     const playing = !!window.HlasSpeech?.busy;
@@ -163,30 +155,22 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     host.replaceChildren();
     const groups = sortLibraryItems(catalog.groups, el('uiLanguage')?.value || 'en', label);
     for (const group of groups) {
-      const section = document.createElement('div');
-      section.className = 'vrma-item vocal-library-group';
+      const section = cloneTemplate('vocalReactionEditorTemplate');
       section.dataset.group = group.id;
-      const detail = document.createElement('details');
-      detail.className = 'vrma-rules vocal-library-rules';
-      detail.name = 'vocal-reaction-settings';
+      const part = (key) => section.querySelector('[data-vocal-part="' + key + '"]');
+      const detail = part('rules');
       detail.dataset.groupId = group.id;
       detail.open = opened.has(group.id) || (openNewGroup && group.id === newGroupId);
-      const summary = document.createElement('summary');
+      const summary = part('summary');
       summary.textContent = label(group) + ' (' + group.files.length + ')';
-      summary.dataset.i18nIgnore = '';
       summary.addEventListener('click', () => {
         if (!detail.open)
           for (const other of host.querySelectorAll('details[open]'))
             if (other !== detail) other.open = false;
       });
-      detail.append(summary);
-      const heading = document.createElement('div');
-      heading.className = 'button-row';
-      const name = document.createElement('input');
+      const name = part('name');
       name.value = drafts.get(group.id) ?? label(group);
-      name.maxLength = 80;
       name.setAttribute('aria-label', t('Vocal reaction name'));
-      name.dataset.autosave = '';
       name.addEventListener('input', () => {
         drafts.set(group.id, name.value);
         clearTimeout(timers.get(group.id));
@@ -199,9 +183,8 @@ import { confirmDeletion } from './confirm-deletion.mjs';
         drafts.set(group.id, name.value);
         void saveName(group.id);
       });
-      heading.append(name);
-      detail.append(heading);
-      const remove = button('Delete reaction', async () => {
+      const remove = part('remove');
+      bindAction(remove, 'Delete reaction', label(group), async () => {
         if (
           !(await confirmDeletion(
             document,
@@ -220,47 +203,34 @@ import { confirmDeletion } from './confirm-deletion.mjs';
           await request('delete', { id: group.id });
         });
       });
-      remove.className = 'vrma-icon';
-      remove.title = t('Delete reaction');
-      remove.setAttribute('aria-label', t('Delete reaction') + ' · ' + label(group));
-      remove.innerHTML = '<span class="ph-light ph-trash" aria-hidden="true"></span>';
-      const actions = document.createElement('div');
-      actions.className = 'vrma-item-heading';
+      const actions = part('actions');
+      const play = part('play');
+      const variants = part('variants');
       const files = group.files.filter((file) => file.eligible);
       if (files.length) {
         const selected = () => files.find((file) => file.id === previews.get(group.id)) || files[0];
-        const play = icon(
-          'Play vocal reaction',
-          () => preview(selected()),
-          'ph-light ph-play',
-          label(group),
-        );
-        play.dataset.preview = '';
-        actions.append(play);
+        bindAction(play, 'Play vocal reaction', label(group), () => preview(selected()));
         if (files.length > 1) {
-          const variants = document.createElement('select');
           variants.setAttribute('aria-label', t('Variant to preview'));
           files.forEach((file, index) => {
             variants.add(new Option(t('Variant {0}').replace('{0}', index + 1), file.id));
           });
           variants.value = selected().id;
           variants.addEventListener('change', () => previews.set(group.id, variants.value));
-          detail.append(variants);
         }
-      }
-      if (!group.builtin) actions.append(remove);
+      } else play.remove();
+      if (files.length < 2) variants.remove();
       if (group.builtin) {
+        remove.remove();
+        part('generation').remove();
         name.dataset.readonly = '';
         name.disabled = true;
       } else {
-        const promptLabel = document.createElement('label');
-        promptLabel.textContent = t('Vocal reaction prompt');
-        const prompt = document.createElement('textarea');
+        const promptLabel = part('prompt-label');
+        const prompt = part('prompt');
         prompt.id = `vocal-prompt-${group.id}`;
         promptLabel.htmlFor = prompt.id;
-        prompt.rows = 3;
-        prompt.maxLength = 500;
-        prompt.placeholder = '[thoughtful] Hmm…';
+
         prompt.value =
           prompts.get(group.id) ??
           group.files
@@ -268,7 +238,8 @@ import { confirmDeletion } from './confirm-deletion.mjs';
               file.generated ? [file.generated.prompt.replace(/\r?\n/g, ' | ')] : [],
             )
             .join('\n');
-        const generate = button('Generate vocal reaction', () => {
+        const generate = part('generate');
+        generate.addEventListener('click', () => {
           const text = prompt.value.trim();
           const { voice, model } = speechSelection();
           return mutate(
@@ -280,33 +251,18 @@ import { confirmDeletion } from './confirm-deletion.mjs';
             true,
           );
         });
-        generate.dataset.generate = '';
         generate.dataset.prompt = prompt.value.trim();
         prompt.addEventListener('input', () => {
           prompts.set(group.id, prompt.value);
           generate.dataset.prompt = prompt.value.trim();
           controls();
         });
-        const generationActions = document.createElement('div');
-        generationActions.className = 'button-row';
-        generationActions.append(generate);
-        if (group.files.some((file) => file.outdated)) {
-          const warning = document.createElement('small');
-          warning.className = 'hint vocal-library-warning';
-          warning.textContent = t('Generated for a different voice or model.');
-          generationActions.append(warning);
-        }
-        detail.append(promptLabel, prompt, generationActions);
+        if (!group.files.some((file) => file.outdated)) part('warning').remove();
       }
-      section.append(detail);
-      if (actions.childElementCount) section.append(actions);
+      if (!actions.querySelector('button')) actions.remove();
       host.append(section);
     }
-    if (!catalog.groups.length) {
-      const empty = document.createElement('p');
-      empty.textContent = t('Add a vocal reaction to start generating sounds.');
-      host.append(empty);
-    }
+    el('noVocalReactions').hidden = catalog.groups.length > 0;
     openNewGroup = false;
     controls();
     if (focusedGroup) {

@@ -135,6 +135,15 @@ assert.equal(runtime.active, null, 'Removing an active definition restores norma
     label: (item) => item.name,
   };
   window.HlasAvatarReactions = { items: () => [{ id: 'loop', name: 'Loop' }] };
+  const layout = document.getElementById('statesEventRulesTemplate').content;
+  const rules = layout.querySelector('[data-state-part="rules"]');
+  const hint = rules.querySelector('.hint');
+  // Rearrange the view and change a styling class without changing its hooks.
+  rules.querySelector('summary').after(hint);
+  hint.className = 'state-custom-hint';
+  const actions = layout.querySelector('.vrma-item-heading');
+  rules.before(actions);
+
   const runtime = mountStates(document, window);
   document.getElementById('newState').click();
   await settle();

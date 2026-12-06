@@ -18,6 +18,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
       d = w.document,
       el = (id) => d.getElementById(id);
     if (conversation) d.body.classList.add('conversation-page');
+    readPageHtml.loadDialogs(w);
     w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
     w.HTMLDialogElement.prototype.close = function () {
       this.open = false;

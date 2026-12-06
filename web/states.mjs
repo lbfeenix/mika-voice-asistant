@@ -3,6 +3,8 @@ import { confirmDeletion } from './confirm-deletion.mjs';
 import { sortLibraryItems } from './library-order.mjs';
 
 export function mountStates(document, window) {
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
   const el = (id) => document.getElementById(id);
   if (!el('stateItems')) return;
   const t = (text) => window.HlasI18n?.t(text) || text;
@@ -80,17 +82,13 @@ export function mountStates(document, window) {
           if (!choices.some((choice) => choice.id === id))
             choices.push({ id, name: t('Unavailable event') + ' · ' + id });
         for (const choice of sortLibraryItems(choices, language)) {
-          const label = document.createElement('label'),
-            input = document.createElement('input');
-          label.className = 'checkbox';
-          input.type = 'checkbox';
+          const label = cloneTemplate('stateEventChoiceTemplate');
+          const input = label.querySelector('input');
           input.value = choice.id;
           input.checked = item[field].includes(choice.id);
           input.dataset.field = field;
-          const name = document.createElement('span');
-          name.dataset.i18nIgnore = '';
+          const name = label.querySelector('[data-name]');
           name.textContent = choice.name;
-          label.append(input, name);
           container.append(label);
           input.onchange = () => {
             item[field] = [...container.querySelectorAll('input:checked')].map(
@@ -111,34 +109,22 @@ export function mountStates(document, window) {
     el('stateItems').replaceChildren();
     editors.clear();
     for (const item of sortLibraryItems(drafts, el('uiLanguage')?.value || 'en')) {
-      const row = document.createElement('details');
-      row.className = 'event-rules state-rules';
-      row.setAttribute('name', 'companion-state-settings');
+      const wrapper = cloneTemplate('statesEventRulesTemplate');
+      const part = (key) => wrapper.querySelector('[data-state-part="' + key + '"]');
+      const field = (key) => wrapper.querySelector('[data-field="' + key + '"]');
+      const row = part('rules');
       row.dataset.stateId = item.id;
       row.open = openId ? item.id === openId : open.has(item.id);
-      const summary = document.createElement('summary');
-      summary.dataset.i18nIgnore = '';
+      const summary = part('name');
       summary.textContent = item.name;
       summary.addEventListener('click', () => {
         if (!row.open)
           for (const other of el('stateItems').querySelectorAll('details[open]'))
             if (other !== row) other.open = false;
       });
-      row.append(summary);
       const editor = {};
-      const field = (title, node) => {
-        const label = document.createElement('label');
-        const text = document.createElement('span');
-        text.textContent = t(title);
-        label.append(text, node);
-        row.append(label);
-        return node;
-      };
-      const name = field('State name', document.createElement('input'));
+      const name = field('name');
       name.value = item.name;
-      name.required = true;
-      name.maxLength = 160;
-      name.dataset.field = 'name';
       name.oninput = () => {
         item.name = name.value;
         summary.textContent = item.name;
@@ -150,32 +136,18 @@ export function mountStates(document, window) {
         summary.textContent = item.name;
         void save();
       };
-      for (const [key, title] of [
-        ['entryAnimation', 'Entry animation'],
-        ['animation', 'State animation'],
-        ['exitAnimation', 'Exit animation'],
-      ]) {
-        editor[key] = field(title, document.createElement('select'));
-        editor[key].dataset.field = key;
+      for (const key of ['entryAnimation', 'animation', 'exitAnimation']) {
+        editor[key] = field(key);
         editor[key].onchange = () => {
           item[key] = editor[key].value;
           refreshChoices();
           void save();
         };
       }
-      for (const [key, title] of [
-        ['entryDuration', 'Entry transition (seconds)'],
-        ['exitDuration', 'Exit transition (seconds)'],
-      ]) {
-        const input = field(title, document.createElement('input'));
+      for (const key of ['entryDuration', 'exitDuration']) {
+        const input = field(key);
         editor[key] = input;
-        input.type = 'number';
-        input.min = 0;
-        input.max = 60;
-        input.step = 'any';
-        input.required = true;
         input.value = item[key] ?? 1;
-        input.dataset.field = key;
         input.onchange = () => {
           if (!input.checkValidity()) {
             input.reportValidity();
@@ -185,51 +157,24 @@ export function mountStates(document, window) {
           void save();
         };
       }
-      const hint = document.createElement('p');
-      hint.className = 'hint';
-      hint.textContent = t(
-        'Entry and exit clips play once. Without a clip, the transition time applies. The state animation loops; a single-frame pose is held.',
-      );
-      row.append(hint);
-      const eventColumns = document.createElement('div');
-      eventColumns.className = 'state-event-columns';
-      row.append(eventColumns);
-      for (const [key, title] of [
-        ['startEvents', 'Starting events'],
-        ['endEvents', 'Ending events'],
-      ]) {
-        const group = document.createElement('div'),
-          heading = document.createElement('h4');
-        heading.textContent = t(title);
+      for (const key of ['startEvents', 'endEvents']) {
+        const heading = part(key + '-heading');
         heading.id = 'state-' + item.id + '-' + key;
-        group.setAttribute('role', 'group');
-        group.setAttribute('aria-labelledby', heading.id);
-        editor[key] = document.createElement('div');
-        editor[key].className = 'state-event-options';
-        group.append(heading, editor[key]);
-        eventColumns.append(group);
+        part(key + '-group').setAttribute('aria-labelledby', heading.id);
+        editor[key] = part(key);
       }
-      for (const [key, title] of [
-        ['disableRemarks', 'Disable spontaneous remarks'],
-        ['disableIdle', 'Disable idle movements'],
-      ]) {
-        const input = document.createElement('input');
-        input.type = 'checkbox';
+      for (const key of ['disableRemarks', 'disableIdle']) {
+        const input = field(key);
         input.checked = item[key];
-        input.dataset.field = key;
-        field(title, input).parentElement.className = 'checkbox';
         input.onchange = () => {
           item[key] = input.checked;
           void save();
         };
       }
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'vrma-icon';
+      const remove = part('remove');
       remove.title = t('Remove state');
       remove.setAttribute('aria-label', t('Remove state'));
       remove.dataset.removeState = item.id;
-      remove.innerHTML = '<span class="ph-light ph-trash" aria-hidden="true"></span>';
       remove.onclick = async () => {
         if (!(await confirmDeletion(document, 'Remove this state?', item.name))) return;
         drafts = drafts.filter((draft) => draft.id !== item.id);
@@ -237,12 +182,6 @@ export function mountStates(document, window) {
         await save();
       };
       editors.set(item.id, editor);
-      const wrapper = document.createElement('div');
-      wrapper.className = 'vrma-item event-item';
-      const actions = document.createElement('div');
-      actions.className = 'vrma-item-heading';
-      actions.append(remove);
-      wrapper.append(row, actions);
       el('stateItems').append(wrapper);
     }
     el('newState').disabled = drafts.length >= 200;

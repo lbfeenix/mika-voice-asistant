@@ -109,7 +109,10 @@ for (let index = 1; index < front.buckets.length; index++)
     'Depth buckets render from back to front',
   );
 const outer = segments(front, '24,200,230').flat();
-assert.ok(extent(outer, 2) > 0.05, 'The wave mesh has real thickness before tilting');
+const inner = segments(front, '52,219,244').flat();
+assert.ok(extent(outer, 2) > 0.45, 'The outer wave sweeps through depth around the planet');
+assert.ok(extent(inner, 2) > 0.38, 'The inner wave has its own tilt around the planet');
+assert.ok(extent(guides.flat(), 2) > 0.65, 'Technical rings also cross the depth of the scene');
 const dots = front.buckets.flatMap((bucket) => bucket.dots);
 assert.equal(dots.length, 2600);
 assert.ok(
@@ -150,10 +153,14 @@ assert.deepEqual(
   'TTS does not deform the outer mesh',
 );
 
-const side = scene.buildFrame({ rotation: { x: 0, y: Math.PI / 2, z: 0 } });
+const side = scene.buildFrame({ rotation: { x: -0.66, y: Math.PI / 2, z: 0 } });
 const sidePoints = segments(side, '24,200,230').flat();
 assert.ok(extent(sidePoints, 0) > 0.025, 'The wave remains volumetric when viewed exactly edge-on');
 assert.ok(extent(sidePoints, 0) < 0.13);
+assert.ok(
+  extent(segments(side, '52,219,244').flat(), 0) > 0.35,
+  'The inner ring keeps a different angle when the outer ring is edge-on',
+);
 const faces = side.buckets.flatMap((bucket) => bucket.faces);
 assert.ok(faces.length >= 96);
 assert.ok(

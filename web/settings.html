@@ -16,13 +16,13 @@
         </div>
         <div>
           <label for="themeColor">Color variant</label>
-          <select id="themeColor">
-            <option value="green" selected>Green</option>
+          <select id="themeColor" data-i18n-sort>
+            <option value="amber">Amber</option>
             <option value="blue">Blue</option>
+            <option value="green" selected>Green</option>
+            <option value="jarvis" data-i18n-ignore>Jarvis</option>
             <option value="violet">Purple</option>
             <option value="rose">Rose</option>
-            <option value="amber">Amber</option>
-            <option value="jarvis" data-i18n-ignore>Jarvis</option>
           </select>
         </div>
       </div>
@@ -135,6 +135,10 @@
         Show visualization
       </label>
       <p id="visualizationStatus" class="hint" role="status"></p>
+      <label class="checkbox">
+        <input type="checkbox" id="projectBubblesVisible" checked />
+        Show pinned bubbles
+      </label>
       <div id="jarvisSettingsFields" class="form-group" hidden>
         <label class="checkbox">
           <input type="checkbox" id="jarvisIdle" checked />
@@ -228,6 +232,45 @@
         </button>
       </div>
     </div>
+    <template id="componentCardTemplate">
+      <fieldset class="component-item form-fieldset">
+        <legend data-component-part="name"></legend>
+        <p class="hint" data-component-part="description"></p>
+        <p class="hint component-unused" data-component-part="unused"></p>
+        <p data-component-part="status"></p>
+        <p class="hint component-unused" data-component-part="disabled"></p>
+        <p class="hint" data-component-part="legacy"></p>
+        <dl>
+          <dt>Estimated download</dt>
+          <dd data-component-part="download"></dd>
+          <dt>Estimated installed size</dt>
+          <dd data-component-part="installed"></dd>
+          <dt>Required free space</dt>
+          <dd data-component-part="required"></dd>
+        </dl>
+        <dl class="component-measured-sizes">
+          <dt>Environment disk allocation</dt>
+          <dd data-component-part="environment"></dd>
+          <dt>Retained models disk allocation</dt>
+          <dd data-component-part="models"></dd>
+        </dl>
+        <dl class="component-measured-sizes" data-component-part="storage">
+          <dt>Helper files – disk space used</dt>
+          <dd data-component-part="helpers"></dd>
+          <dt>CosyVoice installer cache</dt>
+          <dd data-component-part="cache"></dd>
+        </dl>
+        <p class="hint" data-component-part="disk"></p>
+        <p class="hint" data-component-part="reason"></p>
+        <p class="hint" data-component-part="measurement"></p>
+        <div class="component-actions">
+          <button class="secondary" type="button" data-component-part="install"></button>
+          <button class="secondary" type="button" data-component-part="uninstall"></button>
+          <button class="secondary" type="button" data-component-part="remove-models"></button>
+          <button class="secondary" type="button" data-component-part="clear-cache"></button>
+        </div>
+      </fieldset>
+    </template>
     <div id="componentItems" class="component-items"></div>
     <p id="componentStatus" role="status" aria-live="polite"></p>
     <progress id="componentProgress" hidden aria-label="Component installation progress"></progress>
@@ -412,10 +455,7 @@
       </div>
       <div class="sample">
         <p class="eyebrow">FIRST TEST SENTENCE</p>
-        <p id="sampleText">
-          Ahoj, dnes zkouším české rozpoznávání řeči. Zítra v půl třetí mi připomeň schůzku s
-          Petrem.
-        </p>
+        <p id="sampleText"></p>
         <button id="useSample" class="text-button">Use as expected transcript ↓</button>
       </div>
       <audio id="playback" controls hidden></audio>
@@ -727,6 +767,25 @@ přestaň tančit</textarea>
           rows="2"
           placeholder="Enter the exact wording. Spell out numbers for a fair comparison."
         ></textarea>
+        <template id="transcriptEmptyTemplate">
+          <p class="empty"></p>
+        </template>
+        <template id="transcriptMetricTemplate">
+          <span>
+            <span data-metric-label></span>
+            <b data-metric-value></b>
+          </span>
+        </template>
+        <template id="transcriptResultTemplate">
+          <article class="result">
+            <div class="result-top" data-result="model"></div>
+            <p class="transcript" data-result="text"></p>
+            <div class="metrics" data-result="metrics"></div>
+            <p class="error" data-result="warning" hidden>
+              Uncertain transcript or non-speech audio — not sent.
+            </p>
+          </article>
+        </template>
         <div id="results">
           <p class="empty">Transcripts and measured times will appear here.</p>
         </div>
@@ -745,9 +804,9 @@ přestaň tančit</textarea>
     </label>
     <p class="hint">When disabled, Mika responds only to local commands.</p>
     <label for="llmProvider">AI provider</label>
-    <select id="llmProvider">
-      <option value="ollama">Ollama</option>
+    <select id="llmProvider" data-i18n-sort>
       <option value="chatgpt" selected>ChatGPT</option>
+      <option value="ollama">Ollama</option>
     </select>
     <div class="chat-settings">
       <div id="chatgptModelPicker">
@@ -907,6 +966,7 @@ přestaň tančit</textarea>
         identify a memory to forget.
       </p>
     </div>
+    <p id="applicationOptionsStatus" class="hint" role="status" aria-live="polite"></p>
   </details>
   <details
     id="speechSettings"
@@ -1101,7 +1161,11 @@ přestaň tančit</textarea>
       </p>
       <p id="codexLimitSaveStatus" class="hint" role="status"></p>
       <p id="codexLimitStatus" class="hint" role="status">Monitoring is disabled.</p>
-      <div id="codexLimitWindows" class="hint" aria-live="polite"></div>
+      <div id="codexLimitWindows" class="hint" aria-live="polite">
+        <p data-quota="primary"></p>
+        <p data-quota="secondary"></p>
+        <p data-quota="credits"></p>
+      </div>
     </details>
     <details id="elevenLabsSettings" class="settings-panel settings-disclosure">
       <summary>ElevenLabs</summary>
@@ -1329,7 +1393,17 @@ přestaň tančit</textarea>
         conversation model. While enabled, they replace automatic conversation-summary requests.
         Manual topic controls remain available when disabled.
       </p>
-      <button id="manageTopics" type="button" class="secondary">Topics and message history</button>
+      <button
+        id="manageTopics"
+        data-popup-toggle
+        aria-haspopup="dialog"
+        aria-controls="topicManager"
+        aria-expanded="false"
+        type="button"
+        class="secondary"
+      >
+        Topics and message history
+      </button>
     </fieldset>
     <fieldset id="savedMemoriesBox" class="form-fieldset" aria-labelledby="savedMemoriesHeading">
       <legend id="savedMemoriesHeading">Saved memories</legend>
@@ -1361,6 +1435,7 @@ přestaň tančit</textarea>
       <label for="newMemory">New memory (up to 1,000 characters)</label>
       <textarea id="newMemory" rows="2" maxlength="1000"></textarea>
       <button id="addMemory" type="button" class="secondary">Save new memory</button>
+      <p id="noMemories" hidden>No saved memories.</p>
       <div id="memoryItems"></div>
       <p id="memoryStatus" class="hint" role="status" aria-live="polite"></p>
     </fieldset>
@@ -1709,6 +1784,47 @@ Konec</textarea>
         />
         <button id="vocalLibraryAdd" type="button" class="secondary">Add vocal reaction</button>
       </div>
+      <template id="vocalReactionEditorTemplate">
+        <div class="vrma-item vocal-library-group">
+          <details
+            class="vrma-rules vocal-library-rules"
+            name="vocal-reaction-settings"
+            data-vocal-part="rules"
+          >
+            <summary data-vocal-part="summary" data-i18n-ignore></summary>
+            <div class="button-row">
+              <input data-vocal-part="name" data-autosave maxlength="80" />
+            </div>
+            <select data-vocal-part="variants"></select>
+            <div data-vocal-part="generation">
+              <label data-vocal-part="prompt-label">Vocal reaction prompt</label>
+              <textarea
+                rows="3"
+                maxlength="500"
+                placeholder="[thoughtful] Hmm…"
+                data-vocal-part="prompt"
+              ></textarea>
+              <div class="button-row">
+                <button type="button" class="secondary" data-vocal-part="generate" data-generate>
+                  Generate vocal reaction
+                </button>
+                <small class="hint vocal-library-warning" data-vocal-part="warning" hidden>
+                  Generated for a different voice or model.
+                </small>
+              </div>
+            </div>
+          </details>
+          <div class="vrma-item-heading" data-vocal-part="actions">
+            <button type="button" class="vrma-icon" data-vocal-part="play" data-preview>
+              <span class="ph-light ph-play" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="vrma-icon" data-vocal-part="remove">
+              <span class="ph-light ph-trash" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+      </template>
+      <p id="noVocalReactions" hidden>Add a vocal reaction to start generating sounds.</p>
       <div id="vocalLibraryGroups" class="vrma-items"></div>
       <p id="vocalLibraryStatus" class="hint" role="status" aria-live="polite"></p>
     </div>
@@ -1722,6 +1838,189 @@ Konec</textarea>
     <div class="record-row">
       <button id="newReaction" type="button" class="secondary">New event</button>
     </div>
+    <template id="reactionAnimationChoiceTemplate">
+      <label class="checkbox">
+        <input type="checkbox" />
+        <span data-name data-i18n-ignore></span>
+        <button type="button" class="text-button" data-move="-1">↑</button>
+        <button type="button" class="text-button" data-move="1">↓</button>
+      </label>
+    </template>
+    <template id="eventReactionEditorTemplate">
+      <div class="vrma-item event-item">
+        <details class="event-rules" name="event-definitions" data-reaction-part="rules">
+          <summary>
+            <span data-reaction-part="title"></span>
+            <small data-reaction-part="meta" data-i18n-ignore></small>
+          </summary>
+          <label class="checkbox">
+            <input type="checkbox" data-field="enabled" />
+            Enable reaction
+          </label>
+          <label>
+            System function
+            <select data-field="event"></select>
+          </label>
+          <label data-reaction-part="custom-name">
+            Event name
+            <input maxlength="160" data-field="name" />
+          </label>
+          <label class="checkbox">
+            <input type="checkbox" data-field="modelCallable" />
+            Allow model to trigger this event
+          </label>
+          <label>
+            Event meaning for the model
+            <input maxlength="1000" data-field="modelDescription" />
+          </label>
+          <div class="appearance-grid">
+            <div>
+              <p class="hint">
+                Choose animations for this event. Ordered playback follows the selection numbers;
+                use the arrows to change it.
+              </p>
+              <fieldset class="event-animations" data-reaction-part="motions"></fieldset>
+              <p class="hint" data-reaction-part="no-animations" hidden>
+                No animations are available yet.
+              </p>
+            </div>
+            <div data-reaction-part="parts">
+              <fieldset class="event-animations" data-field="clickParts">
+                <legend>Double-click areas</legend>
+                <label class="checkbox">
+                  <input type="checkbox" value="any" />
+                  <span>Anywhere on avatar</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="outside" />
+                  <span>Outside avatar</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="head" />
+                  <span>Head</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="hair" />
+                  <span>Hair</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="face" />
+                  <span>Face</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="torso" />
+                  <span>Torso</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="chest" />
+                  <span>Chest</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="abdomen" />
+                  <span>Abdomen</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="back" />
+                  <span>Back</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="buttocks" />
+                  <span>Buttocks</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="tail" />
+                  <span>Tail</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="leftArm" />
+                  <span>Left arm</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="rightArm" />
+                  <span>Right arm</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="leftLeg" />
+                  <span>Left leg</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="rightLeg" />
+                  <span>Right leg</span>
+                </label>
+              </fieldset>
+            </div>
+          </div>
+          <div class="appearance-grid animation-timing">
+            <label>
+              Animation selection
+              <select data-field="selection">
+                <option value="random">Choose one at random</option>
+                <option value="sequence">Play all in order</option>
+              </select>
+            </label>
+            <label>
+              Timing
+              <select data-field="timing">
+                <option value="together">Audio and movement together</option>
+                <option value="before">Audio before movement</option>
+              </select>
+            </label>
+            <label>
+              Minimum repeat interval (seconds)
+              <input type="number" min="0" max="3600" step="1" data-field="cooldown" />
+            </label>
+          </div>
+          <label data-reaction-part="phrases-cs">
+            Trigger phrases (Czech) · one per line
+            <textarea
+              rows="2"
+              maxlength="20019"
+              data-field="phrases-cs"
+              data-i18n-ignore
+            ></textarea>
+          </label>
+          <label data-reaction-part="phrases-en">
+            Trigger phrases (English) · one per line
+            <textarea
+              rows="2"
+              maxlength="20019"
+              data-field="phrases-en"
+              data-i18n-ignore
+            ></textarea>
+          </label>
+          <label data-reaction-part="text-cs">
+            Responses (Czech) · one variant per line
+            <textarea rows="2" maxlength="40039" data-field="text-cs" data-i18n-ignore></textarea>
+          </label>
+          <label data-reaction-part="text-en">
+            Responses (English) · one variant per line
+            <textarea rows="2" maxlength="40039" data-field="text-en" data-i18n-ignore></textarea>
+          </label>
+
+          <p class="hint" data-reaction-part="reminder-hint">
+            For a due reminder, insert {reminder} where its text should appear.
+          </p>
+          <label>
+            Saved vocal reaction
+            <select data-field="vocalReaction" data-i18n-ignore></select>
+          </label>
+          <p class="hint">
+            The saved sound plays before response text. Uses the current voice; unavailable sounds
+            are skipped.
+          </p>
+          <p class="hint" data-reaction-part="memory-hint" hidden>
+            Memory commands require a fact to save or forget. Speech and animation start only after
+            a successful change.
+          </p>
+        </details>
+        <div class="vrma-item-heading">
+          <button type="button" class="vrma-icon" data-reaction-part="preview">▶</button>
+          <button type="button" class="vrma-icon" data-reaction-part="remove">
+            <span class="ph-light ph-trash" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+    </template>
     <div id="reactionItems" class="event-list"></div>
     <p id="reactionStatus" class="hint" role="status" aria-live="polite" data-template-help>
       Reactions use the conversation volume. Their phrases and response variants use the
@@ -2117,6 +2416,20 @@ Konec</textarea>
           animations take priority. Changes are saved automatically.
         </p>
         <button type="button" id="emojiMappingAdd">Add mapping</button>
+        <template id="emojiMappingRowTemplate">
+          <div class="emoji-mapping-row">
+            <input type="checkbox" data-emoji-field="enabled" />
+            <input data-emoji-field="tokens" />
+            <select data-emoji-field="face"></select>
+            <select data-emoji-field="animation"></select>
+            <button type="button" class="emoji-mapping-play" data-emoji-field="play">
+              <span class="ph-light ph-play" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="emoji-mapping-delete" data-emoji-field="remove">
+              <span class="ph-light ph-trash" aria-hidden="true"></span>
+            </button>
+          </div>
+        </template>
         <div id="emojiMappingRows"></div>
         <p id="emojiMappingStatus" role="status"></p>
       </details>
@@ -2160,136 +2473,292 @@ Konec</textarea>
             aria-label="Test animations"
             hidden
           >
-            <button
-              id="avatarWave"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Wave
-            </button>
-            <button
-              id="avatarNod"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Nod (action)
-            </button>
-            <button
-              id="avatarShake"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Shake head
-            </button>
-            <button
-              id="avatarThink"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Thinking (animation)
-            </button>
-            <button
-              id="avatarExplain"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Explaining
-            </button>
-            <button
-              id="avatarShrug"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Shrug shoulders
-            </button>
-            <button
-              id="avatarExplainBoth"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Explaining with both hands
-            </button>
-            <button
-              id="avatarBow"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Bow
-            </button>
-            <button
-              id="avatarWelcome"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Welcome
-            </button>
-            <button
-              id="avatarAmused"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Amusement
-            </button>
-            <button
-              id="avatarCurious"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Curiosity
-            </button>
-            <button
-              id="avatarReset"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Return to idle
-            </button>
-            <button
-              id="avatarTest"
-              class="animation-menu-item"
-              role="menuitem"
-              tabindex="-1"
-              type="button"
-              disabled
-            >
-              Test gestures and expressions
-            </button>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarWave"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Wave
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarNod"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Nod (action)
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarShake"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Shake head
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarThink"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Thinking (animation)
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarExplain"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Explaining
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarShrug"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Shrug shoulders
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarExplainBoth"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Explaining with both hands
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarBow"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Bow
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarWelcome"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Welcome
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarAmused"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Amusement
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarCurious"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Curiosity
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarReset"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Return to idle
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="animation-menu-row" role="presentation" data-animation-menu-row>
+              <button
+                id="avatarTest"
+                class="animation-menu-item"
+                role="menuitem"
+                tabindex="-1"
+                type="button"
+                disabled
+              >
+                Test gestures and expressions
+              </button>
+              <button
+                type="button"
+                class="animation-download"
+                data-animation-menu-download
+                role="menuitem"
+                tabindex="-1"
+                disabled
+              >
+                <span class="ph-light ph-download" aria-hidden="true"></span>
+              </button>
+            </div>
           </div>
         </div>
         <p class="hint">
@@ -2323,6 +2792,101 @@ Konec</textarea>
           Scheduled idle, thinking and speaking animations use the assignments in Event reactions.
           Explicit commands and event previews remain available independently.
         </p>
+        <template id="animationTempoSuggestionTemplate">
+          <button type="button"></button>
+        </template>
+        <template id="animationLibraryGroupTemplate">
+          <h4 class="vrma-group-title">
+            <span data-group-label></span>
+            <span data-group-count></span>
+          </h4>
+        </template>
+        <template id="animationEditorTemplate">
+          <div class="vrma-item">
+            <details
+              class="vrma-rules"
+              name="avatar-animation-settings"
+              data-animation-part="rules"
+            >
+              <!-- prettier-ignore -->
+              <summary data-animation-part="summary"><span data-animation-part="title"></span><small data-animation-part="timing" data-i18n-ignore></small></summary>
+              <label>
+                Name
+                <input name="name" maxlength="160" required />
+              </label>
+              <p class="hint" data-animation-part="dance-hint">
+                Assign clips to Dance - animations to music in Event reactions. Music settings
+                control BPM tolerance and the pause between clips.
+              </p>
+              <label>
+                Description (for reference)
+                <textarea name="description" maxlength="1000"></textarea>
+              </label>
+              <div class="appearance-grid animation-timing">
+                <label>
+                  Repeat count (1–20)
+                  <input name="repeatCount" type="number" min="1" max="20" step="1" required />
+                </label>
+                <label>
+                  Height correction (cm)
+                  <input name="heightOffsetCm" type="number" min="-100" max="100" step="any" />
+                </label>
+                <label data-animation-part="intensity">
+                  Gesture intensity
+                  <select name="intensity">
+                    <option value="0.5">50 %</option>
+                    <option value="1">100 %</option>
+                    <option value="1.5">150 %</option>
+                    <option value="2">200 %</option>
+                  </select>
+                </label>
+                <label data-animation-part="bpm">
+                  Animation BPM
+                  <span class="animation-bpm-control">
+                    <input name="danceBpm" type="number" min="30" max="300" step="any" />
+                    <span
+                      class="animation-bpm-beat"
+                      data-animation-part="beat"
+                      aria-hidden="true"
+                    ></span>
+                  </span>
+                  <span
+                    class="animation-bpm-error"
+                    data-animation-part="bpm-error"
+                    role="alert"
+                    hidden
+                  >
+                    Changes are not saved. Enter BPM between 30 and 300, or clear the field.
+                  </span>
+                </label>
+              </div>
+              <div data-animation-part="tempo">
+                <button type="button" data-estimate-bpm>Estimate BPM from motion</button>
+                <p class="hint" role="status"></p>
+                <div class="animation-tempo-choices" data-tempo-choices></div>
+              </div>
+              <p
+                class="hint animation-save-status"
+                role="status"
+                aria-live="polite"
+                data-animation-part="save-status"
+                data-i18n-ignore
+              ></p>
+              <button type="button" class="text-button" data-animation-part="retry" hidden>
+                Retry saving
+              </button>
+            </details>
+            <div class="vrma-item-heading">
+              <button class="vrma-icon" type="button" data-action="play">
+                <span aria-hidden="true"></span>
+              </button>
+              <a class="vrma-icon" data-action="download"><span aria-hidden="true"></span></a>
+              <button class="vrma-icon" type="button" data-action="remove">
+                <span aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
+        </template>
         <div id="vrmaItems" class="vrma-items"></div>
       </fieldset>
     </div>
@@ -2338,7 +2902,122 @@ Konec</textarea>
     </p>
     <button id="newState" type="button" class="secondary">New state</button>
     <p id="activeState" class="hint" role="status" data-i18n-ignore></p>
+    <template id="stateEventChoiceTemplate">
+      <label class="checkbox">
+        <input type="checkbox" />
+        <span data-name data-i18n-ignore></span>
+      </label>
+    </template>
+    <template id="statesEventRulesTemplate">
+      <div class="vrma-item event-item">
+        <details
+          class="event-rules state-rules"
+          name="companion-state-settings"
+          data-state-part="rules"
+        >
+          <summary data-state-part="name" data-i18n-ignore></summary>
+          <label>
+            <span>State name</span>
+            <input data-field="name" required maxlength="160" />
+          </label>
+          <label>
+            <span>Entry animation</span>
+            <select data-field="entryAnimation"></select>
+          </label>
+          <label>
+            <span>State animation</span>
+            <select data-field="animation"></select>
+          </label>
+          <label>
+            <span>Exit animation</span>
+            <select data-field="exitAnimation"></select>
+          </label>
+          <label>
+            <span>Entry transition (seconds)</span>
+            <input data-field="entryDuration" type="number" min="0" max="60" step="any" required />
+          </label>
+          <label>
+            <span>Exit transition (seconds)</span>
+            <input data-field="exitDuration" type="number" min="0" max="60" step="any" required />
+          </label>
+
+          <p class="hint">
+            Entry and exit clips play once. Without a clip, the transition time applies. The state
+            animation loops; a single-frame pose is held.
+          </p>
+          <div class="state-event-columns">
+            <div role="group" data-state-part="startEvents-group">
+              <h4 data-state-part="startEvents-heading">Starting events</h4>
+              <div class="state-event-options" data-state-part="startEvents"></div>
+            </div>
+            <div role="group" data-state-part="endEvents-group">
+              <h4 data-state-part="endEvents-heading">Ending events</h4>
+              <div class="state-event-options" data-state-part="endEvents"></div>
+            </div>
+          </div>
+          <label class="checkbox">
+            <span>Disable spontaneous remarks</span>
+            <input type="checkbox" data-field="disableRemarks" />
+          </label>
+          <label class="checkbox">
+            <span>Disable idle movements</span>
+            <input type="checkbox" data-field="disableIdle" />
+          </label>
+        </details>
+        <div class="vrma-item-heading">
+          <button type="button" class="vrma-icon" data-state-part="remove">
+            <span class="ph-light ph-trash" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+    </template>
     <div id="stateItems" class="event-list"></div>
     <p id="stateStatus" class="hint" role="status" aria-live="polite"></p>
   </details>
 </div>
+
+<!-- Templates shared by runtime and recognition settings. -->
+<template id="settingsBoxTemplate">
+  <fieldset><legend></legend></fieldset>
+</template>
+
+<template id="settingsCheckboxTemplate">
+  <div>
+    <label class="checkbox"><input type="checkbox" /></label>
+    <p class="hint" data-setting-help><span data-setting-message></span></p>
+  </div>
+</template>
+
+<template id="settingsDisclosureGroupTemplate">
+  <details class="settings-disclosure">
+    <summary data-setting-title></summary>
+    <p class="hint" data-setting-help></p>
+    <div class="form-grid" data-setting-grid></div>
+  </details>
+</template>
+
+<template id="settingsExpandedGroupTemplate">
+  <fieldset class="form-fieldset form-group">
+    <legend data-setting-title class="form-legend-medium"></legend>
+    <p class="hint" data-setting-help></p>
+    <div class="form-grid" data-setting-grid></div>
+  </fieldset>
+</template>
+
+<template id="settingsNumberTemplate">
+  <div>
+    <label></label>
+    <input type="number" />
+    <p class="hint" data-setting-help>
+      <span data-setting-message></span>
+      <span class="field-range">
+        <span>Allowed range</span>
+        <span data-setting-range></span>
+      </span>
+    </p>
+  </div>
+</template>
+
+<template id="settingsTimeoutGroupTemplate">
+  <div><div class="form-grid" data-setting-grid></div></div>
+</template>

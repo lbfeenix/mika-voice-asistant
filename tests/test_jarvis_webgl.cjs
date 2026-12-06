@@ -1,10 +1,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
+const { readTemplates } = require('./page-fixture.cjs');
 
 const dom = new JSDOM(
   '<div id="avatarStage"></div><audio id="speechPlayer"></audio>' +
-    '<input id="avatarEnabled" type="checkbox" checked>',
+    '<input id="avatarEnabled" type="checkbox" checked>' +
+    readTemplates('jarvisDisplayTemplate'),
   { runScripts: 'outside-only' },
 );
 const w = dom.window;

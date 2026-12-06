@@ -31,21 +31,16 @@ import { confirmDeletion } from './confirm-deletion.mjs';
   const render = () => {
     list.replaceChildren();
     for (const item of items) {
-      const row = document.createElement('div');
-      row.className = 'reminder-item';
-      const detail = document.createElement('div'),
-        title = document.createElement('strong'),
-        time = document.createElement('p');
+      const row = document
+        .getElementById('reminderRowTemplate')
+        .content.firstElementChild.cloneNode(true);
+      const title = row.querySelector('[data-reminder-title]');
+      const time = row.querySelector('[data-reminder-time]');
+      const remove = row.querySelector('[data-reminder-remove]');
       title.textContent = item.text;
-      time.className = 'hint';
       time.textContent = `${new Intl.DateTimeFormat(window.HlasSettings.get('uiLanguage') || 'cs', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.dueAt))} · ${t(item.status === 'pending' ? 'Upcoming' : 'Already reminded')}`;
-      detail.append(title, time);
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'vrma-icon reminder-remove';
       remove.title = t('Remove');
       remove.setAttribute('aria-label', `${t('Remove')} · ${item.text}`);
-      remove.innerHTML = '<span class="ph-light ph-trash" aria-hidden="true"></span>';
       remove.onclick = async () => {
         if (!(await confirmDeletion(document, 'Delete reminder?', item.text))) return;
         try {
@@ -57,7 +52,6 @@ import { confirmDeletion } from './confirm-deletion.mjs';
           status.textContent = error.message;
         }
       };
-      row.append(detail, remove);
       list.append(row);
     }
   };

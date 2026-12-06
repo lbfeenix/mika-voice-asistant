@@ -133,19 +133,19 @@ html[data-desktop='companion'] main > :not(.companion-shell),
 html[data-desktop='companion'] .companion-shell > :not(.companion-grid),
 html[data-desktop='companion'] .companion-side,
 html[data-desktop='companion'] #toggleChat,
-html[data-desktop='companion'] #avatarFrameLayer {
+html[data-desktop='companion'] .avatar-picture-frame {
   display: none !important;
 }
 html[data-desktop='companion'] .companion-grid {
   display: block;
   margin: 0;
 }
-html[data-desktop='companion'] #companionVisual {
+html[data-desktop='companion'] .companion-visual {
   position: fixed;
   inset: 44px 0 0;
   min-height: 0;
 }
-html[data-desktop='companion'] #avatarStage {
+html[data-desktop='companion'] .avatar-stage {
   background: transparent !important;
   border: 0;
   border-radius: 0;

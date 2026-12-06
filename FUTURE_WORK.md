@@ -2,7 +2,7 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated December 4, 2026.
+Open tasks and deferred ideas. Updated December 6, 2026.
 Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
@@ -11,7 +11,7 @@ Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferre
 Remaining parts of the November 12, 2026 proposal, clarified November 15. The following list contains only remaining implementation; [Topics and bulk message management](docs/conversation.md#topics-and-bulk-message-management) describes completed features and controls. Do not start further work automatically without choosing a task with the user.
 
 - **Automatic sessions and boundaries.** Group activity by inactivity, farewells and renewed address; allow correcting or merging incorrectly split sessions. Explicit continuity takes precedence over elapsed time. Boundaries must not mean forgetting a topic; normal use should gradually stop requiring manual creation and switching of discussions. Current saved conversations are not these automatic sessions.
-- **Unified views.** Complete Now, History, Conversations, Topics and Memory views over one message stream. Browsing old content must not change the destination of new messages; never copy messages between views.
+- **Unified views.** Knowledge already connects Conversations, Topics and Memory. Bring Now and History into the shared view. Browsing older content should preserve the destination of new messages and keep original messages accessible through links.
 - **Replying to a specific message and temporary mode.** Add explicit continuation from an older message and design a separate temporary conversation option without long-term memory; globally disabling memories does not replace it.
 - **Voice and text commands for topic management.** Extend validated tools in the ordinary model request with explicit topic assignment, removal and merging at the same priority as manual controls. Resolve target messages and topics unambiguously and ask when unclear.
 - **More precise topic status and provenance.** The current model is instructed to distinguish user claims, assistant proposals, accepted decisions and uncertain estimates, but stores one topic summary text. Design structured decisions and open questions, claim sources, validity, corrections and contradiction handling separately. Permanent personal memories must still be explicit or approved; newer explicit corrections take precedence. Mentioning a task alone must not create a reminder.
@@ -29,14 +29,19 @@ Idea recorded on November 19, 2026; defer implementation for now. The user prefe
 
 ## 💡 Central shared memory for Mika and ChatGPT through MCP
 
-**Confirmed intent on November 22, 2026:** the user wants this extension implemented. Create a shared long-term context store accessible to Mika and ChatGPT. Record design and scope now; this entry does not start implementation.
+**Confirmed intent on November 22, 2026:** create a shared long-term context store accessible to Mika and ChatGPT.
+
+Project bubbles already support manual management in SQLite and dedicated MCP search and reading
+for explicitly shared project records. The remaining work covers connection to the ChatGPT account
+in use, long-term hosting, shared writes, and other kinds of long-term memory.
+[Project records](docs/conversation.md#project-records).
 
 Example: discuss project development in ChatGPT and save conclusions; later ask Mika “Where did we leave off?” to retrieve current status from the same store. Explicit corrections should become available to both clients without manually transferring between two memory copies.
 
 - **Architecture:** extract a memory service with a shared database and MCP interface for search, reading, writing, updates and explicit forgetting. Route both clients' writes through the service. Build on existing SQLite storage, memories, source-linked summaries and Mika's local MCP client; design migration and connections before implementation.
 - **Availability and operation:** decide between local operation with ChatGPT connectivity and a separately hosted service. Local operation requires a running computer; remote operation adds hosting requirements. Verify read/write availability in the user's ChatGPT account and interface, authentication and connectivity. Mika must remain functional without shared memory, with independent LLM, STT, TTS and avatar.
 - **Content:** distinguish projects (status, decisions, open questions and next steps), conversation/topic summaries and long-term memories/preferences. Preserve provenance, creation/update times and available source message links. Distinguish confirmed user claims from model summaries and inferences.
-- **First version:** offer targeted search and relevant record reading, explicit saving, updates and forgetting, and a simple management overview. Select bounded relevant excerpts for context. Defer automatic memory inference and contradiction merging until consent rules and quality verification are designed.
+- **First version:** extend targeted search, reading and manual management to other shared content. Add explicit saving, updates and forgetting through MCP. Select bounded relevant excerpts for context. Defer automatic memory inference and contradiction merging until consent rules and quality verification are designed.
 - **Sharing scope:** this is a custom shared memory, not automatic access to built-in ChatGPT memory or its entire history. Share selected saved information; preserve separate conversations and personality profiles. This does not revive the frozen experiment controlling Mika's entire conversation through ChatGPT.
 - **Management and reliability:** design change history, protection against concurrent overwriting, duplicates and contradictions, backups and restoration. Define private/shared data and client permissions. Clarify forgetting effects on summaries, source messages and backups; automatic summaries must not overwrite confirmed long-term facts without checks. Treat stored content as reference data rather than action instructions.
 
@@ -246,6 +251,13 @@ This extends the original November 20, 2026 proposal.
 - Explore opening the session in the VS Code extension panel, opening diffs for a specific
   task and prefilling the prompt in the selected agent’s panel.
   [Claude Code in VS Code](https://code.claude.com/docs/en/vs-code)
+
+## 💡 Knowledge bubbles
+
+- **Notes and links.** Design separate bubbles for Markdown notes with links between entries.
+  Add targeted search and reading for individual notes.
+- **Composable panels.** Design a data format for overviews assembled from supported elements,
+  such as source lists, steps and typed actions.
 
 ## 💡 Living picture: composition, camera and video
 

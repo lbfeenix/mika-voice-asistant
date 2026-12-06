@@ -3,22 +3,15 @@
   const bridge = window.MikaDesktop;
   if (!bridge) return;
 
-  const bar = document.createElement('nav');
-  bar.className = 'desktop-toolbar';
-  bar.setAttribute('aria-label', 'Desktop controls');
-  bar.innerHTML = `
-    <span class="desktop-drag">Mika</span>
-    <button id="desktopMode" type="button">Desktop companion</button>
-    <button id="desktopTop" type="button" title="Always on top">Top</button>
-    <button id="desktopClicks" type="button" title="Pass clicks outside the character">Clicks</button>
-    <button id="desktopMinimize" type="button" aria-label="Minimize">−</button>
-    <button id="desktopQuit" type="button" aria-label="Quit Mika">×</button>`;
+  const bar = document
+    .getElementById('desktopToolbarTemplate')
+    .content.firstElementChild.cloneNode(true);
   document.body.append(bar);
   for (const edge of ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']) {
-    const handle = document.createElement('div');
-    handle.className = 'desktop-resize-edge';
+    const handle = document
+      .getElementById('desktopResizeHandleTemplate')
+      .content.firstElementChild.cloneNode(true);
     handle.dataset.edge = edge;
-    handle.setAttribute('aria-hidden', 'true');
     handle.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       event.preventDefault();
@@ -81,7 +74,7 @@
     if (!window.HlasDesktop.companion || !current.clickThrough) return;
     const target = document.elementFromPoint(x, y);
     const control = !!target?.closest(
-      '.desktop-toolbar, .desktop-resize-edge, button, [role="img"]',
+      '.desktop-toolbar, .desktop-resize-edge, #projectBubbleEditor, button, [role="img"]:not(#jarvisAvatar)',
     );
     const avatar = !!window.HlasAvatarDesktopHit?.(x, y);
     bridge.hit(pressed || control || avatar);

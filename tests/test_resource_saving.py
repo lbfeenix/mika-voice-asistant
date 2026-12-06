@@ -434,10 +434,12 @@ class ResourceHttpTests(unittest.TestCase):
                     "/api/transcribe",
                     "/api/vocal-library/generate",
                 ):
-                    with self.subTest(route=route), self.assertRaises(HTTPError) as error:
-                        urlopen(Request(url + route, data=b"{}"))
-                    self.assertEqual(error.exception.code, 409)
-                    self.assertTrue(json.load(error.exception)["resourcePaused"])
+                    with self.subTest(route=route):
+                        with self.assertRaises(HTTPError) as error:
+                            urlopen(Request(url + route, data=b"{}"))
+                        with error.exception as response:
+                            self.assertEqual(response.code, 409)
+                            self.assertTrue(json.load(response)["resourcePaused"])
                 with urlopen(url + "/api/resources") as response:
                     self.assertTrue(json.load(response)["active"])
                 with urlopen(url + "/api/reminders") as response:
@@ -445,6 +447,7 @@ class ResourceHttpTests(unittest.TestCase):
                 with self.assertRaises(HTTPError) as error:
                     urlopen(Request(url + "/api/resources/notification-test", data=b""))
                 self.assertEqual(error.exception.code, 403)
+                error.exception.close()
 
 
 if __name__ == "__main__":

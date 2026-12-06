@@ -7,6 +7,8 @@ import threading
 import time
 from urllib.parse import urlparse
 
+from mika.http_requests import discard_small_request_body
+
 ASSETS = Path(__file__).resolve().parents[1] / "web"
 RESOURCE = "ui://mika/bridge-probe.html"
 
@@ -301,6 +303,7 @@ def handler_class(base, app_token):
         def do_POST(self):
             route = urlparse(self.path).path
             if route == "/api/chat/send" and self.server.bridge_probe.enabled:
+                discard_small_request_body(self)
                 self.reply(
                     409, {"error": "The experimental bridge is active. Use its test controls."}
                 )

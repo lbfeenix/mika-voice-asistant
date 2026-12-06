@@ -67,6 +67,20 @@ const change = async (id, value) => {
   await w.HlasSettings.flush();
   await settle();
 };
+const optionLabels = (id) => [...el(id).options].map((option) => option.label);
+assert.deepEqual(optionLabels('llmProvider'), ['ChatGPT', 'Ollama']);
+assert.deepEqual(optionLabels('themeColor'), [
+  'Fialová',
+  'Jantarová',
+  'Jarvis',
+  'Modrá',
+  'Růžová',
+  'Zelená',
+]);
+await change('themeColor', 'amber');
+w.eval(fs.readFileSync('web/app.js', 'utf8'));
+assert.equal(el('sampleText').textContent, cs['Speech recognition sample']);
+
 assert.equal(
   el('musicDanceRandomTurning').parentElement.textContent.trim(),
   'Náhodné otáčení při tanci',
@@ -159,7 +173,29 @@ assert.equal(
 );
 assert.match(el('avatarAnimationLibrary').textContent, /Přehrává se první klip do 300 sekund/);
 assert.equal(w.HlasI18n.t('Unlisted\n    text'), 'Unlisted\n    text');
+const bubbleLabels = [
+  ['#projectChatContext [role="status"] span', 'Active bubble', 'Aktivní bublina'],
+  ['#projectEditorTitle', 'Edit bubble', 'Upravit bublinu'],
+  ['#removeProjectBubble', 'Remove bubble', 'Odebrat bublinu'],
+  ['#projectEditorForm button[type="submit"]', 'Save bubble', 'Uložit bublinu'],
+];
+for (const [selector, , czech] of bubbleLabels)
+  assert.equal(d.querySelector(selector).textContent.trim(), czech);
+assert.equal(w.HlasI18n.t('Bubble'), 'Bublina');
 await change('uiLanguage', 'en');
+for (const [selector, english] of bubbleLabels)
+  assert.equal(d.querySelector(selector).textContent.trim(), english);
+assert.deepEqual(optionLabels('llmProvider'), ['ChatGPT', 'Ollama']);
+assert.deepEqual(optionLabels('themeColor'), [
+  'Amber',
+  'Blue',
+  'Green',
+  'Jarvis',
+  'Purple',
+  'Rose',
+]);
+assert.equal(el('themeColor').value, 'amber');
+assert.equal(el('sampleText').textContent, cs['Speech recognition sample']);
 assert.equal(w.HlasI18n.t('Načtení / stažení:'), 'Loading / download:');
 assert.equal(d.documentElement.lang, 'en');
 assert.equal(el('languageHeading').textContent, 'Languages');
@@ -218,6 +254,9 @@ assert.equal(
   en['Type a question or insert the latest voice transcript.'],
 );
 await change('communicationLanguage', 'en');
+assert.equal(el('sampleText').textContent, en['Speech recognition sample']);
+el('useSample').click();
+assert.equal(el('reference').value, en['Speech recognition sample']);
 assert.equal(el('speechVoice').value, 'en_US-amy-medium');
 assert.equal(config.values.languageProfiles.cs.assistantAddress, 'Anno');
 await change('assistantAddress', 'Amy');
@@ -285,6 +324,9 @@ await ui.flush();
 await settle();
 await change('uiLanguage', 'cs');
 await settle();
+assert.equal(el('themeColor').options[0].label, 'Fialová');
+assert.equal(el('themeColor').value, 'amber');
+assert.equal(el('sampleText').textContent, en['Speech recognition sample']);
 assert.equal(el('languageHeading').textContent, 'Jazyky');
 for (const [node, , czech] of settingsLabels) assert.equal(node.textContent.trim(), czech);
 assert.equal(w.HlasI18n.sourceText(el('listenStatus')), 'Zachycena řeč — čekám na pauzu…');

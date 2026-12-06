@@ -1,3 +1,4 @@
+const { readTemplates } = require('./page-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -138,7 +139,9 @@ try {
 
 (async () => {
   const dom = new JSDOM(
-    '<main><input id="draft" value="Unsent message"><dialog id="conversationSettings"></dialog></main>',
+    '<main><input id="draft" value="Unsent message"><dialog id="conversationSettings"></dialog>' +
+      '<canvas id="jarvisAvatar" role="img"></canvas><button id="orb">Project</button>' +
+      '<dialog id="projectBubbleEditor" open><p id="projectText">Project details</p></dialog></main>',
     {
       runScripts: 'outside-only',
       pretendToBeVisual: true,
@@ -176,8 +179,14 @@ try {
     },
   };
   w.HlasAvatarDesktopHit = (x) => x === 100;
-  w.document.elementFromPoint = (x) =>
-    x === 0 ? w.document.querySelector('.desktop-toolbar') : null;
+  w.document.elementFromPoint = (x) => {
+    if (x === 0) return w.document.querySelector('.desktop-toolbar');
+    return w.document.getElementById({ 25: 'jarvisAvatar', 35: 'orb', 45: 'projectText' }[x]);
+  };
+  w.document.body.insertAdjacentHTML(
+    'beforeend',
+    readTemplates('desktopToolbarTemplate', 'desktopResizeHandleTemplate'),
+  );
   w.eval(fs.readFileSync('web/desktop.js', 'utf8'));
   await new Promise(setImmediate);
   const draft = w.document.getElementById('draft');
@@ -207,6 +216,12 @@ try {
   assert.equal(hit, true);
   onPointer({ x: 50, y: 50 });
   assert.equal(hit, false);
+  onPointer({ x: 25, y: 50 });
+  assert.equal(hit, false, 'The empty area of the Jarvis canvas passes clicks through');
+  onPointer({ x: 35, y: 50 });
+  assert.equal(hit, true, 'An orbit button remains clickable');
+  onPointer({ x: 45, y: 50 });
+  assert.equal(hit, true, 'The open project editor holds input for scrolling and links');
   const handle = w.document.querySelector('[data-edge="se"]');
   handle.setPointerCapture = () => {};
   handle.dispatchEvent(new w.MouseEvent('pointerdown', { button: 0, bubbles: true }));

@@ -120,7 +120,7 @@ app
       document.getElementById('sharedSettings').innerHTML = await settings.text();
       const defaults = (await (await fetch('/api/settings')).json()).defaults;
       window.HlasSettings = { defaults, get: key => defaults[key], updateBrand() {}, notify(message) { throw Error(message); } };
-      await script('/conversation.js'); await script('/topics.js'); await script('/attachments.js');
+      await script('/dialogs.js'); await script('/conversation.js'); await script('/topics.js'); await script('/attachments.js');
       document.documentElement.dataset.appState = 'ready'; document.querySelector('main').removeAttribute('inert'); document.getElementById('appStartup').hidden = true;
       await import('/reactions.mjs');
       const { mountPhotoCamera } = await import('/camera-photo.mjs');

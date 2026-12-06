@@ -22,6 +22,7 @@ const settle = async () => {
   };
   const calls = [],
     defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
+  readPageHtml.loadDialogs(w);
   let failDelete = false,
     confirmCalls = 0,
     deletedCount = 0;

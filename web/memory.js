@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
+
   const el = (id) => document.getElementById(id),
     t = (text) => window.HlasI18n?.t(text) || text;
   let busy = false,
@@ -131,12 +134,11 @@
       const sources = el('summarySources');
       sources.replaceChildren();
       for (const source of data.sources) {
-        const block = document.createElement('article'),
-          label = document.createElement('p'),
-          content = document.createElement('p');
+        const block = cloneTemplate('memorySourceTemplate'),
+          label = block.querySelector('[data-memory-meta]'),
+          content = block.querySelector('[data-memory-content]');
         block.id = 'summary-source-' + source.id;
-        block.className = 'memory-source';
-        label.className = 'hint';
+
         label.textContent =
           '#' +
           source.id +
@@ -145,40 +147,28 @@
           ' · ' +
           new Date(source.created_at).toLocaleString(window.HlasI18n?.locale);
         content.textContent = source.content;
-        content.className = 'memory-content';
-        block.append(label, content);
+
         sources.append(block);
       }
       const list = el('memoryItems');
       list.replaceChildren();
       dirty = drafts.size > 0;
-      if (!data.memories.length) {
-        const empty = document.createElement('p');
-        empty.textContent = 'No saved memories.';
-        list.append(empty);
-      }
+      el('noMemories').hidden = data.memories.length > 0;
       for (const memory of data.memories) {
-        const row = document.createElement('div');
-        row.className = 'memory-entry';
-        const input = document.createElement('textarea');
+        const row = cloneTemplate('memoryEntryTemplate');
+        const input = row.querySelector('[data-memory-text]');
         input.value = drafts.get(memory.id) ?? memory.content;
-        input.maxLength = 1000;
-        input.rows = 2;
+
         input.addEventListener('input', () => {
           drafts.set(memory.id, input.value);
           dirty = true;
         });
         input.setAttribute('aria-label', t('Memory text'));
-        const source = document.createElement('p');
-        source.className = 'hint';
-        source.setAttribute('data-i18n-ignore', '');
+        const source = row.querySelector('[data-memory-source]');
+        const link = row.querySelector('[data-memory-link]');
         source.textContent =
           t('Updated') + ': ' + new Date(memory.updated_at).toLocaleString(window.HlasI18n?.locale);
         if (memory.conversation_id && memory.message_id && !memory.source_deleted) {
-          const link = document.createElement('button');
-          link.type = 'button';
-          link.className = 'text-button';
-          link.textContent = t('Open source conversation');
           link.onclick = async () => {
             if (busy || working) return;
             window.dispatchEvent(new CustomEvent('hlas:conversation-changing'));
@@ -186,8 +176,9 @@
               window.dispatchEvent(new Event('focus'));
             }
           };
-          source.append(' · #' + memory.message_id + ' · ', link);
-        } else
+          source.append(' · #' + memory.message_id + ' · ');
+        } else {
+          link.remove();
           source.append(
             ' · ' +
               t(
@@ -196,16 +187,11 @@
                   : 'Manual entry or source conversation deleted',
               ),
           );
-        const save = document.createElement('button');
-        save.type = 'button';
-        save.className = 'secondary';
-        save.textContent = 'Save memory';
+        }
+        const save = row.querySelector('[data-memory-save]');
         save.onclick = () =>
           action('/api/chat/memory/save', { id: memory.id, content: input.value });
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'text-button';
-        remove.textContent = 'Delete memory';
+        const remove = row.querySelector('[data-memory-remove]');
         remove.onclick = () => {
           if (
             confirm(
@@ -216,7 +202,6 @@
           )
             action('/api/chat/memory/delete', { id: memory.id });
         };
-        row.append(input, source, save, remove);
         list.append(row);
       }
       note(

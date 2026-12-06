@@ -5,29 +5,18 @@
     current = null,
     polling = false;
   const seen = new Set();
-  const panel = document.createElement('section');
-  panel.style.cssText =
-    'position:fixed;bottom:12px;left:12px;z-index:10000;background:#18212f;color:white;padding:12px;max-width:420px;border:2px solid #ffa938';
-  const title = document.createElement('strong');
-  title.textContent = 'Experimental ChatGPT bridge';
-  const setup = document.createElement('p');
-  setup.textContent =
-    'Requires a Mika plugin connected in ChatGPT through an MCP tunnel. Open its panel and select Arm forwarding. Enabling this local bridge does not connect the plugin.';
-  const toggle = document.createElement('button');
-  toggle.textContent = 'Enable bridge';
-  const input = document.createElement('textarea');
-  input.placeholder = 'Test question for the open ChatGPT conversation';
-  input.maxLength = 4000;
-  const send = document.createElement('button');
-  send.textContent = 'Send test question';
-  const cancel = document.createElement('button');
-  cancel.textContent = 'Cancel pending turn';
-  const status = document.createElement('p');
-  status.textContent = 'Disabled. Normal Mika conversation is active.';
-  const question = document.createElement('p');
-  const answer = document.createElement('p');
-  const provenance = document.createElement('p');
-  panel.append(title, setup, toggle, input, send, cancel, status, question, answer, provenance);
+  const panel = document
+    .getElementById('bridgeProbeTemplate')
+    .content.firstElementChild.cloneNode(true);
+  const part = (key) => panel.querySelector('[data-bridge="' + key + '"]');
+  const toggle = part('toggle');
+  const input = part('input');
+  const send = part('send');
+  const cancel = part('cancel');
+  const status = part('status');
+  const question = part('question');
+  const answer = part('answer');
+  const provenance = part('provenance');
   document.body.append(panel);
 
   function renderTurn(turn) {

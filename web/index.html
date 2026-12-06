@@ -129,6 +129,8 @@
             </button>
             <button
               id="openNotifications"
+              aria-expanded="false"
+              data-popup-toggle
               type="button"
               class="secondary header-icon notification-bell"
               title="Notifications"
@@ -148,7 +150,24 @@
               <span class="ph-light ph-chat-circle-dots" aria-hidden="true"></span>
             </button>
             <button
+              id="openKnowledge"
+              aria-expanded="false"
+              data-popup-toggle
+              type="button"
+              class="secondary header-icon"
+              title="Knowledge"
+              aria-label="Knowledge"
+              aria-haspopup="dialog"
+              aria-controls="knowledgeDialog"
+            >
+              <span class="ph-light ph-books" aria-hidden="true"></span>
+            </button>
+            <button
               id="openSettings"
+              aria-expanded="false"
+              data-popup-toggle
+              aria-haspopup="dialog"
+              aria-controls="conversationSettings"
               type="button"
               class="secondary header-icon"
               title="Settings"
@@ -158,6 +177,8 @@
             </button>
             <button
               id="openHelp"
+              aria-expanded="false"
+              data-popup-toggle
               type="button"
               class="secondary header-icon"
               title="Help"
@@ -169,6 +190,7 @@
             </button>
           </nav>
         </header>
+
         <div class="companion-grid">
           <div id="companionVisual" class="companion-visual">
             <section class="card avatar-panel" aria-label="3D avatar">
@@ -178,6 +200,10 @@
                     id="avatarCanvas"
                     aria-label="Animated 3D character. Drag with the mouse to orbit the view."
                   ></canvas>
+                  <div id="projectOrbit" hidden>
+                    <canvas id="projectOrbitCanvas" aria-hidden="true"></canvas>
+                    <div id="projectOrbitControls"></div>
+                  </div>
                 </div>
               </div>
             </section>
@@ -240,7 +266,7 @@
           </div>
           <div id="companionChat" class="companion-side companion-chat">
             <div class="card companion-side-card">
-              <div class="companion-tabs" role="tablist" aria-label="Conversation and development">
+              <div class="button-tabs" role="tablist" aria-label="Conversation and development">
                 <button
                   id="conversationTab"
                   type="button"
@@ -279,6 +305,16 @@
                   <div class="button-row" id="libraryActions">
                     <button id="openConversation" class="secondary" disabled>Open</button>
                     <button id="deleteConversation" class="secondary" disabled>Delete</button>
+                    <button
+                      id="viewConversationKnowledge"
+                      aria-expanded="false"
+                      aria-haspopup="dialog"
+                      aria-controls="knowledgeDialog"
+                      type="button"
+                      class="secondary"
+                    >
+                      Knowledge details
+                    </button>
                   </div>
                   <label for="conversationTitle">Selected conversation title</label>
                   <div class="library-rename">
@@ -305,6 +341,15 @@
                   Cloud models receive your question and relevant context from this conversation,
                   including messages written with a local model.
                 </p>
+                <div id="projectChatContext" class="project-chat-context" hidden>
+                  <div role="status">
+                    <span>Active bubble</span>
+                    <strong id="projectChatTitle" data-i18n-ignore></strong>
+                  </div>
+                  <button id="clearProjectContext" type="button" class="text-button">
+                    Clear topic continuation
+                  </button>
+                </div>
                 <label for="question">Your question</label>
                 <textarea
                   id="question"
@@ -332,7 +377,15 @@
                   <div id="attachmentList"></div>
                 </div>
                 <div class="chat-compose-actions">
-                  <button id="openTopics" type="button" class="secondary chat-topics-button">
+                  <button
+                    id="openTopics"
+                    aria-expanded="false"
+                    data-popup-toggle
+                    aria-haspopup="dialog"
+                    aria-controls="topicManager"
+                    type="button"
+                    class="secondary chat-topics-button"
+                  >
                     Topics and message history
                   </button>
                   <details id="supplementMenu" class="supplement-menu">
@@ -346,6 +399,9 @@
                         type="button"
                         class="secondary"
                         data-work-open="dictation"
+                        aria-controls="cameraPhotoDialog"
+                        aria-expanded="false"
+                        aria-haspopup="dialog"
                       >
                         Dictation
                       </button>
@@ -354,6 +410,9 @@
                         type="button"
                         class="secondary"
                         data-work-open="photo"
+                        aria-controls="cameraPhotoDialog"
+                        aria-expanded="false"
+                        aria-haspopup="dialog"
                       >
                         Photo camera
                       </button>
@@ -420,7 +479,7 @@
                   </div>
                 </form>
                 <section id="developmentTaskResult" hidden>
-                  <h3 id="developmentTaskStatus" class="hint" role="status"></h3>
+                  <p id="developmentTaskStatus" role="status"></p>
                   <p id="developmentTaskError" class="hint error" role="alert"></p>
                   <p id="developmentRunningTask" class="hint" data-i18n-ignore></p>
                   <div id="developmentApprovals"></div>
@@ -442,22 +501,7 @@
             </div>
           </div>
         </div>
-        <dialog id="conversationSettings" class="conversation-settings">
-          <div
-            class="settings-heading"
-            data-dialog-handle
-            title="Drag the header to move this window"
-          >
-            <div>
-              <h2>Settings</h2>
-              <p class="hint">
-                Use one tab for voice mode. Settings are loaded when each screen is opened.
-              </p>
-            </div>
-            <button id="closeSettings" type="button" class="secondary">Close</button>
-          </div>
-          <div id="sharedSettings"></div>
-        </dialog>
+
         <div id="conversationStatusSources" hidden>
           <span id="avatarState" class="avatar-state">Loading avatar…</span>
           <p id="resourceBanner" class="hint" role="status" hidden></p>
@@ -472,104 +516,10 @@
           <div id="voiceReadiness" role="status" aria-live="polite" aria-atomic="true" hidden></div>
         </div>
       </div>
-      <dialog id="planWelcome">
-        <h2>Uses your ChatGPT plan</h2>
-        <p>
-          Supported requests in this app share your subscription limits. Manage usage and app access
-          in ChatGPT settings.
-        </p>
-        <button id="welcomeOk">Understood</button>
-      </dialog>
-      <dialog
-        id="cameraPhotoDialog"
-        class="camera-photo-dialog"
-        aria-labelledby="cameraPhotoHeading"
-      >
-        <header class="work-heading" data-dialog-handle title="Drag the header to move this window">
-          <h2 id="cameraPhotoHeading">Supplement</h2>
-          <button id="work-close" type="button" class="secondary">Close window</button>
-        </header>
-        <label for="workTool">Tool</label>
-        <select id="workTool"></select>
-        <p id="workState" class="hint" role="status" data-i18n-ignore></p>
-        <section id="cameraPhotoPanel" hidden>
-          <video
-            id="cameraPhotoVideo"
-            autoplay
-            muted
-            playsinline
-            aria-label="Live photo preview"
-          ></video>
-          <img id="cameraPhotoResult" alt="Captured photo" hidden />
-          <div class="button-row">
-            <button id="retakeCameraPhoto" type="button" class="secondary" hidden>
-              Retake photo
-            </button>
-            <button id="takeCameraPhoto" type="button" disabled>Take photo</button>
-          </div>
-        </section>
-        <section id="dictationPanel" hidden>
-          <p id="dictationListeningHint" class="hint" data-i18n-ignore></p>
-          <label for="dictationText">Dictated text</label>
-          <textarea id="dictationText" rows="10" data-i18n-ignore></textarea>
-          <div class="button-row">
-            <button id="dictationNew" type="button" class="secondary">New dictation</button>
-            <button id="dictationPause" type="button" class="secondary">Pause dictation</button>
-            <button id="dictationRead" type="button" class="secondary">Read text</button>
-            <button id="dictationResume" type="button" class="secondary" hidden>
-              Resume dictation
-            </button>
-          </div>
-        </section>
-        <p
-          id="cameraPhotoStatus"
-          class="hint"
-          role="status"
-          aria-live="polite"
-          data-i18n-ignore
-        ></p>
-        <div class="button-row">
-          <button id="work-attach" type="button" class="secondary">Add to message</button>
-          <button id="work-copy" type="button" class="secondary">Copy</button>
-          <button id="work-help" type="button" class="secondary">Commands</button>
-          <button id="work-undo" type="button" class="secondary">Undo last change</button>
-        </div>
-        <p id="workHint" class="hint" data-i18n-ignore>
-          Tool commands require a separate utterance with the assistant address. Copying and adding
-          to a message keep this window open. Nothing is sent automatically.
-        </p>
-        <p id="cameraPhotoCommands" class="hint" data-i18n-ignore></p>
-      </dialog>
-      <dialog
-        id="notificationCenter"
-        class="notification-center"
-        aria-labelledby="notificationHeading"
-      >
-        <div
-          class="notification-heading"
-          data-dialog-handle
-          title="Drag the header to move this window"
-        >
-          <h2 id="notificationHeading">Notifications</h2>
-          <button type="button" class="secondary notification-close">Close</button>
-        </div>
-        <p class="hint">Select a notification to mark it as read.</p>
-        <div class="notification-items"></div>
-        <p class="hint notification-status" role="status" aria-live="polite"></p>
-        <button type="button" class="secondary notification-more" hidden>Load more</button>
-      </dialog>
     </main>
 
-    <template id="deleteConfirmationTemplate">
-      <dialog class="delete-confirmation">
-        <h2></h2>
-        <p data-i18n-ignore></p>
-        <div class="reaction-actions">
-          <button type="button" class="secondary" value="no" autofocus>No</button>
-          <button type="button" value="yes">Yes</button>
-        </div>
-      </dialog>
-    </template>
+    <!-- Templates for dynamic interface elements. -->
+
     <template id="answerReplayTemplate">
       <button
         type="button"
@@ -581,10 +531,635 @@
       </button>
     </template>
 
-    <dialog id="helpDialog" class="help-dialog" aria-labelledby="helpHeading">
+    <template id="attachmentRowTemplate">
+      <div>
+        <img class="attachment-preview" data-attachment-preview />
+        <span data-attachment-name></span>
+        <button class="text-button" data-attachment-remove>Remove</button>
+      </div>
+    </template>
+
+    <template id="bridgeProbeTemplate">
+      <section
+        style="
+          position: fixed;
+          bottom: 12px;
+          left: 12px;
+          z-index: 10000;
+          background: #18212f;
+          color: white;
+          padding: 12px;
+          max-width: 420px;
+          border: 2px solid #ffa938;
+        "
+      >
+        <strong>Experimental ChatGPT bridge</strong>
+        <p>
+          Requires a Mika plugin connected in ChatGPT through an MCP tunnel. Open its panel and
+          select Arm forwarding. Enabling this local bridge does not connect the plugin.
+        </p>
+        <button data-bridge="toggle">Enable bridge</button>
+        <textarea
+          data-bridge="input"
+          placeholder="Test question for the open ChatGPT conversation"
+          maxlength="4000"
+        ></textarea>
+        <button data-bridge="send">Send test question</button>
+        <button data-bridge="cancel">Cancel pending turn</button>
+        <p data-bridge="status">Disabled. Normal Mika conversation is active.</p>
+        <p data-bridge="question"></p>
+        <p data-bridge="answer"></p>
+        <p data-bridge="provenance"></p>
+      </section>
+    </template>
+
+    <template id="chatAttachmentLinkTemplate">
+      <a></a>
+    </template>
+
+    <template id="chatEmptyTemplate">
+      <p class="empty">Select a model and send your first question by typing or speaking.</p>
+    </template>
+
+    <template id="chatExternalLinkTemplate">
+      <a target="_blank" rel="noopener noreferrer"></a>
+    </template>
+
+    <template id="chatMessageTemplate">
+      <article class="chat-message">
+        <div class="eyebrow chat-message-meta">
+          <div class="chat-message-details" data-chat-header>
+            <span>
+              <span class="chat-sender" data-chat-sender></span>
+              <span data-chat-stamp hidden>
+                —
+                <time class="chat-message-time"></time>
+              </span>
+              <span data-chat-status></span>
+            </span>
+            <span class="chat-message-timing" data-chat-timing hidden></span>
+          </div>
+          <div class="chat-message-actions">
+            <button
+              type="button"
+              class="text-button message-copy"
+              data-chat-copy
+              title="Copy message"
+              aria-label="Copy message"
+            >
+              <span class="ph-light ph-copy" data-copy-icon aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+        <div class="chat-content" data-chat-content></div>
+        <div class="message-attachments" data-chat-attachments></div>
+        <div class="source-links" data-chat-sources><span>Sources:</span></div>
+        <div class="reply-failure" data-chat-failure></div>
+      </article>
+    </template>
+
+    <template id="chatProgressTemplate">
+      <article class="chat-message ollama-progress">
+        <div class="eyebrow" data-progress-part="label"></div>
+        <div data-progress-part="status"></div>
+        <div class="chat-content" data-progress-part="thinking"></div>
+        <details class="settings-disclosure" data-progress-part="tools">
+          <summary data-progress-part="summary"></summary>
+          <div data-progress-part="sent"></div>
+          <div data-progress-part="selected"></div>
+        </details>
+      </article>
+    </template>
+
+    <template id="commandHelpRowTemplate">
+      <tr>
+        <td data-column="phrase"></td>
+        <td data-column="action"></td>
+        <td data-column="animations"></td>
+      </tr>
+    </template>
+
+    <template id="conversationSettingsTabHeadingTemplate">
+      <h3 class="settings-tab-heading"></h3>
+    </template>
+
+    <template id="conversationTabTemplate">
+      <button type="button" class="secondary settings-tab"></button>
+    </template>
+
+    <template id="conversationVocalsCheckboxTemplate">
+      <label class="checkbox">
+        <input type="checkbox" />
+        <span></span>
+      </label>
+    </template>
+
+    <template id="conversationVocalsHintTemplate">
+      <p class="hint"></p>
+    </template>
+
+    <template id="deleteConfirmationTemplate">
+      <dialog class="delete-confirmation">
+        <h2></h2>
+        <p data-i18n-ignore></p>
+        <div class="reaction-actions">
+          <button type="button" class="secondary" value="no" autofocus>No</button>
+          <button type="button" value="yes">Yes</button>
+        </div>
+      </dialog>
+    </template>
+
+    <template id="desktopResizeHandleTemplate">
+      <div class="desktop-resize-edge" aria-hidden="true"></div>
+    </template>
+
+    <template id="desktopToolbarTemplate">
+      <nav class="desktop-toolbar" aria-label="Desktop controls">
+        <span class="desktop-drag">Mika</span>
+        <button id="desktopMode" type="button">Desktop companion</button>
+        <button id="desktopTop" type="button" title="Always on top">Top</button>
+        <button id="desktopClicks" type="button" title="Pass clicks outside the character">
+          Clicks
+        </button>
+        <button id="desktopMinimize" type="button" aria-label="Minimize">−</button>
+        <button id="desktopQuit" type="button" aria-label="Quit Mika">×</button>
+      </nav>
+    </template>
+
+    <template id="developmentApprovalTemplate">
+      <section class="form-group development-approval">
+        <h4 data-approval-title></h4>
+        <pre class="development-output" data-approval-output></pre>
+        <div class="button-row">
+          <button type="button" class="secondary" data-approval-allow>Allow once</button>
+          <button type="button" class="secondary" data-approval-decline>Decline</button>
+        </div>
+      </section>
+    </template>
+
+    <template id="developmentCommandTemplate">
+      <section>
+        <pre class="development-output" data-command></pre>
+        <p class="hint">
+          <span data-command-status></span>
+          <span data-command-exit>
+            ·
+            <span>Exit code</span>
+            <span data-exit-code></span>
+          </span>
+        </p>
+        <pre class="development-output" data-command-output></pre>
+      </section>
+    </template>
+
+    <template id="developmentFileTemplate">
+      <li><button type="button" class="text-button" data-i18n-ignore></button></li>
+    </template>
+
+    <template id="displayAvatarPictureFrameTemplate">
+      <div id="avatarFrameLayer" class="avatar-picture-frame" aria-hidden="true" hidden>
+        <span class="picture-frame-side" data-frame-edge="top"></span>
+        <span class="picture-frame-side" data-frame-edge="right"></span>
+        <span class="picture-frame-side" data-frame-edge="bottom"></span>
+        <span class="picture-frame-side" data-frame-edge="left"></span>
+        <span class="picture-frame-corner" data-frame-corner="top-left"></span>
+        <span class="picture-frame-corner" data-frame-corner="top-right"></span>
+        <span class="picture-frame-corner" data-frame-corner="bottom-right"></span>
+        <span class="picture-frame-corner" data-frame-corner="bottom-left"></span>
+      </div>
+    </template>
+
+    <template id="googleAgendaItemTemplate">
+      <li>
+        <label class="checkbox">
+          <input type="checkbox" data-source-select />
+          <span data-source-name data-i18n-ignore></span>
+        </label>
+        <select data-calendar-role>
+          <option value="calendarIds">Events</option>
+          <option value="nameDayCalendarIds">Name days</option>
+          <option value="holidayCalendarIds">Public holidays</option>
+        </select>
+        <input type="color" data-calendar-color />
+      </li>
+    </template>
+
+    <template id="googleAgendaSidebarCalendarDotTemplate">
+      <span class="sidebar-calendar-dot"></span>
+    </template>
+
+    <template id="googleSidebarEventTemplate">
+      <li data-i18n-ignore>
+        <span data-event-calendars></span>
+        <span data-event-name></span>
+        <span class="sidebar-event-meta"><time></time></span>
+      </li>
+    </template>
+
+    <template id="googleUpcomingEventTemplate">
+      <li>
+        <time></time>
+        –
+        <span data-event-name></span>
+      </li>
+    </template>
+
+    <template id="helpJumpTemplate">
+      <button type="button" class="secondary" data-i18n-ignore=""></button>
+    </template>
+
+    <template id="jarvisDisplayTemplate">
+      <canvas
+        id="jarvisAvatar"
+        role="img"
+        aria-label="Jarvis. Drag to rotate, right-drag to pan, scroll to zoom."
+        tabindex="0"
+        hidden
+      ></canvas>
+      <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+        <filter id="jarvisColorFilter" color-interpolation-filters="sRGB">
+          <feColorMatrix></feColorMatrix>
+        </filter>
+      </svg>
+    </template>
+
+    <template id="knowledgeBrowseTemplate">
+      <div>
+        <h3 tabindex="-1"></h3>
+        <div data-items></div>
+      </div>
+    </template>
+
+    <template id="knowledgeControlTemplate">
+      <button type="button" class="secondary"></button>
+    </template>
+
+    <template id="knowledgeDetailTemplate">
+      <div>
+        <h3 tabindex="-1"></h3>
+        <div data-item-meta></div>
+        <div class="button-row" data-actions></div>
+        <div data-item-content></div>
+        <section data-item-entries hidden>
+          <h4></h4>
+          <div data-items></div>
+        </section>
+      </div>
+    </template>
+
+    <template id="knowledgeEditorTemplate">
+      <details class="settings-disclosure knowledge-editor">
+        <summary></summary>
+        <form>
+          <div data-fields></div>
+          <button type="submit" class="secondary">Save</button>
+        </form>
+      </details>
+    </template>
+
+    <template id="knowledgeLinkPickerTemplate">
+      <details class="settings-disclosure knowledge-editor">
+        <summary>Link knowledge</summary>
+        <select aria-label="Knowledge areas"></select>
+        <div data-search></div>
+        <div class="knowledge-list" data-results></div>
+      </details>
+    </template>
+
+    <template id="knowledgeLinksTemplate">
+      <section class="knowledge-links">
+        <h4></h4>
+        <div class="knowledge-list" data-items></div>
+      </section>
+    </template>
+
+    <template id="knowledgeListTemplate">
+      <div class="knowledge-list"></div>
+    </template>
+
+    <template id="knowledgeMapAreaTemplate">
+      <div>
+        <button
+          aria-haspopup="dialog"
+          aria-controls="knowledgeDialog"
+          aria-expanded="false"
+          type="button"
+          class="secondary"
+        ></button>
+        <span data-count data-i18n-ignore></span>
+        <p></p>
+      </div>
+    </template>
+
+    <template id="knowledgeMapBranchesTemplate">
+      <div class="knowledge-map-branches"></div>
+    </template>
+
+    <template id="knowledgeMemoryEntryTemplate">
+      <article class="knowledge-entry">
+        <div data-meta></div>
+        <p data-content data-i18n-ignore></p>
+        <div data-editor></div>
+        <div data-source></div>
+        <button type="button" class="secondary" data-delete>Delete entry</button>
+      </article>
+    </template>
+
+    <template id="knowledgeMessageTemplate">
+      <article class="knowledge-entry">
+        <strong>
+          <span data-role></span>
+          <span data-number class="knowledge-source-number" data-i18n-ignore></span>
+        </strong>
+        <div data-meta></div>
+        <p data-content data-i18n-ignore></p>
+        <div data-attachments></div>
+      </article>
+    </template>
+
+    <template id="knowledgeMetaTemplate">
+      <dl class="knowledge-meta">
+        <dt data-term="author">Author</dt>
+        <dd data-meta="author" data-i18n-ignore></dd>
+        <dt data-term="created">Created</dt>
+        <dd data-meta="created" data-i18n-ignore></dd>
+        <dt data-term="updated">Updated</dt>
+        <dd data-meta="updated" data-i18n-ignore></dd>
+      </dl>
+    </template>
+
+    <template id="knowledgeMultilineFieldTemplate">
+      <label>
+        <span></span>
+        <textarea rows="3" data-value></textarea>
+      </label>
+    </template>
+
+    <template id="knowledgePagerTemplate">
+      <div class="button-row">
+        <button type="button" class="secondary" data-previous>Previous page</button>
+        <button type="button" class="secondary" data-next>Next page</button>
+      </div>
+    </template>
+
+    <template id="knowledgeRowTemplate">
+      <div class="button-row"></div>
+    </template>
+
+    <template id="knowledgeSearchFormTemplate">
+      <form class="button-row knowledge-search">
+        <input type="search" aria-label="Search" />
+        <button type="submit" class="secondary">Search</button>
+      </form>
+    </template>
+
+    <template id="knowledgeSingleLineFieldTemplate">
+      <label>
+        <span></span>
+        <input data-value />
+      </label>
+    </template>
+
+    <template id="knowledgeSourceTemplate">
+      <details>
+        <summary>
+          Source message
+          <span data-reference data-i18n-ignore></span>
+        </summary>
+        <div data-content></div>
+      </details>
+    </template>
+
+    <template id="knowledgeSummaryTemplate">
+      <section class="knowledge-summary">
+        <h4>Summary</h4>
+        <p data-summary>No summary yet.</p>
+      </section>
+    </template>
+
+    <template id="memoryEntryTemplate">
+      <div class="memory-entry">
+        <textarea maxlength="1000" rows="2" data-memory-text></textarea>
+        <p class="hint">
+          <span data-memory-source data-i18n-ignore></span>
+          <button type="button" class="text-button" data-memory-link>
+            Open source conversation
+          </button>
+        </p>
+        <button type="button" class="secondary" data-memory-save>Save memory</button>
+        <button type="button" class="text-button" data-memory-remove>Delete memory</button>
+      </div>
+    </template>
+
+    <template id="memorySourceTemplate">
+      <article class="memory-source">
+        <p class="hint" data-memory-meta></p>
+        <p data-memory-content class="memory-content"></p>
+      </article>
+    </template>
+
+    <template id="messageFormatPreviewTemplate">
+      <p class="hint" aria-live="polite"></p>
+    </template>
+
+    <template id="notificationRowTemplate">
+      <button type="button" class="notification-item secondary">
+        <span data-notification-text data-i18n-ignore></span>
+        <span class="hint">
+          <time></time>
+          <span data-notification-state></span>
+        </span>
+      </button>
+    </template>
+
+    <template id="projectAttachmentResultTemplate">
+      <div class="project-editor-row">
+        <span data-name data-i18n-ignore></span>
+        <button type="button" class="secondary" data-link>Link attachment</button>
+      </div>
+    </template>
+
+    <template id="projectOrbTemplate">
+      <button
+        type="button"
+        class="project-orb"
+        hidden
+        data-i18n-ignore
+        aria-haspopup="dialog"
+        aria-expanded="false"
+      >
+        <span aria-hidden="true"></span>
+        <span class="project-orb-label" data-i18n-ignore></span>
+      </button>
+    </template>
+
+    <template id="projectRecordSourceTemplate">
+      <details>
+        <summary data-i18n-ignore></summary>
+        <p class="project-record-content" data-content data-i18n-ignore></p>
+      </details>
+    </template>
+
+    <template id="projectSourceEditorRowTemplate">
+      <li class="project-editor-row">
+        <div data-source></div>
+        <button type="button" class="secondary" data-remove>Remove</button>
+      </li>
+    </template>
+
+    <template id="projectSourceResultTemplate">
+      <article class="project-source-result">
+        <p data-content data-i18n-ignore></p>
+        <button type="button" class="secondary" data-link>Link message</button>
+        <div data-attachments></div>
+      </article>
+    </template>
+
+    <template id="projectTextRecordTemplate">
+      <div class="project-editor-row">
+        <textarea rows="2" maxlength="1000" data-i18n-ignore></textarea>
+        <button type="button" class="secondary" data-remove>Remove</button>
+      </div>
+    </template>
+
+    <template id="recordAttachmentLinkTemplate">
+      <a></a>
+    </template>
+
+    <template id="reminderRowTemplate">
+      <div class="reminder-item">
+        <div>
+          <strong data-reminder-title></strong>
+          <p class="hint" data-reminder-time></p>
+        </div>
+        <button type="button" class="vrma-icon reminder-remove" data-reminder-remove>
+          <span class="ph-light ph-trash" aria-hidden="true"></span>
+        </button>
+      </div>
+    </template>
+
+    <template id="topicAssignmentBadgeTemplate">
+      <span data-i18n-ignore=""></span>
+    </template>
+
+    <template id="topicListEntryTemplate">
+      <div class="topic-list-entry">
+        <label class="checkbox">
+          <input type="checkbox" data-topic-select />
+          <span data-topic-title data-i18n-ignore></span>
+        </label>
+        <small data-topic-count></small>
+        <button type="button" class="secondary" data-topic-open>Open topic</button>
+      </div>
+    </template>
+
+    <template id="topicMessageAttachmentTemplate">
+      <a data-i18n-ignore=""></a>
+    </template>
+
+    <template id="topicMessageTemplate">
+      <article class="topic-message">
+        <label class="checkbox">
+          <input type="checkbox" data-message-select />
+          <span data-message-heading data-i18n-ignore></span>
+        </label>
+        <p class="memory-content" data-message-content data-i18n-ignore></p>
+        <div class="topic-badges" data-topic-badges>
+          <span data-topic-excluded hidden>Automatic assignment excluded</span>
+        </div>
+        <div data-message-attachments></div>
+      </article>
+    </template>
+
+    <template id="topicsButtonTemplate">
+      <button type="button" class="secondary"></button>
+    </template>
+
+    <template id="workToolButtonTemplate">
+      <button
+        aria-haspopup="dialog"
+        aria-controls="cameraPhotoDialog"
+        aria-expanded="false"
+        type="button"
+        class="secondary"
+      ></button>
+    </template>
+
+    <!-- Popup dialogs interface elements. -->
+
+    <dialog
+      id="cameraPhotoDialog"
+      data-popup
+      class="camera-photo-dialog"
+      aria-labelledby="cameraPhotoHeading"
+    >
+      <header class="work-heading" data-dialog-handle title="Drag the header to move this window">
+        <h2 id="cameraPhotoHeading">Supplement</h2>
+        <button id="work-close" type="button" class="secondary popup-close">Close</button>
+      </header>
+      <label for="workTool">Tool</label>
+      <select id="workTool"></select>
+      <p id="workState" class="hint" role="status" data-i18n-ignore></p>
+      <section id="cameraPhotoPanel" hidden>
+        <video
+          id="cameraPhotoVideo"
+          autoplay
+          muted
+          playsinline
+          aria-label="Live photo preview"
+        ></video>
+        <img id="cameraPhotoResult" alt="Captured photo" hidden />
+        <div class="button-row">
+          <button id="retakeCameraPhoto" type="button" class="secondary" hidden>
+            Retake photo
+          </button>
+          <button id="takeCameraPhoto" type="button" disabled>Take photo</button>
+        </div>
+      </section>
+      <section id="dictationPanel" hidden>
+        <p id="dictationListeningHint" class="hint" data-i18n-ignore></p>
+        <label for="dictationText">Dictated text</label>
+        <textarea id="dictationText" rows="10" data-i18n-ignore></textarea>
+        <div class="button-row">
+          <button id="dictationNew" type="button" class="secondary">New dictation</button>
+          <button id="dictationPause" type="button" class="secondary">Pause dictation</button>
+          <button id="dictationRead" type="button" class="secondary">Read text</button>
+          <button id="dictationResume" type="button" class="secondary" hidden>
+            Resume dictation
+          </button>
+        </div>
+      </section>
+      <p id="cameraPhotoStatus" class="hint" role="status" aria-live="polite" data-i18n-ignore></p>
+      <div class="button-row">
+        <button id="work-attach" type="button" class="secondary">Add to message</button>
+        <button id="work-copy" type="button" class="secondary">Copy</button>
+        <button id="work-help" type="button" class="secondary">Commands</button>
+        <button id="work-undo" type="button" class="secondary">Undo last change</button>
+      </div>
+      <p id="workHint" class="hint" data-i18n-ignore>
+        Tool commands require a separate utterance with the assistant address. Copying and adding to
+        a message keep this window open. Nothing is sent automatically.
+      </p>
+      <p id="cameraPhotoCommands" class="hint" data-i18n-ignore></p>
+    </dialog>
+
+    <dialog
+      id="conversationSettings"
+      data-popup
+      aria-labelledby="conversationSettingsHeading"
+      class="conversation-settings"
+    >
+      <div class="settings-heading" data-dialog-handle title="Drag the header to move this window">
+        <h2 id="conversationSettingsHeading">Settings</h2>
+        <button id="closeSettings" type="button" class="secondary popup-close">Close</button>
+      </div>
+      <div id="sharedSettings"></div>
+    </dialog>
+
+    <dialog id="helpDialog" data-popup class="help-dialog" aria-labelledby="helpHeading">
       <div class="help-heading" data-dialog-handle title="Drag the header to move this window">
         <h2 id="helpHeading">Help</h2>
-        <div class="help-tabs" role="tablist" aria-label="Help sections">
+        <div class="button-tabs" role="tablist" aria-label="Help sections">
           <button
             type="button"
             class="secondary"
@@ -606,8 +1181,19 @@
           >
             Commands
           </button>
+          <button
+            type="button"
+            class="secondary"
+            id="helpKnowledgeTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="helpKnowledgePanel"
+            tabindex="-1"
+          >
+            Knowledge map
+          </button>
         </div>
-        <button type="button" class="secondary" id="closeHelp" autofocus>Close</button>
+        <button type="button" class="secondary popup-close" id="closeHelp" autofocus>Close</button>
       </div>
       <section id="helpReadmePanel" role="tabpanel" aria-labelledby="helpReadmeTab">
         <p class="hint">This help displays the project README in your interface language.</p>
@@ -631,9 +1217,9 @@
           <table class="commands-table">
             <thead>
               <tr>
-                <th scope="col">Voice command</th>
-                <th scope="col">Action</th>
-                <th scope="col">Assigned animations</th>
+                <th scope="col" data-command-column="phrase">Voice command</th>
+                <th scope="col" data-command-column="action">Action</th>
+                <th scope="col" data-command-column="animations">Assigned animations</th>
               </tr>
             </thead>
             <tbody id="commandsRows" data-i18n-ignore></tbody>
@@ -641,11 +1227,240 @@
         </div>
         <p id="commandsStatus" class="hint" role="status" data-i18n-ignore></p>
       </section>
+      <section id="helpKnowledgePanel" role="tabpanel" aria-labelledby="helpKnowledgeTab" hidden>
+        <div id="knowledgeMap" class="knowledge-map"></div>
+      </section>
     </dialog>
-    <dialog id="topicManager" class="topic-manager">
+
+    <dialog
+      id="knowledgeDialog"
+      data-popup
+      class="topic-manager knowledge-dialog"
+      aria-labelledby="knowledgeHeading"
+    >
+      <header
+        class="project-editor-header"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="knowledgeHeading">Knowledge</h2>
+        <div
+          id="knowledgeNavigation"
+          class="button-tabs"
+          role="tablist"
+          aria-label="Knowledge areas"
+        >
+          <button
+            id="knowledgeConversationTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="conversation"
+            aria-controls="knowledgeConversationPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Conversations
+          </button>
+          <button
+            id="knowledgeMemoryTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="memory"
+            aria-controls="knowledgeMemoryPanel"
+            aria-selected="true"
+          >
+            Memory
+          </button>
+          <button
+            id="knowledgePinsTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="pins"
+            aria-controls="knowledgePinsPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Pinned bubbles
+          </button>
+          <button
+            id="knowledgeProjectTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="project"
+            aria-controls="knowledgeProjectPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Projects
+          </button>
+          <button
+            id="knowledgeTopicTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="topic"
+            aria-controls="knowledgeTopicPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Topics
+          </button>
+        </div>
+        <button id="closeKnowledge" type="button" class="secondary popup-close" autofocus>
+          Close
+        </button>
+      </header>
+      <p id="knowledgeStatus" class="hint" role="status"></p>
+      <div id="knowledgeContent">
+        <section
+          id="knowledgeConversationPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgeConversationTab"
+          hidden
+        ></section>
+        <section
+          id="knowledgeMemoryPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgeMemoryTab"
+        ></section>
+        <section
+          id="knowledgePinsPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgePinsTab"
+          hidden
+        ></section>
+        <section
+          id="knowledgeProjectPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgeProjectTab"
+          hidden
+        ></section>
+        <section
+          id="knowledgeTopicPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgeTopicTab"
+          hidden
+        ></section>
+      </div>
+    </dialog>
+
+    <dialog
+      id="notificationCenter"
+      data-popup
+      class="notification-center"
+      aria-labelledby="notificationHeading"
+    >
+      <div
+        class="notification-heading"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="notificationHeading">Notifications</h2>
+        <button type="button" class="secondary popup-close notification-close">Close</button>
+      </div>
+      <p class="hint">Select a notification to mark it as read.</p>
+      <div class="notification-items"></div>
+      <p class="hint notification-status" role="status" aria-live="polite"></p>
+      <button type="button" class="secondary notification-more" hidden>Load more</button>
+    </dialog>
+
+    <dialog id="planWelcome" data-popup aria-labelledby="planWelcomeHeading">
+      <header
+        class="notification-heading"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="planWelcomeHeading">Uses your ChatGPT plan</h2>
+        <button id="welcomeOk" type="button" class="secondary popup-close">Close</button>
+      </header>
+      <p>
+        Supported requests in this app share your subscription limits. Manage usage and app access
+        in ChatGPT settings.
+      </p>
+    </dialog>
+
+    <dialog
+      id="projectBubbleEditor"
+      data-popup
+      class="topic-manager project-dialog"
+      aria-labelledby="projectEditorTitle"
+    >
+      <header
+        class="project-editor-header"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="projectEditorTitle">Edit bubble</h2>
+        <button id="closeProjectEditor" type="button" class="secondary popup-close">Close</button>
+      </header>
+      <p id="projectEditorTopic" data-i18n-ignore></p>
+      <form id="projectEditorForm" class="project-editor-form">
+        <label for="projectEditorStatus">Project status</label>
+        <textarea id="projectEditorStatus" maxlength="1000" rows="3" data-i18n-ignore></textarea>
+        <section>
+          <h3>Decisions</h3>
+          <div id="projectEditorDecisions"></div>
+          <button type="button" id="addProjectDecision" class="secondary">Add decision</button>
+        </section>
+        <section>
+          <h3>Open steps</h3>
+          <div id="projectEditorSteps"></div>
+          <button type="button" id="addProjectStep" class="secondary">Add step</button>
+        </section>
+        <section>
+          <h3 id="projectEditorSourcesTitle" tabindex="-1">Sources</h3>
+          <ul id="projectEditorSources" class="project-list"></ul>
+          <details id="projectSourcePicker">
+            <summary>Find messages and attachments</summary>
+            <div class="project-actions">
+              <input
+                id="projectSourceQuery"
+                type="search"
+                maxlength="400"
+                aria-label="Search messages"
+              />
+              <button id="searchProjectSources" type="button" class="secondary">Search</button>
+            </div>
+            <div id="projectSourceResults"></div>
+            <button id="moreProjectSources" type="button" class="secondary" hidden>
+              Older messages
+            </button>
+          </details>
+        </section>
+        <label class="checkbox">
+          <input id="shareProjectBubble" type="checkbox" />
+          Share project entries via MCP
+        </label>
+        <p class="hint">
+          MCP sharing includes the project title, status, decisions and open steps. Linked messages
+          and attachments stay local.
+        </p>
+        <div class="project-actions">
+          <button id="removeProjectBubble" type="button" class="secondary" hidden>
+            Remove bubble
+          </button>
+          <button id="resumeProjectEditor" type="button" class="secondary" hidden>
+            Use in conversation
+          </button>
+          <button type="submit">Save bubble</button>
+        </div>
+      </form>
+      <p id="projectEditorFeedback" class="hint" role="status"></p>
+    </dialog>
+
+    <dialog
+      id="topicManager"
+      data-popup
+      aria-labelledby="topicManagerHeading"
+      class="topic-manager"
+    >
       <header class="topic-heading" data-dialog-handle title="Drag the header to move this window">
-        <h2>Topics and message history</h2>
-        <button id="closeTopics" type="button" class="secondary">Close</button>
+        <h2 id="topicManagerHeading">Topics and message history</h2>
+        <button id="closeTopics" type="button" class="secondary popup-close">Close</button>
       </header>
       <p class="hint">
         Select messages with checkboxes. Shift-click selects a range on the current page. Manual
@@ -659,6 +1474,7 @@
             <input id="topicSearch" maxlength="300" />
             <button type="submit" class="secondary">Search</button>
           </form>
+          <p id="noTopics" hidden>No topics yet.</p>
           <div id="topicList"></div>
           <div class="button-row">
             <button id="topicPrevious" class="secondary">Previous topics</button>
@@ -723,6 +1539,7 @@
             </button>
             <button id="deleteSelectedMessages" class="danger">Delete selected messages</button>
           </div>
+          <p id="noTopicMessages" hidden>No messages on this page.</p>
           <div id="topicMessages"></div>
           <div class="button-row">
             <button id="historyNewer" class="secondary">Newer messages</button>
@@ -732,6 +1549,7 @@
       </div>
       <p id="topicStatus" role="status" aria-live="polite"></p>
     </dialog>
+
     <dialog id="messageDeleteConfirmation" class="message-delete-confirmation">
       <h2>Mark selected messages as deleted?</h2>
       <p id="deleteMessageCount" data-i18n-ignore></p>
@@ -751,6 +1569,7 @@
         <button id="cancelMessageDelete" class="secondary">No, keep messages</button>
       </div>
     </dialog>
+
     <dialog id="messageCleanupConfirmation" class="message-delete-confirmation">
       <h2>Permanently clean deleted messages?</h2>
       <p>
@@ -768,6 +1587,7 @@
         <button id="cancelMessageCleanup" class="secondary">No, keep stored data</button>
       </div>
     </dialog>
+
     <script src="/boot.js"></script>
   </body>
 </html>

@@ -5,6 +5,10 @@ const assert = require('node:assert/strict'),
 const SpeechChunks = require('../web/speech-chunks.js');
 const AvatarExpressions = require('../web/expressions.js');
 const historyFixture = JSON.parse(fs.readFileSync('tests/fixtures/speech-history.json', 'utf8'));
+const catalogs = {
+  cs: JSON.parse(fs.readFileSync('web/locales/cs.json', 'utf8')),
+  en: JSON.parse(fs.readFileSync('web/locales/en.json', 'utf8')),
+};
 class Element {
   constructor() {
     this.value = '';
@@ -220,6 +224,7 @@ const readinessStates = [];
 const context = vm.createContext({
   document: { getElementById: el },
   window: {
+    HlasI18n: { t: (text) => text, forLanguage: (key, language) => catalogs[language][key] },
     HlasVoiceReadiness: { set: (kind, phase) => readinessStates.push([kind, phase]) },
     HlasSettings: { ready: settingsReady, restoreSelect() {} },
     AvatarExpressions,
@@ -569,7 +574,7 @@ const stream = (turn, text, phase = 'answering') =>
   assert.equal(el('speechVoice').value, 'en-voice');
   el('voiceSample').onclick();
   await settle();
-  assert.ok(calls.at(-1).startsWith('Hello,'));
+  assert.equal(calls.at(-1), catalogs.en['Speech synthesis sample']);
   el('communicationLanguage').value = 'cs';
   fire('hlas:communication-language');
   await settle();
@@ -675,7 +680,7 @@ const stream = (turn, text, phase = 'answering') =>
   el('speechTestText').value = ' \n ';
   el('voiceSample').onclick();
   await settle();
-  assert.ok(calls.at(-1).startsWith('Ahoj'));
+  assert.equal(calls.at(-1), catalogs.cs['Speech synthesis sample']);
   el('speechTestText').value = '';
   fire('hlas:speech-stop');
   xttsError = true;

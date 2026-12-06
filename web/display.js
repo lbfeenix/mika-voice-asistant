@@ -6,11 +6,9 @@
     frames = [],
     busy = false;
   const stage = el('avatarStage'),
-    frameLayer = document.createElement('div');
-  frameLayer.id = 'avatarFrameLayer';
-  frameLayer.className = 'avatar-picture-frame';
-  frameLayer.setAttribute('aria-hidden', 'true');
-  frameLayer.hidden = true;
+    frameLayer = document
+      .getElementById('displayAvatarPictureFrameTemplate')
+      .content.firstElementChild.cloneNode(true);
   stage.append(frameLayer);
   let renderedFrame = null;
   function layoutFrame() {
@@ -27,12 +25,13 @@
       height = stage.clientHeight + topPadding + bottomPadding;
     const size = Math.min(renderedFrame.cornerSize, width / 2, height / 2);
     const scale = size / renderedFrame.sourceUnit;
-    const [top, right, bottom, left, ...corners] = frameLayer.children;
+    const edge = (name) => frameLayer.querySelector('[data-frame-edge="' + name + '"]');
+    const corners = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
     const edges = [
-      [top, size, 0, Math.max(0, width - 2 * size), 0],
-      [right, width, size, Math.max(0, height - 2 * size), 90],
-      [bottom, width - size, height, Math.max(0, width - 2 * size), 180],
-      [left, 0, height - size, Math.max(0, height - 2 * size), 270],
+      [edge('top'), size, 0, Math.max(0, width - 2 * size), 0],
+      [edge('right'), width, size, Math.max(0, height - 2 * size), 90],
+      [edge('bottom'), width - size, height, Math.max(0, width - 2 * size), 180],
+      [edge('left'), 0, height - size, Math.max(0, height - 2 * size), 270],
     ];
     for (const [node, x, y, length, angle] of edges) {
       Object.assign(node.style, {
@@ -44,7 +43,8 @@
         backgroundSize: `${renderedFrame.sideSize[0] * scale}px ${renderedFrame.sideSize[1] * scale}px`,
       });
     }
-    for (const [index, node] of corners.entries()) {
+    for (const [index, name] of corners.entries()) {
+      const node = frameLayer.querySelector('[data-frame-corner="' + name + '"]');
       Object.assign(node.style, {
         width: size + 'px',
         height: size + 'px',
@@ -62,14 +62,8 @@
     if (frameLayer.hidden) return;
     if (renderedFrame !== frame) {
       renderedFrame = frame;
-      frameLayer.replaceChildren(
-        ...Array.from({ length: 8 }, (_, index) => {
-          const part = document.createElement('span');
-          part.className = index < 4 ? 'picture-frame-side' : 'picture-frame-corner';
-          part.style.backgroundImage = `url("${index < 4 ? frame.side : frame.corner}")`;
-          return part;
-        }),
-      );
+      for (const part of frameLayer.querySelectorAll('[data-frame-edge], [data-frame-corner]'))
+        part.style.backgroundImage = `url("${part.hasAttribute('data-frame-edge') ? frame.side : frame.corner}")`;
     }
     layoutFrame();
   }

@@ -76,6 +76,7 @@ from mika.calendar_mcp import (
 )
 from mika.calendar_questions import calendar_answer, calendar_request
 from mika.mcp_tools import McpToolClient, McpToolServer, PROTOCOL_VERSION
+from mika.project_bubbles import project_tools
 from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
 from mika.reminders import ReminderScheduler
 from mika.topics import TopicOrganizer
@@ -93,6 +94,7 @@ from mika.codex_limits import CodexLimitMonitor
 from mika.elevenlabs_limits import ElevenLabsLimitMonitor
 from mika.development_tasks import DevelopmentTasks, TaskConflict
 from mika.weather import WeatherUnavailable, current_weather
+from mika.http_requests import discard_small_request_body
 
 ROOT = Path(__file__).resolve().parents[1]
 ELEVENLABS = ElevenLabs(ROOT / ".local")
@@ -413,12 +415,16 @@ def reminder_scheduler():
     return REMINDERS
 
 
-def mika_mcp(cancel_event=None, clock=None):
+def mika_mcp(cancel_event=None, clock=None, *, calendar=True, projects=False):
+    tools = project_tools(data_store()) if projects else ()
+    if not calendar:
+        return McpToolServer(tools)
     query = CalendarQuery(
         GOOGLE_CONNECTION, lambda: data_store().effective_settings(), cancel_event
     )
     return McpToolServer(
         (
+            *tools,
             (CALENDAR_TOOL, query),
             (CALENDAR_RANGE_TOOL, query),
             (
@@ -777,7 +783,10 @@ def answer(
 
         reference = {}
         if uses_model:
-            if values["googleAgendaSources"]["calendarIds"] and (
+            calendar_enabled = bool(values["googleAgendaSources"]["calendarIds"])
+            project = store.project_reference(question)
+            projects_enabled = project is not None
+            if (calendar_enabled or projects_enabled) and (
                 provider == "chatgpt" or client.supports_home_tools(model)
             ):
 
@@ -786,7 +795,14 @@ def answer(
                         CHAT["message"] = message
 
                 options.update(
-                    mcp_tools=McpToolClient(mika_mcp(CHAT_CANCEL, client_clock).rpc),
+                    mcp_tools=McpToolClient(
+                        mika_mcp(
+                            CHAT_CANCEL,
+                            client_clock,
+                            calendar=calendar_enabled,
+                            projects=projects_enabled,
+                        ).rpc
+                    ),
                     on_mcp=mcp_update,
                 )
 
@@ -802,6 +818,8 @@ def answer(
             topics = data_store().topic_context(question, explicit_only=not values["topicsEnabled"])
             if topics:
                 reference["topics"] = topics
+            if project:
+                reference["project_bubble"] = project
             if (
                 values["summaryEnabled"]
                 and not values["topicsEnabled"]
@@ -1368,7 +1386,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def local_mcp_request(self):
+    def local_mcp_request(self, header, token):
         origin = self.headers.get("Origin")
         if origin and origin not in (
             f"http://127.0.0.1:{self.server.server_port}",
@@ -1376,8 +1394,8 @@ class Handler(BaseHTTPRequestHandler):
         ):
             self.reply(403, {"error": "Request origin is not allowed."})
             return False
-        authorization = self.headers.get("Authorization", "").encode()
-        if not secrets.compare_digest(authorization, f"Bearer {APP_TOKEN}".encode()):
+        authorization = self.headers.get(header, "").encode()
+        if not secrets.compare_digest(authorization, token.encode()):
             self.reply(401, {"error": "A local MCP access token is required."})
             return False
         version = self.headers.get("MCP-Protocol-Version")
@@ -1385,6 +1403,13 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": "Unsupported MCP protocol version."})
             return False
         return True
+
+    def project_mcp_request(self):
+        token = os.environ.get("MIKA_PROJECT_MCP_TOKEN", "")
+        if len(token) < 32:
+            self.reply(404, {"error": "Project MCP is disabled."})
+            return False
+        return self.local_mcp_request("X-Mika-Project-Token", token)
 
     def json_body(self, maximum=160_000):
         size = int(self.headers.get("Content-Length", "0"))
@@ -1433,13 +1458,39 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == "/api/chat/knowledge":
+            self.knowledge_request()
+            return
         if route in ("/api/vocal-library/audio", "/api/vocal-reactions/audio"):
             if not data_store().boolean_setting("speechEnabled"):
                 self.reply(409, {"error": SPEECH_DISABLED})
                 return
-        if route == "/mcp":
-            if self.local_mcp_request():
+        if route in ("/mcp", "/mcp/projects"):
+            allowed = (
+                self.project_mcp_request()
+                if route.endswith("/projects")
+                else self.local_mcp_request("Authorization", f"Bearer {APP_TOKEN}")
+            )
+            if allowed:
                 self.reply(405, b"", extra_headers={"Allow": "POST"})
+            return
+        if route in ("/api/chat/project-bubble", "/api/chat/project-bubble/source"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                store = data_store()
+                if route.endswith("/source"):
+                    identifier = parse_qs(urlparse(self.path).query).get("id", [""])[0]
+                    result = store.read_project_record(identifier, shared_only=False)["record"]
+                    if result["kind"] != "source":
+                        raise ValueError("Project source not found.")
+                else:
+                    topic = parse_qs(urlparse(self.path).query).get("topic", [None])[0]
+                    result = store.project_bubble_view(topic)
+                self.reply(200, result)
+            except ValueError as exc:
+                self.reply(400, {"error": str(exc)})
             return
         if route in ("/api/codex-limits/events", "/api/elevenlabs-limits/events"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
@@ -2069,6 +2120,9 @@ class Handler(BaseHTTPRequestHandler):
             "/boot.js",
             "/library.js",
             "/topics.js",
+            "/knowledge.js",
+            "/project-bubble.js",
+            "/project-orbit.js",
             "/memory.js",
             "/reminders.js",
             "/notifications.js",
@@ -2088,6 +2142,36 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(404, {"error": "Not found"})
 
+    def knowledge_request(self, *, change=False):
+        if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+            self.reply(403, {"error": "Reload the page and try again."})
+            return
+        try:
+            store = data_store()
+            if change:
+                result = store.change_knowledge(self.json_body(32768))
+                store.backup_safe()
+            else:
+                query = parse_qs(urlparse(self.path).query)
+                kind = query.get("kind", [""])[0]
+                identifier = query.get("id", [""])[0]
+                offset = int(query.get("offset", ["0"])[0])
+                if "message" in query:
+                    result = {"source": store.knowledge_source(query["message"][0])}
+                elif identifier:
+                    result = store.knowledge_detail(kind, identifier, offset)
+                elif kind:
+                    result = store.browse_knowledge(kind, query.get("query", [""])[0], offset)
+                elif query.get("overview") == ["1"]:
+                    result = {"counts": store.knowledge_counts()}
+                else:
+                    result = {"pins": store.knowledge_pins()}
+            self.reply(200, result)
+        except ValueError as exc:
+            self.reply(400, {"error": str(exc)})
+        except StorageError as exc:
+            self.reply(500, {"error": str(exc)})
+
     def do_POST(self):
         if not self.local_request():
             return
@@ -2100,6 +2184,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == "/api/chat/knowledge":
+            self.knowledge_request(change=True)
+            return
         if route == "/api/elevenlabs":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -2180,10 +2267,21 @@ class Handler(BaseHTTPRequestHandler):
             except WeatherUnavailable:
                 self.reply(502, {"error": "Weather is temporarily unavailable."})
             return
-        if route == "/mcp":
-            if self.local_mcp_request():
+        if route in ("/mcp", "/mcp/projects"):
+            shared = route.endswith("/projects")
+            allowed = (
+                self.project_mcp_request()
+                if shared
+                else self.local_mcp_request("Authorization", f"Bearer {APP_TOKEN}")
+            )
+            if allowed:
                 try:
-                    response = mika_mcp().rpc(self.json_body(maximum=32_000))
+                    service = (
+                        McpToolServer(project_tools(data_store(), shared_only=True))
+                        if shared
+                        else mika_mcp(projects=True)
+                    )
+                    response = service.rpc(self.json_body(maximum=32_000))
                     if response is None:
                         self.reply(202, b"")
                     else:
@@ -2408,6 +2506,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/vocal-library/generate",
             "/api/music/start",
         }:
+            discard_small_request_body(self)
             self.reply(
                 409,
                 {"error": "Voice processing is paused to save resources.", "resourcePaused": True},
@@ -2713,6 +2812,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route in ("/api/speech/ensure", "/api/speech/clean"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                discard_small_request_body(self)
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
@@ -2893,6 +2993,8 @@ class Handler(BaseHTTPRequestHandler):
                     if route == "/api/chat/send"
                     else 16 * 1024 * 1024
                     if route == "/api/settings"
+                    else 1024 * 1024
+                    if route == "/api/chat/project-bubble"
                     else 160_000
                 )
                 if route == "/api/settings/translation":
@@ -2966,6 +3068,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/chat/topics/undo",
                     "/api/chat/topics/recompute",
                     "/api/chat/topics/stop",
+                    "/api/chat/project-bubble",
                     "/api/chat/messages/preview-delete",
                     "/api/chat/messages/delete",
                     "/api/chat/messages/preview-purge",
@@ -2976,7 +3079,9 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     try:
                         store = data_store()
-                        if route.endswith("/preview-delete"):
+                        if route == "/api/chat/project-bubble":
+                            result = store.save_project_bubble(data, include_view=True)
+                        elif route.endswith("/preview-delete"):
                             result = store.deletion_preview(data.get("ids"))
                         elif route.endswith("/preview-purge"):
                             result = store.purge_preview()

@@ -72,6 +72,9 @@
     await script('/camera-photo.mjs', true);
     await script('/notifications.js');
     await script('/reminders.js', true);
+    await script('/project-orbit.js');
+    await script('/project-bubble.js');
+    await script('/knowledge.js');
     await script('/topics.js');
     await script('/music-ui.mjs', true);
     await script('/vendor/avatar.bundle.js', true);

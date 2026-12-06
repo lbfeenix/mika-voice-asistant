@@ -1,5 +1,7 @@
 (() => {
   'use strict';
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
 
   const el = (id) => document.getElementById(id);
   const t = (text) => window.HlasI18n?.t(text) || text;
@@ -167,36 +169,23 @@
     }
     const entries = [...labels].sort((left, right) => left[1].localeCompare(right[1]));
     const items = entries.map(([identifier, name]) => {
-      const item = document.createElement('li');
-      const label = document.createElement('label');
-      label.className = 'checkbox';
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox';
+      const item = cloneTemplate('googleAgendaItemTemplate');
+      const checkbox = item.querySelector('[data-source-select]');
       checkbox.value = identifier;
       checkbox.checked = selected.includes(identifier);
-      const sourceName = document.createElement('span');
-      sourceName.textContent = name;
-      sourceName.dataset.i18nIgnore = '';
-      label.append(checkbox, sourceName);
-      item.append(label);
+      item.querySelector('[data-source-name]').textContent = name;
+      const role = item.querySelector('[data-calendar-role]');
+      const color = item.querySelector('[data-calendar-color]');
       if (roles) {
-        const role = document.createElement('select');
-        role.dataset.calendarRole = '';
         role.setAttribute('aria-label', t('Calendar purpose'));
-        for (const [key, title] of calendarRoles) {
-          const option = document.createElement('option');
-          option.value = key;
-          option.textContent = t(title);
-          role.append(option);
-        }
         role.value = roles.get(identifier) || 'calendarIds';
-        const color = document.createElement('input');
-        color.type = 'color';
         color.value =
           colors && Object.hasOwn(colors, identifier) ? colors[identifier] : defaultCalendarColor;
         color.title = t('Calendar color');
         color.setAttribute('aria-label', t('Calendar color'));
-        item.append(role, color);
+      } else {
+        role.remove();
+        color.remove();
       }
       return item;
     });
@@ -232,8 +221,7 @@
       .join('-');
   }
 
-  function eventTime(event) {
-    const time = document.createElement('time');
+  function setEventTime(time, event) {
     const locale = document.documentElement.lang || 'en';
     const options = event.allDay
       ? { dateStyle: 'medium', timeZone: 'UTC' }
@@ -241,28 +229,24 @@
     const stamp = new Intl.DateTimeFormat(locale, options).format(new Date(event.start));
     time.dateTime = event.start;
     time.textContent = event.allDay ? `${stamp} (${t('All day')})` : stamp;
-    return time;
   }
 
   function renderSidebar() {
     const { events = [], hasCalendars, unavailable, nameDays, holidays } = sidebarData || {};
     const items = el('sidebarEvents');
     const rows = events.map((event) => {
-      const row = document.createElement('li');
-      row.dataset.i18nIgnore = '';
+      const row = cloneTemplate('googleSidebarEventTemplate');
+      const calendars = row.querySelector('[data-event-calendars]');
       for (const calendar of event.calendars) {
-        const dot = document.createElement('span');
-        dot.className = 'sidebar-calendar-dot';
+        const dot = cloneTemplate('googleAgendaSidebarCalendarDotTemplate');
         dot.title = typeof calendar === 'string' ? calendar : calendar.name;
         dot.setAttribute('role', 'img');
         dot.setAttribute('aria-label', dot.title);
         dot.style.backgroundColor = calendar.color || defaultCalendarColor;
-        row.append(dot);
+        calendars.append(dot);
       }
-      const meta = document.createElement('span');
-      meta.className = 'sidebar-event-meta';
-      meta.append(eventTime(event));
-      row.append(event.title || t('Untitled event'), meta);
+      setEventTime(row.querySelector('time'), event);
+      row.querySelector('[data-event-name]').textContent = event.title || t('Untitled event');
       return row;
     });
     items.replaceChildren(...rows);
@@ -350,8 +334,9 @@
       rows.sort((a, b) => a.sortTime - b.sortTime || names.compare(a.title, b.title));
       const fragment = document.createDocumentFragment();
       for (const event of rows) {
-        const row = document.createElement('li');
-        row.append(eventTime(event), ' – ', event.title || t('Untitled event'));
+        const row = cloneTemplate('googleUpcomingEventTemplate');
+        setEventTime(row.querySelector('time'), event);
+        row.querySelector('[data-event-name]').textContent = event.title || t('Untitled event');
         fragment.append(row);
       }
       upcomingItems.replaceChildren(fragment);

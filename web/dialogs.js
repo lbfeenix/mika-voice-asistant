@@ -9,6 +9,102 @@
     'reset',
     'submit',
   ]);
+  const popupSelector = 'dialog[data-popup]';
+  const openPopups = new Map();
+  const registered = new WeakSet();
+
+  function raise(dialog) {
+    const opener = openPopups.get(dialog);
+    openPopups.delete(dialog);
+    openPopups.set(dialog, opener);
+    let layer = 1000;
+    for (const popup of openPopups.keys()) popup.style.zIndex = ++layer;
+  }
+
+  function setExpanded(dialog, opener, expanded) {
+    for (const button of document.querySelectorAll('[data-popup-toggle]')) {
+      if (button.getAttribute('aria-controls') === dialog.id)
+        button.setAttribute('aria-expanded', String(expanded));
+    }
+    if (opener?.getAttribute('aria-controls') === dialog.id)
+      opener.setAttribute('aria-expanded', String(expanded));
+  }
+
+  function show(dialog, opener) {
+    const previous = openPopups.get(dialog);
+    if (!registered.has(dialog)) {
+      registered.add(dialog);
+      dialog.addEventListener('close', () => {
+        if (dialog.open) return;
+        const state = openPopups.get(dialog);
+        openPopups.delete(dialog);
+        setExpanded(dialog, state, false);
+        if (document.activeElement === document.body || dialog.contains(document.activeElement))
+          state?.focus({ preventScroll: true });
+      });
+    }
+    if (opener !== previous) setExpanded(dialog, previous, false);
+    openPopups.set(dialog, opener);
+    raise(dialog);
+    if (!dialog.open) dialog.show();
+    setExpanded(dialog, opener, true);
+  }
+
+  function closeFrom(dialog, button) {
+    if (!dialog.open) return false;
+    if (!button.hasAttribute('data-popup-toggle') && openPopups.get(dialog) !== button)
+      return false;
+    dialog.close();
+    return true;
+  }
+
+  function markOpener(button, dialogId) {
+    button.setAttribute('aria-controls', dialogId);
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-haspopup', 'dialog');
+  }
+
+  function tabs(tablist, onSelect) {
+    const buttons = () => [...tablist.querySelectorAll('[role="tab"]')];
+    function select(tab) {
+      for (const button of buttons()) {
+        const selected = button === tab;
+        button.setAttribute('aria-selected', String(selected));
+        button.tabIndex = selected ? 0 : -1;
+        document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
+      }
+    }
+    for (const button of buttons()) {
+      function activate(tab) {
+        if (tab.getAttribute('aria-selected') === 'true') return;
+        select(tab);
+        onSelect(tab);
+      }
+      button.addEventListener('click', () => activate(button));
+      button.addEventListener('keydown', (event) => {
+        const items = buttons();
+        let index = items.indexOf(button);
+        if (event.key === 'ArrowRight') index = (index + 1) % items.length;
+        else if (event.key === 'ArrowLeft') index = (index + items.length - 1) % items.length;
+        else if (event.key === 'Home') index = 0;
+        else if (event.key === 'End') index = items.length - 1;
+        else return;
+        event.preventDefault();
+        items[index].focus();
+        activate(items[index]);
+      });
+    }
+    return select;
+  }
+
+  window.HlasDialogs = { closeFrom, markOpener, show, tabs };
+
+  function raiseFromEvent(event) {
+    const dialog = event.target.closest(popupSelector + '[open]');
+    if (openPopups.has(dialog)) raise(dialog);
+  }
+  document.addEventListener('focusin', raiseFromEvent);
+  document.addEventListener('pointerdown', raiseFromEvent, true);
 
   function isEditing(element) {
     if (element?.matches('input:not(:disabled):not([readonly])')) {
@@ -30,11 +126,10 @@
       document.querySelector('dialog:modal')
     )
       return;
-    const dialogs = document.querySelectorAll('dialog[open]');
-    const dialog = dialogs[dialogs.length - 1];
+    const dialog = [...openPopups.keys()].reverse().find((popup) => popup.open);
     if (!dialog) return;
     event.preventDefault();
-    dialog.close();
+    if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
   });
 
   // Let native modal dialogs handle Escape and run their own cancel handlers.

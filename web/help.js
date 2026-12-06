@@ -5,31 +5,11 @@
   const content = dialog.querySelector('#helpContent'),
     status = dialog.querySelector('#helpStatus'),
     sections = dialog.querySelector('.help-sections');
-  const tabs = [...dialog.querySelectorAll('[role="tab"]')];
-  function selectTab(tab) {
-    for (const item of tabs) {
-      const selected = item === tab;
-      item.setAttribute('aria-selected', String(selected));
-      item.tabIndex = selected ? 0 : -1;
-      document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
-    }
+  function tabChanged() {
     dialog.scrollTop = 0;
     dialog.dispatchEvent(new Event('help-tab-changed'));
   }
-  for (const tab of tabs) {
-    tab.onclick = () => selectTab(tab);
-    tab.onkeydown = (event) => {
-      let index = tabs.indexOf(tab);
-      if (event.key === 'ArrowRight') index = (index + 1) % tabs.length;
-      else if (event.key === 'ArrowLeft') index = (index + tabs.length - 1) % tabs.length;
-      else if (event.key === 'Home') index = 0;
-      else if (event.key === 'End') index = tabs.length - 1;
-      else return;
-      event.preventDefault();
-      selectTab(tabs[index]);
-      tabs[index].focus();
-    };
-  }
+  const selectTab = window.HlasDialogs.tabs(dialog.querySelector('[role="tablist"]'), tabChanged);
   let revision = 0;
   const t = (text) => window.HlasI18n?.t(text) || text;
   const documentPath = /^\/(?:README|docs\/[a-z\d_-]+)(?:\.cs)?\.md$/i;
@@ -65,11 +45,10 @@
           .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
           .replace(/ /g, '-');
         if (heading.tagName !== 'H2') continue;
-        const jump = document.createElement('button');
-        jump.type = 'button';
-        jump.className = 'secondary';
+        const jump = document
+          .getElementById('helpJumpTemplate')
+          .content.firstElementChild.cloneNode(true);
         jump.textContent = heading.textContent;
-        jump.setAttribute('data-i18n-ignore', '');
         jump.onclick = () => focusHeading(heading);
         sections.append(jump);
       }
@@ -100,16 +79,15 @@
     }
   }
   button.onclick = () => {
-    if (!dialog.open) {
-      dialog.setAttribute('open', '');
-      selectTab(tabs[0]);
-      load();
-    }
+    if (window.HlasDialogs.closeFrom(dialog, button)) return;
+    window.HlasDialogs.show(dialog, button);
+    selectTab(document.getElementById('helpReadmeTab'));
+    tabChanged();
+    load();
   };
   dialog.querySelector('#closeHelp').onclick = () => dialog.close();
   dialog.addEventListener('close', () => {
-    revision++;
-    button.focus();
+    if (!dialog.open) revision++;
   });
   window.addEventListener('hlas:ui-language', () => {
     if (dialog.open) load();
@@ -118,38 +96,45 @@
 
 (() => {
   'use strict';
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
   const el = (id) => document.getElementById(id),
     t = (text) => window.HlasI18n?.t(text) || text;
   const dialog = el('helpDialog');
   const panel = el('helpCommandsPanel');
-  let sortColumn = -1;
+  let sortColumn = null;
   let sortDirection = 0;
   let originalRows = [];
 
-  const sortLabels = ['Voice command', 'Action', 'Assigned animations'];
   const headers = [...panel.querySelectorAll('th')];
 
   function updateSortHeaders() {
-    headers.forEach((header, index) => {
-      const direction = index === sortColumn ? sortDirection : 0;
+    headers.forEach((header) => {
+      const direction = header.dataset.commandColumn === sortColumn ? sortDirection : 0;
       header.setAttribute(
         'aria-sort',
         direction === 1 ? 'ascending' : direction === -1 ? 'descending' : 'none',
       );
       header.tabIndex = 0;
-      header.title = t(sortLabels[index]);
+      header.title = header.textContent.trim();
     });
   }
 
   function sortRows() {
     const rows = [...el('commandsRows').rows];
-    if (sortDirection === 0 || sortColumn < 0) {
+    if (sortDirection === 0 || sortColumn === null) {
       rows.forEach((row, index) => el('commandsRows').append(originalRows[index] || row));
       return;
     }
     rows.sort((a, b) => {
-      const aValue = a.cells[sortColumn].textContent.split('\n')[0].trim();
-      const bValue = b.cells[sortColumn].textContent.split('\n')[0].trim();
+      const aValue = a
+        .querySelector('[data-column="' + sortColumn + '"]')
+        .textContent.split('\n')[0]
+        .trim();
+      const bValue = b
+        .querySelector('[data-column="' + sortColumn + '"]')
+        .textContent.split('\n')[0]
+        .trim();
       return (
         aValue.localeCompare(bValue, window.HlasI18n?.language || undefined, {
           sensitivity: 'base',
@@ -166,21 +151,21 @@
     } else if (sortDirection === 1) {
       sortDirection = -1;
     } else {
-      sortColumn = -1;
+      sortColumn = null;
       sortDirection = 0;
     }
     updateSortHeaders();
     sortRows();
   }
 
-  headers.forEach((header, index) => {
+  headers.forEach((header) => {
     header.tabIndex = 0;
     header.style.cursor = 'pointer';
-    header.addEventListener('click', () => toggleSort(index));
+    header.addEventListener('click', () => toggleSort(header.dataset.commandColumn));
     header.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
-      toggleSort(index);
+      toggleSort(header.dataset.commandColumn);
     });
   });
   updateSortHeaders();
@@ -192,12 +177,14 @@
     originalRows = [];
     function row(commands, action, animations) {
       if (!commands.length) return;
-      const tr = document.createElement('tr');
-      for (const value of [commands.join('\n'), t(action), animations || t('None assigned')]) {
-        const td = document.createElement('td');
-        td.textContent = value;
-        tr.append(td);
-      }
+      const tr = cloneTemplate('commandHelpRowTemplate');
+      const cells = {
+        phrase: commands.join('\n'),
+        action: t(action),
+        animations: animations || t('None assigned'),
+      };
+      for (const [key, value] of Object.entries(cells))
+        tr.querySelector('[data-column="' + key + '"]').textContent = value;
       rows.append(tr);
       originalRows.push(tr);
     }

@@ -1,3 +1,4 @@
+const { readTemplates } = require('./page-fixture.cjs');
 // These are simulated host tests, not evidence of a live ChatGPT connection.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -29,6 +30,7 @@ async function localTest() {
     if (path === '/probe/cancel') turn.phase = 'cancelled';
     return { ok: true, json: async () => (path === '/api/app' ? { csrf: 'test' } : { turn }) };
   };
+  w.document.body.insertAdjacentHTML('beforeend', readTemplates('bridgeProbeTemplate'));
   w.eval(fs.readFileSync('web/bridge-probe-local.js', 'utf8'));
   w.addEventListener('hlas:transcript', () => standalone++);
   w.addEventListener('hlas:read-answer', () => speech++);

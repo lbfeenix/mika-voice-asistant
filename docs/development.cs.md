@@ -7,7 +7,19 @@
 Python moduly aplikace jsou v `mika/`; server spustíte z kořene projektu příkazem `.\.venv\Scripts\python.exe -m mika.server --open` nebo pomocí `start.cmd`. `web/` obsahuje rozhraní prohlížeče, `data/` upravitelné obsahové prostředky, `scripts/` nástroje pro údržbu a diagnostiku a `tests/` automatické testy. Distribuční výchozí hodnoty zůstávají v `config.defaults.json`; uživatelská data v `.local/`.
 
 Stránka rozhovoru a vyskakovací okna jsou v `web/index.html`. Při startu se obsah
-`web/settings.html` vloží do dialogu Nastavení. Styly jsou v `web/styles/` a načítají se přímo bez kompilace.
+`web/settings.html` vloží do dialogu Nastavení. Opakované prvky rozhraní jsou v HTML šablonách
+(`<template>`). Každá šablona popisuje ucelený celek, například kartu, editor nebo opakovaný
+řádek. Šablony nastavení jsou u příslušných částí v `web/settings.html`. JavaScript doplňuje data,
+mění stav a připojuje obsluhu událostí přes atributy `data-*`, které slouží jako vazby mezi
+šablonou a logikou. Pořadí prvků a třídy pro stylování lze upravit v HTML.
+JavaScript přímo vytváří položky seznamů z dat, pomocná plátna pro snímání obrazu, odkazy pro
+jednorázové stažení a prvky potřebné pro postupné načítání skriptů. HTML z Markdownu vzniká při
+vykreslování textu zpráv. Styly jsou v `web/styles/` a načítají se přímo bez kompilace.
+
+Vyskakovací okna s atributem `data-popup` otevírá společná obsluha z `web/dialogs.js`. Okna lze posouvat
+tažením za záhlaví a při otevřeném okně lze dál pracovat se stránkou. Otevírací tlačítko je zvýrazněné
+a druhým kliknutím okno zavře. V Nápovědě a Znalostech lze karty přepínat myší, šipkami, Home a End.
+Potvrzovací dialogy blokují interakci se stránkou, dokud uživatel neodpoví.
 
 Uložené výstupy testů a diagnostické logy patří do `logs/` v kořeni projektu. Git tento adresář ignoruje; ostatní testovací výstupy zůstávají v `test-output/`. Aplikace vypisuje provozní zprávy do konzole; přechody úsporného režimu navíc trvale zaznamenává do `logs/resource-saving.jsonl`.
 

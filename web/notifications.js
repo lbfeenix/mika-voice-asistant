@@ -26,26 +26,21 @@
     updateSummary(summary);
     list.replaceChildren();
     for (const item of items) {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'notification-item secondary';
+      const row = document
+        .getElementById('notificationRowTemplate')
+        .content.firstElementChild.cloneNode(true);
       row.classList.toggle('unread', !item.readAt);
       row.setAttribute('aria-label', `${item.text} · ${t(item.readAt ? 'Read' : 'Unread')}`);
-      const text = document.createElement('span'),
-        metadata = document.createElement('span'),
-        time = document.createElement('time'),
-        state = document.createElement('span');
+      const text = row.querySelector('[data-notification-text]');
+      const time = row.querySelector('time');
+      const state = row.querySelector('[data-notification-state]');
       text.textContent = item.text;
-      text.setAttribute('data-i18n-ignore', '');
       time.dateTime = item.firedAt;
       time.textContent = new Intl.DateTimeFormat(window.HlasSettings.get('uiLanguage') || 'cs', {
         dateStyle: 'medium',
         timeStyle: 'short',
       }).format(new Date(item.firedAt));
       state.textContent = t(item.readAt ? 'Read' : 'Unread');
-      metadata.className = 'hint';
-      metadata.append(time, ' · ', state);
-      row.append(text, metadata);
       row.onclick = async () => {
         if (item.readAt) return;
         row.disabled = true;
@@ -106,7 +101,8 @@
     }
   }
   button.onclick = () => {
-    dialog.showModal();
+    if (window.HlasDialogs.closeFrom(dialog, button)) return;
+    window.HlasDialogs.show(dialog, button);
     load();
   };
   dialog.querySelector('.notification-close').onclick = () => dialog.close();

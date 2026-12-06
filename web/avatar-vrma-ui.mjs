@@ -6,6 +6,10 @@ import { MAX_FBX_BYTES } from './avatar-fbx.mjs';
 import { MAX_VRMA_BYTES } from './avatar-vrma.mjs';
 
 export class VRMAUI {
+  cloneTemplate(id) {
+    return this.document.getElementById(id).content.firstElementChild.cloneNode(true);
+  }
+
   constructor({
     document,
     fetch,
@@ -119,14 +123,15 @@ export class VRMAUI {
     )) {
       const title = item.system || item.builtin ? 'Built-in animations' : 'Uploaded animations';
       if (group !== title) {
-        const heading = this.document.createElement('h4'),
-          label = this.document.createElement('span');
+        const heading = this.cloneTemplate('animationLibraryGroupTemplate');
+        const label = heading.querySelector('[data-group-label]');
         label.textContent = title;
-        heading.append(
-          label,
-          ` (${item.system || item.builtin ? this.systemItems.length + this.items.filter((item) => item.builtin).length : this.items.filter((item) => !item.builtin).length})`,
-        );
-        heading.className = 'vrma-group-title';
+        const builtin = item.system || item.builtin;
+        const count = this.items.filter(
+          (item) => Boolean(item.builtin) === Boolean(builtin),
+        ).length;
+        heading.querySelector('[data-group-count]').textContent =
+          ' (' + (count + (builtin ? this.systemItems.length : 0)) + ')';
         nodes.push(heading);
         group = title;
       }
@@ -137,11 +142,8 @@ export class VRMAUI {
         nodes.push(cached);
         continue;
       }
-      const row = this.document.createElement('div');
-      row.className = 'vrma-item';
-      const play = this.document.createElement('button');
-      play.type = 'button';
-      play.className = 'vrma-icon';
+      const row = this.cloneTemplate('animationEditorTemplate');
+      const play = row.querySelector('[data-action="play"]');
       this.actionIcon(play, 'Play', item.name, 'ph-light ph-play');
       play.disabled = !this.ready || this.busy;
       play.dataset.playAnimation = item.id;
@@ -155,8 +157,7 @@ export class VRMAUI {
         }
         return this.play(current);
       };
-      const download = this.document.createElement('a');
-      download.className = 'vrma-icon';
+      const download = row.querySelector('[data-action="download"]');
       download.dataset.downloadAnimation = item.id;
       this.actionIcon(download, 'Download', item.name, 'ph-light ph-download');
       download.href = item.url || '#';
@@ -167,9 +168,7 @@ export class VRMAUI {
           const current = this.findItem(item.id) || item;
           this.export(current.kind, current.name);
         };
-      const remove = this.document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'vrma-icon';
+      const remove = row.querySelector('[data-action="remove"]');
       this.actionIcon(remove, 'Delete', item.name, 'ph-light ph-trash');
       remove.disabled = this.busy;
       remove.dataset.removeAnimation = item.id;
@@ -180,16 +179,12 @@ export class VRMAUI {
           return this.remove(current);
       };
       row.dataset.animationId = item.id;
-      const heading = this.document.createElement('div');
-      heading.className = 'vrma-item-heading';
-      heading.append(play, download);
-      if (!item.system && !item.builtin) heading.append(remove);
-      const editor = this.ruleEditor(item);
+      if (item.system || item.builtin) remove.remove();
+      const editor = this.ruleEditor(item, row.querySelector('[data-animation-part="rules"]'));
       if (item.builtin)
         for (const field of editor.querySelectorAll('input,textarea,select,button'))
           field.disabled = true;
       editor.open = !!cached?.querySelector('.vrma-rules')?.open;
-      row.append(editor, heading);
       nodes.push(row);
     }
     // Reuse editor nodes: saving, playback and language changes must preserve drafts.
@@ -268,7 +263,7 @@ export class VRMAUI {
   actionIcon(node, action, name, iconClass) {
     node.title = action;
     node.setAttribute('aria-label', action + ' animation ' + name);
-    node.innerHTML = `<span class="${iconClass}" aria-hidden="true"></span>`;
+    node.firstElementChild.className = iconClass;
   }
   async buffer(url) {
     const response = await this.fetch(url);
@@ -392,8 +387,8 @@ export class VRMAUI {
     }
   }
   updateSummary(summary, item) {
-    const title = this.document.createElement('span'),
-      hint = this.document.createElement('small');
+    const title = summary.querySelector('[data-animation-part="title"]');
+    const hint = summary.querySelector('[data-animation-part="timing"]');
     title.textContent = item.name;
     const { repeatCount, danceBpm } = item.rules || {};
     const duration = Number.isFinite(item.duration) ? animationDurationLabel(item.duration) : '';
@@ -403,22 +398,20 @@ export class VRMAUI {
           this.document.defaultView.HlasI18n?.locale || this.document.documentElement.lang || 'en',
         ) + ' BPM'
       : '';
-    hint.textContent = [timing.trim(), bpm].filter(Boolean).join('. ');
-    hint.dataset.i18nIgnore = '';
-    summary.replaceChildren(title);
-    if (hint.textContent) summary.append(' · ', hint);
+    const details = [timing.trim(), bpm].filter(Boolean).join('. ');
+    hint.textContent = details ? ' · ' + details : '';
+    hint.hidden = !details;
   }
-  ruleEditor(item) {
-    const d = this.document,
-      detail = d.createElement('details'),
-      summary = d.createElement('summary');
+  ruleEditor(item, detail) {
+    const d = this.document;
+    const part = (key) => detail.querySelector('[data-animation-part="' + key + '"]');
+    const field = (name) => detail.querySelector('[name="' + name + '"]');
+    const summary = part('summary');
     this.updateSummary(summary, item);
     summary.title =
       this.document.defaultView.HlasI18n?.t('Edit animation properties') ||
       'Edit animation properties';
-    detail.className = 'vrma-rules';
-    detail.append(summary);
-    detail.setAttribute('name', 'avatar-animation-settings');
+
     summary.addEventListener('click', () => {
       if (!detail.open)
         for (const other of this.el('vrmaItems').querySelectorAll('details[open]'))
@@ -426,54 +419,21 @@ export class VRMAUI {
     });
     const language = this.document.getElementById('communicationLanguage')?.value || 'cs';
     const rules = { description: '', ...item.rules };
-    const field = (title, node) => {
-      const label = d.createElement('label');
-      label.textContent = title;
-      if (node.type === 'checkbox') label.prepend(node);
-      else label.append(node);
-      detail.append(label);
-      return node;
-    };
-    const title = field('Name', d.createElement('input'));
-    title.name = 'name';
+    const title = field('name');
     title.value = item.system ? item.rules.name : item.name;
-    title.maxLength = 160;
-    title.required = true;
     let intensity, danceBpm;
     if (item.system) {
-      intensity = field('Gesture intensity', d.createElement('select'));
-      intensity.name = 'intensity';
-      for (const value of [0.5, 1, 1.5, 2]) {
-        const option = d.createElement('option');
-        option.value = String(value);
-        option.textContent = value * 100 + ' %';
-        intensity.append(option);
-      }
+      intensity = field('intensity');
       intensity.value = String(item.rules.intensity);
-    }
-    if (!item.system) {
-      danceBpm = field('Animation BPM', d.createElement('input'));
-      danceBpm.name = 'danceBpm';
-      danceBpm.type = 'number';
-      danceBpm.min = 30;
-      danceBpm.max = 300;
-      danceBpm.step = 'any';
+      part('bpm').remove();
+      part('dance-hint').remove();
+    } else {
+      part('intensity').remove();
+      danceBpm = field('danceBpm');
       danceBpm.value = rules.danceBpm ?? '';
-      const bpmControl = d.createElement('span'),
-        bpmBeat = d.createElement('span');
-      bpmControl.className = 'animation-bpm-control';
-      bpmBeat.className = 'animation-bpm-beat';
-      bpmBeat.setAttribute('aria-hidden', 'true');
-      danceBpm.parentElement.append(bpmControl);
-      bpmControl.append(danceBpm, bpmBeat);
-      const bpmError = d.createElement('span');
-      bpmError.className = 'animation-bpm-error';
+      const bpmBeat = part('beat');
+      const bpmError = part('bpm-error');
       bpmError.id = 'animation-bpm-error-' + item.id;
-      bpmError.setAttribute('role', 'alert');
-      bpmError.textContent =
-        'Changes are not saved. Enter BPM between 30 and 300, or clear the field.';
-      bpmError.hidden = true;
-      bpmControl.parentElement.append(bpmError);
       danceBpm.setAttribute('aria-describedby', bpmError.id);
       const updateBeat = () => {
         const bpm = Number(danceBpm.value),
@@ -486,51 +446,18 @@ export class VRMAUI {
       danceBpm.addEventListener('input', updateBeat);
       danceBpm.addEventListener('change', updateBeat);
       updateBeat();
-      const hint = d.createElement('p');
-      hint.className = 'hint';
-      hint.textContent =
-        'Assign clips to Dance - animations to music in Event reactions. Music settings control BPM tolerance and the pause between clips.';
-      detail.append(hint);
     }
-    const description = field('Description (for reference)', d.createElement('textarea'));
-    description.name = 'description';
+    const description = field('description');
     description.value = rules.description;
-    description.maxLength = 1000;
-    const repeats = field('Repeat count (1–20)', d.createElement('input'));
-    repeats.name = 'repeatCount';
-    repeats.type = 'number';
-    repeats.min = 1;
-    repeats.max = 20;
-    repeats.step = 1;
+    const repeats = field('repeatCount');
     repeats.value = rules.repeatCount ?? 1;
-    const height = field('Height correction (cm)', d.createElement('input'));
-    height.name = 'heightOffsetCm';
-    height.type = 'number';
-    height.min = -100;
-    height.max = 100;
-    height.step = 'any';
+    const height = field('heightOffsetCm');
     height.value = rules.heightOffsetCm ?? '';
-    const timing = d.createElement('div');
-    timing.className = 'appearance-grid animation-timing';
-    detail.append(timing);
-    timing.append(
-      repeats.parentElement,
-      height.parentElement,
-      (intensity || danceBpm).closest('label'),
-    );
-    if (danceBpm && this.estimateBpm && !item.builtin) this.tempoEditor(item, detail, danceBpm);
-    repeats.required = true;
-    const state = d.createElement('p');
-    state.className = 'hint animation-save-status';
-    state.setAttribute('role', 'status');
-    state.setAttribute('aria-live', 'polite');
-    state.dataset.i18nIgnore = '';
-    const retry = d.createElement('button');
-    retry.type = 'button';
-    retry.className = 'text-button';
-    retry.textContent = 'Retry saving';
-    retry.hidden = true;
-    detail.append(state, retry);
+    const panel = part('tempo');
+    if (danceBpm && this.estimateBpm && !item.builtin) this.tempoEditor(item, panel, danceBpm);
+    else panel.remove();
+    const state = part('save-status');
+    const retry = part('retry');
     const editor = {
       item,
       node: detail,
@@ -644,20 +571,11 @@ export class VRMAUI {
     this.editors.set(item.id, editor);
     return detail;
   }
-  tempoEditor(item, detail, input) {
+  tempoEditor(item, panel, input) {
     const d = this.document;
-    const panel = d.createElement('div');
-    const button = d.createElement('button');
-    button.type = 'button';
-    button.textContent = 'Estimate BPM from motion';
-    button.dataset.estimateBpm = '';
-    const status = d.createElement('p');
-    status.className = 'hint';
-    status.setAttribute('role', 'status');
-    const choices = d.createElement('div');
-    choices.className = 'animation-tempo-choices';
-    panel.append(button, status, choices);
-    detail.append(panel);
+    const button = panel.querySelector('[data-estimate-bpm]');
+    const status = panel.querySelector('[role="status"]');
+    const choices = panel.querySelector('[data-tempo-choices]');
     button.onclick = async () => {
       const editor = this.editors.get(item.id);
       if (!editor || editor.estimating || this.busy) return;
@@ -694,8 +612,9 @@ export class VRMAUI {
           ' Half and double tempo are alternatives. Check the preview before applying; the original music tempo may differ.';
         status.append(strength, hint);
         for (const bpm of result.candidates) {
-          const use = d.createElement('button');
-          use.type = 'button';
+          const use = d
+            .getElementById('animationTempoSuggestionTemplate')
+            .content.firstElementChild.cloneNode(true);
           use.textContent = `Use ${bpm} BPM`;
           use.dataset.useBpm = String(bpm);
           use.onclick = () => {

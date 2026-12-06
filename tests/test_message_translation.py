@@ -398,7 +398,8 @@ class MessageTranslationTests(unittest.TestCase):
             {"jarvisMotionRepliesCs": "New manual edit"}
         )
         self.service.start("en", "test-model")
-        state = self.finish()
+        # The concurrent settings edit writes a database backup before the job can finish.
+        state = self.finish(timeout=30)
         self.assertEqual(state["phase"], "error")
         self.assertIn("changed during translation", state["error"])
         self.assertEqual(

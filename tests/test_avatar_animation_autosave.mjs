@@ -224,9 +224,7 @@ await release('Disk unavailable');
 assert.equal(field('one', 'heightOffsetCm').value, '9');
 assert.equal(detail.open, true);
 assert.equal(row('one').querySelector('.animation-save-status').classList.contains('error'), true);
-const retry = [...row('one').querySelectorAll('button')].find(
-  (button) => button.textContent === 'Retry saving',
-);
+const retry = row('one').querySelector('[data-animation-part="retry"]');
 assert.equal(retry.hidden, false);
 retry.click();
 await settle();

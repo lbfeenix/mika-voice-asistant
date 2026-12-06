@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { JSDOM } = require('jsdom');
+const { loadDialogs } = require('./page-fixture.cjs');
 
 (async () => {
   const dom = new JSDOM(fs.readFileSync('web/index.html', 'utf8'), {
@@ -23,7 +24,9 @@ const { JSDOM } = require('jsdom');
   };
   w.HTMLDialogElement.prototype.close = function () {
     this.open = false;
+    this.dispatchEvent(new w.Event('close'));
   };
+  loadDialogs(w);
   w.fetch = async (url, options = {}) => {
     requests.push({ url, options });
     if (options.body) {
@@ -50,7 +53,14 @@ const { JSDOM } = require('jsdom');
   await settle();
   assert.equal(d.querySelector('.notification-count').textContent, '2');
   assert.equal(d.querySelector('#notificationCenter img'), null, 'User content stays plain text');
-  d.getElementById('openNotifications').click();
+  const opener = d.getElementById('openNotifications');
+  const panel = d.getElementById('notificationCenter');
+  opener.click();
+  assert.equal(opener.getAttribute('aria-expanded'), 'true');
+  opener.click();
+  assert.equal(panel.open, false, 'Clicking Notifications again closes the window');
+  assert.equal(opener.getAttribute('aria-expanded'), 'false');
+  opener.click();
   await settle();
   assert.equal(unread, 2, 'Opening history does not mark it read');
   d.querySelector('.notification-more').click();
@@ -62,7 +72,8 @@ const { JSDOM } = require('jsdom');
   assert.equal(d.querySelector('.notification-count').textContent, '1');
   assert.equal(d.querySelectorAll('.notification-item.unread').length, 1);
   d.querySelector('.notification-close').click();
-  assert.equal(d.getElementById('notificationCenter').open, false);
+  assert.equal(panel.open, false);
+  assert.equal(opener.getAttribute('aria-expanded'), 'false');
   w.dispatchEvent(
     new w.CustomEvent('hlas:notification-summary', { detail: { latest: 2, unread: 0 } }),
   );

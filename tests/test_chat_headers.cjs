@@ -145,7 +145,7 @@ const headers = () => [...el('chatMessages').querySelectorAll('.chat-message-met
     headers()[1].querySelector('.chat-message-timing').textContent,
     'First text: 4.73 s',
   );
-  assert.equal(headers()[0].querySelector('.chat-message-timing'), null);
+  assert.equal(headers()[0].querySelector('.chat-message-timing:not([hidden])'), null);
   state.total_seconds = 6.17;
   await refresh();
   assert.equal(
@@ -181,9 +181,9 @@ const headers = () => [...el('chatMessages').querySelectorAll('.chat-message-met
     text: '',
   };
   await refresh();
-  assert.equal(headers()[0].querySelector('.chat-message-timing'), null);
+  assert.equal(headers()[0].querySelector('.chat-message-timing:not([hidden])'), null);
   assert.equal(
-    headers()[0].querySelector('time'),
+    headers()[0].querySelector('[data-chat-stamp]:not([hidden]) time'),
     null,
     'Do not invent dates for missing or invalid legacy timestamps',
   );

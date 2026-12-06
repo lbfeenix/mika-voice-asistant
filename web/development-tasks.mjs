@@ -1,4 +1,6 @@
 export function mountDevelopmentTasks(document, window) {
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
   const el = (id) => document.getElementById(id);
   const panel = el('developmentTasks');
   if (!panel) return;
@@ -38,18 +40,6 @@ export function mountDevelopmentTasks(document, window) {
   const text = (node, value) => {
     if (node.textContent !== value) node.textContent = value;
   };
-  const make = (tag, value, className = '') => {
-    const node = document.createElement(tag);
-    node.textContent = value;
-    node.className = className;
-    return node;
-  };
-  const button = (label, action) => {
-    const node = make('button', label, 'secondary');
-    node.type = 'button';
-    node.addEventListener('click', action);
-    return node;
-  };
   async function request(suffix = '', body) {
     const headers = { 'X-Local-Token': window.HlasSettings.csrf };
     const response = await window.fetch(
@@ -85,9 +75,9 @@ export function mountDevelopmentTasks(document, window) {
     rendered.set(id, next);
   }
   function showApproval(id, approval) {
-    const card = make('section', '', 'form-group development-approval');
+    const card = cloneTemplate('developmentApprovalTemplate');
     const taskId = task.id;
-    card.append(make('h4', approvalLabels[approval.kind]));
+    card.querySelector('[data-approval-title]').textContent = approvalLabels[approval.kind];
     const details = [
       approval.reason,
       approval.command,
@@ -97,39 +87,36 @@ export function mountDevelopmentTasks(document, window) {
       approval.grantRoot,
       ...approval.files,
     ].filter(Boolean);
-    if (details.length) card.append(make('pre', details.join('\n'), 'development-output'));
-    const actions = make('div', '', 'button-row');
+    const output = card.querySelector('[data-approval-output]');
+    output.textContent = details.join('\n');
+    output.hidden = !details.length;
+    const allow = card.querySelector('[data-approval-allow]');
     if (approval.canAccept)
-      actions.append(
-        button('Allow once', () =>
-          act('/approval', { taskId, approvalId: id, decision: 'accept' }),
-        ),
-      );
-    actions.append(
-      button('Decline', () => act('/approval', { taskId, approvalId: id, decision: 'decline' })),
-    );
-    card.append(actions);
+      allow.onclick = () => act('/approval', { taskId, approvalId: id, decision: 'accept' });
+    else allow.remove();
+    card.querySelector('[data-approval-decline]').onclick = () =>
+      act('/approval', { taskId, approvalId: id, decision: 'decline' });
     return card;
   }
   function showCommand(_id, command) {
-    const node = document.createElement('section');
-    node.append(make('pre', command.command, 'development-output'));
-    const label = make('p', '', 'hint');
-    label.append(make('span', phases[command.status] || command.status));
-    if (Number.isInteger(command.exitCode)) {
-      label.append(' · ', make('span', 'Exit code'), ` ${command.exitCode}`);
-    }
-    node.append(label);
-    if (command.output) node.append(make('pre', command.output, 'development-output'));
+    const node = cloneTemplate('developmentCommandTemplate');
+    node.querySelector('[data-command]').textContent = command.command;
+    node.querySelector('[data-command-status]').textContent =
+      phases[command.status] || command.status;
+    const exit = node.querySelector('[data-command-exit]');
+    exit.hidden = !Number.isInteger(command.exitCode);
+    exit.querySelector('[data-exit-code]').textContent = exit.hidden ? '' : command.exitCode;
+    const output = node.querySelector('[data-command-output]');
+    output.textContent = command.output || '';
+    output.hidden = !command.output;
     return node;
   }
   function showFile(file) {
-    const node = document.createElement('li');
+    const node = cloneTemplate('developmentFileTemplate');
     const taskId = task.id;
-    const open = button(file, () => act('/open', { taskId, file }));
-    open.className = 'text-button';
-    open.setAttribute('data-i18n-ignore', '');
-    node.append(open);
+    const open = node.querySelector('button');
+    open.textContent = file;
+    open.onclick = () => act('/open', { taskId, file });
     return node;
   }
   function render(next) {

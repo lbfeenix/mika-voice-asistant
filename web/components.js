@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
+
   const el = (id) => document.getElementById(id),
     panel = el('componentPanel'),
     t = (text) => window.HlasI18n?.t(text) || text;
@@ -23,11 +26,9 @@
       }) + ' GiB'
     );
   }
-  function node(tag, text, className) {
-    const result = document.createElement(tag);
-    if (text) result.textContent = text;
-    if (className) result.className = className;
-    return result;
+  function setNote(note, text) {
+    if (text) note.textContent = t(text);
+    else note.remove();
   }
   function render(force = false) {
     if (!state) {
@@ -38,70 +39,49 @@
     if (force || signature !== next) {
       signature = next;
       const cards = state.components.map((item) => {
-        const card = node('fieldset', '', 'component-item form-fieldset');
-        card.append(node('legend', t(item.name)), node('p', t(item.description), 'hint'));
-        if (item.id === 'cosyvoice')
-          card.append(
-            node(
-              'p',
-              t('Mika no longer needs CosyVoice. It is kept for possible future use.'),
-              'hint component-unused',
-            ),
-          );
-        card.append(
-          node(
-            'p',
-            t(item.runtimeReady ? 'Runtime installed' : 'Runtime not installed') +
-              ' · ' +
-              t(item.modelReady ? 'Models available' : 'Models not downloaded'),
-          ),
+        const card = cloneTemplate('componentCardTemplate');
+        const part = (key) => card.querySelector('[data-component-part="' + key + '"]');
+        const name = part('name');
+        const description = part('description');
+        const status = part('status');
+        name.textContent = t(item.name);
+        description.textContent = t(item.description);
+        status.textContent =
+          t(item.runtimeReady ? 'Runtime installed' : 'Runtime not installed') +
+          ' · ' +
+          t(item.modelReady ? 'Models available' : 'Models not downloaded');
+        const cosyvoice = item.id === 'cosyvoice';
+        setNote(
+          part('unused'),
+          cosyvoice && 'Mika no longer needs CosyVoice. It is kept for possible future use.',
         );
-        if (item.enabled === false)
-          card.append(
-            node(
-              'p',
-              t('Component is disabled until it is installed again.'),
-              'hint component-unused',
-            ),
-          );
-        if (item.legacyAvailable)
-          card.append(
-            node(
-              'p',
-              t('Existing STT in the main environment is still available. It is not removed here.'),
-              'hint',
-            ),
-          );
-        const sizes = node('dl');
-        for (const [label, value] of [
-          ['Estimated download', item.downloadEstimateBytes],
-          ['Estimated installed size', item.installedEstimateBytes],
-          ['Required free space', item.requiredFreeBytes],
-        ])
-          sizes.append(node('dt', t(label)), node('dd', size(value)));
-        card.append(sizes);
-        const measuredSizes = node('dl', '', 'component-measured-sizes');
-        for (const [label, value] of [
-          ['Environment disk allocation', item.sizes.runtime.allocatedBytes],
-          ['Retained models disk allocation', item.sizes.models.allocatedBytes],
-        ])
-          measuredSizes.append(node('dt', t(label)), node('dd', size(value)));
-        card.append(measuredSizes);
-        if (item.id === 'cosyvoice') {
-          const storage = node('dl', '', 'component-measured-sizes');
-          storage.append(
-            node('dt', t('Helper files – disk space used')),
-            node('dd', size(item.sizes.helpers?.allocatedBytes)),
-            node('dt', t('CosyVoice installer cache')),
-            node('dd', size(item.sizes.installerCache?.allocatedBytes)),
-          );
-          card.append(storage);
-        }
-        if (state.freeBytes < item.requiredFreeBytes)
-          card.append(node('p', t('Not enough free disk space for this component.'), 'hint'));
-        if (!item.manageable) card.append(node('p', t(item.reason), 'hint'));
-        if (item.measurementError) card.append(node('p', t(item.measurementError), 'hint'));
-        const actions = node('div', '', 'component-actions');
+        setNote(
+          part('disabled'),
+          item.enabled === false && 'Component is disabled until it is installed again.',
+        );
+        setNote(
+          part('legacy'),
+          item.legacyAvailable &&
+            'Existing STT in the main environment is still available. It is not removed here.',
+        );
+        setNote(
+          part('disk'),
+          state.freeBytes < item.requiredFreeBytes &&
+            'Not enough free disk space for this component.',
+        );
+        setNote(part('reason'), !item.manageable && item.reason);
+        setNote(part('measurement'), item.measurementError);
+        for (const [key, value] of Object.entries({
+          download: item.downloadEstimateBytes,
+          installed: item.installedEstimateBytes,
+          required: item.requiredFreeBytes,
+          environment: item.sizes.runtime.allocatedBytes,
+          models: item.sizes.models.allocatedBytes,
+          helpers: item.sizes.helpers?.allocatedBytes,
+          cache: item.sizes.installerCache?.allocatedBytes,
+        }))
+          part(key).textContent = size(value);
+        if (!cosyvoice) part('storage').remove();
         const controls = [
           [
             'install',
@@ -115,15 +95,15 @@
             !item.modelsRemovable || !(item.modelReady || item.sizes.models.fileBytes > 0),
           ],
         ];
-        if (item.id === 'cosyvoice')
+        if (cosyvoice)
           controls.push([
             'clear-cache',
             'Clear cache',
             !(item.sizes.installerCache?.fileBytes > 0),
           ]);
         for (const [action, label, unavailable] of controls) {
-          const button = node('button', t(label), 'secondary');
-          button.type = 'button';
+          const button = part(action);
+          button.textContent = t(label);
           button.disabled = pending() || unavailable;
           button.addEventListener('click', () => {
             if (
@@ -133,9 +113,8 @@
               return;
             change(item.id, action);
           });
-          actions.append(button);
         }
-        card.append(actions);
+        if (!cosyvoice) part('clear-cache').remove();
         return card;
       });
       el('componentItems').replaceChildren(...cards);

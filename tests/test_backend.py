@@ -109,11 +109,13 @@ class HttpBoundary(unittest.TestCase):
         self.assertEqual(result["id"], 1)
         tools = result["result"]["tools"]
         self.assertEqual(
-            [tool["name"] for tool in tools],
+            sorted(tool["name"] for tool in tools),
             [
                 "list_calendar_events",
                 "list_calendar_events_in_range",
                 "list_relative_calendar_events",
+                "read_project_record",
+                "search_project_records",
             ],
         )
         self.assertTrue(all(tool["annotations"]["readOnlyHint"] for tool in tools))

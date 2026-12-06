@@ -41,9 +41,6 @@
   color: var(--text);
   overflow: auto;
 }
-.notification-center::backdrop {
-  background: var(--backdrop);
-}
 .notification-heading {
   display: flex;
   align-items: center;
@@ -136,7 +133,7 @@ header {
 :where(h4, h5, h6) {
   font-size: var(--font-size-hX);
 }
-:where(h4, h5, h6, summary, code, pre) {
+:where(summary, code, pre) {
   font-size: var(--font-size-standard);
 }
 :where(small) {
@@ -163,7 +160,7 @@ header {
 .eyebrow {
   font-size: var(--font-size-note);
   letter-spacing: 2px;
-  color: var(--accent);
+  color: var(--accent); /* color exception */
   font-weight: 600;
   margin: 0 0 12px;
 }
@@ -362,7 +359,7 @@ audio {
 .hint {
   font-size: var(--font-size-note);
   color: var(--muted);
-  margin: 14px 0 0;
+  margin: 0.5rem 0;
 }
 .checkbox {
   display: flex;
@@ -582,6 +579,17 @@ dialog {
 }
 dialog::backdrop {
   background: var(--backdrop);
+}
+dialog[data-popup] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - 24px);
+  max-block-size: calc(100dvh - 24px);
+}
+.popup-close {
+  flex: none;
 }
 dialog p {
   font-size: var(--font-size-standard);
@@ -931,7 +939,7 @@ dialog p {
   padding: 4px;
   vertical-align: middle;
 }
-.companion-tabs {
+.companion-side-card .button-tabs {
   margin-bottom: 0.5rem;
 }
 .companion-tab-panel {
@@ -1048,10 +1056,11 @@ dialog p {
   justify-content: space-between;
   gap: 20px;
   position: sticky;
-  top: -26px;
+  top: -24px;
   background: var(--card);
   z-index: 2;
-  padding: 10px 0 18px;
+  padding: 24px 0 12px 0;
+  margin: -24px 0 0 0;
   flex-shrink: 0;
 }
 .settings-section {
@@ -1262,10 +1271,10 @@ dialog p {
   gap: 4px 8px;
   margin: 0 0 8px;
 }
-.attachment-compose #attachmentLimits {
+.attachment-compose > label > .hint {
   margin: 0;
 }
-#attachmentStatus:empty {
+.attachment-compose > .hint[role='status']:empty {
   display: none;
 }
 .attachment-actions {
@@ -2041,15 +2050,6 @@ body.avatar-focus {
   }
 }
 
-/* These information and settings windows stay above the page without blocking it. */
-#conversationSettings,
-.help-dialog {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  z-index: 1000;
-}
-
 fieldset#languageSettings {
   margin: 20px 0;
 }
@@ -2102,11 +2102,12 @@ label[hidden] {
   position: sticky;
   top: -24px;
   z-index: 2;
-  padding: 12px 0;
+  padding: 24px 0 12px 0;
+  margin: -24px 0 0 0;
   background: var(--card);
 }
-.companion-tabs,
-.help-tabs {
+
+.button-tabs {
   display: inline-flex;
   flex: none;
   gap: 2px;
@@ -2114,21 +2115,20 @@ label[hidden] {
   padding: 3px;
   border: 1px solid var(--button-border);
   border-radius: var(--border-radius-standard);
+  flex-wrap: wrap;
+  flex: 0 1 auto;
 }
-.companion-tabs [role='tab'],
-.help-tabs [role='tab'] {
+.button-tabs [role='tab'] {
   padding: 5px 10px;
   border: 0;
   border-radius: var(--border-radius-standard);
   font-size: var(--font-size-standard);
   line-height: 1.3;
 }
-.companion-tabs [role='tab']:focus-visible,
-.help-tabs [role='tab']:focus-visible {
+.button-tabs [role='tab']:focus-visible {
   outline-offset: 0;
 }
-.companion-tabs [aria-selected='true'],
-.help-tabs [aria-selected='true'] {
+.button-tabs [aria-selected='true'] {
   background: var(--accent);
   color: var(--accent-ink);
 }
@@ -2197,6 +2197,7 @@ label[hidden] {
 }
 
 .microphone-indicator {
+  --microphone-color: #697586;
   position: relative;
   z-index: 3;
   display: flex;
@@ -2211,7 +2212,7 @@ label[hidden] {
   border: 1px solid var(--button-border);
   border-radius: var(--border-radius-standard);
   background: transparent;
-  color: var(--text);
+  color: var(--microphone-color);
   cursor: pointer;
 }
 .microphone-countdown {
@@ -2226,24 +2227,19 @@ label[hidden] {
 .microphone-countdown[hidden] {
   display: none;
 }
-#startConversation {
-  --microphone-color: #697586;
-  color: var(--microphone-color);
-  cursor: pointer;
-}
-#startConversation:is([data-state='standby'], [data-state='listening']) {
+.microphone-indicator:is([data-state='standby'], [data-state='listening']) {
   --microphone-color: #15803d;
 }
-#startConversation:is([data-state='recording'], [data-state='transcribing']) {
+.microphone-indicator:is([data-state='recording'], [data-state='transcribing']) {
   --microphone-color: #2563eb;
 }
-#startConversation:is([data-state='connecting'], [data-state='paused'], [data-state='warning']) {
+.microphone-indicator:is([data-state='connecting'], [data-state='paused'], [data-state='warning']) {
   --microphone-color: #c2700c;
 }
-#startConversation:is([data-state='error'], [data-state='limit'], [data-state='unavailable']) {
+.microphone-indicator:is([data-state='error'], [data-state='limit'], [data-state='unavailable']) {
   --microphone-color: #b91c1c;
 }
-#startConversation:is([data-state='recording'], [data-state='warning']) > .ph-light {
+.microphone-indicator:is([data-state='recording'], [data-state='warning']) > .ph-light {
   animation: microphone-pulse 1.2s ease-in-out infinite;
 }
 @keyframes microphone-pulse {
@@ -2260,12 +2256,12 @@ label[hidden] {
   font-size: var(--font-size-standard);
   font-weight: 700;
 }
-#startConversation:is([data-state='error'], [data-state='limit'], [data-state='unavailable'])
+.microphone-indicator:is([data-state='error'], [data-state='limit'], [data-state='unavailable'])
   .microphone-warning {
   display: block;
 }
 @media (prefers-reduced-motion: reduce) {
-  #startConversation > .ph-light {
+  .microphone-indicator > .ph-light {
     animation: none;
   }
 }
@@ -2349,8 +2345,8 @@ label[hidden] {
   font-size: var(--font-size-h2);
   pointer-events: none;
 }
-#startConversation:not([aria-pressed='true']) > .ph-microphone,
-#startConversation[aria-pressed='true'] > .ph-microphone-slash {
+.microphone-indicator:not([aria-pressed='true']) > .ph-microphone,
+.microphone-indicator[aria-pressed='true'] > .ph-microphone-slash {
   display: none;
 }
 #toggleMikaSound {
@@ -2576,7 +2572,7 @@ details.settings-disclosure[open] > summary {
   margin: 0 0 12px;
 }
 
-.avatar-basic-controls > #avatarResetPosition {
+.avatar-basic-controls > button.secondary {
   display: block;
   margin-top: 12px;
 }
@@ -2763,7 +2759,7 @@ details.settings-disclosure[open] > summary {
 .memory-entry .hint {
   overflow-wrap: anywhere;
 }
-#summaryContent {
+pre.memory-content {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--border-radius-standard);
@@ -2879,6 +2875,236 @@ details.settings-disclosure[open] > summary {
   display: none;
 }
 
+#projectOrbit,
+#projectOrbitCanvas,
+#projectOrbitControls {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+.knowledge-dialog #knowledgeContent {
+  display: grid;
+  gap: 0.75rem;
+}
+.knowledge-dialog :is(h3, h4, p, dl) {
+  margin-block: 0;
+}
+.knowledge-list,
+.knowledge-links,
+.knowledge-editor form {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.knowledge-editor :is(form, select) {
+  margin-top: 0.5rem;
+}
+.knowledge-editor label {
+  display: grid;
+  width: 100%;
+  gap: 0.25rem;
+}
+.knowledge-item {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.knowledge-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  font-size: var(--font-size-note);
+}
+.knowledge-meta dd {
+  margin: 0 0.5rem 0 0;
+}
+.knowledge-entry {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.knowledge-entry p,
+.knowledge-summary p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.knowledge-map {
+  text-align: center;
+}
+.knowledge-map-project,
+.knowledge-map-branches > div {
+  padding: 0.75rem;
+}
+.knowledge-map-project {
+  position: relative;
+}
+.knowledge-map-project::after {
+  position: absolute;
+  inset: auto auto 0 50%;
+  height: 0.5rem;
+  border-inline-start: 1px solid var(--line);
+  content: '';
+}
+.knowledge-map-project span,
+.knowledge-map-branches span {
+  margin-inline-start: 0.5rem;
+  font-size: var(--font-size-note);
+}
+.knowledge-map :is(.knowledge-map-project, .knowledge-map-branches) p {
+  margin-bottom: 0;
+  font-size: var(--font-size-note);
+}
+.knowledge-map-branches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  border-top: 1px solid var(--line);
+}
+.knowledge-map-branches > div {
+  flex: 1 1 10rem;
+  max-width: 20rem;
+  min-width: 0;
+}
+#projectOrbit {
+  z-index: 2;
+}
+.project-orb[hidden],
+.project-chat-context[hidden] {
+  display: none;
+}
+button.project-orb {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  container-type: inline-size;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  background: transparent;
+  color: hsl(var(--hue) 78% 68%);
+  font-size: var(--font-size-standard);
+  line-height: 1;
+}
+button.project-orb:is(:hover, :focus-visible) {
+  background: hsl(var(--hue) 85% 43% / 0.1);
+  border-color: hsl(var(--hue) 85% 48%);
+  box-shadow: 0 0 14px hsl(var(--hue) 85% 43% / 0.32);
+}
+button[aria-haspopup='dialog'][aria-expanded='true'] {
+  background: var(--user-bg);
+  color: var(--text);
+  border-color: var(--user-border);
+}
+button.project-orb > span {
+  pointer-events: none;
+}
+.project-orb-label {
+  min-inline-size: 0;
+  max-inline-size: 74%;
+  overflow: hidden;
+  color: hsl(var(--hue) 24% 95%);
+  font-size: var(--font-size-standard);
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container (min-width: 90px) {
+  .project-orb > .ph-light {
+    font-size: var(--font-size-h3);
+    margin-block-end: 4px;
+  }
+  .project-orb-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+.project-editor-header,
+.project-actions,
+.project-chat-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.project-editor-header {
+  justify-content: space-between;
+  flex: none;
+  padding: 0;
+  border: 0;
+}
+.project-editor-header h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.project-editor-form h3 {
+  margin: 12px 0 6px;
+}
+.project-record-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.project-list {
+  margin-block: 4px 8px;
+  padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+.project-list li + li {
+  margin-top: 6px;
+}
+.project-chat-context {
+  justify-content: space-between;
+  margin-block: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--border-radius-standard);
+}
+.project-chat-context strong {
+  margin-inline-start: 8px;
+  overflow-wrap: anywhere;
+}
+.topic-manager.project-dialog {
+  width: min(640px, calc(100% - 24px));
+}
+.project-editor-form {
+  display: grid;
+  gap: 8px;
+}
+.project-editor-row {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block: 6px;
+  overflow-wrap: anywhere;
+}
+.project-editor-row > :first-child {
+  min-inline-size: 0;
+}
+.project-source-result {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.project-source-result p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
 /* Overlay the header on the full-screen conversation. */
 .conversation-page.display-fullscreen main {
   max-width: none;

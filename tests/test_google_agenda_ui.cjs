@@ -123,7 +123,7 @@ window.fetch = async (url, options) => {
   assert.equal(el('googleAuthorization').hidden, true);
   await el('googleSources').onclick();
   assert.equal(
-    el('googleCalendars').firstChild.querySelector('label').textContent,
+    el('googleCalendars').firstChild.querySelector('label').textContent.trim(),
     '<b>calendar</b>',
   );
   assert.equal(el('googleCalendars').querySelector('b'), null);
@@ -161,7 +161,7 @@ window.fetch = async (url, options) => {
   assert.match(sidebarEvent.textContent, /<b>Meeting<\/b>/);
   assert.doesNotMatch(sidebarEvent.textContent, /calendar|Family/);
   const [dot, fallbackDot] = sidebarEvent.querySelectorAll('.sidebar-calendar-dot');
-  assert.equal(dot, sidebarEvent.firstChild);
+  assert.equal(dot, sidebarEvent.querySelector('[data-event-calendars]').firstElementChild);
   assert.equal(dot.title, '<b>calendar</b>');
   assert.equal(dot.style.backgroundColor, 'rgb(249, 115, 22)');
   assert.equal(fallbackDot.title, 'Family');
@@ -195,7 +195,7 @@ window.fetch = async (url, options) => {
   await new Promise((resolve) => setImmediate(resolve));
   const events = el('googleUpcomingItems');
   assert.equal(events.children.length, 2);
-  assert.match(events.firstChild.textContent, /All day.*Holiday/);
+  assert.match(events.firstChild.textContent.replace(/\s+/g, ' '), /All day.*Holiday/);
   assert.match(events.lastChild.textContent, /<b>Meeting<\/b>/);
   assert.equal(events.querySelector('b'), null);
   assert.equal(window.localStorage.length, 0);

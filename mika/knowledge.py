@@ -1,0 +1,413 @@
+"""Stored knowledge collections, project links, and pinned views."""
+
+import unicodedata
+import uuid
+
+from mika.topic_storage import stamp
+
+MEMORIES = "memories"
+PAGE_SIZE = 30
+
+CATALOG = {
+    "conversation": """SELECT id, title, created_at, updated_at, NULL AS author,
+        0 AS system FROM conversations WHERE deleted_at IS NULL""",
+    "memory": """SELECT id, title, created_at, updated_at, author,
+        id='memories' AS system FROM knowledge_lists""",
+    "project": """SELECT id, title, created_at, updated_at, author,
+        0 AS system FROM knowledge_projects""",
+    "topic": """SELECT id, title, created_at, updated_at, NULL AS author,
+        0 AS system FROM topics WHERE state!='draft'""",
+}
+LINKABLE = ("conversation", "memory", "topic")
+TARGETS = " UNION ALL ".join(
+    f"SELECT '{kind}' AS kind, * FROM ({query})" for kind, query in CATALOG.items()
+)
+
+
+def initialize(db):
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS knowledge_lists (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL,
+            author TEXT NOT NULL, created_at TEXT, updated_at TEXT);
+        INSERT OR IGNORE INTO knowledge_lists VALUES ('memories', '', '', '', NULL, NULL);
+        CREATE TABLE IF NOT EXISTS knowledge_entries (
+            id TEXT PRIMARY KEY, list_id TEXT NOT NULL REFERENCES knowledge_lists(id) ON DELETE CASCADE,
+            content TEXT NOT NULL, author TEXT NOT NULL, message_id INTEGER,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS knowledge_entries_list
+            ON knowledge_entries(list_id, created_at DESC, id);
+        CREATE TABLE IF NOT EXISTS knowledge_projects (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL,
+            author TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS knowledge_project_links (
+            project_id TEXT NOT NULL REFERENCES knowledge_projects(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK(kind IN ('conversation', 'memory', 'topic')),
+            target_id TEXT NOT NULL, PRIMARY KEY(project_id, kind, target_id));
+        CREATE INDEX IF NOT EXISTS knowledge_project_targets
+            ON knowledge_project_links(kind, target_id);
+        CREATE TABLE IF NOT EXISTS knowledge_pins (
+            kind TEXT NOT NULL CHECK(kind IN ('conversation', 'memory', 'project', 'topic')),
+            target_id TEXT NOT NULL, PRIMARY KEY(kind, target_id));
+    """)
+    for kind, table in (
+        ("conversation", "conversations"),
+        ("memory", "knowledge_lists"),
+        ("project", "knowledge_projects"),
+        ("topic", "topics"),
+    ):
+        db.execute(f"""CREATE TRIGGER IF NOT EXISTS knowledge_delete_{kind}
+            AFTER DELETE ON {table} BEGIN
+                DELETE FROM knowledge_pins WHERE kind='{kind}' AND target_id=old.id;
+                DELETE FROM knowledge_project_links WHERE kind='{kind}' AND target_id=old.id;
+            END""")
+
+
+def _catalog(kind):
+    if not isinstance(kind, str) or kind not in CATALOG:
+        raise ValueError("Invalid knowledge type.")
+    return CATALOG[kind]
+
+
+def _target(db, kind, identifier):
+    query = _catalog(kind)
+    if not isinstance(identifier, str) or not identifier or len(identifier) > 120:
+        raise ValueError("Invalid knowledge item.")
+    row = db.execute(f"SELECT * FROM ({query}) WHERE id=?", (identifier,)).fetchone()
+    if row is None:
+        raise ValueError("Knowledge item not found.")
+    return {**dict(row), "kind": kind}
+
+
+def _field(data, key, limit, required=False):
+    value = data.get(key, "")
+    if not isinstance(value, str) or len(value) > limit or (required and not value.strip()):
+        raise ValueError("Invalid knowledge field.")
+    return value.strip()
+
+
+def _page(rows, offset):
+    return {
+        "items": [dict(row) for row in rows[:PAGE_SIZE]],
+        "next": (offset + PAGE_SIZE if len(rows) > PAGE_SIZE else None),
+    }
+
+
+def _offset(offset):
+    if type(offset) is not int or not 0 <= offset <= 2**31 - 1:
+        raise ValueError("Invalid knowledge page.")
+
+
+def _name_key(name):
+    return "".join(
+        char for char in unicodedata.normalize("NFKD", name.casefold()) if char.isalnum()
+    )
+
+
+def _enable_name_sort(db):
+    db.create_function("knowledge_name", 1, _name_key, deterministic=True)
+
+
+def _visible_message(db, identifier):
+    return db.execute(
+        """SELECT m.* FROM messages m JOIN conversations c ON c.id=m.conversation_id
+        WHERE m.id=? AND m.deleted_at IS NULL AND c.deleted_at IS NULL""",
+        (identifier,),
+    ).fetchone()
+
+
+def _source_id(value):
+    if (
+        len(value) > 19
+        or not value.isascii()
+        or not value.isdecimal()
+        or not 1 <= int(value) <= 2**63 - 1
+    ):
+        raise ValueError("Invalid source message number.")
+    return int(value)
+
+
+def _relationships(db, kind, identifier, offset):
+    if kind == "project":
+        return db.execute(
+            f"""SELECT t.* FROM ({TARGETS}) t JOIN knowledge_project_links l
+            ON l.kind=t.kind AND l.target_id=t.id WHERE l.project_id=?
+            ORDER BY t.system DESC, knowledge_name(t.title), t.id LIMIT ? OFFSET ?""",
+            (identifier, PAGE_SIZE + 1, offset),
+        ).fetchall()
+    return db.execute(
+        """SELECT 'project' AS kind, p.id, p.title FROM knowledge_projects p
+        JOIN knowledge_project_links l ON l.project_id=p.id
+        WHERE l.kind=? AND l.target_id=? ORDER BY knowledge_name(p.title), p.id
+        LIMIT ? OFFSET ?""",
+        (kind, identifier, PAGE_SIZE, offset),
+    ).fetchall()
+
+
+def _message_relationships(db, kind, identifier):
+    joins, target_kind, condition = {
+        "conversation": (
+            "JOIN topics t ON t.id=l.topic_id AND t.state!='draft'",
+            "topic",
+            "m.conversation_id=?",
+        ),
+        "topic": (
+            "JOIN conversations t ON t.id=m.conversation_id AND t.deleted_at IS NULL",
+            "conversation",
+            "l.topic_id=?",
+        ),
+    }[kind]
+    return [
+        {**dict(row), "kind": target_kind}
+        for row in db.execute(
+            f"""SELECT t.id, t.title, COUNT(*) AS message_count
+            FROM topic_links l JOIN messages m ON m.id=l.message_id {joins}
+            WHERE {condition} AND m.deleted_at IS NULL
+            GROUP BY t.id ORDER BY knowledge_name(t.title), t.id""",
+            (identifier,),
+        )
+    ]
+
+
+class KnowledgeStorage:
+    @staticmethod
+    def merge_knowledge_topic(db, source, target):
+        db.execute(
+            """INSERT OR IGNORE INTO knowledge_project_links
+                SELECT project_id, kind, ? FROM knowledge_project_links
+                WHERE kind='topic' AND target_id=?""",
+            (target, source),
+        )
+        db.execute(
+            """INSERT OR IGNORE INTO knowledge_pins
+                SELECT kind, ? FROM knowledge_pins WHERE kind='topic' AND target_id=?""",
+            (target, source),
+        )
+
+    def knowledge_counts(self):
+        with self.lock, self.connection() as db:
+            return {
+                kind: db.execute(f"SELECT COUNT(*) FROM ({query})").fetchone()[0]
+                for kind, query in CATALOG.items()
+            }
+
+    def browse_knowledge(self, kind, query="", offset=0):
+        source = _catalog(kind)
+        _offset(offset)
+        if not isinstance(query, str) or len(query) > 120:
+            raise ValueError("Invalid knowledge search.")
+        with self.lock, self.connection() as db:
+            _enable_name_sort(db)
+            rows = db.execute(
+                f"""SELECT * FROM ({source})
+                WHERE instr(knowledge_name(title), ?) > 0 OR system=1
+                ORDER BY system DESC, knowledge_name(title), id LIMIT ? OFFSET ?""",
+                (_name_key(query), PAGE_SIZE + 1, offset),
+            ).fetchall()
+            result = _page(rows, offset)
+            if kind == "memory":
+                summary = db.execute(
+                    "SELECT value FROM metadata WHERE key='knowledge_memory_summary'"
+                ).fetchone()
+                result["summary"] = summary["value"] if summary else ""
+            return result
+
+    def knowledge_pins(self):
+        with self.lock, self.connection() as db:
+            _enable_name_sort(db)
+            return [
+                dict(row)
+                for row in db.execute(f"""SELECT t.* FROM ({TARGETS}) t
+                    JOIN knowledge_pins p ON p.kind=t.kind AND p.target_id=t.id
+                    ORDER BY t.system DESC, knowledge_name(t.title), t.id""")
+            ]
+
+    def knowledge_source(self, value):
+        identifier = _source_id(value)
+        with self.lock, self.connection() as db:
+            row = _visible_message(db, identifier)
+            return self._decorate_messages(db, [row])[0] if row else None
+
+    def knowledge_detail(self, kind, identifier, offset=0):
+        _offset(offset)
+        with self.lock, self.connection() as db:
+            _enable_name_sort(db)
+            item = _target(db, kind, identifier)
+            item["pinned"] = bool(
+                db.execute(
+                    "SELECT 1 FROM knowledge_pins WHERE kind=? AND target_id=?", (kind, identifier)
+                ).fetchone()
+            )
+            item["projects"] = []
+            if kind == "project":
+                item["summary"] = db.execute(
+                    "SELECT summary FROM knowledge_projects WHERE id=?", (identifier,)
+                ).fetchone()[0]
+                return {**item, **_page(_relationships(db, kind, identifier, offset), offset)}
+            item["projects"] = [dict(row) for row in _relationships(db, kind, identifier, 0)]
+            if kind == "memory":
+                item["summary"] = db.execute(
+                    "SELECT summary FROM knowledge_lists WHERE id=?", (identifier,)
+                ).fetchone()[0]
+                source = (
+                    "SELECT id, content, created_at, updated_at, NULL AS author, message_id "
+                    "FROM memories WHERE deleted_at IS NULL AND ?='memories'"
+                    if identifier == MEMORIES
+                    else "SELECT id, content, created_at, updated_at, author, message_id "
+                    "FROM knowledge_entries WHERE list_id=?"
+                )
+                rows = db.execute(
+                    f"{source} ORDER BY created_at DESC, id LIMIT ? OFFSET ?",
+                    (identifier, PAGE_SIZE + 1, offset),
+                ).fetchall()
+                return {**item, **_page(rows, offset)}
+            summary_query, source = {
+                "conversation": (
+                    "SELECT content AS summary FROM conversation_summaries WHERE conversation_id=?",
+                    "m.conversation_id=?",
+                ),
+                "topic": (
+                    "SELECT summary FROM topics WHERE id=?",
+                    "EXISTS (SELECT 1 FROM topic_links WHERE topic_id=? AND message_id=m.id)",
+                ),
+            }[kind]
+            row = db.execute(summary_query, (identifier,)).fetchone()
+            item["summary"] = row["summary"] if row else ""
+            item["related"] = _message_relationships(db, kind, identifier)
+            rows = db.execute(
+                f"""SELECT m.* FROM messages m WHERE {source} AND m.deleted_at IS NULL
+                    ORDER BY m.id DESC LIMIT ? OFFSET ?""",
+                (identifier, PAGE_SIZE + 1, offset),
+            ).fetchall()
+            messages = self._decorate_messages(db, rows[:PAGE_SIZE])
+            return {
+                **item,
+                "items": messages,
+                "next": offset + PAGE_SIZE if len(rows) > PAGE_SIZE else None,
+            }
+
+    def change_knowledge(self, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid knowledge request.")
+        action, kind, identifier = data.get("action"), data.get("kind"), data.get("id")
+        with self.lock, self.connection() as db:
+            if action == "save-overview" and kind == "memory":
+                db.execute(
+                    "INSERT OR REPLACE INTO metadata VALUES ('knowledge_memory_summary', ?)",
+                    (_field(data, "summary", 6000),),
+                )
+                return {}
+            if action in ("pin", "unpin"):
+                _target(db, kind, identifier)
+                if action == "pin":
+                    db.execute(
+                        "INSERT OR IGNORE INTO knowledge_pins VALUES (?, ?)", (kind, identifier)
+                    )
+                else:
+                    db.execute(
+                        "DELETE FROM knowledge_pins WHERE kind=? AND target_id=?",
+                        (kind, identifier),
+                    )
+                return {"id": identifier}
+            if action in ("link", "unlink"):
+                _target(db, "project", identifier)
+                if kind not in LINKABLE:
+                    raise ValueError("Invalid project link type.")
+                target = _field(data, "target", 120, required=True)
+                if action == "link":
+                    _target(db, kind, target)
+                    db.execute(
+                        "INSERT OR IGNORE INTO knowledge_project_links VALUES (?, ?, ?)",
+                        (identifier, kind, target),
+                    )
+                else:
+                    db.execute(
+                        "DELETE FROM knowledge_project_links WHERE project_id=? AND kind=? AND target_id=?",
+                        (identifier, kind, target),
+                    )
+                db.execute(
+                    "UPDATE knowledge_projects SET updated_at=? WHERE id=?", (stamp(), identifier)
+                )
+                return {"id": identifier}
+            if action in ("save-entry", "delete-entry"):
+                _target(db, "memory", identifier)
+                entry = data.get("entry")
+                if entry is not None and (not isinstance(entry, str) or len(entry) > 120):
+                    raise ValueError("Invalid memory entry.")
+                if identifier == MEMORIES:
+                    if action == "save-entry":
+                        entry = self._save_memory(db, entry, _field(data, "content", 1000, True))
+                    elif not db.execute(
+                        "DELETE FROM memories WHERE id=? AND deleted_at IS NULL", (entry,)
+                    ).rowcount:
+                        raise ValueError("Memory not found.")
+                else:
+                    entry = self._change_list_entry(db, identifier, entry, action, data)
+                db.execute(
+                    "UPDATE knowledge_lists SET updated_at=? WHERE id=?", (stamp(), identifier)
+                )
+                return {"id": identifier, "entry": entry}
+            if kind == "memory":
+                table = "knowledge_lists"
+            elif kind == "project":
+                table = "knowledge_projects"
+            else:
+                raise ValueError("Invalid editable knowledge type.")
+            if action == "delete":
+                _target(db, kind, identifier)
+                if identifier == MEMORIES:
+                    raise ValueError("The system memory list cannot be deleted.")
+                db.execute(f"DELETE FROM {table} WHERE id=?", (identifier,))
+            elif action == "save":
+                title = "" if identifier == MEMORIES else _field(data, "title", 120, True)
+                summary = _field(data, "summary", 6000)
+                author = _field(data, "author", 120)
+                now = stamp()
+                if identifier is None:
+                    identifier = uuid.uuid4().hex
+                    db.execute(
+                        f"INSERT INTO {table} VALUES (?, ?, ?, ?, ?, ?)",
+                        (identifier, title, summary, author, now, now),
+                    )
+                else:
+                    _target(db, kind, identifier)
+                    db.execute(
+                        f"UPDATE {table} SET title=?, summary=?, author=?, updated_at=? WHERE id=?",
+                        (title, summary, author, now, identifier),
+                    )
+            else:
+                raise ValueError("Invalid knowledge action.")
+            return {"id": identifier}
+
+    @staticmethod
+    def _change_list_entry(db, identifier, entry, action, data):
+        if action == "delete-entry":
+            changed = db.execute(
+                "DELETE FROM knowledge_entries WHERE id=? AND list_id=?", (entry, identifier)
+            ).rowcount
+        else:
+            content, author = _field(data, "content", 6000, True), _field(data, "author", 120)
+            source = _field(data, "source", 19)
+            message_id = _source_id(source) if source else None
+            if message_id is not None and not _visible_message(db, message_id):
+                previous = db.execute(
+                    "SELECT message_id FROM knowledge_entries WHERE id=? AND list_id=?",
+                    (entry, identifier),
+                ).fetchone()
+                if previous is None or previous["message_id"] != message_id:
+                    raise ValueError("Source message not found.")
+            now = stamp()
+            if entry is None:
+                entry = uuid.uuid4().hex
+                db.execute(
+                    "INSERT INTO knowledge_entries VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (entry, identifier, content, author, message_id, now, now),
+                )
+                return entry
+            changed = db.execute(
+                """UPDATE knowledge_entries SET content=?, author=?, message_id=?, updated_at=?
+                    WHERE id=? AND list_id=?""",
+                (content, author, message_id, now, entry, identifier),
+            ).rowcount
+        if not changed:
+            raise ValueError("Memory entry not found.")
+        return entry

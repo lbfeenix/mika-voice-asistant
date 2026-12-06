@@ -439,7 +439,7 @@
       connection.needs_welcome &&
       !el('planWelcome').open
     )
-      el('planWelcome').showModal();
+      window.HlasDialogs.show(el('planWelcome'));
     controls();
   }
   async function models() {
@@ -536,17 +536,16 @@
     headerKey = key;
     const translate = (text) => window.HlasI18n?.t(text) || text;
     for (const { node, role, partial, metadata } of messageHeaders) {
-      const identity = document.createElement('span');
-      const sender = document.createElement('span');
-      sender.className = 'chat-sender';
+      const sender = node.querySelector('[data-chat-sender]');
+      const stamp = node.querySelector('[data-chat-stamp]');
+      const time = stamp.querySelector('time');
+      const status = node.querySelector('[data-chat-status]');
+      const details = node.querySelector('[data-chat-timing]');
       sender.textContent =
         role === 'user' ? userName || translate('YOU') : assistantName || 'ChatGPT';
-      identity.append(sender);
-      node.replaceChildren(identity);
       const date = metadata.created_at ? new Date(metadata.created_at) : null;
-      if (date && Number.isFinite(date.getTime())) {
-        const time = document.createElement('time');
-        time.className = 'chat-message-time';
+      stamp.hidden = !date || !Number.isFinite(date.getTime());
+      if (!stamp.hidden) {
         time.dateTime = date.toISOString();
         const clock = date.toLocaleTimeString(locale, {
           hour: '2-digit',
@@ -563,27 +562,22 @@
               }) +
               ' ' +
               clock;
-        identity.append(' — ', time);
       }
-      if (partial) identity.append(' · ' + translate('RESPONDING'));
-      if (metadata.status && metadata.status !== 'complete')
-        identity.append(' ' + translate('· INCOMPLETE'));
+      status.textContent =
+        (partial ? ' · ' + translate('RESPONDING') : '') +
+        (metadata.status && metadata.status !== 'complete' ? ' ' + translate('· INCOMPLETE') : '');
+      const timing = [];
       if (
         role === 'assistant' &&
         String(metadata.turn_id || metadata.messageKey) === String(chat.db_turn || chat.turn)
       ) {
-        const timing = [];
         if (chat.first_token_seconds != null)
           timing.push(translate(`First text: ${chat.first_token_seconds} s`));
         if (chat.total_seconds != null)
           timing.push(translate(`Complete response: ${chat.total_seconds} s`));
-        if (timing.length) {
-          const details = document.createElement('span');
-          details.className = 'chat-message-timing';
-          details.textContent = timing.join(' · ');
-          node.append(details);
-        }
       }
+      details.textContent = timing.join(' · ');
+      details.hidden = timing.length === 0;
     }
   }
   function bubble(role, text, partial = false, sources = [], metadata = {}) {
@@ -594,19 +588,20 @@
         (_match, _fence, name) =>
           partial ? `Preparing file: ${name.trim()}…` : `File: ${name.trim()}`,
       );
-    const article = document.createElement('article');
-    article.className = `chat-message ${role}`;
+    const article = document
+      .getElementById('chatMessageTemplate')
+      .content.firstElementChild.cloneNode(true);
+    article.classList.add(role);
     if (article.dataset)
       article.dataset.messageKey = String(metadata.turn_id || metadata.messageKey || '');
     article._answerText = text;
-    const label = document.createElement('div');
-    label.className = 'eyebrow chat-message-meta';
-    const details = document.createElement('div');
-    details.className = 'chat-message-details';
-    label.append(details);
+    const details = article.querySelector('[data-chat-header]');
+    const content = article.querySelector('[data-chat-content]');
+    const attachments = article.querySelector('[data-chat-attachments]');
+    const sourceLinks = article.querySelector('[data-chat-sources]');
+    const failure = article.querySelector('[data-chat-failure]');
+    const copy = article.querySelector('[data-chat-copy]');
     messageHeaders.push({ node: details, role, partial, metadata });
-    const content = document.createElement('div');
-    content.className = 'chat-content';
     if (role === 'assistant' && window.HlasMarkdown) {
       window.HlasMarkdown.render(content, text, el('responseFormat').value);
     } else {
@@ -615,81 +610,54 @@
       for (const match of text.matchAll(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
         const url = safeUrl(match[2]);
         if (!url) continue;
-        const span = document.createElement('span');
-        span.textContent = text.slice(offset, match.index);
-        content.append(span);
-        const link = document.createElement('a');
+        content.append(text.slice(offset, match.index));
+        const link = document
+          .getElementById('chatExternalLinkTemplate')
+          .content.firstElementChild.cloneNode(true);
         link.textContent = match[1];
         link.href = url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
         content.append(link);
         offset = match.index + match[0].length;
       }
-      if (offset) {
-        const tail = document.createElement('span');
-        tail.textContent = text.slice(offset);
-        content.append(tail);
-      } else content.textContent = text;
+      if (offset) content.append(text.slice(offset));
+      else content.textContent = text;
     }
-    article.append(label, content);
     if (metadata.attachments?.length) {
-      const list = document.createElement('div');
-      list.className = 'message-attachments';
       for (const file of metadata.attachments) {
-        const link = document.createElement('a');
+        const link = document
+          .getElementById('chatAttachmentLinkTemplate')
+          .content.firstElementChild.cloneNode(true);
         link.href = '/api/chat/attachment?id=' + encodeURIComponent(file.id);
         link.textContent = (file.direction === 'output' ? '⬇ ' : '📎 ') + file.name;
         link.download = file.name;
-        list.append(link);
+        attachments.append(link);
       }
-      article.append(list);
-    }
+    } else attachments.remove();
     if (sources.length) {
-      const list = document.createElement('div');
-      list.className = 'source-links';
-      const heading = document.createElement('span');
-      heading.textContent = 'Sources:';
-      list.append(heading);
       for (const source of sources) {
         const url = safeUrl(source.url);
         if (!url) continue;
-        const link = document.createElement('a');
+        const link = document
+          .getElementById('chatExternalLinkTemplate')
+          .content.firstElementChild.cloneNode(true);
         link.href = url;
         link.textContent = source.title || new URL(url).hostname;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        list.append(link);
+        sourceLinks.append(link);
       }
-      article.append(list);
-    }
-    const actions = document.createElement('div');
-    actions.className = 'chat-message-actions';
-    const copy = document.createElement('button');
-    copy.type = 'button';
-    copy.className = 'text-button message-copy';
-    copy.title = 'Copy message';
-    copy.setAttribute('aria-label', 'Copy message');
-    copy.innerHTML = '<span class="ph-light ph-copy" aria-hidden="true"></span>';
+    } else sourceLinks.remove();
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(copyText);
         copy.title = 'Message copied';
         copy.setAttribute('aria-label', 'Message copied');
-        copy.innerHTML = '<span class="ph-light ph-check" aria-hidden="true"></span>';
+        copy.querySelector('[data-copy-icon]').classList.replace('ph-copy', 'ph-check');
       } catch {
         copy.title = 'Could not copy message. Try again.';
         copy.setAttribute('aria-label', 'Could not copy message. Try again.');
       }
     };
-    actions.append(copy);
-    label.append(actions);
-    if (role === 'user' && metadata.replyFailed) {
-      const failure = document.createElement('div');
-      failure.className = 'reply-failure';
-      failure.textContent = metadata.replyFailed;
-      article.append(failure);
-    }
+    if (role === 'user' && metadata.replyFailed) failure.textContent = metadata.replyFailed;
+    else failure.remove();
     return article;
   }
   function renderChat() {
@@ -749,36 +717,28 @@
             }),
           );
       }
-      if (!nodes.length) {
-        const p = document.createElement('p');
-        p.className = 'empty';
-        p.textContent = 'Select a model and send your first question by typing or speaking.';
-        nodes.push(p);
-      }
+      if (!nodes.length)
+        nodes.push(
+          document.getElementById('chatEmptyTemplate').content.firstElementChild.cloneNode(true),
+        );
       if (window.HlasConversationAudio) window.HlasConversationAudio.renderMessages(holder, nodes);
       else holder.replaceChildren(...nodes);
       renderKey = key;
     }
     const progress = chat.phase === 'answering' ? chat.ollama_progress : null;
     if (progress) {
-      if (!progressBubble) {
-        progressBubble = document.createElement('article');
-        progressBubble.className = 'chat-message ollama-progress';
-        for (const className of ['eyebrow', '', 'chat-content']) {
-          const node = document.createElement('div');
-          node.className = className;
-          progressBubble.append(node);
-        }
-        const details = document.createElement('details');
-        details.className = 'settings-disclosure';
-        const summary = document.createElement('summary');
-        const sent = document.createElement('div');
-        const selected = document.createElement('div');
-        details.append(summary, sent, selected);
-        progressBubble.append(details);
-      }
-      const [label, status, thinking, details] = progressBubble.children;
-      const [summary, sent, selected] = details.children;
+      if (!progressBubble)
+        progressBubble = document
+          .getElementById('chatProgressTemplate')
+          .content.firstElementChild.cloneNode(true);
+      const part = (key) => progressBubble.querySelector('[data-progress-part="' + key + '"]');
+      const label = part('label');
+      const status = part('status');
+      const thinking = part('thinking');
+      const details = part('tools');
+      const summary = part('summary');
+      const sent = part('sent');
+      const selected = part('selected');
       const updateText = (node, text) => {
         const current = window.HlasI18n?.sourceText?.(node) ?? node.textContent;
         if (current !== text) node.textContent = text;
@@ -1301,12 +1261,17 @@
     controls();
   };
   el('welcomeOk').onclick = async () => {
+    const button = el('welcomeOk');
+    if (button.disabled) return;
+    button.disabled = true;
     try {
       await api('/api/auth/acknowledge', {});
       connection.needs_welcome = false;
       el('planWelcome').close();
     } catch (error) {
       message(error.message, true);
+    } finally {
+      button.disabled = false;
     }
   };
   el('planWelcome').addEventListener('cancel', (event) => {

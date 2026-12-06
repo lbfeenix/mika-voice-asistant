@@ -1,5 +1,8 @@
 (() => {
   'use strict';
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
+
   const el = (id) => document.getElementById(id),
     t = (text) => window.HlasI18n?.t(text) || text;
   const dialog = el('topicManager');
@@ -75,12 +78,11 @@
     for (const node of confirmation.querySelectorAll('button,input')) node.disabled = blocked;
     for (const node of cleanup.querySelectorAll('button')) node.disabled = blocked;
   }
-  function actionButton(text, action) {
-    const node = document.createElement('button');
-    node.type = 'button';
-    node.className = 'secondary';
+  function actionButton(text, action, dialogId) {
+    const node = cloneTemplate('topicsButtonTemplate');
     node.textContent = text;
-    node.onclick = action;
+    node.onclick = () => action(node);
+    if (dialogId) window.HlasDialogs.markOpener(node, dialogId);
     return node;
   }
   async function mutate(path, body, success = 'Changes saved.') {
@@ -91,6 +93,7 @@
       await window.HlasSettings.beforeSend();
       const data = await api(path, body);
       if (data.undo) undo = data.undo;
+      window.dispatchEvent(new Event('hlas:topics-changed'));
       await Promise.all([loadTopics(), loadMessages(), loadStatus()]);
       note(success);
       window.dispatchEvent(new Event('focus'));
@@ -113,18 +116,10 @@
     topics = data.topics;
     const list = el('topicList');
     list.replaceChildren();
-    if (!topics.length) {
-      const p = document.createElement('p');
-      p.textContent = 'No topics yet.';
-      list.append(p);
-    }
+    el('noTopics').hidden = topics.length > 0;
     for (const topic of topics) {
-      const row = document.createElement('div');
-      row.className = 'topic-list-entry';
-      const label = document.createElement('label');
-      label.className = 'checkbox';
-      const check = document.createElement('input');
-      check.type = 'checkbox';
+      const row = cloneTemplate('topicListEntryTemplate');
+      const check = row.querySelector('[data-topic-select]');
       check.checked = checkedTopics.has(topic.id);
       check.setAttribute('aria-label', t('Select topic') + ': ' + topic.title);
       check.onchange = () => {
@@ -132,18 +127,13 @@
         else checkedTopics.delete(topic.id);
         controls();
       };
-      const title = document.createElement('span');
+      const title = row.querySelector('[data-topic-title]');
       title.textContent = topic.title;
-      title.setAttribute('data-i18n-ignore', '');
-      label.append(check, title);
-      const count = document.createElement('small');
+
+      const count = row.querySelector('[data-topic-count]');
       count.textContent =
         topic.message_count + ' · ' + t(topic.state === 'closed' ? 'Closed topic' : 'Open topic');
-      row.append(
-        label,
-        count,
-        actionButton('Open topic', () => openTopic(topic)),
-      );
+      row.querySelector('[data-topic-open]').onclick = () => openTopic(topic);
       list.append(row);
     }
     if (topicFilter) {
@@ -162,6 +152,23 @@
     detail.textContent = topicFilter?.summary || '';
     if (!topicFilter) return;
     const topic = topicFilter;
+    if (window.HlasKnowledge) {
+      actions.append(
+        actionButton(
+          'Knowledge details',
+          (button) => window.HlasKnowledge.open('topic', topic.id, button),
+          'knowledgeDialog',
+        ),
+      );
+    } else if (window.HlasProjectBubble) {
+      actions.append(
+        actionButton(
+          'Bubble',
+          (button) => window.HlasProjectBubble.edit(topic, 'project', button),
+          'projectBubbleEditor',
+        ),
+      );
+    }
     actions.append(
       actionButton('Resume this topic', () =>
         mutate(
@@ -238,19 +245,11 @@
   function renderMessages() {
     const list = el('topicMessages');
     list.replaceChildren();
-    if (!rows.length) {
-      const p = document.createElement('p');
-      p.textContent = 'No messages on this page.';
-      list.append(p);
-    }
+    el('noTopicMessages').hidden = rows.length > 0;
     rows.forEach((message, index) => {
-      const article = document.createElement('article');
-      article.className = 'topic-message';
+      const article = cloneTemplate('topicMessageTemplate');
       article.dataset.messageId = message.id;
-      const label = document.createElement('label');
-      label.className = 'checkbox';
-      const check = document.createElement('input');
-      check.type = 'checkbox';
+      const check = article.querySelector('[data-message-select]');
       check.checked = selected.has(message.id);
       check.disabled = busy || working;
       check.setAttribute('aria-label', t('Select message') + ' #' + message.id);
@@ -271,7 +270,7 @@
           input.checked = selected.has(Number(input.closest('article').dataset.messageId));
         controls();
       };
-      const heading = document.createElement('span');
+      const heading = article.querySelector('[data-message-heading]');
       heading.textContent =
         '#' +
         message.id +
@@ -279,41 +278,31 @@
         t(message.role === 'user' ? 'You' : 'Assistant') +
         ' · ' +
         new Date(message.created_at).toLocaleString(window.HlasI18n?.locale);
-      heading.setAttribute('data-i18n-ignore', '');
-      label.append(check, heading);
-      const content = document.createElement('p');
-      content.className = 'memory-content';
+
+      const content = article.querySelector('[data-message-content]');
       content.textContent = message.content;
-      content.setAttribute('data-i18n-ignore', '');
-      const badges = document.createElement('div');
-      badges.className = 'topic-badges';
+      const badges = article.querySelector('[data-topic-badges]');
+      const excluded = article.querySelector('[data-topic-excluded]');
+      excluded.hidden = !message.topic_excluded;
       for (const topic of message.topics) {
-        const badge = document.createElement('span');
+        const badge = cloneTemplate('topicAssignmentBadgeTemplate');
         badge.className = 'topic-badge' + (topic.origin === 'manual' ? ' manual' : '');
-        badge.setAttribute('data-i18n-ignore', '');
         badge.textContent =
           topic.title + (topic.origin === 'manual' ? ' · ' + t('Manual assignment') : '');
-        badges.append(badge);
-      }
-      if (message.topic_excluded) {
-        const badge = document.createElement('span');
-        badge.textContent = 'Automatic assignment excluded';
-        badges.append(badge);
+        badges.insertBefore(badge, excluded);
       }
       for (const topic of message.blocked_topics) {
-        const badge = document.createElement('span');
-        badge.setAttribute('data-i18n-ignore', '');
+        const badge = cloneTemplate('topicAssignmentBadgeTemplate');
         badge.textContent = t('Assignment blocked') + ': ' + topic.title;
         badges.append(badge);
       }
-      article.append(label, content, badges);
+      const attachments = article.querySelector('[data-message-attachments]');
       for (const file of message.attachments) {
-        const a = document.createElement('a');
+        const a = cloneTemplate('topicMessageAttachmentTemplate');
         a.href = '/api/chat/attachment?id=' + encodeURIComponent(file.id);
         a.textContent = '📎 ' + file.name;
         a.download = file.name;
-        a.setAttribute('data-i18n-ignore', '');
-        article.append(a);
+        attachments.append(a);
       }
       list.append(article);
     });
@@ -332,8 +321,9 @@
       window.HlasSettings.get('topicDailyCalls') +
       (status.job ? ' · ' + t('Processed messages') + ': ' + status.job.processed : '');
   }
-  async function show() {
-    if (!dialog.open) dialog.showModal();
+  async function show({ currentTarget }) {
+    if (window.HlasDialogs.closeFrom(dialog, currentTarget)) return;
+    window.HlasDialogs.show(dialog, currentTarget);
     activeConversation = el('conversationPicker').value || activeConversation;
     try {
       await Promise.all([loadTopics(), loadMessages(), loadStatus()]);

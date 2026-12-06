@@ -1,28 +1,11 @@
 (() => {
   'use strict';
   const stage = document.getElementById('avatarStage'),
-    player = document.getElementById('speechPlayer'),
-    canvas = document.createElement('canvas');
-  canvas.id = 'jarvisAvatar';
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', 'Jarvis avatar. Drag to rotate; scroll to zoom.');
-  canvas.tabIndex = 0;
-  canvas.hidden = true;
-  stage.prepend(canvas);
-
-  const svgNamespace = 'http://www.w3.org/2000/svg';
-  const colorFilters = document.createElementNS(svgNamespace, 'svg');
-  colorFilters.setAttribute('width', '0');
-  colorFilters.setAttribute('height', '0');
-  colorFilters.setAttribute('aria-hidden', 'true');
-  colorFilters.style.position = 'absolute';
-  const colorFilter = document.createElementNS(svgNamespace, 'filter');
-  colorFilter.id = 'jarvisColorFilter';
-  colorFilter.setAttribute('color-interpolation-filters', 'sRGB');
-  const colorMatrix = document.createElementNS(svgNamespace, 'feColorMatrix');
-  colorFilter.append(colorMatrix);
-  colorFilters.append(colorFilter);
-  canvas.after(colorFilters);
+    player = document.getElementById('speechPlayer');
+  const display = document.getElementById('jarvisDisplayTemplate').content.cloneNode(true);
+  const canvas = display.querySelector('canvas');
+  const colorMatrix = display.querySelector('feColorMatrix');
+  stage.prepend(display);
 
   const themeRoot = document.documentElement;
   function updateColorFilter() {
@@ -76,6 +59,7 @@
     spin = 0,
     spinBlend = 1,
     zoom = 1,
+    pan = { x: 0, y: 0 },
     rotation = { x: 0, y: 0, z: 0 },
     drag = null,
     resumeAt = 0,
@@ -213,6 +197,7 @@
         height,
         ratio,
         size,
+        pan,
         phase,
         spin,
         rotation,
@@ -223,6 +208,19 @@
       });
     } else {
       paintCanvas(width, height, ratio, size);
+    }
+    const orbit = window.HlasProjectOrbit;
+    if (orbit?.active) {
+      const { rotationMatrix, transform, perspectiveScale } = window.JarvisMath;
+      const matrix = rotationMatrix(rotation.x, rotation.y, rotation.z);
+      const centerX = width / 2 + pan.x;
+      const centerY = height / 2 + pan.y;
+      const revision = `${zoom}/${pan.x}/${pan.y}/${rotation.x}/${rotation.y}/${rotation.z}`;
+      orbit.paint('jarvis', width, height, revision, (point) => {
+        const [x, y, depth] = transform(matrix, point);
+        const scale = size * perspectiveScale(depth);
+        return { x: centerX + x * scale, y: centerY + y * scale, scale, depth };
+      });
     }
     const state =
       !player.paused && !player.ended
@@ -241,7 +239,7 @@
   function paintCanvas(width, height, ratio, size) {
     painter.setTransform(ratio, 0, 0, ratio, 0, 0);
     painter.clearRect(0, 0, width, height);
-    painter.translate(width / 2, height / 2);
+    painter.translate(width / 2 + pan.x, height / 2 + pan.y);
     painter.scale(size, size);
     const glow = painter.createRadialGradient(0, 0, 0.1, 0, 0, 0.54);
     glow.addColorStop(
@@ -390,6 +388,7 @@
       rotation = { x: 0, y: 0, z: 0 };
       spin = 0;
       zoom = 1;
+      pan = { x: 0, y: 0 };
       drag = null;
       resumeAt = performance.now() + 1500;
       wake();
@@ -398,8 +397,8 @@
       if (!running()) return false;
       const rect = canvas.getBoundingClientRect();
       const size = Math.min(rect.width, rect.height) * 0.94 * zoom;
-      const dx = (x - rect.left - rect.width / 2) / size,
-        dy = (y - rect.top - rect.height / 2) / size;
+      const dx = (x - rect.left - rect.width / 2 - pan.x) / size,
+        dy = (y - rect.top - rect.height / 2 - pan.y) / size;
       if (gpu && lastOptions && Math.hypot(dx, dy) > 0.156 && Math.hypot(dx, dy) <= 0.65) {
         const now = performance.now();
         // Build CPU picking geometry only on pointer queries, never in the render loop.
@@ -425,10 +424,10 @@
     return running() && !(window.HlasDesktop?.companion && window.HlasDesktop.clickThrough);
   }
   canvas.addEventListener('pointerdown', (event) => {
-    if (!interactive() || event.button !== 0 || drag) return;
+    if (!interactive() || ![0, 2].includes(event.button) || drag) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, pan: event.button === 2 };
     spinBlend = 0;
     canvas.setPointerCapture(event.pointerId);
     canvas.classList.add('dragging');
@@ -437,7 +436,10 @@
     if (!drag || drag.id !== event.pointerId) return;
     const dx = event.clientX - drag.x,
       dy = event.clientY - drag.y;
-    if (event.shiftKey) rotation.z += dx * 0.008;
+    if (drag.pan) {
+      pan.x += dx;
+      pan.y += dy;
+    } else if (event.shiftKey) rotation.z += dx * 0.008;
     else {
       rotation.y += dx * 0.008;
       rotation.x += dy * 0.008;
@@ -455,6 +457,9 @@
   }
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
     canvas.addEventListener(name, release);
+  canvas.addEventListener('contextmenu', (event) => {
+    if (interactive()) event.preventDefault();
+  });
   window.addEventListener('blur', release);
   canvas.addEventListener(
     'wheel',
@@ -476,6 +481,14 @@
     )
       return;
     event.preventDefault();
+    if (event.altKey && event.key.startsWith('Arrow')) {
+      if (event.key === 'ArrowLeft') pan.x -= 16;
+      if (event.key === 'ArrowRight') pan.x += 16;
+      if (event.key === 'ArrowUp') pan.y -= 16;
+      if (event.key === 'ArrowDown') pan.y += 16;
+      resumeAt = performance.now() + 1500;
+      return;
+    }
     if (event.key === 'Home') window.HlasJarvis.reset();
     else if (event.key === 'ArrowLeft') rotation.y -= 0.1;
     else if (event.key === 'ArrowRight') rotation.y += 0.1;

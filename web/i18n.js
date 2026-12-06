@@ -83,6 +83,15 @@
     records.set(node, record);
     if (node.data !== next) node.data = next;
   }
+  function sortOptions(select) {
+    const collator = new Intl.Collator(language, { ignorePunctuation: true });
+    const ordered = [...select.options].sort((a, b) => collator.compare(a.label, b.label));
+    if (ordered.every((option, index) => option === select.options[index])) return;
+
+    const selected = select.selectedOptions[0];
+    select.append(...ordered);
+    select.selectedIndex = ordered.indexOf(selected);
+  }
   function element(node) {
     if (node.closest?.(ignored) && !node.matches?.('input,textarea')) return;
     let record = attributes.get(node);
@@ -101,6 +110,7 @@
       }
     if (node.matches?.('input,textarea')) return;
     for (const child of node.childNodes || []) walk(child);
+    if (node.matches?.('select[data-i18n-sort]')) sortOptions(node);
   }
   function walk(node) {
     if (node.nodeType === 3) textNode(node);
@@ -129,6 +139,7 @@
     t,
     english: (text) => translate(text, 'en'),
     czech: (text) => translate(text, 'cs'),
+    forLanguage: (text, value) => translate(text, value === 'en' ? 'en' : 'cs'),
     sourceText,
     setLanguage,
     get language() {

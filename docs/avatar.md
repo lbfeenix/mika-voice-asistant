@@ -176,6 +176,37 @@ Jarvis respects reduced motion and pauses rendering while hidden or saving resou
 
 Jarvis provides a working foundation for further hologram development. Its appearance, audio reactions and interactions will evolve through use and agreement with the user; specific enhancements and priorities remain undefined. Further development is tracked in [FUTURE_WORK.md](../FUTURE_WORK.md). `web/jarvis-webgl.js` contains the GPU renderer and shaders, `web/jarvis-scene.js` the reference Canvas renderer and picking geometry, and `web/jarvis.js` audio inputs, controls and animation lifecycle. `node scripts/check_jarvis_webgl.cjs` checks actual shader compilation, comparison screenshots and context recovery, saving results to `test-output/jarvis-webgl/`. This Electron test does not replace total CPU measurements in Firefox.
 
+The sound rings, technical circles, and cube ring tilt around Earth on different planes.
+Particles follow the planes of the sound rings.
+
+### Project bubbles in Jarvis and Avatar
+
+In **Knowledge**, you can pin a specific conversation, topic, memory list, or project as its own
+bubble. **Show pinned bubbles** controls their visibility in both scenes.
+See the [Knowledge map, memory and projects](conversation.md#knowledge-map-memory-and-projects).
+
+The following controls apply to existing topic-based project records. For topics that already have
+them, select **Legacy project records** in Knowledge details to open the editor.
+
+Save a short status, confirmed decisions, and open steps. Search for messages in the editor and
+select which messages or attachments to link as sources.
+
+Bubbles appear around the hologram or Avatar. Click one to open its project editor. Smaller
+bubbles focus on decisions, open steps, or sources when those sections contain records. In Avatar
+mode, bubble size follows the default portrait. As the view zooms out to show the full body,
+the bubbles shrink along with the character.
+Additional bubbles occupy the largest open gaps in the default view and sit at slightly different
+distances from the center. As you rotate the scene, farther bubbles fade to 25% opacity.
+Drag with the left button to rotate, drag with the right button to pan, and scroll to zoom.
+In Jarvis, you can also pan with **Alt + arrow keys** when the scene has focus.
+You can still use the controls in the clear areas of the scene.
+In desktop companion mode, bubbles and their editor remain accessible with click-through enabled.
+**Use in conversation** switches to the linked topic and shows the active project above the input.
+Browsing leaves the active context as it is. **Show project bubbles** under **Visualization**
+controls visibility in the scene. The topic editor, search, and active context remain available.
+
+See [Project records](conversation.md#project-records) for storage, backups, and sharing.
+
 ## Avatar shadows and color adjustments
 
 Avatar shadows default to a 4096 × 4096 map (limited by GPU capabilities), tighter coverage of the character and filtered edges. Adjust `avatarShadowQuality` in `.local/config.json`; distribution defaults live in `config.defaults.json`. Higher resolution increases graphics memory and rendering costs.

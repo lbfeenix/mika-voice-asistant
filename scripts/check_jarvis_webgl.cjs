@@ -19,6 +19,7 @@ const { app, BrowserWindow } = electron;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { readTemplates } = require('../tests/page-fixture.cjs');
 
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'test-output', 'jarvis-webgl');
@@ -191,10 +192,12 @@ app.whenReady().then(async () => {
     );
     assert.equal(lifecycle.restored.error, 0);
     assert.deepEqual(lifecycle.selections, [false, true, true, false, true]);
+    const jarvisTemplate = readTemplates('jarvisDisplayTemplate');
     await window.webContents.executeJavaScript(`
       document.body.insertAdjacentHTML('beforeend',
         '<div id="avatarStage" style="position:fixed;left:0;top:0;width:500px;height:600px"></div>'+
-        '<audio id="speechPlayer"></audio><input id="avatarEnabled" type="checkbox" checked>');
+        '<audio id="speechPlayer"></audio><input id="avatarEnabled" type="checkbox" checked>'+
+        ${JSON.stringify(jarvisTemplate)});
       Object.defineProperty(document,'hidden',{value:false,configurable:true});
       window.IntersectionObserver=class { observe() {} };
       window.HlasResources={active:false};

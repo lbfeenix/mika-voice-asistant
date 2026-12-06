@@ -109,10 +109,10 @@
   }
   function bindEditor(node) {
     node.dataset.messageTemplate = '';
-    const preview = document.createElement('p');
-    preview.className = 'hint';
+    const preview = document
+      .getElementById('messageFormatPreviewTemplate')
+      .content.firstElementChild.cloneNode(true);
     preview.dataset.i18nIgnore = '';
-    preview.setAttribute('aria-live', 'polite');
     node.after(preview);
     const update = () => {
       try {

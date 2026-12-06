@@ -115,6 +115,7 @@
     "xttsAudioStreaming": false,
     "remarkGestures": true,
     "avatarEnabled": true,
+    "projectBubblesVisible": true,
     "avatarIdle": true,
     "avatarLimitFps": true,
     "avatarLookAt": false,

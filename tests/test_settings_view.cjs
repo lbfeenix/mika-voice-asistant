@@ -15,6 +15,7 @@ async function page(conversation = false, legacy = null) {
     runScripts: 'outside-only',
   });
   const w = dom.window;
+  readPageHtml.loadDialogs(w);
   w.HTMLDialogElement.prototype.close = function () {
     this.removeAttribute('open');
     this.dispatchEvent(new w.Event('close'));
@@ -66,12 +67,11 @@ async function page(conversation = false, legacy = null) {
   await w.HlasSettings.ready;
   const sourceIds = [...w.document.querySelectorAll('[id]')].map((node) => node.id);
   w.eval(view);
+  const idCounts = new Map();
+  for (const { id } of w.document.querySelectorAll('[id]'))
+    idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
   for (const id of sourceIds)
-    assert.equal(
-      w.document.querySelectorAll(`[id="${id}"]`).length,
-      1,
-      id + ' survives in the single interface',
-    );
+    assert.equal(idCounts.get(id), 1, id + ' survives in the single interface');
   return dom;
 }
 (async () => {

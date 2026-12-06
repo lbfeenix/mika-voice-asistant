@@ -3,6 +3,17 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { JSDOM } = require('jsdom');
+const { readTemplates } = require('./page-fixture.cjs');
+const { document: templates } = new JSDOM(
+  readTemplates(
+    'chatAttachmentLinkTemplate',
+    'chatEmptyTemplate',
+    'chatExternalLinkTemplate',
+    'chatMessageTemplate',
+    'chatProgressTemplate',
+  ),
+).window;
 class Element {
   constructor() {
     this.value = '';
@@ -202,7 +213,7 @@ const window = {
   },
 };
 const context = vm.createContext({
-  document: { getElementById: el, createElement: () => new Element() },
+  document: { getElementById: (id) => templates.getElementById(id) ?? el(id) },
   window,
   Option: function (label, value) {
     this.textContent = label;
@@ -345,7 +356,10 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   assert.equal(el('question').value, '');
   assert.equal(el('chatMessages').childNodes.length, 2);
-  assert.equal(el('chatMessages').childNodes[1].childNodes[1].textContent, 'Dobrý den.');
+  assert.equal(
+    el('chatMessages').childNodes[1].querySelector('.chat-content').textContent,
+    'Dobrý den.',
+  );
   assert.equal(requests.filter((r) => r.path === '/api/chat/send').length, 1);
   el('autoSendSTT').checked = true;
   listeners.get('hlas:transcript')({

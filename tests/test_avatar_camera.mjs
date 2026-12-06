@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { JSDOM } from 'jsdom';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { AvatarCamera, blockShiftLeftDrag } from '../web/avatar-camera.mjs';
+import { fitAvatarPortrait, PORTRAIT_DISTANCE_SCALE } from '../web/avatar-portrait.mjs';
 
 function fixture(saved = null, initialView = 'portrait') {
   const dom = new JSDOM('<canvas></canvas>'),
@@ -479,3 +482,53 @@ assert.equal(resetIdle.state.lastView, 'body', 'Return delay is still active');
 await resetIdle.state.reset();
 close(distance(resetIdle), 3, 'Reset during rest ignores an old return delay');
 resetIdle.close();
+
+const orbit = fixture(null, 'auto');
+const avatarSource = readFileSync(new URL('../web/avatar.js', import.meta.url), 'utf8');
+const framing = avatarSource.slice(
+  avatarSource.indexOf('function cameraFrame('),
+  avatarSource.indexOf('function pose('),
+);
+const { frameCamera, frameOrbit, projectOrbitVertex } = runInNewContext(
+  `
+    const viewWidth = 640, viewHeight = 480, modelHeight = 1.6;
+    const stage = { clientWidth: viewWidth, clientHeight: viewHeight };
+    const portraitFrame = {
+      bounds: new THREE.Box3(new THREE.Vector3(-0.2, 1.1, -0.1), new THREE.Vector3(0.2, 1.5, 0.1)),
+      focus: new THREE.Vector3(0, 1.35, 0.08),
+    };
+    const orbitAnchor = new THREE.Vector3(), orbitVertex = new THREE.Vector3();
+    let orbitUnit = 1, orbitRevision = 0;
+    ${framing}
+    ({ frameCamera, frameOrbit, projectOrbitVertex });
+  `,
+  {
+    THREE,
+    camera: orbit.camera,
+    controls: orbit.controls,
+    fitAvatarPortrait,
+    PORTRAIT_DISTANCE_SCALE,
+  },
+);
+orbit.state.frame = frameCamera;
+frameOrbit();
+orbit.state.reframe();
+const bubble = [0.2, -0.1, 0.15];
+const projectBubble = () => {
+  orbit.camera.updateMatrixWorld();
+  return projectOrbitVertex(bubble);
+};
+const portrait = projectBubble();
+orbit.state.updateAutomatic(0, { dancing: true });
+assert.equal(orbit.state.lastView, 'body');
+assert.deepEqual(projectBubble(), portrait, 'Starting the transition keeps the same projection');
+run(orbit, 1, { dancing: true });
+const halfway = projectBubble();
+run(orbit, 1.2, { dancing: true });
+const fullBody = projectBubble();
+assert.ok(portrait.scale > halfway.scale && halfway.scale > fullBody.scale);
+orbit.state.updateAutomatic(orbit.clock, { conversation: true });
+assert.deepEqual(projectBubble(), fullBody, 'Returning to portrait keeps the initial projection');
+run(orbit, 2.2, { conversation: true });
+assert.deepEqual(projectBubble(), portrait);
+orbit.close();

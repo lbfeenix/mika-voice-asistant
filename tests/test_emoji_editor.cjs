@@ -68,7 +68,7 @@ const assert = require('node:assert/strict'),
     { tokens: ['👋', '👋🏽'], emotion: 'happy', animation: 'a'.repeat(32), enabled: true },
   ]);
   const remove = row.querySelector('.emoji-mapping-delete');
-  assert.equal(remove.textContent, '');
+  assert.equal(remove.textContent.trim(), '');
   assert.ok(remove.querySelector('.ph-light.ph-trash[aria-hidden="true"]'));
   assert.equal(row.lastElementChild, remove);
   remove.click();

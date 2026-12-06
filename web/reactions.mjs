@@ -78,6 +78,8 @@ const emptyEvent = (id) => ({
 });
 
 export function mountReactions(document, window) {
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
   const el = (id) => document.getElementById(id);
   if (!el('reactionItems')) return;
   let library = structuredClone(window.HlasSettings.get('eventReactions')),
@@ -480,24 +482,20 @@ export function mountReactions(document, window) {
     const ids = editor.animationOrder;
     const catalog = animations(),
       missing = ids.filter((id) => !catalog.some((item) => item.id === id));
-    editor.motion.replaceChildren();
+    const rows = [];
     const choices = [
       ...catalog,
       ...missing.map((id) => ({ id, name: t('Unavailable animation') + ' · ' + id })),
     ];
     for (const item of sortLibraryItems(choices, el('uiLanguage')?.value || 'en')) {
-      const row = document.createElement('label'),
-        input = document.createElement('input');
-      row.className = 'checkbox';
-      input.type = 'checkbox';
+      const row = cloneTemplate('reactionAnimationChoiceTemplate');
+      const input = row.querySelector('input');
       input.value = item.id;
       input.checked = ids.includes(item.id);
       input.dataset.animation = item.id;
-      const name = document.createElement('span');
-      name.dataset.i18nIgnore = '';
+      const name = row.querySelector('[data-name]');
       name.textContent = (input.checked ? `${ids.indexOf(item.id) + 1}. ` : '') + item.name;
-      row.append(input, name);
-      editor.motion.append(row);
+      rows.push(row);
       input.onchange = () => {
         editor.animationOrder = input.checked
           ? [...ids, item.id]
@@ -510,9 +508,7 @@ export function mountReactions(document, window) {
           ['↑', -1, 'Move animation up'],
           ['↓', 1, 'Move animation down'],
         ]) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'text-button';
+          const button = row.querySelector('[data-move="' + direction + '"]');
           button.textContent = symbol;
           button.title = t(title);
           button.setAttribute('aria-label', t(title) + ' · ' + item.name);
@@ -525,10 +521,12 @@ export function mountReactions(document, window) {
             refreshAnimations(editor);
             editor.schedule?.(true);
           };
-          row.append(button);
         }
+      else row.querySelectorAll('[data-move]').forEach((button) => button.remove());
     }
-    const meta = editor.motion.closest('details')?.querySelector('summary small');
+    editor.motion.replaceChildren(...rows);
+    editor.empty.hidden = rows.length > 0;
+    const meta = editor.meta;
     if (meta)
       meta.textContent =
         t(editor.item.event === 'custom' ? 'Custom event' : 'System event') +
@@ -538,12 +536,6 @@ export function mountReactions(document, window) {
         editor.item.animations
           .map((id) => animations().find((item) => item.id === id)?.name || id)
           .join(', ');
-    if (!catalog.length && !missing.length) {
-      const hint = document.createElement('p');
-      hint.className = 'hint';
-      hint.textContent = t('No animations are available yet.');
-      editor.motion.append(hint);
-    }
   }
   const variants = (node, count, max) => {
     if (!node.checkValidity()) throw Error(node.validationMessage);
@@ -616,22 +608,20 @@ export function mountReactions(document, window) {
         const row = existing.get(item.id),
           editor = previous.get(item.id);
         editor.item = item;
-        row.querySelector('summary span').textContent = label(item);
+        editor.title.textContent = label(item);
         editors.set(item.id, editor);
-        if (item.id === openId) row.querySelector('details').open = true;
+        if (item.id === openId) editor.detail.open = true;
         nodes.push(row);
         continue;
       }
-      const row = document.createElement('div');
-      row.className = 'vrma-item event-item';
+      const row = cloneTemplate('eventReactionEditorTemplate');
       row.dataset.eventId = item.id;
-      const detail = document.createElement('details');
-      detail.className = 'event-rules';
-      detail.name = 'event-definitions';
+      const part = (key) => row.querySelector('[data-reaction-part="' + key + '"]');
+      const field = (key) => row.querySelector('[data-field="' + key + '"]');
+      const detail = part('rules');
       detail.open = item.id === openId;
-      const summary = document.createElement('summary'),
-        title = document.createElement('span'),
-        hint = document.createElement('small');
+      const title = part('title');
+      const hint = part('meta');
       title.textContent = label(item);
       if (item.event === 'custom') title.dataset.i18nIgnore = '';
       hint.textContent =
@@ -643,75 +633,37 @@ export function mountReactions(document, window) {
           .map((id) => animations().find((animation) => animation.id === id)?.name || id)
           .join(', ');
       hint.dataset.i18nIgnore = '';
-      summary.append(title, hint);
-      detail.append(summary);
-      const heading = document.createElement('div');
-      heading.className = 'vrma-item-heading';
-      const preview = document.createElement('button');
-      preview.type = 'button';
-      preview.className = 'vrma-icon';
-      preview.textContent = '▶';
+
+      const preview = part('preview');
       preview.title = t('Try reaction');
       preview.setAttribute('aria-label', t('Try reaction') + ' · ' + label(item));
-      heading.append(preview);
-      const field = (text, node) => {
-        const label = document.createElement('label');
-        label.textContent = t(text);
-        label.append(node);
-        detail.append(label);
-        return node;
-      };
-      const select = (text, choices, value) => {
-        const node = document.createElement('select');
-        for (const [id, label] of choices) node.add(new window.Option(t(label), id));
-        node.value = value;
-        return field(text, node);
-      };
-      const enabled = field('Enable reaction', document.createElement('input'));
-      enabled.type = 'checkbox';
+      const enabled = field('enabled');
       enabled.checked = item.enabled;
-      enabled.parentElement.className = 'checkbox';
-      enabled.parentElement.prepend(enabled);
-      const system = select(
-        'System function',
-        [
-          ...Object.entries(SYSTEM_EVENTS).sort((a, b) =>
-            t(a[1]).localeCompare(t(b[1]), el('uiLanguage')?.value || 'en'),
-          ),
-          ['custom', 'Custom event'],
-        ],
-        item.event,
+      const system = field('event');
+      const systemChoices = Object.entries(SYSTEM_EVENTS).sort((a, b) =>
+        t(a[1]).localeCompare(t(b[1]), el('uiLanguage')?.value || 'en'),
       );
-      system.dataset.field = 'event';
+      for (const [id, label] of [...systemChoices, ['custom', 'Custom event']])
+        system.add(new window.Option(t(label), id));
+      system.value = item.event;
       for (const option of system.options)
         if (
           option.value !== item.event &&
           library.some((other) => other.event === option.value && option.value !== 'custom')
         )
           option.disabled = true;
-      const name = field('Event name', document.createElement('input'));
+      const name = field('name');
+      const nameRow = part('custom-name');
       name.value = item.event === 'custom' ? item.name : label(item);
-      name.maxLength = 160;
-      name.parentElement.hidden = item.event !== 'custom';
-      name.dataset.field = 'name';
-      const modelCallable = field(
-        'Allow model to trigger this event',
-        document.createElement('input'),
-      );
-      modelCallable.type = 'checkbox';
+      nameRow.hidden = item.event !== 'custom';
+      const modelCallable = field('modelCallable');
       modelCallable.checked = item.modelCallable ?? item.event === 'custom';
-      modelCallable.dataset.field = 'modelCallable';
-      modelCallable.parentElement.className = 'checkbox';
-      modelCallable.parentElement.prepend(modelCallable);
-      const modelDescription = field(
-        'Event meaning for the model',
-        document.createElement('input'),
-      );
+      const modelDescription = field('modelDescription');
       modelDescription.value = item.modelDescription ?? '';
-      modelDescription.maxLength = 1000;
-      modelDescription.dataset.field = 'modelDescription';
+      const reminderHint = part('reminder-hint');
+      reminderHint.hidden = item.event !== 'reminder-fired';
       system.onchange = () => {
-        name.parentElement.hidden = system.value !== 'custom';
+        nameRow.hidden = system.value !== 'custom';
         name.value =
           system.value === 'custom' ? item.name || t('New event') : t(SYSTEM_EVENTS[system.value]);
         reminderHint.hidden = system.value !== 'reminder-fired';
@@ -721,143 +673,31 @@ export function mountReactions(document, window) {
         modelCallable.checked = template?.modelCallable ?? system.value === 'custom';
         modelDescription.value = template?.modelDescription ?? '';
       };
-      const motion = document.createElement('fieldset');
-      motion.className = 'event-animations';
-      detail.append(motion);
-      const legend = document.createElement('p');
-      legend.className = 'hint';
-      legend.textContent = t(
-        'Choose animations for this event. Ordered playback follows the selection numbers; use the arrows to change it.',
-      );
-      detail.insertBefore(legend, motion);
-      const selection = select(
-        'Animation selection',
-        [
-          ['random', 'Choose one at random'],
-          ['sequence', 'Play all in order'],
-        ],
-        item.selection,
-      );
-      selection.dataset.field = 'selection';
+      const motion = part('motions');
+      const selection = field('selection');
+      selection.value = item.selection;
       const phrases = {},
         texts = {};
-      for (const [code, label] of [
-        ['cs', 'Czech'],
-        ['en', 'English'],
-      ]) {
-        phrases[code] = field(
-          `Trigger phrases (${label}) · one per line`,
-          document.createElement('textarea'),
-        );
+      for (const code of ['cs', 'en']) {
+        phrases[code] = field('phrases-' + code);
         phrases[code].value = item.phrases[code].join('\n');
-        phrases[code].rows = 2;
-        phrases[code].maxLength = 20019;
-        phrases[code].dataset.field = 'phrases-' + code;
-        phrases[code].dataset.i18nIgnore = '';
-        phrases[code].parentElement.hidden = code !== language();
+        part('phrases-' + code).hidden = code !== language();
         window.HlasMessageFormat?.bindEditor(phrases[code]);
-      }
-      for (const [code, label] of [
-        ['cs', 'Czech'],
-        ['en', 'English'],
-      ]) {
-        texts[code] = field(
-          `Responses (${label}) · one variant per line`,
-          document.createElement('textarea'),
-        );
+        texts[code] = field('text-' + code);
         texts[code].value = item.text[code].join('\n');
-        texts[code].rows = 2;
-        texts[code].maxLength = 40039;
-        texts[code].dataset.field = 'text-' + code;
-        texts[code].dataset.i18nIgnore = '';
-        texts[code].parentElement.hidden = code !== language();
+        part('text-' + code).hidden = code !== language();
         window.HlasMessageFormat?.bindEditor(texts[code]);
       }
-      const reminderHint = document.createElement('p');
-      reminderHint.className = 'hint';
-      reminderHint.textContent = t(
-        'For a due reminder, insert {reminder} where its text should appear.',
-      );
-      detail.append(reminderHint);
-      reminderHint.hidden = item.event !== 'reminder-fired';
-      const vocal = field('Saved vocal reaction', document.createElement('select'));
-      vocal.dataset.field = 'vocalReaction';
-      vocal.dataset.i18nIgnore = '';
-      const vocalHint = document.createElement('p');
-      vocalHint.className = 'hint';
-      vocalHint.textContent = t(
-        'The saved sound plays before response text. Uses the current voice; unavailable sounds are skipped.',
-      );
-      detail.append(vocalHint);
-      const timing = select(
-        'Timing',
-        [
-          ['together', 'Audio and movement together'],
-          ['before', 'Audio before movement'],
-        ],
-        item.timing,
-      );
-      timing.dataset.field = 'timing';
-      const cooldown = field('Minimum repeat interval (seconds)', document.createElement('input'));
-      cooldown.type = 'number';
-      cooldown.min = 0;
-      cooldown.max = 3600;
-      cooldown.step = 1;
+      const vocal = field('vocalReaction');
+      const timing = field('timing');
+      timing.value = item.timing;
+      const cooldown = field('cooldown');
       cooldown.value = item.cooldown;
-      cooldown.dataset.field = 'cooldown';
-      const playbackRow = document.createElement('div');
-      playbackRow.className = 'appearance-grid animation-timing';
-      detail.insertBefore(playbackRow, selection.parentElement);
-      playbackRow.append(selection.parentElement, timing.parentElement, cooldown.parentElement);
-      const parts = document.createElement('fieldset');
-      parts.className = 'event-animations';
-      parts.dataset.field = 'clickParts';
-      const partsLegend = document.createElement('legend');
-      partsLegend.textContent = t('Double-click areas');
-      parts.append(partsLegend);
-      detail.append(parts);
-      for (const [id, label] of [
-        ['any', 'Anywhere on avatar'],
-        ['outside', 'Outside avatar'],
-        ['head', 'Head'],
-        ['hair', 'Hair'],
-        ['face', 'Face'],
-        ['torso', 'Torso'],
-        ['chest', 'Chest'],
-        ['abdomen', 'Abdomen'],
-        ['back', 'Back'],
-        ['buttocks', 'Buttocks'],
-        ['tail', 'Tail'],
-        ['leftArm', 'Left arm'],
-        ['rightArm', 'Right arm'],
-        ['leftLeg', 'Left leg'],
-        ['rightLeg', 'Right leg'],
-      ]) {
-        const row = document.createElement('label'),
-          input = document.createElement('input'),
-          name = document.createElement('span');
-        row.className = 'checkbox';
-        input.type = 'checkbox';
-        input.value = id;
-        input.checked = item.clickParts.includes(id);
-        name.textContent = t(label);
-        row.append(input, name);
-        parts.append(row);
-      }
-      const choicesRow = document.createElement('div');
-      choicesRow.className = 'appearance-grid';
-      detail.insertBefore(choicesRow, legend);
-      const motionColumn = document.createElement('div'),
-        partsColumn = document.createElement('div');
-      choicesRow.append(motionColumn, partsColumn);
-      motionColumn.append(legend, motion);
-      partsColumn.append(parts);
-      const memoryHint = document.createElement('p');
-      memoryHint.className = 'hint';
-      memoryHint.textContent = t(
-        'Memory commands require a fact to save or forget. Speech and animation start only after a successful change.',
-      );
-      detail.append(memoryHint);
+      const parts = field('clickParts');
+      for (const input of parts.querySelectorAll('input[type="checkbox"]'))
+        input.checked = item.clickParts.includes(input.value);
+      const partsColumn = part('parts');
+      const memoryHint = part('memory-hint');
       const updateMemoryFields = () => {
         const memory = ['memory-save', 'memory-forget'].includes(system.value);
         partsColumn.hidden = memory;
@@ -865,7 +705,16 @@ export function mountReactions(document, window) {
       };
       system.addEventListener('change', updateMemoryFields);
       updateMemoryFields();
-      const editor = { item, motion, vocal, animationOrder: [...item.animations] };
+      const editor = {
+        item,
+        motion,
+        vocal,
+        title,
+        detail,
+        meta: hint,
+        empty: part('no-animations'),
+        animationOrder: [...item.animations],
+      };
       editors.set(item.id, editor);
       refreshAnimations(editor);
       refreshVocal(editor, item.vocalReaction || '');
@@ -922,14 +771,11 @@ export function mountReactions(document, window) {
       };
       detail.addEventListener('input', () => editor.schedule());
       detail.addEventListener('change', () => editor.schedule(true));
+      const remove = part('remove');
       if (item.event === 'custom') {
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'vrma-icon';
         remove.title = t('Delete reaction');
         remove.setAttribute('aria-label', t('Delete reaction') + ' · ' + label(item));
         remove.dataset.removeReaction = item.id;
-        remove.innerHTML = '<span class="ph-light ph-trash" aria-hidden="true"></span>';
         remove.onclick = async () => {
           if (!(await confirmDeletion(document, 'Delete reaction?', name.value))) return;
           window.clearTimeout(editor.timer);
@@ -940,9 +786,7 @@ export function mountReactions(document, window) {
           }
           await save(() => library.filter((other) => other.id !== item.id));
         };
-        heading.append(remove);
-      }
-      row.append(detail, heading);
+      } else remove.remove();
       nodes.push(row);
     }
     const list = el('reactionItems');

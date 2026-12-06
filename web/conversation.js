@@ -26,13 +26,16 @@
   }
   for (const [index, section] of settingsSections.entries()) {
     const summary = section.querySelector(':scope > summary'),
-      heading = document.createElement('h3'),
-      tab = document.createElement('button'),
+      heading = document
+        .getElementById('conversationSettingsTabHeadingTemplate')
+        .content.firstElementChild.cloneNode(true),
+      tab = document
+        .getElementById('conversationTabTemplate')
+        .content.firstElementChild.cloneNode(true),
       label = summary.cloneNode(true);
     label.querySelectorAll('.badge').forEach((badge) => badge.remove());
     tab.textContent = label.textContent.trim();
-    tab.type = 'button';
-    tab.className = 'secondary settings-tab';
+
     tab.id = `settingsTab${index}`;
     tab.setAttribute('role', 'tab');
     if (!section.id) section.id = `settingsPanel${index}`;
@@ -41,7 +44,6 @@
     section.setAttribute('role', 'tabpanel');
     section.setAttribute('aria-labelledby', tab.id);
     section.tabIndex = 0;
-    heading.className = 'settings-tab-heading';
     if (summary.id) {
       heading.id = summary.id;
       summary.removeAttribute('id');
@@ -162,8 +164,9 @@
   const settingsVisibilityChanged = () =>
     window.dispatchEvent(new CustomEvent('hlas:settings-visibility'));
   settingsDialog.addEventListener('close', settingsVisibilityChanged);
-  el('openSettings').onclick = () => {
-    settingsDialog.setAttribute('open', '');
+  el('openSettings').onclick = ({ currentTarget }) => {
+    if (window.HlasDialogs.closeFrom(settingsDialog, currentTarget)) return;
+    window.HlasDialogs.show(settingsDialog, currentTarget);
     settingsVisibilityChanged();
   };
   el('closeSettings').onclick = () => settingsDialog.close();

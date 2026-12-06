@@ -176,6 +176,63 @@ Summary instructions and localized acknowledgments live separately in `data/conv
 
 Validation: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
 
+### Knowledge map, memory and projects
+
+**Knowledge** in the main toolbar opens saved conversations, topics, memory lists, and projects.
+Use **Knowledge details** in the original conversation or topic view to open it directly.
+**Knowledge map**, the third tab in Help, shows the structure and current counts.
+A topic's details show its source conversations, and a conversation's details show the topics
+that include its messages. Each link shows the number of messages.
+
+**Memory** includes the system **Memories** list used by the “remember” command.
+You can name and edit your own lists. Edit the overall Memory summary, individual list summaries,
+and entries manually. The existing memory setting controls whether saved memories are selected
+for an answer. Entries in custom lists can reference a message by the number shown in the topic
+or conversation details.
+
+A **project** has its own summary and can link to any number of conversations, topics, and memory
+lists. The same item can belong to several projects. Unlinking an item or deleting a project
+removes the relevant links. Opening an item from the map or a project preserves the active conversation.
+
+**Pin as bubble** displays an item in Avatar and Jarvis. The **Pinned bubbles** list is also
+available when the 3D display is hidden. Each bubble loads the current summary, metadata, and
+content from the original item. Unpinning updates the pinned list. New lists, projects, links,
+and pins are stored in SQLite and included in normal backups.
+
+### Project records
+
+A [project bubble](avatar.md#project-bubbles-in-jarvis-and-avatar) holds manually written status,
+decisions, and open steps, plus links to selected messages or attachments. Records have their own
+IDs and creation and update timestamps. They are stored in the same SQLite database as topics
+and included in normal backups. Automatic organization maintains the topic summary separately.
+Each topic can have its own bubble. Merging topics moves the bubble to the destination topic.
+If both topics have bubbles, copy the records you want to keep into the destination bubble and
+remove the source bubble before merging. A deleted source is marked as unavailable. Removing a
+bubble deletes its project records from the live database. Original messages and attachments stay
+in the conversation history.
+
+Mika finds records using local full-text search and then opens the source. The selected project
+adds a brief status and a few excerpts to the question context. When continuing a project,
+a model with tool support can use MCP to find a specific record and read a longer message excerpt.
+For a linked attachment, the model receives its name and an excerpt of the accompanying message.
+Open the file itself from the bubble editor.
+
+#### Reading through shared MCP
+
+**Share project entries via MCP** exposes the topic title and manually entered status, decisions,
+and steps. The setting is per project and defaults to off. The `search_project_records` and
+`read_project_record` tools expose those records through the dedicated `/mcp/projects` endpoint.
+Original messages, attachments, and the topic summary are available locally under the history and
+context rules.
+
+Set the `MIKA_PROJECT_MCP_TOKEN` environment variable for the Mika process to enable the endpoint.
+Use a separate random token of at least 32 characters. When connecting through a private
+[Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels), point it only
+to `http://127.0.0.1:<port>/mcp/projects`. In the tunnel-client profile, add the local header
+`X-Mika-Project-Token: env:MIKA_PROJECT_MCP_TOKEN` under `mcp.extra_headers` and pass the same token
+in the tunnel-client process environment. The plugin and tunnel permissions control access.
+[Tunnel-client configuration](https://github.com/openai/tunnel-client/blob/master/docs/configuration.md#static-mcp-headers).
+
 ### Topics and bulk message management
 
 **Topics and message history**, above live chat and in settings, opens history pages of 50 messages, full-text search and topics. Live chat loads a bounded recent window (at least 200 messages); older content remains in history. Separate links allow one message in several topics or none.

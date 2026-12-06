@@ -5,6 +5,7 @@
 Mika is a personal AI assistant for Windows that runs in a browser or as a desktop app.
 You can talk or type in Czech or English, dictate text, and set reminders.
 Choose ChatGPT or a local Ollama model for conversation.
+Use Knowledge to browse saved conversations, topics, memory lists, and projects.
 
 Mika can appear as an animated 3D VRM character that gestures and dances to music,
 or as Jarvis, a voice-responsive hologram inspired by *Iron Man*. You can enable voice
@@ -17,11 +18,12 @@ and visual features independently. The project is in development and welcomes su
 - [Calendar, weather and reminders](docs/calendar-and-weather.md)
 - [Camera, presence and dictation](docs/camera-and-dictation.md)
 - [ChatGPT, Ollama and web search](docs/model-providers.md)
-- [Conversations, memory and attachments](docs/conversation.md)
+- [Conversations, memory, projects and attachments](docs/conversation.md)
 - [Desktop app](docs/desktop.md)
 - [Development, project structure and tests](docs/development.md)
 - [Development tasks and Codex limits](docs/development-tasks.md)
 - [Event reactions and spontaneous remarks](docs/voice-reactions.md)
+- [Future work and deferred ideas](FUTURE_WORK.md)
 - [Getting started and installation](docs/getting-started.md)
 - [Home Assistant and local tools](docs/home-assistant.md)
 - [Languages and translations](docs/localization.md)

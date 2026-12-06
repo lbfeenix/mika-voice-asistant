@@ -103,7 +103,9 @@ const settle = async () => {
 const find = (text, root = d) =>
   [...root.querySelectorAll('button')].find((b) => b.textContent === text);
 const action = (text, root = d) =>
-  [...root.querySelectorAll('button')].find((b) => b.title === text || b.textContent === text);
+  [...root.querySelectorAll('button')].find(
+    (b) => b.title === text || b.textContent.trim() === text,
+  );
 w.HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
 };

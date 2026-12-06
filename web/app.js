@@ -419,28 +419,25 @@ function wer(reference, hypothesis) {
   return Math.round((row[b.length] / a.length) * 100);
 }
 function renderResults() {
+  const cloneTemplate = (id) =>
+    document.getElementById(id).content.firstElementChild.cloneNode(true);
   const holder = $('results');
   holder.replaceChildren();
   if (!results.length) {
-    const p = document.createElement('p');
-    p.className = 'empty';
+    const p = cloneTemplate('transcriptEmptyTemplate');
     p.textContent = 'Transcripts and measured times will appear here.';
     holder.append(p);
   }
   results.forEach((r) => {
-    const article = document.createElement('article');
-    article.className = 'result';
-    const top = document.createElement('div');
-    top.className = 'result-top';
+    const article = cloneTemplate('transcriptResultTemplate');
+    const top = article.querySelector('[data-result="model"]');
     top.textContent =
       r.model === 'elevenlabs'
         ? 'ElevenLabs - online'
         : `${r.model} / ${r.device === 'cuda' ? 'NVIDIA GPU' : 'CPU'} / VAD ${r.vad ? 'on' : 'off'}`;
-    const transcript = document.createElement('p');
-    transcript.className = 'transcript';
+    const transcript = article.querySelector('[data-result="text"]');
     transcript.textContent = r.text || r.raw_text || 'No speech recognized.';
-    const metrics = document.createElement('div');
-    metrics.className = 'metrics';
+    const metrics = article.querySelector('[data-result="metrics"]');
     const error = wer($('reference').value, r.text);
     for (const [label, value] of [
       ['Transcript', `${r.transcribe_seconds} s`],
@@ -449,20 +446,12 @@ function renderResults() {
       ['Chybovost slov', error === null ? 'enter expected text' : `${error} %`],
       ...(r.diagnostic_id ? [['Diagnostic ID', r.diagnostic_id]] : []),
     ]) {
-      const span = document.createElement('span');
-      span.textContent = label + ': ';
-      const b = document.createElement('b');
-      b.textContent = value;
-      span.append(b);
-      metrics.append(span);
+      const metric = cloneTemplate('transcriptMetricTemplate');
+      metric.querySelector('[data-metric-label]').textContent = label + ': ';
+      metric.querySelector('[data-metric-value]').textContent = value;
+      metrics.append(metric);
     }
-    article.append(top, transcript, metrics);
-    if (r.rejected) {
-      const warning = document.createElement('p');
-      warning.className = 'error';
-      warning.textContent = 'Uncertain transcript or non-speech audio — not sent.';
-      article.append(warning);
-    }
+    article.querySelector('[data-result="warning"]').hidden = !r.rejected;
     holder.append(article);
   });
   buttons();
@@ -632,9 +621,8 @@ if (!navigator.mediaDevices?.getUserMedia) {
 // Keep the test sentence in the speech language, independently of UI labels.
 function updateSampleLanguage() {
   $('sampleText').textContent =
-    $('communicationLanguage').value === 'en'
-      ? 'Hello, today I am testing speech recognition. Tomorrow at half past two, remind me of a meeting with Peter.'
-      : 'Ahoj, dnes zkouším české rozpoznávání řeči. Zítra v půl třetí mi připomeň schůzku s Petrem.';
+    window.HlasI18n?.forLanguage?.('Speech recognition sample', $('communicationLanguage').value) ??
+    '';
 }
 window.addEventListener('hlas:communication-language', updateSampleLanguage);
 window.addEventListener('hlas:resource-state', async () => {

@@ -36,12 +36,13 @@
   function render() {
     el('attachmentList').replaceChildren();
     files.forEach((file, index) => {
-      const row = document.createElement('div'),
-        label = document.createElement('span'),
-        remove = document.createElement('button');
+      const row = document
+        .getElementById('attachmentRowTemplate')
+        .content.firstElementChild.cloneNode(true);
+      const preview = row.querySelector('[data-attachment-preview]');
+      const label = row.querySelector('[data-attachment-name]');
+      const remove = row.querySelector('[data-attachment-remove]');
       label.textContent = `${file.name} · ${Math.ceil(file.size / 1024)} kB`;
-      remove.textContent = 'Remove';
-      remove.className = 'text-button';
       remove.disabled = busy;
       remove.onclick = () => {
         release(file);
@@ -50,13 +51,9 @@
       };
       if (/^image\//.test(file.type) && URL.createObjectURL) {
         if (!previews.has(file)) previews.set(file, URL.createObjectURL(file));
-        const preview = document.createElement('img');
         preview.src = previews.get(file);
         preview.alt = file.name;
-        preview.className = 'attachment-preview';
-        row.append(preview);
-      }
-      row.append(label, remove);
+      } else preview.remove();
       el('attachmentList').append(row);
     });
     el('attachFiles').disabled = busy;

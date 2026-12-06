@@ -27,6 +27,8 @@ import uuid
 from mika.file_storage import DiskFiles, backup_files
 from mika.runtime_options import RUNTIME_OPTIONS, validate_runtime, public_runtime_options
 from mika.topic_storage import TopicStorage, initialize as initialize_topics
+from mika.project_bubbles import ProjectBubbleStorage, initialize as initialize_project_bubbles
+from mika.knowledge import KnowledgeStorage, initialize as initialize_knowledge
 from mika.notifications import NotificationHistory
 from mika.message_format import parse_message
 from mika.gender_migration import normalize_gender_settings
@@ -75,6 +77,7 @@ CHECKS = {
     "llmEnabled",
     "llmRequestLogging",
     "profileEnabled",
+    "projectBubblesVisible",
     "assistantEnabled",
     "summaryEnabled",
     "memoryEnabled",
@@ -476,7 +479,7 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-class Store(TopicStorage):
+class Store(TopicStorage, ProjectBubbleStorage, KnowledgeStorage):
     def __init__(self, directory, defaults_path=None):
         try:
             self.defaults = load_defaults(defaults_path)
@@ -725,6 +728,8 @@ class Store(TopicStorage):
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
                 sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)""")
             initialize_topics(db)
+            initialize_project_bubbles(db)
+            initialize_knowledge(db)
         NotificationHistory(self.directory)
         with self.connection() as db:
             referenced = {

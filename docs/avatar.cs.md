@@ -178,6 +178,37 @@ Jarvis respektuje omezení pohybu a pozastaví vykreslování při skrytí či �
 
 Jarvis je funkční základ pro další rozšiřování holografického zobrazení. Jeho vzhled, reakce na zvuk a interakce budeme dále postupně rozvíjet podle používání a domluvy s uživatelem; konkrétní rozšíření a jejich priority zatím nejsou pevně stanovené. Záměr dalšího rozvoje je vedený ve [FUTURE_WORK.cs.md](../FUTURE_WORK.cs.md). GPU renderer a shadery obsahuje `web/jarvis-webgl.js`, referenční Canvas renderer a geometrii pro výběr myší `web/jarvis-scene.js`, zvukové vstupy, ovládání a běh animace `web/jarvis.js`. Skutečnou kompilaci shaderů, porovnávací snímky a obnovu kontextu ověřuje `node scripts/check_jarvis_webgl.cjs`; výsledky ukládá do `test-output/jarvis-webgl/`. Tento test používá Electron a nenahrazuje měření celkové spotřeby CPU ve Firefoxu.
 
+Zvukové prstence, technické kružnice a prstenec z krychlí jsou kolem Země nakloněné v různých rovinách. Částice sledují roviny zvukových prstenců.
+
+### Projektová bublina v Jarvisu a u Avatara
+
+Přehled **Znalosti** podporuje připnutí konkrétního rozhovoru, tématu, seznamu z Paměti
+nebo projektu jako samostatné bubliny. Volba **Zobrazovat připnuté bubliny** řídí jejich
+viditelnost v obou scénách. Více popisuje [Mapa znalostí](conversation.cs.md#mapa-znalostí-paměť-a-projekty).
+
+Následující část popisuje starší tematické projektové záznamy. U témat, která je už mají,
+se dají otevřít tlačítkem **Starší projektové záznamy** v podrobnostech znalostí.
+
+Z podrobností tématu můžeš otevřít editor jeho existujících projektových záznamů.
+Ulož krátký stav, potvrzená rozhodnutí a otevřené kroky. V editoru
+vyhledej zprávy a zvol, které zprávy nebo jejich přílohy připojit jako podklady.
+
+Bubliny se objeví kolem hologramu nebo Avatara. Kliknutí otevře editor příslušného projektu.
+Menší bubliny zaměří rozhodnutí, otevřené kroky nebo podklady, pokud daná část obsahuje záznamy.
+U Avatara vychází velikost bublin z výchozího portrétu. Při plynulém oddálení na celou postavu
+se bubliny postupně zmenšují spolu s postavou.
+Další bubliny využívají největší volné mezery v prostoru při výchozím pohledu a mají mírně
+odlišné vzdálenosti od středu. Při otáčení scény se vzdálenější bubliny postupně zeslabují
+až na 25 % krytí. Tažení levým tlačítkem otáčí pohled,
+pravé tlačítko ho posouvá, kolečko přibližuje. U Jarvise lze po zaměření scény posouvat
+i pomocí **Alt + šipky**. Volná část scény zůstává ovladatelná.
+U postavičky na ploše zůstávají při zapnutém proklikávání dostupné i bubliny a jejich editor.
+Tlačítko **Použít v rozhovoru** v editoru naváže na připojené téma a nad otázkou zobrazí název aktivního projektu.
+Běžné prohlížení na výběr kontextu nemá vliv. **Zobrazovat projektové bubliny** v nastavení
+**Zobrazení** skryje bubliny ve scéně. Správa z tématu, hledání i aktivní kontext rozhovoru fungují dál.
+
+Ukládání, zálohování a sdílení popisují [Projektové záznamy](conversation.cs.md#projektové-záznamy).
+
 ## Stíny a barevné úpravy avatara
 
 Stíny avatara používají ve výchozím nastavení mapu 4096 × 4096 (s omezením podle možností grafiky), přesnější pokrytí postavy a filtrované hrany. Parametry `avatarShadowQuality` lze upravit v `.local/config.json`; distribuční hodnoty jsou v `config.defaults.json`. Vyšší rozlišení zvyšuje nároky na grafickou paměť a vykreslování.

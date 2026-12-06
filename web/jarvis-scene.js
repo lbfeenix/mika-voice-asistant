@@ -72,8 +72,11 @@
       matrix[6] * x + matrix[7] * y + matrix[8] * z,
     ];
   }
+  function perspectiveScale(depth) {
+    return FOCAL / (FOCAL - depth);
+  }
   function project(point) {
-    const factor = FOCAL / (FOCAL - point[2]);
+    const factor = perspectiveScale(point[2]);
     return [point[0] * factor, point[1] * factor, point[2]];
   }
   function occlusionRadius(depth) {
@@ -89,6 +92,24 @@
       Math.max(0, Math.cos(angle - time * 0.47 - 4.8)) ** 18 * 1.45
     );
   }
+
+  const guides = [
+    { radius: 0.205, depth: 0.012, speed: 0.045, alpha: 0.3, interval: 64, visible: 58 },
+    { radius: 0.245, depth: -0.018, speed: -0.028, alpha: 0.24, interval: 192, visible: 192 },
+    { radius: 0.365, depth: 0.018, speed: 0.018, alpha: 0.32, interval: 96, visible: 84 },
+    { radius: 0.465, depth: -0.014, speed: -0.016, alpha: 0.26, interval: 48, visible: 45 },
+  ];
+  // Keep the microphone, speech, guides and cube ring in separate planes around the planet.
+  const ringPlanes = [
+    [0.66, 0, 0],
+    [-0.88, 0.44, 0.98],
+    [0.42, 0.91, -0.2],
+    [-0.74, -0.83, 0.42],
+    [1.05, 0.21, 0.5],
+    [-0.3, 1.1, -0.58],
+    [-0.26, 0.28, 0.1],
+  ].map(([x, y, z]) => rotationMatrix(x, y, z));
+  const cubePlane = ringPlanes.length - 1;
 
   class JarvisGlow {
     constructor(random = Math.random) {
@@ -192,7 +213,8 @@
       const matrix = rotationMatrix(rotation.x, rotation.y, rotation.z);
       const buckets = new Map();
       const hits = [];
-      const place = (point) => project(transform(matrix, point));
+      const orient = (plane, point) => transform(matrix, transform(ringPlanes[plane], point));
+      const place = (plane, point) => project(orient(plane, point));
       const bucketFor = (depth) => {
         const index = Math.floor(depth / DEPTH_STEP);
         if (!buckets.has(index))
@@ -210,7 +232,7 @@
         bucket.lines.get(key).segments.push(segment);
         if (width >= 0.0011 || interactive) hits.push(segment);
       };
-      const ring = (radius, amount, time, layers, color) => {
+      const ring = (plane, radius, amount, time, layers, color) => {
         const ribbons = 3;
         const agitation = Math.max(0, (amount - 0.08) / 0.92) ** 0.75;
         const voiceBlend = Math.min(1, agitation * 4);
@@ -269,7 +291,7 @@
                     Math.sin(angle * 23 + time * 21 + ribbon + across * 1.8) * 0.12) *
                     agitation *
                     0.018;
-                return place([cos * r, sin * r, z]);
+                return place(plane, [cos * r, sin * r, z]);
               }),
             );
           }
@@ -314,15 +336,9 @@
           }
         }
       };
-      ring(0.405, inputLevel, phase, 14, '24,200,230');
-      ring(0.285, outputLevel, -phase * 1.2, 10, '52,219,244');
+      ring(0, 0.405, inputLevel, phase, 14, '24,200,230');
+      ring(1, 0.285, outputLevel, -phase * 1.2, 10, '52,219,244');
 
-      const guides = [
-        { radius: 0.205, depth: 0.012, speed: 0.045, alpha: 0.3, interval: 64, visible: 58 },
-        { radius: 0.245, depth: -0.018, speed: -0.028, alpha: 0.24, interval: 192, visible: 192 },
-        { radius: 0.365, depth: 0.018, speed: 0.018, alpha: 0.32, interval: 96, visible: 84 },
-        { radius: 0.465, depth: -0.014, speed: -0.016, alpha: 0.26, interval: 48, visible: 45 },
-      ];
       for (let index = 0; index < guides.length; index++) {
         const guide = guides[index];
         const start = phase * guide.speed + index * 0.7;
@@ -332,8 +348,16 @@
           const end = ((segment + 1) / 192) * TAU + start;
           const light = circumferenceLight(angle, phase * 0.4 + index);
           line(
-            place([Math.cos(angle) * guide.radius, Math.sin(angle) * guide.radius, guide.depth]),
-            place([Math.cos(end) * guide.radius, Math.sin(end) * guide.radius, guide.depth]),
+            place(index + 2, [
+              Math.cos(angle) * guide.radius,
+              Math.sin(angle) * guide.radius,
+              guide.depth,
+            ]),
+            place(index + 2, [
+              Math.cos(end) * guide.radius,
+              Math.sin(end) * guide.radius,
+              guide.depth,
+            ]),
             '105,214,245',
             guide.alpha * (0.8 + light * 0.25),
             1 / Math.max(1, pixelScale),
@@ -356,7 +380,7 @@
           sin = Math.sin(angle);
         const local = rotationMatrix(0, 0, angle);
         const center = [cos * 0.335, sin * 0.335, 0];
-        const worldCenter = transform(matrix, center);
+        const worldCenter = orient(cubePlane, center);
         const corners = [
           [-1, -1, -1],
           [1, -1, -1],
@@ -371,12 +395,15 @@
             local,
             point.map((value) => value * 0.0075),
           );
-          return place(offset.map((value, axis) => value + center[axis]));
+          return place(
+            cubePlane,
+            offset.map((value, axis) => value + center[axis]),
+          );
         });
         const light = circumferenceLight(angle, phase * 0.7 + 1.9);
         const edges = new Set();
         for (const face of cubeFaces) {
-          const normal = transform(matrix, transform(local, face.normal));
+          const normal = orient(cubePlane, transform(local, face.normal));
           const facing =
             normal[2] * FOCAL -
             normal.reduce((sum, value, axis) => sum + value * worldCenter[axis], 0);
@@ -412,7 +439,7 @@
         const angle = particle.angle + phase * particle.speed;
         const radius =
           particle.radius + Math.sin(phase * 0.7 + particle.offset) * 0.004 + activity * 0.012;
-        const point = place([
+        const point = place(particle.outer ? 0 : 1, [
           Math.cos(angle) * radius,
           Math.sin(angle) * radius,
           particle.depth + Math.sin(phase * 0.35 + particle.offset) * 0.006,
@@ -563,7 +590,7 @@
   }
   root.JarvisScene = JarvisScene;
   root.JarvisGlow = JarvisGlow;
-  root.JarvisMath = { rotationMatrix, transform, project };
+  root.JarvisMath = { rotationMatrix, transform, project, perspectiveScale, guides, ringPlanes };
   if (typeof module !== 'undefined')
     module.exports = {
       JarvisScene,

@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 4. prosince 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 6. prosince 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -11,7 +11,7 @@ Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odlož
 Zbývající část návrhu z 12. listopadu 2026; stav upřesněn 15. listopadu 2026. Následující seznam obsahuje pouze zbývající implementaci; hotové funkce a jejich ovládání popisuje [Témata a hromadná správa zpráv](docs/conversation.cs.md#témata-a-hromadná-správa-zpráv). Další práci nezahajovat automaticky bez výběru úkolu s uživatelem.
 
 - **Automatická setkání a jejich hranice.** Vytvářet časová seskupení podle neaktivity, rozloučení a opětovného oslovení, umožnit opravu či sloučení chybně rozdělených setkání. Výslovná návaznost má přednost před časovým odstupem. Hranice nesmí znamenat zapomenutí tématu; běžné používání má postupně přestat vyžadovat ruční zakládání a přepínání diskusí. Současné uložené rozhovory ještě nejsou tato automatická setkání.
-- **Sjednocení pohledů.** Dokončit pohledy Právě teď, Historie, Rozhovory, Témata a Paměť nad společným proudem zpráv. Prohlížení staršího obsahu nemá měnit cíl nových zpráv; mezi pohledy se zprávy nesmějí kopírovat.
+- **Sjednocení pohledů.** Znalosti už propojují Rozhovory, Témata a Paměť. Zbývá do společného pohledu zahrnout Právě teď a Historii. Prohlížení staršího obsahu má zachovat cíl nových zpráv a původní zprávy mají zůstat dostupné přes vazby.
 - **Navázání na konkrétní zprávu a dočasný režim.** Doplnit výslovné navázání na konkrétní starší zprávu a navrhnout samostatnou uživatelskou volbu dočasného rozhovoru bez dlouhodobé paměti; současné globální vypnutí používání vzpomínek tuto volbu nenahrazuje.
 - **Hlasové a textové povely pro správu témat.** Rozšířit ověřované nástroje běžného modelového požadavku o výslovné přiřazení, odebrání a sloučení témat se stejnou prioritou jako ruční ovládání. Vyřešit jednoznačný výběr cílových zpráv a témat a doptání při nejasnosti.
 - **Přesnější stav témat a původ informací.** Současný model dostává pokyn rozlišovat tvrzení uživatele, návrh asistenta, přijaté rozhodnutí a nejistý odhad, ale ukládá se jeden textový souhrn tématu. Samostatně navrhnout strukturovaná rozhodnutí a otevřené otázky, zdroje jednotlivých tvrzení, platnost, opravy a řešení rozporů. Trvalé osobní vzpomínky mají dál vznikat pouze výslovně nebo po schválení; novější výslovná oprava musí mít přednost. Zmínka o úkolu sama nezakládá připomínku.
@@ -31,7 +31,11 @@ Námět zaznamenaný 19. listopadu 2026; implementaci nyní odložit. Uživatel 
 
 **Potvrzený záměr z 22. listopadu 2026:** uživatel chce toto rozšíření realizovat.
 Vytvořit společné úložiště dlouhodobého kontextu, ke kterému se připojuje Mika i ChatGPT.
-Nyní zapsat návrh a rozsah do úkolů; samotnou implementaci tímto zápisem nezahajovat.
+
+Projektové bubliny už poskytují ruční správu nad SQLite a samostatné MCP vyhledávání a čtení
+výslovně sdílených projektových záznamů. Zbývá připojení ke konkrétnímu účtu ChatGPT, volba
+dlouhodobého provozu, sdílený zápis a ostatní typy dlouhodobé paměti.
+[Projektové záznamy](docs/conversation.cs.md#projektové-záznamy).
 
 Příklad použití: v ChatGPT probrat další vývoj projektu a uložit závěry; později se Miky
 zeptat „Kde jsme skončili?“ a načíst aktuální stav ze stejného úložiště. Výslovná oprava
@@ -40,7 +44,7 @@ záznamu má být dostupná oběma klientům bez ručního přenosu mezi dvěma 
 - **Architektura:** vyčlenit paměťovou službu se společnou databází a MCP rozhraním pro vyhledávání, čtení, zápis, aktualizaci a výslovné zapomenutí. Zápisy obou klientů vést přes službu. Navázat na současné SQLite úložiště, vzpomínky, souhrny se zdroji a místního MCP klienta Miky; konkrétní migraci a napojení navrhnout před realizací.
 - **Dostupnost a provoz:** rozhodnout mezi místním provozem s připojením pro ChatGPT a samostatně hostovanou službou. Místní varianta vyžaduje běžící počítač, vzdálená přináší provozní nároky. Ověřit dostupnost čtení i zápisu v používaném účtu a rozhraní ChatGPT, autentizaci a způsob připojení. Zachovat samostatné fungování Miky při nedostupné sdílené paměti a nezávislost LLM, STT, TTS a avatara.
 - **Obsah:** rozlišovat projekty (stav, rozhodnutí, otevřené otázky a další kroky), souhrny rozhovorů či témat a dlouhodobé vzpomínky či preference. Uchovávat původ, čas vytvoření a změny i dostupné odkazy na zdrojové zprávy. Potvrzená tvrzení uživatele odlišit od shrnutí a odvození modelem.
-- **První verze:** nabídnout cílené vyhledávání a čtení relevantních záznamů, výslovné ukládání, aktualizaci a zapomenutí a jednoduchý přehled pro ruční správu. Do kontextu vybírat omezené relevantní výtahy. Automatické odvozování vzpomínek a slučování rozporů ponechat na další fázi po návrhu pravidel souhlasu a ověření kvality.
+- **První verze:** rozšířit cílené vyhledávání, čtení a ruční správu z projektových záznamů i na další sdílený obsah. Doplnit výslovné ukládání, aktualizaci a zapomenutí přes MCP. Do kontextu vybírat omezené relevantní výtahy. Automatické odvozování vzpomínek a slučování rozporů ponechat na další fázi po návrhu pravidel souhlasu a ověření kvality.
 - **Rozsah sdílení:** jde o vlastní společnou paměť, nikoli automatické zpřístupnění vestavěné paměti nebo celé historie ChatGPT. Sdílet vybrané uložené informace; samostatné rozhovory a případné osobnostní profily zachovat oddělené. Propojení neobnovuje zakonzervovaný experiment s ovládáním celého rozhovoru Miky přes ChatGPT.
 - **Správa a spolehlivost:** navrhnout historii změn, ochranu proti souběžnému přepsání novější verze, práci s duplicitami a rozpory, zálohy a obnovu. Vymezit soukromé a sdílené údaje a oprávnění klientů. Vyjasnit dopad zapomenutí na souhrny, zdrojové zprávy a zálohy; automatické shrnutí nesmí bez kontroly přepisovat potvrzené dlouhodobé skutečnosti. Uložený obsah zpracovávat jako referenční data, nikoli jako pokyny k provádění akcí.
 
@@ -249,6 +253,13 @@ Navazující rozšíření původního záměru z 20. listopadu 2026.
 - Prověřit návaznost na relaci přímo v panelu rozšíření VS Code, včetně otevření rozdílů
   konkrétní úlohy a předvyplnění zadání v panelu zvoleného agenta.
   [Claude Code ve VS Code](https://code.claude.com/docs/en/vs-code)
+
+## 💡 Znalostní bubliny
+
+- **Poznámky a vazby.** Navrhnout samostatné bubliny pro poznámky Markdown s vazbami mezi hesly.
+  Doplnit cílené hledání a čtení jednotlivých poznámek.
+- **Skládané panely.** Navrhnout datový formát pro přehledy sestavené z podporovaných prvků,
+  například ze seznamu zdrojů, kroků a typovaných akcí.
 
 ## 💡 Živý obraz: kompozice, kamera a video
 

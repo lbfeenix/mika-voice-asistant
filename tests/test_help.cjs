@@ -25,6 +25,7 @@ const settle = async () => {
     const requests = [];
     w.fetch = (path) => new Promise((resolve) => requests.push({ path, resolve }));
     w.eval(fs.readFileSync('web/vendor/markdown.bundle.js', 'utf8'));
+    readPageHtml.loadDialogs(w);
     w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
     w.eval(fs.readFileSync('web/help.js', 'utf8'));
     const button = d.getElementById('openHelp'),
@@ -46,6 +47,10 @@ const settle = async () => {
     assert.equal(commandsPanel.hidden, false);
     assert.equal(commandsTab.getAttribute('aria-selected'), 'true');
     commandsTab.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    const mapTab = d.getElementById('helpKnowledgeTab');
+    assert.equal(d.activeElement, mapTab);
+    assert.equal(d.getElementById('helpKnowledgePanel').hidden, false);
+    mapTab.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight' }));
     assert.equal(d.activeElement, readmeTab);
     assert.equal(readmeTab.tabIndex, 0);
     assert.equal(commandsTab.tabIndex, -1);

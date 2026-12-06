@@ -7,7 +7,19 @@
 Application Python modules live in `mika/`; run the server from the project root with `.\.venv\Scripts\python.exe -m mika.server --open` or `start.cmd`. `web/` contains the browser interface, `data/` editable content resources, `scripts/` maintenance and diagnostic tools, and `tests/` automated tests. Distribution defaults remain in `config.defaults.json`; user data stays in `.local/`.
 
 The conversation page and popups are in `web/index.html`. At startup, `web/settings.html` loads
-into the Settings dialog. Styles in `web/styles/` load directly without compilation.
+into the Settings dialog. Repeated interface elements live in HTML `<template>` elements.
+Each template contains a complete card, editor, or repeated row. Settings templates sit near
+the corresponding sections in `web/settings.html`. JavaScript fills in data, updates state,
+and attaches event handlers using `data-*` attributes that connect the template to its logic.
+You can change element order and styling classes in HTML.
+JavaScript creates list items from data, auxiliary canvases for image capture, one-time download
+links, and elements for incremental script loading. Message rendering converts Markdown to HTML.
+Styles in `web/styles/` load directly without compilation.
+
+The shared handler in `web/dialogs.js` opens popups marked with `data-popup`. Drag a popup by its
+header and continue using the page while it is open. The opener stays highlighted. Click it again
+to close the popup. Use the mouse, arrow keys, Home, and End to switch tabs in Help and Knowledge.
+Confirmation dialogs block interaction with the page until the user responds.
 
 Saved test output and diagnostic logs belong in `logs/` in the project root. This directory is ignored by Git; non-log test artifacts remain in `test-output/`. The application writes runtime messages to the console; resource-saving transitions are also persistently recorded in `logs/resource-saving.jsonl`.
 

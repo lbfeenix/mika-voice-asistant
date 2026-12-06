@@ -313,7 +313,11 @@ class CacheManagement(unittest.TestCase):
                 for route in ("ensure", "clean"):
                     with self.assertRaises(HTTPError) as error:
                         urlopen(Request(base + "/api/speech/" + route, data=b"{}"))
-                    self.assertEqual(error.exception.code, 403)
+                    with error.exception as response:
+                        self.assertEqual(response.code, 403)
+                        self.assertEqual(
+                            json.load(response)["error"], "Reload the page and try again."
+                        )
                 with urlopen(base + "/api/speech/cache") as response:
                     self.assertIn("voices", json.load(response))
                 with urlopen(

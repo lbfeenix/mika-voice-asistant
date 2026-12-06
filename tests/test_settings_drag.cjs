@@ -9,10 +9,17 @@ const dom = new JSDOM(html, {
 });
 const w = dom.window,
   d = w.document;
-w.eval(fs.readFileSync('web/dialogs.js', 'utf8'));
+readPageHtml.loadDialogs(w);
 w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
 const dialog = d.getElementById('conversationSettings'),
   heading = dialog.querySelector('.settings-heading');
+for (const popup of d.querySelectorAll('dialog[data-popup]')) {
+  const header = popup.querySelector('[data-dialog-handle]');
+  assert.ok(header, popup.id);
+  assert.equal(header.querySelector('button.secondary.popup-close').textContent.trim(), 'Close');
+}
+for (const confirmation of d.querySelectorAll('dialog:not([data-popup])'))
+  assert.equal(confirmation.querySelector('[data-dialog-handle]'), null);
 w.innerWidth = 1400;
 w.innerHeight = 1000;
 dialog.getBoundingClientRect = () => ({
@@ -47,6 +54,11 @@ function pointer(target, type, x, y, { id = 1, button = 0 } = {}) {
   Object.defineProperty(event, 'pointerId', { value: id });
   target.dispatchEvent(event);
 }
+d.getElementById('openSettings').click();
+assert.equal(d.getElementById('openSettings').getAttribute('aria-expanded'), 'true');
+d.getElementById('openSettings').click();
+assert.equal(dialog.open, false, 'Clicking the settings launcher again closes the window');
+assert.equal(d.getElementById('openSettings').getAttribute('aria-expanded'), 'false');
 d.getElementById('openSettings').click();
 pointer(heading, 'pointerdown', 400, 70);
 assert.equal(captured, 1);
@@ -109,9 +121,12 @@ function escape(target) {
 d.getElementById('question').focus();
 escape(d.activeElement);
 assert.ok(help.open && dialog.open, 'Keep both dialogs open while editing the chat input');
+d.getElementById('closeSettings').focus();
+assert.ok(Number(dialog.style.zIndex) > Number(help.style.zIndex), 'Interacting raises a popup');
 d.getElementById('closeHelp').focus();
 escape(d.activeElement);
 assert.ok(!help.open && dialog.open, 'Close only the uppermost non-modal dialog');
+assert.equal(d.getElementById('openHelp').getAttribute('aria-expanded'), 'false');
 const number = d.createElement('input');
 number.type = 'number';
 dialog.append(number);

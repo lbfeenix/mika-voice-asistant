@@ -5,6 +5,7 @@
 Mika je osobní AI asistentka pro Windows. Funguje v prohlížeči i jako desktopová aplikace.
 Česky nebo anglicky s ní můžeš mluvit, psát si, diktovat text a nastavovat připomínky.
 Pro rozhovor si můžeš vybrat ChatGPT nebo místní model v Ollamě.
+V přehledu Znalosti můžeš procházet uložené rozhovory, témata, seznamy v Paměti a projekty.
 
 Mika může vystupovat jako animovaná 3D postava ve formátu VRM, která gestikuluje a tančí
 podle hudby, nebo jako hlasem řízený hologram Jarvis inspirovaný filmem *Iron Man*.
@@ -25,9 +26,10 @@ Hlasové funkce i zobrazení lze zapínat samostatně. Projekt je ve vývoji a v
 - [Kamera, přítomnost a diktování](docs/camera-and-dictation.cs.md)
 - [Nastavení, profily a soukromí](docs/settings.cs.md)
 - [Reakce na události a průpovídky](docs/voice-reactions.cs.md)
-- [Rozhovory, paměť a přílohy](docs/conversation.cs.md)
+- [Rozhovory, paměť, projekty a přílohy](docs/conversation.cs.md)
 - [Rozpoznávání řeči a naslouchání](docs/speech-recognition.cs.md)
 - [Spuštění, instalace a první kroky](docs/getting-started.cs.md)
 - [Syntéza řeči a knihovna hlasů](docs/speech-synthesis.cs.md)
 - [Vývojové úlohy a limity Codexu](docs/development-tasks.cs.md)
 - [Vývoj, struktura projektu a testy](docs/development.cs.md)
+- [Zbývající práce a odložené náměty](FUTURE_WORK.cs.md)

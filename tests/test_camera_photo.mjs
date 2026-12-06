@@ -67,6 +67,7 @@ function fixture(options = {}) {
     this.open = false;
     this.dispatchEvent(new w.Event('close'));
   };
+  readPageHtml.loadDialogs(w);
   for (const id of ['cameraPhotoVideo', 'cameraPreview']) {
     Object.defineProperties(el(id), {
       readyState: { value: 2, configurable: true },
@@ -115,6 +116,13 @@ function fixture(options = {}) {
   await settle();
   assert.equal(popup.active, 'dictation');
   assert.equal(f.el('cameraPhotoDialog').open, true);
+  assert.equal(f.el('openDictation').getAttribute('aria-expanded'), 'true');
+  f.el('openDictation').click();
+  await settle();
+  assert.equal(f.el('cameraPhotoDialog').open, false);
+  assert.equal(f.el('openDictation').getAttribute('aria-expanded'), 'false');
+  f.el('openDictation').click();
+  await settle();
   assert.equal(popup.routeTranscript('Toto je první věta.'), true);
   assert.equal(popup.routeTranscript('Řekni mu, ať to zkopíruje.'), true);
   assert.equal(f.el('dictationText').value, 'Toto je první věta. Řekni mu, ať to zkopíruje.');

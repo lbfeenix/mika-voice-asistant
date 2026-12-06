@@ -93,8 +93,13 @@ export function mountWorkPopup(document, window) {
       .map((item) => `${item.label}: ${address}, ${item.phrases[0]}`)
       .join(' · ');
     for (const entry of tools.values()) entry.render?.();
-    for (const button of document.querySelectorAll('[data-work-open]'))
+    for (const button of document.querySelectorAll('[data-work-open]')) {
       button.disabled = !!window.HlasResources?.active || document.hidden;
+      button.setAttribute(
+        'aria-expanded',
+        String(dialog.open && button.dataset.workOpen === current),
+      );
+    }
     const select = el('workTool');
     const options = [...select.options].sort((a, b) =>
       a.textContent.localeCompare(b.textContent, window.HlasI18n?.language || 'en'),
@@ -154,7 +159,7 @@ export function mountWorkPopup(document, window) {
     if (fresh) for (const entry of tools.values()) entry.reset?.();
     current = id;
     message = '';
-    if (!dialog.open) dialog.showModal();
+    window.HlasDialogs.show(dialog);
     render();
     changed();
     const selected = tool();
@@ -226,21 +231,19 @@ export function mountWorkPopup(document, window) {
       tools.set(id, entry);
       let button = document.querySelector(`[data-work-open="${id}"]`);
       if (!button) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'secondary';
+        button = document
+          .getElementById('workToolButtonTemplate')
+          .content.firstElementChild.cloneNode(true);
         button.dataset.workOpen = id;
         button.textContent = entry.label;
         supplementOptions.append(button);
       }
       button.addEventListener('click', () => {
         supplementMenu.open = false;
-        void perform(Object.keys(entry.events).find((event) => entry.events[event].open));
+        if (dialog.open && current === id) void perform('work-close');
+        else void perform(Object.keys(entry.events).find((event) => entry.events[event].open));
       });
-      const option = document.createElement('option');
-      option.value = id;
-      option.textContent = t(entry.label);
-      el('workTool').append(option);
+      el('workTool').add(new window.Option(t(entry.label), id));
       const options = [...el('workTool').options].sort((a, b) =>
         a.textContent.localeCompare(b.textContent, el('uiLanguage')?.value || 'en'),
       );
@@ -330,7 +333,9 @@ export function mountWorkPopup(document, window) {
     event.preventDefault();
     void perform('work-close');
   });
-  dialog.addEventListener('close', () => close());
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) close();
+  });
   window.addEventListener('hlas:camera-command', (event) => {
     if (!match(event.detail.text, { probe: !!event.detail.probe })) return;
     event.preventDefault();

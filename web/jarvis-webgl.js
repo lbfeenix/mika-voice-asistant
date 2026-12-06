@@ -1,6 +1,8 @@
 (function (root) {
   'use strict';
 
+  const { guides, ringPlanes, rotationMatrix } = root.JarvisMath;
+  const cubePlane = ringPlanes.length - 1;
   // All instance attributes are immutable. Only uniforms change during animation.
   const VERTEX = `#version 300 es
 precision highp float;
@@ -11,7 +13,9 @@ layout(location=2) in vec4 aStyle;
 layout(location=3) in vec4 aData;
 uniform mat3 uRotation;
 uniform mat3 uPlanet;
+uniform mat3 uRingPlanes[${ringPlanes.length}];
 uniform vec2 uViewport;
+uniform vec2 uPan;
 uniform float uScale;
 uniform float uPhase;
 uniform vec2 uAudio;
@@ -86,14 +90,15 @@ vec3 ringPoint(vec4 p, out vec2 noise) {
     +sin(angle*10.0-time+ribbon)*0.002
     +(noise.y*(1.0-across*0.4)+sin(angle*23.0+time*21.0+ribbon+across*1.8)*0.12)
       *agitation*0.018;
-  return uRotation*vec3(cos(angle)*radius,sin(angle)*radius,z);
+  return uRotation*(uRingPlanes[int(p.w)]*vec3(cos(angle)*radius,sin(angle)*radius,z));
 }
 vec3 cubePoint(vec4 p, out vec3 normal, out float angle) {
   angle=aData.w+uPhase*0.035;
   float c=cos(angle), s=sin(angle);
   mat3 local=mat3(c,s,0.0,-s,c,0.0,0.0,0.0,1.0);
-  normal=uRotation*local*aData.xyz;
-  return uRotation*(local*(p.xyz*0.0075)+vec3(c*0.335,s*0.335,0.0));
+  mat3 orientation=uRotation*uRingPlanes[${cubePlane}];
+  normal=orientation*local*aData.xyz;
+  return orientation*(local*(p.xyz*0.0075)+vec3(c*0.335,s*0.335,0.0));
 }
 vec3 pointAt(vec4 p, int kind, out vec4 color) {
   color=vec4(aData.xyz/255.0,aStyle.y);
@@ -116,13 +121,13 @@ vec3 pointAt(vec4 p, int kind, out vec4 color) {
   if (kind==1) {
     float angle=p.x+uPhase*aData.w+p.w*0.7;
     color.a*=0.8+lightAt(angle,uPhase*0.4+p.w)*0.25;
-    return uRotation*vec3(cos(angle)*p.y,sin(angle)*p.y,p.z);
+    return uRotation*(uRingPlanes[int(p.w)+2]*vec3(cos(angle)*p.y,sin(angle)*p.y,p.z));
   }
   if (kind==2 || kind==8) {
     vec3 normal;
     float angle;
     vec3 point=cubePoint(p,normal,angle);
-    vec3 center=uRotation*vec3(cos(angle)*0.335,sin(angle)*0.335,0.0);
+    vec3 center=uRotation*(uRingPlanes[${cubePlane}]*vec3(cos(angle)*0.335,sin(angle)*0.335,0.0));
     float shade=0.3+0.7*max(0.0,dot(normal,vec3(-0.4,-0.6,0.69)));
     float light=lightAt(angle,uPhase*0.7+1.9);
     if (kind==8) color=vec4(vec3(12,58.0+shade*48.0,77.0+shade*53.0)/255.0,
@@ -138,8 +143,9 @@ vec3 pointAt(vec4 p, int kind, out vec4 color) {
     float shimmer=0.65+0.35*sin(uPhase*aEnd.y+aEnd.x);
     color=vec4(vec3(90,222,248)/255.0,aStyle.y*shimmer
       *(0.75+lightAt(angle,aData.w>0.5 ? uPhase : -uPhase*1.2)*0.4+activity*0.4));
-    return uRotation*vec3(cos(angle)*radius,sin(angle)*radius,
-      p.z+sin(uPhase*0.35+aEnd.x)*0.006);
+    int plane=aData.w>0.5 ? 0 : 1;
+    return uRotation*(uRingPlanes[plane]*vec3(cos(angle)*radius,sin(angle)*radius,
+      p.z+sin(uPhase*0.35+aEnd.x)*0.006));
   }
   if (kind==4 || kind==5) {
     vec3 point=uRotation*uPlanet*p.xyz*0.155;
@@ -209,7 +215,7 @@ void main() {
     vColor=mix(colorA,colorB,uv.x);
   }
   vLocal=projected;
-  vec2 clip=projected*uScale*2.0/uViewport;
+  vec2 clip=(projected*uScale+uPan)*2.0/uViewport;
   // Retain perspective-correct depth interpolation without a depth attachment.
   float w=FOCAL-vWorld.z;
   gl_Position=vec4(clip.x*w,-clip.y*w,0.0,w);
@@ -259,8 +265,7 @@ void main() {
 }
 `;
 
-  function matrix(x, y, z) {
-    const values = root.JarvisMath.rotationMatrix(x, y, z);
+  function columnMajor(values) {
     return [
       values[0],
       values[3],
@@ -273,6 +278,7 @@ void main() {
       values[8],
     ];
   }
+  const matrix = (x, y, z) => columnMajor(rotationMatrix(x, y, z));
 
   class JarvisWebGL {
     static create(canvas, scene) {
@@ -319,6 +325,7 @@ void main() {
             'Rotation',
             'Planet',
             'Viewport',
+            'Pan',
             'Scale',
             'Phase',
             'Audio',
@@ -326,6 +333,12 @@ void main() {
             'Glow',
             'Voice',
           ].map((name) => [name, gl.getUniformLocation(this.program, `u${name}`)]),
+        );
+        gl.useProgram(this.program);
+        gl.uniformMatrix3fv(
+          gl.getUniformLocation(this.program, 'uRingPlanes[0]'),
+          false,
+          Float32Array.from(ringPlanes.flatMap(columnMajor)),
         );
         this.vao = gl.createVertexArray();
         this.build();
@@ -378,13 +391,7 @@ void main() {
       }
       this.planet = this.upload(values);
       values.length = 0;
-      const guides = [
-        [0.205, 0.012, 0.045, 0.3, 64, 58],
-        [0.245, -0.018, -0.028, 0.24, 192, 192],
-        [0.365, 0.018, 0.018, 0.32, 96, 84],
-        [0.465, -0.014, -0.016, 0.26, 48, 45],
-      ];
-      guides.forEach(([radius, depth, speed, alpha, interval, visible], index) => {
+      guides.forEach(({ radius, depth, speed, alpha, interval, visible }, index) => {
         for (let i = 0; i < 192; i++) {
           if (i % interval >= visible) continue;
           add(
@@ -532,6 +539,7 @@ void main() {
       height,
       ratio = 1,
       size,
+      pan,
       phase,
       spin,
       rotation,
@@ -552,6 +560,7 @@ void main() {
       gl.uniformMatrix3fv(u.Rotation, false, matrix(rotation.x, rotation.y, rotation.z));
       gl.uniformMatrix3fv(u.Planet, false, matrix(spin * 0.23 + 0.315, spin * 0.17, spin * 0.11));
       gl.uniform2f(u.Viewport, width, height);
+      gl.uniform2f(u.Pan, pan?.x ?? 0, pan?.y ?? 0);
       gl.uniform1f(u.Scale, size);
       gl.uniform1f(u.Phase, phase);
       gl.uniform2f(u.Audio, inputLevel, outputLevel);

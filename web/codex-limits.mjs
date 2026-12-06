@@ -32,18 +32,16 @@ export function mountCodexLimits(document, window) {
     };
     const code = window.HlasSettings.get('uiLanguage') || 'cs';
     el('codexLimitStatus').textContent = t(messages[state.state] || messages.unavailable);
-    el('codexLimitWindows').replaceChildren();
     for (const key of ['primary', 'secondary']) {
-      const row = document.createElement('p'),
-        quota = state.windows?.[key];
+      const row = el('codexLimitWindows').querySelector('[data-quota="' + key + '"]');
+      const quota = state.windows?.[key];
       row.textContent = `${t(label(key))}: ${
         quota
           ? `${t('Used')}: ${quota.usedPercent} % · ${t('Remaining')}: ${quota.remainingPercent} % · ${t('Resets')}: ${date(quota.resetsAt, code)}`
           : t('Unavailable')
       }`;
-      el('codexLimitWindows').append(row);
     }
-    const row = document.createElement('p');
+    const row = el('codexLimitWindows').querySelector('[data-quota="credits"]');
     const credits = state.credits;
     let balance = t('Unavailable');
     if (credits?.unlimited) {
@@ -52,7 +50,6 @@ export function mountCodexLimits(document, window) {
       balance = new Intl.NumberFormat(code, { maximumFractionDigits: 2 }).format(credits.balance);
     }
     row.textContent = `${t('Remaining credits')}: ${balance}`;
-    el('codexLimitWindows').append(row);
   }
   field.addEventListener('change', () => {
     const text = field.value,

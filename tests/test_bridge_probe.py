@@ -136,6 +136,7 @@ class MinimalHandler(BaseHTTPRequestHandler):
         self.reply(200, b'<script src="/boot.js"></script>', "text/html")
 
     def do_POST(self):
+        self.json_body(32_000)
         self.reply(200, {"normal": True})
 
 
@@ -180,7 +181,9 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(json.load(response)["turn"]["phase"], "delivered")
         with self.assertRaises(HTTPError) as error:
             self.post("/api/chat/send", {})
-        self.assertEqual(error.exception.code, 409)
+        with error.exception as response:
+            self.assertEqual(response.code, 409)
+            self.assertIn("experimental bridge is active", json.load(response)["error"])
         with self.post("/probe/enable", {"enabled": False}, **token):
             pass
         with self.post("/api/chat/send", {}) as response:
@@ -197,6 +200,7 @@ class TransportTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as error:
                 self.post(path, request("ping"), **headers)
             self.assertEqual(error.exception.code, 403)
+            error.exception.close()
 
 
 if __name__ == "__main__":
