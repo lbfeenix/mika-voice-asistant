@@ -15,7 +15,6 @@
     const selected = el('conversationPicker').value,
       blocked = busy || working;
     el('conversationPicker').disabled = blocked;
-    el('openConversation').disabled = blocked || !selected || selected === active;
     el('deleteConversation').disabled = blocked || !selected;
     el('renameConversation').disabled =
       blocked || !selected || !el('conversationTitle').value.trim();
@@ -92,16 +91,23 @@
       await refresh();
       window.dispatchEvent(new Event('focus'));
     } catch (error) {
+      if (path === '/api/chat/open') {
+        const picker = el('conversationPicker');
+        picker.value = active;
+        picker.dispatchEvent(new Event('change'));
+      }
       note(error.message, true);
     } finally {
       working = false;
       controls();
     }
   }
-  el('conversationPicker').onchange = selected;
+  el('conversationPicker').onchange = (event) => {
+    selected();
+    const id = event.currentTarget.value;
+    if (!busy && !working && id && id !== active) return action('/api/chat/open', { id });
+  };
   el('conversationTitle').oninput = controls;
-  el('openConversation').onclick = () =>
-    action('/api/chat/open', { id: el('conversationPicker').value });
   el('renameConversation').onclick = () =>
     action('/api/chat/rename', {
       id: el('conversationPicker').value,

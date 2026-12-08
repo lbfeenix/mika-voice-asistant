@@ -25,7 +25,10 @@ function rgb(token) {
     value.replace(/var\((--[\w-]+)\)/g, (_match, name) =>
       resolve(css.getPropertyValue(name).trim()),
     );
-  const value = resolve(css.getPropertyValue('--' + token).trim());
+  const value = resolve(css.getPropertyValue('--' + token).trim()).replace(
+    /calc\(([\d.]+)%\s*\*\s*([\d.]+)\)/g,
+    (_match, percent, factor) => `${Number(percent) * Number(factor)}%`,
+  );
   if (value.startsWith('#')) {
     let hex = value.slice(1);
     if (hex.length === 3) hex = [...hex].map((c) => c + c).join('');
@@ -59,10 +62,15 @@ function contrast(a, b) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 for (const mode of ['dark', 'light'])
-  for (const color of ['green', 'blue', 'violet', 'rose', 'amber', 'jarvis']) {
+  for (const color of ['amber', 'blue', 'gray', 'green', 'rose', 'turquoise', 'violet']) {
     w.HlasTheme.apply(mode, color);
     assert.equal(root.dataset.color, color);
     assert.equal(w.getComputedStyle(root).getPropertyValue('color-scheme'), mode);
+    if (mode === 'light') {
+      for (const stop of ['orb-glint', 'orb-glass', 'orb-shadow', 'orb-rim']) {
+        assert.ok(contrast('text', stop) >= 4.5, `${mode}/${color} text/${stop}`);
+      }
+    }
     for (const [ink, paper] of [
       ['text', 'card'],
       ['text', 'surface'],
@@ -95,5 +103,5 @@ w.HlasTheme.apply('light', 'rose');
 assert.equal(root.dataset.theme, 'light');
 dom.window.close();
 console.log(
-  'OK: twelve palettes, first-paint cache, safe fallback with corrupt/blocked storage and text/button/error contrast >= 4.5:1.',
+  'OK: palettes in both modes, first-paint cache, safe fallback with corrupt/blocked storage and text/button/error contrast >= 4.5:1.',
 );

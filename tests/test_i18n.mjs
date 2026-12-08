@@ -52,6 +52,7 @@ async function page() {
   };
   w.eval(fs.readFileSync('web/i18n.js', 'utf8'));
   await w.HlasI18n.ready;
+  w.eval(fs.readFileSync('web/theme.js', 'utf8'));
   w.eval(fs.readFileSync('web/settings.js', 'utf8'));
   await w.HlasSettings.ready;
   return dom;
@@ -72,12 +73,21 @@ assert.deepEqual(optionLabels('llmProvider'), ['ChatGPT', 'Ollama']);
 assert.deepEqual(optionLabels('themeColor'), [
   'Fialová',
   'Jantarová',
-  'Jarvis',
   'Modrá',
   'Růžová',
+  'Šedá',
+  'Tyrkysová',
   'Zelená',
 ]);
-await change('themeColor', 'amber');
+assert.equal(el('themeColor').querySelector('[value="turquoise"]').label, 'Tyrkysová');
+await change('themeColor', 'turquoise');
+assert.equal(d.documentElement.dataset.color, 'turquoise');
+assert.equal(config.values.themeColor, 'turquoise');
+await change('themeColor', 'gray');
+assert.equal(d.documentElement.dataset.color, 'gray');
+delete d.documentElement.dataset.color;
+w.eval(fs.readFileSync('web/theme.js', 'utf8'));
+assert.equal(d.documentElement.dataset.color, 'gray', 'The first-paint theme cache restores gray');
 w.eval(fs.readFileSync('web/app.js', 'utf8'));
 assert.equal(el('sampleText').textContent, cs['Speech recognition sample']);
 
@@ -174,10 +184,8 @@ assert.equal(
 assert.match(el('avatarAnimationLibrary').textContent, /Přehrává se první klip do 300 sekund/);
 assert.equal(w.HlasI18n.t('Unlisted\n    text'), 'Unlisted\n    text');
 const bubbleLabels = [
-  ['#projectChatContext [role="status"] span', 'Active bubble', 'Aktivní bublina'],
-  ['#projectEditorTitle', 'Edit bubble', 'Upravit bublinu'],
-  ['#removeProjectBubble', 'Remove bubble', 'Odebrat bublinu'],
-  ['#projectEditorForm button[type="submit"]', 'Save bubble', 'Uložit bublinu'],
+  ['#knowledgePinsTab', 'Bubbles', 'Bubliny'],
+  ['#knowledgeHistoryTab', 'Messages', 'Zprávy'],
 ];
 for (const [selector, , czech] of bubbleLabels)
   assert.equal(d.querySelector(selector).textContent.trim(), czech);
@@ -189,12 +197,13 @@ assert.deepEqual(optionLabels('llmProvider'), ['ChatGPT', 'Ollama']);
 assert.deepEqual(optionLabels('themeColor'), [
   'Amber',
   'Blue',
+  'Gray',
   'Green',
-  'Jarvis',
   'Purple',
   'Rose',
+  'Turquoise',
 ]);
-assert.equal(el('themeColor').value, 'amber');
+assert.equal(el('themeColor').value, 'gray');
 assert.equal(el('sampleText').textContent, cs['Speech recognition sample']);
 assert.equal(w.HlasI18n.t('Načtení / stažení:'), 'Loading / download:');
 assert.equal(d.documentElement.lang, 'en');
@@ -325,7 +334,7 @@ await settle();
 await change('uiLanguage', 'cs');
 await settle();
 assert.equal(el('themeColor').options[0].label, 'Fialová');
-assert.equal(el('themeColor').value, 'amber');
+assert.equal(el('themeColor').value, 'gray');
 assert.equal(el('sampleText').textContent, en['Speech recognition sample']);
 assert.equal(el('languageHeading').textContent, 'Jazyky');
 for (const [node, , czech] of settingsLabels) assert.equal(node.textContent.trim(), czech);

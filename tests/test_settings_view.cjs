@@ -723,13 +723,32 @@ async function page(conversation = false, legacy = null) {
     re(id).value = 'First reply\nSecond reply';
     re(id).dispatchEvent(new rw.Event('change'));
   }
-  re('jarvisIdle').checked = true;
-  re('jarvisIdle').dispatchEvent(new rw.Event('change'));
+  const jarvisLayers = {
+    jarvisShowEffects: false,
+    jarvisShowSolarSystem: false,
+    jarvisSunCentered: true,
+  };
+  assert.deepEqual(
+    Array.from(
+      re('jarvisSettingsFields').querySelectorAll('input[type="checkbox"]'),
+      (input) => input.id,
+    ),
+    Object.keys(jarvisLayers),
+  );
+  for (const [id, value] of Object.entries(jarvisLayers)) {
+    assert.ok(re(id).closest('#jarvisSettingsFields'));
+    assert.equal(re(id).checked, !value);
+    re(id).checked = value;
+    re(id).dispatchEvent(new rw.Event('change'));
+  }
   await rw.HlasSettings.beforeSend();
-  assert.equal(config.values.jarvisIdle, true);
   const jarvisReload = await page(true);
-  assert.equal(jarvisReload.window.document.getElementById('jarvisIdle').checked, true);
+  assert.equal(jarvisReload.window.document.getElementById('jarvisIdle'), null);
   assert.equal(jarvisReload.window.document.getElementById('avatarIdle').checked, false);
+  for (const [id, value] of Object.entries(jarvisLayers)) {
+    assert.equal(config.values[id], value);
+    assert.equal(jarvisReload.window.document.getElementById(id).checked, value);
+  }
   for (const id of jarvisFields) {
     assert.equal(
       jarvisReload.window.document.getElementById(id).value,

@@ -9,6 +9,7 @@ import time
 from urllib.parse import urlencode
 from urllib.request import urlopen
 from mika import met_weather
+from mika.location_context import validate_location
 
 
 POSTCODE = re.compile(
@@ -32,6 +33,18 @@ COUNTRY_ALIASES = {
 
 class WeatherUnavailable(Exception):
     """The weather provider failed or returned invalid data."""
+
+
+_PROVIDER_ERRORS = (
+    OSError,
+    HTTPException,
+    ValueError,
+    KeyError,
+    TypeError,
+    IndexError,
+    OverflowError,
+    EOFError,
+)
 
 
 def _read(url, **params):
@@ -105,7 +118,22 @@ def _find_place(text, language, _day):
         return None
     place = results[0]
     label = ", ".join(dict.fromkeys(filter(None, (place["name"], place.get("country")))))
-    return place["latitude"], place["longitude"], label
+    coordinates = validate_location(
+        {"mode": "browser", "latitude": place["latitude"], "longitude": place["longitude"]}
+    )
+    return coordinates["latitude"], coordinates["longitude"], label
+
+
+def resolve_static_place(text, language):
+    day = time.monotonic() // 86_400
+    try:
+        for name in _place_queries(text):
+            place = _find_place(name, language, day)
+            if place is not None:
+                return place
+        return None
+    except _PROVIDER_ERRORS as error:
+        raise WeatherUnavailable from error
 
 
 @lru_cache(maxsize=64)
@@ -129,11 +157,8 @@ def current_weather(location, language, provider="open-meteo", refresh_minutes=1
     now = time.monotonic()
     try:
         if location["mode"] == "static":
-            for name in _place_queries(location["text"]):
-                place = _find_place(name, language, now // 86_400)
-                if place is not None:
-                    break
-            else:
+            place = resolve_static_place(location["text"], language)
+            if place is None:
                 return None
             latitude, longitude, label = place
         else:
@@ -149,14 +174,5 @@ def current_weather(location, language, provider="open-meteo", refresh_minutes=1
         if type(temperature) not in (int, float) or not math.isfinite(temperature):
             raise ValueError("Invalid current temperature.")
         return {**conditions, "place": label}
-    except (
-        OSError,
-        HTTPException,
-        ValueError,
-        KeyError,
-        TypeError,
-        IndexError,
-        OverflowError,
-        EOFError,
-    ) as error:
+    except _PROVIDER_ERRORS as error:
         raise WeatherUnavailable from error

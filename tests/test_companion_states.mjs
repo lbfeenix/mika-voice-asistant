@@ -149,6 +149,13 @@ assert.equal(runtime.active, null, 'Removing an active definition restores norma
   await settle();
   assert.equal(saved.length, 1);
   const row = document.querySelector('#stateItems details[data-state-id]');
+  for (const [field, title] of [
+    ['startEvents', 'Starting events'],
+    ['endEvents', 'Ending events'],
+  ]) {
+    const checkbox = row.querySelector(`[data-field="${field}"]`);
+    assert.equal(checkbox.closest('fieldset').querySelector(':scope > legend').textContent, title);
+  }
   const change = async (field, value) => {
     const input = row.querySelector(`[data-field="${field}"]`);
     if (input.type === 'checkbox') input.checked = value;

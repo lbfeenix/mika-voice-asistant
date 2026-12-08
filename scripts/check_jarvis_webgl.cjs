@@ -22,6 +22,7 @@ const path = require('node:path');
 const { readTemplates } = require('../tests/page-fixture.cjs');
 
 const root = path.resolve(__dirname, '..');
+const maximumZoomScale = 600 * 12;
 const output = path.join(root, 'test-output', 'jarvis-webgl');
 fs.mkdirSync(output, { recursive: true });
 app.setPath('userData', path.join(output, 'profile'));
@@ -37,14 +38,14 @@ app.whenReady().then(async () => {
     await window.loadURL(
       'data:text/html,<body style="margin:0;display:flex;background:%23050c12;color:white">',
     );
-    for (const name of ['jarvis-scene.js', 'jarvis-webgl.js'])
+    for (const name of ['jarvis-scene.js', 'jarvis-satellites.js', 'jarvis-webgl.js'])
       await window.webContents.executeJavaScript(
         fs.readFileSync(path.join(root, 'web', name), 'utf8'),
       );
+    const readMap = (filename) =>
+      JSON.parse(fs.readFileSync(path.join(root, 'web/assets/jarvis', filename), 'utf8'));
     const readCoastlines = (filename) =>
-      JSON.parse(
-        fs.readFileSync(path.join(root, 'web/assets/jarvis', filename), 'utf8'),
-      ).coordinates.map((line) =>
+      readMap(filename).coordinates.map((line) =>
         line.map(([longitude, latitude]) => {
           const lon = (longitude * Math.PI) / 180,
             lat = (latitude * Math.PI) / 180;
@@ -53,6 +54,9 @@ app.whenReady().then(async () => {
       );
     const coastlines = readCoastlines('earth-coastlines.json');
     const detailedCoastlines = readCoastlines('earth-coastlines-detail.json');
+    const magneticLines = JSON.parse(
+      fs.readFileSync(path.join(root, 'web/assets/jarvis/earth-magnetic-field.json'), 'utf8'),
+    ).coordinates;
     await window.webContents.executeJavaScript(`
       window.scene = new JarvisScene(() => {
         window.seed = (Math.imul(window.seed || 42,1664525)+1013904223) >>> 0;
@@ -70,7 +74,7 @@ app.whenReady().then(async () => {
       reference.width = reference.height = 640;
       document.body.append(reference);
       window.render = (rotation, inputLevel=0, outputLevel=0, size=600) => {
-        const options = { width:640,height:640,ratio:1,size,phase:0.8,spin:0.8,
+        const options = { width:640,height:640,ratio:1,size,phase:0.8,
           rotation,inputLevel,outputLevel,glow:1,voice:0 };
         gpu.render(options);
         const painter=reference.getContext('2d');
@@ -93,7 +97,7 @@ app.whenReady().then(async () => {
     for (const [name, rotation, input, speech, size = 600] of [
       ['detail', { x: 0, y: 0, z: 0 }, 0, 0, 1100],
       ['front', { x: 0, y: 0, z: 0 }, 0, 0],
-      ['maximum-zoom', { x: 0, y: 0, z: 0 }, 0, 0, 4400],
+      ['maximum-zoom', { x: 0, y: 0, z: 0 }, 0, 0, maximumZoomScale],
       ['side', { x: 0.3, y: 1.3, z: 0.2 }, 0, 0],
       ['speech', { x: 0.2, y: 0.4, z: 0 }, 0.8, 0.7],
     ]) {
@@ -112,6 +116,153 @@ app.whenReady().then(async () => {
         (await window.webContents.capturePage()).toPNG(),
       );
     }
+    for (const name of ['vendor/astronomy.browser.min.js', 'jarvis-astronomy.js']) {
+      await window.webContents.executeJavaScript(
+        fs.readFileSync(path.join(root, 'web', name), 'utf8'),
+      );
+    }
+    const starCatalog = JSON.parse(
+      fs.readFileSync(path.join(root, 'web/assets/jarvis/bright-stars.json'), 'utf8'),
+    );
+    const solar = await window.webContents.executeJavaScript(`(() => {
+      const model = new JarvisAstronomy.JarvisAstronomy(Astronomy, ${JSON.stringify(starCatalog.stars)});
+      const time = Date.UTC(2026, 11, 7);
+      const gl = gpu.gl;
+      const draw = gl.drawArraysInstanced.bind(gl);
+      let draws = 0;
+      gl.drawArraysInstanced = (...args) => { draws++; draw(...args); };
+      const options = { width: 640, height: 640, size: 600, rotation: { x: 0.52, y: 0, z: 0 },
+        phase: 0, inputLevel: 0, outputLevel: 0, glow: 1, voice: 0 };
+      gpu.render({ ...options, astronomy: model.at(time), showEffects: false });
+      const stars = gpu.stars;
+      const orbits = gpu.orbits;
+      const bodies = gpu.bodies;
+      const pixels = new Uint8Array(640 * 640 * 4);
+      gl.readPixels(0, 0, 640, 640, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const visible = pixels.filter((value, index) => index % 4 === 3 && value > 20).length;
+      const initialDraws = draws;
+      draws = 0;
+      gpu.render({ ...options, astronomy: model.at(time + 60_000) });
+      const sunEffectDraws = draws;
+      const reused = gpu.stars === stars && gpu.orbits !== orbits && gpu.bodies !== bodies;
+      const currentOrbits = gpu.orbits;
+      const bytes = stars.bytes + orbits.bytes + bodies.bytes;
+      draws = 0;
+      const earthView = model.at(time + 60_000, false);
+      gpu.render({ ...options, astronomy: earthView });
+      const earthDraws = draws;
+      const earthReused = gpu.stars === stars && gpu.orbits === currentOrbits;
+      const aim = JarvisMath.rotationMatrix(-1.48, -0.15, 0);
+      const sun = earthView.markers.find(body => body.name === 'Sun');
+      const [x, y] = JarvisAstronomy.projectBody(sun.point, aim, options.size, earthView);
+      const pixel = new Uint8Array(4);
+      gpu.render({ ...options, viewMatrix: aim, astronomy: earthView });
+      gl.readPixels(Math.round(320 + x), Math.round(320 - y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      const sunAlpha = pixel[3];
+      draws = 0;
+      gpu.render(options);
+      const globeDraws = draws;
+      const released = !gpu.stars && !gpu.orbits && !gpu.bodies;
+      draws = 0;
+      gpu.render({ ...options, showEarth: false });
+      const effectDraws = draws;
+      gl.drawArraysInstanced = draw;
+      return { initialDraws, sunEffectDraws, effectDraws, earthDraws, globeDraws, visible, reused, earthReused, released, bytes, sunAlpha,
+        error: gl.getError() };
+    })()`);
+    assert.equal(solar.error, 0);
+    assert.equal(solar.initialDraws, 3);
+    assert.ok(solar.effectDraws > 0);
+    assert.equal(solar.sunEffectDraws, solar.initialDraws + solar.effectDraws);
+    assert.equal(solar.earthDraws, solar.globeDraws + 3);
+    assert.ok(solar.earthReused);
+    assert.ok(solar.sunAlpha > 220, 'The physically projected solar disk is visible in WebGL');
+    assert.ok(solar.visible > 1000 && solar.reused && solar.released);
+    const satellites = await window.webContents.executeJavaScript(`(() => {
+      const gl = gpu.gl;
+      const points = new Float32Array([
+        0.22, 0, 0, 0.26, 0, 0,
+        0.3, 0, 0, 0.3, 0, 0,
+        0.4, 0, 0, 0.4, 0, 0,
+        0, 0, -0.3, 0, 0, -0.3,
+      ]);
+      const satelliteFrame = { points, blend: 0.5 };
+      const identity = JarvisMath.rotationMatrix(0, 0, 0);
+      const options = { width:640, height:640, size:600, planetMatrix:identity,
+        showEarth:false, showEffects:false, satelliteFrame, phase:0, inputLevel:0, outputLevel:0 };
+      const pointAlpha = (x, y) => {
+        const pixel = new Uint8Array(4);
+        gl.readPixels(x, 639-y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return pixel[3];
+      };
+      gpu.render(options);
+      const batch = gpu.satellites;
+      const bright = pointAlpha(464, 320);
+      const leo = pointAlpha(500, 320);
+      const meo = pointAlpha(560, 320);
+      const rear = pointAlpha(320, 320);
+      gpu.render({ ...options, showEarth:true });
+      const occluded = pointAlpha(320, 320);
+      const reused = gpu.satellites === batch;
+      gpu.render({ ...options, showEarth:true, satelliteFrame:null });
+      const earth = pointAlpha(320, 320);
+      const painter = reference.getContext('2d');
+      painter.setTransform(1,0,0,1,0,0);
+      painter.clearRect(0,0,640,640);
+      painter.translate(320,320);
+      painter.scale(600,600);
+      JarvisSatellites.paintSatellites(painter, satelliteFrame, identity, 600, true);
+      return { bright, leo, meo, rear, occluded, earth, reused, released: !gpu.satellites,
+        canvasBright: painter.getImageData(464,320,1,1).data[3],
+        canvasLeo: painter.getImageData(500,320,1,1).data[3],
+        canvasMeo: painter.getImageData(560,320,1,1).data[3],
+        canvasOccluded: painter.getImageData(320,320,1,1).data[3], error:gl.getError() };
+    })()`);
+    assert.equal(satellites.error, 0);
+    assert.ok(satellites.bright > 15 && satellites.rear > 15);
+    assert.equal(satellites.occluded, satellites.earth);
+    assert.ok(satellites.canvasBright > 15 && satellites.canvasOccluded === 0);
+    for (const [geo, leo, meo] of [
+      [satellites.bright, satellites.leo, satellites.meo],
+      [satellites.canvasBright, satellites.canvasLeo, satellites.canvasMeo],
+    ]) {
+      assert.ok(
+        Math.max(geo, leo, meo) - Math.min(geo, leo, meo) <= 2,
+        'Satellite opacity is uniform',
+      );
+    }
+    assert.ok(satellites.reused && satellites.released);
+    const magnetic = await window.webContents.executeJavaScript(`(() => {
+      const gl=gpu.gl;
+      const lines=${JSON.stringify(magneticLines)};
+      const bufferData=gl.bufferData.bind(gl), draw=gl.drawArraysInstanced.bind(gl);
+      let uploads=0, draws=0;
+      gl.bufferData=(...args)=>{uploads++; return bufferData(...args);};
+      gl.drawArraysInstanced=(...args)=>{draws++; return draw(...args);};
+      gpu.setMagneticLines(lines);
+      gpu.setMagneticLines(lines);
+      const options={width:640,height:640,size:600,phase:0,
+        rotation:{x:0,y:0,z:0},inputLevel:0,outputLevel:0,glow:1,voice:0,
+        showEarth:false,showEffects:false,magneticOpacity:1};
+      gpu.render(options);
+      const pixels=new Uint8Array(640*640*4);
+      gl.readPixels(0,0,640,640,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      const visible=pixels.some((value, index)=>index%4===3 && value>10);
+      const shownDraws=draws;
+      draws=0;
+      gpu.render({...options,magneticOpacity:0});
+      const hiddenDraws=draws;
+      const bytes=gpu.magnetic.bytes;
+      gpu.setMagneticLines(null);
+      gl.bufferData=bufferData;
+      gl.drawArraysInstanced=draw;
+      return {uploads,shownDraws,hiddenDraws,bytes,visible,error:gl.getError()};
+    })()`);
+    assert.equal(magnetic.error, 0);
+    assert.equal(magnetic.uploads, 1, 'Magnetic lines upload only once per graphics context');
+    assert.equal(magnetic.shownDraws, 1, 'All magnetic lines use a single draw call');
+    assert.equal(magnetic.hiddenDraws, 0, 'Hidden layers do not make draw calls');
+    assert.ok(magnetic.visible && magnetic.bytes < 128 * 1024);
     const lineWidths = await window.webContents.executeJavaScript(`(() => {
       const originalDraw=gpu.draw;
       const line=[[[-0.5,0,Math.sqrt(0.75)],[0.5,0,Math.sqrt(0.75)]]];
@@ -119,8 +270,8 @@ app.whenReady().then(async () => {
       gpu.draw=function(batch) {
         if(batch===this.coast || batch===this.detailedCoast) originalDraw.call(this,batch);
       };
-      const widths=[600,4400].map(size=>{
-        gpu.render({width:640,height:640,size,phase:0,spin:0,
+      const widths=[600,${maximumZoomScale}].map(size=>{
+        gpu.render({width:640,height:640,size,phase:0,
           rotation:{x:0,y:0,z:0},inputLevel:0,outputLevel:0,glow:0,voice:0});
         const gl=gpu.gl, pixels=new Uint8Array(640*4);
         gl.readPixels(320,0,1,640,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
@@ -143,15 +294,15 @@ app.whenReady().then(async () => {
       let uploads=0;
       gl.bufferData=(...args)=>{uploads++; return bufferData(...args);};
       const checkDetail=(size,ratio=1)=>{
-        gpu.render({width:640,height:640,ratio,size,phase:0.8,spin:0.8,
+        gpu.render({width:640,height:640,ratio,size,phase:0.8,
           rotation:{x:0,y:0,z:0},inputLevel:0,outputLevel:0,glow:1,voice:0});
         selections.push(gpu.detailedCoastActive);
       };
       checkDetail(600);
-      checkDetail(800);
-      checkDetail(700);
-      checkDetail(600);
-      checkDetail(400,2);
+      checkDetail(1050);
+      checkDetail(920);
+      checkDetail(820);
+      checkDetail(525,2);
       for(let i=0;i<60;i++) checkDetail(i%2 ? 600 : 1100);
       if(uploads!==0) throw new Error('Zoom uploaded geometry again.');
       gl.bufferData=bufferData;
@@ -179,7 +330,7 @@ app.whenReady().then(async () => {
       scene.buildFrame=()=>{throw new Error('CPU geometry rebuilt during GPU rendering.');};
       const start=performance.now();
       for(let i=0;i<300;i++) gpu.render({width:640,height:640,ratio:1,size:600,
-        phase:i/30,spin:i/30,rotation:{x:0,y:0,z:0},inputLevel:0,outputLevel:0,glow:1,voice:0});
+        phase:i/30,rotation:{x:0,y:0,z:0},inputLevel:0,outputLevel:0,glow:1,voice:0});
       const elapsed=performance.now()-start;
       gpu.dispose();
       return {initial,replaced,restored,selections:selections.slice(0,5),uploads,
@@ -193,20 +344,32 @@ app.whenReady().then(async () => {
     assert.equal(lifecycle.restored.error, 0);
     assert.deepEqual(lifecycle.selections, [false, true, true, false, true]);
     const jarvisTemplate = readTemplates('jarvisDisplayTemplate');
+    const globeMaps = Object.fromEntries(
+      ['earth-coastlines.json', 'earth-coastlines-detail.json', 'earth-magnetic-field.json'].map(
+        (name) => ['/assets/jarvis/' + name, readMap(name)],
+      ),
+    );
     await window.webContents.executeJavaScript(`
       document.body.insertAdjacentHTML('beforeend',
         '<div id="avatarStage" style="position:fixed;left:0;top:0;width:500px;height:600px"></div>'+
         '<audio id="speechPlayer"></audio><input id="avatarEnabled" type="checkbox" checked>'+
+        '<input id="jarvisShowSolarSystem" type="checkbox" checked hidden>'+
+        '<input id="jarvisSunCentered" type="checkbox" hidden>'+
         ${JSON.stringify(jarvisTemplate)});
       Object.defineProperty(document,'hidden',{value:false,configurable:true});
       window.IntersectionObserver=class { observe() {} };
       window.HlasResources={active:false};
+      window.JarvisSatellites=undefined;
       window.mapRequests=[];
+      const globeMaps=${JSON.stringify(globeMaps)};
       window.fetch=async(url)=>{
+        if(url.endsWith('bright-stars.json'))
+          return {ok:true,json:async()=>(${JSON.stringify(starCatalog)})};
         mapRequests.push(url);
-        return {ok:true,json:async()=>({type:'MultiLineString',coordinates:[[[0,0],[1,1]]]})};
+        return {ok: Boolean(globeMaps[url]), json:async()=>globeMaps[url]};
       };
       window.nextFrame=null;
+      window.captureFrame=requestAnimationFrame.bind(window);
       window.requestAnimationFrame=callback=>{window.nextFrame=callback;return 1;};
       window.cancelAnimationFrame=()=>{window.nextFrame=null;};
       window.driverCreations=0;
@@ -265,13 +428,78 @@ app.whenReady().then(async () => {
     assert.deepEqual(controller.mapRequests.sort(), [
       '/assets/jarvis/earth-coastlines-detail.json',
       '/assets/jarvis/earth-coastlines.json',
+      '/assets/jarvis/earth-magnetic-field.json',
     ]);
+    await window.webContents.insertCSS(
+      fs.readFileSync(path.join(root, 'web/styles/style.css'), 'utf8'),
+    );
+    await window.webContents.executeJavaScript(`(async () => {
+      canvas.hidden = reference.hidden = true;
+      const stage = document.getElementById('avatarStage');
+      stage.style.width = '780px';
+      stage.style.height = '660px';
+      document.getElementById('avatarEnabled').style.display = 'none';
+      Date.now = () => Date.UTC(2026, 11, 7);
+      HlasJarvis.setActive(true);
+      nextFrame(performance.now() + 1000);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      nextFrame(performance.now() + 1100);
+      const labels = document.getElementById('jarvisAstronomyLabels');
+      const sun = [...labels.children].find(label => label.textContent === 'Sun');
+      if (labels.hidden || !labels.textContent.includes('Moon') || !sun ||
+          sun.style.visibility !== 'hidden' || driverGpu.gl.getError())
+        throw new Error('The close camera did not keep off-screen bodies out of the picture.');
+      await new Promise(resolve => captureFrame(() => captureFrame(resolve)));
+    })()`);
+    fs.writeFileSync(
+      path.join(output, 'earth-with-stars-and-planets.png'),
+      (await window.webContents.capturePage({ x: 0, y: 0, width: 780, height: 660 })).toPNG(),
+    );
+    await window.webContents.executeJavaScript(`(async () => {
+      const globe = document.getElementById('jarvisAvatar');
+      for (let i = 0; i < 20; i++) globe.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      globe.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+      globe.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+      nextFrame(performance.now() + 1200);
+      const labels = document.getElementById('jarvisAstronomyLabels');
+      const visible = [...labels.children]
+        .filter(label => label.style.visibility !== 'hidden').map(label => label.textContent);
+      if (!visible.includes('Sun') || driverGpu.gl.getError())
+        throw new Error('The Sun did not appear when the camera turned toward it.');
+      await new Promise(resolve => captureFrame(() => captureFrame(resolve)));
+    })()`);
+    fs.writeFileSync(
+      path.join(output, 'earth-true-scale-sun.png'),
+      (await window.webContents.capturePage({ x: 0, y: 0, width: 780, height: 660 })).toPNG(),
+    );
+    await window.webContents.executeJavaScript(`(async () => {
+      const solarSystem = document.getElementById('jarvisShowSolarSystem');
+      const labels = document.getElementById('jarvisAstronomyLabels');
+      solarSystem.checked = false;
+      solarSystem.dispatchEvent(new Event('change'));
+      nextFrame(performance.now() + 1300);
+      if (!labels.hidden || driverGpu.bodies)
+        throw new Error('The solar system setting did not hide the bodies and labels.');
+      solarSystem.checked = true;
+      solarSystem.dispatchEvent(new Event('change'));
+      const sun = document.getElementById('jarvisSunCentered');
+      sun.checked = true;
+      sun.dispatchEvent(new Event('change'));
+      nextFrame(performance.now() + 1400);
+      if (labels.hidden || !labels.textContent.includes('Earth') || driverGpu.gl.getError())
+        throw new Error('The rendered Sun-centered view is incomplete.');
+      await new Promise(resolve => captureFrame(() => captureFrame(resolve)));
+    })()`);
+    fs.writeFileSync(
+      path.join(output, 'solar-system.png'),
+      (await window.webContents.capturePage({ x: 0, y: 0, width: 780, height: 660 })).toPNG(),
+    );
     fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
     fs.writeFileSync(
       path.join(root, 'logs', 'jarvis-webgl-result.json'),
-      JSON.stringify({ results, lineWidths, lifecycle, controller }, null, 2),
+      JSON.stringify({ results, solar, magnetic, lineWidths, lifecycle, controller }, null, 2),
     );
-    console.log(JSON.stringify({ results, lifecycle, controller }, null, 2));
+    console.log(JSON.stringify({ results, solar, magnetic, lifecycle, controller }, null, 2));
     app.exit(0);
   } catch (error) {
     console.error(error);

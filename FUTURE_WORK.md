@@ -2,7 +2,7 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated December 6, 2026.
+Open tasks and deferred ideas. Updated December 9, 2026.
 Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
@@ -31,49 +31,18 @@ Idea recorded on November 19, 2026; defer implementation for now. The user prefe
 
 **Confirmed intent on November 22, 2026:** create a shared long-term context store accessible to Mika and ChatGPT.
 
-Project bubbles already support manual management in SQLite and dedicated MCP search and reading
-for explicitly shared project records. The remaining work covers connection to the ChatGPT account
-in use, long-term hosting, shared writes, and other kinds of long-term memory.
-[Project records](docs/conversation.md#project-records).
+Knowledge already supports manual management of projects, memories and other lists in SQLite.
+Design a shared read/write interface, a connection to the ChatGPT account in use, and long-term
+operation. [Knowledge map, memory and projects](docs/conversation.md#knowledge-map-memory-and-projects).
 
 Example: discuss project development in ChatGPT and save conclusions; later ask Mika “Where did we leave off?” to retrieve current status from the same store. Explicit corrections should become available to both clients without manually transferring between two memory copies.
 
 - **Architecture:** extract a memory service with a shared database and MCP interface for search, reading, writing, updates and explicit forgetting. Route both clients' writes through the service. Build on existing SQLite storage, memories, source-linked summaries and Mika's local MCP client; design migration and connections before implementation.
 - **Availability and operation:** decide between local operation with ChatGPT connectivity and a separately hosted service. Local operation requires a running computer; remote operation adds hosting requirements. Verify read/write availability in the user's ChatGPT account and interface, authentication and connectivity. Mika must remain functional without shared memory, with independent LLM, STT, TTS and avatar.
 - **Content:** distinguish projects (status, decisions, open questions and next steps), conversation/topic summaries and long-term memories/preferences. Preserve provenance, creation/update times and available source message links. Distinguish confirmed user claims from model summaries and inferences.
-- **First version:** extend targeted search, reading and manual management to other shared content. Add explicit saving, updates and forgetting through MCP. Select bounded relevant excerpts for context. Defer automatic memory inference and contradiction merging until consent rules and quality verification are designed.
+- **First version:** enable targeted search and reading for selected Knowledge content. Add explicit saving, updates and forgetting through MCP. Select bounded relevant excerpts for context. Defer automatic memory inference and contradiction merging until consent rules and quality verification are designed.
 - **Sharing scope:** this is a custom shared memory, not automatic access to built-in ChatGPT memory or its entire history. Share selected saved information; preserve separate conversations and personality profiles. This does not revive the frozen experiment controlling Mika's entire conversation through ChatGPT.
 - **Management and reliability:** design change history, protection against concurrent overwriting, duplicates and contradictions, backups and restoration. Define private/shared data and client permissions. Clarify forgetting effects on summaries, source messages and backups; automatic summaries must not overwrite confirmed long-term facts without checks. Treat stored content as reference data rather than action instructions.
-
-## 💡 Additional local LLM providers
-
-In **Settings → AI model and chat (LLM)**, offer more options for running models locally
-alongside Ollama.
-
-- **llama.cpp** through its local HTTP server, `llama-server`.
-  [Server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
-- **LM Studio** through its local API server.
-  [Server documentation](https://lmstudio.ai/docs/developer/core/server).
-
-Evaluate a common OpenAI-compatible interface for model listing and streaming chat. Verify that
-replies can be canceled and expose tools such as web search and local commands according to each
-model's capabilities. Default to a local address and operation without another subscription.
-
-## 💡 Additional online LLM providers
-
-Alongside ChatGPT, first evaluate direct integrations with two providers in
-**Settings → AI model and chat (LLM)**.
-
-- **Gemini** as an alternative for Czech conversation. Compare the quality of Czech replies and
-  try built-in Google Search, including sources in the answer.
-  [Gemini API documentation](https://aistudio.google.com/docs/google-search).
-- **Groq** for fast cloud inference, trying larger models and calling tools. Evaluate built-in
-  web search with models that support it. [Groq tool documentation](https://console.groq.com/docs/tool-use/overview).
-- **OpenRouter** later as a single gateway to more models from different providers.
-  [OpenRouter documentation](https://openrouter.ai/docs/quickstart).
-
-Before integrating, check that the selected models and search features are available on free
-tiers or through accounts and subscriptions already in use.
 
 ## 💡 Further vocal reaction development
 
@@ -96,10 +65,6 @@ The goal is to prepare an installer and updates for other users.
 - Before public distribution, inventory licenses for code, bundled libraries and runtimes, STT/TTS weights, voice references, preset characters, animations, sounds, textures and other assets. Record origin, author, specific license, redistribution/modification permission, commercial restrictions and attribution; replace or exclude items with missing or unclear rights. Private use or download availability does not establish redistribution rights.
 - Prepare clean installation for another user: separate application files from writable settings, models and history, preserve custom content and explicit empty values during updates, and exclude personal data and credentials. Verify installation, update, removal and first launch on a clean computer; review applicable sign-in and external service distribution terms before release.
 
-## 💡 Retrieving older history
-
-- Refine targeted retrieval of longer original passages outside current context. Determine when summaries, local search and bounded excerpts are insufficient; coordinate continuity with topic organization.
-
 ## 💡 Google Calendar and Tasks: spoken reminders
 
 Idea confirmed by the user on November 15, 2026.
@@ -116,7 +81,7 @@ Intent confirmed by the user on November 20, 2026.
 
 Continue gradually extending and refining it through everyday experience and agreement with the user, especially its visual appearance, audio reactions and interactions. Determine specific features, scope and priorities as development proceeds; this entry establishes no fixed enhancement list. Preserve clarity and switching between Jarvis and Avatar display modes, and verify performance during ordinary voice operation.
 
-User idea from November 20, 2026: eventually add cities, places of interest or elevations on Earth as additional data layers. The downloaded map currently contains only coastlines, so these require separate sources. Design presentation and scope later with clarity and performance in mind. Record as future work only, without implementation.
+Design additional Earth layers for points of interest, cities beyond the current selection of capitals, and elevations. Consider readability, data sources and performance. The [Jarvis documentation](docs/avatar.md#jarvis-display-mode) describes the existing layers.
 
 User idea from November 20, 2026: when commanding Jarvis to dance to music, enable music visualization through its waves. Drive them using the actual amplitude and frequency spectrum of captured music; volume affects wave size and frequency components their shape. Reuse the application's music input so visualization also works with system audio capture, not only a microphone. Record as future work only, without implementation. Other ideas from that discussion, such as a custom hologram bow, are outside the scope of this task.
 
@@ -222,16 +187,6 @@ Confirmed plan agreed with the user on November 7, 2026; implement in the future
 - **Web.** Use `getDisplayMedia()` to let the user select and confirm a tab, window or monitor each
   time they start sharing. [Screen Capture specification](https://www.w3.org/TR/screen-capture/)
 
-## 💡 SearXNG as an additional web search provider
-
-Add **SearXNG** to the existing selection under **Settings → AI model and chat (LLM) →
-Web search**. When selected, show an address field for a self-hosted instance with the JSON API
-enabled. It can run on the same computer or home network without exposing a port to the internet.
-
-Send queries to `/search` with `format=json` and reuse the current `web_search` tool, source display
-and error reporting. Users can select one search provider for their local model.
-[SearXNG JSON API documentation](https://docs.searxng.org/dev/search_api.html).
-
 ## 💡 Watch data synchronization
 
 A dedicated mobile app is the preferred approach. See the local notes in `.local/mobile-app.md`.
@@ -290,6 +245,36 @@ Expanded following discussion with the user on November 10, 2026. Two types of 3
 - Retain the current simple presentation, optionally with solid-color or gradient backgrounds. Assess chat readability, portrait and full-body framing, the shadow under the feet, asset sizes and performance impact.
 - Store environment selection and editable parameters in `.local/config.json` with distribution defaults in `config.defaults.json`; preserve user changes and explicit empty values. Keep images, textures, models and the environment catalog separate from application code so content changes do not require code changes.
 
+## ❌ Additional local LLM providers
+
+In **Settings → AI model and chat (LLM)**, offer more options for running models locally
+alongside Ollama.
+
+- **llama.cpp** through its local HTTP server, `llama-server`.
+  [Server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+- **LM Studio** through its local API server.
+  [Server documentation](https://lmstudio.ai/docs/developer/core/server).
+
+Evaluate a common OpenAI-compatible interface for model listing and streaming chat. Verify that
+replies can be canceled and expose tools such as web search and local commands according to each
+model's capabilities. Default to a local address and operation without another subscription.
+
+## ❌ Additional online LLM providers
+
+Alongside ChatGPT, first evaluate direct integrations with two providers in
+**Settings → AI model and chat (LLM)**.
+
+- **Gemini** as an alternative for Czech conversation. Compare the quality of Czech replies and
+  try built-in Google Search, including sources in the answer.
+  [Gemini API documentation](https://aistudio.google.com/docs/google-search).
+- **Groq** for fast cloud inference, trying larger models and calling tools. Evaluate built-in
+  web search with models that support it. [Groq tool documentation](https://console.groq.com/docs/tool-use/overview).
+- **OpenRouter** later as a single gateway to more models from different providers.
+  [OpenRouter documentation](https://openrouter.ai/docs/quickstart).
+
+Before integrating, check that the selected models and search features are available on free
+tiers or through accounts and subscriptions already in use.
+
 ## ❌ Additional bones and custom expressions in VRMA animations
 
 Deferred by agreement on November 6, 2026; do not implement now.
@@ -317,15 +302,6 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 
 An interesting idea, rejected by the user on November 17, 2026; do not implement. The original proposal included waving to address Mika and raising a palm to stop speech playback. The user gestures during ordinary conversation and prefers disabling gesture controls; the risk of accidental activation outweighs the benefit. This decision concerns controlling Mika through camera-detected gestures, rather than animated avatar gestures, presence detection or explicitly taking a photo. PIXY's built-in gesture controls are a separate camera feature.
 
-## ❌ Other LLM providers
-
-Support for providers beyond the local and online options above remains deferred.
-
-- Integrate another provider within the agreed scope. Determine which of its models support streaming,
-  cancellation, context and tools, and explain where text is sent.
-- Preserve the user's budget preference: no additional subscription, preferably free and local;
-  any spending should stay within about USD 15 once unless the user approves a different budget.
-
 ## ❌ MMD support alongside VRM
 
 MMD support is not currently planned or required for further development; assess any integration separately.
@@ -344,6 +320,16 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 - Handle translation during incremental reading, segment ordering, cancellation and replay; assess added latency and preservation of meaning when translating sentence by sentence.
 - Design any timing or highlighting of Czech text alongside foreign-language audio later; translation can change sentence lengths and boundaries.
 - Preserve the decision not to persist audio; replay should respect the currently selected language and voice.
+
+## ❌ SearXNG as an additional web search provider
+
+Add **SearXNG** to the existing selection under **Settings → AI model and chat (LLM) →
+Web search**. When selected, show an address field for a self-hosted instance with the JSON API
+enabled. It can run on the same computer or home network without exposing a port to the internet.
+
+Send queries to `/search` with `format=json` and reuse the current `web_search` tool, source display
+and error reporting. Users can select one search provider for their local model.
+[SearXNG JSON API documentation](https://docs.searxng.org/dev/search_api.html).
 
 ## ❌ Third local speech model alongside Piper and XTTS
 

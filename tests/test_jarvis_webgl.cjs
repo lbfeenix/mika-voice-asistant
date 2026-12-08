@@ -6,6 +6,8 @@ const { readTemplates } = require('./page-fixture.cjs');
 const dom = new JSDOM(
   '<div id="avatarStage"></div><audio id="speechPlayer"></audio>' +
     '<input id="avatarEnabled" type="checkbox" checked>' +
+    '<input id="jarvisShowEffects" type="checkbox" checked>' +
+    '<input id="jarvisShowSolarSystem" type="checkbox">' +
     readTemplates('jarvisDisplayTemplate'),
   { runScripts: 'outside-only' },
 );
@@ -54,7 +56,34 @@ w.cancelAnimationFrame = () => {
   pending = null;
 };
 w.HlasResources = { active: false };
+w.HlasSettings = { csrf: 'test' };
+let workerRequest,
+  workerTerminated = false;
+w.Worker = class {
+  constructor(url) {
+    assert.equal(url, '/jarvis-satellites.js');
+  }
+  postMessage({ timestamp, selected, csrf }) {
+    assert.equal(csrf, 'test');
+    assert.deepEqual(Array.from(selected), ['Geo', 'Leo', 'Meo']);
+    workerRequest = () =>
+      this.onmessage({
+        data: {
+          key: selected.join('/'),
+          frame: {
+            points: new Float32Array(6),
+            start: timestamp,
+            fetchedAt: timestamp,
+          },
+        },
+      });
+  }
+  terminate() {
+    workerTerminated = true;
+  }
+};
 w.eval(fs.readFileSync('web/jarvis-scene.js', 'utf8'));
+w.eval(fs.readFileSync('web/jarvis-satellites.js', 'utf8'));
 w.JarvisScene.prototype.buildFrame = () => {
   throw new Error('GPU animation must not build CPU geometry.');
 };
@@ -79,12 +108,27 @@ assert.equal(frames[0].size, 470);
 assert.equal(canvas.width, 500);
 advance(1100);
 assert.ok(frames[1].phase > frames[0].phase);
+const microphone = {
+  state: 'running',
+  createMediaStreamSource: () => ({ connect() {}, disconnect() {} }),
+  createAnalyser: () => ({
+    disconnect() {},
+    getFloatTimeDomainData: (samples) => samples.fill(0.1),
+  }),
+};
+const stream = {};
+api.attachMicrophone(microphone, stream);
+advance(1200);
+assert.ok(frames[2].inputLevel > 0);
+assert.ok(frames[2].phase - frames[1].phase > frames[1].phase - frames[0].phase);
+assert.equal(frames[2].planetMatrix, frames[1].planetMatrix);
+api.detachMicrophone(stream);
 api.setActive(false);
 assert.equal(disposals, 1);
 assert.equal(canvas.width, 1, 'Switching avatars releases the drawing buffer');
 assert.equal(pending, null);
 api.setActive(true);
-advance(1200);
+advance(1250);
 assert.equal(creations, 2);
 assert.equal(canvas.width, 500);
 
@@ -133,7 +177,35 @@ show.checked = true;
 show.dispatchEvent(new w.Event('change'));
 advance(1600);
 assert.equal(creations, 6);
+assert.equal(workerRequest, undefined, 'Hidden layers do not start a satellite worker');
+const solarSystem = w.document.getElementById('jarvisShowSolarSystem');
+const effects = w.document.getElementById('jarvisShowEffects');
+const defaultSize = frames.at(-1).size;
+canvas.dispatchEvent(new w.KeyboardEvent('keydown', { key: '+' }));
+advance(1650);
+const manualSize = frames.at(-1).size;
+assert.ok(manualSize > defaultSize);
+solarSystem.checked = true;
+solarSystem.dispatchEvent(new w.Event('change'));
+effects.checked = false;
+effects.dispatchEvent(new w.Event('change'));
+advance(1700);
+workerRequest();
+advance(1800);
+assert.equal(frames.at(-1).showEffects, false);
+assert.equal(frames.at(-1).showEarth, true);
+assert.equal(frames.at(-1).magneticOpacity, 1);
+assert.equal(frames.at(-1).size, manualSize, 'Showing satellites preserves manual zoom');
+assert.ok(frames.at(-1).satelliteFrame);
+solarSystem.checked = false;
+solarSystem.dispatchEvent(new w.Event('change'));
+advance(1900);
+assert.equal(frames.at(-1).satelliteFrame, null);
+assert.equal(frames.at(-1).showEarth, false);
+assert.equal(frames.at(-1).magneticOpacity, 0);
+assert.equal(frames.at(-1).size, manualSize, 'Hiding satellites preserves manual zoom');
 w.dispatchEvent(new w.Event('pagehide'));
+assert.ok(workerTerminated);
 assert.equal(pending, null);
 assert.equal(losses, 3);
 dom.window.close();

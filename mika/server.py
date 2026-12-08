@@ -76,7 +76,6 @@ from mika.calendar_mcp import (
 )
 from mika.calendar_questions import calendar_answer, calendar_request
 from mika.mcp_tools import McpToolClient, McpToolServer, PROTOCOL_VERSION
-from mika.project_bubbles import project_tools
 from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
 from mika.reminders import ReminderScheduler
 from mika.topics import TopicOrganizer
@@ -93,10 +92,13 @@ from mika.message_translation import MessageTranslation
 from mika.codex_limits import CodexLimitMonitor
 from mika.elevenlabs_limits import ElevenLabsLimitMonitor
 from mika.development_tasks import DevelopmentTasks, TaskConflict
-from mika.weather import WeatherUnavailable, current_weather
+from mika.weather import WeatherUnavailable, current_weather, resolve_static_place
 from mika.http_requests import discard_small_request_body
+from mika.jarvis_satellites import SatelliteCatalog, SatelliteCatalogUnavailable
 
 ROOT = Path(__file__).resolve().parents[1]
+SATELLITE_CATALOG = SatelliteCatalog(ROOT / ".local" / "jarvis-satellites.json.gz")
+BREAKPOINTS = json.loads((ROOT / "web/styles/breakpoints.json").read_text(encoding="utf-8"))
 ELEVENLABS = ElevenLabs(ROOT / ".local")
 HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
 GOOGLE_CONNECTION = GoogleConnection(ROOT / ".local")
@@ -415,16 +417,12 @@ def reminder_scheduler():
     return REMINDERS
 
 
-def mika_mcp(cancel_event=None, clock=None, *, calendar=True, projects=False):
-    tools = project_tools(data_store()) if projects else ()
-    if not calendar:
-        return McpToolServer(tools)
+def mika_mcp(cancel_event=None, clock=None):
     query = CalendarQuery(
         GOOGLE_CONNECTION, lambda: data_store().effective_settings(), cancel_event
     )
     return McpToolServer(
         (
-            *tools,
             (CALENDAR_TOOL, query),
             (CALENDAR_RANGE_TOOL, query),
             (
@@ -784,25 +782,14 @@ def answer(
         reference = {}
         if uses_model:
             calendar_enabled = bool(values["googleAgendaSources"]["calendarIds"])
-            project = store.project_reference(question)
-            projects_enabled = project is not None
-            if (calendar_enabled or projects_enabled) and (
-                provider == "chatgpt" or client.supports_home_tools(model)
-            ):
+            if calendar_enabled and (provider == "chatgpt" or client.supports_home_tools(model)):
 
                 def mcp_update(message):
                     with CHAT_STATE_LOCK:
                         CHAT["message"] = message
 
                 options.update(
-                    mcp_tools=McpToolClient(
-                        mika_mcp(
-                            CHAT_CANCEL,
-                            client_clock,
-                            calendar=calendar_enabled,
-                            projects=projects_enabled,
-                        ).rpc
-                    ),
+                    mcp_tools=McpToolClient(mika_mcp(CHAT_CANCEL, client_clock).rpc),
                     on_mcp=mcp_update,
                 )
 
@@ -818,8 +805,6 @@ def answer(
             topics = data_store().topic_context(question, explicit_only=not values["topicsEnabled"])
             if topics:
                 reference["topics"] = topics
-            if project:
-                reference["project_bubble"] = project
             if (
                 values["summaryEnabled"]
                 and not values["topicsEnabled"]
@@ -1404,13 +1389,6 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def project_mcp_request(self):
-        token = os.environ.get("MIKA_PROJECT_MCP_TOKEN", "")
-        if len(token) < 32:
-            self.reply(404, {"error": "Project MCP is disabled."})
-            return False
-        return self.local_mcp_request("X-Mika-Project-Token", token)
-
     def json_body(self, maximum=160_000):
         size = int(self.headers.get("Content-Length", "0"))
         if not 0 < size <= maximum:
@@ -1458,6 +1436,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == "/api/jarvis/satellites":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                catalog = SATELLITE_CATALOG.read()
+            except (OSError, SatelliteCatalogUnavailable):
+                self.reply(503, {"error": "The satellite catalog is unavailable."})
+            else:
+                self.reply(200, catalog, extra_headers={"Content-Encoding": "gzip"})
+            return
         if route == "/api/chat/knowledge":
             self.knowledge_request()
             return
@@ -1465,32 +1454,9 @@ class Handler(BaseHTTPRequestHandler):
             if not data_store().boolean_setting("speechEnabled"):
                 self.reply(409, {"error": SPEECH_DISABLED})
                 return
-        if route in ("/mcp", "/mcp/projects"):
-            allowed = (
-                self.project_mcp_request()
-                if route.endswith("/projects")
-                else self.local_mcp_request("Authorization", f"Bearer {APP_TOKEN}")
-            )
-            if allowed:
+        if route == "/mcp":
+            if self.local_mcp_request("Authorization", f"Bearer {APP_TOKEN}"):
                 self.reply(405, b"", extra_headers={"Allow": "POST"})
-            return
-        if route in ("/api/chat/project-bubble", "/api/chat/project-bubble/source"):
-            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
-                self.reply(403, {"error": "Reload the page and try again."})
-                return
-            try:
-                store = data_store()
-                if route.endswith("/source"):
-                    identifier = parse_qs(urlparse(self.path).query).get("id", [""])[0]
-                    result = store.read_project_record(identifier, shared_only=False)["record"]
-                    if result["kind"] != "source":
-                        raise ValueError("Project source not found.")
-                else:
-                    topic = parse_qs(urlparse(self.path).query).get("topic", [None])[0]
-                    result = store.project_bubble_view(topic)
-                self.reply(200, result)
-            except ValueError as exc:
-                self.reply(400, {"error": str(exc)})
             return
         if route in ("/api/codex-limits/events", "/api/elevenlabs-limits/events"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
@@ -1973,6 +1939,9 @@ class Handler(BaseHTTPRequestHandler):
                 )
         elif route == "/vendor/phosphor/light/Phosphor-Light.woff2":
             self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), "font/woff2")
+        elif route == "/breakpoints.mjs":
+            content = f"export const BREAKPOINTS = Object.freeze({json.dumps(BREAKPOINTS)});\n"
+            self.reply(200, content.encode(), "text/javascript; charset=utf-8")
         elif route in (
             "/codex-limits.mjs",
             "/elevenlabs-limits.mjs",
@@ -2102,11 +2071,21 @@ class Handler(BaseHTTPRequestHandler):
             "/desktop.js",
             "/dialogs.js",
             "/display.js",
+            "/jarvis-astronomy.js",
+            "/jarvis-map-labels.js",
+            "/jarvis-satellites.js",
             "/jarvis-scene.js",
             "/jarvis-webgl.js",
             "/jarvis.js",
+            "/assets/jarvis/bright-stars.json",
+            "/assets/jarvis/earth-borders.json",
+            "/assets/jarvis/earth-capitals.json",
             "/assets/jarvis/earth-coastlines-detail.json",
             "/assets/jarvis/earth-coastlines.json",
+            "/assets/jarvis/earth-countries.json",
+            "/assets/jarvis/earth-magnetic-field.json",
+            "/vendor/astronomy.browser.min.js",
+            "/vendor/satellite.min.js",
             "/i18n.js",
             "/locales/en.json",
             "/locales/cs.json",
@@ -2121,7 +2100,6 @@ class Handler(BaseHTTPRequestHandler):
             "/library.js",
             "/topics.js",
             "/knowledge.js",
-            "/project-bubble.js",
             "/project-orbit.js",
             "/memory.js",
             "/reminders.js",
@@ -2138,6 +2116,17 @@ class Handler(BaseHTTPRequestHandler):
                 "json": "application/json",
             }[name.rsplit(".", 1)[1]]
             content = (ROOT / "web" / name).read_bytes()
+            if name.startswith("styles/"):
+                # Expand breakpoint names only in media query conditions.
+                content = re.sub(
+                    rb"(?m)^[ \t]*@media\b[^{]*",
+                    lambda query: re.sub(
+                        rb"--breakpoint-([a-z][a-z0-9-]*)\b",
+                        lambda token: f"{BREAKPOINTS[token[1].decode()]}px".encode(),
+                        query[0],
+                    ),
+                    content,
+                )
             self.reply(200, content, kind + "; charset=utf-8")
         else:
             self.reply(404, {"error": "Not found"})
@@ -2243,6 +2232,26 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self.reply(500, {"error": "The local development action could not be completed."})
             return
+        if route == "/api/location/geocode":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                body = self.json_body(maximum=4096)
+                location = validate_location(body.get("location"))
+                if location and location["mode"] != "static":
+                    raise ValueError("A static location is required.")
+            except (ValueError, OverflowError) as error:
+                self.reply(400, {"error": str(error)})
+                return
+            try:
+                language = "en" if body.get("language") == "en" else "cs"
+                place = resolve_static_place(location["text"], language) if location else None
+                coordinates = {"latitude": place[0], "longitude": place[1]} if place else None
+                self.reply(200, {"location": coordinates})
+            except WeatherUnavailable:
+                self.reply(502, {"error": "Location lookup is temporarily unavailable."})
+            return
         if route == "/api/weather":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -2267,21 +2276,10 @@ class Handler(BaseHTTPRequestHandler):
             except WeatherUnavailable:
                 self.reply(502, {"error": "Weather is temporarily unavailable."})
             return
-        if route in ("/mcp", "/mcp/projects"):
-            shared = route.endswith("/projects")
-            allowed = (
-                self.project_mcp_request()
-                if shared
-                else self.local_mcp_request("Authorization", f"Bearer {APP_TOKEN}")
-            )
-            if allowed:
+        if route == "/mcp":
+            if self.local_mcp_request("Authorization", f"Bearer {APP_TOKEN}"):
                 try:
-                    service = (
-                        McpToolServer(project_tools(data_store(), shared_only=True))
-                        if shared
-                        else mika_mcp(projects=True)
-                    )
-                    response = service.rpc(self.json_body(maximum=32_000))
+                    response = mika_mcp().rpc(self.json_body(maximum=32_000))
                     if response is None:
                         self.reply(202, b"")
                     else:
@@ -2993,8 +2991,6 @@ class Handler(BaseHTTPRequestHandler):
                     if route == "/api/chat/send"
                     else 16 * 1024 * 1024
                     if route == "/api/settings"
-                    else 1024 * 1024
-                    if route == "/api/chat/project-bubble"
                     else 160_000
                 )
                 if route == "/api/settings/translation":
@@ -3068,7 +3064,6 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/chat/topics/undo",
                     "/api/chat/topics/recompute",
                     "/api/chat/topics/stop",
-                    "/api/chat/project-bubble",
                     "/api/chat/messages/preview-delete",
                     "/api/chat/messages/delete",
                     "/api/chat/messages/preview-purge",
@@ -3079,9 +3074,7 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     try:
                         store = data_store()
-                        if route == "/api/chat/project-bubble":
-                            result = store.save_project_bubble(data, include_view=True)
-                        elif route.endswith("/preview-delete"):
+                        if route.endswith("/preview-delete"):
                             result = store.deletion_preview(data.get("ids"))
                         elif route.endswith("/preview-purge"):
                             result = store.purge_preview()

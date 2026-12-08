@@ -106,13 +106,15 @@ let cameraState = null;
 const orbitAnchor = new THREE.Vector3();
 const orbitVertex = new THREE.Vector3();
 const orbitCamera = new THREE.Matrix4();
+const orbitHeadLocal = new THREE.Vector3();
+const orbitHeadRest = new THREE.Vector3();
+const orbitHeadWorld = new THREE.Vector3();
+const orbitHead = { offset: [0, 0, 0], layout: 0 };
+let orbitHeadBone;
 let orbitUnit = 1;
 let orbitRevision = 0;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-if (reduced.matches) {
-  for (const id of ['avatarIdle', 'jarvisIdle'])
-    if (!window.HlasSettings?.has(id)) el(id).checked = false;
-}
+if (reduced.matches && !window.HlasSettings?.has('avatarIdle')) el('avatarIdle').checked = false;
 const bones = {};
 const poseFrame = new AvatarPoseFrame();
 const status = (text, error = false) => {
@@ -355,10 +357,11 @@ function frameOrbit() {
   if (!stage.clientWidth || !stage.clientHeight) return;
   const aspect = stage.clientWidth / stage.clientHeight;
   const { target, distance } = cameraFrame('portrait', new THREE.Vector3(0, 0, 1), aspect);
-  // Keep the orbit fixed in model space so the camera alone drives the zoom.
+  // Keep the neutral layout in model space so the camera alone drives the zoom.
   orbitAnchor.copy(target);
   orbitUnit =
     distance * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(aspect, 1) * 0.94;
+  orbitHead.layout++;
   orbitRevision++;
 }
 function frameCamera(
@@ -701,7 +704,11 @@ function animate(now, dt) {
       orbitCamera.copy(camera.matrixWorld);
       orbitRevision++;
     }
-    orbit.paint('avatar', viewWidth, viewHeight, orbitRevision, projectOrbitVertex);
+    orbitHeadBone.localToWorld(orbitHeadWorld.copy(orbitHeadLocal)).sub(orbitHeadRest);
+    orbitHead.offset[0] = orbitHeadWorld.x / orbitUnit;
+    orbitHead.offset[1] = -orbitHeadWorld.y / orbitUnit;
+    orbitHead.offset[2] = orbitHeadWorld.z / orbitUnit;
+    orbit.paint('avatar', viewWidth, viewHeight, orbitRevision, projectOrbitVertex, orbitHead);
   }
   const state = playing
     ? 'I am speaking'
@@ -830,6 +837,13 @@ async function loadModel(url, item) {
     vrmaUI?.setReady(true);
     modelHeight = height;
     portraitFrame = nextPortraitFrame;
+    orbitHeadBone = candidate.humanoid.getRawBoneNode('head') ?? bones.head;
+    if (portraitFrame) orbitHeadRest.copy(portraitFrame.focus);
+    else {
+      orbitHeadBone.getWorldPosition(orbitHeadRest);
+      orbitHeadRest.y += height * 0.04;
+    }
+    orbitHeadBone.worldToLocal(orbitHeadLocal.copy(orbitHeadRest));
     frameOrbit();
     demo.clear();
     gestures.clear();

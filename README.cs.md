@@ -8,7 +8,7 @@ Pro rozhovor si můžeš vybrat ChatGPT nebo místní model v Ollamě.
 V přehledu Znalosti můžeš procházet uložené rozhovory, témata, seznamy v Paměti a projekty.
 
 Mika může vystupovat jako animovaná 3D postava ve formátu VRM, která gestikuluje a tančí
-podle hudby, nebo jako hlasem řízený hologram Jarvis inspirovaný filmem *Iron Man*.
+podle hudby, nebo jako hlasem řízený hologram Jarvis inspirovaný filmem *Iron Man*. Jarvis zobrazuje Zemi a sluneční soustavu.
 Hlasové funkce i zobrazení lze zapínat samostatně. Projekt je ve vývoji a vítá náměty i hlášení chyb.
 
 ## Dokumentace
@@ -30,6 +30,6 @@ Hlasové funkce i zobrazení lze zapínat samostatně. Projekt je ve vývoji a v
 - [Rozpoznávání řeči a naslouchání](docs/speech-recognition.cs.md)
 - [Spuštění, instalace a první kroky](docs/getting-started.cs.md)
 - [Syntéza řeči a knihovna hlasů](docs/speech-synthesis.cs.md)
-- [Vývojové úlohy a limity Codexu](docs/development-tasks.cs.md)
 - [Vývoj, struktura projektu a testy](docs/development.cs.md)
+- [Vývojové úlohy a limity Codexu](docs/development-tasks.cs.md)
 - [Zbývající práce a odložené náměty](FUTURE_WORK.cs.md)

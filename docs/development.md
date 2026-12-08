@@ -14,12 +14,22 @@ and attaches event handlers using `data-*` attributes that connect the template 
 You can change element order and styling classes in HTML.
 JavaScript creates list items from data, auxiliary canvases for image capture, one-time download
 links, and elements for incremental script loading. Message rendering converts Markdown to HTML.
-Styles in `web/styles/` load directly without compilation.
+Styles in `web/styles/` load without a separate build.
+
+Viewport breakpoints live in `web/styles/breakpoints.json`. When serving CSS, the server replaces
+names such as `--breakpoint-tablet` in `@media` conditions with widths in CSS pixels. Restart the
+server after changing these values. JavaScript can load the same values with
+`import { BREAKPOINTS } from './breakpoints.mjs'` and use them in a matching media query, for example ``matchMedia(`(width <= ${BREAKPOINTS.tablet}px)`)``.
 
 The shared handler in `web/dialogs.js` opens popups marked with `data-popup`. Drag a popup by its
 header and continue using the page while it is open. The opener stays highlighted. Click it again
 to close the popup. Use the mouse, arrow keys, Home, and End to switch tabs in Help and Knowledge.
 Confirmation dialogs block interaction with the page until the user responds.
+
+Popups share the `dialog` style and use `.popup-heading` for headers. The
+`.popup-heading-sticky` class keeps the header visible while scrolling and derives its offset from
+the dialog padding. Set `--dialog-width` on a specific dialog type to adjust its width. Form field
+groups use `.form-fieldset` and `.form-grid` defines the column layout.
 
 Saved test output and diagnostic logs belong in `logs/` in the project root. This directory is ignored by Git; non-log test artifacts remain in `test-output/`. The application writes runtime messages to the console; resource-saving transitions are also persistently recorded in `logs/resource-saving.jsonl`.
 

@@ -130,10 +130,11 @@ Textové rozhovory, souhrny a výslovně uložené vzpomínky se ukládají do S
 ## Vzhled aplikace
 
 Na stránce rozhovoru otevři **Nastavení → Nastavení aplikace → Vzhled**.
-Vyber **Tmavý / Světlý** motiv a barevnou variantu **Zelená, Modrá, Fialová, Růžová, Jantarová nebo Jarvis**.
-Varianta **Jarvis** používá tyrkysové odstíny podle stejnojmenného režimu zobrazení; v tmavém motivu má téměř černý základ a akcent ve stejné barvě jako vnější vlny. Funguje i ve světlém motivu a lze ji vybrat nezávisle na pozadí avatara.
+Vyber **Tmavý / Světlý** motiv a barevnou variantu **Fialová, Jantarová, Modrá, Růžová, Šedá, Tyrkysová nebo Zelená**.
+Varianta **Šedá** používá odstíny šedé pro plochy, text, ovládací prvky i hologram. Významové barvy stavů, například chyb a nahrávání, zůstávají barevné.
+Varianta **Tyrkysová** používá odstíny režimu zobrazení Jarvis. V tmavém motivu má téměř černý základ a akcent ve stejné barvě jako vnější vlny. Funguje i ve světlém motivu a lze ji vybrat nezávisle na pozadí avatara.
 Změna se projeví hned v celé aplikaci včetně formulářů, chatu, Markdownu, stavů, notifikací a pozadí avatara.
-Hologram Jarvise včetně záře přebírá odstín z vybrané barevné varianty. Varianta **Jarvis** zachovává jeho původní tyrkysovou.
+Hologram Jarvise včetně záře přebírá odstín z vybrané barevné varianty. Varianta **Tyrkysová** zachovává jeho původní odstín.
 Nemění osvětlení ani materiály samotného VRM modelu.
 
 Volby `themeMode` a `themeColor` jsou uložené ve společném serverovém `config.json` a zálohách.

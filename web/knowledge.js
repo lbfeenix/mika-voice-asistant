@@ -6,10 +6,22 @@
   const el = (id) => document.getElementById(id);
   const t = (text) => window.HlasI18n?.t(text) ?? text;
   const dialog = el('knowledgeDialog');
+  const bubbleDialog = el('knowledgeBubbleDialog');
+  const bubbleHeading = el('knowledgeBubbleHeading');
+  const bubbleContent = el('knowledgeBubbleContent');
+  const bubbleStatus = el('knowledgeBubbleStatus');
+  const bubbleClose = el('closeKnowledgeBubble');
   const tablist = el('knowledgeNavigation');
   const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+  const orbit = window.HlasProjectOrbit;
+  const avatar = el('avatarCanvas');
+  const jarvis = el('jarvisAvatar');
+  const avatarEnabled = el('avatarEnabled');
+  const bubblesVisible = el('projectBubblesVisible');
   const selectTab = window.HlasDialogs.tabs(tablist, (tab) =>
-    browse(tab.dataset.kind, '', 0, false).catch(report),
+    (tab.dataset.kind === 'history' ? history() : browse(tab.dataset.kind, '', 0, false)).catch(
+      report,
+    ),
   );
   const status = el('knowledgeStatus');
   const kinds = {
@@ -18,15 +30,21 @@
     project: 'Projects',
     topic: 'Topics',
   };
+  const nameOrder = () =>
+    new Intl.Collator(window.HlasI18n?.language, {
+      ignorePunctuation: true,
+      sensitivity: 'base',
+    });
   const areaEntries = () =>
     Object.entries(kinds).sort((a, b) => t(a[1]).localeCompare(t(b[1]), window.HlasI18n?.language));
-  let view = { kind: 'memory' };
+  let view = { kind: 'history' };
   let ticket = 0;
-  let content = el('knowledgeMemoryPanel');
+  let content;
   let pins = [];
+  let bubbleType = '';
   let pinTicket = 0;
-  let lastMap = {};
-  let lastConversation;
+  let lastChatView;
+  let bubbleDetail;
 
   function node(element, label, literal = false) {
     if (literal) element.setAttribute('data-i18n-ignore', '');
@@ -34,14 +52,14 @@
     return element;
   }
 
-  function button(label, run, literal = false) {
+  function button(label, run, literal = false, onError = report) {
     const control = node(cloneTemplate('knowledgeControlTemplate'), label, literal);
     control.onclick = async () => {
       control.disabled = true;
       try {
         await run();
       } catch (error) {
-        feedback(error.message);
+        onError(error);
       } finally {
         control.disabled = false;
       }
@@ -51,6 +69,11 @@
 
   function feedback(message = '') {
     status.textContent = t(message);
+  }
+
+  function bubbleFeedback(message = '') {
+    bubbleStatus.textContent = t(message);
+    bubbleStatus.hidden = !message;
   }
 
   function title(item) {
@@ -72,12 +95,29 @@
   }
 
   function renderPins() {
-    window.HlasProjectOrbit?.setItems(
-      pins.map((item) => ({ topic: item.id, kind: item.kind, label: title(item) })),
-      (id, kind, control) => open(kind, id, control),
-      'knowledge',
+    orbit?.setItems(
+      pins.map((item) => ({
+        topic: item.id,
+        kind: item.kind,
+        label: title(item),
+        system: item.system,
+        updatedAt: item.activity_at,
+      })),
+      openBubble,
     );
-    window.dispatchEvent(new Event('hlas:knowledge-pins'));
+    renderOrbitVisibility();
+    if (dialog.open && view.kind === 'pins')
+      renderBubbleList(content?.querySelector('[data-bubble-list]'));
+  }
+
+  function renderOrbitVisibility() {
+    orbit?.enable(
+      orbit.hasItems() &&
+        bubblesVisible.checked &&
+        avatarEnabled.checked &&
+        !window.HlasResources?.active &&
+        (jarvis?.hidden === false || avatar?.hidden === false),
+    );
   }
 
   async function refreshPins() {
@@ -88,33 +128,61 @@
     renderPins();
   }
 
-  function sortTabs() {
-    const label = (tab) => t(kinds[tab.dataset.kind] ?? 'Pinned bubbles');
-    const ordered = [...tabs].sort((a, b) =>
-      label(a).localeCompare(label(b), window.HlasI18n?.language),
-    );
-    if (ordered.some((tab, index) => tab !== tablist.children[index])) {
-      const focused = document.activeElement;
-      tablist.append(...ordered);
-      if (tabs.includes(focused)) focused.focus();
-    }
-  }
-
   function selectArea(kind) {
     const tab = tabs.find((item) => item.dataset.kind === kind);
     selectTab(tab);
-    content.replaceChildren();
-    content = el(tab.getAttribute('aria-controls'));
+    content?.replaceChildren();
+    content = kind === 'history' ? null : el(tab.getAttribute('aria-controls'));
     dialog.scrollTop = 0;
   }
 
-  function itemButton(kind, item) {
-    const control = button(title(item), () => open(kind, item.id), true);
-    control.classList.add('knowledge-item');
-    return control;
+  async function history(filter, focusSearch = false) {
+    ++ticket;
+    view = { kind: 'history' };
+    selectArea('history');
+    feedback();
+    await window.HlasTopics.show(filter, focusSearch);
   }
 
-  function searchForm(query, submit) {
+  function itemRow(label, run, onError) {
+    const row = cloneTemplate('knowledgeRowTemplate');
+    const control = button(label, run, true, onError);
+    control.className = 'knowledge-item';
+    row.append(control);
+    return row;
+  }
+
+  function renderBubbleList(list) {
+    if (!list) return;
+    const collator = nameOrder();
+    const entries = (orbit?.getEntries() ?? [])
+      .filter(({ kind }) => !bubbleType || bubbleType === kind)
+      .sort(
+        (a, b) => Number(!!b.system) - Number(!!a.system) || collator.compare(a.label, b.label),
+      );
+    const signature = JSON.stringify(
+      entries.map(({ key, label, tooltip }) => [key, label, tooltip]),
+    );
+    if (signature === view.bubbleListSignature) return;
+    view.bubbleListSignature = signature;
+    const focused = document.activeElement;
+    const previous = new Map([...list.children].map((row) => [row.dataset.bubbleKey, row]));
+    const rows = entries.map(({ key, topic, kind, label, tooltip }) => {
+      const row = previous.get(key) ?? disclosureRow({ id: topic, kind, title: label }, kind);
+      row.dataset.bubbleKey = key;
+      const summary = row.querySelector('summary');
+      summary.textContent = label;
+      summary.title = tooltip;
+      return row;
+    });
+    const hadFocus = list.contains(focused);
+    list.replaceChildren(...rows);
+    if (!rows.length) list.append(node(document.createElement('li'), 'No items found.'));
+    if (hadFocus)
+      (list.contains(focused) ? focused : el('knowledgeBubbleType')).focus({ preventScroll: true });
+  }
+
+  function searchForm(query, submit, onError = report) {
     const form = cloneTemplate('knowledgeSearchFormTemplate');
     const input = form.querySelector('input');
     input.value = query;
@@ -123,27 +191,62 @@
       try {
         await submit(input.value.trim());
       } catch (error) {
-        feedback(error.message);
+        onError(error);
       }
     };
     return form;
   }
 
-  async function browse(kind, query = '', offset = 0, focusHeading = true) {
+  async function browse(kind, query = '', offset = 0, focusSearch = true, target) {
     const request = ++ticket;
     view = { kind, query, offset };
     selectArea(kind);
     feedback('Loading…');
-    const data = kind === 'pins' ? await api() : await api({ kind, query, offset });
+    const parameters = kind === 'map' ? { overview: 1 } : { kind, query, offset };
+    const data = kind === 'pins' ? await refreshPins() : await api(parameters);
     if (request !== ticket || !dialog.open) return;
     feedback();
-    const page = cloneTemplate('knowledgeBrowseTemplate');
-    const heading = node(page.querySelector('h3'), kinds[kind] ?? 'Pinned bubbles');
-    content.append(page);
-    const body = page.querySelector('[data-items]');
-    const items = data.items ?? data.pins;
+    if (kind === 'map') {
+      drawMap(data.counts);
+      return;
+    }
+    if (kind === 'pins') {
+      const list = cloneTemplate('knowledgeListTemplate');
+      list.dataset.bubbleList = '';
+      const filter = cloneTemplate('knowledgeBubbleTypeTemplate');
+      for (const [type, label] of areaEntries()) {
+        filter.append(new Option(t(label), type));
+      }
+      filter.value = bubbleType;
+      filter.onchange = () => {
+        bubbleType = filter.value;
+        renderBubbleList(list);
+      };
+      content.append(filter, list);
+      renderBubbleList(list);
+      if (!expandListedItem(list, target) && focusSearch) filter.focus();
+      return;
+    }
+    const items = [...data.items];
+    let extra;
+    let targetError;
+    if (target && !items.some((item) => item.id === target.id)) {
+      try {
+        extra = await api({ kind, id: target.id, offset: target.offset ?? 0 });
+      } catch (error) {
+        targetError = error;
+      }
+      if (request !== ticket || !dialog.open) return;
+    }
+    if (extra) {
+      const collator = nameOrder();
+      items.push(extra);
+      items.sort(
+        (a, b) => Number(!!b.system) - Number(!!a.system) || collator.compare(title(a), title(b)),
+      );
+    }
     if (kind === 'memory') {
-      body.append(
+      content.append(
         summarySection(data.summary),
         editor(
           'Edit memory summary',
@@ -153,29 +256,45 @@
         ),
       );
     }
-    if (kind !== 'pins') body.append(searchForm(query, (value) => browse(kind, value)));
+    const search = searchForm(query, (value) => browse(kind, value));
+    content.append(search);
     if (kind === 'memory' || kind === 'project') {
-      body.append(
+      content.append(
         editor(kind === 'memory' ? 'New memory list' : 'New project', entityFields(), (values) =>
           mutate({ action: 'save', kind, ...values }, (result) => open(kind, result.id)),
         ),
       );
     }
     const list = cloneTemplate('knowledgeListTemplate');
-    list.append(...items.map((item) => itemButton(item.kind ?? kind, item)));
-    if (!items.length) list.append(node(document.createElement('p'), 'No items found.'));
-    body.append(list);
-    pages(body, offset, data.next, (next) => browse(kind, query, next));
-    if (focusHeading) heading.focus();
+    list.append(...items.map((item) => disclosureRow(item, kind, item === extra ? extra : null)));
+    if (!items.length) list.append(node(document.createElement('li'), 'No items found.'));
+    content.append(list);
+    pages(content, offset, data.next, (next) => browse(kind, query, next));
+    if (!expandListedItem(list, target) && focusSearch) search.querySelector('input').focus();
+    if (targetError) feedback(targetError.message);
   }
 
-  function pages(parent, offset, next, load) {
+  function expandListedItem(list, target) {
+    if (!target) return false;
+    const row = [...list.children].find(
+      (item) =>
+        item.dataset.id === target.id && (!target.kind || item.dataset.kind === target.kind),
+    );
+    if (!row) return false;
+    const disclosure = row.firstElementChild;
+    disclosure.dataset.offset = target.offset ?? 0;
+    disclosure.open = true;
+    if (target.focus !== false) disclosure.firstElementChild.focus();
+    return true;
+  }
+
+  function pages(parent, offset, next, load, onError = report) {
     const row = cloneTemplate('knowledgePagerTemplate');
     const previous = row.querySelector('[data-previous]');
     const following = row.querySelector('[data-next]');
-    if (offset > 0) previous.onclick = () => load(Math.max(0, offset - 30));
+    if (offset > 0) previous.onclick = () => load(Math.max(0, offset - 30)).catch(onError);
     else previous.remove();
-    if (next != null) following.onclick = () => load(next);
+    if (next != null) following.onclick = () => load(next).catch(onError);
     else following.remove();
     if (offset > 0 || next != null) parent.append(row);
   }
@@ -189,7 +308,7 @@
     return fields;
   }
 
-  function editor(label, fields, save) {
+  function editor(label, fields, save, onError = report) {
     const disclosure = cloneTemplate('knowledgeEditorTemplate');
     disclosure.querySelector('summary').textContent = t(label);
     const form = disclosure.querySelector('form');
@@ -213,7 +332,7 @@
       try {
         await save(Object.fromEntries([...controls].map(([key, input]) => [key, input.value])));
       } catch (error) {
-        feedback(error.message);
+        onError(error);
       } finally {
         submit.disabled = false;
       }
@@ -221,13 +340,13 @@
     return disclosure;
   }
 
-  async function mutate(body, after) {
-    feedback();
+  async function mutate(body, after, scope) {
+    const setStatus = scope?.status ?? feedback;
+    setStatus();
     const request = ticket;
     const result = await api({}, body);
-    refreshPins().catch(report);
-    refreshMap(false);
-    if (request === ticket) await after(result);
+    refreshPins().catch(scope?.onError ?? report);
+    if (scope ? scope.isCurrent() : request === ticket) await after(result);
   }
 
   function metadata(item) {
@@ -259,33 +378,46 @@
     return section;
   }
 
-  function entryEditor(item, entry, reload) {
+  function entryEditor(item, entry, scope) {
     const fields = [['content', 'Content', entry?.content, item.system ? 1000 : 6000, true, true]];
     if (!item.system) {
       fields.unshift(['author', 'Author', entry?.author, 120]);
       fields.push(['source', 'Source message number', entry?.message_id, 19]);
     }
-    return editor(entry ? 'Edit' : 'Add entry', fields, (values) =>
-      mutate(
-        { action: 'save-entry', kind: item.kind, id: item.id, entry: entry?.id, ...values },
-        reload,
-      ),
+    return editor(
+      entry ? 'Edit' : 'Add entry',
+      fields,
+      (values) =>
+        scope.update({
+          action: 'save-entry',
+          kind: item.kind,
+          id: item.id,
+          entry: entry?.id,
+          ...values,
+        }),
+      scope.onError,
     );
   }
 
-  function memoryEntry(item, entry, reload) {
+  function memoryEntry(item, entry, scope) {
     const row = cloneTemplate('knowledgeMemoryEntryTemplate');
     row.querySelector('[data-meta]').append(metadata(entry));
     row.querySelector('[data-content]').textContent = entry.content;
-    row.querySelector('[data-editor]').append(entryEditor(item, entry, reload));
+    row.querySelector('[data-editor]').append(entryEditor(item, entry, scope));
     if (entry.message_id)
       row.querySelector('[data-source]').append(sourceMessage(entry.message_id));
-    row.querySelector('[data-delete]').onclick = () => {
+    row.querySelector('[data-delete]').onclick = async () => {
       if (!window.confirm(t('Delete this memory entry?'))) return;
-      return mutate(
-        { action: 'delete-entry', kind: item.kind, id: item.id, entry: entry.id },
-        reload,
-      );
+      try {
+        await scope.update({
+          action: 'delete-entry',
+          kind: item.kind,
+          id: item.id,
+          entry: entry.id,
+        });
+      } catch (error) {
+        scope.onError(error);
+      }
     };
     return row;
   }
@@ -326,9 +458,10 @@
     return disclosure;
   }
 
-  function projectLinks(item, reload) {
+  function projectLinks(item, scope) {
     const disclosure = cloneTemplate('knowledgeLinkPickerTemplate');
     const result = disclosure.querySelector('[data-results]');
+    const pager = disclosure.querySelector('[data-pages]');
     const type = disclosure.querySelector('select');
     for (const [kind, label] of areaEntries().filter(([kind]) => kind !== 'project')) {
       const option = new Option(t(label));
@@ -345,37 +478,40 @@
         item.items.filter((entry) => entry.kind === kind).map((entry) => entry.id),
       );
       const rows = data.items.map((entry) => {
-        const control = button(
+        const row = itemRow(
           title(entry),
-          () => mutate({ action: 'link', id: item.id, kind, target: entry.id }, reload),
-          true,
+          () => scope.update({ action: 'link', id: item.id, kind, target: entry.id }),
+          scope.onError,
         );
-        control.disabled = linked.has(entry.id);
-        return control;
+        row.firstElementChild.disabled = linked.has(entry.id);
+        return row;
       });
       result.replaceChildren(...rows);
-      if (!rows.length) result.append(node(document.createElement('p'), 'No items found.'));
-      pages(result, offset, data.next, (next) => candidates(query, next));
+      if (!rows.length) result.append(node(document.createElement('li'), 'No items found.'));
+      pager.replaceChildren();
+      pages(pager, offset, data.next, (next) => candidates(query, next), scope.onError);
     }
-    disclosure.querySelector('[data-search]').append(searchForm('', candidates));
+    const search = searchForm('', candidates, scope.onError);
+    search.prepend(type);
+    disclosure.querySelector('[data-search]').replaceWith(search);
     disclosure.addEventListener('toggle', () => {
-      if (disclosure.open && !result.children.length) candidates().catch(report);
+      if (disclosure.open && !result.children.length) candidates().catch(scope.onError);
     });
-    type.onchange = () => candidates().catch(report);
+    type.onchange = () =>
+      candidates(search.querySelector('input').value.trim()).catch(scope.onError);
     return disclosure;
   }
 
-  function links(parent, heading, entries, project, reload) {
+  function links(parent, heading, entries, scope, project) {
     if (!entries.length) return;
-    const section = cloneTemplate('knowledgeLinksTemplate');
-    section.querySelector('h4').textContent = t(heading);
-    const list = section.querySelector('[data-items]');
+    const group = cloneTemplate('knowledgeLinksTemplate');
+    group.querySelector('summary').textContent = t(heading);
+    const list = group.querySelector('[data-items]');
     for (const entry of entries) {
-      const row = cloneTemplate('knowledgeRowTemplate');
-      row.append(itemButton(entry.kind, entry));
+      const row = itemRow(title(entry), () => scope.navigate(entry), scope.onError);
       if (project) {
-        const unlink = button('Unlink', () =>
-          mutate({ action: 'unlink', id: project.id, kind: entry.kind, target: entry.id }, reload),
+        const unlink = scope.control('Unlink', () =>
+          scope.update({ action: 'unlink', id: project.id, kind: entry.kind, target: entry.id }),
         );
         unlink.setAttribute('aria-label', t('Unlink') + ' ' + title(entry));
         row.append(unlink);
@@ -384,81 +520,283 @@
         row.append(node(document.createElement('span'), String(entry.message_count), true));
       list.append(row);
     }
-    parent.append(section);
+    parent.append(group);
   }
 
-  async function show(kind, id, offset = 0) {
-    const request = ++ticket;
-    view = { kind, id, offset };
-    selectArea(kind);
-    feedback('Loading…');
-    const item = await api({ kind, id, offset });
-    if (request !== ticket || !dialog.open) return;
-    feedback();
-    const reload = () => show(kind, id, offset);
+  async function changeTopic(body, success, after, scope) {
+    let message;
+    const result = await window.HlasTopics.change(body, success, (text) => {
+      message = text;
+    });
+    if (!scope.isCurrent()) return;
+    if (result && after) await after();
+    if (message) scope.status(message);
+  }
+
+  function mergeTopics(item, scope) {
+    const picker = cloneTemplate('knowledgeLinkPickerTemplate');
+    picker.querySelector('summary').textContent = t('Merge into another topic');
+    picker.querySelector('select').remove();
+    const result = picker.querySelector('[data-results]');
+    const pager = picker.querySelector('[data-pages]');
+    let revision = 0;
+    async function candidates(query = '', offset = 0) {
+      const request = ++revision;
+      const data = await api({ kind: 'topic', query, offset });
+      if (request !== revision) return;
+      const rows = data.items
+        .filter((entry) => entry.id !== item.id)
+        .map((entry) =>
+          itemRow(
+            title(entry),
+            () => {
+              if (
+                !confirm(
+                  t('Merge this topic into “{0}”? Messages are retained.').replace('{0}', () =>
+                    title(entry),
+                  ),
+                )
+              )
+                return;
+              return scope.change(
+                { action: 'merge', topic: item.id, target: entry.id },
+                undefined,
+                () => scope.navigate({ ...entry, kind: 'topic' }),
+              );
+            },
+            scope.onError,
+          ),
+        );
+      result.replaceChildren(...rows);
+      if (!rows.length) result.append(node(document.createElement('li'), 'No items found.'));
+      pager.replaceChildren();
+      pages(pager, offset, data.next, (next) => candidates(query, next), scope.onError);
+    }
+    picker.querySelector('[data-search]').replaceWith(searchForm('', candidates, scope.onError));
+    picker.addEventListener('toggle', () => {
+      if (picker.open && !result.children.length) candidates().catch(scope.onError);
+    });
+    return picker;
+  }
+
+  function disclosureRow(entry, kind, initialItem) {
+    const row = cloneTemplate('knowledgeDisclosureRowTemplate');
+    const id = entry.id;
+    row.dataset.id = id;
+    row.dataset.kind = kind;
+    const disclosure = row.firstElementChild;
+    const summary = disclosure.firstElementChild;
+    const detail = disclosure.querySelector('[data-detail]');
+    summary.textContent = title(entry);
+    let revision = 0;
+    let loading = false;
+    let loaded = false;
+
+    async function load(offset = 0) {
+      if (!row.isConnected || !dialog.open) return;
+      const request = ticket;
+      const current = ++revision;
+      const hadFocus = detail.contains(document.activeElement);
+      if (hadFocus) summary.focus({ preventScroll: true });
+      loading = true;
+      loaded = false;
+      detail.replaceChildren(node(document.createElement('p'), 'Loading…'));
+      detail.setAttribute('aria-busy', 'true');
+      try {
+        const item = initialItem ?? (await api({ kind, id, offset }));
+        initialItem = null;
+        if (current !== revision || request !== ticket || !row.isConnected || !dialog.open) return;
+        disclosure.dataset.offset = offset;
+        summary.textContent = title(item);
+        detail.replaceChildren(
+          renderDetail(item, offset, {
+            load,
+            remove: () => {
+              if (view.kind !== 'pins') return browse(view.kind, view.query, view.offset);
+            },
+            isCurrent: () => current === revision && request === ticket && dialog.open,
+          }),
+        );
+        loaded = true;
+      } catch (error) {
+        if (current === revision && request === ticket && row.isConnected && dialog.open)
+          detail.replaceChildren(node(document.createElement('p'), error.message));
+      } finally {
+        if (current === revision) {
+          loading = false;
+          detail.removeAttribute('aria-busy');
+        }
+      }
+    }
+
+    disclosure.addEventListener('toggle', () => {
+      if (disclosure.open && !loading && !loaded) load(Number(disclosure.dataset.offset ?? 0));
+    });
+    return row;
+  }
+
+  function renderDetail(
+    item,
+    offset,
+    {
+      load,
+      remove,
+      isCurrent,
+      status = feedback,
+      navigate = (entry) => open(entry.kind, entry.id),
+      showHistory = history,
+    },
+  ) {
+    const { kind, id } = item;
+    const reload = () => load(offset);
+    const onError = (error) => {
+      if (isCurrent()) status(error.message);
+    };
+    const scope = {
+      isCurrent,
+      status,
+      navigate,
+      onError,
+      control: (label, run) => button(label, run, false, onError),
+      update: (body, after = reload) => mutate(body, after, scope),
+      change: (body, success, after) => changeTopic(body, success, after, scope),
+    };
     const editable = kind === 'memory' || kind === 'project';
     const page = cloneTemplate('knowledgeDetailTemplate');
-    const heading = node(page.querySelector('h3'), title(item), true);
-    page.querySelector('[data-item-meta]').append(metadata(item));
+    const meta = metadata(item);
+    if (meta.childElementCount) page.querySelector('[data-item-meta]').replaceWith(meta);
+    else page.querySelector('[data-item-meta]').remove();
     const actions = page.querySelector('[data-actions]');
     const body = page.querySelector('[data-item-content]');
     actions.append(
-      button(item.pinned ? 'Unpin bubble' : 'Pin as bubble', () =>
-        mutate({ action: item.pinned ? 'unpin' : 'pin', kind, id }, reload),
+      scope.control(item.pinned ? 'Unpin bubble' : 'Pin as bubble', () =>
+        scope.update({ action: item.pinned ? 'unpin' : 'pin', kind, id }),
       ),
     );
-    if (kind === 'topic' && window.HlasProjectBubble?.contains(id)) {
-      const control = button('Legacy project records', () =>
-        window.HlasProjectBubble.edit(item, 'project', control),
+    if (kind === 'conversation' || kind === 'topic') {
+      actions.append(
+        scope.control('Show message history', () =>
+          showHistory({ kind, id, title: title(item) }, true),
+        ),
       );
-      window.HlasDialogs.markOpener(control, 'projectBubbleEditor');
-      actions.append(control);
+    }
+    if (kind === 'topic') {
+      actions.append(
+        scope.control('Resume this topic', () =>
+          scope.change(
+            { action: 'resume', topic: id },
+            'Topic continuation selected. Future messages can still diverge.',
+          ),
+        ),
+        scope.control('Rename topic', () => {
+          const name = prompt(t('Topic name'), item.title);
+          if (name?.trim())
+            return scope.change({ action: 'rename', topic: id, title: name }, undefined, reload);
+        }),
+        scope.control(item.state === 'closed' ? 'Reopen topic' : 'Close topic', () =>
+          scope.change(
+            { action: item.state === 'closed' ? 'reopen' : 'close', topic: id },
+            undefined,
+            reload,
+          ),
+        ),
+      );
     }
     if (editable && !item.system) {
       actions.append(
-        button('Delete', () => {
+        scope.control('Delete', () => {
           if (!window.confirm(t('Delete this knowledge item?'))) return;
-          return mutate({ action: 'delete', kind, id }, () => browse(kind));
+          return scope.update({ action: 'delete', kind, id }, remove);
         }),
       );
     }
-    content.append(page);
     body.append(summarySection(item.summary));
+    if (kind === 'topic') body.append(mergeTopics(item, scope));
     if (editable) {
       body.append(
-        editor('Edit details', entityFields(item), (values) =>
-          mutate({ action: 'save', kind, id, ...values }, reload),
+        editor(
+          'Edit details',
+          entityFields(item),
+          (values) => scope.update({ action: 'save', kind, id, ...values }),
+          onError,
         ),
       );
     }
     if (kind === 'project') {
-      body.append(projectLinks(item, () => show(kind, id)));
+      body.append(projectLinks(item, scope));
       for (const [targetKind, label] of areaEntries()) {
         links(
           body,
           label,
           item.items.filter((entry) => entry.kind === targetKind),
+          scope,
           item,
-          reload,
         );
       }
       if (!item.items.length) body.append(node(document.createElement('p'), 'No linked items.'));
     } else {
-      links(body, 'Projects', item.projects ?? []);
-      if (kind === 'conversation') links(body, 'Topics', item.related ?? []);
-      if (kind === 'topic') links(body, 'Conversations', item.related ?? []);
-      const entries = page.querySelector('[data-item-entries]');
-      entries.hidden = false;
-      entries.querySelector('h4').textContent = t(kind === 'memory' ? 'Entries' : 'Messages');
-      const items = entries.querySelector('[data-items]');
-      if (kind === 'memory') items.append(entryEditor(item, null, () => show(kind, id)));
-      for (const entry of item.items) {
-        items.append(kind === 'memory' ? memoryEntry(item, entry, reload) : messageEntry(entry));
+      links(body, 'Projects', item.projects ?? [], scope);
+      if (kind === 'conversation') links(body, 'Topics', item.related ?? [], scope);
+      if (kind === 'topic') links(body, 'Conversations', item.related ?? [], scope);
+      if (kind === 'memory') {
+        const entries = page.querySelector('[data-item-entries]');
+        entries.hidden = false;
+        entries.querySelector('summary').textContent = t('Entries');
+        const items = entries.querySelector('[data-items]');
+        entries.querySelector('[data-add-entry]').append(entryEditor(item, null, scope));
+        for (const entry of item.items) items.append(memoryEntry(item, entry, scope));
+        entries.querySelector('[data-empty-entries]').hidden = item.items.length > 0;
       }
-      if (!item.items.length) items.append(node(document.createElement('p'), 'No items found.'));
     }
-    pages(body, offset, item.next, (next) => show(kind, id, next));
-    heading.focus();
+    if (editable) pages(body, offset, item.next, load, onError);
+    return page;
+  }
+
+  async function loadBubbleDetail(kind, id, offset = 0) {
+    const request = { kind, id, offset };
+    bubbleDetail = request;
+    const isCurrent = () => bubbleDialog.open && bubbleDetail === request;
+    if (bubbleContent.contains(document.activeElement)) bubbleClose.focus({ preventScroll: true });
+    bubbleContent.replaceChildren();
+    bubbleContent.setAttribute('aria-busy', 'true');
+    bubbleFeedback('Loading…');
+    try {
+      const item = await api({ kind, id, offset });
+      if (!isCurrent()) return;
+      bubbleHeading.textContent = title(item);
+      bubbleContent.replaceChildren(
+        renderDetail(item, offset, {
+          load: (next) => loadBubbleDetail(kind, id, next),
+          remove: () => bubbleDialog.close(),
+          isCurrent,
+          status: bubbleFeedback,
+          navigate: (entry) => {
+            bubbleHeading.textContent = title(entry);
+            bubbleDialog.scrollTop = 0;
+            return loadBubbleDetail(entry.kind, entry.id);
+          },
+          showHistory: async (filter, focusSearch) => {
+            bubbleDialog.close();
+            window.HlasDialogs.show(dialog);
+            await history(filter, focusSearch).catch(report);
+          },
+        }),
+      );
+      bubbleFeedback();
+    } catch (error) {
+      if (isCurrent()) bubbleFeedback(error.message);
+    } finally {
+      if (isCurrent()) bubbleContent.removeAttribute('aria-busy');
+    }
+  }
+
+  function openBubble(id, kind, control) {
+    if (window.HlasDialogs.closeFrom(bubbleDialog, control)) return;
+    bubbleHeading.textContent = control.getAttribute('aria-label');
+    window.HlasDialogs.show(bubbleDialog, control);
+    bubbleClose.focus();
+    bubbleDialog.scrollTop = 0;
+    return loadBubbleDetail(kind, id);
   }
 
   function report(error) {
@@ -466,11 +804,15 @@
     else window.HlasSettings.notify(error.message, true);
   }
 
-  async function open(kind = 'memory', id, control) {
-    if (control && window.HlasDialogs.closeFrom(dialog, control)) return;
+  async function open(kind = 'history', id, control) {
+    const switchingFromSettings = control?.id === 'manageTopics' && view.kind !== 'history';
+    if (control && !switchingFromSettings && window.HlasDialogs.closeFrom(dialog, control)) return;
+    const sameArea = dialog.open && view.kind === kind;
     if (control || !dialog.open) window.HlasDialogs.show(dialog, control);
     try {
-      if (id) await show(kind, id);
+      if (kind === 'history') await history(null, true);
+      else if (id)
+        await browse(kind, sameArea ? view.query : '', sameArea ? view.offset : 0, true, { id });
       else await browse(kind);
     } catch (error) {
       report(error);
@@ -478,23 +820,23 @@
   }
 
   function drawMap(counts) {
-    const map = el('knowledgeMap');
     const basics = cloneTemplate('knowledgeMapBranchesTemplate');
     function area(kind, label, description) {
       const group = cloneTemplate('knowledgeMapAreaTemplate');
       const control = group.querySelector('button');
       control.textContent = t(label);
-      control.onclick = () => open(kind, undefined, control);
+      control.onclick = () => open(kind === 'message' ? 'history' : kind);
       const count = group.querySelector('[data-count]');
       count.textContent = String(counts[kind] ?? '');
-      count.dataset.kind = kind;
-      group.querySelector('p').textContent = t(description);
+      const caption = group.querySelector('p');
+      if (description) caption.textContent = t(description);
+      else caption.remove();
       return group;
     }
     const descriptions = {
-      conversation: 'Where messages were exchanged.',
-      memory: 'Saved memories and named lists.',
-      topic: 'Messages grouped by subject.',
+      conversation: 'Each message belongs to one conversation.',
+      memory: 'Memory entries can link to their source messages.',
+      topic: 'A message can be part of several topics.',
     };
     for (const [kind, label] of areaEntries().filter(([kind]) => kind !== 'project')) {
       basics.append(area(kind, label, descriptions[kind]));
@@ -502,57 +844,75 @@
     const project = area(
       'project',
       'Projects',
-      'Projects link conversations, memory lists, and topics.',
+      'Projects link conversations, memories, and topics.',
     );
     project.className = 'knowledge-map-project';
-    map.replaceChildren(
+    const messages = area('message', 'Messages');
+    messages.className = 'knowledge-map-messages';
+    content.append(
       project,
       basics,
-      node(document.createElement('p'), 'Any item can be pinned as a bubble.'),
+      messages,
+      node(
+        document.createElement('p'),
+        'Conversations, memories, projects, and topics can be pinned as bubbles.',
+      ),
     );
   }
 
-  async function refreshMap(redraw = true) {
-    const panel = el('helpKnowledgePanel');
-    if (panel.hidden || !el('helpDialog').open) return;
-    if (redraw) drawMap(lastMap);
-    try {
-      lastMap = (await api({ overview: 1 })).counts;
-      for (const count of el('knowledgeMap').querySelectorAll('[data-kind]')) {
-        count.textContent = String(lastMap[count.dataset.kind] ?? '');
-      }
-    } catch (error) {
-      const errorText = node(document.createElement('p'), error.message);
-      errorText.setAttribute('role', 'status');
-      el('knowledgeMap').append(errorText);
-    }
-  }
-
-  el('openKnowledge').onclick = ({ currentTarget }) => open('memory', undefined, currentTarget);
+  for (const id of ['manageTopics', 'openKnowledge'])
+    el(id).onclick = ({ currentTarget }) => open('history', undefined, currentTarget);
   el('closeKnowledge').onclick = () => dialog.close();
+  bubbleClose.onclick = () => bubbleDialog.close();
+  bubbleDialog.addEventListener('close', () => {
+    if (bubbleDialog.open) return;
+    bubbleDetail = null;
+    bubbleContent.replaceChildren();
+    bubbleContent.removeAttribute('aria-busy');
+    bubbleFeedback();
+  });
   el('viewConversationKnowledge').onclick = ({ currentTarget }) =>
     open('conversation', el('conversationPicker').value || undefined, currentTarget);
   dialog.addEventListener('close', () => {
     if (!dialog.open) ++ticket;
   });
-  el('helpDialog').addEventListener('help-tab-changed', refreshMap);
-  for (const event of ['hlas:topics-changed', 'focus']) {
+  bubblesVisible.addEventListener('change', renderOrbitVisibility);
+  avatarEnabled.addEventListener('change', renderOrbitVisibility);
+  const visibilityObserver = new MutationObserver(renderOrbitVisibility);
+  for (const canvas of [avatar, jarvis].filter(Boolean))
+    visibilityObserver.observe(canvas, { attributeFilter: ['hidden'] });
+  for (const event of ['hlas:desktop-mode', 'hlas:display-settings', 'hlas:resource-state'])
+    window.addEventListener(event, renderOrbitVisibility);
+  for (const event of [
+    'focus',
+    'hlas:memory-changed',
+    'hlas:memory-saved',
+    'hlas:topics-changed',
+  ]) {
     window.addEventListener(event, () => refreshPins().catch(report));
   }
   window.addEventListener('hlas:chat-view', ({ detail }) => {
-    if (detail.id === lastConversation) return;
-    lastConversation = detail.id;
+    const signature = JSON.stringify([detail.id, detail.count, detail.phase]);
+    if (signature === lastChatView) return;
+    lastChatView = signature;
     refreshPins().catch(report);
   });
   window.addEventListener('hlas:ui-language', () => {
-    sortTabs();
     renderPins();
-    refreshMap();
-    if (!dialog.open) return;
-    if (view.id) show(view.kind, view.id, view.offset).catch(report);
-    else browse(view.kind, view.query, view.offset).catch(report);
+    if (bubbleDialog.open && bubbleDetail) {
+      const { kind, id, offset } = bubbleDetail;
+      loadBubbleDetail(kind, id, offset);
+    }
+    if (!dialog.open || view.kind === 'history') return;
+    const expanded = content.querySelector('.list-disclosure[open]');
+    const target = expanded && {
+      id: expanded.parentElement.dataset.id,
+      kind: expanded.parentElement.dataset.kind,
+      offset: Number(expanded.dataset.offset ?? 0),
+      focus: expanded.contains(document.activeElement),
+    };
+    browse(view.kind, view.query, view.offset, false, target).catch(report);
   });
   window.HlasKnowledge = { open };
-  sortTabs();
   refreshPins().catch(report);
 })();

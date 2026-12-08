@@ -64,11 +64,25 @@ const settle = async () => {
   release();
   await settle();
   const sceneIndex = scripts.findIndex((s) => s.src === '/jarvis-scene.js');
+  const astronomyIndex = scripts.findIndex((s) => s.src === '/jarvis-astronomy.js');
+  const satellitesIndex = scripts.findIndex((s) => s.src === '/jarvis-satellites.js');
   const gpuIndex = scripts.findIndex((s) => s.src === '/jarvis-webgl.js');
+  const locationIndex = scripts.findIndex((s) => s.src === '/location.js');
   assert.ok(sceneIndex < gpuIndex && gpuIndex < scripts.findIndex((s) => s.src === '/jarvis.js'));
+  assert.ok(
+    sceneIndex < astronomyIndex &&
+      astronomyIndex < scripts.findIndex((s) => s.src === '/jarvis.js'),
+  );
+  assert.ok(!scripts.some((s) => s.src === '/vendor/astronomy.browser.min.js'));
+  assert.ok(sceneIndex < satellitesIndex && satellitesIndex < gpuIndex);
+  assert.ok(!scripts.some((s) => s.src === '/vendor/satellite.min.js'));
   assert.ok(
     sceneIndex >= 0 && sceneIndex < scripts.findIndex((s) => s.src === '/jarvis.js'),
     'The 3D scene must load before the Jarvis avatar controller',
+  );
+  assert.ok(
+    locationIndex >= 0 && locationIndex < scripts.findIndex((s) => s.src === '/jarvis.js'),
+    'Profile location must be ready when Jarvis is activated',
   );
   assert.ok(
     scripts.findIndex((s) => s.src === '/settings.js') <

@@ -1,0 +1,4006 @@
+{
+  "source": {
+    "name": "GeoNames",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "files": {
+      "https://download.geonames.org/export/dump/cities15000.zip": "a5ba722403370455529583fb7c92444cb53a033a2355cb43c491731b2bcb3cea",
+      "https://download.geonames.org/export/dump/countryInfo.txt": "79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04"
+    }
+  },
+  "capitals": [
+    {
+      "name": "Abu Dhabi",
+      "country": "AE",
+      "latitude": 24.45118,
+      "longitude": 54.39696,
+      "population": 1807000,
+      "timeZone": "Asia/Dubai"
+    },
+    {
+      "name": "Abuja",
+      "country": "NG",
+      "latitude": 9.05785,
+      "longitude": 7.49508,
+      "population": 2690000,
+      "timeZone": "Africa/Lagos"
+    },
+    {
+      "name": "Accra",
+      "country": "GH",
+      "latitude": 5.55602,
+      "longitude": -0.1969,
+      "population": 1963264,
+      "timeZone": "Africa/Accra"
+    },
+    {
+      "name": "Adamstown",
+      "country": "PN",
+      "latitude": -25.06597,
+      "longitude": -130.10147,
+      "population": 46,
+      "timeZone": "Pacific/Pitcairn"
+    },
+    {
+      "name": "Addis Ababa",
+      "country": "ET",
+      "latitude": 9.02497,
+      "longitude": 38.74689,
+      "population": 3860000,
+      "timeZone": "Africa/Addis_Ababa"
+    },
+    {
+      "name": "Algiers",
+      "country": "DZ",
+      "latitude": 36.73225,
+      "longitude": 3.08746,
+      "population": 2364230,
+      "timeZone": "Africa/Algiers"
+    },
+    {
+      "name": "Alofi",
+      "country": "NU",
+      "latitude": -19.05294,
+      "longitude": -169.91957,
+      "population": 624,
+      "timeZone": "Pacific/Niue"
+    },
+    {
+      "name": "Amman",
+      "country": "JO",
+      "latitude": 31.95522,
+      "longitude": 35.94503,
+      "population": 1275857,
+      "timeZone": "Asia/Amman"
+    },
+    {
+      "name": "Amsterdam",
+      "country": "NL",
+      "latitude": 52.37403,
+      "longitude": 4.88969,
+      "population": 741636,
+      "timeZone": "Europe/Amsterdam"
+    },
+    {
+      "name": "Andorra la Vella",
+      "country": "AD",
+      "latitude": 42.50779,
+      "longitude": 1.52109,
+      "population": 20430,
+      "timeZone": "Europe/Andorra"
+    },
+    {
+      "name": "Ankara",
+      "country": "TR",
+      "latitude": 39.91987,
+      "longitude": 32.85427,
+      "population": 3517182,
+      "timeZone": "Europe/Istanbul"
+    },
+    {
+      "name": "Antananarivo",
+      "country": "MG",
+      "latitude": -18.91368,
+      "longitude": 47.53613,
+      "population": 1349501,
+      "timeZone": "Indian/Antananarivo"
+    },
+    {
+      "name": "Apia",
+      "country": "WS",
+      "latitude": -13.83333,
+      "longitude": -171.76666,
+      "population": 40407,
+      "timeZone": "Pacific/Apia"
+    },
+    {
+      "name": "Ashgabat",
+      "country": "TM",
+      "latitude": 37.95,
+      "longitude": 58.38333,
+      "population": 1030063,
+      "timeZone": "Asia/Ashgabat"
+    },
+    {
+      "name": "Asmara",
+      "country": "ER",
+      "latitude": 15.33805,
+      "longitude": 38.93184,
+      "population": 563930,
+      "timeZone": "Africa/Asmara"
+    },
+    {
+      "name": "Astana",
+      "country": "KZ",
+      "latitude": 51.1801,
+      "longitude": 71.44598,
+      "population": 1544142,
+      "timeZone": "Asia/Almaty"
+    },
+    {
+      "name": "Asunción",
+      "country": "PY",
+      "latitude": -25.28646,
+      "longitude": -57.647,
+      "population": 1482200,
+      "timeZone": "America/Asuncion"
+    },
+    {
+      "name": "Athens",
+      "country": "GR",
+      "latitude": 37.98376,
+      "longitude": 23.72784,
+      "population": 664046,
+      "timeZone": "Europe/Athens"
+    },
+    {
+      "name": "Avarua",
+      "country": "CK",
+      "latitude": -21.2075,
+      "longitude": -159.77546,
+      "population": 13373,
+      "timeZone": "Pacific/Rarotonga"
+    },
+    {
+      "name": "Baghdad",
+      "country": "IQ",
+      "latitude": 33.34058,
+      "longitude": 44.40088,
+      "population": 7216000,
+      "timeZone": "Asia/Baghdad"
+    },
+    {
+      "name": "Baku",
+      "country": "AZ",
+      "latitude": 40.37767,
+      "longitude": 49.89201,
+      "population": 2351300,
+      "timeZone": "Asia/Baku"
+    },
+    {
+      "name": "Bamako",
+      "country": "ML",
+      "latitude": 12.60915,
+      "longitude": -7.97522,
+      "population": 4227569,
+      "timeZone": "Africa/Bamako"
+    },
+    {
+      "name": "Bandar Seri Begawan",
+      "country": "BN",
+      "latitude": 4.89035,
+      "longitude": 114.94006,
+      "population": 64409,
+      "timeZone": "Asia/Brunei"
+    },
+    {
+      "name": "Bangkok",
+      "country": "TH",
+      "latitude": 13.75398,
+      "longitude": 100.50144,
+      "population": 5104476,
+      "timeZone": "Asia/Bangkok"
+    },
+    {
+      "name": "Bangui",
+      "country": "CF",
+      "latitude": 4.36122,
+      "longitude": 18.55496,
+      "population": 812407,
+      "timeZone": "Africa/Bangui"
+    },
+    {
+      "name": "Banjul",
+      "country": "GM",
+      "latitude": 13.45274,
+      "longitude": -16.57803,
+      "population": 37274,
+      "timeZone": "Africa/Banjul"
+    },
+    {
+      "name": "Basse-Terre",
+      "country": "GP",
+      "latitude": 15.99714,
+      "longitude": -61.73214,
+      "population": 11472,
+      "timeZone": "America/Guadeloupe"
+    },
+    {
+      "name": "Basseterre",
+      "country": "KN",
+      "latitude": 17.2955,
+      "longitude": -62.72499,
+      "population": 12920,
+      "timeZone": "America/St_Kitts"
+    },
+    {
+      "name": "Beijing",
+      "country": "CN",
+      "latitude": 39.9075,
+      "longitude": 116.39723,
+      "population": 18960744,
+      "timeZone": "Asia/Shanghai"
+    },
+    {
+      "name": "Beirut",
+      "country": "LB",
+      "latitude": 33.89332,
+      "longitude": 35.50157,
+      "population": 1916100,
+      "timeZone": "Asia/Beirut"
+    },
+    {
+      "name": "Belgrade",
+      "country": "RS",
+      "latitude": 44.80401,
+      "longitude": 20.46513,
+      "population": 1273651,
+      "timeZone": "Europe/Belgrade"
+    },
+    {
+      "name": "Belmopan",
+      "country": "BZ",
+      "latitude": 17.25376,
+      "longitude": -88.76401,
+      "population": 13381,
+      "timeZone": "America/Belize"
+    },
+    {
+      "name": "Berlin",
+      "country": "DE",
+      "latitude": 52.52437,
+      "longitude": 13.41053,
+      "population": 3426354,
+      "timeZone": "Europe/Berlin"
+    },
+    {
+      "name": "Bern",
+      "country": "CH",
+      "latitude": 46.94809,
+      "longitude": 7.44744,
+      "population": 121631,
+      "timeZone": "Europe/Zurich"
+    },
+    {
+      "name": "Bishkek",
+      "country": "KG",
+      "latitude": 42.87,
+      "longitude": 74.59,
+      "population": 900000,
+      "timeZone": "Asia/Bishkek"
+    },
+    {
+      "name": "Bissau",
+      "country": "GW",
+      "latitude": 11.86357,
+      "longitude": -15.59767,
+      "population": 439704,
+      "timeZone": "Africa/Bissau"
+    },
+    {
+      "name": "Bloemfontein",
+      "country": "ZA",
+      "latitude": -29.12107,
+      "longitude": 26.214,
+      "population": 556637,
+      "timeZone": "Africa/Johannesburg"
+    },
+    {
+      "name": "Bogotá",
+      "country": "CO",
+      "latitude": 4.60971,
+      "longitude": -74.08175,
+      "population": 7674366,
+      "timeZone": "America/Bogota"
+    },
+    {
+      "name": "Brasília",
+      "country": "BR",
+      "latitude": -15.77972,
+      "longitude": -47.92972,
+      "population": 2207718,
+      "timeZone": "America/Sao_Paulo"
+    },
+    {
+      "name": "Bratislava",
+      "country": "SK",
+      "latitude": 48.14816,
+      "longitude": 17.10674,
+      "population": 423737,
+      "timeZone": "Europe/Bratislava"
+    },
+    {
+      "name": "Brazzaville",
+      "country": "CG",
+      "latitude": -4.26613,
+      "longitude": 15.28318,
+      "population": 1982000,
+      "timeZone": "Africa/Brazzaville"
+    },
+    {
+      "name": "Bridgetown",
+      "country": "BB",
+      "latitude": 13.10732,
+      "longitude": -59.62021,
+      "population": 98511,
+      "timeZone": "America/Barbados"
+    },
+    {
+      "name": "Brussels",
+      "country": "BE",
+      "latitude": 50.85045,
+      "longitude": 4.34878,
+      "population": 1019022,
+      "timeZone": "Europe/Brussels"
+    },
+    {
+      "name": "Bucharest",
+      "country": "RO",
+      "latitude": 44.43225,
+      "longitude": 26.10626,
+      "population": 1877155,
+      "timeZone": "Europe/Bucharest"
+    },
+    {
+      "name": "Budapest",
+      "country": "HU",
+      "latitude": 47.49835,
+      "longitude": 19.04045,
+      "population": 1741041,
+      "timeZone": "Europe/Budapest"
+    },
+    {
+      "name": "Buenos Aires",
+      "country": "AR",
+      "latitude": -34.61315,
+      "longitude": -58.37723,
+      "population": 2891082,
+      "timeZone": "America/Argentina/Buenos_Aires"
+    },
+    {
+      "name": "Cairo",
+      "country": "EG",
+      "latitude": 30.06263,
+      "longitude": 31.24967,
+      "population": 9606916,
+      "timeZone": "Africa/Cairo"
+    },
+    {
+      "name": "Canberra",
+      "country": "AU",
+      "latitude": -35.28346,
+      "longitude": 149.12807,
+      "population": 367752,
+      "timeZone": "Australia/Sydney"
+    },
+    {
+      "name": "Cape Town",
+      "country": "ZA",
+      "latitude": -33.92584,
+      "longitude": 18.42322,
+      "population": 4772846,
+      "timeZone": "Africa/Johannesburg"
+    },
+    {
+      "name": "Caracas",
+      "country": "VE",
+      "latitude": 10.48801,
+      "longitude": -66.87919,
+      "population": 3000000,
+      "timeZone": "America/Caracas"
+    },
+    {
+      "name": "Castries",
+      "country": "LC",
+      "latitude": 13.9957,
+      "longitude": -61.00614,
+      "population": 20000,
+      "timeZone": "America/St_Lucia"
+    },
+    {
+      "name": "Cayenne",
+      "country": "GF",
+      "latitude": 4.9381,
+      "longitude": -52.33455,
+      "population": 61550,
+      "timeZone": "America/Cayenne"
+    },
+    {
+      "name": "Charlotte Amalie",
+      "country": "VI",
+      "latitude": 18.3419,
+      "longitude": -64.9307,
+      "population": 20000,
+      "timeZone": "America/St_Thomas"
+    },
+    {
+      "name": "Chisinau",
+      "country": "MD",
+      "latitude": 47.00902,
+      "longitude": 28.85938,
+      "population": 635994,
+      "timeZone": "Europe/Chisinau"
+    },
+    {
+      "name": "Ciudad de la Paz",
+      "country": "GQ",
+      "latitude": 1.5925,
+      "longitude": 10.82361,
+      "population": 2000,
+      "timeZone": "Africa/Malabo"
+    },
+    {
+      "name": "Cockburn Town",
+      "country": "TC",
+      "latitude": 21.46122,
+      "longitude": -71.14188,
+      "population": 3720,
+      "timeZone": "America/Grand_Turk"
+    },
+    {
+      "name": "Colombo",
+      "country": "LK",
+      "latitude": 6.93548,
+      "longitude": 79.84868,
+      "population": 648034,
+      "timeZone": "Asia/Colombo"
+    },
+    {
+      "name": "Conakry",
+      "country": "GN",
+      "latitude": 9.53795,
+      "longitude": -13.67729,
+      "population": 1928389,
+      "timeZone": "Africa/Conakry"
+    },
+    {
+      "name": "Copenhagen",
+      "country": "DK",
+      "latitude": 55.67594,
+      "longitude": 12.56553,
+      "population": 1153615,
+      "timeZone": "Europe/Copenhagen"
+    },
+    {
+      "name": "Dakar",
+      "country": "SN",
+      "latitude": 14.6937,
+      "longitude": -17.44406,
+      "population": 2646503,
+      "timeZone": "Africa/Dakar"
+    },
+    {
+      "name": "Damascus",
+      "country": "SY",
+      "latitude": 33.5102,
+      "longitude": 36.29128,
+      "population": 1569394,
+      "timeZone": "Asia/Damascus"
+    },
+    {
+      "name": "Dhaka",
+      "country": "BD",
+      "latitude": 23.7104,
+      "longitude": 90.40744,
+      "population": 10356500,
+      "timeZone": "Asia/Dhaka"
+    },
+    {
+      "name": "Dili",
+      "country": "TL",
+      "latitude": -8.55861,
+      "longitude": 125.57361,
+      "population": 150000,
+      "timeZone": "Asia/Dili"
+    },
+    {
+      "name": "Djibouti",
+      "country": "DJ",
+      "latitude": 11.58901,
+      "longitude": 43.14503,
+      "population": 626512,
+      "timeZone": "Africa/Djibouti"
+    },
+    {
+      "name": "Dodoma",
+      "country": "TZ",
+      "latitude": -6.17221,
+      "longitude": 35.73947,
+      "population": 765179,
+      "timeZone": "Africa/Dar_es_Salaam"
+    },
+    {
+      "name": "Doha",
+      "country": "QA",
+      "latitude": 25.28545,
+      "longitude": 51.53096,
+      "population": 344939,
+      "timeZone": "Asia/Qatar"
+    },
+    {
+      "name": "Douglas",
+      "country": "IM",
+      "latitude": 54.15,
+      "longitude": -4.48333,
+      "population": 26218,
+      "timeZone": "Europe/Isle_of_Man"
+    },
+    {
+      "name": "Dublin",
+      "country": "IE",
+      "latitude": 53.33306,
+      "longitude": -6.24889,
+      "population": 1024027,
+      "timeZone": "Europe/Dublin"
+    },
+    {
+      "name": "Dushanbe",
+      "country": "TJ",
+      "latitude": 38.53575,
+      "longitude": 68.77905,
+      "population": 679400,
+      "timeZone": "Asia/Dushanbe"
+    },
+    {
+      "name": "East Jerusalem",
+      "country": "PS",
+      "latitude": 31.78336,
+      "longitude": 35.23388,
+      "population": 428304,
+      "timeZone": "Asia/Hebron"
+    },
+    {
+      "name": "Flying Fish Cove",
+      "country": "CX",
+      "latitude": -10.42172,
+      "longitude": 105.67912,
+      "population": 1355,
+      "timeZone": "Indian/Christmas"
+    },
+    {
+      "name": "Fort-de-France",
+      "country": "MQ",
+      "latitude": 14.60365,
+      "longitude": -61.07418,
+      "population": 89995,
+      "timeZone": "America/Martinique"
+    },
+    {
+      "name": "Freetown",
+      "country": "SL",
+      "latitude": 8.48714,
+      "longitude": -13.2356,
+      "population": 802639,
+      "timeZone": "Africa/Freetown"
+    },
+    {
+      "name": "Funafuti",
+      "country": "TV",
+      "latitude": -8.52425,
+      "longitude": 179.19417,
+      "population": 6320,
+      "timeZone": "Pacific/Funafuti"
+    },
+    {
+      "name": "Gaborone",
+      "country": "BW",
+      "latitude": -24.65451,
+      "longitude": 25.90859,
+      "population": 246325,
+      "timeZone": "Africa/Gaborone"
+    },
+    {
+      "name": "George Town",
+      "country": "KY",
+      "latitude": 19.2866,
+      "longitude": -81.37436,
+      "population": 29370,
+      "timeZone": "America/Cayman"
+    },
+    {
+      "name": "Georgetown",
+      "country": "GY",
+      "latitude": 6.80448,
+      "longitude": -58.15527,
+      "population": 235017,
+      "timeZone": "America/Guyana"
+    },
+    {
+      "name": "Gibraltar",
+      "country": "GI",
+      "latitude": 36.14474,
+      "longitude": -5.35257,
+      "population": 26544,
+      "timeZone": "Europe/Gibraltar"
+    },
+    {
+      "name": "Gitega",
+      "country": "BI",
+      "latitude": -3.42708,
+      "longitude": 29.92463,
+      "population": 64904,
+      "timeZone": "Africa/Bujumbura"
+    },
+    {
+      "name": "Grytviken",
+      "country": "GS",
+      "latitude": -54.28111,
+      "longitude": -36.5092,
+      "population": 2,
+      "timeZone": "Atlantic/South_Georgia"
+    },
+    {
+      "name": "Guatemala City",
+      "country": "GT",
+      "latitude": 14.64072,
+      "longitude": -90.51327,
+      "population": 994938,
+      "timeZone": "America/Guatemala"
+    },
+    {
+      "name": "Gustavia",
+      "country": "BL",
+      "latitude": 17.895,
+      "longitude": -62.851,
+      "population": 5988,
+      "timeZone": "America/St_Barthelemy"
+    },
+    {
+      "name": "Hagåtña",
+      "country": "GU",
+      "latitude": 13.47567,
+      "longitude": 144.74886,
+      "population": 1051,
+      "timeZone": "Pacific/Guam"
+    },
+    {
+      "name": "Hamilton",
+      "country": "BM",
+      "latitude": 32.2949,
+      "longitude": -64.78303,
+      "population": 902,
+      "timeZone": "Atlantic/Bermuda"
+    },
+    {
+      "name": "Hanoi",
+      "country": "VN",
+      "latitude": 21.0245,
+      "longitude": 105.84117,
+      "population": 8053663,
+      "timeZone": "Asia/Bangkok"
+    },
+    {
+      "name": "Harare",
+      "country": "ZW",
+      "latitude": -17.82772,
+      "longitude": 31.05337,
+      "population": 1542813,
+      "timeZone": "Africa/Harare"
+    },
+    {
+      "name": "Havana",
+      "country": "CU",
+      "latitude": 23.13302,
+      "longitude": -82.38304,
+      "population": 2163824,
+      "timeZone": "America/Havana"
+    },
+    {
+      "name": "Helsinki",
+      "country": "FI",
+      "latitude": 60.16952,
+      "longitude": 24.93545,
+      "population": 658864,
+      "timeZone": "Europe/Helsinki"
+    },
+    {
+      "name": "Hong Kong",
+      "country": "HK",
+      "latitude": 22.27832,
+      "longitude": 114.17469,
+      "population": 7396076,
+      "timeZone": "Asia/Hong_Kong"
+    },
+    {
+      "name": "Honiara",
+      "country": "SB",
+      "latitude": -9.43333,
+      "longitude": 159.95,
+      "population": 56298,
+      "timeZone": "Pacific/Guadalcanal"
+    },
+    {
+      "name": "Islamabad",
+      "country": "PK",
+      "latitude": 33.72148,
+      "longitude": 73.04329,
+      "population": 601600,
+      "timeZone": "Asia/Karachi"
+    },
+    {
+      "name": "Jakarta",
+      "country": "ID",
+      "latitude": -6.21462,
+      "longitude": 106.84513,
+      "population": 8540121,
+      "timeZone": "Asia/Jakarta"
+    },
+    {
+      "name": "Jamestown",
+      "country": "SH",
+      "latitude": -15.92488,
+      "longitude": -5.71816,
+      "population": 637,
+      "timeZone": "Atlantic/St_Helena"
+    },
+    {
+      "name": "Jerusalem",
+      "country": "IL",
+      "latitude": 31.76904,
+      "longitude": 35.21633,
+      "population": 971800,
+      "timeZone": "Asia/Jerusalem"
+    },
+    {
+      "name": "Juba",
+      "country": "SS",
+      "latitude": 4.85165,
+      "longitude": 31.58247,
+      "population": 450000,
+      "timeZone": "Africa/Juba"
+    },
+    {
+      "name": "Kabul",
+      "country": "AF",
+      "latitude": 34.52813,
+      "longitude": 69.17233,
+      "population": 4434550,
+      "timeZone": "Asia/Kabul"
+    },
+    {
+      "name": "Kampala",
+      "country": "UG",
+      "latitude": 0.31628,
+      "longitude": 32.58219,
+      "population": 1680600,
+      "timeZone": "Africa/Kampala"
+    },
+    {
+      "name": "Kathmandu",
+      "country": "NP",
+      "latitude": 27.70169,
+      "longitude": 85.3206,
+      "population": 1442271,
+      "timeZone": "Asia/Kathmandu"
+    },
+    {
+      "name": "Khartoum",
+      "country": "SD",
+      "latitude": 15.55177,
+      "longitude": 32.53241,
+      "population": 1974647,
+      "timeZone": "Africa/Khartoum"
+    },
+    {
+      "name": "Kigali",
+      "country": "RW",
+      "latitude": -1.94995,
+      "longitude": 30.05885,
+      "population": 1132686,
+      "timeZone": "Africa/Kigali"
+    },
+    {
+      "name": "Kingston",
+      "country": "JM",
+      "latitude": 17.99702,
+      "longitude": -76.79358,
+      "population": 937700,
+      "timeZone": "America/Jamaica"
+    },
+    {
+      "name": "Kingston",
+      "country": "NF",
+      "latitude": -29.05459,
+      "longitude": 167.96628,
+      "population": 880,
+      "timeZone": "Pacific/Norfolk"
+    },
+    {
+      "name": "Kingstown",
+      "country": "VC",
+      "latitude": 13.15527,
+      "longitude": -61.22742,
+      "population": 24518,
+      "timeZone": "America/St_Vincent"
+    },
+    {
+      "name": "Kinshasa",
+      "country": "CD",
+      "latitude": -4.32758,
+      "longitude": 15.31357,
+      "population": 16000000,
+      "timeZone": "Africa/Kinshasa"
+    },
+    {
+      "name": "Kralendijk",
+      "country": "BQ",
+      "latitude": 12.15,
+      "longitude": -68.26667,
+      "population": 10620,
+      "timeZone": "America/Kralendijk"
+    },
+    {
+      "name": "Kuala Lumpur",
+      "country": "MY",
+      "latitude": 3.1412,
+      "longitude": 101.68653,
+      "population": 1453975,
+      "timeZone": "Asia/Kuala_Lumpur"
+    },
+    {
+      "name": "Kuwait City",
+      "country": "KW",
+      "latitude": 29.367,
+      "longitude": 47.97429,
+      "population": 60064,
+      "timeZone": "Asia/Kuwait"
+    },
+    {
+      "name": "Kyiv",
+      "country": "UA",
+      "latitude": 50.45466,
+      "longitude": 30.5238,
+      "population": 2952301,
+      "timeZone": "Europe/Kyiv"
+    },
+    {
+      "name": "Laayoune",
+      "country": "EH",
+      "latitude": 27.1418,
+      "longitude": -13.18797,
+      "population": 196331,
+      "timeZone": "Africa/El_Aaiun"
+    },
+    {
+      "name": "Libreville",
+      "country": "GA",
+      "latitude": 0.39241,
+      "longitude": 9.45356,
+      "population": 846090,
+      "timeZone": "Africa/Libreville"
+    },
+    {
+      "name": "Lilongwe",
+      "country": "MW",
+      "latitude": -13.96692,
+      "longitude": 33.78725,
+      "population": 1115815,
+      "timeZone": "Africa/Blantyre"
+    },
+    {
+      "name": "Lima",
+      "country": "PE",
+      "latitude": -12.04318,
+      "longitude": -77.02824,
+      "population": 7737002,
+      "timeZone": "America/Lima"
+    },
+    {
+      "name": "Lisbon",
+      "country": "PT",
+      "latitude": 38.72509,
+      "longitude": -9.1498,
+      "population": 517802,
+      "timeZone": "Europe/Lisbon"
+    },
+    {
+      "name": "Ljubljana",
+      "country": "SI",
+      "latitude": 46.05108,
+      "longitude": 14.50513,
+      "population": 272220,
+      "timeZone": "Europe/Ljubljana"
+    },
+    {
+      "name": "Lomé",
+      "country": "TG",
+      "latitude": 6.12874,
+      "longitude": 1.22154,
+      "population": 2188376,
+      "timeZone": "Africa/Lome"
+    },
+    {
+      "name": "London",
+      "country": "GB",
+      "latitude": 51.50853,
+      "longitude": -0.12574,
+      "population": 8961989,
+      "timeZone": "Europe/London"
+    },
+    {
+      "name": "Longyearbyen",
+      "country": "SJ",
+      "latitude": 78.22334,
+      "longitude": 15.64689,
+      "population": 2368,
+      "timeZone": "Arctic/Longyearbyen"
+    },
+    {
+      "name": "Luanda",
+      "country": "AO",
+      "latitude": -8.83682,
+      "longitude": 13.23432,
+      "population": 2776168,
+      "timeZone": "Africa/Luanda"
+    },
+    {
+      "name": "Lusaka",
+      "country": "ZM",
+      "latitude": -15.40669,
+      "longitude": 28.28713,
+      "population": 2212301,
+      "timeZone": "Africa/Lusaka"
+    },
+    {
+      "name": "Luxembourg",
+      "country": "LU",
+      "latitude": 49.60982,
+      "longitude": 6.13268,
+      "population": 76684,
+      "timeZone": "Europe/Luxembourg"
+    },
+    {
+      "name": "Macau",
+      "country": "MO",
+      "latitude": 22.20056,
+      "longitude": 113.54611,
+      "population": 649335,
+      "timeZone": "Asia/Macau"
+    },
+    {
+      "name": "Madrid",
+      "country": "ES",
+      "latitude": 40.4165,
+      "longitude": -3.70256,
+      "population": 3255944,
+      "timeZone": "Europe/Madrid"
+    },
+    {
+      "name": "Majuro",
+      "country": "MH",
+      "latitude": 7.08971,
+      "longitude": 171.38027,
+      "population": 25400,
+      "timeZone": "Pacific/Majuro"
+    },
+    {
+      "name": "Male",
+      "country": "MV",
+      "latitude": 4.17521,
+      "longitude": 73.50916,
+      "population": 103693,
+      "timeZone": "Indian/Maldives"
+    },
+    {
+      "name": "Mamoudzou",
+      "country": "YT",
+      "latitude": -12.78234,
+      "longitude": 45.22878,
+      "population": 54831,
+      "timeZone": "Indian/Mayotte"
+    },
+    {
+      "name": "Managua",
+      "country": "NI",
+      "latitude": 12.13282,
+      "longitude": -86.2504,
+      "population": 973087,
+      "timeZone": "America/Managua"
+    },
+    {
+      "name": "Manama",
+      "country": "BH",
+      "latitude": 26.22787,
+      "longitude": 50.58565,
+      "population": 147074,
+      "timeZone": "Asia/Bahrain"
+    },
+    {
+      "name": "Manila",
+      "country": "PH",
+      "latitude": 14.6042,
+      "longitude": 120.9822,
+      "population": 1600000,
+      "timeZone": "Asia/Manila"
+    },
+    {
+      "name": "Maputo",
+      "country": "MZ",
+      "latitude": -25.96553,
+      "longitude": 32.58322,
+      "population": 1254837,
+      "timeZone": "Africa/Maputo"
+    },
+    {
+      "name": "Mariehamn",
+      "country": "AX",
+      "latitude": 60.09726,
+      "longitude": 19.93481,
+      "population": 10682,
+      "timeZone": "Europe/Mariehamn"
+    },
+    {
+      "name": "Marigot",
+      "country": "MF",
+      "latitude": 18.06819,
+      "longitude": -63.08302,
+      "population": 5700,
+      "timeZone": "America/Marigot"
+    },
+    {
+      "name": "Maseru",
+      "country": "LS",
+      "latitude": -29.31667,
+      "longitude": 27.48333,
+      "population": 359753,
+      "timeZone": "Africa/Maseru"
+    },
+    {
+      "name": "Mata-Utu",
+      "country": "WF",
+      "latitude": -13.28163,
+      "longitude": -176.17453,
+      "population": 1200,
+      "timeZone": "Pacific/Wallis"
+    },
+    {
+      "name": "Mbabane",
+      "country": "SZ",
+      "latitude": -26.31667,
+      "longitude": 31.13333,
+      "population": 76218,
+      "timeZone": "Africa/Mbabane"
+    },
+    {
+      "name": "Mexico City",
+      "country": "MX",
+      "latitude": 19.42847,
+      "longitude": -99.12766,
+      "population": 12294193,
+      "timeZone": "America/Mexico_City"
+    },
+    {
+      "name": "Minsk",
+      "country": "BY",
+      "latitude": 53.90019,
+      "longitude": 27.56653,
+      "population": 1742124,
+      "timeZone": "Europe/Minsk"
+    },
+    {
+      "name": "Mogadishu",
+      "country": "SO",
+      "latitude": 2.03711,
+      "longitude": 45.34375,
+      "population": 2587183,
+      "timeZone": "Africa/Mogadishu"
+    },
+    {
+      "name": "Monaco",
+      "country": "MC",
+      "latitude": 43.73718,
+      "longitude": 7.42145,
+      "population": 32965,
+      "timeZone": "Europe/Monaco"
+    },
+    {
+      "name": "Monrovia",
+      "country": "LR",
+      "latitude": 6.30054,
+      "longitude": -10.7969,
+      "population": 1542549,
+      "timeZone": "Africa/Monrovia"
+    },
+    {
+      "name": "Montevideo",
+      "country": "UY",
+      "latitude": -34.90328,
+      "longitude": -56.18816,
+      "population": 1270737,
+      "timeZone": "America/Montevideo"
+    },
+    {
+      "name": "Moroni",
+      "country": "KM",
+      "latitude": -11.70216,
+      "longitude": 43.25506,
+      "population": 74749,
+      "timeZone": "Indian/Comoro"
+    },
+    {
+      "name": "Moscow",
+      "country": "RU",
+      "latitude": 55.75204,
+      "longitude": 37.61781,
+      "population": 10381222,
+      "timeZone": "Europe/Moscow"
+    },
+    {
+      "name": "Muscat",
+      "country": "OM",
+      "latitude": 23.58413,
+      "longitude": 58.40778,
+      "population": 797000,
+      "timeZone": "Asia/Muscat"
+    },
+    {
+      "name": "N'Djamena",
+      "country": "TD",
+      "latitude": 12.10672,
+      "longitude": 15.0444,
+      "population": 1359526,
+      "timeZone": "Africa/Ndjamena"
+    },
+    {
+      "name": "Nairobi",
+      "country": "KE",
+      "latitude": -1.28333,
+      "longitude": 36.81667,
+      "population": 4397073,
+      "timeZone": "Africa/Nairobi"
+    },
+    {
+      "name": "Nassau",
+      "country": "BS",
+      "latitude": 25.05823,
+      "longitude": -77.34306,
+      "population": 227940,
+      "timeZone": "America/Nassau"
+    },
+    {
+      "name": "Nay Pyi Taw",
+      "country": "MM",
+      "latitude": 19.745,
+      "longitude": 96.12972,
+      "population": 925000,
+      "timeZone": "Asia/Yangon"
+    },
+    {
+      "name": "New Delhi",
+      "country": "IN",
+      "latitude": 28.62137,
+      "longitude": 77.2148,
+      "population": 317797,
+      "timeZone": "Asia/Kolkata"
+    },
+    {
+      "name": "Ngerulmud",
+      "country": "PW",
+      "latitude": 7.50077,
+      "longitude": 134.6238,
+      "population": null,
+      "timeZone": "Pacific/Palau"
+    },
+    {
+      "name": "Niamey",
+      "country": "NE",
+      "latitude": 13.51366,
+      "longitude": 2.1098,
+      "population": 1323691,
+      "timeZone": "Africa/Niamey"
+    },
+    {
+      "name": "Nicosia",
+      "country": "CY",
+      "latitude": 35.17284,
+      "longitude": 33.35397,
+      "population": 200452,
+      "timeZone": "Asia/Nicosia"
+    },
+    {
+      "name": "Nouakchott",
+      "country": "MR",
+      "latitude": 18.08581,
+      "longitude": -15.9785,
+      "population": 1184530,
+      "timeZone": "Africa/Nouakchott"
+    },
+    {
+      "name": "Nouméa",
+      "country": "NC",
+      "latitude": -22.27407,
+      "longitude": 166.44884,
+      "population": 93060,
+      "timeZone": "Pacific/Noumea"
+    },
+    {
+      "name": "Nuku‘alofa",
+      "country": "TO",
+      "latitude": -21.13683,
+      "longitude": -175.20114,
+      "population": 22400,
+      "timeZone": "Pacific/Tongatapu"
+    },
+    {
+      "name": "Nuuk",
+      "country": "GL",
+      "latitude": 64.18347,
+      "longitude": -51.72157,
+      "population": 14798,
+      "timeZone": "America/Nuuk"
+    },
+    {
+      "name": "Oranjestad",
+      "country": "AW",
+      "latitude": 12.52398,
+      "longitude": -70.02703,
+      "population": 29998,
+      "timeZone": "America/Aruba"
+    },
+    {
+      "name": "Oslo",
+      "country": "NO",
+      "latitude": 59.91273,
+      "longitude": 10.74609,
+      "population": 1082575,
+      "timeZone": "Europe/Oslo"
+    },
+    {
+      "name": "Ottawa",
+      "country": "CA",
+      "latitude": 45.41117,
+      "longitude": -75.69812,
+      "population": 1017449,
+      "timeZone": "America/Toronto"
+    },
+    {
+      "name": "Ouagadougou",
+      "country": "BF",
+      "latitude": 12.36566,
+      "longitude": -1.53388,
+      "population": 2415266,
+      "timeZone": "Africa/Ouagadougou"
+    },
+    {
+      "name": "Pago Pago",
+      "country": "AS",
+      "latitude": -14.27806,
+      "longitude": -170.7025,
+      "population": 11500,
+      "timeZone": "Pacific/Pago_Pago"
+    },
+    {
+      "name": "Palikir",
+      "country": "FM",
+      "latitude": 6.92477,
+      "longitude": 158.16109,
+      "population": 6942,
+      "timeZone": "Pacific/Pohnpei"
+    },
+    {
+      "name": "Panama City",
+      "country": "PA",
+      "latitude": 8.9936,
+      "longitude": -79.51973,
+      "population": 408168,
+      "timeZone": "America/Panama"
+    },
+    {
+      "name": "Papeete",
+      "country": "PF",
+      "latitude": -17.5347,
+      "longitude": -149.56843,
+      "population": 26357,
+      "timeZone": "Pacific/Tahiti"
+    },
+    {
+      "name": "Paramaribo",
+      "country": "SR",
+      "latitude": 5.86638,
+      "longitude": -55.16682,
+      "population": 223757,
+      "timeZone": "America/Paramaribo"
+    },
+    {
+      "name": "Paris",
+      "country": "FR",
+      "latitude": 48.85341,
+      "longitude": 2.3488,
+      "population": 2138551,
+      "timeZone": "Europe/Paris"
+    },
+    {
+      "name": "Philipsburg",
+      "country": "SX",
+      "latitude": 18.026,
+      "longitude": -63.04582,
+      "population": 1400,
+      "timeZone": "America/Lower_Princes"
+    },
+    {
+      "name": "Phnom Penh",
+      "country": "KH",
+      "latitude": 11.56245,
+      "longitude": 104.91601,
+      "population": 1573544,
+      "timeZone": "Asia/Phnom_Penh"
+    },
+    {
+      "name": "Plymouth",
+      "country": "MS",
+      "latitude": 16.70555,
+      "longitude": -62.21292,
+      "population": null,
+      "timeZone": "America/Montserrat"
+    },
+    {
+      "name": "Podgorica",
+      "country": "ME",
+      "latitude": 42.44124,
+      "longitude": 19.26309,
+      "population": 236852,
+      "timeZone": "Europe/Podgorica"
+    },
+    {
+      "name": "Port Louis",
+      "country": "MU",
+      "latitude": -20.16194,
+      "longitude": 57.49889,
+      "population": 155226,
+      "timeZone": "Indian/Mauritius"
+    },
+    {
+      "name": "Port Moresby",
+      "country": "PG",
+      "latitude": -9.47723,
+      "longitude": 147.15089,
+      "population": 283733,
+      "timeZone": "Pacific/Port_Moresby"
+    },
+    {
+      "name": "Port of Spain",
+      "country": "TT",
+      "latitude": 10.66668,
+      "longitude": -61.51889,
+      "population": 49031,
+      "timeZone": "America/Port_of_Spain"
+    },
+    {
+      "name": "Port-au-Prince",
+      "country": "HT",
+      "latitude": 18.54349,
+      "longitude": -72.33881,
+      "population": 1234742,
+      "timeZone": "America/Port-au-Prince"
+    },
+    {
+      "name": "Port-aux-Français",
+      "country": "TF",
+      "latitude": -49.34916,
+      "longitude": 70.21937,
+      "population": 45,
+      "timeZone": "Indian/Kerguelen"
+    },
+    {
+      "name": "Port-Vila",
+      "country": "VU",
+      "latitude": -17.73648,
+      "longitude": 168.31366,
+      "population": 35901,
+      "timeZone": "Pacific/Efate"
+    },
+    {
+      "name": "Porto-Novo",
+      "country": "BJ",
+      "latitude": 6.49646,
+      "longitude": 2.60359,
+      "population": 264320,
+      "timeZone": "Africa/Porto-Novo"
+    },
+    {
+      "name": "Prague",
+      "country": "CZ",
+      "latitude": 50.08804,
+      "longitude": 14.42076,
+      "population": 1165581,
+      "timeZone": "Europe/Prague"
+    },
+    {
+      "name": "Praia",
+      "country": "CV",
+      "latitude": 14.93152,
+      "longitude": -23.51254,
+      "population": 137868,
+      "timeZone": "Atlantic/Cape_Verde"
+    },
+    {
+      "name": "Pretoria",
+      "country": "ZA",
+      "latitude": -25.74486,
+      "longitude": 28.18783,
+      "population": 2112693,
+      "timeZone": "Africa/Johannesburg"
+    },
+    {
+      "name": "Pristina",
+      "country": "XK",
+      "latitude": 42.67272,
+      "longitude": 21.16688,
+      "population": 550000,
+      "timeZone": "Europe/Belgrade"
+    },
+    {
+      "name": "Pyongyang",
+      "country": "KP",
+      "latitude": 39.03385,
+      "longitude": 125.75432,
+      "population": 3222000,
+      "timeZone": "Asia/Pyongyang"
+    },
+    {
+      "name": "Quito",
+      "country": "EC",
+      "latitude": -0.22985,
+      "longitude": -78.52495,
+      "population": 2781641,
+      "timeZone": "America/Guayaquil"
+    },
+    {
+      "name": "Rabat",
+      "country": "MA",
+      "latitude": 34.01325,
+      "longitude": -6.83255,
+      "population": 1655753,
+      "timeZone": "Africa/Casablanca"
+    },
+    {
+      "name": "Reykjavík",
+      "country": "IS",
+      "latitude": 64.13548,
+      "longitude": -21.89541,
+      "population": 118918,
+      "timeZone": "Atlantic/Reykjavik"
+    },
+    {
+      "name": "Riga",
+      "country": "LV",
+      "latitude": 56.946,
+      "longitude": 24.10589,
+      "population": 742572,
+      "timeZone": "Europe/Riga"
+    },
+    {
+      "name": "Riyadh",
+      "country": "SA",
+      "latitude": 24.68773,
+      "longitude": 46.72185,
+      "population": 4205961,
+      "timeZone": "Asia/Riyadh"
+    },
+    {
+      "name": "Road Town",
+      "country": "VG",
+      "latitude": 18.42693,
+      "longitude": -64.62079,
+      "population": 8449,
+      "timeZone": "America/Tortola"
+    },
+    {
+      "name": "Rome",
+      "country": "IT",
+      "latitude": 41.89193,
+      "longitude": 12.51133,
+      "population": 2318895,
+      "timeZone": "Europe/Rome"
+    },
+    {
+      "name": "Roseau",
+      "country": "DM",
+      "latitude": 15.30174,
+      "longitude": -61.38808,
+      "population": 16571,
+      "timeZone": "America/Dominica"
+    },
+    {
+      "name": "Saint George's",
+      "country": "GD",
+      "latitude": 12.05288,
+      "longitude": -61.75226,
+      "population": 7500,
+      "timeZone": "America/Grenada"
+    },
+    {
+      "name": "Saint Helier",
+      "country": "JE",
+      "latitude": 49.18804,
+      "longitude": -2.10491,
+      "population": 28000,
+      "timeZone": "Europe/Jersey"
+    },
+    {
+      "name": "Saint John’s",
+      "country": "AG",
+      "latitude": 17.12096,
+      "longitude": -61.84329,
+      "population": 51737,
+      "timeZone": "America/Antigua"
+    },
+    {
+      "name": "Saint Peter Port",
+      "country": "GG",
+      "latitude": 49.45981,
+      "longitude": -2.53527,
+      "population": 16488,
+      "timeZone": "Europe/Guernsey"
+    },
+    {
+      "name": "Saint-Denis",
+      "country": "RE",
+      "latitude": -20.88231,
+      "longitude": 55.4504,
+      "population": 154765,
+      "timeZone": "Indian/Reunion"
+    },
+    {
+      "name": "Saint-Pierre",
+      "country": "PM",
+      "latitude": 46.77914,
+      "longitude": -56.1773,
+      "population": 6200,
+      "timeZone": "America/Miquelon"
+    },
+    {
+      "name": "Saipan",
+      "country": "MP",
+      "latitude": 15.21233,
+      "longitude": 145.7545,
+      "population": 48220,
+      "timeZone": "Pacific/Saipan"
+    },
+    {
+      "name": "San José",
+      "country": "CR",
+      "latitude": 9.93388,
+      "longitude": -84.08489,
+      "population": 335007,
+      "timeZone": "America/Costa_Rica"
+    },
+    {
+      "name": "San Juan",
+      "country": "PR",
+      "latitude": 18.46633,
+      "longitude": -66.10572,
+      "population": 418140,
+      "timeZone": "America/Puerto_Rico"
+    },
+    {
+      "name": "San Marino",
+      "country": "SM",
+      "latitude": 43.93667,
+      "longitude": 12.44639,
+      "population": 4500,
+      "timeZone": "Europe/San_Marino"
+    },
+    {
+      "name": "San Salvador",
+      "country": "SV",
+      "latitude": 13.68935,
+      "longitude": -89.18718,
+      "population": 525990,
+      "timeZone": "America/El_Salvador"
+    },
+    {
+      "name": "Sanaa",
+      "country": "YE",
+      "latitude": 15.35452,
+      "longitude": 44.20646,
+      "population": 1937451,
+      "timeZone": "Asia/Aden"
+    },
+    {
+      "name": "Santiago",
+      "country": "CL",
+      "latitude": -33.45694,
+      "longitude": -70.64827,
+      "population": 4837295,
+      "timeZone": "America/Santiago"
+    },
+    {
+      "name": "Santo Domingo",
+      "country": "DO",
+      "latitude": 18.47186,
+      "longitude": -69.89232,
+      "population": 2201941,
+      "timeZone": "America/Santo_Domingo"
+    },
+    {
+      "name": "Sarajevo",
+      "country": "BA",
+      "latitude": 43.84864,
+      "longitude": 18.35644,
+      "population": 696731,
+      "timeZone": "Europe/Sarajevo"
+    },
+    {
+      "name": "Seoul",
+      "country": "KR",
+      "latitude": 37.566,
+      "longitude": 126.9784,
+      "population": 10349312,
+      "timeZone": "Asia/Seoul"
+    },
+    {
+      "name": "Singapore",
+      "country": "SG",
+      "latitude": 1.28967,
+      "longitude": 103.85007,
+      "population": 5638700,
+      "timeZone": "Asia/Singapore"
+    },
+    {
+      "name": "Skopje",
+      "country": "MK",
+      "latitude": 41.99646,
+      "longitude": 21.43141,
+      "population": 474889,
+      "timeZone": "Europe/Skopje"
+    },
+    {
+      "name": "Sofia",
+      "country": "BG",
+      "latitude": 42.69751,
+      "longitude": 23.32415,
+      "population": 1152556,
+      "timeZone": "Europe/Sofia"
+    },
+    {
+      "name": "Sri Jayewardenepura Kotte",
+      "country": "LK",
+      "latitude": 6.88297,
+      "longitude": 79.90708,
+      "population": 115826,
+      "timeZone": "Asia/Colombo"
+    },
+    {
+      "name": "Stanley",
+      "country": "FK",
+      "latitude": -51.69382,
+      "longitude": -57.85701,
+      "population": 2213,
+      "timeZone": "Atlantic/Stanley"
+    },
+    {
+      "name": "Stockholm",
+      "country": "SE",
+      "latitude": 59.32938,
+      "longitude": 18.06871,
+      "population": 1515017,
+      "timeZone": "Europe/Stockholm"
+    },
+    {
+      "name": "Sucre",
+      "country": "BO",
+      "latitude": -19.03332,
+      "longitude": -65.26274,
+      "population": 224838,
+      "timeZone": "America/La_Paz"
+    },
+    {
+      "name": "Suva",
+      "country": "FJ",
+      "latitude": -18.13683,
+      "longitude": 178.42531,
+      "population": 77366,
+      "timeZone": "Pacific/Fiji"
+    },
+    {
+      "name": "São Tomé",
+      "country": "ST",
+      "latitude": 0.33756,
+      "longitude": 6.7299,
+      "population": 53300,
+      "timeZone": "Africa/Sao_Tome"
+    },
+    {
+      "name": "Taipei",
+      "country": "TW",
+      "latitude": 25.05306,
+      "longitude": 121.52639,
+      "population": 7871900,
+      "timeZone": "Asia/Taipei"
+    },
+    {
+      "name": "Tallinn",
+      "country": "EE",
+      "latitude": 59.43696,
+      "longitude": 24.75353,
+      "population": 394024,
+      "timeZone": "Europe/Tallinn"
+    },
+    {
+      "name": "Tarawa",
+      "country": "KI",
+      "latitude": 1.3278,
+      "longitude": 172.97696,
+      "population": 40311,
+      "timeZone": "Pacific/Tarawa"
+    },
+    {
+      "name": "Tashkent",
+      "country": "UZ",
+      "latitude": 41.26465,
+      "longitude": 69.21627,
+      "population": 1978028,
+      "timeZone": "Asia/Tashkent"
+    },
+    {
+      "name": "Tbilisi",
+      "country": "GE",
+      "latitude": 41.69143,
+      "longitude": 44.83412,
+      "population": 1331485,
+      "timeZone": "Asia/Tbilisi"
+    },
+    {
+      "name": "Tegucigalpa",
+      "country": "HN",
+      "latitude": 14.0818,
+      "longitude": -87.20681,
+      "population": 850848,
+      "timeZone": "America/Tegucigalpa"
+    },
+    {
+      "name": "Tehran",
+      "country": "IR",
+      "latitude": 35.69439,
+      "longitude": 51.42151,
+      "population": 7153309,
+      "timeZone": "Asia/Tehran"
+    },
+    {
+      "name": "The Valley",
+      "country": "AI",
+      "latitude": 18.21704,
+      "longitude": -63.05783,
+      "population": 2035,
+      "timeZone": "America/Anguilla"
+    },
+    {
+      "name": "Thimphu",
+      "country": "BT",
+      "latitude": 27.46609,
+      "longitude": 89.64191,
+      "population": 98676,
+      "timeZone": "Asia/Thimphu"
+    },
+    {
+      "name": "Tirana",
+      "country": "AL",
+      "latitude": 41.32744,
+      "longitude": 19.81866,
+      "population": 418495,
+      "timeZone": "Europe/Tirane"
+    },
+    {
+      "name": "Tokyo",
+      "country": "JP",
+      "latitude": 35.6895,
+      "longitude": 139.69171,
+      "population": 9733276,
+      "timeZone": "Asia/Tokyo"
+    },
+    {
+      "name": "Tripoli",
+      "country": "LY",
+      "latitude": 32.88743,
+      "longitude": 13.18733,
+      "population": 1302947,
+      "timeZone": "Africa/Tripoli"
+    },
+    {
+      "name": "Tunis",
+      "country": "TN",
+      "latitude": 36.81897,
+      "longitude": 10.16579,
+      "population": 693210,
+      "timeZone": "Africa/Tunis"
+    },
+    {
+      "name": "Tórshavn",
+      "country": "FO",
+      "latitude": 62.00973,
+      "longitude": -6.77164,
+      "population": 13200,
+      "timeZone": "Atlantic/Faroe"
+    },
+    {
+      "name": "Ulan Bator",
+      "country": "MN",
+      "latitude": 47.90771,
+      "longitude": 106.88324,
+      "population": 844818,
+      "timeZone": "Asia/Ulaanbaatar"
+    },
+    {
+      "name": "Vaduz",
+      "country": "LI",
+      "latitude": 47.14151,
+      "longitude": 9.52154,
+      "population": 5197,
+      "timeZone": "Europe/Vaduz"
+    },
+    {
+      "name": "Valletta",
+      "country": "MT",
+      "latitude": 35.89968,
+      "longitude": 14.5148,
+      "population": 6794,
+      "timeZone": "Europe/Malta"
+    },
+    {
+      "name": "Vatican City",
+      "country": "VA",
+      "latitude": 41.90268,
+      "longitude": 12.45414,
+      "population": 829,
+      "timeZone": "Europe/Vatican"
+    },
+    {
+      "name": "Victoria",
+      "country": "SC",
+      "latitude": -4.62001,
+      "longitude": 55.45501,
+      "population": 22881,
+      "timeZone": "Indian/Mahe"
+    },
+    {
+      "name": "Vienna",
+      "country": "AT",
+      "latitude": 48.20849,
+      "longitude": 16.37208,
+      "population": 1691468,
+      "timeZone": "Europe/Vienna"
+    },
+    {
+      "name": "Vientiane",
+      "country": "LA",
+      "latitude": 17.96667,
+      "longitude": 102.6,
+      "population": 840940,
+      "timeZone": "Asia/Vientiane"
+    },
+    {
+      "name": "Vilnius",
+      "country": "LT",
+      "latitude": 54.68916,
+      "longitude": 25.2798,
+      "population": 542366,
+      "timeZone": "Europe/Vilnius"
+    },
+    {
+      "name": "Warsaw",
+      "country": "PL",
+      "latitude": 52.22977,
+      "longitude": 21.01178,
+      "population": 1702139,
+      "timeZone": "Europe/Warsaw"
+    },
+    {
+      "name": "Washington",
+      "country": "US",
+      "latitude": 38.89511,
+      "longitude": -77.03637,
+      "population": 689545,
+      "timeZone": "America/New_York"
+    },
+    {
+      "name": "Wellington",
+      "country": "NZ",
+      "latitude": -41.28664,
+      "longitude": 174.77557,
+      "population": 381900,
+      "timeZone": "Pacific/Auckland"
+    },
+    {
+      "name": "West Island",
+      "country": "CC",
+      "latitude": -12.15681,
+      "longitude": 96.82251,
+      "population": 120,
+      "timeZone": "Indian/Cocos"
+    },
+    {
+      "name": "Willemstad",
+      "country": "CW",
+      "latitude": 12.12246,
+      "longitude": -68.88641,
+      "population": 125000,
+      "timeZone": "America/Curacao"
+    },
+    {
+      "name": "Windhoek",
+      "country": "NA",
+      "latitude": -22.55941,
+      "longitude": 17.08323,
+      "population": 386219,
+      "timeZone": "Africa/Windhoek"
+    },
+    {
+      "name": "Yamoussoukro",
+      "country": "CI",
+      "latitude": 6.82055,
+      "longitude": -5.27674,
+      "population": 275686,
+      "timeZone": "Africa/Abidjan"
+    },
+    {
+      "name": "Yaoundé",
+      "country": "CM",
+      "latitude": 3.86667,
+      "longitude": 11.51667,
+      "population": 1299369,
+      "timeZone": "Africa/Douala"
+    },
+    {
+      "name": "Yaren",
+      "country": "NR",
+      "latitude": -0.55085,
+      "longitude": 166.9252,
+      "population": 1100,
+      "timeZone": "Pacific/Nauru"
+    },
+    {
+      "name": "Yerevan",
+      "country": "AM",
+      "latitude": 40.17765,
+      "longitude": 44.5126,
+      "population": 1144700,
+      "timeZone": "Asia/Yerevan"
+    },
+    {
+      "name": "Zagreb",
+      "country": "HR",
+      "latitude": 45.81444,
+      "longitude": 15.97798,
+      "population": 663592,
+      "timeZone": "Europe/Zagreb"
+    }
+  ],
+  "countries": {
+    "AD": {
+      "name": "Andorra",
+      "capital": "Andorra la Vella",
+      "area": 468.0,
+      "population": 82904,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "AE": {
+      "name": "United Arab Emirates",
+      "capital": "Abu Dhabi",
+      "area": 82880.0,
+      "population": 11513149,
+      "currencyCode": "AED",
+      "currencyName": "Dirham"
+    },
+    "AF": {
+      "name": "Afghanistan",
+      "capital": "Kabul",
+      "area": 647500.0,
+      "population": 43844111,
+      "currencyCode": "AFN",
+      "currencyName": "Afghani"
+    },
+    "AG": {
+      "name": "Antigua and Barbuda",
+      "capital": "Saint John’s",
+      "area": 443.0,
+      "population": 94209,
+      "currencyCode": "XCD",
+      "currencyName": "Dollar"
+    },
+    "AI": {
+      "name": "Anguilla",
+      "capital": "The Valley",
+      "area": 102.0,
+      "population": 13254,
+      "currencyCode": "XCD",
+      "currencyName": "Dollar"
+    },
+    "AL": {
+      "name": "Albania",
+      "capital": "Tirana",
+      "area": 28748.0,
+      "population": 2349580,
+      "currencyCode": "ALL",
+      "currencyName": "Lek"
+    },
+    "AM": {
+      "name": "Armenia",
+      "capital": "Yerevan",
+      "area": 29800.0,
+      "population": 3086700,
+      "currencyCode": "AMD",
+      "currencyName": "Dram"
+    },
+    "AN": {
+      "name": "Netherlands Antilles",
+      "capital": "Willemstad",
+      "area": 960.0,
+      "population": 300000,
+      "currencyCode": "ANG",
+      "currencyName": "Guilder"
+    },
+    "AO": {
+      "name": "Angola",
+      "capital": "Luanda",
+      "area": 1246700.0,
+      "population": 39040039,
+      "currencyCode": "AOA",
+      "currencyName": "Kwanza"
+    },
+    "AQ": {
+      "name": "Antarctica",
+      "capital": null,
+      "area": 14000000.0,
+      "population": null,
+      "currencyCode": "",
+      "currencyName": ""
+    },
+    "AR": {
+      "name": "Argentina",
+      "capital": "Buenos Aires",
+      "area": 2766890.0,
+      "population": 45851378,
+      "currencyCode": "ARS",
+      "currencyName": "Peso"
+    },
+    "AS": {
+      "name": "American Samoa",
+      "capital": "Pago Pago",
+      "area": 199.0,
+      "population": 46029,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "AT": {
+      "name": "Austria",
+      "capital": "Vienna",
+      "area": 83858.0,
+      "population": 9208163,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "AU": {
+      "name": "Australia",
+      "capital": "Canberra",
+      "area": 7686850.0,
+      "population": 27614411,
+      "currencyCode": "AUD",
+      "currencyName": "Dollar"
+    },
+    "AW": {
+      "name": "Aruba",
+      "capital": "Oranjestad",
+      "area": 180.0,
+      "population": 108785,
+      "currencyCode": "AWG",
+      "currencyName": "Guilder"
+    },
+    "AX": {
+      "name": "Aland Islands",
+      "capital": "Mariehamn",
+      "area": 1580.0,
+      "population": 26711,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "AZ": {
+      "name": "Azerbaijan",
+      "capital": "Baku",
+      "area": 86600.0,
+      "population": 10246996,
+      "currencyCode": "AZN",
+      "currencyName": "Manat"
+    },
+    "BA": {
+      "name": "Bosnia and Herzegovina",
+      "capital": "Sarajevo",
+      "area": 51129.0,
+      "population": 3140095,
+      "currencyCode": "BAM",
+      "currencyName": "Marka"
+    },
+    "BB": {
+      "name": "Barbados",
+      "capital": "Bridgetown",
+      "area": 431.0,
+      "population": 282623,
+      "currencyCode": "BBD",
+      "currencyName": "Dollar"
+    },
+    "BD": {
+      "name": "Bangladesh",
+      "capital": "Dhaka",
+      "area": 144000.0,
+      "population": 175686899,
+      "currencyCode": "BDT",
+      "currencyName": "Taka"
+    },
+    "BE": {
+      "name": "Belgium",
+      "capital": "Brussels",
+      "area": 30510.0,
+      "population": 11941781,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "BF": {
+      "name": "Burkina Faso",
+      "capital": "Ouagadougou",
+      "area": 274200.0,
+      "population": 24074580,
+      "currencyCode": "XOF",
+      "currencyName": "Franc"
+    },
+    "BG": {
+      "name": "Bulgaria",
+      "capital": "Sofia",
+      "area": 110910.0,
+      "population": 6433302,
+      "currencyCode": "BGN",
+      "currencyName": "Lev"
+    },
+    "BH": {
+      "name": "Bahrain",
+      "capital": "Manama",
+      "area": 800.0,
+      "population": 1600366,
+      "currencyCode": "BHD",
+      "currencyName": "Dinar"
+    },
+    "BI": {
+      "name": "Burundi",
+      "capital": "Gitega",
+      "area": 27830.0,
+      "population": 14390003,
+      "currencyCode": "BIF",
+      "currencyName": "Franc"
+    },
+    "BJ": {
+      "name": "Benin",
+      "capital": "Porto-Novo",
+      "area": 112620.0,
+      "population": 14814460,
+      "currencyCode": "XOF",
+      "currencyName": "Franc"
+    },
+    "BL": {
+      "name": "Saint Barthelemy",
+      "capital": "Gustavia",
+      "area": 21.0,
+      "population": 8450,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "BM": {
+      "name": "Bermuda",
+      "capital": "Hamilton",
+      "area": 53.0,
+      "population": 64555,
+      "currencyCode": "BMD",
+      "currencyName": "Dollar"
+    },
+    "BN": {
+      "name": "Brunei",
+      "capital": "Bandar Seri Begawan",
+      "area": 5770.0,
+      "population": 466330,
+      "currencyCode": "BND",
+      "currencyName": "Dollar"
+    },
+    "BO": {
+      "name": "Bolivia",
+      "capital": "Sucre",
+      "area": 1098580.0,
+      "population": 12581843,
+      "currencyCode": "BOB",
+      "currencyName": "Boliviano"
+    },
+    "BQ": {
+      "name": "Bonaire, Saint Eustatius and Saba",
+      "capital": "Kralendijk",
+      "area": 328.0,
+      "population": 18012,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "BR": {
+      "name": "Brazil",
+      "capital": "Brasília",
+      "area": 8511965.0,
+      "population": 212812405,
+      "currencyCode": "BRL",
+      "currencyName": "Real"
+    },
+    "BS": {
+      "name": "Bahamas",
+      "capital": "Nassau",
+      "area": 13940.0,
+      "population": 403033,
+      "currencyCode": "BSD",
+      "currencyName": "Dollar"
+    },
+    "BT": {
+      "name": "Bhutan",
+      "capital": "Thimphu",
+      "area": 38390.0,
+      "population": 796682,
+      "currencyCode": "BTN",
+      "currencyName": "Ngultrum"
+    },
+    "BV": {
+      "name": "Bouvet Island",
+      "capital": null,
+      "area": 49.0,
+      "population": null,
+      "currencyCode": "NOK",
+      "currencyName": "Krone"
+    },
+    "BW": {
+      "name": "Botswana",
+      "capital": "Gaborone",
+      "area": 600370.0,
+      "population": 2562122,
+      "currencyCode": "BWP",
+      "currencyName": "Pula"
+    },
+    "BY": {
+      "name": "Belarus",
+      "capital": "Minsk",
+      "area": 207600.0,
+      "population": 9085991,
+      "currencyCode": "BYN",
+      "currencyName": "Belarusian ruble"
+    },
+    "BZ": {
+      "name": "Belize",
+      "capital": "Belmopan",
+      "area": 22966.0,
+      "population": 422924,
+      "currencyCode": "BZD",
+      "currencyName": "Dollar"
+    },
+    "CA": {
+      "name": "Canada",
+      "capital": "Ottawa",
+      "area": 9984670.0,
+      "population": 41651653,
+      "currencyCode": "CAD",
+      "currencyName": "Dollar"
+    },
+    "CC": {
+      "name": "Cocos Islands",
+      "capital": "West Island",
+      "area": 14.0,
+      "population": 628,
+      "currencyCode": "AUD",
+      "currencyName": "Dollar"
+    },
+    "CD": {
+      "name": "Democratic Republic of the Congo",
+      "capital": "Kinshasa",
+      "area": 2345410.0,
+      "population": 112832473,
+      "currencyCode": "CDF",
+      "currencyName": "Franc"
+    },
+    "CF": {
+      "name": "Central African Republic",
+      "capital": "Bangui",
+      "area": 622984.0,
+      "population": 5513282,
+      "currencyCode": "XAF",
+      "currencyName": "Franc"
+    },
+    "CG": {
+      "name": "Republic of the Congo",
+      "capital": "Brazzaville",
+      "area": 342000.0,
+      "population": 6484437,
+      "currencyCode": "XAF",
+      "currencyName": "Franc"
+    },
+    "CH": {
+      "name": "Switzerland",
+      "capital": "Bern",
+      "area": 41290.0,
+      "population": 9092436,
+      "currencyCode": "CHF",
+      "currencyName": "Franc"
+    },
+    "CI": {
+      "name": "Ivory Coast",
+      "capital": "Yamoussoukro",
+      "area": 322460.0,
+      "population": 32711547,
+      "currencyCode": "XOF",
+      "currencyName": "Franc"
+    },
+    "CK": {
+      "name": "Cook Islands",
+      "capital": "Avarua",
+      "area": 240.0,
+      "population": 21388,
+      "currencyCode": "NZD",
+      "currencyName": "Dollar"
+    },
+    "CL": {
+      "name": "Chile",
+      "capital": "Santiago",
+      "area": 756950.0,
+      "population": 19859921,
+      "currencyCode": "CLP",
+      "currencyName": "Peso"
+    },
+    "CM": {
+      "name": "Cameroon",
+      "capital": "Yaoundé",
+      "area": 475440.0,
+      "population": 29879337,
+      "currencyCode": "XAF",
+      "currencyName": "Franc"
+    },
+    "CN": {
+      "name": "China",
+      "capital": "Beijing",
+      "area": 9596960.0,
+      "population": 1406585000,
+      "currencyCode": "CNY",
+      "currencyName": "Yuan Renminbi"
+    },
+    "CO": {
+      "name": "Colombia",
+      "capital": "Bogotá",
+      "area": 1138910.0,
+      "population": 53425635,
+      "currencyCode": "COP",
+      "currencyName": "Peso"
+    },
+    "CR": {
+      "name": "Costa Rica",
+      "capital": "San José",
+      "area": 51100.0,
+      "population": 5152950,
+      "currencyCode": "CRC",
+      "currencyName": "Colon"
+    },
+    "CS": {
+      "name": "Serbia and Montenegro",
+      "capital": "Belgrade",
+      "area": 102350.0,
+      "population": 10829175,
+      "currencyCode": "RSD",
+      "currencyName": "Dinar"
+    },
+    "CU": {
+      "name": "Cuba",
+      "capital": "Havana",
+      "area": 110860.0,
+      "population": 10937203,
+      "currencyCode": "CUP",
+      "currencyName": "Peso"
+    },
+    "CV": {
+      "name": "Cabo Verde",
+      "capital": "Praia",
+      "area": 4033.0,
+      "population": 527326,
+      "currencyCode": "CVE",
+      "currencyName": "Escudo"
+    },
+    "CW": {
+      "name": "Curacao",
+      "capital": "Willemstad",
+      "area": 444.0,
+      "population": 156263,
+      "currencyCode": "XCG",
+      "currencyName": "Guilder"
+    },
+    "CX": {
+      "name": "Christmas Island",
+      "capital": "Flying Fish Cove",
+      "area": 135.0,
+      "population": 1500,
+      "currencyCode": "AUD",
+      "currencyName": "Dollar"
+    },
+    "CY": {
+      "name": "Cyprus",
+      "capital": "Nicosia",
+      "area": 9250.0,
+      "population": 1370754,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "CZ": {
+      "name": "Czechia",
+      "capital": "Prague",
+      "area": 78866.0,
+      "population": 10886878,
+      "currencyCode": "CZK",
+      "currencyName": "Koruna"
+    },
+    "DE": {
+      "name": "Germany",
+      "capital": "Berlin",
+      "area": 357021.0,
+      "population": 83491249,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "DJ": {
+      "name": "Djibouti",
+      "capital": "Djibouti",
+      "area": 23000.0,
+      "population": 1184076,
+      "currencyCode": "DJF",
+      "currencyName": "Franc"
+    },
+    "DK": {
+      "name": "Denmark",
+      "capital": "Copenhagen",
+      "area": 43094.0,
+      "population": 6009169,
+      "currencyCode": "DKK",
+      "currencyName": "Krone"
+    },
+    "DM": {
+      "name": "Dominica",
+      "capital": "Roseau",
+      "area": 754.0,
+      "population": 65871,
+      "currencyCode": "XCD",
+      "currencyName": "Dollar"
+    },
+    "DO": {
+      "name": "Dominican Republic",
+      "capital": "Santo Domingo",
+      "area": 48730.0,
+      "population": 11520487,
+      "currencyCode": "DOP",
+      "currencyName": "Peso"
+    },
+    "DZ": {
+      "name": "Algeria",
+      "capital": "Algiers",
+      "area": 2381740.0,
+      "population": 47435312,
+      "currencyCode": "DZD",
+      "currencyName": "Dinar"
+    },
+    "EC": {
+      "name": "Ecuador",
+      "capital": "Quito",
+      "area": 256370.0,
+      "population": 18289896,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "EE": {
+      "name": "Estonia",
+      "capital": "Tallinn",
+      "area": 45226.0,
+      "population": 1366475,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "EG": {
+      "name": "Egypt",
+      "capital": "Cairo",
+      "area": 1001450.0,
+      "population": 118365995,
+      "currencyCode": "EGP",
+      "currencyName": "Pound"
+    },
+    "EH": {
+      "name": "Western Sahara",
+      "capital": "Laayoune",
+      "area": 266000.0,
+      "population": 273008,
+      "currencyCode": "MAD",
+      "currencyName": "Dirham"
+    },
+    "ER": {
+      "name": "Eritrea",
+      "capital": "Asmara",
+      "area": 121320.0,
+      "population": 3607003,
+      "currencyCode": "ERN",
+      "currencyName": "Nakfa"
+    },
+    "ES": {
+      "name": "Spain",
+      "capital": "Madrid",
+      "area": 504782.0,
+      "population": 49355143,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "ET": {
+      "name": "Ethiopia",
+      "capital": "Addis Ababa",
+      "area": 1127127.0,
+      "population": 135472051,
+      "currencyCode": "ETB",
+      "currencyName": "Birr"
+    },
+    "FI": {
+      "name": "Finland",
+      "capital": "Helsinki",
+      "area": 337030.0,
+      "population": 5646436,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "FJ": {
+      "name": "Fiji",
+      "capital": "Suva",
+      "area": 18270.0,
+      "population": 933154,
+      "currencyCode": "FJD",
+      "currencyName": "Dollar"
+    },
+    "FK": {
+      "name": "Falkland Islands",
+      "capital": "Stanley",
+      "area": 12173.0,
+      "population": 2638,
+      "currencyCode": "FKP",
+      "currencyName": "Pound"
+    },
+    "FM": {
+      "name": "Micronesia",
+      "capital": "Palikir",
+      "area": 702.0,
+      "population": 113683,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "FO": {
+      "name": "Faroe Islands",
+      "capital": "Tórshavn",
+      "area": 1399.0,
+      "population": 54900,
+      "currencyCode": "DKK",
+      "currencyName": "Krone"
+    },
+    "FR": {
+      "name": "France",
+      "capital": "Paris",
+      "area": 547030.0,
+      "population": 68720337,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "GA": {
+      "name": "Gabon",
+      "capital": "Libreville",
+      "area": 267667.0,
+      "population": 2593130,
+      "currencyCode": "XAF",
+      "currencyName": "Franc"
+    },
+    "GB": {
+      "name": "United Kingdom",
+      "capital": "London",
+      "area": 244820.0,
+      "population": 69487000,
+      "currencyCode": "GBP",
+      "currencyName": "Pound"
+    },
+    "GD": {
+      "name": "Grenada",
+      "capital": "Saint George's",
+      "area": 344.0,
+      "population": 117303,
+      "currencyCode": "XCD",
+      "currencyName": "Dollar"
+    },
+    "GE": {
+      "name": "Georgia",
+      "capital": "Tbilisi",
+      "area": 69700.0,
+      "population": 3935766,
+      "currencyCode": "GEL",
+      "currencyName": "Lari"
+    },
+    "GF": {
+      "name": "French Guiana",
+      "capital": "Cayenne",
+      "area": 91000.0,
+      "population": 195506,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "GG": {
+      "name": "Guernsey",
+      "capital": "Saint Peter Port",
+      "area": 78.0,
+      "population": 65228,
+      "currencyCode": "GBP",
+      "currencyName": "Pound"
+    },
+    "GH": {
+      "name": "Ghana",
+      "capital": "Accra",
+      "area": 239460.0,
+      "population": 35064272,
+      "currencyCode": "GHS",
+      "currencyName": "Cedi"
+    },
+    "GI": {
+      "name": "Gibraltar",
+      "capital": "Gibraltar",
+      "area": 6.5,
+      "population": 40126,
+      "currencyCode": "GIP",
+      "currencyName": "Pound"
+    },
+    "GL": {
+      "name": "Greenland",
+      "capital": "Nuuk",
+      "area": 2166086.0,
+      "population": 56831,
+      "currencyCode": "DKK",
+      "currencyName": "Krone"
+    },
+    "GM": {
+      "name": "Gambia",
+      "capital": "Banjul",
+      "area": 11300.0,
+      "population": 2822093,
+      "currencyCode": "GMD",
+      "currencyName": "Dalasi"
+    },
+    "GN": {
+      "name": "Guinea",
+      "capital": "Conakry",
+      "area": 245857.0,
+      "population": 15099727,
+      "currencyCode": "GNF",
+      "currencyName": "Franc"
+    },
+    "GP": {
+      "name": "Guadeloupe",
+      "capital": "Basse-Terre",
+      "area": 1780.0,
+      "population": 443000,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "GQ": {
+      "name": "Equatorial Guinea",
+      "capital": "Ciudad de la Paz",
+      "area": 28051.0,
+      "population": 1938431,
+      "currencyCode": "XAF",
+      "currencyName": "Franc"
+    },
+    "GR": {
+      "name": "Greece",
+      "capital": "Athens",
+      "area": 131940.0,
+      "population": 10413962,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "GS": {
+      "name": "South Georgia and the South Sandwich Islands",
+      "capital": "Grytviken",
+      "area": 3903.0,
+      "population": 30,
+      "currencyCode": "GBP",
+      "currencyName": "Pound"
+    },
+    "GT": {
+      "name": "Guatemala",
+      "capital": "Guatemala City",
+      "area": 108890.0,
+      "population": 18687881,
+      "currencyCode": "GTQ",
+      "currencyName": "Quetzal"
+    },
+    "GU": {
+      "name": "Guam",
+      "capital": "Hagåtña",
+      "area": 549.0,
+      "population": 168999,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "GW": {
+      "name": "Guinea-Bissau",
+      "capital": "Bissau",
+      "area": 36120.0,
+      "population": 2249515,
+      "currencyCode": "XOF",
+      "currencyName": "Franc"
+    },
+    "GY": {
+      "name": "Guyana",
+      "capital": "Georgetown",
+      "area": 214970.0,
+      "population": 835986,
+      "currencyCode": "GYD",
+      "currencyName": "Dollar"
+    },
+    "HK": {
+      "name": "Hong Kong",
+      "capital": "Hong Kong",
+      "area": 1092.0,
+      "population": 7498900,
+      "currencyCode": "HKD",
+      "currencyName": "Dollar"
+    },
+    "HM": {
+      "name": "Heard Island and McDonald Islands",
+      "capital": null,
+      "area": 412.0,
+      "population": null,
+      "currencyCode": "AUD",
+      "currencyName": "Dollar"
+    },
+    "HN": {
+      "name": "Honduras",
+      "capital": "Tegucigalpa",
+      "area": 112090.0,
+      "population": 11005850,
+      "currencyCode": "HNL",
+      "currencyName": "Lempira"
+    },
+    "HR": {
+      "name": "Croatia",
+      "capital": "Zagreb",
+      "area": 56542.0,
+      "population": 3876200,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "HT": {
+      "name": "Haiti",
+      "capital": "Port-au-Prince",
+      "area": 27750.0,
+      "population": 11906095,
+      "currencyCode": "HTG",
+      "currencyName": "Gourde"
+    },
+    "HU": {
+      "name": "Hungary",
+      "capital": "Budapest",
+      "area": 93030.0,
+      "population": 9514251,
+      "currencyCode": "HUF",
+      "currencyName": "Forint"
+    },
+    "ID": {
+      "name": "Indonesia",
+      "capital": "Jakarta",
+      "area": 1919440.0,
+      "population": 285721236,
+      "currencyCode": "IDR",
+      "currencyName": "Rupiah"
+    },
+    "IE": {
+      "name": "Ireland",
+      "capital": "Dublin",
+      "area": 70280.0,
+      "population": 5484367,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "IL": {
+      "name": "Israel",
+      "capital": "Jerusalem",
+      "area": 20770.0,
+      "population": 10122800,
+      "currencyCode": "ILS",
+      "currencyName": "Shekel"
+    },
+    "IM": {
+      "name": "Isle of Man",
+      "capital": "Douglas",
+      "area": 572.0,
+      "population": 84118,
+      "currencyCode": "GBP",
+      "currencyName": "Pound"
+    },
+    "IN": {
+      "name": "India",
+      "capital": "New Delhi",
+      "area": 3287590.0,
+      "population": 1463865525,
+      "currencyCode": "INR",
+      "currencyName": "Rupee"
+    },
+    "IO": {
+      "name": "British Indian Ocean Territory",
+      "capital": "Diego Garcia",
+      "area": 60.0,
+      "population": 4000,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "IQ": {
+      "name": "Iraq",
+      "capital": "Baghdad",
+      "area": 437072.0,
+      "population": 47020774,
+      "currencyCode": "IQD",
+      "currencyName": "Dinar"
+    },
+    "IR": {
+      "name": "Iran",
+      "capital": "Tehran",
+      "area": 1648000.0,
+      "population": 92417681,
+      "currencyCode": "IRR",
+      "currencyName": "Rial"
+    },
+    "IS": {
+      "name": "Iceland",
+      "capital": "Reykjavík",
+      "area": 103000.0,
+      "population": 392404,
+      "currencyCode": "ISK",
+      "currencyName": "Krona"
+    },
+    "IT": {
+      "name": "Italy",
+      "capital": "Rome",
+      "area": 301230.0,
+      "population": 58915656,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "JE": {
+      "name": "Jersey",
+      "capital": "Saint Helier",
+      "area": 116.0,
+      "population": 90812,
+      "currencyCode": "GBP",
+      "currencyName": "Pound"
+    },
+    "JM": {
+      "name": "Jamaica",
+      "capital": "Kingston",
+      "area": 10991.0,
+      "population": 2837077,
+      "currencyCode": "JMD",
+      "currencyName": "Dollar"
+    },
+    "JO": {
+      "name": "Jordan",
+      "capital": "Amman",
+      "area": 92300.0,
+      "population": 11520684,
+      "currencyCode": "JOD",
+      "currencyName": "Dinar"
+    },
+    "JP": {
+      "name": "Japan",
+      "capital": "Tokyo",
+      "area": 377835.0,
+      "population": 123366734,
+      "currencyCode": "JPY",
+      "currencyName": "Yen"
+    },
+    "KE": {
+      "name": "Kenya",
+      "capital": "Nairobi",
+      "area": 582650.0,
+      "population": 57532493,
+      "currencyCode": "KES",
+      "currencyName": "Shilling"
+    },
+    "KG": {
+      "name": "Kyrgyzstan",
+      "capital": "Bishkek",
+      "area": 198500.0,
+      "population": 7343064,
+      "currencyCode": "KGS",
+      "currencyName": "Som"
+    },
+    "KH": {
+      "name": "Cambodia",
+      "capital": "Phnom Penh",
+      "area": 181040.0,
+      "population": 17847982,
+      "currencyCode": "KHR",
+      "currencyName": "Riels"
+    },
+    "KI": {
+      "name": "Kiribati",
+      "capital": "Tarawa",
+      "area": 811.0,
+      "population": 136488,
+      "currencyCode": "AUD",
+      "currencyName": "Dollar"
+    },
+    "KM": {
+      "name": "Comoros",
+      "capital": "Moroni",
+      "area": 2170.0,
+      "population": 882847,
+      "currencyCode": "KMF",
+      "currencyName": "Franc"
+    },
+    "KN": {
+      "name": "Saint Kitts and Nevis",
+      "capital": "Basseterre",
+      "area": 261.0,
+      "population": 46922,
+      "currencyCode": "XCD",
+      "currencyName": "Dollar"
+    },
+    "KP": {
+      "name": "North Korea",
+      "capital": "Pyongyang",
+      "area": 120540.0,
+      "population": 26571036,
+      "currencyCode": "KPW",
+      "currencyName": "Won"
+    },
+    "KR": {
+      "name": "South Korea",
+      "capital": "Seoul",
+      "area": 98480.0,
+      "population": 51684564,
+      "currencyCode": "KRW",
+      "currencyName": "Won"
+    },
+    "KW": {
+      "name": "Kuwait",
+      "capital": "Kuwait City",
+      "area": 17820.0,
+      "population": 4865298,
+      "currencyCode": "KWD",
+      "currencyName": "Dinar"
+    },
+    "KY": {
+      "name": "Cayman Islands",
+      "capital": "George Town",
+      "area": 262.0,
+      "population": 75844,
+      "currencyCode": "KYD",
+      "currencyName": "Dollar"
+    },
+    "KZ": {
+      "name": "Kazakhstan",
+      "capital": "Astana",
+      "area": 2717300.0,
+      "population": 20843754,
+      "currencyCode": "KZT",
+      "currencyName": "Tenge"
+    },
+    "LA": {
+      "name": "Laos",
+      "capital": "Vientiane",
+      "area": 236800.0,
+      "population": 7873046,
+      "currencyCode": "LAK",
+      "currencyName": "Kip"
+    },
+    "LB": {
+      "name": "Lebanon",
+      "capital": "Beirut",
+      "area": 10400.0,
+      "population": 5849421,
+      "currencyCode": "LBP",
+      "currencyName": "Pound"
+    },
+    "LC": {
+      "name": "Saint Lucia",
+      "capital": "Castries",
+      "area": 616.0,
+      "population": 180149,
+      "currencyCode": "XCD",
+      "currencyName": "Dollar"
+    },
+    "LI": {
+      "name": "Liechtenstein",
+      "capital": "Vaduz",
+      "area": 160.0,
+      "population": 41024,
+      "currencyCode": "CHF",
+      "currencyName": "Franc"
+    },
+    "LK": {
+      "name": "Sri Lanka",
+      "capital": "Colombo",
+      "area": 65610.0,
+      "population": 21756000,
+      "currencyCode": "LKR",
+      "currencyName": "Rupee"
+    },
+    "LR": {
+      "name": "Liberia",
+      "capital": "Monrovia",
+      "area": 111370.0,
+      "population": 5731206,
+      "currencyCode": "LRD",
+      "currencyName": "Dollar"
+    },
+    "LS": {
+      "name": "Lesotho",
+      "capital": "Maseru",
+      "area": 30355.0,
+      "population": 2363325,
+      "currencyCode": "LSL",
+      "currencyName": "Loti"
+    },
+    "LT": {
+      "name": "Lithuania",
+      "capital": "Vilnius",
+      "area": 65200.0,
+      "population": 2888774,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "LU": {
+      "name": "Luxembourg",
+      "capital": "Luxembourg",
+      "area": 2586.0,
+      "population": 686970,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "LV": {
+      "name": "Latvia",
+      "capital": "Riga",
+      "area": 64589.0,
+      "population": 1847785,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "LY": {
+      "name": "Libya",
+      "capital": "Tripoli",
+      "area": 1759540.0,
+      "population": 7458555,
+      "currencyCode": "LYD",
+      "currencyName": "Dinar"
+    },
+    "MA": {
+      "name": "Morocco",
+      "capital": "Rabat",
+      "area": 446550.0,
+      "population": 38430770,
+      "currencyCode": "MAD",
+      "currencyName": "Dirham"
+    },
+    "MC": {
+      "name": "Monaco",
+      "capital": "Monaco",
+      "area": 1.95,
+      "population": 38341,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "MD": {
+      "name": "Moldova",
+      "capital": "Chisinau",
+      "area": 33843.0,
+      "population": 2360527,
+      "currencyCode": "MDL",
+      "currencyName": "Leu"
+    },
+    "ME": {
+      "name": "Montenegro",
+      "capital": "Podgorica",
+      "area": 14026.0,
+      "population": 623129,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "MF": {
+      "name": "Saint Martin",
+      "capital": "Marigot",
+      "area": 53.0,
+      "population": 24941,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "MG": {
+      "name": "Madagascar",
+      "capital": "Antananarivo",
+      "area": 587040.0,
+      "population": 32740678,
+      "currencyCode": "MGA",
+      "currencyName": "Ariary"
+    },
+    "MH": {
+      "name": "Marshall Islands",
+      "capital": "Majuro",
+      "area": 181.3,
+      "population": 36282,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "MK": {
+      "name": "North Macedonia",
+      "capital": "Skopje",
+      "area": 25333.0,
+      "population": 1820909,
+      "currencyCode": "MKD",
+      "currencyName": "Denar"
+    },
+    "ML": {
+      "name": "Mali",
+      "capital": "Bamako",
+      "area": 1240000.0,
+      "population": 25198821,
+      "currencyCode": "XOF",
+      "currencyName": "Franc"
+    },
+    "MM": {
+      "name": "Myanmar",
+      "capital": "Nay Pyi Taw",
+      "area": 678500.0,
+      "population": 54850648,
+      "currencyCode": "MMK",
+      "currencyName": "Kyat"
+    },
+    "MN": {
+      "name": "Mongolia",
+      "capital": "Ulan Bator",
+      "area": 1565000.0,
+      "population": 3568978,
+      "currencyCode": "MNT",
+      "currencyName": "Tugrik"
+    },
+    "MO": {
+      "name": "Macao",
+      "capital": "Macau",
+      "area": 33.0,
+      "population": 685900,
+      "currencyCode": "MOP",
+      "currencyName": "Pataca"
+    },
+    "MP": {
+      "name": "Northern Mariana Islands",
+      "capital": "Saipan",
+      "area": 477.0,
+      "population": 43541,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "MQ": {
+      "name": "Martinique",
+      "capital": "Fort-de-France",
+      "area": 1100.0,
+      "population": 432900,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "MR": {
+      "name": "Mauritania",
+      "capital": "Nouakchott",
+      "area": 1030700.0,
+      "population": 5315065,
+      "currencyCode": "MRU",
+      "currencyName": "Ouguiya"
+    },
+    "MS": {
+      "name": "Montserrat",
+      "capital": "Plymouth",
+      "area": 102.0,
+      "population": 9341,
+      "currencyCode": "XCD",
+      "currencyName": "Dollar"
+    },
+    "MT": {
+      "name": "Malta",
+      "capital": "Valletta",
+      "area": 316.0,
+      "population": 579704,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "MU": {
+      "name": "Mauritius",
+      "capital": "Port Louis",
+      "area": 2040.0,
+      "population": 1243741,
+      "currencyCode": "MUR",
+      "currencyName": "Rupee"
+    },
+    "MV": {
+      "name": "Maldives",
+      "capital": "Male",
+      "area": 300.0,
+      "population": 529676,
+      "currencyCode": "MVR",
+      "currencyName": "Rufiyaa"
+    },
+    "MW": {
+      "name": "Malawi",
+      "capital": "Lilongwe",
+      "area": 118480.0,
+      "population": 22216120,
+      "currencyCode": "MWK",
+      "currencyName": "Kwacha"
+    },
+    "MX": {
+      "name": "Mexico",
+      "capital": "Mexico City",
+      "area": 1972550.0,
+      "population": 131946900,
+      "currencyCode": "MXN",
+      "currencyName": "Peso"
+    },
+    "MY": {
+      "name": "Malaysia",
+      "capital": "Kuala Lumpur",
+      "area": 329750.0,
+      "population": 35977838,
+      "currencyCode": "MYR",
+      "currencyName": "Ringgit"
+    },
+    "MZ": {
+      "name": "Mozambique",
+      "capital": "Maputo",
+      "area": 801590.0,
+      "population": 35631653,
+      "currencyCode": "MZN",
+      "currencyName": "Metical"
+    },
+    "NA": {
+      "name": "Namibia",
+      "capital": "Windhoek",
+      "area": 825418.0,
+      "population": 3092816,
+      "currencyCode": "NAD",
+      "currencyName": "Dollar"
+    },
+    "NC": {
+      "name": "New Caledonia",
+      "capital": "Nouméa",
+      "area": 19060.0,
+      "population": 295333,
+      "currencyCode": "XPF",
+      "currencyName": "Franc"
+    },
+    "NE": {
+      "name": "Niger",
+      "capital": "Niamey",
+      "area": 1267000.0,
+      "population": 27917831,
+      "currencyCode": "XOF",
+      "currencyName": "Franc"
+    },
+    "NF": {
+      "name": "Norfolk Island",
+      "capital": "Kingston",
+      "area": 34.6,
+      "population": 1828,
+      "currencyCode": "AUD",
+      "currencyName": "Dollar"
+    },
+    "NG": {
+      "name": "Nigeria",
+      "capital": "Abuja",
+      "area": 923768.0,
+      "population": 237527782,
+      "currencyCode": "NGN",
+      "currencyName": "Naira"
+    },
+    "NI": {
+      "name": "Nicaragua",
+      "capital": "Managua",
+      "area": 129494.0,
+      "population": 7007502,
+      "currencyCode": "NIO",
+      "currencyName": "Cordoba"
+    },
+    "NL": {
+      "name": "The Netherlands",
+      "capital": "Amsterdam",
+      "area": 41526.0,
+      "population": 18087633,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "NO": {
+      "name": "Norway",
+      "capital": "Oslo",
+      "area": 324220.0,
+      "population": 5610870,
+      "currencyCode": "NOK",
+      "currencyName": "Krone"
+    },
+    "NP": {
+      "name": "Nepal",
+      "capital": "Kathmandu",
+      "area": 140800.0,
+      "population": 29618118,
+      "currencyCode": "NPR",
+      "currencyName": "Rupee"
+    },
+    "NR": {
+      "name": "Nauru",
+      "capital": "Yaren",
+      "area": 21.0,
+      "population": 12025,
+      "currencyCode": "AUD",
+      "currencyName": "Dollar"
+    },
+    "NU": {
+      "name": "Niue",
+      "capital": "Alofi",
+      "area": 260.0,
+      "population": 2166,
+      "currencyCode": "NZD",
+      "currencyName": "Dollar"
+    },
+    "NZ": {
+      "name": "New Zealand",
+      "capital": "Wellington",
+      "area": 268680.0,
+      "population": 5324700,
+      "currencyCode": "NZD",
+      "currencyName": "Dollar"
+    },
+    "OM": {
+      "name": "Oman",
+      "capital": "Muscat",
+      "area": 309500.0,
+      "population": 5494691,
+      "currencyCode": "OMR",
+      "currencyName": "Rial"
+    },
+    "PA": {
+      "name": "Panama",
+      "capital": "Panama City",
+      "area": 78200.0,
+      "population": 4571189,
+      "currencyCode": "PAB",
+      "currencyName": "Balboa"
+    },
+    "PE": {
+      "name": "Peru",
+      "capital": "Lima",
+      "area": 1285220.0,
+      "population": 34576665,
+      "currencyCode": "PEN",
+      "currencyName": "Sol"
+    },
+    "PF": {
+      "name": "French Polynesia",
+      "capital": "Papeete",
+      "area": 4167.0,
+      "population": 282465,
+      "currencyCode": "XPF",
+      "currencyName": "Franc"
+    },
+    "PG": {
+      "name": "Papua New Guinea",
+      "capital": "Port Moresby",
+      "area": 462840.0,
+      "population": 10762817,
+      "currencyCode": "PGK",
+      "currencyName": "Kina"
+    },
+    "PH": {
+      "name": "Philippines",
+      "capital": "Manila",
+      "area": 300000.0,
+      "population": 116786962,
+      "currencyCode": "PHP",
+      "currencyName": "Peso"
+    },
+    "PK": {
+      "name": "Pakistan",
+      "capital": "Islamabad",
+      "area": 803940.0,
+      "population": 255219554,
+      "currencyCode": "PKR",
+      "currencyName": "Rupee"
+    },
+    "PL": {
+      "name": "Poland",
+      "capital": "Warsaw",
+      "area": 312685.0,
+      "population": 36435861,
+      "currencyCode": "PLN",
+      "currencyName": "Zloty"
+    },
+    "PM": {
+      "name": "Saint Pierre and Miquelon",
+      "capital": "Saint-Pierre",
+      "area": 242.0,
+      "population": 7012,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "PN": {
+      "name": "Pitcairn",
+      "capital": "Adamstown",
+      "area": 47.0,
+      "population": 46,
+      "currencyCode": "NZD",
+      "currencyName": "Dollar"
+    },
+    "PR": {
+      "name": "Puerto Rico",
+      "capital": "San Juan",
+      "area": 9104.0,
+      "population": 3184835,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "PS": {
+      "name": "Palestinian Territory",
+      "capital": "East Jerusalem",
+      "area": 5970.0,
+      "population": 5413596,
+      "currencyCode": "ILS",
+      "currencyName": "Shekel"
+    },
+    "PT": {
+      "name": "Portugal",
+      "capital": "Lisbon",
+      "area": 92391.0,
+      "population": 10804871,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "PW": {
+      "name": "Palau",
+      "capital": "Ngerulmud",
+      "area": 458.0,
+      "population": 17663,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "PY": {
+      "name": "Paraguay",
+      "capital": "Asunción",
+      "area": 406750.0,
+      "population": 7013078,
+      "currencyCode": "PYG",
+      "currencyName": "Guarani"
+    },
+    "QA": {
+      "name": "Qatar",
+      "capital": "Doha",
+      "area": 11437.0,
+      "population": 2972215,
+      "currencyCode": "QAR",
+      "currencyName": "Rial"
+    },
+    "RE": {
+      "name": "Reunion",
+      "capital": "Saint-Denis",
+      "area": 2517.0,
+      "population": 776948,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "RO": {
+      "name": "Romania",
+      "capital": "Bucharest",
+      "area": 237500.0,
+      "population": 19020271,
+      "currencyCode": "RON",
+      "currencyName": "Leu"
+    },
+    "RS": {
+      "name": "Serbia",
+      "capital": "Belgrade",
+      "area": 88361.0,
+      "population": 6549143,
+      "currencyCode": "RSD",
+      "currencyName": "Dinar"
+    },
+    "RU": {
+      "name": "Russia",
+      "capital": "Moscow",
+      "area": 17100000.0,
+      "population": 143513328,
+      "currencyCode": "RUB",
+      "currencyName": "Ruble"
+    },
+    "RW": {
+      "name": "Rwanda",
+      "capital": "Kigali",
+      "area": 26338.0,
+      "population": 14569341,
+      "currencyCode": "RWF",
+      "currencyName": "Franc"
+    },
+    "SA": {
+      "name": "Saudi Arabia",
+      "capital": "Riyadh",
+      "area": 1960582.0,
+      "population": 36973555,
+      "currencyCode": "SAR",
+      "currencyName": "Rial"
+    },
+    "SB": {
+      "name": "Solomon Islands",
+      "capital": "Honiara",
+      "area": 28450.0,
+      "population": 838645,
+      "currencyCode": "SBD",
+      "currencyName": "Dollar"
+    },
+    "SC": {
+      "name": "Seychelles",
+      "capital": "Victoria",
+      "area": 455.0,
+      "population": 122730,
+      "currencyCode": "SCR",
+      "currencyName": "Rupee"
+    },
+    "SD": {
+      "name": "Sudan",
+      "capital": "Khartoum",
+      "area": 1861484.0,
+      "population": 51662147,
+      "currencyCode": "SDG",
+      "currencyName": "Pound"
+    },
+    "SE": {
+      "name": "Sweden",
+      "capital": "Stockholm",
+      "area": 449964.0,
+      "population": 10596620,
+      "currencyCode": "SEK",
+      "currencyName": "Krona"
+    },
+    "SG": {
+      "name": "Singapore",
+      "capital": "Singapore",
+      "area": 736.0,
+      "population": 6111175,
+      "currencyCode": "SGD",
+      "currencyName": "Dollar"
+    },
+    "SH": {
+      "name": "Saint Helena",
+      "capital": "Jamestown",
+      "area": 410.0,
+      "population": 7460,
+      "currencyCode": "SHP",
+      "currencyName": "Pound"
+    },
+    "SI": {
+      "name": "Slovenia",
+      "capital": "Ljubljana",
+      "area": 20273.0,
+      "population": 2130986,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "SJ": {
+      "name": "Svalbard and Jan Mayen",
+      "capital": "Longyearbyen",
+      "area": 62049.0,
+      "population": 2550,
+      "currencyCode": "NOK",
+      "currencyName": "Krone"
+    },
+    "SK": {
+      "name": "Slovakia",
+      "capital": "Bratislava",
+      "area": 48845.0,
+      "population": 5413813,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "SL": {
+      "name": "Sierra Leone",
+      "capital": "Freetown",
+      "area": 71740.0,
+      "population": 8819794,
+      "currencyCode": "SLE",
+      "currencyName": "Leone"
+    },
+    "SM": {
+      "name": "San Marino",
+      "capital": "San Marino",
+      "area": 61.2,
+      "population": 34109,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "SN": {
+      "name": "Senegal",
+      "capital": "Dakar",
+      "area": 196190.0,
+      "population": 18931966,
+      "currencyCode": "XOF",
+      "currencyName": "Franc"
+    },
+    "SO": {
+      "name": "Somalia",
+      "capital": "Mogadishu",
+      "area": 637657.0,
+      "population": 19654739,
+      "currencyCode": "SOS",
+      "currencyName": "Shilling"
+    },
+    "SR": {
+      "name": "Suriname",
+      "capital": "Paramaribo",
+      "area": 163270.0,
+      "population": 639850,
+      "currencyCode": "SRD",
+      "currencyName": "Dollar"
+    },
+    "SS": {
+      "name": "South Sudan",
+      "capital": "Juba",
+      "area": 644329.0,
+      "population": 12188788,
+      "currencyCode": "SSP",
+      "currencyName": "Pound"
+    },
+    "ST": {
+      "name": "Sao Tome and Principe",
+      "capital": "São Tomé",
+      "area": 1001.0,
+      "population": 240254,
+      "currencyCode": "STN",
+      "currencyName": "Dobra"
+    },
+    "SV": {
+      "name": "El Salvador",
+      "capital": "San Salvador",
+      "area": 21040.0,
+      "population": 6365503,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "SX": {
+      "name": "Sint Maarten",
+      "capital": "Philipsburg",
+      "area": 34.0,
+      "population": 43923,
+      "currencyCode": "XCG",
+      "currencyName": "Guilder"
+    },
+    "SY": {
+      "name": "Syria",
+      "capital": "Damascus",
+      "area": 185180.0,
+      "population": 25620427,
+      "currencyCode": "SYP",
+      "currencyName": "Pound"
+    },
+    "SZ": {
+      "name": "Eswatini",
+      "capital": "Mbabane",
+      "area": 17363.0,
+      "population": 1256174,
+      "currencyCode": "SZL",
+      "currencyName": "Lilangeni"
+    },
+    "TC": {
+      "name": "Turks and Caicos Islands",
+      "capital": "Cockburn Town",
+      "area": 948.0,
+      "population": 46855,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "TD": {
+      "name": "Chad",
+      "capital": "N'Djamena",
+      "area": 1284000.0,
+      "population": 21003705,
+      "currencyCode": "XAF",
+      "currencyName": "Franc"
+    },
+    "TF": {
+      "name": "French Southern Territories",
+      "capital": "Port-aux-Français",
+      "area": 7829.0,
+      "population": 140,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "TG": {
+      "name": "Togo",
+      "capital": "Lomé",
+      "area": 56785.0,
+      "population": 8591626,
+      "currencyCode": "XOF",
+      "currencyName": "Franc"
+    },
+    "TH": {
+      "name": "Thailand",
+      "capital": "Bangkok",
+      "area": 514000.0,
+      "population": 71619863,
+      "currencyCode": "THB",
+      "currencyName": "Baht"
+    },
+    "TJ": {
+      "name": "Tajikistan",
+      "capital": "Dushanbe",
+      "area": 143100.0,
+      "population": 10786734,
+      "currencyCode": "TJS",
+      "currencyName": "Somoni"
+    },
+    "TK": {
+      "name": "Tokelau",
+      "capital": null,
+      "area": 10.0,
+      "population": 1466,
+      "currencyCode": "NZD",
+      "currencyName": "Dollar"
+    },
+    "TL": {
+      "name": "Timor Leste",
+      "capital": "Dili",
+      "area": 15007.0,
+      "population": 1418517,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "TM": {
+      "name": "Turkmenistan",
+      "capital": "Ashgabat",
+      "area": 488100.0,
+      "population": 7618847,
+      "currencyCode": "TMT",
+      "currencyName": "Manat"
+    },
+    "TN": {
+      "name": "Tunisia",
+      "capital": "Tunis",
+      "area": 163610.0,
+      "population": 12348573,
+      "currencyCode": "TND",
+      "currencyName": "Dinar"
+    },
+    "TO": {
+      "name": "Tonga",
+      "capital": "Nuku‘alofa",
+      "area": 748.0,
+      "population": 103742,
+      "currencyCode": "TOP",
+      "currencyName": "Pa'anga"
+    },
+    "TR": {
+      "name": "Turkey",
+      "capital": "Ankara",
+      "area": 780580.0,
+      "population": 85878556,
+      "currencyCode": "TRY",
+      "currencyName": "Lira"
+    },
+    "TT": {
+      "name": "Trinidad and Tobago",
+      "capital": "Port of Spain",
+      "area": 5128.0,
+      "population": 1367764,
+      "currencyCode": "TTD",
+      "currencyName": "Dollar"
+    },
+    "TV": {
+      "name": "Tuvalu",
+      "capital": "Funafuti",
+      "area": 26.0,
+      "population": 9492,
+      "currencyCode": "AUD",
+      "currencyName": "Dollar"
+    },
+    "TW": {
+      "name": "Taiwan",
+      "capital": "Taipei",
+      "area": 35980.0,
+      "population": 23451837,
+      "currencyCode": "TWD",
+      "currencyName": "Dollar"
+    },
+    "TZ": {
+      "name": "Tanzania",
+      "capital": "Dodoma",
+      "area": 945087.0,
+      "population": 70545865,
+      "currencyCode": "TZS",
+      "currencyName": "Shilling"
+    },
+    "UA": {
+      "name": "Ukraine",
+      "capital": "Kyiv",
+      "area": 603700.0,
+      "population": 38980376,
+      "currencyCode": "UAH",
+      "currencyName": "Hryvnia"
+    },
+    "UG": {
+      "name": "Uganda",
+      "capital": "Kampala",
+      "area": 236040.0,
+      "population": 51384894,
+      "currencyCode": "UGX",
+      "currencyName": "Shilling"
+    },
+    "UM": {
+      "name": "United States Minor Outlying Islands",
+      "capital": null,
+      "area": null,
+      "population": null,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "US": {
+      "name": "United States",
+      "capital": "Washington",
+      "area": 9629091.0,
+      "population": 341784857,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "UY": {
+      "name": "Uruguay",
+      "capital": "Montevideo",
+      "area": 176220.0,
+      "population": 3384688,
+      "currencyCode": "UYU",
+      "currencyName": "Peso"
+    },
+    "UZ": {
+      "name": "Uzbekistan",
+      "capital": "Tashkent",
+      "area": 447400.0,
+      "population": 37053428,
+      "currencyCode": "UZS",
+      "currencyName": "Som"
+    },
+    "VA": {
+      "name": "Vatican",
+      "capital": "Vatican City",
+      "area": 0.44,
+      "population": 921,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "VC": {
+      "name": "Saint Vincent and the Grenadines",
+      "capital": "Kingstown",
+      "area": 389.0,
+      "population": 99924,
+      "currencyCode": "XCD",
+      "currencyName": "Dollar"
+    },
+    "VE": {
+      "name": "Venezuela",
+      "capital": "Caracas",
+      "area": 912050.0,
+      "population": 28516896,
+      "currencyCode": "VES",
+      "currencyName": "Bolivar Soberano"
+    },
+    "VG": {
+      "name": "British Virgin Islands",
+      "capital": "Road Town",
+      "area": 153.0,
+      "population": 39732,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "VI": {
+      "name": "U.S. Virgin Islands",
+      "capital": "Charlotte Amalie",
+      "area": 352.0,
+      "population": 103792,
+      "currencyCode": "USD",
+      "currencyName": "Dollar"
+    },
+    "VN": {
+      "name": "Vietnam",
+      "capital": "Hanoi",
+      "area": 329560.0,
+      "population": 101598527,
+      "currencyCode": "VND",
+      "currencyName": "Dong"
+    },
+    "VU": {
+      "name": "Vanuatu",
+      "capital": "Port-Vila",
+      "area": 12200.0,
+      "population": 335169,
+      "currencyCode": "VUV",
+      "currencyName": "Vatu"
+    },
+    "WF": {
+      "name": "Wallis and Futuna",
+      "capital": "Mata-Utu",
+      "area": 274.0,
+      "population": 16025,
+      "currencyCode": "XPF",
+      "currencyName": "Franc"
+    },
+    "WS": {
+      "name": "Samoa",
+      "capital": "Apia",
+      "area": 2944.0,
+      "population": 219306,
+      "currencyCode": "WST",
+      "currencyName": "Tala"
+    },
+    "XK": {
+      "name": "Kosovo",
+      "capital": "Pristina",
+      "area": 10908.0,
+      "population": 1576876,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "YE": {
+      "name": "Yemen",
+      "capital": "Sanaa",
+      "area": 527970.0,
+      "population": 41773878,
+      "currencyCode": "YER",
+      "currencyName": "Rial"
+    },
+    "YT": {
+      "name": "Mayotte",
+      "capital": "Mamoudzou",
+      "area": 374.0,
+      "population": 279471,
+      "currencyCode": "EUR",
+      "currencyName": "Euro"
+    },
+    "ZA": {
+      "name": "South Africa",
+      "capital": "Pretoria",
+      "area": 1219912.0,
+      "population": 64747319,
+      "currencyCode": "ZAR",
+      "currencyName": "Rand"
+    },
+    "ZM": {
+      "name": "Zambia",
+      "capital": "Lusaka",
+      "area": 752614.0,
+      "population": 21913874,
+      "currencyCode": "ZMW",
+      "currencyName": "Kwacha"
+    },
+    "ZW": {
+      "name": "Zimbabwe",
+      "capital": "Harare",
+      "area": 390580.0,
+      "population": 16950795,
+      "currencyCode": "ZWG",
+      "currencyName": "Zimbabwe Gold"
+    }
+  }
+}

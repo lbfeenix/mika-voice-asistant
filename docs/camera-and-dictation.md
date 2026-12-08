@@ -38,7 +38,7 @@ conditions. You can configure a greeting as a reaction to **Person in front of c
 
 ## Supplement: shared dictation and camera window
 
-Next to **Topics and message history**, the **Supplement ▾** menu offers **Dictation** and
+Below the message field, the **Supplement ▾** menu offers **Dictation** and
 **Photo camera**. Both open the same work window. Use **Tool** or the appropriate voice command
 to switch tools. An in-progress dictation and captured photo are retained while the window stays
 open. After closing the window, the next dictation starts empty. Future tools can use the shared

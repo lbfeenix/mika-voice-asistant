@@ -142,14 +142,6 @@
               <span class="notification-count" hidden></span>
             </button>
             <button
-              id="toggleChat"
-              type="button"
-              class="header-icon"
-              aria-controls="companionTools companionChat"
-            >
-              <span class="ph-light ph-chat-circle-dots" aria-hidden="true"></span>
-            </button>
-            <button
               id="openKnowledge"
               aria-expanded="false"
               data-popup-toggle
@@ -187,6 +179,14 @@
               aria-controls="helpDialog"
             >
               <span class="ph-light ph-question" aria-hidden="true"></span>
+            </button>
+            <button
+              id="toggleChat"
+              type="button"
+              class="header-icon"
+              aria-controls="companionTools companionChat"
+            >
+              <span class="ph-light ph-chat-circle-dots" aria-hidden="true"></span>
             </button>
           </nav>
         </header>
@@ -303,8 +303,6 @@
                     <option value="">Loading conversations…</option>
                   </select>
                   <div class="button-row" id="libraryActions">
-                    <button id="openConversation" class="secondary" disabled>Open</button>
-                    <button id="deleteConversation" class="secondary" disabled>Delete</button>
                     <button
                       id="viewConversationKnowledge"
                       aria-expanded="false"
@@ -313,8 +311,9 @@
                       type="button"
                       class="secondary"
                     >
-                      Knowledge details
+                      Details
                     </button>
+                    <button id="deleteConversation" class="secondary" disabled>Delete</button>
                   </div>
                   <label for="conversationTitle">Selected conversation title</label>
                   <div class="library-rename">
@@ -341,15 +340,6 @@
                   Cloud models receive your question and relevant context from this conversation,
                   including messages written with a local model.
                 </p>
-                <div id="projectChatContext" class="project-chat-context" hidden>
-                  <div role="status">
-                    <span>Active bubble</span>
-                    <strong id="projectChatTitle" data-i18n-ignore></strong>
-                  </div>
-                  <button id="clearProjectContext" type="button" class="text-button">
-                    Clear topic continuation
-                  </button>
-                </div>
                 <label for="question">Your question</label>
                 <textarea
                   id="question"
@@ -377,17 +367,6 @@
                   <div id="attachmentList"></div>
                 </div>
                 <div class="chat-compose-actions">
-                  <button
-                    id="openTopics"
-                    aria-expanded="false"
-                    data-popup-toggle
-                    aria-haspopup="dialog"
-                    aria-controls="topicManager"
-                    type="button"
-                    class="secondary chat-topics-button"
-                  >
-                    Topics and message history
-                  </button>
                   <details id="supplementMenu" class="supplement-menu">
                     <summary class="secondary">
                       <span>Supplement</span>
@@ -660,9 +639,11 @@
 
     <template id="deleteConfirmationTemplate">
       <dialog class="delete-confirmation">
-        <h2></h2>
+        <header class="popup-heading">
+          <h2></h2>
+        </header>
         <p data-i18n-ignore></p>
-        <div class="reaction-actions">
+        <div class="button-row">
           <button type="button" class="secondary" value="no" autofocus>No</button>
           <button type="button" value="yes">Yes</button>
         </div>
@@ -781,13 +762,32 @@
           <feColorMatrix></feColorMatrix>
         </filter>
       </svg>
+      <div id="jarvisAstronomyLabels" hidden></div>
+      <span id="jarvisAstronomyError" class="hint" role="status" hidden>
+        Could not load the solar system view.
+      </span>
+      <span id="jarvisSatelliteStatus" class="hint" role="status" data-i18n-ignore hidden></span>
+      <div id="jarvisMapLabels" hidden>
+        <div id="jarvisCountries" role="group" aria-label="Countries" hidden></div>
+        <div id="jarvisCapitals" role="group" aria-label="Capital cities" hidden></div>
+        <span id="jarvisProfileLocation" role="img" aria-label="I'm here" hidden>
+          <span hidden>I'm here</span>
+        </span>
+      </div>
     </template>
 
-    <template id="knowledgeBrowseTemplate">
-      <div>
-        <h3 tabindex="-1"></h3>
-        <div data-items></div>
-      </div>
+    <template id="jarvisCapitalMarkerTemplate">
+      <span class="jarvis-capital-marker" data-i18n-ignore><span></span></span>
+    </template>
+
+    <template id="jarvisCountryLabelTemplate">
+      <button type="button" class="jarvis-country-label" data-i18n-ignore></button>
+    </template>
+
+    <template id="knowledgeBubbleTypeTemplate">
+      <select id="knowledgeBubbleType" aria-label="Bubble type">
+        <option value="">All bubbles</option>
+      </select>
     </template>
 
     <template id="knowledgeControlTemplate">
@@ -796,14 +796,15 @@
 
     <template id="knowledgeDetailTemplate">
       <div>
-        <h3 tabindex="-1"></h3>
         <div data-item-meta></div>
         <div class="button-row" data-actions></div>
         <div data-item-content></div>
-        <section data-item-entries hidden>
-          <h4></h4>
-          <div data-items></div>
-        </section>
+        <details class="settings-disclosure" data-item-entries hidden>
+          <summary></summary>
+          <div data-add-entry></div>
+          <ul class="knowledge-list" data-items></ul>
+          <p data-empty-entries hidden>No items found.</p>
+        </details>
       </div>
     </template>
 
@@ -822,30 +823,34 @@
         <summary>Link knowledge</summary>
         <select aria-label="Knowledge areas"></select>
         <div data-search></div>
-        <div class="knowledge-list" data-results></div>
+        <ul class="knowledge-list" data-results></ul>
+        <div data-pages></div>
       </details>
     </template>
 
     <template id="knowledgeLinksTemplate">
-      <section class="knowledge-links">
-        <h4></h4>
-        <div class="knowledge-list" data-items></div>
-      </section>
+      <details class="settings-disclosure knowledge-links">
+        <summary></summary>
+        <ul class="knowledge-list" data-items></ul>
+      </details>
     </template>
 
     <template id="knowledgeListTemplate">
-      <div class="knowledge-list"></div>
+      <ul class="disclosure-list knowledge-list"></ul>
+    </template>
+
+    <template id="knowledgeDisclosureRowTemplate">
+      <li class="disclosure-row">
+        <details class="list-disclosure" name="knowledge-items">
+          <summary data-i18n-ignore></summary>
+          <div class="knowledge-detail" data-detail></div>
+        </details>
+      </li>
     </template>
 
     <template id="knowledgeMapAreaTemplate">
       <div>
-        <button
-          aria-haspopup="dialog"
-          aria-controls="knowledgeDialog"
-          aria-expanded="false"
-          type="button"
-          class="secondary"
-        ></button>
+        <button type="button" class="secondary"></button>
         <span data-count data-i18n-ignore></span>
         <p></p>
       </div>
@@ -856,13 +861,13 @@
     </template>
 
     <template id="knowledgeMemoryEntryTemplate">
-      <article class="knowledge-entry">
+      <li class="knowledge-entry knowledge-memory-entry">
         <div data-meta></div>
         <p data-content data-i18n-ignore></p>
         <div data-editor></div>
         <div data-source></div>
         <button type="button" class="secondary" data-delete>Delete entry</button>
-      </article>
+      </li>
     </template>
 
     <template id="knowledgeMessageTemplate">
@@ -903,11 +908,11 @@
     </template>
 
     <template id="knowledgeRowTemplate">
-      <div class="button-row"></div>
+      <li class="knowledge-row"></li>
     </template>
 
     <template id="knowledgeSearchFormTemplate">
-      <form class="button-row knowledge-search">
+      <form class="knowledge-search">
         <input type="search" aria-label="Search" />
         <button type="submit" class="secondary">Search</button>
       </form>
@@ -972,54 +977,19 @@
       </button>
     </template>
 
-    <template id="projectAttachmentResultTemplate">
-      <div class="project-editor-row">
-        <span data-name data-i18n-ignore></span>
-        <button type="button" class="secondary" data-link>Link attachment</button>
-      </div>
-    </template>
-
     <template id="projectOrbTemplate">
       <button
         type="button"
         class="project-orb"
         hidden
         data-i18n-ignore
+        aria-controls="knowledgeBubbleDialog"
         aria-haspopup="dialog"
         aria-expanded="false"
       >
         <span aria-hidden="true"></span>
         <span class="project-orb-label" data-i18n-ignore></span>
       </button>
-    </template>
-
-    <template id="projectRecordSourceTemplate">
-      <details>
-        <summary data-i18n-ignore></summary>
-        <p class="project-record-content" data-content data-i18n-ignore></p>
-      </details>
-    </template>
-
-    <template id="projectSourceEditorRowTemplate">
-      <li class="project-editor-row">
-        <div data-source></div>
-        <button type="button" class="secondary" data-remove>Remove</button>
-      </li>
-    </template>
-
-    <template id="projectSourceResultTemplate">
-      <article class="project-source-result">
-        <p data-content data-i18n-ignore></p>
-        <button type="button" class="secondary" data-link>Link message</button>
-        <div data-attachments></div>
-      </article>
-    </template>
-
-    <template id="projectTextRecordTemplate">
-      <div class="project-editor-row">
-        <textarea rows="2" maxlength="1000" data-i18n-ignore></textarea>
-        <button type="button" class="secondary" data-remove>Remove</button>
-      </div>
     </template>
 
     <template id="recordAttachmentLinkTemplate">
@@ -1048,8 +1018,6 @@
           <input type="checkbox" data-topic-select />
           <span data-topic-title data-i18n-ignore></span>
         </label>
-        <small data-topic-count></small>
-        <button type="button" class="secondary" data-topic-open>Open topic</button>
       </div>
     </template>
 
@@ -1064,15 +1032,11 @@
           <span data-message-heading data-i18n-ignore></span>
         </label>
         <p class="memory-content" data-message-content data-i18n-ignore></p>
-        <div class="topic-badges" data-topic-badges>
+        <div class="topic-badges" data-topic-badges hidden>
           <span data-topic-excluded hidden>Automatic assignment excluded</span>
         </div>
         <div data-message-attachments></div>
       </article>
-    </template>
-
-    <template id="topicsButtonTemplate">
-      <button type="button" class="secondary"></button>
     </template>
 
     <template id="workToolButtonTemplate">
@@ -1087,13 +1051,49 @@
 
     <!-- Popup dialogs interface elements. -->
 
+    <dialog id="jarvisCountryDialog" data-popup aria-labelledby="jarvisCountryHeading">
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="jarvisCountryHeading" data-i18n-ignore></h2>
+        <button type="button" class="secondary popup-close" autofocus>Close</button>
+      </header>
+      <dl hidden>
+        <dt>Country population</dt>
+        <dd data-country-field="countryPopulation" data-i18n-ignore></dd>
+        <dt>City population</dt>
+        <dd data-country-field="cityPopulation" data-i18n-ignore></dd>
+        <dt>Time zone</dt>
+        <dd data-country-field="timeZone" data-i18n-ignore></dd>
+        <dt>Local time</dt>
+        <dd data-country-field="localTime" data-i18n-ignore></dd>
+        <dt>Area</dt>
+        <dd data-country-field="area" data-i18n-ignore></dd>
+        <dt>Currency</dt>
+        <dd data-country-field="currency" data-i18n-ignore></dd>
+      </dl>
+      <p class="hint">
+        <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>
+        ·
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">
+          CC BY 4.0
+        </a>
+      </p>
+    </dialog>
+
     <dialog
       id="cameraPhotoDialog"
       data-popup
       class="camera-photo-dialog"
       aria-labelledby="cameraPhotoHeading"
     >
-      <header class="work-heading" data-dialog-handle title="Drag the header to move this window">
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
         <h2 id="cameraPhotoHeading">Supplement</h2>
         <button id="work-close" type="button" class="secondary popup-close">Close</button>
       </header>
@@ -1149,15 +1149,23 @@
       aria-labelledby="conversationSettingsHeading"
       class="conversation-settings"
     >
-      <div class="settings-heading" data-dialog-handle title="Drag the header to move this window">
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
         <h2 id="conversationSettingsHeading">Settings</h2>
         <button id="closeSettings" type="button" class="secondary popup-close">Close</button>
-      </div>
+      </header>
       <div id="sharedSettings"></div>
     </dialog>
 
     <dialog id="helpDialog" data-popup class="help-dialog" aria-labelledby="helpHeading">
-      <div class="help-heading" data-dialog-handle title="Drag the header to move this window">
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
         <h2 id="helpHeading">Help</h2>
         <div class="button-tabs" role="tablist" aria-label="Help sections">
           <button
@@ -1181,20 +1189,9 @@
           >
             Commands
           </button>
-          <button
-            type="button"
-            class="secondary"
-            id="helpKnowledgeTab"
-            role="tab"
-            aria-selected="false"
-            aria-controls="helpKnowledgePanel"
-            tabindex="-1"
-          >
-            Knowledge map
-          </button>
         </div>
         <button type="button" class="secondary popup-close" id="closeHelp" autofocus>Close</button>
-      </div>
+      </header>
       <section id="helpReadmePanel" role="tabpanel" aria-labelledby="helpReadmeTab">
         <p class="hint">This help displays the project README in your interface language.</p>
         <nav class="help-sections" aria-label="Help sections"></nav>
@@ -1227,19 +1224,16 @@
         </div>
         <p id="commandsStatus" class="hint" role="status" data-i18n-ignore></p>
       </section>
-      <section id="helpKnowledgePanel" role="tabpanel" aria-labelledby="helpKnowledgeTab" hidden>
-        <div id="knowledgeMap" class="knowledge-map"></div>
-      </section>
     </dialog>
 
     <dialog
       id="knowledgeDialog"
       data-popup
-      class="topic-manager knowledge-dialog"
+      class="knowledge-dialog"
       aria-labelledby="knowledgeHeading"
     >
       <header
-        class="project-editor-header"
+        class="popup-heading popup-heading-sticky"
         data-dialog-handle
         title="Drag the header to move this window"
       >
@@ -1250,6 +1244,17 @@
           role="tablist"
           aria-label="Knowledge areas"
         >
+          <button
+            id="knowledgeHistoryTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="history"
+            aria-controls="knowledgeHistoryPanel"
+            aria-selected="true"
+          >
+            Messages
+          </button>
           <button
             id="knowledgeConversationTab"
             type="button"
@@ -1263,27 +1268,28 @@
             Conversations
           </button>
           <button
+            id="knowledgeTopicTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="topic"
+            aria-controls="knowledgeTopicPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Topics
+          </button>
+          <button
             id="knowledgeMemoryTab"
             type="button"
             class="secondary"
             role="tab"
             data-kind="memory"
             aria-controls="knowledgeMemoryPanel"
-            aria-selected="true"
-          >
-            Memory
-          </button>
-          <button
-            id="knowledgePinsTab"
-            type="button"
-            class="secondary"
-            role="tab"
-            data-kind="pins"
-            aria-controls="knowledgePinsPanel"
             aria-selected="false"
             tabindex="-1"
           >
-            Pinned bubbles
+            Memory
           </button>
           <button
             id="knowledgeProjectTab"
@@ -1298,16 +1304,28 @@
             Projects
           </button>
           <button
-            id="knowledgeTopicTab"
+            id="knowledgePinsTab"
             type="button"
             class="secondary"
             role="tab"
-            data-kind="topic"
-            aria-controls="knowledgeTopicPanel"
+            data-kind="pins"
+            aria-controls="knowledgePinsPanel"
             aria-selected="false"
             tabindex="-1"
           >
-            Topics
+            Bubbles
+          </button>
+          <button
+            id="knowledgeMapTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="map"
+            aria-controls="knowledgeMapPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Knowledge map
           </button>
         </div>
         <button id="closeKnowledge" type="button" class="secondary popup-close" autofocus>
@@ -1317,20 +1335,130 @@
       <p id="knowledgeStatus" class="hint" role="status"></p>
       <div id="knowledgeContent">
         <section
+          id="knowledgeHistoryPanel"
+          class="knowledge-history"
+          role="tabpanel"
+          aria-labelledby="knowledgeHistoryTab"
+        >
+          <form id="historySearchForm" class="knowledge-search">
+            <select id="historyScope" aria-label="History scope">
+              <option value="all">All messages</option>
+              <option value="conversation">Current conversation</option>
+              <option value="linked" data-i18n-ignore hidden disabled></option>
+            </select>
+            <input
+              id="historySearch"
+              type="search"
+              maxlength="300"
+              placeholder="Search messages"
+              aria-label="Search messages"
+            />
+            <button type="submit" class="secondary">Search</button>
+          </form>
+          <details class="settings-disclosure">
+            <summary>Topic organization</summary>
+            <button id="clearTopicResume" type="button" class="secondary">
+              Clear topic continuation
+            </button>
+            <div class="button-row">
+              <button id="recomputeUnassigned" class="secondary">Recompute unassigned</button>
+              <button id="recomputeAll" class="secondary">Recompute all</button>
+              <button id="stopTopics" class="secondary">Stop organization</button>
+            </div>
+            <button id="purgeDeletedMessages" class="danger" type="button" disabled>
+              Permanently clean deleted messages (0)
+            </button>
+            <p class="hint">
+              Messages and attachments remain stored after deletion. Permanent cleanup removes them
+              from the current database and disk. Existing exports and backups are retained.
+            </p>
+            <p class="hint">
+              Recomputation uses additional AI requests and respects manual assignments, exclusions
+              and request limits. Full recomputation includes old history. Completed batches remain
+              saved if stopped.
+            </p>
+            <p id="topicJobStatus" class="hint" role="status" data-i18n-ignore></p>
+          </details>
+          <div class="topic-bulk">
+            <span id="selectedMessages" role="status" data-i18n-ignore hidden></span>
+            <button id="selectMessagePage" type="button" class="secondary">Select this page</button>
+            <div id="selectedMessageActions" class="button-row" hidden>
+              <button id="clearMessageSelection" type="button" class="secondary">
+                Clear selection
+              </button>
+              <button id="createTopic" type="button" class="secondary">
+                Create topic from selected messages
+              </button>
+              <button id="excludeTopicMessages" type="button" class="secondary">
+                Keep without automatic topics
+              </button>
+              <button id="allowExcludedMessages" type="button" class="secondary">
+                Remove automatic assignment exclusion
+              </button>
+              <button id="deleteSelectedMessages" type="button" class="danger">
+                Delete selected messages
+              </button>
+            </div>
+            <button id="undoTopicAssignment" type="button" class="secondary" hidden>
+              Undo assignment change
+            </button>
+          </div>
+          <details id="historyTopicTargets" class="settings-disclosure" hidden>
+            <summary>Assign selected messages to topics</summary>
+            <p class="hint">Checked topics are the targets of bulk actions.</p>
+            <form id="topicSearchForm" class="knowledge-search">
+              <input
+                id="topicSearch"
+                type="search"
+                maxlength="300"
+                placeholder="Search topics"
+                aria-label="Search topics"
+              />
+              <button type="submit" class="secondary">Search</button>
+            </form>
+            <p id="noTopics" hidden>No topics yet.</p>
+            <div id="topicList"></div>
+            <div class="button-row">
+              <button id="topicPrevious" class="secondary">Previous topics</button>
+              <button id="topicNext" class="secondary">More topics</button>
+            </div>
+            <div class="button-row">
+              <button id="addTopicMessages" type="button">Add to checked topics</button>
+              <button id="removeTopicMessages" type="button" class="secondary">
+                Remove from checked topics
+              </button>
+              <button id="releaseTopicMessages" type="button" class="secondary">
+                Release manual assignments
+              </button>
+              <button id="allowTopicMessages" type="button" class="secondary">
+                Allow automatic assignment again
+              </button>
+            </div>
+          </details>
+          <p id="topicStatus" class="hint" role="status" data-i18n-ignore></p>
+          <p id="noTopicMessages" hidden>No messages on this page.</p>
+          <div id="topicMessages"></div>
+          <div class="button-row">
+            <button id="historyNewer" class="secondary">Newer messages</button>
+            <button id="historyOlder" class="secondary">Older messages</button>
+          </div>
+        </section>
+        <section
           id="knowledgeConversationPanel"
           role="tabpanel"
           aria-labelledby="knowledgeConversationTab"
           hidden
         ></section>
         <section
+          id="knowledgeTopicPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgeTopicTab"
+          hidden
+        ></section>
+        <section
           id="knowledgeMemoryPanel"
           role="tabpanel"
           aria-labelledby="knowledgeMemoryTab"
-        ></section>
-        <section
-          id="knowledgePinsPanel"
-          role="tabpanel"
-          aria-labelledby="knowledgePinsTab"
           hidden
         ></section>
         <section
@@ -1340,12 +1468,39 @@
           hidden
         ></section>
         <section
-          id="knowledgeTopicPanel"
+          id="knowledgePinsPanel"
           role="tabpanel"
-          aria-labelledby="knowledgeTopicTab"
+          aria-labelledby="knowledgePinsTab"
+          hidden
+        ></section>
+        <section
+          id="knowledgeMapPanel"
+          class="knowledge-map"
+          role="tabpanel"
+          aria-labelledby="knowledgeMapTab"
           hidden
         ></section>
       </div>
+    </dialog>
+
+    <dialog
+      id="knowledgeBubbleDialog"
+      data-popup
+      class="knowledge-bubble-dialog"
+      aria-labelledby="knowledgeBubbleHeading"
+    >
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="knowledgeBubbleHeading" data-i18n-ignore></h2>
+        <button id="closeKnowledgeBubble" type="button" class="secondary popup-close" autofocus>
+          Close
+        </button>
+      </header>
+      <p id="knowledgeBubbleStatus" class="hint" role="status" hidden></p>
+      <div id="knowledgeBubbleContent" class="knowledge-detail"></div>
     </dialog>
 
     <dialog
@@ -1354,14 +1509,14 @@
       class="notification-center"
       aria-labelledby="notificationHeading"
     >
-      <div
-        class="notification-heading"
+      <header
+        class="popup-heading popup-heading-sticky"
         data-dialog-handle
         title="Drag the header to move this window"
       >
         <h2 id="notificationHeading">Notifications</h2>
         <button type="button" class="secondary popup-close notification-close">Close</button>
-      </div>
+      </header>
       <p class="hint">Select a notification to mark it as read.</p>
       <div class="notification-items"></div>
       <p class="hint notification-status" role="status" aria-live="polite"></p>
@@ -1369,11 +1524,7 @@
     </dialog>
 
     <dialog id="planWelcome" data-popup aria-labelledby="planWelcomeHeading">
-      <header
-        class="notification-heading"
-        data-dialog-handle
-        title="Drag the header to move this window"
-      >
+      <header class="popup-heading" data-dialog-handle title="Drag the header to move this window">
         <h2 id="planWelcomeHeading">Uses your ChatGPT plan</h2>
         <button id="welcomeOk" type="button" class="secondary popup-close">Close</button>
       </header>
@@ -1384,174 +1535,13 @@
     </dialog>
 
     <dialog
-      id="projectBubbleEditor"
-      data-popup
-      class="topic-manager project-dialog"
-      aria-labelledby="projectEditorTitle"
+      id="messageDeleteConfirmation"
+      class="message-delete-confirmation"
+      aria-labelledby="messageDeleteHeading"
     >
-      <header
-        class="project-editor-header"
-        data-dialog-handle
-        title="Drag the header to move this window"
-      >
-        <h2 id="projectEditorTitle">Edit bubble</h2>
-        <button id="closeProjectEditor" type="button" class="secondary popup-close">Close</button>
+      <header class="popup-heading">
+        <h2 id="messageDeleteHeading">Mark selected messages as deleted?</h2>
       </header>
-      <p id="projectEditorTopic" data-i18n-ignore></p>
-      <form id="projectEditorForm" class="project-editor-form">
-        <label for="projectEditorStatus">Project status</label>
-        <textarea id="projectEditorStatus" maxlength="1000" rows="3" data-i18n-ignore></textarea>
-        <section>
-          <h3>Decisions</h3>
-          <div id="projectEditorDecisions"></div>
-          <button type="button" id="addProjectDecision" class="secondary">Add decision</button>
-        </section>
-        <section>
-          <h3>Open steps</h3>
-          <div id="projectEditorSteps"></div>
-          <button type="button" id="addProjectStep" class="secondary">Add step</button>
-        </section>
-        <section>
-          <h3 id="projectEditorSourcesTitle" tabindex="-1">Sources</h3>
-          <ul id="projectEditorSources" class="project-list"></ul>
-          <details id="projectSourcePicker">
-            <summary>Find messages and attachments</summary>
-            <div class="project-actions">
-              <input
-                id="projectSourceQuery"
-                type="search"
-                maxlength="400"
-                aria-label="Search messages"
-              />
-              <button id="searchProjectSources" type="button" class="secondary">Search</button>
-            </div>
-            <div id="projectSourceResults"></div>
-            <button id="moreProjectSources" type="button" class="secondary" hidden>
-              Older messages
-            </button>
-          </details>
-        </section>
-        <label class="checkbox">
-          <input id="shareProjectBubble" type="checkbox" />
-          Share project entries via MCP
-        </label>
-        <p class="hint">
-          MCP sharing includes the project title, status, decisions and open steps. Linked messages
-          and attachments stay local.
-        </p>
-        <div class="project-actions">
-          <button id="removeProjectBubble" type="button" class="secondary" hidden>
-            Remove bubble
-          </button>
-          <button id="resumeProjectEditor" type="button" class="secondary" hidden>
-            Use in conversation
-          </button>
-          <button type="submit">Save bubble</button>
-        </div>
-      </form>
-      <p id="projectEditorFeedback" class="hint" role="status"></p>
-    </dialog>
-
-    <dialog
-      id="topicManager"
-      data-popup
-      aria-labelledby="topicManagerHeading"
-      class="topic-manager"
-    >
-      <header class="topic-heading" data-dialog-handle title="Drag the header to move this window">
-        <h2 id="topicManagerHeading">Topics and message history</h2>
-        <button id="closeTopics" type="button" class="secondary popup-close">Close</button>
-      </header>
-      <p class="hint">
-        Select messages with checkboxes. Shift-click selects a range on the current page. Manual
-        assignments are marked and protected from automatic removal.
-      </p>
-      <div class="topic-layout">
-        <section class="topic-sidebar">
-          <h3>Topics</h3>
-          <form id="topicSearchForm">
-            <label for="topicSearch">Search topics</label>
-            <input id="topicSearch" maxlength="300" />
-            <button type="submit" class="secondary">Search</button>
-          </form>
-          <p id="noTopics" hidden>No topics yet.</p>
-          <div id="topicList"></div>
-          <div class="button-row">
-            <button id="topicPrevious" class="secondary">Previous topics</button>
-            <button id="topicNext" class="secondary">More topics</button>
-          </div>
-          <button id="createTopic" class="secondary">Create topic from selected messages</button>
-          <p class="hint">
-            Checked topics are the targets of bulk actions. Open a topic to browse its messages.
-          </p>
-          <div class="button-row">
-            <button id="recomputeUnassigned" class="secondary">Recompute unassigned</button>
-            <button id="recomputeAll" class="secondary">Recompute all</button>
-            <button id="stopTopics" class="secondary">Stop organization</button>
-          </div>
-          <button id="purgeDeletedMessages" class="danger" type="button" disabled>
-            Permanently clean deleted messages (0)
-          </button>
-          <p class="hint">
-            Messages and attachments remain stored after deletion. Permanent cleanup removes them
-            from the current database and disk. Existing exports and backups are retained.
-          </p>
-          <p class="hint">
-            Recomputation uses additional AI requests and respects manual assignments, exclusions
-            and request limits. Full recomputation includes old history. Completed batches remain
-            saved if stopped.
-          </p>
-          <p id="topicJobStatus" class="hint" role="status" data-i18n-ignore></p>
-        </section>
-        <section class="topic-history">
-          <h3 id="historyHeading">Message history</h3>
-          <form id="historySearchForm">
-            <label for="historySearch">Search messages</label>
-            <input id="historySearch" maxlength="300" />
-            <label for="historyScope">History scope</label>
-            <select id="historyScope">
-              <option value="all">All messages</option>
-              <option value="conversation">Current conversation</option>
-            </select>
-            <button type="submit" class="secondary">Search</button>
-          </form>
-          <div class="button-row">
-            <button id="showAllMessages" class="secondary">Show message history</button>
-            <button id="clearTopicResume" class="secondary">Clear topic continuation</button>
-          </div>
-          <p id="topicDetail" class="memory-content" data-i18n-ignore></p>
-          <div id="topicDetailActions" class="button-row"></div>
-          <div class="topic-bulk">
-            <span id="selectedMessages" data-i18n-ignore></span>
-            <button id="selectMessagePage" class="secondary">Select this page</button>
-            <button id="clearMessageSelection" class="secondary">Clear selection</button>
-            <button id="addTopicMessages">Add to checked topics</button>
-            <button id="removeTopicMessages" class="secondary">Remove from checked topics</button>
-            <button id="releaseTopicMessages" class="secondary">Release manual assignments</button>
-            <button id="allowTopicMessages" class="secondary">
-              Allow automatic assignment again
-            </button>
-            <button id="excludeTopicMessages" class="secondary">
-              Keep without automatic topics
-            </button>
-            <button id="undoTopicAssignment" class="secondary" disabled>
-              Undo assignment change
-            </button>
-            <button id="deleteSelectedMessages" class="danger">Delete selected messages</button>
-          </div>
-          <p id="noTopicMessages" hidden>No messages on this page.</p>
-          <div id="topicMessages"></div>
-          <div class="button-row">
-            <button id="historyNewer" class="secondary">Newer messages</button>
-            <button id="historyOlder" class="secondary">Older messages</button>
-          </div>
-        </section>
-      </div>
-      <p id="topicStatus" role="status" aria-live="polite"></p>
-    </dialog>
-
-    <dialog id="messageDeleteConfirmation" class="message-delete-confirmation">
-      <h2>Mark selected messages as deleted?</h2>
       <p id="deleteMessageCount" data-i18n-ignore></p>
       <p>
         Messages will be hidden from history, search, topics and AI context. Their original rows and
@@ -1570,8 +1560,14 @@
       </div>
     </dialog>
 
-    <dialog id="messageCleanupConfirmation" class="message-delete-confirmation">
-      <h2>Permanently clean deleted messages?</h2>
+    <dialog
+      id="messageCleanupConfirmation"
+      class="message-delete-confirmation"
+      aria-labelledby="messageCleanupHeading"
+    >
+      <header class="popup-heading">
+        <h2 id="messageCleanupHeading">Permanently clean deleted messages?</h2>
+      </header>
       <p>
         This permanently removes all messages marked as deleted, their attachments and memories
         marked with them. It cannot be undone in the app or by restoring the deleted rows in the

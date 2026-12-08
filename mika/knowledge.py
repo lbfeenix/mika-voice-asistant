@@ -3,7 +3,7 @@
 import unicodedata
 import uuid
 
-from mika.topic_storage import stamp
+from mika.topic_storage import search_terms, stamp
 
 MEMORIES = "memories"
 PAGE_SIZE = 30
@@ -48,6 +48,20 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS knowledge_pins (
             kind TEXT NOT NULL CHECK(kind IN ('conversation', 'memory', 'project', 'topic')),
             target_id TEXT NOT NULL, PRIMARY KEY(kind, target_id));
+        CREATE TRIGGER IF NOT EXISTS knowledge_memories_insert AFTER INSERT ON memories BEGIN
+            UPDATE knowledge_lists SET updated_at=new.updated_at WHERE id='memories';
+        END;
+        CREATE TRIGGER IF NOT EXISTS knowledge_memories_update
+        AFTER UPDATE OF content, deleted_at ON memories
+        WHEN new.content IS NOT old.content OR new.deleted_at IS NOT old.deleted_at BEGIN
+            UPDATE knowledge_lists SET updated_at=coalesce(new.deleted_at, new.updated_at)
+                WHERE id='memories';
+        END;
+        CREATE TRIGGER IF NOT EXISTS knowledge_memories_delete AFTER DELETE ON memories
+        WHEN old.deleted_at IS NULL BEGIN
+            UPDATE knowledge_lists SET updated_at=strftime('%Y-%m-%dT%H:%M:%f+00:00','now')
+                WHERE id='memories';
+        END;
     """)
     for kind, table in (
         ("conversation", "conversations"),
@@ -185,23 +199,35 @@ class KnowledgeStorage:
 
     def knowledge_counts(self):
         with self.lock, self.connection() as db:
-            return {
+            counts = {
                 kind: db.execute(f"SELECT COUNT(*) FROM ({query})").fetchone()[0]
                 for kind, query in CATALOG.items()
             }
+            counts["message"] = db.execute(
+                "SELECT COUNT(*) FROM messages WHERE deleted_at IS NULL"
+            ).fetchone()[0]
+            return counts
 
     def browse_knowledge(self, kind, query="", offset=0):
         source = _catalog(kind)
         _offset(offset)
-        if not isinstance(query, str) or len(query) > 120:
+        if not isinstance(query, str) or len(query) > (300 if kind == "topic" else 120):
             raise ValueError("Invalid knowledge search.")
+        conditions = ["instr(knowledge_name(title), ?) > 0", "system=1"]
+        args = [_name_key(query)]
+        if kind == "topic" and (terms := search_terms(query)):
+            conditions.append(
+                "id IN (SELECT t.id FROM topics t JOIN topics_search s ON s.rowid=t.rowid "
+                "WHERE topics_search MATCH ?)"
+            )
+            args.append(terms)
         with self.lock, self.connection() as db:
             _enable_name_sort(db)
             rows = db.execute(
                 f"""SELECT * FROM ({source})
-                WHERE instr(knowledge_name(title), ?) > 0 OR system=1
+                WHERE {" OR ".join(conditions)}
                 ORDER BY system DESC, knowledge_name(title), id LIMIT ? OFFSET ?""",
-                (_name_key(query), PAGE_SIZE + 1, offset),
+                (*args, PAGE_SIZE + 1, offset),
             ).fetchall()
             result = _page(rows, offset)
             if kind == "memory":
@@ -216,7 +242,15 @@ class KnowledgeStorage:
             _enable_name_sort(db)
             return [
                 dict(row)
-                for row in db.execute(f"""SELECT t.* FROM ({TARGETS}) t
+                for row in db.execute(f"""SELECT t.*,
+                    CASE
+                        WHEN t.system=1 THEN max(coalesce(t.updated_at, ''), coalesce(
+                            (SELECT max(updated_at) FROM memories WHERE deleted_at IS NULL), ''))
+                        WHEN t.kind='topic' THEN max(t.updated_at, coalesce(
+                            (SELECT max(created_at) FROM topic_links WHERE topic_id=t.id), ''))
+                        ELSE t.updated_at
+                    END AS activity_at
+                    FROM ({TARGETS}) t
                     JOIN knowledge_pins p ON p.kind=t.kind AND p.target_id=t.id
                     ORDER BY t.system DESC, knowledge_name(t.title), t.id""")
             ]
@@ -266,12 +300,14 @@ class KnowledgeStorage:
                     "m.conversation_id=?",
                 ),
                 "topic": (
-                    "SELECT summary FROM topics WHERE id=?",
+                    "SELECT summary, state FROM topics WHERE id=?",
                     "EXISTS (SELECT 1 FROM topic_links WHERE topic_id=? AND message_id=m.id)",
                 ),
             }[kind]
             row = db.execute(summary_query, (identifier,)).fetchone()
             item["summary"] = row["summary"] if row else ""
+            if kind == "topic":
+                item["state"] = row["state"]
             item["related"] = _message_relationships(db, kind, identifier)
             rows = db.execute(
                 f"""SELECT m.* FROM messages m WHERE {source} AND m.deleted_at IS NULL
@@ -291,10 +327,18 @@ class KnowledgeStorage:
         action, kind, identifier = data.get("action"), data.get("kind"), data.get("id")
         with self.lock, self.connection() as db:
             if action == "save-overview" and kind == "memory":
+                summary = _field(data, "summary", 6000)
+                previous = db.execute(
+                    "SELECT value FROM metadata WHERE key='knowledge_memory_summary'"
+                ).fetchone()
                 db.execute(
                     "INSERT OR REPLACE INTO metadata VALUES ('knowledge_memory_summary', ?)",
-                    (_field(data, "summary", 6000),),
+                    (summary,),
                 )
+                if summary != (previous["value"] if previous else ""):
+                    db.execute(
+                        "UPDATE knowledge_lists SET updated_at=? WHERE id=?", (stamp(), MEMORIES)
+                    )
                 return {}
             if action in ("pin", "unpin"):
                 _target(db, kind, identifier)

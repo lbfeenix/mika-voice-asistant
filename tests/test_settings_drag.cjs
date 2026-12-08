@@ -12,14 +12,17 @@ const w = dom.window,
 readPageHtml.loadDialogs(w);
 w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
 const dialog = d.getElementById('conversationSettings'),
-  heading = dialog.querySelector('.settings-heading');
-for (const popup of d.querySelectorAll('dialog[data-popup]')) {
-  const header = popup.querySelector('[data-dialog-handle]');
-  assert.ok(header, popup.id);
-  assert.equal(header.querySelector('button.secondary.popup-close').textContent.trim(), 'Close');
+  heading = dialog.querySelector('[data-dialog-handle]');
+for (const popup of [
+  ...d.querySelectorAll('dialog'),
+  d.getElementById('deleteConfirmationTemplate').content.querySelector('dialog'),
+]) {
+  const header = popup.querySelector(':scope > .popup-heading');
+  assert.ok(header?.querySelector('h2'), popup.id || 'Deletion confirmation template');
+  assert.equal(header.hasAttribute('data-dialog-handle'), popup.hasAttribute('data-popup'));
+  if (popup.hasAttribute('data-popup'))
+    assert.equal(header.querySelector('button.secondary.popup-close').textContent.trim(), 'Close');
 }
-for (const confirmation of d.querySelectorAll('dialog:not([data-popup])'))
-  assert.equal(confirmation.querySelector('[data-dialog-handle]'), null);
 w.innerWidth = 1400;
 w.innerHeight = 1000;
 dialog.getBoundingClientRect = () => ({
@@ -107,7 +110,7 @@ mockClose(help);
 help.getBoundingClientRect = () => ({ left: 150, top: 60, width: 600, height: 800 });
 d.getElementById('openSettings').click();
 d.getElementById('openHelp').click();
-pointer(help.querySelector('.help-heading'), 'pointerdown', 200, 80);
+pointer(help.querySelector('[data-dialog-handle]'), 'pointerdown', 200, 80);
 pointer(w, 'pointermove', 300, 100);
 pointer(w, 'pointerup', 300, 100);
 assert.equal(help.style.left, '250px');

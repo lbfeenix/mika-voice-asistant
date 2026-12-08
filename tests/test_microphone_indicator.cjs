@@ -50,9 +50,10 @@ const expire = () => {
     'The microphone control replaces the separate indicator',
   );
   assert.equal(el('openNotifications').previousElementSibling.id, 'stopConversation');
-  assert.equal(el('toggleChat').previousElementSibling.id, 'openNotifications');
-  assert.equal(el('toggleChat').nextElementSibling.id, 'openKnowledge');
+  assert.equal(el('openNotifications').nextElementSibling.id, 'openKnowledge');
   assert.equal(el('openKnowledge').nextElementSibling.id, 'openSettings');
+  assert.equal(el('openSettings').nextElementSibling.id, 'openHelp');
+  assert.equal(el('toggleChat').previousElementSibling.id, 'openHelp');
   assert.equal(el('avatarStage').querySelector('#toggleChat, #microphoneIndicator'), null);
   el('toggleChat').click();
   assert.equal(el('companionChat').hidden, true);

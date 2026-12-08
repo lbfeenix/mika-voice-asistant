@@ -157,12 +157,7 @@ export function mountStates(document, window) {
           void save();
         };
       }
-      for (const key of ['startEvents', 'endEvents']) {
-        const heading = part(key + '-heading');
-        heading.id = 'state-' + item.id + '-' + key;
-        part(key + '-group').setAttribute('aria-labelledby', heading.id);
-        editor[key] = part(key);
-      }
+      for (const key of ['startEvents', 'endEvents']) editor[key] = part(key);
       for (const key of ['disableRemarks', 'disableIdle']) {
         const input = field(key);
         input.checked = item[key];

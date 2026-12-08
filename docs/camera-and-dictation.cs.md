@@ -37,7 +37,7 @@ Pozdrav můžeš nastavit jako reakci na událost **Člověk před kamerou**.
 
 ## Doplnit: společné okno pro diktování a fotoaparát
 
-Vedle tlačítka **Témata a historie zpráv** je nabídka **Doplnit ▾** s položkami
+Pod polem pro zprávu je nabídka **Doplnit ▾** s položkami
 **Diktování** a **Fotoaparát**. Obě otevírají stejné pracovní okno. Výběrem **Nástroj**
 nebo příslušným hlasovým povelem lze mezi nástroji přepínat; dokud je okno otevřené,
 zachová se rozepsaný diktát i hotová fotografie. Po zavření okna začne další diktát prázdný.

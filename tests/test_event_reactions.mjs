@@ -224,6 +224,11 @@ const settle = async () => {
     row().querySelector('[data-field=clickParts]').parentElement.parentElement,
     'Animation and double-click choices share a row',
   );
+  const animationFieldset = row().querySelector('[data-reaction-part=motions]').closest('fieldset');
+  const animationLegend = animationFieldset.querySelector(':scope > legend');
+  assert.equal(animationLegend.textContent, 'Animation');
+  w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
+  assert.equal(animationFieldset.querySelector(':scope > legend'), animationLegend);
   assert.equal(
     row().querySelector('[data-field=name]').parentElement.hidden,
     true,

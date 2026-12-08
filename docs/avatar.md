@@ -166,46 +166,113 @@ Applications for managing and editing avatars include:
 
 In **Settings → Application settings → Visualization**, choose **Avatar** or **Jarvis**. Returning to Avatar mode loads the last selected VRM model. Selecting Jarvis displays the motion command replies in the same section. Switching the conversation language opens the other saved version. Text supports the same ICU templates as event reactions. Each nonempty line is a randomly selected alternative; an empty language field means silence without fallback. For Jarvis, these texts replace the original text and vocal audio of custom events with at least one assigned animation. Skeletal animations are skipped. System events and custom events without animations use their normal reactions. Settings are saved in `.local/config.json`; distribution defaults are empty. Recognition and response selection are local, without an LLM.
 
-**Jarvis** displays a hologram outside the VRM model library. The hologram consists of Earth, spatial sound waves, a cube ring and light points distributed through a volume; it uses no VRM or skeleton. Each voice ring consists of three open, undulating bands with a fine mesh and depth even from the side. Speech produces short irregular ripples and local mesh tearing. Four thin technical circles, 2,600 light points concentrated near the voice rings and a subdued glow complete the scene; the glow slowly varies at rest and strengthens during speech. The whole scene shares spatial rotation and perspective projection. Cubes have shaded faces and glowing edges; the planet occludes distant parts of the hologram. Rendering prefers WebGL 2: particle motion, ring deformation, lighting and projection run in GPU shaders. Geometry uploads once, without textures or additional image buffers; at rest the CPU only passes animation parameters. If WebGL 2 is unavailable, the original Canvas 2D renderer is used. Selecting Jarvis does not load a human character. Outer waves react to an attached microphone (manual recording or continuous listening), inner waves to Mika's speech including streamed TTS. It does not activate the microphone itself. The planet rotates on all three axes, with bright front and subdued rear continent outlines over a fine wireframe. Bundled map data in `web/assets/jarvis/earth-coastlines.json` requires no internet.
+**Jarvis** displays a hologram outside the VRM model library. The hologram consists of Earth, spatial sound waves, a cube ring and light points distributed through a volume; it uses no VRM or skeleton. Each voice ring consists of three open, undulating bands with a fine mesh and depth even from the side. Speech produces short irregular ripples and local mesh tearing. Four thin technical circles, 2,600 light points concentrated near the voice rings and a subdued glow complete the scene; the glow slowly varies at rest and strengthens during speech. The whole scene shares spatial rotation and perspective projection. Cubes have shaded faces and glowing edges; the planet occludes distant parts of the hologram. Rendering prefers WebGL 2: particle motion, ring deformation, lighting and projection run in GPU shaders. Geometry uploads once, without textures or additional image buffers; at rest the CPU only passes animation parameters. If WebGL 2 is unavailable, the original Canvas 2D renderer is used. Selecting Jarvis does not load a human character. Outer waves react to an attached microphone (manual recording or continuous listening), inner waves to Mika's speech including streamed TTS. It does not activate the microphone itself. Earth’s orientation follows the computer clock and updates once a second using Greenwich sidereal time. Front continent outlines are bright and rear outlines are subdued. Bundled map data in `web/assets/jarvis/earth-coastlines.json` requires no internet.
 
 Zooming in or enlarging the window makes WebGL automatically switch to more detailed coastlines in `web/assets/jarvis/earth-coastlines-detail.json` (5,128 points instead of 2,797). Both geometries are prepared once; resizing only selects the GPU buffer. Switching accounts for display pixel density and uses separate thresholds for enabling and disabling detail to prevent flicker during small size changes. Canvas 2D retains the lightweight map.
 
-Drag to rotate the entire hologram, **Shift + drag** to roll it in the screen plane, and scroll to zoom. Automatic planet rotation pauses during interaction and smoothly resumes after a short delay. When focused, use arrows, **+/-** and **Home**. **Reset position** under **Visualization** restores the view. Adjustments last for the page session and survive switching modes. **Automatic planet rotation** is saved separately, and **Show visualization** controls visibility in both modes. The hologram works in desktop companion mode; disable click-through to unlock mouse controls. Basic double-click reactions support Whole avatar and Outside avatar regions. Skeletal animations and body, lighting or ground settings do not apply to Jarvis; vocal reactions continue. Background and border are shared by both modes.
+At 2× zoom and above, the Earth layer shows thin land borders and country names on the
+near hemisphere. Names appear near country centers in the interface language when a translation
+is available. Country names take priority over city names when space is limited. The bundled
+Natural Earth data works offline.
 
-Jarvis respects reduced motion and pauses rendering while hidden or saving resources. Hiding the display or switching to Avatar mode releases GPU geometry and shaders and shrinks the drawing buffer. Resource saving also deliberately releases the WebGL context where supported; the scene is restored on return. Base geometry including both coastline detail levels occupies approximately 2.17 MiB; the drawing buffer and driver consume additional memory according to window size and pixel density. Legacy Jarvis background settings migrate on load to Jarvis mode with display enabled and a transparent background. The Jarvis application palette remains separate.
+Drag to rotate the hologram, **Shift + drag** to roll it in the screen plane, and scroll to zoom.
+You can zoom out to one tenth of the default scale. Earth’s orientation continues to follow the
+clock while you move the camera. When the scene has focus, use arrow keys, **+/-** and **Home**.
+**Reset position** under **Visualization** restores the view. Adjustments last for the page
+session and survive switching modes. **Show visualization** controls visibility in both modes.
+In desktop companion mode, disable click-through to unlock mouse controls. Basic double-click
+reactions support Whole avatar and Outside avatar. Skeletal animation, body, lighting and ground
+settings apply to Avatar mode. Vocal reactions continue in Jarvis. Both modes share the background
+and border.
+
+Jarvis respects reduced motion and pauses rendering while hidden or saving resources. Hiding the display or switching to Avatar mode releases GPU geometry and shaders and shrinks the drawing buffer. Resource saving also deliberately releases the WebGL context where supported; the scene is restored on return. Base geometry including both coastline detail levels occupies approximately 2.17 MiB; the drawing buffer and driver consume additional memory according to window size and pixel density. Legacy Jarvis background settings migrate on load to Jarvis mode with display enabled and a transparent background. The **Turquoise** application palette remains independent of the display mode.
 
 Jarvis provides a working foundation for further hologram development. Its appearance, audio reactions and interactions will evolve through use and agreement with the user; specific enhancements and priorities remain undefined. Further development is tracked in [FUTURE_WORK.md](../FUTURE_WORK.md). `web/jarvis-webgl.js` contains the GPU renderer and shaders, `web/jarvis-scene.js` the reference Canvas renderer and picking geometry, and `web/jarvis.js` audio inputs, controls and animation lifecycle. `node scripts/check_jarvis_webgl.cjs` checks actual shader compilation, comparison screenshots and context recovery, saving results to `test-output/jarvis-webgl/`. This Electron test does not replace total CPU measurements in Firefox.
+
+**Reset position** and **Home** restore the default camera position. The visible hemisphere
+depends on the current time. Dragging moves the visible part of Earth in the direction of the
+mouse regardless of its previous orientation.
+
+The red **I'm here** marker shows the location from **My profile** when that location faces the
+camera. The dot is the same size as city markers. Its text appears at 2× zoom and shifts next to
+the dot if it would overlap a country name. When there is insufficient space, the dot remains
+visible. Jarvis uses previously authorized browser geolocation or the approximate location of the
+default city. It resolves the city through Open-Meteo even when weather is disabled. Browser
+coordinates used by the marker stay in the browser.
 
 The sound rings, technical circles, and cube ring tilt around Earth on different planes.
 Particles follow the planes of the sound rings.
 
+At 2× zoom and above, capital city markers appear on the near side of Earth. Zoom reaches 12×.
+Scroll to zoom around the pointer and drag with the right mouse button to pan. City names appear
+beside markers when space permits. Click a country name or press Enter with it focused to open
+its details. The heading shows the country and its capital when available. The details show
+information about the country and available capital data, including local time, time zone and
+population. City names come from GeoNames. [Data sources and regeneration](../web/assets/jarvis/README.md).
+
+**Show Earth and the solar system** enables a perspective view from Earth with the globe, map
+labels, magnetic field lines, satellites, stars and planets. **Show effects** controls the rings,
+particles and glow in both views, including when astronomical layers are off. Both options are
+enabled by default. The magnetic field layer uses 48 lines at 12.5% opacity, fading between
+1.2× and 2× zoom. The lines show the main geomagnetic field near Earth using IGRF-14 for
+epoch 2026.0. [Data source and regeneration](../web/assets/jarvis/README.md#magnetic-field-lines).
+
+### Earth satellites
+
+The Earth-centered view shows satellites in geostationary (GEO), low (LEO) and medium (MEO)
+orbits. Enabling the Earth view preserves zoom. Higher satellites may be outside the frame.
+The globe and satellite distances share a scale. Dots use the same size and approximately 22%
+opacity for all orbital bands.
+
+Positions are continuously estimated from the computer clock and CelesTrak orbital data for
+active satellites. The first download needs internet access. Previously downloaded data can be
+used temporarily during an outage. [Data source and calculation](../web/assets/jarvis/README.md#earth-satellites).
+
+### Solar system
+
+Rotating the globe changes the viewing direction from near Earth. The Sun, Moon and planets
+appear with labels when in front of the camera and within view. **Sun at the center** opens an
+orthographic overview of the solar system even when the Earth view is off. It defaults to off.
+The Sun view takes precedence if both views are enabled. Zoom, rotation and pan are remembered
+separately for each view until the application closes. All three options persist across restarts.
+
+Both views use the same heliocentric coordinates in astronomical units. The perspective view
+uses a common scale for body sizes and distances. Distant body markers stay visible at a minimum
+diameter of about three pixels. The orthographic overview uses enlarged markers. Both views draw
+orbits as thin translucent lines. The Earth orbit samples include Earth’s current position and its
+immediate surroundings so the orbit crosses the globe’s center. Positions follow the computer clock
+and update once a minute. Stars provide a distant background in catalogued directions. Bundled data
+loads when enabled. WebGL draws stars, orbits and bodies in three batches. With effects off, the
+Sun view redraws when the view or body positions change. Canvas 2D uses a smaller star selection.
+[Data source and regeneration](../web/assets/jarvis/README.md#stars-and-body-positions).
+
+The Moon’s orbit covers approximately one revolution around Earth. It moves with Earth and crosses
+the Moon’s current position in both views. The overview’s scale keeps it close to Earth’s marker.
+
 ### Project bubbles in Jarvis and Avatar
 
-In **Knowledge**, you can pin a specific conversation, topic, memory list, or project as its own
-bubble. **Show pinned bubbles** controls their visibility in both scenes.
+In **Knowledge**, pin a conversation, topic, memory list or project as an individual bubble.
+**Show pinned bubbles** controls their visibility in both scenes.
 See the [Knowledge map, memory and projects](conversation.md#knowledge-map-memory-and-projects).
 
-The following controls apply to existing topic-based project records. For topics that already have
-them, select **Legacy project records** in Knowledge details to open the editor.
+Bubbles appear around the hologram or Avatar. Click one to open a small window with the pinned
+item’s details. Avatar bubble size follows the default portrait. The bubbles shrink along with the
+character when zooming out to the full-body view. Elastic connectors follow the Avatar’s head.
+Bubbles follow with a slight delay and sway briefly after movement. With reduced motion enabled,
+they follow immediately without swaying.
 
-Save a short status, confirmed decisions, and open steps. Search for messages in the editor and
-select which messages or attachments to link as sources.
+In Jarvis, bubbles spread apart as you zoom in. Their diameter is capped at the size after
+**Reset position**. Pins are arranged in three dimensions. After their content changes, bubbles
+grow to their usual maximum size and move to their usual maximum distance from the center over
+roughly 2.4 seconds. After 30 days without changes, they gradually reach 62% of their maximum
+diameter and 72% of their maximum distance. With reduced motion enabled, updates appear immediately.
+As you rotate the scene, farther bubbles fade to 25% of normal opacity. Light-theme labels stay
+more prominent for readability. Distance leaves icon opacity unchanged.
 
-Bubbles appear around the hologram or Avatar. Click one to open its project editor. Smaller
-bubbles focus on decisions, open steps, or sources when those sections contain records. In Avatar
-mode, bubble size follows the default portrait. As the view zooms out to show the full body,
-the bubbles shrink along with the character.
-Additional bubbles occupy the largest open gaps in the default view and sit at slightly different
-distances from the center. As you rotate the scene, farther bubbles fade to 25% opacity.
-Drag with the left button to rotate, drag with the right button to pan, and scroll to zoom.
-In Jarvis, you can also pan with **Alt + arrow keys** when the scene has focus.
-You can still use the controls in the clear areas of the scene.
-In desktop companion mode, bubbles and their editor remain accessible with click-through enabled.
-**Use in conversation** switches to the linked topic and shows the active project above the input.
-Browsing leaves the active context as it is. **Show project bubbles** under **Visualization**
-controls visibility in the scene. The topic editor, search, and active context remain available.
-
-See [Project records](conversation.md#project-records) for storage, backups, and sharing.
+Drag with the left button to rotate, drag with the right button to pan, and scroll to zoom. In
+Jarvis, press **Alt + arrow keys** to pan when the scene has focus. Clear parts of the scene
+retain normal controls. In desktop companion mode, bubbles and Knowledge details stay accessible
+with click-through enabled.
 
 ## Avatar shadows and color adjustments
 

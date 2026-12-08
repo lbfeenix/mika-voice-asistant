@@ -82,7 +82,7 @@ Shared settings load from the server before application controllers start. The o
 Configuration writes are atomic; corrupt JSON is not overwritten automatically.
 Restart the server after manually editing configuration. Tokens do not belong in configuration or exports.
 
-Use **Saved conversations** to select, open, rename or delete a chat and download JSON/Markdown.
+In **Saved conversations**, select a chat from the menu to switch to it. You can also rename, delete, or export it as JSON or Markdown.
 **New conversation** creates another chat and leaves the previous one in the list.
 Restarting restores the last selected chat without automatically reading old answers.
 Clients of one installation share a single selected chat. The server rejects changing it while another tab is sending.
@@ -126,7 +126,7 @@ Tests: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ### Summaries and memories
 
-The settings panel contains three permanently expanded boxes: **Summary of the selected saved conversation** (summary option, content, sources and rebuilding), **Topics and message history** (automatic assignment, opening history and nested collapsible **Topic organization** limits) and **Saved memories** (memory use, search, pagination and editing). The shared summary/memory refresh control sits above the boxes; original summary messages remain separately expandable.
+The settings panel has three sections that stay open: **Summary of the selected saved conversation** (preferences, content, sources and regeneration), **Topic organization** (automatic classification and a link to history in Knowledge), and **Saved memories** (memory use, search, pagination and editing). Refresh both summaries and memories above these sections. Original source messages are still expandable.
 
 When topic organization is enabled, background topic classification and summaries replace automatic summaries of individual conversations. The following automatic conversation-summary behavior applies when topic organization is disabled. Manually rebuilding an old summary remains available and uses an additional AI request.
 
@@ -178,70 +178,49 @@ Validation: `python -m unittest tests.test_conversation_memory tests.test_backen
 
 ### Knowledge map, memory and projects
 
-**Knowledge** in the main toolbar opens saved conversations, topics, memory lists, and projects.
-Use **Knowledge details** in the original conversation or topic view to open it directly.
-**Knowledge map**, the third tab in Help, shows the structure and current counts.
-A topic's details show its source conversations, and a conversation's details show the topics
-that include its messages. Each link shows the number of messages.
+**Knowledge** in the main toolbar opens the **Messages** tab. Other tabs contain saved
+conversations, topics, memory lists, projects and bubbles. You can also reach the selected
+conversation through **Details**. **Knowledge map** in the **Knowledge** window shows the
+structure and current counts. Each message belongs to one conversation, can be assigned to
+several topics, and can be the source of a memory entry. The map buttons switch to the
+corresponding tabs.
 
-**Memory** includes the system **Memories** list used by the “remember” command.
-You can name and edit your own lists. Edit the overall Memory summary, individual list summaries,
-and entries manually. The existing memory setting controls whether saved memories are selected
-for an answer. Entries in custom lists can reference a message by the number shown in the topic
-or conversation details.
+Click an item's name to expand its details inline. The query and results page stay the same
+when opening or closing it. Each list shows at most one expanded item. A topic's details show
+its source conversations, and a conversation's details show the topics that include its
+messages. Each link shows the number of messages.
 
-A **project** has its own summary and can link to any number of conversations, topics, and memory
-lists. The same item can belong to several projects. Unlinking an item or deleting a project
-removes the relevant links. Opening an item from the map or a project preserves the active conversation.
+**Memory** includes the system **Memories** list used by the “remember” command. You can name
+and edit custom lists. Edit the overall Memory summary, individual list summaries and entries
+manually. The existing memory setting controls whether saved memories are selected for an
+answer. A custom list entry can reference a message by the number shown in **Messages**.
 
-**Pin as bubble** displays an item in Avatar and Jarvis. The **Pinned bubbles** list is also
-available when the 3D display is hidden. Each bubble loads the current summary, metadata, and
-content from the original item. Unpinning updates the pinned list. New lists, projects, links,
-and pins are stored in SQLite and included in normal backups.
+A **project** has its own summary and can link to any number of conversations, topics and
+memory lists. The same item can belong to several projects. Unlinking an item or deleting a
+project removes the relevant links. Opening an item from the map or a project preserves the
+active conversation.
 
-### Project records
+**Pin as bubble** displays an item in Avatar and Jarvis. The bubble's tooltip shows its type
+and name, for example **Memory - Memories**. The **Bubbles** tab remains available when the 3D
+display is hidden. Filter by type to show all bubbles or only pinned memory lists, projects,
+conversations or topics. A bubble near the character opens details in a small standalone
+window. In **Bubbles**, the detail expands inline in the filtered list. Both load the current
+summary, metadata and content from the original item. Unpinning updates the pinned list. New
+lists, projects, links and pins are stored in SQLite and included in normal backups.
 
-A [project bubble](avatar.md#project-bubbles-in-jarvis-and-avatar) holds manually written status,
-decisions, and open steps, plus links to selected messages or attachments. Records have their own
-IDs and creation and update timestamps. They are stored in the same SQLite database as topics
-and included in normal backups. Automatic organization maintains the topic summary separately.
-Each topic can have its own bubble. Merging topics moves the bubble to the destination topic.
-If both topics have bubbles, copy the records you want to keep into the destination bubble and
-remove the source bubble before merging. A deleted source is marked as unavailable. Removing a
-bubble deletes its project records from the live database. Original messages and attachments stay
-in the conversation history.
-
-Mika finds records using local full-text search and then opens the source. The selected project
-adds a brief status and a few excerpts to the question context. When continuing a project,
-a model with tool support can use MCP to find a specific record and read a longer message excerpt.
-For a linked attachment, the model receives its name and an excerpt of the accompanying message.
-Open the file itself from the bubble editor.
-
-#### Reading through shared MCP
-
-**Share project entries via MCP** exposes the topic title and manually entered status, decisions,
-and steps. The setting is per project and defaults to off. The `search_project_records` and
-`read_project_record` tools expose those records through the dedicated `/mcp/projects` endpoint.
-Original messages, attachments, and the topic summary are available locally under the history and
-context rules.
-
-Set the `MIKA_PROJECT_MCP_TOKEN` environment variable for the Mika process to enable the endpoint.
-Use a separate random token of at least 32 characters. When connecting through a private
-[Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels), point it only
-to `http://127.0.0.1:<port>/mcp/projects`. In the tunnel-client profile, add the local header
-`X-Mika-Project-Token: env:MIKA_PROJECT_MCP_TOKEN` under `mcp.extra_headers` and pass the same token
-in the tunnel-client process environment. The plugin and tunnel permissions control access.
-[Tunnel-client configuration](https://github.com/openai/tunnel-client/blob/master/docs/configuration.md#static-mcp-headers).
+When upgrading the database from version 3 to version 4, Mika removes legacy topic-based project
+records, including their MCP sharing settings. Existing Knowledge projects and pins are preserved.
+A backup made before the upgrade contains the original database.
 
 ### Topics and bulk message management
 
-**Topics and message history**, above live chat and in settings, opens history pages of 50 messages, full-text search and topics. Live chat loads a bounded recent window (at least 200 messages); older content remains in history. Separate links allow one message in several topics or none.
+**Messages**, the first tab in **Knowledge**, offers full-text search and 50 messages per page. It can show every message or only the active conversation. **Show message history** in the conversation or topic details opens the same tab filtered to that item. Live chat loads a bounded recent window (at least 200 messages). Older content remains in history. Separate links allow one message to belong to several topics or none.
 
-Checkboxes select up to 500 messages across pages; Shift-click selects a range on the current page. Checked topics are the targets of bulk actions. Create a topic from the selection, rename, close, reopen or merge topics. **Resume this topic** prioritizes its context without forcing diversions into it; continuation can be cleared. Manual assignments are marked and protected; releasing them returns links to automatic management. Removal creates a prohibition against automatic reassignment. **Allow automatic assignment again** removes that prohibition for checked topics and also clears global exclusion of messages. The last bulk change can be undone if organization has not changed the data since.
+Checkboxes select up to 500 messages across pages. Shift-click selects a range on the current page. Create a topic from the selected messages or choose bulk action targets in **Assign selected messages to topics**. In the details of an existing topic, rename, close, reopen it or merge it into another topic. **Resume this topic** prioritizes its context without forcing related detours into it. Clear continuation under **Topic organization** in history. Manual assignments are marked and protected. Releasing them returns the links to automatic management. Removal bars automatic reassignment to the topic. **Allow automatic assignment again** removes that restriction for checked topics and clears global exclusions. Clear global exclusions even without selecting a topic. Undo the last bulk change if organization has left the data unchanged.
 
 **Automatically organize messages into topics** defaults to enabled, initially for new messages only. One occasional request to the same selected conversation model classifies messages and summarizes topics without action tools. Defaults: batches of 12 messages, publishing a topic after 4 related messages, at most 8 attempts per UTC day and at least 600 seconds between calls. Individual user and assistant messages count. Configure these under **Topic organization**; zero daily requests stops organization calls. When using ChatGPT, auxiliary requests count toward service usage. The separate request count does not give an exact credit balance.
 
-Disabling automation retains data and manual controls. Recomputing unassigned messages or the entire history, including old messages, requires confirmation, preserves manual interventions and runs in stoppable batches with progress; it resumes after restart. It remains available with automation off. Limits and intervals include manual recomputation and failed attempts and survive restart. Ordinary answers do not wait for organization.
+Disabling automation retains data and manual controls. Under **Topic organization** in history, recomputing unassigned messages or the entire history, including old messages, requires confirmation, preserves manual interventions and runs in stoppable batches with progress; it resumes after restart. It remains available with automation off. Limits and intervals include manual recomputation and failed attempts and survive restart. Ordinary answers do not wait for organization.
 
 Summaries are bounded working views, not exhaustive transcripts. The model receives a text batch, several candidate topics and source excerpts; long messages have marked beginning/end excerpts. Corrections and deletion invalidate affected summaries and queue only a bounded recent topic batch for rebuilding, not the entire archive. Concurrent results based on changed data are discarded. Personal memories are never created automatically.
 
@@ -249,7 +228,7 @@ Summaries are bounded working views, not exhaustive transcripts. The model recei
 
 The dialog explains attachment retention. A checkbox, unchecked by default, offers soft deletion of related saved memories; these are hidden and no longer used. Retained memories mark their deleted source and lose their physical message link during later cleanup. Separate memory-editor deletion and explicit forgetting are unchanged.
 
-**Permanently clean deleted messages (count)** displays the total number of soft-deleted messages across this installation. Only its separate confirmation dialog, showing message, attachment and marked-memory counts, permanently removes them from the current database and disk. A changed scope requires renewed confirmation. Physically shared files remain while another retained attachment uses them. Existing backups and exports are unchanged. The interface provides neither a deleted-message browser nor a restore button; before cleanup, restoration requires manual database changes.
+**Permanently clean deleted messages (count)** under **Topic organization** displays the total number of soft-deleted messages across this installation. Only its separate confirmation dialog, showing message, attachment and marked-memory counts, permanently removes them from the current database and disk. A changed scope requires renewed confirmation. Physically shared files remain while another retained attachment uses them. Existing backups and exports are unchanged. The interface provides neither a deleted-message browser nor a restore button; before cleanup, restoration requires manual database changes.
 
 Settings live in `.local/config.json` with defaults in `config.defaults.json`; model instructions live in `data/topic_organization.json`. Tests without real AI calls: `python -m unittest tests.test_topics tests.test_topics_http`, `node tests/test_topics.cjs`. Larger-history benchmark: `python scripts/benchmark_topics.py`, output `test-output/topics-benchmark.json`. The following table summarizes remaining implementation and validation; FUTURE_WORK contains the detailed list.
 

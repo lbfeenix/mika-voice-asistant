@@ -14,12 +14,22 @@ mění stav a připojuje obsluhu událostí přes atributy `data-*`, které slou
 šablonou a logikou. Pořadí prvků a třídy pro stylování lze upravit v HTML.
 JavaScript přímo vytváří položky seznamů z dat, pomocná plátna pro snímání obrazu, odkazy pro
 jednorázové stažení a prvky potřebné pro postupné načítání skriptů. HTML z Markdownu vzniká při
-vykreslování textu zpráv. Styly jsou v `web/styles/` a načítají se přímo bez kompilace.
+vykreslování textu zpráv. Styly jsou v `web/styles/` a načítají se bez samostatného sestavení.
+
+Breakpointy viewportu jsou v `web/styles/breakpoints.json`. Při načtení CSS server v podmínkách
+`@media` nahradí názvy jako `--breakpoint-tablet` šířkou v CSS pixelech. Po změně hodnot restartuj
+server. JavaScript může stejné hodnoty načíst přes `import { BREAKPOINTS } from './breakpoints.mjs'`
+a použít například ``matchMedia(`(width <= ${BREAKPOINTS.tablet}px)`)``.
 
 Vyskakovací okna s atributem `data-popup` otevírá společná obsluha z `web/dialogs.js`. Okna lze posouvat
 tažením za záhlaví a při otevřeném okně lze dál pracovat se stránkou. Otevírací tlačítko je zvýrazněné
 a druhým kliknutím okno zavře. V Nápovědě a Znalostech lze karty přepínat myší, šipkami, Home a End.
 Potvrzovací dialogy blokují interakci se stránkou, dokud uživatel neodpoví.
+
+Vzhled oken vychází ze společného stylu `dialog` a záhlaví používají třídu `.popup-heading`.
+Třída `.popup-heading-sticky` přichytí záhlaví při posouvání a jeho odsazení odvodí od odsazení okna.
+Šířku lze upravit u konkrétního typu okna pomocí `--dialog-width`. Skupiny formulářových polí používají
+`.form-fieldset` a rozložení sloupců určuje `.form-grid`.
 
 Uložené výstupy testů a diagnostické logy patří do `logs/` v kořeni projektu. Git tento adresář ignoruje; ostatní testovací výstupy zůstávají v `test-output/`. Aplikace vypisuje provozní zprávy do konzole; přechody úsporného režimu navíc trvale zaznamenává do `logs/resource-saving.jsonl`.
 

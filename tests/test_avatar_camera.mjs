@@ -499,6 +499,7 @@ const { frameCamera, frameOrbit, projectOrbitVertex } = runInNewContext(
     };
     const orbitAnchor = new THREE.Vector3(), orbitVertex = new THREE.Vector3();
     let orbitUnit = 1, orbitRevision = 0;
+    const orbitHead = { layout: 0 };
     ${framing}
     ({ frameCamera, frameOrbit, projectOrbitVertex });
   `,

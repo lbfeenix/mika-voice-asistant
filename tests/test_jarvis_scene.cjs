@@ -71,12 +71,17 @@ glow.reset();
 assert.equal(glow.sample(0, 0, true), frozen, 'Switching avatars clears the previous voice glow');
 assert.deepEqual(transform(rotationMatrix(0, 0, 0), [1, 2, 3]), [1, 2, 3]);
 near(Math.hypot(...transform(rotationMatrix(0.7, 1.4, -0.3), [1, 2, 3])), Math.sqrt(14));
+const { geographicPoint, defaultPlanetMatrix } = globalThis.JarvisMath;
+const equator = transform(defaultPlanetMatrix, geographicPoint(14.42076, 0));
+equator.forEach((value, index) => near(value, [0, 0, 1][index]));
 assert.ok(
   project([0.2, 0, 0.3])[0] > project([0.2, 0, -0.3])[0],
   'Perspective enlarges nearby geometry',
 );
 assert.equal(occlusionRadius(0.2), 0, 'Geometry in front of the planet is not masked');
-assert.ok(occlusionRadius(-0.3) > 0.155);
+const radius = 0.155 * 0.75;
+near(occlusionRadius(-0.3), radius / Math.sqrt(1 - (radius / 2.4) ** 2));
+assert.equal(occlusionRadius(radius), 0);
 assert.ok(
   occlusionRadius(0.1) < occlusionRadius(0),
   'The planet mask shrinks toward its front surface',

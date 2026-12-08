@@ -7,7 +7,7 @@ const { JSDOM } = require('jsdom');
   const dom = new JSDOM(
     '<div id="avatarStage"><div id="projectOrbit" hidden><canvas id="projectOrbitCanvas"></canvas>' +
       '<div id="projectOrbitControls"></div></div></div><audio id="speechPlayer"></audio>' +
-      '<input id="avatarEnabled" type="checkbox" checked><input id="jarvisIdle" type="checkbox" checked>',
+      '<input id="avatarEnabled" type="checkbox" checked>',
     {
       url: 'http://localhost/',
       runScripts: 'outside-only',
@@ -32,14 +32,20 @@ const { JSDOM } = require('jsdom');
   const glowAlpha = [];
   const scales = [],
     renderOptions = [];
-  let pathPoints = [];
+  let pathPoints = [],
+    bubbleMesh = [];
   w.fetch = async (url) => {
-    assert.equal(url, '/assets/jarvis/earth-coastlines.json');
-    coastlineRequests++;
+    assert.ok(
+      [
+        '/assets/jarvis/earth-borders.json',
+        '/assets/jarvis/earth-coastlines.json',
+        '/assets/jarvis/earth-magnetic-field.json',
+      ].includes(url),
+    );
+    if (url.endsWith('earth-coastlines.json')) coastlineRequests++;
     return {
       ok: true,
-      json: async () =>
-        JSON.parse(fs.readFileSync('web/assets/jarvis/earth-coastlines.json', 'utf8')),
+      json: async () => JSON.parse(fs.readFileSync('web' + url, 'utf8')),
     };
   };
   const painter = new Proxy(
@@ -59,8 +65,11 @@ const { JSDOM } = require('jsdom');
                 ? () => {
                     if (
                       ['rgba(156,243,255,1)', 'rgba(72,189,209,0.18)'].includes(target.strokeStyle)
-                    )
+                    ) {
                       coastStrokes.push({ style: target.strokeStyle, points: [...pathPoints] });
+                    } else if (target.lineWidth === 0.8 && pathPoints.length > 0) {
+                      bubbleMesh = [...pathPoints];
+                    }
                   }
                 : key === 'createRadialGradient'
                   ? () => ({
@@ -148,7 +157,7 @@ const { JSDOM } = require('jsdom');
   assert.equal(coastStrokes.length, 2, 'The globe separates front and back coastlines');
   for (const stroke of coastStrokes) {
     assert.ok(stroke.points.length > 0);
-    assert.ok(stroke.points.every(([x, y]) => Math.hypot(x, y) <= 0.156));
+    assert.ok(stroke.points.every(([x, y]) => Math.hypot(x, y) <= 0.117));
   }
   assert.equal(reads, 1);
   assert.equal(paints, 1);
@@ -234,6 +243,8 @@ const { JSDOM } = require('jsdom');
   const orb = w.document.querySelector('.project-orb');
   const position = () => [parseFloat(orb.style.left), parseFloat(orb.style.top)];
   const initialPosition = position();
+  const initialWidth = parseFloat(orb.style.width);
+  const { rotationMatrix, transform } = w.JarvisMath;
   const orbitLayer = w.document.getElementById('projectOrbit');
   assert.equal(orbitLayer.hidden, false);
   pointer('pointerdown', { clientX: 200, clientY: 200 });
@@ -241,10 +252,10 @@ const { JSDOM } = require('jsdom');
   pointer('pointermove', { clientX: 270, clientY: 240 });
   advance(2000);
   assert.notDeepEqual(position(), initialPosition, 'The same rotation projects the orbit in 3D');
-  assert.notDeepEqual(
-    renderOptions.at(-1).rotation,
-    { x: 0, y: 0, z: 0 },
-    'Dragging rotates the entire 3D scene',
+  assert.deepEqual(
+    renderOptions.at(-1).viewMatrix,
+    JSON.parse(JSON.stringify(rotationMatrix(-0.32, 0.56, 0))),
+    'Dragging right and down rotates the hologram with the pointer',
   );
   const held = coastStrokes.at(-1).points;
   advance(2100);
@@ -252,13 +263,17 @@ const { JSDOM } = require('jsdom');
   pointer('pointerup', {});
   assert.equal(captured, null);
   const beforeZoom = scales.at(-1)[0];
-  const oldRadius = parseFloat(orb.style.width);
-  const wheel = new w.WheelEvent('wheel', { deltaY: -120, cancelable: true });
+  const wheel = new w.WheelEvent('wheel', {
+    deltaY: -120,
+    clientX: 250,
+    clientY: 300,
+    cancelable: true,
+  });
   canvas.dispatchEvent(wheel);
   assert.equal(wheel.defaultPrevented, true);
   advance(2200);
   assert.ok(scales.at(-1)[0] > beforeZoom, 'Zoom scales the entire hologram');
-  assert.ok(parseFloat(orb.style.width) > oldRadius, 'Zoom scales the projected bubble');
+  assert.ok(parseFloat(orb.style.width) <= initialWidth, 'Zoom respects the bubble width limit');
   const beforePan = position();
   pointer('pointerdown', { button: 2, clientX: 200, clientY: 210 });
   pointer('pointermove', { clientX: 230, clientY: 170 });
@@ -269,10 +284,47 @@ const { JSDOM } = require('jsdom');
   assert.ok(Math.abs(afterPan[1] - beforePan[1] + 40) < 0.001);
   assert.equal(api.hitTest(280, 260), true, 'Picking follows the panned center');
   api.reset();
-  advance(2300);
+  const halfTurnX = 200 + Math.PI / 0.008;
+  pointer('pointerdown', { clientX: 200, clientY: 200 });
+  pointer('pointermove', { clientX: halfTurnX, clientY: 200 });
+  advance(2284);
+  const backPoint = [0, 0, -1];
+  const [, beforeY, beforeDepth] = transform(renderOptions.at(-1).viewMatrix, backPoint);
+  assert.ok(beforeDepth > 0.99);
+  pointer('pointermove', { clientX: halfTurnX, clientY: 240 });
+  advance(2318);
+  const [, afterY] = transform(renderOptions.at(-1).viewMatrix, backPoint);
+  assert.ok(afterY > beforeY, 'Dragging down moves the facing surface down after a half turn');
+  pointer('pointerup', {});
+  api.reset();
+  advance(2352);
   assert.equal(scales.at(-1)[0], 470);
-  assert.deepEqual(renderOptions.at(-1).rotation, { x: 0, y: 0, z: 0 });
+  assert.deepEqual(renderOptions.at(-1).viewMatrix, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
   assert.deepEqual(position(), initialPosition, 'Reset restores the original projected position');
+  const meshExtent = () => {
+    const [centerX, centerY] = position();
+    return Math.max(...bubbleMesh.map(([x, y]) => Math.hypot(x - centerX, y - centerY)));
+  };
+  const initialMeshExtent = meshExtent();
+  assert.ok(Number.isFinite(initialMeshExtent) && initialMeshExtent > 0, 'The inner mesh is drawn');
+  const zoomAtBubble = (deltaY) => {
+    const [clientX, clientY] = position();
+    canvas.dispatchEvent(new w.WheelEvent('wheel', { deltaY, clientX, clientY, cancelable: true }));
+  };
+  zoomAtBubble(-8000);
+  advance(2386);
+  assert.equal(scales.at(-1)[0], 470 * 12);
+  assert.equal(orb.hidden, false);
+  assert.equal(parseFloat(orb.style.width), initialWidth, 'Maximum zoom keeps the reset width');
+  assert.ok(
+    Math.abs(meshExtent() - initialMeshExtent) < 1e-8,
+    'The inner mesh uses the same limit',
+  );
+  zoomAtBubble(8000);
+  advance(2420);
+  assert.equal(scales.at(-1)[0], 47, 'The wheel can zoom out to 10% of the reset scale');
+  assert.ok(parseFloat(orb.style.width) < initialWidth, 'Zooming out still shrinks the bubble');
+  api.reset();
   orbit.setItems(
     [
       first,
@@ -284,7 +336,7 @@ const { JSDOM } = require('jsdom');
     ],
     () => {},
   );
-  advance(2350);
+  advance(2454);
   assert.deepEqual(position(), initialPosition, 'Appending projects keeps existing positions');
   const orbs = [...w.document.querySelectorAll('.project-orb')];
   assert.equal(orbs.length, 6);
@@ -294,17 +346,18 @@ const { JSDOM } = require('jsdom');
       assert.ok(Math.hypot(x - otherX, y - otherY) > 65, 'Projects fill separate gaps');
   }
   const place = (x, y, depth) => ({ x: 250 + x * 370, y: 250 + y * 370, depth, scale: 370 });
+  const label = orb.querySelector('.project-orb-label');
+  const labelOpacity = () => label.style.getPropertyValue('--orb-depth-opacity');
   orbit.paint('avatar', 500, 500, 'rear', ([x, y, z]) => place(-x, y, -z * 6 - 20));
-  assert.ok(+orb.style.opacity > 0.25 && +orb.style.opacity < 1);
+  assert.ok(+labelOpacity() > 0.25 && +labelOpacity() < 1);
   orbit.paint('avatar', 500, 500, 'front', ([x, y, z]) => place(x, y, z * 8 - 20));
-  assert.equal(orb.style.opacity, '1');
-  const { rotationMatrix, transform } = w.JarvisMath;
+  assert.equal(labelOpacity(), '1');
   const side = rotationMatrix(Math.PI / 2, -Math.PI / 4, 0);
   orbit.paint('avatar', 500, 500, 'far-rear', (point) => {
     const [x, y, z] = transform(side, point);
     return place(x, y, z * 8 - 20);
   });
-  assert.equal(orb.style.opacity, '0.25');
+  assert.equal(labelOpacity(), '0.25');
   orbit.enable(false);
   assert.equal(orbitLayer.hidden, true);
   const show = w.document.getElementById('avatarEnabled');

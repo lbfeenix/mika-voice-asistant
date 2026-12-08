@@ -81,7 +81,7 @@ Společné nastavení se načítá ze serveru před spuštěním ovladačů apli
 Konfigurace se zapisuje atomicky; při poškozeném JSONu se soubor automaticky nepřepíše.
 Po ruční úpravě konfigurace restartuj server. Tokeny nepatří do konfigurace ani exportů.
 
-V bloku rozhovoru je **Uložené rozhovory**: vyber, otevři, přejmenuj nebo smaž chat a stáhni JSON/Markdown.
+V části **Uložené rozhovory** se chat přepne výběrem z nabídky. Rozhovor můžeš také přejmenovat, smazat nebo exportovat jako JSON či Markdown.
 **Nový rozhovor** založí další chat a předchozí ponechá v seznamu. Po restartu se obnoví naposledy vybraný chat,
 bez automatického čtení starých odpovědí. Všechny klienty jedné instalace spojuje jeden aktuálně vybraný chat;
 změnu aktivního chatu během odesílání z jiné karty server odmítne.
@@ -122,7 +122,7 @@ Testy: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ### Souhrny a vzpomínky
 
-Panel nastavení je rozdělený do tří trvale otevřených boxů: **Souhrn vybraného uloženého rozhovoru** (volba souhrnů, obsah, zdroje a přegenerování), **Témata a historie zpráv** (automatické zařazování, otevření historie a vnořená sbalovací **Organizace témat** s limity) a **Uložené vzpomínky** (používání paměti, hledání, stránkování a editor). Společné obnovení souhrnů a vzpomínek je nad boxy; původní zprávy souhrnu zůstávají samostatně rozbalitelné.
+Panel nastavení je rozdělený do tří trvale otevřených boxů: **Souhrn vybraného uloženého rozhovoru** (volba souhrnů, obsah, zdroje a přegenerování), **Organizace témat** (automatické zařazování a odkaz na historii ve Znalostech) a **Uložené vzpomínky** (používání paměti, hledání, stránkování a editor). Společné obnovení souhrnů a vzpomínek je nad boxy; původní zprávy souhrnu zůstávají samostatně rozbalitelné.
 
 Při zapnuté organizaci témat se automatické dotazy na souhrny jednotlivých rozhovorů nahrazují tříděním a souhrny témat na pozadí. Následující popis automatických souhrnů rozhovorů platí při vypnuté organizaci témat. Ruční přegenerování starého souhrnu zůstává dostupné a používá další AI požadavek.
 
@@ -173,10 +173,15 @@ Ověření: `python -m unittest tests.test_conversation_memory tests.test_backen
 
 ### Mapa znalostí, Paměť a projekty
 
-Tlačítko **Znalosti** v hlavní liště otevírá přehled uložených rozhovorů, témat, seznamů
-v Paměti a projektů. Ke konkrétnímu rozhovoru nebo tématu se dá přejít i tlačítkem
-**Podrobnosti znalostí** v jeho původním přehledu. Třetí záložka nápovědy **Mapa znalostí**
-ukazuje strukturu a aktuální počty. Detail tématu ukazuje rozhovory, ze kterých čerpá,
+Tlačítko **Znalosti** v hlavní liště otevírá záložku **Zprávy**. Další záložky obsahují
+uložené rozhovory, témata, seznamy v Paměti, projekty a bubliny. K vybranému rozhovoru lze přejít
+i tlačítkem **Podrobnosti**. Záložka **Mapa znalostí** v okně **Znalosti**
+ukazuje strukturu a aktuální počty. Každá zpráva patří k jednomu rozhovoru, může být
+zařazena do více témat a může sloužit jako zdroj záznamu v Paměti. Tlačítka v mapě
+přepínají mezi příslušnými záložkami.
+Kliknutím na název se pod položkou rozbalí její detail. Hledaný výraz a stránka výsledků
+zůstávají při rozbalení i sbalení stejné. V každém seznamu je rozbalená nejvýše jedna položka.
+Detail tématu ukazuje rozhovory, ze kterých čerpá,
 a detail rozhovoru témata, do kterých patří jeho zprávy. Číslo u vazby je počet zpráv.
 
 V **Paměti** je systémový seznam **Vzpomínky**, který používá i povel
@@ -184,61 +189,35 @@ V **Paměti** je systémový seznam **Vzpomínky**, který používá i povel
 celé Paměti, souhrny seznamů a jejich záznamy se upravují ručně. Výběr uložených
 vzpomínek pro odpověď se řídí dosavadním nastavením paměti.
 Záznam vlastního seznamu může odkazovat na zprávu podle čísla uvedeného u zprávy
-v detailu tématu nebo rozhovoru.
+v záložce **Zprávy**.
 
 **Projekt** má vlastní souhrn a může odkazovat na libovolný počet rozhovorů, témat a seznamů
 z Paměti. Stejnou položku lze připojit k více projektům. Odpojení položky nebo smazání projektu
 odstraní jen příslušné vazby. Otevření z mapy ani z projektu nemění aktivní rozhovor.
 
-Akce **Připnout jako bublinu** zobrazí položku u Avatara i v Jarvisu. V přehledu
-**Připnuté bubliny** jsou položky k dispozici i při skrytém 3D zobrazení. Bublina
-načítá aktuální souhrn, metadata a obsah z původní položky. Odepnutí upravuje pouze
+Akce **Připnout jako bublinu** zobrazí položku u Avatara i v Jarvisu. Tooltip bubliny
+uvádí typ a název, například **Paměť - Vzpomínky**. V přehledu **Bubliny** jsou
+připnuté položky dostupné i při skrytém 3D zobrazení. Výběrem typu zobrazíš všechny bubliny
+nebo jen připnutou Paměť, projekty, rozhovory či témata.
+Bublina u postavičky otevře detail v malém samostatném okně. V záložce **Bubliny** se
+detail rozbalí přímo ve filtrovaném seznamu. Obě cesty načítají aktuální souhrn, metadata
+a obsah z původní položky. Odepnutí upravuje pouze
 seznam připnutých položek. Nové seznamy, projekty, odkazy a připnutí se ukládají
 v SQLite a jsou součástí běžných záloh.
 
-### Projektové záznamy
-
-[Projektová bublina](avatar.cs.md#projektová-bublina-v-jarvisu-a-u-avatara) uchovává ručně psaný stav, rozhodnutí,
-otevřené kroky a vazby na vybrané zprávy nebo přílohy. Záznamy mají vlastní identifikátory a časy
-vytvoření a změny. Ukládají se do stejné SQLite databáze jako témata a jsou součástí běžných záloh.
-Automatická organizace spravuje souhrn tématu samostatně. Každé téma může mít vlastní bublinu.
-Při sloučení témat se bublina přesune na cílové téma. Pokud mají bublinu obě témata, přenes
-potřebné záznamy do cílové bubliny a zdrojovou před sloučením odeber.
-Smazaný podklad se zobrazí jako nedostupný. Odebrání bubliny odstraní její
-projektové záznamy z živé databáze, původní zprávy a přílohy zůstanou v historii.
-
-Mika používá očekávaný postup **najít záznam → otevřít zdroj**. K vyhledávání používá místní
-fulltext. Vybraný projekt přidá do kontextu dotazu stručný stav a nejvýše několik úryvků.
-Při návaznosti na projekt může model s podporou nástrojů přes MCP dohledat konkrétní záznam
-a načíst delší úryvek zprávy.
-U připojené přílohy má k dispozici název a úryvek průvodní zprávy. Samotný soubor je dostupný
-z editoru bubliny.
-
-#### Čtení přes sdílené MCP
-
-Volba **Sdílet projektové záznamy přes MCP** zpřístupňuje název tématu a ručně zapsaný stav,
-rozhodnutí a kroky. Volba je samostatná pro každý projekt a při vytvoření je vypnutá.
-Nástroje `search_project_records` a
-`read_project_record` zpřístupňují tuto část bubliny přes samostatný endpoint `/mcp/projects`.
-Původní zprávy, přílohy a souhrn tématu jsou dostupné místně podle pravidel historie a kontextu.
-
-Endpoint se aktivuje nastavením proměnné prostředí `MIKA_PROJECT_MCP_TOKEN` pro proces Miky.
-Použij samostatný náhodný token nejméně o 32 znacích. Při připojení přes soukromý
-[Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
-nastav jako cíl pouze `http://127.0.0.1:<port>/mcp/projects`. V profilu tunnel-client přidej místní
-hlavičku `X-Mika-Project-Token: env:MIKA_PROJECT_MCP_TOKEN` do `mcp.extra_headers` a stejný token
-předej v prostředí procesu tunnel-client. Přístup k pluginu a tunelu řídí jejich oprávnění.
-[Konfigurace tunnel-client](https://github.com/openai/tunnel-client/blob/master/docs/configuration.md#static-mcp-headers).
+Při přechodu databáze z verze 3 na verzi 4 Mika odstraní starší tematické projektové
+záznamy včetně jejich nastavení sdílení přes MCP. Existující projekty a připnuté položky
+v přehledu Znalosti se zachovají. Záloha pořízená před aktualizací obsahuje původní databázi.
 
 ### Témata a hromadná správa zpráv
 
-**Témata a historie zpráv** nad živým chatem a v nastavení otevírají historii po 50 zprávách, fulltextové hledání a témata. Živý chat načítá omezené poslední okno (nejméně 200 zpráv); starší obsah zůstává v historii. Samostatné vazby umožňují jednu zprávu v několika tématech nebo bez tématu.
+**Zprávy** jsou první záložka ve **Znalostech** a nabízejí fulltextové hledání po 50 zprávách na stránku. Záložka zobrazí všechny zprávy nebo jen aktuální rozhovor. Tlačítko **Zobrazit historii zpráv** v detailu rozhovoru či tématu otevře stejnou záložku s filtrem na danou položku. Živý chat načítá omezené poslední okno (nejméně 200 zpráv); starší obsah zůstává v historii. Samostatné vazby umožňují jednu zprávu v několika tématech nebo bez tématu.
 
-Checkboxy vybírají nejvýše 500 zpráv i napříč stránkami, Shift-klik blok na aktuální stránce. Zaškrtnutá témata jsou cílem hromadných akcí. Lze vytvořit téma z výběru, přejmenovat, uzavřít, znovu otevřít a sloučit témata. **Navázat na toto téma** upřednostní jeho kontext bez vynucení zařazení odboček; návaznost lze zrušit. Ruční přiřazení jsou označená a chráněná; odvolání vrací vazbu do automatické správy. Odebrání vytváří zákaz automatického návratu do tématu. **Znovu povolit automatické zařazení** tento zákaz ruší u zaškrtnutých témat a také ruší celkové vyloučení zpráv. Poslední hromadnou úpravu lze vrátit, pokud organizace mezitím nezměnila data.
+Checkboxy vybírají nejvýše 500 zpráv i napříč stránkami, Shift-klik blok na aktuální stránce. Po výběru lze z těchto zpráv vytvořit téma nebo v části **Přiřadit vybrané zprávy k tématům** zaškrtnout cíle hromadných akcí. V detailu existujícího tématu je možné téma přejmenovat, uzavřít, znovu otevřít nebo sloučit do jiného tématu. **Navázat na toto téma** upřednostní jeho kontext bez vynucení zařazení odboček; návaznost lze zrušit v části **Organizace témat** v historii. Ruční přiřazení jsou označená a chráněná; odvolání vrací vazbu do automatické správy. Odebrání vytváří zákaz automatického návratu do tématu. **Znovu povolit automatické zařazení** tento zákaz ruší u zaškrtnutých témat a také ruší celkové vyloučení zpráv. Samotné vyloučení lze zrušit i bez výběru tématu. Poslední hromadnou úpravu lze vrátit, pokud organizace mezitím nezměnila data.
 
 **Automaticky zařazovat zprávy do témat** je výchozí zapnuté, při zavedení pouze pro nové zprávy. Jeden občasný dotaz na stejný vybraný model jako rozhovor třídí zprávy a shrnuje témata bez akčních nástrojů. Výchozí hodnoty: dávka 12 zpráv, zveřejnění tématu po 4 souvisejících zprávách, nejvýše 8 pokusů za den UTC a odstup alespoň 600 sekund. Počítají se jednotlivé zprávy uživatele i asistenta. Nastavení je v **Organizaci témat**; nula denních dotazů zastaví organizační volání. Při použití ChatGPT se i pomocné dotazy započítávají do využití služby. Samostatná evidence počtů neposkytuje přesný údaj o kreditech.
 
-Vypnutí automatiky ponechá data a ruční správu. Přepočet nezařazených i celé historie včetně starých zpráv vyžaduje potvrzení, zachovává ruční zásahy a běží po dávkách s průběhem a zastavením; pokračuje po restartu. Je dostupný i s vypnutou automatikou. Limity a odstup zahrnují také ruční přepočty a neúspěšné pokusy a přežijí restart. Běžná odpověď na organizaci nečeká.
+Vypnutí automatiky ponechá data a ruční správu. V části **Organizace témat** v historii je přepočet nezařazených i celé historie včetně starých zpráv. Vyžaduje potvrzení, zachovává ruční zásahy a běží po dávkách s průběhem a zastavením; pokračuje po restartu. Je dostupný i s vypnutou automatikou. Limity a odstup zahrnují také ruční přepočty a neúspěšné pokusy a přežijí restart. Běžná odpověď na organizaci nečeká.
 
 Souhrny jsou omezený pracovní přehled, nikoli úplný přepis. Model dostává dávku textu, několik kandidátních témat a zdrojové výtahy; u dlouhé zprávy označený začátek a konec. Opravy a mazání zneplatní dotčené souhrny a k obnově zařadí pouze omezenou nedávnou dávku tématu, nikoli celý archiv. Souběžný výsledek nad změněnými daty se zahodí. Osobní vzpomínky se automaticky nevytvářejí.
 
@@ -246,7 +225,7 @@ Souhrny jsou omezený pracovní přehled, nikoli úplný přepis. Model dostáv�
 
 Dialog vysvětluje zachování příloh. Výchozí nezaškrtnutý checkbox nabízí měkké smazání souvisejících uložených vzpomínek; ty se skryjí a přestanou používat. Ponechané vzpomínky označí smazaný zdroj a při pozdějším vyčištění ztratí fyzickou vazbu na zprávu. Samostatné mazání vzpomínek v jejich editoru a výslovné zapomenutí touto změnou nejsou dotčené.
 
-Tlačítko **Trvale vyčistit smazané zprávy (počet)** ukazuje celkový počet měkce smazaných zpráv v celé instalaci. Teprve samostatný potvrzovací dialog s počty zpráv, příloh a označených vzpomínek provede jejich tvrdé odstranění z aktuální databáze a disku. Při změně rozsahu je nutné potvrzení zopakovat. Fyzicky sdílený soubor zůstane, dokud ho používá jiná zachovaná příloha. Existující zálohy a exporty se nemění. Přehled smazaných zpráv ani tlačítko obnovení nejsou součástí rozhraní; před vyčištěním lze obnovu řešit jen ručním zásahem do databáze.
+Tlačítko **Trvale vyčistit smazané zprávy (počet)** v části **Organizace témat** ukazuje celkový počet měkce smazaných zpráv v celé instalaci. Teprve samostatný potvrzovací dialog s počty zpráv, příloh a označených vzpomínek provede jejich tvrdé odstranění z aktuální databáze a disku. Při změně rozsahu je nutné potvrzení zopakovat. Fyzicky sdílený soubor zůstane, dokud ho používá jiná zachovaná příloha. Existující zálohy a exporty se nemění. Přehled smazaných zpráv ani tlačítko obnovení nejsou součástí rozhraní; před vyčištěním lze obnovu řešit jen ručním zásahem do databáze.
 
 Nastavení je v `.local/config.json` s výchozími hodnotami v `config.defaults.json`, zadání modelu v `data/topic_organization.json`. Testy bez skutečných AI volání: `python -m unittest tests.test_topics tests.test_topics_http`, `node tests/test_topics.cjs`. Měření větší historie: `python scripts/benchmark_topics.py`, výsledek `test-output/topics-benchmark.json`. Zbývající implementaci a ověření shrnuje následující tabulka; podrobný seznam je ve FUTURE_WORK.
 

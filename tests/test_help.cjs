@@ -21,6 +21,15 @@ const settle = async () => {
       this.dispatchEvent(new w.Event('close'));
     };
     w.HTMLElement.prototype.scrollIntoView = function () {};
+    const resizeCallbacks = new Map();
+    w.ResizeObserver = class {
+      constructor(callback) {
+        this.callback = callback;
+      }
+      observe(element) {
+        resizeCallbacks.set(element, this.callback);
+      }
+    };
     w.HlasI18n = { language: 'cs', sourceText: (node) => node.textContent, t: (value) => value };
     const requests = [];
     w.fetch = (path) => new Promise((resolve) => requests.push({ path, resolve }));
@@ -35,6 +44,14 @@ const settle = async () => {
     assert.equal(button.previousElementSibling.id, 'openSettings');
     button.click();
     assert.equal(dialog.open, true);
+    const header = dialog.querySelector('.popup-heading');
+    let headerHeight = 75;
+    Object.defineProperty(header, 'offsetHeight', { get: () => headerHeight });
+    resizeCallbacks.get(header)();
+    assert.equal(dialog.style.scrollPaddingBlockStart, '75px');
+    headerHeight = 120;
+    resizeCallbacks.get(header)();
+    assert.equal(dialog.style.scrollPaddingBlockStart, '120px');
     assert.equal(requests[0].path, '/README.cs.md');
     const readmeTab = d.getElementById('helpReadmeTab'),
       commandsTab = d.getElementById('helpCommandsTab'),
@@ -46,11 +63,8 @@ const settle = async () => {
     assert.equal(readmePanel.hidden, true);
     assert.equal(commandsPanel.hidden, false);
     assert.equal(commandsTab.getAttribute('aria-selected'), 'true');
+    assert.equal(dialog.querySelectorAll('[role="tab"]').length, 2);
     commandsTab.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight' }));
-    const mapTab = d.getElementById('helpKnowledgeTab');
-    assert.equal(d.activeElement, mapTab);
-    assert.equal(d.getElementById('helpKnowledgePanel').hidden, false);
-    mapTab.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight' }));
     assert.equal(d.activeElement, readmeTab);
     assert.equal(readmeTab.tabIndex, 0);
     assert.equal(commandsTab.tabIndex, -1);

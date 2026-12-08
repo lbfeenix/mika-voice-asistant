@@ -2,9 +2,11 @@
   'use strict';
   const TAU = Math.PI * 2;
   const FOCAL = 2.4;
-  const PLANET_RADIUS = 0.155;
+  const PLANET_RADIUS = 0.155 * 0.75;
   const LIMB_DEPTH = (PLANET_RADIUS * PLANET_RADIUS) / FOCAL;
   const LIMB_RADIUS = PLANET_RADIUS / Math.sqrt(1 - (PLANET_RADIUS / FOCAL) ** 2);
+  const MAGNETIC_LINE_OPACITY = 0.125;
+  const DEFAULT_LONGITUDE = (14.42076 * Math.PI) / 180;
   const DEPTH_STEP = 0.012;
   const clamp = (value) => Math.max(0, Math.min(1, value));
 
@@ -72,8 +74,25 @@
       matrix[6] * x + matrix[7] * y + matrix[8] * z,
     ];
   }
+  function multiplyMatrices(left, right) {
+    return right.map((_, index) => {
+      const row = index - (index % 3);
+      const column = index % 3;
+      return (
+        left[row] * right[column] +
+        left[row + 1] * right[column + 3] +
+        left[row + 2] * right[column + 6]
+      );
+    });
+  }
   function perspectiveScale(depth) {
     return FOCAL / (FOCAL - depth);
+  }
+  const defaultPlanetMatrix = rotationMatrix(0, -DEFAULT_LONGITUDE, 0);
+  function geographicPoint(longitude, latitude) {
+    const lon = (longitude * Math.PI) / 180;
+    const lat = (latitude * Math.PI) / 180;
+    return [Math.cos(lat) * Math.sin(lon), -Math.sin(lat), Math.cos(lat) * Math.cos(lon)];
   }
   function project(point) {
     const factor = perspectiveScale(point[2]);
@@ -146,6 +165,8 @@
   class JarvisScene {
     constructor(random = Math.random) {
       this.coastlines = null;
+      this.borders = null;
+      this.magneticLines = null;
       this.hits = [];
       this.angles = Array.from({ length: 180 }, (_, index) => {
         const angle = (index / 180) * TAU;
@@ -202,15 +223,7 @@
     setCoastlines(lines) {
       this.coastlines = lines;
     }
-    buildFrame({
-      phase = 0,
-      spin = 0,
-      rotation = { x: 0, y: 0, z: 0 },
-      inputLevel = 0,
-      outputLevel = 0,
-      pixelScale = 480,
-    } = {}) {
-      const matrix = rotationMatrix(rotation.x, rotation.y, rotation.z);
+    buildEffects(matrix, phase, inputLevel, outputLevel, pixelScale) {
       const buckets = new Map();
       const hits = [];
       const orient = (plane, point) => transform(matrix, transform(ringPlanes[plane], point));
@@ -453,18 +466,74 @@
           alpha,
         });
       }
-      const auto = rotationMatrix(spin * 0.23 + 0.315, spin * 0.17, spin * 0.11);
-      const planet = (point) =>
-        transform(matrix, transform(auto, point)).map((value) => value * PLANET_RADIUS);
-      const frame = {
-        buckets: [...buckets.values()].sort((a, b) => a.depth - b.depth),
-        sphere: this.sphere.map((row) => row.map(planet)),
-        coastlines: this.coastlines?.map((coast) => coast.map(planet)),
-      };
       this.hits = hits;
-      return frame;
+      return [...buckets.values()].sort((a, b) => a.depth - b.depth);
     }
-    drawPlanet(painter, frame) {
+    buildFrame({
+      phase = 0,
+      planetMatrix = defaultPlanetMatrix,
+      rotation = { x: 0, y: 0, z: 0 },
+      viewMatrix = rotationMatrix(rotation.x, rotation.y, rotation.z),
+      inputLevel = 0,
+      outputLevel = 0,
+      pixelScale = 480,
+      showEarth = true,
+      showEffects = true,
+      showBorders = false,
+      magneticOpacity = 0,
+    } = {}) {
+      const matrix = viewMatrix;
+      const planetView = multiplyMatrices(matrix, planetMatrix);
+      const planet = (point) => transform(planetView, point).map((value) => value * PLANET_RADIUS);
+      if (!showEffects) this.hits = [];
+      return {
+        buckets: showEffects
+          ? this.buildEffects(matrix, phase, inputLevel, outputLevel, pixelScale)
+          : [],
+        sphere: showEarth ? this.sphere.map((row) => row.map(planet)) : null,
+        coastlines: showEarth ? this.coastlines?.map((coast) => coast.map(planet)) : null,
+        borders: showEarth && showBorders ? this.borders?.map((line) => line.map(planet)) : null,
+        magneticLines:
+          magneticOpacity > 0 ? this.magneticLines?.map((line) => line.map(planet)) : null,
+      };
+    }
+    drawMapLines(painter, lines, front, color, width) {
+      painter.beginPath();
+      for (const line of lines) {
+        let drawing = false;
+        for (let index = 1; index < line.length; index++) {
+          const a = line[index - 1];
+          const b = line[index];
+          const aVisible = a[2] >= LIMB_DEPTH === front;
+          const bVisible = b[2] >= LIMB_DEPTH === front;
+          if (!aVisible && !bVisible) {
+            drawing = false;
+            continue;
+          }
+          let start = a;
+          let end = b;
+          if (aVisible !== bVisible) {
+            const blend = (LIMB_DEPTH - a[2]) / (b[2] - a[2]);
+            const crossing = a.map((value, axis) => value + (b[axis] - value) * blend);
+            if (aVisible) end = crossing;
+            else start = crossing;
+          }
+          if (!drawing) {
+            const [x, y] = project(start);
+            painter.moveTo(x, y);
+          }
+          const [x, y] = project(end);
+          painter.lineTo(x, y);
+          drawing = bVisible;
+        }
+      }
+      painter.strokeStyle = color;
+      painter.lineWidth = width;
+      painter.lineJoin = 'round';
+      painter.stroke();
+    }
+
+    drawPlanet(painter, frame, scale) {
       for (let row = 0; row < 14; row++) {
         for (let column = 0; column < 28; column++) {
           const points = [
@@ -486,41 +555,11 @@
           painter.stroke();
         }
       }
+      if (frame.borders)
+        this.drawMapLines(painter, frame.borders, true, 'rgba(112,205,225,0.55)', 0.9 / scale);
       if (frame.coastlines) {
-        for (const front of [false, true]) {
-          painter.beginPath();
-          for (const coast of frame.coastlines) {
-            let drawing = false;
-            for (let index = 1; index < coast.length; index++) {
-              const a = coast[index - 1],
-                b = coast[index];
-              const aVisible = a[2] >= LIMB_DEPTH === front,
-                bVisible = b[2] >= LIMB_DEPTH === front;
-              const start = project(a),
-                end = project(b);
-              if (aVisible && bVisible) {
-                if (!drawing) painter.moveTo(start[0], start[1]);
-                painter.lineTo(end[0], end[1]);
-                drawing = true;
-              } else if (aVisible !== bVisible) {
-                const blend = (LIMB_DEPTH - a[2]) / (b[2] - a[2]);
-                const crossing = project(a.map((value, axis) => value + (b[axis] - value) * blend));
-                if (aVisible) {
-                  if (!drawing) painter.moveTo(start[0], start[1]);
-                  painter.lineTo(crossing[0], crossing[1]);
-                } else {
-                  painter.moveTo(crossing[0], crossing[1]);
-                  painter.lineTo(end[0], end[1]);
-                }
-                drawing = bVisible;
-              } else drawing = false;
-            }
-          }
-          painter.strokeStyle = front ? 'rgba(156,243,255,1)' : 'rgba(72,189,209,0.18)';
-          painter.lineWidth = front ? 0.0034 : 0.0015;
-          painter.lineJoin = 'round';
-          painter.stroke();
-        }
+        this.drawMapLines(painter, frame.coastlines, false, 'rgba(72,189,209,0.18)', 0.0015);
+        this.drawMapLines(painter, frame.coastlines, true, 'rgba(156,243,255,1)', 0.0034);
       }
       painter.lineJoin = 'miter';
       painter.beginPath();
@@ -529,12 +568,54 @@
       painter.lineWidth = 0.0027;
       painter.stroke();
     }
-    render(painter, options) {
+    drawMagneticLines(painter, lines, showEarth, opacity, scale) {
+      const clearance = (point) => Math.hypot(point[0], point[1]) - occlusionRadius(point[2]);
+      painter.beginPath();
+      for (const line of lines) {
+        let start = project(line[0]);
+        let startClearance = showEarth ? clearance(start) : 1;
+        for (let index = 1; index < line.length; index++) {
+          const end = project(line[index]);
+          const endClearance = showEarth ? clearance(end) : 1;
+          if (startClearance >= 0 || endClearance >= 0) {
+            let from = start;
+            let to = end;
+            if (startClearance < 0 || endClearance < 0) {
+              const fraction = startClearance / (startClearance - endClearance);
+              const crossing = start.map((value, axis) => value + (end[axis] - value) * fraction);
+              if (startClearance < 0) from = crossing;
+              else to = crossing;
+            }
+            painter.moveTo(from[0], from[1]);
+            painter.lineTo(to[0], to[1]);
+          }
+          start = end;
+          startClearance = endClearance;
+        }
+      }
+      painter.save();
+      painter.globalCompositeOperation = 'screen';
+      painter.strokeStyle = `rgba(132,240,178,${MAGNETIC_LINE_OPACITY * opacity})`;
+      painter.lineWidth = 1.15 / scale;
+      painter.lineCap = 'round';
+      painter.stroke();
+      painter.restore();
+    }
+    render(painter, options = {}) {
       const frame = this.buildFrame(options);
-      this.drawPlanet(painter, frame);
+      const showEarth = Boolean(frame.sphere);
+      if (showEarth) this.drawPlanet(painter, frame, options.pixelScale ?? 480);
+      if (frame.magneticLines)
+        this.drawMagneticLines(
+          painter,
+          frame.magneticLines,
+          showEarth,
+          options.magneticOpacity,
+          options.pixelScale ?? 480,
+        );
       for (const bucket of frame.buckets) {
         painter.save();
-        const hidden = occlusionRadius(bucket.depth + DEPTH_STEP / 2);
+        const hidden = showEarth ? occlusionRadius(bucket.depth + DEPTH_STEP / 2) : 0;
         if (hidden > 0) {
           painter.beginPath();
           painter.rect(-10, -10, 20, 20);
@@ -575,9 +656,11 @@
         painter.restore();
       }
     }
-    hitTest(x, y) {
-      if (Math.hypot(x, y) > 0.65) return false;
-      if (Math.hypot(x, y) <= LIMB_RADIUS) return true;
+    hitTest(x, y, showEarth = true, showEffects = true) {
+      const distance = Math.hypot(x, y);
+      if (distance > 0.65) return false;
+      if (showEarth && distance <= LIMB_RADIUS) return true;
+      if (!showEffects) return false;
       for (const [a, b] of this.hits) {
         const dx = b[0] - a[0],
           dy = b[1] - a[1];
@@ -590,7 +673,24 @@
   }
   root.JarvisScene = JarvisScene;
   root.JarvisGlow = JarvisGlow;
-  root.JarvisMath = { rotationMatrix, transform, project, perspectiveScale, guides, ringPlanes };
+  root.JarvisMath = {
+    geographicPoint,
+    defaultPlanetMatrix,
+    rotationMatrix,
+    multiplyMatrices,
+    transform,
+    project,
+    perspectiveScale,
+    occlusionRadius,
+    guides,
+    ringPlanes,
+    focal: FOCAL,
+    magneticLineOpacity: MAGNETIC_LINE_OPACITY,
+    planetRadius: PLANET_RADIUS,
+    planetLimbDepth: LIMB_DEPTH,
+    planetLimbRadius: LIMB_RADIUS,
+    satelliteOpacity: 0.65 / 3,
+  };
   if (typeof module !== 'undefined')
     module.exports = {
       JarvisScene,

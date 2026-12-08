@@ -90,6 +90,20 @@ class HttpBoundary(unittest.TestCase):
             self.assertEqual(error.exception.code, 404)
             error.exception.close()
 
+    def test_jarvis_satellite_catalog_requires_local_token(self):
+        url = self.url + "/api/jarvis/satellites"
+        with patch.object(server.SATELLITE_CATALOG, "read", return_value=b"catalog") as read:
+            with self.assertRaises(HTTPError) as error:
+                urlopen(url)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.close()
+            read.assert_not_called()
+            request = Request(url, headers={"X-Local-Token": server.APP_TOKEN})
+            with urlopen(request) as response:
+                self.assertEqual(response.headers["Content-Encoding"], "gzip")
+                self.assertEqual(response.read(), b"catalog")
+            read.assert_called_once()
+
     def test_mcp_discovery_requires_local_authorization(self):
         path = self.url + "/mcp"
         request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
@@ -114,8 +128,6 @@ class HttpBoundary(unittest.TestCase):
                 "list_calendar_events",
                 "list_calendar_events_in_range",
                 "list_relative_calendar_events",
-                "read_project_record",
-                "search_project_records",
             ],
         )
         self.assertTrue(all(tool["annotations"]["readOnlyHint"] for tool in tools))
@@ -184,6 +196,7 @@ class HttpBoundary(unittest.TestCase):
             self.assertIn(b'id="speechEnabled"', fragment)
             self.assertNotIn(b'id="chatMessages"', fragment)
         for route, kind in [
+            ("/assets/jarvis/earth-countries.json", "application/json"),
             ("/music-timing.mjs", "text/javascript"),
             ("/music-periodicity.mjs", "text/javascript"),
             ("/music-continuous-tempo.mjs", "text/javascript"),
@@ -230,6 +243,39 @@ class HttpBoundary(unittest.TestCase):
                 urlopen(self.url + route)
             self.assertEqual(error.exception.code, 404)
 
+    def test_viewport_breakpoints_are_shared_by_styles_and_javascript(self):
+        with urlopen(self.url + "/breakpoints.mjs") as response:
+            self.assertEqual(response.headers.get_content_type(), "text/javascript")
+            source = response.read().decode()
+        module = re.fullmatch(r"export const BREAKPOINTS = Object\.freeze\((.*)\);\n", source)
+        self.assertIsNotNone(module)
+        self.assertEqual(
+            json.loads(module[1]),
+            {"big": 2800, "medium": 1900, "mobile": 600, "small": 1600, "tablet": 900},
+        )
+
+        styles = {
+            "style": {
+                "(width <= 600px)",
+                "(width <= 900px)",
+                "(width > 900px)",
+                "(width >= 1600px)",
+                "(900px < width < 2800px)",
+                "(width >= 2800px)",
+            },
+            "theme": {"(width <= 600px)"},
+        }
+        for name, queries in styles.items():
+            with self.subTest(name=name), urlopen(self.url + f"/styles/{name}.css") as response:
+                self.assertEqual(response.headers.get_content_type(), "text/css")
+                css = response.read().decode()
+                self.assertNotIn("--breakpoint-", css)
+                self.assertEqual(
+                    set(re.findall(r"^@media (\([^\n]*width[^\n]*\))", css, re.M)), queries
+                )
+                if name == "style":
+                    self.assertIn("@container (min-width: 90px)", css)
+
     def test_boot_module_dependencies_are_served(self):
         with urlopen(self.url + "/boot.js") as response:
             boot = response.read().decode("utf-8")
@@ -253,6 +299,32 @@ class HttpBoundary(unittest.TestCase):
                     dependency.startswith("."), "Browser modules must use local dependencies"
                 )
                 pending.append(urlparse(urljoin(self.url + route, dependency)).path)
+
+    def test_profile_geocoding_reuses_the_locality_lookup(self):
+        def geocode(body, token=""):
+            return urlopen(
+                Request(
+                    self.url + "/api/location/geocode",
+                    data=json.dumps(body).encode(),
+                    headers={"Content-Type": "application/json", "X-Local-Token": token},
+                )
+            )
+
+        body = {"location": {"mode": "static", "text": "Street 8, Praha, CZ"}, "language": "en"}
+        with self.assertRaises(HTTPError) as error:
+            geocode(body)
+        self.assertEqual(error.exception.code, 403)
+        with patch("mika.weather._find_place", return_value=(50.08, 14.42, "Prague")) as lookup:
+            with geocode(body, server.APP_TOKEN) as response:
+                self.assertEqual(
+                    json.load(response), {"location": {"latitude": 50.08, "longitude": 14.42}}
+                )
+        self.assertEqual(lookup.call_args.args[:2], ("Praha, CZ", "en"))
+        with self.assertRaises(HTTPError) as error:
+            geocode(
+                {"location": {"mode": "browser", "latitude": 0, "longitude": 0}}, server.APP_TOKEN
+            )
+        self.assertEqual(error.exception.code, 400)
 
     def test_reject_concurrent_job_without_loading_model(self):
         server.JOB_LOCK.acquire()
@@ -738,6 +810,7 @@ class ChatHttpFlow(unittest.TestCase):
                     self.post(path, body)
                 self.assertIn("Only local commands", json.load(error.exception)["error"])
                 error.exception.close()
+
             with self.assertRaises(HTTPError) as error:
                 urlopen(self.url + "/api/chat/models")
             self.assertIn("Only local commands", json.load(error.exception)["error"])
@@ -1478,12 +1551,20 @@ class ChatHttpFlow(unittest.TestCase):
     def test_shared_settings_and_csrf(self):
         self.post("/api/settings", {"values": {"speechSpeed": "1.15", "staticLocation": "Brno"}})
         self.post("/api/settings", {"values": {"device": "cpu"}})
+        self.post("/api/settings", {"values": {"themeColor": "gray"}})
+        self.post("/api/settings", {"values": {"themeColor": "turquoise"}})
         with urlopen(self.url + "/api/settings") as response:
             settings = json.load(response)
         self.assertEqual(settings["defaults"], server.DATA.defaults["settings"])
         self.assertEqual(settings["deviceDefaults"], server.DATA.defaults["device"])
         self.assertEqual(
-            settings["values"], {"speechSpeed": "1.15", "staticLocation": "Brno", "device": "cpu"}
+            settings["values"],
+            {
+                "speechSpeed": "1.15",
+                "staticLocation": "Brno",
+                "device": "cpu",
+                "themeColor": "turquoise",
+            },
         )
         with self.assertRaises(HTTPError) as error:
             self.post("/api/settings", {"values": {"device": "cuda"}}, token=False)

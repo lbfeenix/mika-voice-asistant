@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const modes = ['dark', 'light'],
-    colors = ['green', 'blue', 'violet', 'rose', 'amber', 'jarvis'],
+    colors = ['amber', 'blue', 'gray', 'green', 'rose', 'turquoise', 'violet'],
     key = 'hlas.theme.v1';
   function apply(mode, color) {
     mode = modes.includes(mode) ? mode : 'dark';

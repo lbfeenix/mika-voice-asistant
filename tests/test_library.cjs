@@ -9,6 +9,7 @@ const dom = new JSDOM(readPageHtml(), {
 const w = dom.window,
   el = (id) => w.document.getElementById(id);
 let active = 'first',
+  rejectOpen = false,
   items = [
     { id: 'first', title: 'První', updated_at: '2026-11-05T10:00:00Z', message_count: 2 },
     { id: 'second', title: 'Druhý', updated_at: '2026-11-05T11:00:00Z', message_count: 4 },
@@ -23,7 +24,10 @@ w.fetch = async (path, options = {}) => {
     const body = JSON.parse(options.body);
     calls.push({ path, body });
     assert.equal(options.headers['X-Local-Token'], 'test');
-    if (path.endsWith('/open')) active = body.id;
+    if (path.endsWith('/open')) {
+      if (rejectOpen) return { ok: false, json: async () => ({ error: 'Could not open.' }) };
+      active = body.id;
+    }
     if (path.endsWith('/rename')) items.find((c) => c.id === body.id).title = body.title;
     if (path.endsWith('/delete')) {
       items = items.filter((c) => c.id !== body.id);
@@ -39,14 +43,31 @@ const settle = async () => {
 (async () => {
   w.eval(fs.readFileSync('web/library.js', 'utf8'));
   await settle();
-  assert.equal(el('newChat').parentElement.id, 'libraryActions');
-  el('conversationPicker').value = 'second';
-  el('conversationPicker').dispatchEvent(new w.Event('change'));
+  assert.deepEqual(
+    Array.from(el('libraryActions').children, (button) => button.id),
+    ['newChat', 'viewConversationKnowledge', 'deleteConversation'],
+  );
+  assert.equal(el('viewConversationKnowledge').textContent.trim(), 'Details');
+  const picker = el('conversationPicker');
+  const select = (id) => {
+    picker.value = id;
+    picker.dispatchEvent(new w.Event('change'));
+  };
+  rejectOpen = true;
+  select('second');
+  assert.equal(picker.disabled, true);
+  await settle();
+  assert.equal(picker.value, 'first');
+  assert.equal(el('conversationTitle').value, 'První');
+  assert.equal(el('libraryStatus').textContent, 'Could not open.');
+  assert.equal(picker.disabled, false);
+
+  rejectOpen = false;
+  select('second');
   assert.equal(el('conversationTitle').value, 'Druhý');
-  assert.equal(el('openConversation').disabled, false);
-  el('openConversation').click();
   await settle();
   assert.equal(active, 'second');
+  assert.deepEqual(calls.at(-1), { path: '/api/chat/open', body: { id: 'second' } });
   el('conversationTitle').value = 'Přejmenováno';
   el('conversationTitle').dispatchEvent(new w.Event('input'));
   el('renameConversation').click();
@@ -54,6 +75,7 @@ const settle = async () => {
   assert.equal(items[1].title, 'Přejmenováno');
   assert.ok(el('exportConversationJson').href.includes('id=second&format=json'));
   w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
+  assert.equal(picker.disabled, true);
   assert.equal(el('deleteConversation').disabled, true);
   w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: false } }));
   el('deleteConversation').click();

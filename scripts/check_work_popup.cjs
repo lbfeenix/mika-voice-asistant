@@ -25,6 +25,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { registerClipboard } = require('./desktop/clipboard.cjs');
 const { trustedSender } = require('./desktop/policy.cjs');
+const breakpoints = require('../web/styles/breakpoints.json');
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'test-output', 'work-popup');
 fs.mkdirSync(output, { recursive: true });
@@ -48,6 +49,12 @@ const server = http.createServer((request, response) => {
   }
   try {
     let data = fs.readFileSync(target);
+    if (route.startsWith('/styles/')) {
+      data = data.toString().replace(/--breakpoint-([a-z][a-z0-9-]*)\b/g, (_, name) => {
+        assert.ok(Object.hasOwn(breakpoints, name), `Unknown viewport breakpoint: ${name}`);
+        return `${breakpoints[name]}px`;
+      });
+    }
     if (route === '/camera-photo.mjs')
       data = Buffer.from(
         data
@@ -138,8 +145,17 @@ app
         [520, 720, false],
       ]) {
         window.setContentSize(width, height);
-        const layout = await window.webContents.executeJavaScript(`(async () => {
+        const dialogSizes = await window.webContents.executeJavaScript(`(() => {
           document.body.classList.toggle('display-fullscreen', ${fullscreen});
+          return ['conversationSettings', 'helpDialog', 'knowledgeDialog'].map(id => {
+            const dialog = document.getElementById(id);
+            window.HlasDialogs.show(dialog);
+            const { width, height } = dialog.getBoundingClientRect();
+            dialog.close();
+            return { width, height };
+          });
+        })()`);
+        const layout = await window.webContents.executeJavaScript(`(async () => {
           const details = document.getElementById('supplementMenu');
           const trigger = details.querySelector('summary');
           const menu = details.querySelector('.supplement-options');
@@ -165,6 +181,9 @@ app
           };
         })()`);
         const mode = `${width}x${height}${fullscreen ? ' fullscreen' : ''}`;
+        const [settingsSize, helpSize, knowledgeSize] = dialogSizes;
+        assert.deepEqual(knowledgeSize, helpSize, `Knowledge must match Help in ${mode}`);
+        assert.deepEqual(knowledgeSize, settingsSize, `Knowledge must match Settings in ${mode}`);
         assert.ok(
           layout.visible && layout.anchored,
           `Supplement menu must fit next to its trigger in ${mode}`,

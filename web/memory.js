@@ -86,6 +86,7 @@
     try {
       await window.HlasSettings.beforeSend();
       await api(path, body);
+      window.dispatchEvent(new Event('hlas:memory-changed'));
       if (body.id) drafts.delete(body.id);
       dirty = drafts.size > 0;
       await refresh();

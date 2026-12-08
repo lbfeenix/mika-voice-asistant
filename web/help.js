@@ -2,7 +2,8 @@
   'use strict';
   const button = document.getElementById('openHelp');
   const dialog = document.getElementById('helpDialog');
-  const content = dialog.querySelector('#helpContent'),
+  const header = dialog.querySelector('.popup-heading'),
+    content = dialog.querySelector('#helpContent'),
     status = dialog.querySelector('#helpStatus'),
     sections = dialog.querySelector('.help-sections');
   function tabChanged() {
@@ -10,6 +11,11 @@
     dialog.dispatchEvent(new Event('help-tab-changed'));
   }
   const selectTab = window.HlasDialogs.tabs(dialog.querySelector('[role="tablist"]'), tabChanged);
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+      dialog.style.scrollPaddingBlockStart = header.offsetHeight + 'px';
+    }).observe(header);
+  }
   let revision = 0;
   const t = (text) => window.HlasI18n?.t(text) || text;
   const documentPath = /^\/(?:README|docs\/[a-z\d_-]+)(?:\.cs)?\.md$/i;

@@ -141,7 +141,7 @@ try {
   const dom = new JSDOM(
     '<main><input id="draft" value="Unsent message"><dialog id="conversationSettings"></dialog>' +
       '<canvas id="jarvisAvatar" role="img"></canvas><button id="orb">Project</button>' +
-      '<dialog id="projectBubbleEditor" open><p id="projectText">Project details</p></dialog></main>',
+      '<dialog id="knowledgeDialog" open><p id="projectText">Project details</p></dialog></main>',
     {
       runScripts: 'outside-only',
       pretendToBeVisual: true,

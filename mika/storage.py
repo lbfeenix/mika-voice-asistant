@@ -27,7 +27,6 @@ import uuid
 from mika.file_storage import DiskFiles, backup_files
 from mika.runtime_options import RUNTIME_OPTIONS, validate_runtime, public_runtime_options
 from mika.topic_storage import TopicStorage, initialize as initialize_topics
-from mika.project_bubbles import ProjectBubbleStorage, initialize as initialize_project_bubbles
 from mika.knowledge import KnowledgeStorage, initialize as initialize_knowledge
 from mika.notifications import NotificationHistory
 from mika.message_format import parse_message
@@ -67,7 +66,9 @@ CHECKS = {
     "avatarEnabled",
     "avatarLimitFps",
     "avatarIdle",
-    "jarvisIdle",
+    "jarvisShowEffects",
+    "jarvisShowSolarSystem",
+    "jarvisSunCentered",
     "avatarLookAt",
     "avatarEmotions",
     "avatarRandomIdle",
@@ -105,7 +106,7 @@ CHOICES = {
     "musicDanceIntensity": {"0.5", "1", "1.5", "2"},
     "musicDanceRhythm": {"auto", "half", "every"},
     "themeMode": {"dark", "light"},
-    "themeColor": {"green", "blue", "violet", "rose", "amber", "jarvis"},
+    "themeColor": {"amber", "blue", "gray", "green", "rose", "turquoise", "violet"},
     "sttStrictness": {"relaxed", "normal", "strict", "very-strict"},
     "responseFormat": {"plain", "markdown", "markdown-extended"},
     "listenTimeout": {
@@ -195,6 +196,29 @@ def valid_camera_pose(pose):
             and 0.00001 < free["distance"] <= 10000
         )
     return False
+
+
+def migrate_jarvis_layers(values):
+    legacy = {}
+    for key in (
+        "jarvisShowCities",
+        "jarvisShowEarth",
+        "jarvisShowMagnetosphere",
+        "jarvisShowSatellitesGeo",
+        "jarvisShowSatellitesLeo",
+        "jarvisShowSatellitesMeo",
+        "jarvisShowStarsAndPlanets",
+    ):
+        if key in values:
+            legacy[key] = values.pop(key)
+    if not legacy:
+        return False
+    if any(type(value) is not bool for value in legacy.values()):
+        raise ValueError("Invalid Jarvis layer settings.")
+    values.setdefault(
+        "jarvisShowSolarSystem", legacy.get("jarvisShowEarth", True) or any(legacy.values())
+    )
+    return True
 
 
 def validated_settings(values):
@@ -479,7 +503,7 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-class Store(TopicStorage, ProjectBubbleStorage, KnowledgeStorage):
+class Store(TopicStorage, KnowledgeStorage):
     def __init__(self, directory, defaults_path=None):
         try:
             self.defaults = load_defaults(defaults_path)
@@ -623,13 +647,10 @@ class Store(TopicStorage, ProjectBubbleStorage, KnowledgeStorage):
                 self.config["values"] = migrated_values
                 removed_auto_start = "autoStartConversation" in self.config["values"]
                 self.config["values"].pop("autoStartConversation", None)
+                removed_jarvis_idle = "jarvisIdle" in self.config["values"]
+                self.config["values"].pop("jarvisIdle", None)
+                migrated_jarvis_layers = migrate_jarvis_layers(self.config["values"])
                 migrated_jarvis = self.config["values"].get("avatarDisplayMode") == "jarvis"
-                migrated_jarvis_idle = (
-                    "avatarIdle" in self.config["values"]
-                    and "jarvisIdle" not in self.config["values"]
-                )
-                if migrated_jarvis_idle:
-                    self.config["values"]["jarvisIdle"] = self.config["values"]["avatarIdle"]
                 migrated_question_event = self._migrate_question_input_event()
                 normalized = validated_settings(self.config["values"])
                 migrated_vocal_groups = False
@@ -655,7 +676,8 @@ class Store(TopicStorage, ProjectBubbleStorage, KnowledgeStorage):
                 removed_auto_start
                 or migrated_camera_commands
                 or migrated_jarvis
-                or migrated_jarvis_idle
+                or migrated_jarvis_layers
+                or removed_jarvis_idle
                 or migrated_question_event
                 or migrated_genders
                 or migrated_vocal_groups
@@ -681,7 +703,7 @@ class Store(TopicStorage, ProjectBubbleStorage, KnowledgeStorage):
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if (
-                version not in (0, 3)
+                version not in (0, 3, 4)
                 or version == 0
                 and db.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversations'"
@@ -711,7 +733,6 @@ class Store(TopicStorage, ProjectBubbleStorage, KnowledgeStorage):
                          path TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, direction TEXT NOT NULL, created_at TEXT NOT NULL)"""
             db.execute("CREATE TABLE IF NOT EXISTS attachments " + schema)
             db.execute("CREATE INDEX IF NOT EXISTS attachments_turn ON attachments(turn_id)")
-            db.execute("PRAGMA user_version=3")
             db.execute(
                 "UPDATE messages SET status='interrupted' WHERE status IN ('pending','streaming')"
             )
@@ -728,8 +749,14 @@ class Store(TopicStorage, ProjectBubbleStorage, KnowledgeStorage):
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
                 sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)""")
             initialize_topics(db)
-            initialize_project_bubbles(db)
             initialize_knowledge(db)
+            if version == 3:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("DROP TABLE IF EXISTS project_bubble_kind_activity")
+                db.execute("DROP TABLE IF EXISTS project_records")
+                db.execute("DROP TABLE IF EXISTS project_records_search")
+                db.execute("DROP TABLE IF EXISTS project_bubble")
+            db.execute("PRAGMA user_version=4")
         NotificationHistory(self.directory)
         with self.connection() as db:
             referenced = {

@@ -1,9 +1,24 @@
 (function (root) {
   'use strict';
 
-  const { guides, ringPlanes, rotationMatrix } = root.JarvisMath;
+  const {
+    focal,
+    guides,
+    magneticLineOpacity,
+    planetLimbRadius,
+    planetRadius,
+    defaultPlanetMatrix,
+    ringPlanes,
+    rotationMatrix,
+    satelliteOpacity,
+  } = root.JarvisMath;
+  const planetConstants = `
+const float FOCAL = ${focal};
+const float PLANET_RADIUS = ${planetRadius};
+const float PLANET_LIMB_DEPTH = PLANET_RADIUS * PLANET_RADIUS / FOCAL;
+`;
   const cubePlane = ringPlanes.length - 1;
-  // All instance attributes are immutable. Only uniforms change during animation.
+  // Only uniforms change during animation. Celestial positions update once per minute.
   const VERTEX = `#version 300 es
 precision highp float;
 precision highp int;
@@ -17,7 +32,13 @@ uniform mat3 uRingPlanes[${ringPlanes.length}];
 uniform vec2 uViewport;
 uniform vec2 uPan;
 uniform float uScale;
+uniform vec3 uSpaceOrigin;
+uniform float uUnitsPerAu;
+uniform bool uPerspectiveSky;
+uniform vec3 uSkyShape;
+uniform float uSatelliteBlend;
 uniform float uPhase;
+uniform float uMagneticOpacity;
 uniform vec2 uAudio;
 uniform uint uSeed;
 out vec4 vColor;
@@ -27,7 +48,7 @@ out vec2 vLine;
 flat out float vLineLength;
 flat out float vLineRadius;
 flat out int vKind;
-const float FOCAL = 2.4;
+${planetConstants}
 const float TAU = 6.283185307179586;
 
 float lightAt(float angle, float time) {
@@ -148,12 +169,27 @@ vec3 pointAt(vec4 p, int kind, out vec4 color) {
       p.z+sin(uPhase*0.35+aEnd.x)*0.006));
   }
   if (kind==4 || kind==5) {
-    vec3 point=uRotation*uPlanet*p.xyz*0.155;
-    bool front=point.z>=0.155*0.155/FOCAL;
+    vec3 point=uRotation*uPlanet*p.xyz*PLANET_RADIUS;
+    bool front=point.z>=PLANET_LIMB_DEPTH;
     color.a=kind==5 ? (front ? 1.0 : 0.18) : (front ? 0.29 : 0.055);
     if (kind==5) color.rgb=(front ? vec3(156,243,255) : vec3(72,189,209))/255.0;
     return point;
   }
+  if (kind==10 || kind==11) {
+    if (kind==10) color.a*=uMagneticOpacity;
+    return uRotation*uPlanet*p.xyz*PLANET_RADIUS;
+  }
+  if (kind==13 || (kind==12 && aStyle.w>0.5)) {
+    vec3 position=uRotation*(p.xyz-uSpaceOrigin)*uUnitsPerAu;
+    return vec3(position.xy,uPerspectiveSky ? position.z : 0.0);
+  }
+  if (kind==12) {
+    vec3 star=uRotation*p.xyz;
+    // Stars are directions at infinity. Their perspective depth is the forward component.
+    if (uPerspectiveSky) star.z+=FOCAL;
+    return star;
+  }
+  if (kind==14) return uRotation*uPlanet*p.xyz;
   return p.xyz;
 }
 vec2 project(vec3 point) {
@@ -172,6 +208,29 @@ void main() {
   vec4 colorA, colorB;
   vec3 a=pointAt(aStart,kind,colorA);
   vec3 b=pointAt(aEnd,kind,colorB);
+  if (kind==14) {
+    a=mix(a,b,uSatelliteBlend);
+    if (a.z>=FOCAL-0.05) {
+      gl_Position=vec4(2.0,2.0,0.0,1.0);
+      return;
+    }
+  }
+  if ((kind==12 || kind==13) && uPerspectiveSky) {
+    float limit=FOCAL-uSkyShape.x;
+    if (a.z>limit && (kind==12 || b.z>limit)) {
+      gl_Position=vec4(2.0,2.0,0.0,1.0);
+      return;
+    }
+    if (kind==13) {
+      if (a.z>limit) {
+        a.xy=mix(a.xy,b.xy,(limit-a.z)/(b.z-a.z));
+        a.z=limit;
+      } else if (b.z>limit) {
+        b.xy=mix(b.xy,a.xy,(limit-b.z)/(a.z-b.z));
+        b.z=limit;
+      }
+    }
+  }
   vec2 projected;
   if (kind==9) {
     projected=(uv-0.5)*1.2;
@@ -190,18 +249,31 @@ void main() {
     vWorld=a;
     vColor=colorA;
     projected=project(a)+(uv-0.5)*aStyle.z*FOCAL/(FOCAL-a.z);
+  } else if (kind==12 || kind==14) {
+    vWorld=a;
+    vColor=colorA;
+    vLine=uv*2.0-1.0;
+    float radius=aStyle.z;
+    if (kind==12 && aStyle.w>0.5) {
+      radius=uPerspectiveSky ? max(uSkyShape.y,radius*uScale*FOCAL/(FOCAL-a.z))
+        : radius*clamp(uScale/420.0,0.3,2.4);
+      vLineRadius=radius/uScale;
+    }
+    projected=project(a)+vLine*radius/uScale;
   } else {
     vec2 start=project(a), end=project(b);
     vec2 direction=end-start;
     float length=max(length(direction),0.000001);
     vec2 normal=vec2(-direction.y,direction.x)/length;
     float width=aStyle.z==0.0 ? 1.0/uScale : aStyle.z;
-    if (kind==5 && a.z<0.155*0.155/FOCAL) width=0.0015;
+    if (kind==5 && a.z<PLANET_LIMB_DEPTH) width=0.0015;
     width=max(width,0.65/uScale);
     if (kind==4) width=min(width,0.85/uScale);
-    if (kind==5) {
-      // Keep coastlines thin at high zoom and close segment joints with round caps.
-      width=min(width,(a.z<0.155*0.155/FOCAL ? 0.85 : 1.75)/uScale);
+    if (kind==13) width=uSkyShape.z/uScale;
+    if (kind==5 || kind==10 || kind==11) {
+      // Keep map lines thin at high zoom and close segment joints with round caps.
+      if (kind==5) width=min(width,(a.z<PLANET_LIMB_DEPTH ? 0.85 : 1.75)/uScale);
+      else width=(kind==10 ? 1.15 : 0.9)/uScale;
       float radius=width*0.5;
       float padded=radius+1.0/uScale;
       vec2 tangent=length>0.000001 ? direction/length : vec2(1,0);
@@ -217,7 +289,7 @@ void main() {
   vLocal=projected;
   vec2 clip=(projected*uScale+uPan)*2.0/uViewport;
   // Retain perspective-correct depth interpolation without a depth attachment.
-  float w=FOCAL-vWorld.z;
+  float w=kind==13 ? 1.0 : FOCAL-vWorld.z;
   gl_Position=vec4(clip.x*w,-clip.y*w,0.0,w);
 }
 `;
@@ -233,10 +305,19 @@ flat in float vLineRadius;
 flat in int vKind;
 uniform float uGlow;
 uniform float uVoice;
+uniform bool uShowEarth;
 out vec4 outColor;
+${planetConstants}
 void main() {
   vec4 color=vColor;
-  if (vKind==5) {
+  if (vKind==12 || vKind==14) {
+    float distance=length(vLine);
+    color.a*=1.0-smoothstep(0.78,1.0,distance);
+    if (vKind==12 && uShowEarth && vLineRadius==0.0 && length(vLocal)<${planetLimbRadius}) discard;
+  }
+  if (vKind==13 && uShowEarth && length(vLocal)<${planetLimbRadius}) discard;
+  if (vKind==11 && vWorld.z<PLANET_LIMB_DEPTH) discard;
+  if (vKind==5 || vKind==10 || vKind==11) {
     vec2 nearest=vec2(clamp(vLine.x,0.0,vLineLength),0);
     float distance=length(vLine-nearest)-vLineRadius;
     float feather=max(fwidth(distance),0.0000001);
@@ -249,14 +330,15 @@ void main() {
     float t=clamp((d-0.1)/0.44,0.0,1.0);
     color=vec4(mix(vec3(0,130,158),vec3(0,139,170),min(1.0,t/0.65))/255.0,
       t<0.65 ? mix(first,middle,t/0.65) : mix(middle,0.0,(t-0.65)/0.35));
-  } else if (vKind!=4 && vKind!=5 && vKind!=6) {
+  } else if (uShowEarth && vKind!=4 && vKind!=5 && vKind!=6 && vKind!=11 && vKind!=13 &&
+    (vKind!=12 || vLineRadius>0.0)) {
     // Analytic sphere occlusion replaces per-frame CPU depth buckets and clipping paths.
-    vec3 ray=vec3(vLocal,-2.4);
-    float aa=dot(ray,ray), bb=-11.52, cc=5.76-0.155*0.155;
+    vec3 ray=vec3(vLocal,-FOCAL);
+    float aa=dot(ray,ray), bb=-2.0*FOCAL*FOCAL, cc=FOCAL*FOCAL-PLANET_RADIUS*PLANET_RADIUS;
     float discriminant=bb*bb-4.0*aa*cc;
     if (discriminant>0.0) {
       float t=(-bb-sqrt(discriminant))/(2.0*aa);
-      float surface=2.4-2.4*t;
+      float surface=FOCAL-FOCAL*t;
       if (vWorld.z<surface) discard;
     }
   }
@@ -278,7 +360,6 @@ void main() {
       values[8],
     ];
   }
-  const matrix = (x, y, z) => columnMajor(rotationMatrix(x, y, z));
 
   class JarvisWebGL {
     static create(canvas, scene) {
@@ -301,8 +382,6 @@ void main() {
       this.shaders = [];
       this.program = null;
       this.vao = null;
-      this.coastlines = null;
-      this.detailedCoastlines = null;
       this.detailedCoastActive = false;
       try {
         const compile = (type, source) => {
@@ -327,11 +406,18 @@ void main() {
             'Viewport',
             'Pan',
             'Scale',
+            'SpaceOrigin',
+            'UnitsPerAu',
+            'PerspectiveSky',
+            'SkyShape',
+            'SatelliteBlend',
             'Phase',
             'Audio',
             'Seed',
             'Glow',
             'Voice',
+            'ShowEarth',
+            'MagneticOpacity',
           ].map((name) => [name, gl.getUniformLocation(this.program, `u${name}`)]),
         );
         gl.useProgram(this.program);
@@ -354,7 +440,8 @@ void main() {
       const batch = { buffer, count: values.length / 16, bytes: values.length * 4 };
       this.batches.push(batch);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
+      const data = values instanceof Float32Array ? values : new Float32Array(values);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       return batch;
     }
 
@@ -378,7 +465,7 @@ void main() {
             add(point(start), point(end), [4, 1, 0.0014, 0], [151, 239, 255, 0]);
         }
       }
-      const limb = 0.155 / Math.sqrt(1 - (0.155 / 2.4) ** 2);
+      const limb = planetLimbRadius;
       for (let i = 0; i < 384; i++) {
         const a = (i / 384) * Math.PI * 2;
         const b = ((i + 1) / 384) * Math.PI * 2;
@@ -503,23 +590,61 @@ void main() {
     }
 
     setCoastlines(lines, detailed = null) {
-      for (const [key, geometry, batchKey] of [
-        ['coastlines', lines, 'coast'],
-        ['detailedCoastlines', detailed, 'detailedCoast'],
-      ]) {
-        if (geometry === this[key]) continue;
-        if (this[batchKey]) {
-          this.gl.deleteBuffer(this[batchKey].buffer);
-          this.batches.splice(this.batches.indexOf(this[batchKey]), 1);
-        }
-        this[key] = geometry;
-        const values = [];
-        for (const line of geometry || []) {
+      const style = [5, 1, 0.0034, 0, 156, 243, 255, 0];
+      this.setLineBatch('coast', lines, style);
+      this.setLineBatch('detailedCoast', detailed, style);
+    }
+
+    setMagneticLines(lines) {
+      this.setLineBatch('magnetic', lines, [10, magneticLineOpacity, 0, 0, 132, 240, 178, 0]);
+    }
+
+    setBorders(lines) {
+      this.setLineBatch('borders', lines, [11, 0.55, 0, 0, 112, 205, 225, 0]);
+    }
+
+    setLineBatch(key, geometry, style) {
+      this.setBatch(key, geometry, (values) => {
+        for (const line of geometry)
           for (let i = 1; i < line.length; i++)
-            values.push(...line[i - 1], 0, ...line[i], 0, 5, 1, 0.0034, 0, 156, 243, 255, 0);
+            values.push(...line[i - 1], 0, ...line[i], 0, ...style);
+      });
+    }
+
+    setPointBatch(key, points, color, bodies = false) {
+      this.setBatch(key, points, (values) => {
+        for (const { point, radius, opacity = 1, name } of points) {
+          const tint = name === 'Sun' ? [220, 250, 255] : color;
+          values.push(...point, 0, ...point, 0, 12, opacity, radius, Number(bodies), ...tint, 0);
         }
-        this[batchKey] = geometry ? this.upload(values) : null;
+      });
+    }
+
+    setSatellites(points) {
+      this.setBatch('satellites', points, () => {
+        const values = new Float32Array((points.length / 6) * 16);
+        const style = [14, satelliteOpacity, 0.85, 0, 170, 236, 255, 0];
+        for (let offset = 0, vertex = 0; offset < points.length; offset += 6, vertex += 16) {
+          values.set(points.subarray(offset, offset + 3), vertex);
+          values.set(points.subarray(offset + 3, offset + 6), vertex + 4);
+          values.set(style, vertex + 8);
+        }
+        return values;
+      });
+    }
+
+    setBatch(key, geometry, fill) {
+      const previous = this[key];
+      if (geometry === (previous?.geometry ?? null)) return;
+      if (previous) {
+        this.gl.deleteBuffer(previous.buffer);
+        this.batches.splice(this.batches.indexOf(previous), 1);
       }
+      this[key] = null;
+      if (!geometry) return;
+      const values = [];
+      this[key] = this.upload(fill(values) ?? values);
+      this[key].geometry = geometry;
     }
 
     draw(batch) {
@@ -541,12 +666,20 @@ void main() {
       size,
       pan,
       phase,
-      spin,
-      rotation,
+      planetMatrix = defaultPlanetMatrix,
+      rotation = { x: 0, y: 0, z: 0 },
+      viewMatrix = rotationMatrix(rotation.x, rotation.y, rotation.z),
       inputLevel,
       outputLevel,
       glow,
       voice,
+      astronomy = null,
+      showEarth = !astronomy?.sunCentered,
+      showEffects = true,
+      showBorders = false,
+      magneticOpacity = 0,
+      satelliteFrame = null,
+      astronomyMatrix = viewMatrix,
     }) {
       const gl = this.gl,
         u = this.uniforms;
@@ -557,9 +690,33 @@ void main() {
       gl.bindVertexArray(this.vao);
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
-      gl.uniformMatrix3fv(u.Rotation, false, matrix(rotation.x, rotation.y, rotation.z));
-      gl.uniformMatrix3fv(u.Planet, false, matrix(spin * 0.23 + 0.315, spin * 0.17, spin * 0.11));
       gl.uniform2f(u.Viewport, width, height);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.setSatellites(satelliteFrame?.points ?? null);
+      if (astronomy) {
+        const { minBodyRadius, nearDepth, orbitOpacity, orbitWidth } = root.JarvisAstronomy;
+        const perspective = !astronomy.sunCentered;
+        this.setPointBatch('stars', astronomy.stars, [145, 222, 255]);
+        this.setLineBatch('orbits', astronomy.orbits, [13, orbitOpacity, 0, 0, 94, 205, 234, 0]);
+        this.setPointBatch('bodies', astronomy.markers, [128, 231, 251], true);
+        gl.uniformMatrix3fv(u.Rotation, false, columnMajor(astronomyMatrix));
+        gl.uniform1i(u.PerspectiveSky, Number(perspective));
+        gl.uniform3f(u.SkyShape, nearDepth, minBodyRadius, orbitWidth);
+        gl.uniform1i(u.ShowEarth, Number(showEarth && perspective));
+        gl.uniform2f(u.Pan, perspective ? (pan?.x ?? 0) : 0, perspective ? (pan?.y ?? 0) : 0);
+        gl.uniform1f(u.Scale, perspective ? size : Math.min(width, height) * 0.94);
+        this.draw(this.stars);
+        gl.uniform2f(u.Pan, pan?.x ?? 0, pan?.y ?? 0);
+        gl.uniform1f(u.Scale, size);
+        gl.uniform3f(u.SpaceOrigin, ...astronomy.origin);
+        gl.uniform1f(u.UnitsPerAu, astronomy.unitsPerAu);
+        this.draw(this.orbits);
+        this.draw(this.bodies);
+      } else if (this.stars) {
+        for (const key of ['stars', 'orbits', 'bodies']) this.setBatch(key, null);
+      }
+      gl.uniformMatrix3fv(u.Rotation, false, columnMajor(viewMatrix));
+      gl.uniformMatrix3fv(u.Planet, false, columnMajor(planetMatrix));
       gl.uniform2f(u.Pan, pan?.x ?? 0, pan?.y ?? 0);
       gl.uniform1f(u.Scale, size);
       gl.uniform1f(u.Phase, phase);
@@ -567,22 +724,36 @@ void main() {
       gl.uniform1ui(u.Seed, this.scene.noiseSeed);
       gl.uniform1f(u.Glow, glow);
       gl.uniform1f(u.Voice, voice);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      this.draw(this.glow);
-      this.draw(this.faces);
+      gl.uniform1i(u.ShowEarth, Number(showEarth));
+      gl.uniform1f(u.MagneticOpacity, magneticOpacity);
+      if (showEffects) {
+        this.draw(this.glow);
+        this.draw(this.faces);
+      }
       // Screen blending is commutative, so translucent light needs no CPU depth sort.
       gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      this.draw(this.planet);
-      // Use physical pixels and hysteresis to avoid flickering near the detail threshold.
-      const planetDiameter = (0.31 * size * ratio) / Math.sqrt(1 - (0.155 / 2.4) ** 2);
-      this.detailedCoastActive = Boolean(
-        this.detailedCoast && planetDiameter >= (this.detailedCoastActive ? 200 : 240),
-      );
-      this.draw(this.detailedCoastActive ? this.detailedCoast : this.coast);
-      this.draw(this.details);
-      this.draw(this.edges);
-      this.draw(this.rings[0][Number(inputLevel > 0.08)]);
-      this.draw(this.rings[1][Number(outputLevel > 0.08)]);
+      if (showEarth) {
+        this.draw(this.planet);
+        if (showBorders) this.draw(this.borders);
+        // Use physical pixels and hysteresis to avoid flickering near the detail threshold.
+        const planetDiameter = 2 * planetLimbRadius * size * ratio;
+        this.detailedCoastActive = Boolean(
+          this.detailedCoast && planetDiameter >= (this.detailedCoastActive ? 200 : 240),
+        );
+        this.draw(this.detailedCoastActive ? this.detailedCoast : this.coast);
+      }
+      if (magneticOpacity > 0) this.draw(this.magnetic);
+      if (showEffects) {
+        this.draw(this.details);
+        this.draw(this.edges);
+        this.draw(this.rings[0][Number(inputLevel > 0.08)]);
+        this.draw(this.rings[1][Number(outputLevel > 0.08)]);
+      }
+      if (satelliteFrame) {
+        gl.uniform1f(u.SatelliteBlend, satelliteFrame.blend);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        this.draw(this.satellites);
+      }
       gl.bindVertexArray(null);
     }
 

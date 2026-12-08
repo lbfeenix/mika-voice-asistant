@@ -15,6 +15,11 @@
       return '';
     }
   };
+  const validCoordinates = ({ latitude, longitude }) =>
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    Math.abs(latitude) <= 90 &&
+    Math.abs(longitude) <= 180;
   function fallback(reason = '', passive = false) {
     const text = el('staticLocation').value.trim();
     if (!passive) status(reason.trim());
@@ -65,12 +70,7 @@
       );
     }
     const { latitude, longitude, accuracy } = result.position.coords;
-    if (
-      !Number.isFinite(latitude) ||
-      !Number.isFinite(longitude) ||
-      Math.abs(latitude) > 90 ||
-      Math.abs(longitude) > 180
-    )
+    if (!validCoordinates(result.position.coords))
       return useDefault('The browser returned an invalid location.');
     denied = false;
     if (!passive)
@@ -80,6 +80,33 @@
     const value = { mode: 'browser', latitude, longitude, timezone: timezone() };
     if (Number.isFinite(accuracy) && accuracy >= 0) value.accuracy = accuracy;
     return value;
+  }
+
+  async function coordinates(signal) {
+    const location = await resolve({ passive: true });
+    if (!location || signal?.aborted) return null;
+    if (location.mode === 'browser') {
+      return { latitude: location.latitude, longitude: location.longitude };
+    }
+
+    const response = await fetch('/api/location/geocode', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Local-Token': window.HlasSettings.csrf,
+      },
+      body: JSON.stringify({
+        location: { mode: 'static', text: location.text },
+        language: window.HlasI18n?.language,
+      }),
+      signal,
+    });
+    if (!response.ok) throw new Error('Location lookup failed.');
+    const { location: result } = await response.json();
+    if (result !== null && (!result || !validCoordinates(result))) {
+      throw new Error('Location lookup returned invalid coordinates.');
+    }
+    return result;
   }
   el('browserLocation').addEventListener('change', () => {
     revision++;
@@ -93,5 +120,5 @@
   if (el('browserLocation').checked)
     status('Browser location will be obtained with the next question.');
   else fallback();
-  window.HlasLocation = { resolve };
+  window.HlasLocation = { coordinates, resolve };
 })();

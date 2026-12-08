@@ -30,7 +30,11 @@
       'conversation',
       'components',
       'jarvis-scene',
+      'jarvis-astronomy',
+      'jarvis-satellites',
       'jarvis-webgl',
+      'jarvis-map-labels',
+      'location',
       'jarvis',
       'display',
       'microphone-indicator',
@@ -38,7 +42,6 @@
       'home-assistant',
       'help',
       'time',
-      'location',
       'weather',
       'attachments',
       'expressions',
@@ -73,9 +76,8 @@
     await script('/notifications.js');
     await script('/reminders.js', true);
     await script('/project-orbit.js');
-    await script('/project-bubble.js');
-    await script('/knowledge.js');
     await script('/topics.js');
+    await script('/knowledge.js');
     await script('/music-ui.mjs', true);
     await script('/vendor/avatar.bundle.js', true);
     await window.HlasAvatarReady;

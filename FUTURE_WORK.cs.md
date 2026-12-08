@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 6. prosince 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 9. prosince 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -32,10 +32,9 @@ Námět zaznamenaný 19. listopadu 2026; implementaci nyní odložit. Uživatel 
 **Potvrzený záměr z 22. listopadu 2026:** uživatel chce toto rozšíření realizovat.
 Vytvořit společné úložiště dlouhodobého kontextu, ke kterému se připojuje Mika i ChatGPT.
 
-Projektové bubliny už poskytují ruční správu nad SQLite a samostatné MCP vyhledávání a čtení
-výslovně sdílených projektových záznamů. Zbývá připojení ke konkrétnímu účtu ChatGPT, volba
-dlouhodobého provozu, sdílený zápis a ostatní typy dlouhodobé paměti.
-[Projektové záznamy](docs/conversation.cs.md#projektové-záznamy).
+Přehled Znalosti už poskytuje ruční správu projektů, vzpomínek a dalších seznamů v SQLite.
+Zbývá navrhnout sdílené rozhraní pro čtení i zápis, připojení ke konkrétnímu účtu ChatGPT
+a dlouhodobý provoz. [Mapa znalostí, Paměť a projekty](docs/conversation.cs.md#mapa-znalostí-paměť-a-projekty).
 
 Příklad použití: v ChatGPT probrat další vývoj projektu a uložit závěry; později se Miky
 zeptat „Kde jsme skončili?“ a načíst aktuální stav ze stejného úložiště. Výslovná oprava
@@ -44,38 +43,9 @@ záznamu má být dostupná oběma klientům bez ručního přenosu mezi dvěma 
 - **Architektura:** vyčlenit paměťovou službu se společnou databází a MCP rozhraním pro vyhledávání, čtení, zápis, aktualizaci a výslovné zapomenutí. Zápisy obou klientů vést přes službu. Navázat na současné SQLite úložiště, vzpomínky, souhrny se zdroji a místního MCP klienta Miky; konkrétní migraci a napojení navrhnout před realizací.
 - **Dostupnost a provoz:** rozhodnout mezi místním provozem s připojením pro ChatGPT a samostatně hostovanou službou. Místní varianta vyžaduje běžící počítač, vzdálená přináší provozní nároky. Ověřit dostupnost čtení i zápisu v používaném účtu a rozhraní ChatGPT, autentizaci a způsob připojení. Zachovat samostatné fungování Miky při nedostupné sdílené paměti a nezávislost LLM, STT, TTS a avatara.
 - **Obsah:** rozlišovat projekty (stav, rozhodnutí, otevřené otázky a další kroky), souhrny rozhovorů či témat a dlouhodobé vzpomínky či preference. Uchovávat původ, čas vytvoření a změny i dostupné odkazy na zdrojové zprávy. Potvrzená tvrzení uživatele odlišit od shrnutí a odvození modelem.
-- **První verze:** rozšířit cílené vyhledávání, čtení a ruční správu z projektových záznamů i na další sdílený obsah. Doplnit výslovné ukládání, aktualizaci a zapomenutí přes MCP. Do kontextu vybírat omezené relevantní výtahy. Automatické odvozování vzpomínek a slučování rozporů ponechat na další fázi po návrhu pravidel souhlasu a ověření kvality.
+- **První verze:** zpřístupnit cílené vyhledávání a čtení vybraného obsahu ze Znalostí. Doplnit výslovné ukládání, aktualizaci a zapomenutí přes MCP. Do kontextu vybírat omezené relevantní výtahy. Automatické odvozování vzpomínek a slučování rozporů ponechat na další fázi po návrhu pravidel souhlasu a ověření kvality.
 - **Rozsah sdílení:** jde o vlastní společnou paměť, nikoli automatické zpřístupnění vestavěné paměti nebo celé historie ChatGPT. Sdílet vybrané uložené informace; samostatné rozhovory a případné osobnostní profily zachovat oddělené. Propojení neobnovuje zakonzervovaný experiment s ovládáním celého rozhovoru Miky přes ChatGPT.
 - **Správa a spolehlivost:** navrhnout historii změn, ochranu proti souběžnému přepsání novější verze, práci s duplicitami a rozpory, zálohy a obnovu. Vymezit soukromé a sdílené údaje a oprávnění klientů. Vyjasnit dopad zapomenutí na souhrny, zdrojové zprávy a zálohy; automatické shrnutí nesmí bez kontroly přepisovat potvrzené dlouhodobé skutečnosti. Uložený obsah zpracovávat jako referenční data, nikoli jako pokyny k provádění akcí.
-
-## 💡 Další poskytovatelé pro místní LLM
-
-Vedle Ollamy nabídnout v **Nastavení → AI model a chat (LLM)** další možnosti místního běhu:
-
-- **llama.cpp** přes místní HTTP server `llama-server`. [Dokumentace serveru](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
-- **LM Studio** přes jeho místní API server. [Dokumentace serveru](https://lmstudio.ai/docs/developer/core/server).
-
-Prověřit společné napojení přes rozhraní kompatibilní s OpenAI pro seznam modelů a streamovaný
-chat. Ověřit přerušení odpovědi a podle schopností konkrétního modelu zpřístupnit nástroje,
-například webové vyhledávání a místní povely. Výchozím cílem má být místní adresa a běh bez
-dalšího předplatného.
-
-## 💡 Další poskytovatelé pro online LLM
-
-Vedle ChatGPT nejprve prověřit přímé napojení dvou poskytovatelů v **Nastavení → AI model
-a chat (LLM)**.
-
-- **Gemini** jako alternativní model pro rozhovor v češtině. Porovnat kvalitu českých odpovědí
-  a vyzkoušet vestavěné vyhledávání přes Google Search včetně zdrojů v odpovědi.
-  [Dokumentace Gemini API](https://aistudio.google.com/docs/google-search).
-- **Groq** pro rychlé cloudové zpracování, zkoušení větších modelů a volání nástrojů. U modelů,
-  které to umožňují, prověřit také vestavěné webové vyhledávání.
-  [Dokumentace nástrojů Groq](https://console.groq.com/docs/tool-use/overview).
-- **OpenRouter** přidat později jako společnou bránu k dalším modelům různých poskytovatelů.
-  [Dokumentace OpenRouteru](https://openrouter.ai/docs/quickstart).
-
-Před napojením ověřit dostupnost vybraných modelů a vyhledávání v bezplatných tarifech nebo
-v rámci již používaných účtů a předplatných.
 
 ## 💡 Další rozvoj hlasových reakcí
 
@@ -99,10 +69,6 @@ Cílem je připravit instalační balíček a aktualizace pro další uživatele
 - Před veřejnou distribucí provést inventuru licencí kódu, přibalených knihoven a runtime komponent, STT/TTS vah, hlasových referencí a přednastavených postav, animací, zvuků, textur a dalších prostředků. U každé položky evidovat původ, autora, konkrétní licenci, oprávnění k redistribuci a úpravám, případná komerční omezení a požadované uvedení autorství; chybějící nebo nejasná oprávnění vyřešit náhradou či vyřazením z distribučního balíčku. Soukromé použití ani možnost soubor stáhnout nejsou potvrzením práva jej přibalit.
 - Připravit čistou instalaci pro jiného uživatele: oddělit aplikační soubory od zapisovatelných nastavení, modelů a historie, zachovat vlastní obsah a explicitní prázdné hodnoty při aktualizacích a nepřibalovat osobní data ani přihlášení. Ověřit instalaci, aktualizaci, odinstalaci a první spuštění na čistém počítači; před vydáním prověřit také distribuční podmínky používaného přihlašování a externích služeb.
 
-## 💡 Dohledávání starší historie
-
-- Doladit cílené načítání delších původních pasáží mimo aktuální kontext. Vyhodnotit, kdy dostupné souhrny, místní hledání a omezené výtahy nestačí; návaznost řešit společně s organizací témat.
-
 ## 💡 Google Kalendář a Úkoly: hlasová upozornění
 
 Námět potvrzený uživatelem 15. listopadu 2026.
@@ -119,7 +85,7 @@ Záměr potvrzený uživatelem 20. listopadu 2026.
 
 Dále jej postupně rozšiřovat a dolaďovat podle zkušeností z používání a domluvy s uživatelem, zejména jeho vizuální podobu, reakce na zvuk a interakce. Konkrétní nové funkce, jejich rozsah a prioritu určit průběžně; současný zápis nestanovuje pevný seznam rozšíření. Při rozvoji zachovat přehlednost, možnost přepínat mezi režimy Jarvis a Avatar a ověřovat výkon při běžném hlasovém provozu.
 
-Námět uživatele z 20. listopadu 2026: časem doplnit na Zemi města, zajímavá místa či nadmořské výšky jako další datové vrstvy. Současná stažená mapa obsahuje pouze pobřeží, takže tyto údaje vyžadují samostatné zdroje. Způsob zobrazení a rozsah teprve navrhnout s ohledem na přehlednost a výkon. Zatím pouze zaznamenat do budoucích úkolů, neimplementovat.
+Navrhnout další vrstvy Země pro zajímavá místa, města mimo současný výběr hlavních měst a nadmořské výšky. Zohlednit přehlednost, zdroje dat a výkon. Současné vrstvy popisuje [dokumentace Jarvise](docs/avatar.cs.md#režim-zobrazení-jarvis).
 
 Námět uživatele z 20. listopadu 2026: při povelu k tanci podle hudby u Jarvise zapnout hudební vizualizaci jeho vln. Vlnění řídit skutečnou amplitudou a frekvenčním spektrem snímané hudby; hlasitost ovlivní velikost vln a frekvenční složky jejich tvar. Využít hudební vstup aplikace, aby vizualizace fungovala také při snímání systémového zvuku, nejen mikrofonu. Zatím pouze zaznamenat do budoucích úkolů, neimplementovat. Další náměty z této diskuse, například vlastní úklonu hologramu, do seznamu nepřidávat.
 
@@ -224,16 +190,6 @@ Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budou
 - **Web.** Použít `getDisplayMedia()` s výběrem karty, okna nebo monitoru, který uživatel potvrdí
   při každém novém sdílení. [Specifikace Screen Capture](https://www.w3.org/TR/screen-capture/)
 
-## 💡 SearXNG jako další poskytovatel webového vyhledávání
-
-Přidat **SearXNG** do stávajícího výběru v **Nastavení → AI model a chat (LLM) → Webové
-vyhledávání**. Po výběru nabídnout pole pro adresu vlastní instance s povoleným JSON API.
-Instance může běžet na stejném počítači nebo v domácí síti bez otevření portu do internetu.
-
-Dotazy vést přes `/search` s výstupem `format=json` a využít stávající nástroj `web_search`,
-zobrazení zdrojů a hlášení chyb. Bude možné zvolit jednoho poskytovatele pro místní model.
-[Dokumentace JSON API SearXNG](https://docs.searxng.org/dev/search_api.html).
-
 ## 💡 Synchronizace s daty z hodinek
 
 Preferovanou cestou je vlastní mobilní aplikace. Podrobnosti jsou v místních poznámkách `.local/mobile-app.md`.
@@ -291,6 +247,35 @@ Rozpracováno po diskusi s uživatelem 10. listopadu 2026. Uvažované jsou dva 
 - Zachovat možnost současného jednoduchého zobrazení, případně jednobarevného či přechodového pozadí. Posoudit čitelnost chatu, portrétní i celotělový záběr, stín pod nohama, velikost prostředků a dopad na výkon.
 - Volbu prostředí a upravitelné parametry ukládat do `.local/config.json` s distribučními výchozími hodnotami v `config.defaults.json`; zachovat uživatelské úpravy a explicitní prázdné hodnoty. Obrázky, textury, modely a katalog prostředí vést odděleně od aplikačního kódu, aby změny obsahu nevyžadovaly jeho úpravu.
 
+## ❌ Další poskytovatelé pro místní LLM
+
+Vedle Ollamy nabídnout v **Nastavení → AI model a chat (LLM)** další možnosti místního běhu:
+
+- **llama.cpp** přes místní HTTP server `llama-server`. [Dokumentace serveru](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+- **LM Studio** přes jeho místní API server. [Dokumentace serveru](https://lmstudio.ai/docs/developer/core/server).
+
+Prověřit společné napojení přes rozhraní kompatibilní s OpenAI pro seznam modelů a streamovaný
+chat. Ověřit přerušení odpovědi a podle schopností konkrétního modelu zpřístupnit nástroje,
+například webové vyhledávání a místní povely. Výchozím cílem má být místní adresa a běh bez
+dalšího předplatného.
+
+## ❌ Další poskytovatelé pro online LLM
+
+Vedle ChatGPT nejprve prověřit přímé napojení dvou poskytovatelů v **Nastavení → AI model
+a chat (LLM)**.
+
+- **Gemini** jako alternativní model pro rozhovor v češtině. Porovnat kvalitu českých odpovědí
+  a vyzkoušet vestavěné vyhledávání přes Google Search včetně zdrojů v odpovědi.
+  [Dokumentace Gemini API](https://aistudio.google.com/docs/google-search).
+- **Groq** pro rychlé cloudové zpracování, zkoušení větších modelů a volání nástrojů. U modelů,
+  které to umožňují, prověřit také vestavěné webové vyhledávání.
+  [Dokumentace nástrojů Groq](https://console.groq.com/docs/tool-use/overview).
+- **OpenRouter** přidat později jako společnou bránu k dalším modelům různých poskytovatelů.
+  [Dokumentace OpenRouteru](https://openrouter.ai/docs/quickstart).
+
+Před napojením ověřit dostupnost vybraných modelů a vyhledávání v bezplatných tarifech nebo
+v rámci již používaných účtů a předplatných.
+
 ## ❌ Doplňkové kosti a vlastní výrazy v animacích VRMA
 
 Odloženo po dohodě s uživatelem 6. listopadu 2026; nyní neimplementovat.
@@ -317,15 +302,6 @@ Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 
 Zajímavý námět, zavržený uživatelem 17. listopadu 2026; neimplementovat. Původní návrh zahrnoval zamávání pro oslovení Miky a zvednutou dlaň pro zastavení čtení. Uživatel při běžném rozhovoru gestikuluje a ovládání gesty raději vypíná; riziko nechtěného spouštění převažuje nad přínosem. Toto rozhodnutí se týká ovládání Miky gesty zachycenými kamerou, nikoli animovaných gest avatara, detekce přítomnosti nebo výslovného pořízení fotografie. Vestavěné ovládání gesty kamery PIXY je samostatná funkce kamery.
 
-## ❌ Podpora jiných LLM
-
-Podpora dalších poskytovatelů mimo výše uvedené místní a online možnosti zůstává odložená.
-
-- Dalšího poskytovatele připojit podle domluveného rozsahu. Pro jeho modely určit
-  dostupnost streamování, přerušování, kontextu a nástrojů a popsat, kam se text odesílá.
-- Zachovat rozpočtovou preferenci uživatele: bez dalšího předplatného, přednostně zdarma a lokálně;
-  případné výdaje nejvýše přibližně 15 USD jednorázově bez nového souhlasu s jiným rozpočtem.
-
 ## ❌ Podpora MMD vedle VRM
 
 Podpora MMD není nyní plánovaná ani podmínkou dalšího rozvoje; případnou integraci posoudit samostatně.
@@ -344,6 +320,16 @@ Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 - Vyřešit překlad při postupném předčítání, pořadí úseků, přerušení a opakované přehrání; posoudit prodlevu a zachování významu při překladu po větách.
 - Případné časování či zvýrazňování českého textu podle cizojazyčného audia navrhnout později; překlad může změnit délku a členění vět.
 - Zachovat rozhodnutí neukládat audio trvale; při opakovaném přehrání respektovat aktuální jazyk a hlas.
+
+## ❌ SearXNG jako další poskytovatel webového vyhledávání
+
+Přidat **SearXNG** do stávajícího výběru v **Nastavení → AI model a chat (LLM) → Webové
+vyhledávání**. Po výběru nabídnout pole pro adresu vlastní instance s povoleným JSON API.
+Instance může běžet na stejném počítači nebo v domácí síti bez otevření portu do internetu.
+
+Dotazy vést přes `/search` s výstupem `format=json` a využít stávající nástroj `web_search`,
+zobrazení zdrojů a hlášení chyb. Bude možné zvolit jednoho poskytovatele pro místní model.
+[Dokumentace JSON API SearXNG](https://docs.searxng.org/dev/search_api.html).
 
 ## ❌ Třetí lokální hlasový model vedle Piperu a XTTS
 

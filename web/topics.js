@@ -5,17 +5,23 @@
 
   const el = (id) => document.getElementById(id),
     t = (text) => window.HlasI18n?.t(text) || text;
-  const dialog = el('topicManager');
+  const dialog = el('knowledgeDialog');
+  const panel = el('knowledgeHistoryPanel');
+  const scope = el('historyScope');
+  const currentScope = scope.querySelector('[value="conversation"]');
+  const linkedScope = scope.querySelector('[value="linked"]');
+  const targets = el('historyTopicTargets');
   const confirmation = el('messageDeleteConfirmation');
   const cleanup = el('messageCleanupConfirmation');
-  const openButton = el('openTopics');
   let working = false,
     busy = false,
     rows = [],
-    topics = [],
+    nextTopicOffset = null,
     topicOffset = 0,
-    topicFilter = null,
+    topicQuery = '',
+    linkedFilter = null,
     activeConversation = null,
+    historyQuery = '',
     next = null,
     cursors = [null],
     cursorIndex = 0,
@@ -24,7 +30,8 @@
     preview = null,
     purgePreview = null,
     deletedCount = 0,
-    request = 0;
+    request = 0,
+    topicRequest = 0;
   const selected = new Set(),
     checkedTopics = new Set();
   const note = (text, error = false) => {
@@ -32,18 +39,11 @@
     el('topicStatus').classList.toggle('error', error);
   };
   async function api(path, body) {
+    const headers = { 'X-Local-Token': window.HlasSettings.csrf };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(
       path,
-      body === undefined
-        ? {}
-        : {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Local-Token': window.HlasSettings.csrf,
-            },
-            body: JSON.stringify(body),
-          },
+      body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) },
     );
     const data = await response.json();
     if (!response.ok) throw Error(data.error || 'The request failed.');
@@ -51,20 +51,30 @@
   }
   function controls() {
     const blocked = busy || working;
-    for (const node of dialog.querySelectorAll('button,input,select')) node.disabled = blocked;
-    el('closeTopics').disabled = false;
+    for (const node of panel.querySelectorAll('button,input,select')) node.disabled = blocked;
     for (const id of ['recomputeAll', 'recomputeUnassigned'])
       el(id).disabled = blocked || el('llmEnabled')?.checked === false;
-    for (const id of ['addTopicMessages', 'removeTopicMessages', 'releaseTopicMessages'])
+    for (const id of [
+      'addTopicMessages',
+      'allowTopicMessages',
+      'releaseTopicMessages',
+      'removeTopicMessages',
+    ])
       el(id).disabled = blocked || !selected.size || !checkedTopics.size;
     for (const id of [
       'createTopic',
+      'allowExcludedMessages',
       'excludeTopicMessages',
-      'allowTopicMessages',
       'deleteSelectedMessages',
     ])
       el(id).disabled = blocked || !selected.size;
     el('undoTopicAssignment').disabled = blocked || !undo;
+    el('undoTopicAssignment').hidden = !undo;
+    el('selectMessagePage').disabled = blocked || !rows.length;
+    el('selectedMessageActions').hidden = !selected.size;
+    el('selectedMessages').hidden = !selected.size;
+    targets.hidden = !selected.size;
+    if (targets.hidden) targets.open = false;
     el('purgeDeletedMessages').disabled = blocked || deletedCount === 0;
     el('purgeDeletedMessages').textContent = t('Permanently clean deleted messages ({0})').replace(
       '{0}',
@@ -73,20 +83,19 @@
     el('historyNewer').disabled = blocked || cursorIndex === 0;
     el('historyOlder').disabled = blocked || !next;
     el('topicPrevious').disabled = blocked || topicOffset === 0;
-    el('topicNext').disabled = blocked || topics.length < 50;
+    el('topicNext').disabled = blocked || nextTopicOffset === null;
     el('selectedMessages').textContent = t('Selected messages') + ': ' + selected.size;
     for (const node of confirmation.querySelectorAll('button,input')) node.disabled = blocked;
     for (const node of cleanup.querySelectorAll('button')) node.disabled = blocked;
   }
-  function actionButton(text, action, dialogId) {
-    const node = cloneTemplate('topicsButtonTemplate');
-    node.textContent = text;
-    node.onclick = () => action(node);
-    if (dialogId) window.HlasDialogs.markOpener(node, dialogId);
-    return node;
+  function isVisible() {
+    return dialog.open && !panel.hidden;
   }
-  async function mutate(path, body, success = 'Changes saved.') {
-    if (working || busy) return null;
+  async function mutate(path, body, success = 'Changes saved.', feedback = note) {
+    if (working || busy) {
+      if (feedback !== note) feedback('Please wait for the current operation to finish.', true);
+      return null;
+    }
     working = true;
     controls();
     try {
@@ -94,12 +103,16 @@
       const data = await api(path, body);
       if (data.undo) undo = data.undo;
       window.dispatchEvent(new Event('hlas:topics-changed'));
-      await Promise.all([loadTopics(), loadMessages(), loadStatus()]);
-      note(success);
+      try {
+        if (isVisible()) await refresh();
+        feedback(success);
+      } catch (error) {
+        feedback(error.message, true);
+      }
       window.dispatchEvent(new Event('focus'));
       return data;
     } catch (error) {
-      note(error.message, true);
+      feedback(error.message, true);
       return null;
     } finally {
       working = false;
@@ -107,17 +120,19 @@
     }
   }
   async function loadTopics() {
-    const data = await api(
-      '/api/chat/topics?q=' +
-        encodeURIComponent(el('topicSearch').value) +
-        '&offset=' +
-        topicOffset,
-    );
-    topics = data.topics;
+    const sequence = ++topicRequest;
+    const params = new URLSearchParams({
+      kind: 'topic',
+      query: topicQuery,
+      offset: topicOffset,
+    });
+    const { items, next } = await api('/api/chat/knowledge?' + params);
+    if (sequence !== topicRequest) return;
+    nextTopicOffset = next ?? null;
     const list = el('topicList');
     list.replaceChildren();
-    el('noTopics').hidden = topics.length > 0;
-    for (const topic of topics) {
+    el('noTopics').hidden = items.length > 0;
+    for (const topic of items) {
       const row = cloneTemplate('topicListEntryTemplate');
       const check = row.querySelector('[data-topic-select]');
       check.checked = checkedTopics.has(topic.id);
@@ -127,98 +142,10 @@
         else checkedTopics.delete(topic.id);
         controls();
       };
-      const title = row.querySelector('[data-topic-title]');
-      title.textContent = topic.title;
-
-      const count = row.querySelector('[data-topic-count]');
-      count.textContent =
-        topic.message_count + ' · ' + t(topic.state === 'closed' ? 'Closed topic' : 'Open topic');
-      row.querySelector('[data-topic-open]').onclick = () => openTopic(topic);
+      row.querySelector('[data-topic-title]').textContent = topic.title;
       list.append(row);
     }
-    if (topicFilter) {
-      const latest = topics.find((topic) => topic.id === topicFilter.id);
-      if (latest) topicFilter = latest;
-      renderTopicDetail();
-    }
     controls();
-  }
-  function renderTopicDetail() {
-    const detail = el('topicDetail'),
-      actions = el('topicDetailActions');
-    actions.replaceChildren();
-    el('historyHeading').textContent = topicFilter ? topicFilter.title : t('Message history');
-    el('historyHeading').setAttribute('data-i18n-ignore', '');
-    detail.textContent = topicFilter?.summary || '';
-    if (!topicFilter) return;
-    const topic = topicFilter;
-    if (window.HlasKnowledge) {
-      actions.append(
-        actionButton(
-          'Knowledge details',
-          (button) => window.HlasKnowledge.open('topic', topic.id, button),
-          'knowledgeDialog',
-        ),
-      );
-    } else if (window.HlasProjectBubble) {
-      actions.append(
-        actionButton(
-          'Bubble',
-          (button) => window.HlasProjectBubble.edit(topic, 'project', button),
-          'projectBubbleEditor',
-        ),
-      );
-    }
-    actions.append(
-      actionButton('Resume this topic', () =>
-        mutate(
-          '/api/chat/topics/change',
-          { action: 'resume', topic: topic.id },
-          'Topic continuation selected. Future messages can still diverge.',
-        ),
-      ),
-      actionButton('Rename topic', () => {
-        const title = prompt(t('Topic name'), topic.title);
-        if (title?.trim())
-          mutate('/api/chat/topics/change', { action: 'rename', topic: topic.id, title });
-      }),
-      actionButton(topic.state === 'closed' ? 'Reopen topic' : 'Close topic', () =>
-        mutate('/api/chat/topics/change', {
-          action: topic.state === 'closed' ? 'reopen' : 'close',
-          topic: topic.id,
-        }),
-      ),
-      actionButton('Merge into checked topic', () => {
-        const targets = [...checkedTopics].filter((id) => id !== topic.id);
-        if (targets.length !== 1) {
-          note('Check exactly one different target topic.', true);
-          return;
-        }
-        if (confirm(t('Merge this topic into the checked topic? Messages are retained.')))
-          mutate('/api/chat/topics/change', {
-            action: 'merge',
-            topic: topic.id,
-            target: targets[0],
-          }).then((data) => {
-            if (data) {
-              topicFilter = null;
-              resetPages();
-              loadMessages().catch((error) => note(error.message, true));
-            }
-          });
-      }),
-    );
-  }
-  async function openTopic(topic) {
-    topicFilter = topic;
-    el('historyScope').value = 'all';
-    resetPages();
-    renderTopicDetail();
-    try {
-      await loadMessages();
-    } catch (error) {
-      note(error.message, true);
-    }
   }
   function resetPages() {
     cursors = [null];
@@ -230,10 +157,10 @@
     const sequence = ++request,
       params = new URLSearchParams();
     if (cursors[cursorIndex]) params.set('before', cursors[cursorIndex]);
-    if (topicFilter) params.set('topic', topicFilter.id);
-    if (el('historyScope').value === 'conversation' && activeConversation)
+    if (scope.value === 'linked' && linkedFilter) params.set(linkedFilter.kind, linkedFilter.id);
+    if (scope.value === 'conversation' && activeConversation)
       params.set('conversation', activeConversation);
-    params.set('q', el('historySearch').value);
+    params.set('q', historyQuery);
     const data = await api('/api/chat/messages?' + params);
     if (sequence !== request) return;
     rows = data.messages;
@@ -281,6 +208,7 @@
 
       const content = article.querySelector('[data-message-content]');
       content.textContent = message.content;
+      let badgesCount = 0;
       const badges = article.querySelector('[data-topic-badges]');
       const excluded = article.querySelector('[data-topic-excluded]');
       excluded.hidden = !message.topic_excluded;
@@ -290,12 +218,15 @@
         badge.textContent =
           topic.title + (topic.origin === 'manual' ? ' · ' + t('Manual assignment') : '');
         badges.insertBefore(badge, excluded);
+        badgesCount++;
       }
       for (const topic of message.blocked_topics) {
         const badge = cloneTemplate('topicAssignmentBadgeTemplate');
         badge.textContent = t('Assignment blocked') + ': ' + topic.title;
         badges.append(badge);
+        badgesCount++;
       }
+      badges.hidden = badgesCount === 0;
       const attachments = article.querySelector('[data-message-attachments]');
       for (const file of message.attachments) {
         const a = cloneTemplate('topicMessageAttachmentTemplate');
@@ -321,19 +252,65 @@
       window.HlasSettings.get('topicDailyCalls') +
       (status.job ? ' · ' + t('Processed messages') + ': ' + status.job.processed : '');
   }
-  async function show({ currentTarget }) {
-    if (window.HlasDialogs.closeFrom(dialog, currentTarget)) return;
-    window.HlasDialogs.show(dialog, currentTarget);
-    activeConversation = el('conversationPicker').value || activeConversation;
+  function refresh() {
+    return Promise.all([loadMessages(), loadStatus(), targets.open && loadTopics()]);
+  }
+  function setCurrentConversation(id) {
+    activeConversation = id;
+    currentScope.disabled = !id;
+    if (!id && scope.value === 'conversation') scope.value = 'all';
+  }
+  function applyFilters() {
+    historyQuery = el('historySearch').value;
+    resetPages();
+    rows = [];
+    el('topicMessages').replaceChildren();
+    el('noTopicMessages').hidden = true;
+    controls();
+    return loadMessages();
+  }
+  async function show(filter, focusSearch) {
+    setCurrentConversation(el('conversationPicker').value || activeConversation);
+    if (filter !== undefined) {
+      linkedFilter = filter;
+      linkedScope.hidden = !filter;
+      linkedScope.disabled = !filter;
+      linkedScope.textContent = filter ? filter.title : '';
+      scope.value = filter ? 'linked' : 'all';
+      el('historySearch').value = '';
+    }
+    note('');
+    if (focusSearch) (scope.disabled ? el('knowledgeHistoryTab') : el('historySearch')).focus();
     try {
-      await Promise.all([loadTopics(), loadMessages(), loadStatus()]);
-      note('Ready.');
+      await Promise.all([applyFilters(), loadStatus(), targets.open && loadTopics()]);
     } catch (error) {
       note(error.message, true);
     }
-    controls();
   }
-  async function assign(action) {
+  async function change(body, success, feedback) {
+    const data = await mutate('/api/chat/topics/change', body, success, feedback);
+    if (!data) return data;
+    if (body.action === 'merge') {
+      checkedTopics.delete(body.topic);
+      if (linkedFilter?.kind === 'topic' && linkedFilter.id === body.topic) {
+        linkedFilter = null;
+        linkedScope.hidden = true;
+        linkedScope.disabled = true;
+        if (scope.value === 'linked') {
+          scope.value = 'all';
+          if (isVisible()) applyFilters().catch((error) => note(error.message, true));
+        }
+      }
+    }
+    if (
+      body.action === 'rename' &&
+      linkedFilter?.kind === 'topic' &&
+      linkedFilter.id === body.topic
+    )
+      linkedScope.textContent = body.title.trim();
+    return data;
+  }
+  async function assign(action, topics = [...checkedTopics]) {
     if (
       action === 'exclude' &&
       !confirm(
@@ -345,35 +322,31 @@
       return;
     await mutate('/api/chat/topics/assign', {
       ids: [...selected],
-      topics: [...checkedTopics],
+      topics,
       action,
     });
   }
-  openButton.onclick = show;
-  el('manageTopics').onclick = show;
-  el('closeTopics').onclick = () => dialog.close();
+  window.HlasTopics = { change, show };
+  targets.addEventListener('toggle', () => {
+    if (targets.open) loadTopics().catch((error) => note(error.message, true));
+  });
   el('topicSearchForm').onsubmit = (event) => {
     event.preventDefault();
+    topicQuery = el('topicSearch').value.trim();
     topicOffset = 0;
     loadTopics().catch((error) => note(error.message, true));
   };
   el('historySearchForm').onsubmit = (event) => {
     event.preventDefault();
-    resetPages();
-    loadMessages().catch((error) => note(error.message, true));
+    applyFilters().catch((error) => note(error.message, true));
   };
-  el('showAllMessages').onclick = () => {
-    topicFilter = null;
-    resetPages();
-    renderTopicDetail();
-    loadMessages().catch((error) => note(error.message, true));
-  };
+  scope.onchange = () => applyFilters().catch((error) => note(error.message, true));
   el('topicPrevious').onclick = () => {
-    topicOffset = Math.max(0, topicOffset - 50);
+    topicOffset = Math.max(0, topicOffset - 30);
     loadTopics().catch((error) => note(error.message, true));
   };
   el('topicNext').onclick = () => {
-    topicOffset += 50;
+    topicOffset = nextTopicOffset;
     loadTopics().catch((error) => note(error.message, true));
   };
   el('historyOlder').onclick = () => {
@@ -410,6 +383,7 @@
     ['excludeTopicMessages', 'exclude'],
   ])
     el(id).onclick = () => assign(action);
+  el('allowExcludedMessages').onclick = () => assign('allow', []);
   el('undoTopicAssignment').onclick = async () => {
     if (await mutate('/api/chat/topics/undo', { undo })) {
       undo = null;
@@ -421,7 +395,7 @@
   el('createTopic').onclick = async () => {
     const title = prompt(t('Topic name'));
     if (!title?.trim()) return;
-    const data = await mutate('/api/chat/topics/change', { action: 'create', title });
+    const data = await change({ action: 'create', title });
     if (data) {
       checkedTopics.clear();
       checkedTopics.add(data.id);
@@ -560,18 +534,22 @@
     controls();
   });
   window.addEventListener('hlas:chat-view', (event) => {
-    activeConversation = event.detail.id;
+    if (activeConversation === event.detail.id) return;
+    const followsConversation = scope.value === 'conversation';
+    setCurrentConversation(event.detail.id);
+    if (isVisible() && followsConversation)
+      applyFilters().catch((error) => note(error.message, true));
   });
   window.addEventListener('hlas:ui-language', () => {
-    if (dialog.open) {
+    if (isVisible()) {
       renderMessages();
-      renderTopicDetail();
+      if (targets.open) loadTopics().catch((error) => note(error.message, true));
       controls();
       loadStatus().catch((error) => note(error.message, true));
     }
   });
   const timer = setInterval(() => {
-    if (dialog.open && !working) loadStatus().catch((error) => note(error.message, true));
+    if (isVisible() && !working) loadStatus().catch((error) => note(error.message, true));
   }, 10000);
   window.addEventListener('pagehide', () => clearInterval(timer), { once: true });
   controls();

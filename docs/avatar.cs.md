@@ -168,17 +168,41 @@ V **Nastavení → Nastavení aplikace → Pozadí a orámování** vyber styl p
 
 V **Nastavení → Nastavení aplikace → Zobrazení** vyber režim **Avatar** nebo **Jarvis**. Po návratu do režimu Avatar se načte naposledy vybraný VRM model. Při zvoleném režimu Jarvis se v témže bloku zobrazí odpovědi na pohybové příkazy. Přepnutí jazyka komunikace otevře druhou uloženou verzi. Texty podporují stejné ICU šablony jako reakce na události. Každý neprázdný řádek představuje jednu náhodně vybíranou variantu; použije se jazyk komunikace bez přepnutí na druhý jazyk při prázdném poli. Prázdné pole znamená ticho. Je-li vybraný Jarvis, u vlastních událostí s alespoň jednou přiřazenou animací tyto texty nahrazují původní text i hlasový zvuk reakce. Kosterní animace se přeskočí. Systémové události a vlastní události bez animací používají své běžné reakce. Nastavení se ukládá do `.local/config.json`; distribuční výchozí hodnoty jsou prázdné. Rozpoznání a výběr odpovědi probíhají místně bez LLM.
 
-**Jarvis** zobrazuje hologram mimo knihovnu VRM modelů. Celý hologram tvoří planeta Země, prostorové zvukové vlny, prstenec z krychlí a světelné body rozmístěné v objemu; nepoužívá VRM ani kostru. Každý hlasový prstenec tvoří tři otevřené zvlněné pásy s jemnou sítí; mají hloubku i při pohledu z boku. Při řeči se objevují kratší nepravidelné vlnky a lokální trhání sítě. Scénu doplňují čtyři tenké technické kružnice, 2 600 světelných teček zahuštěných u hlasových prstenců a tlumená záře, která v klidu pomalu kolísá a při řeči zesílí. Celá scéna používá společné prostorové otáčení a perspektivní projekci. Krychle mají stínované stěny a svítící hrany; planeta zakrývá vzdálenější části hologramu. Vykreslování přednostně používá WebGL 2: pohyb částic, deformace prstenců, osvětlení a prostorová projekce se počítají v GPU shaderech. Geometrie se nahrává jednou, bez textur a dodatečných obrazových bufferů; při nečinnosti CPU předává pouze parametry animace. Není-li WebGL 2 dostupné, použije se původní Canvas 2D. Při jeho výběru se lidská postava nenačítá. Vnější vlny reagují na připojený mikrofon (ruční i průběžné naslouchání), vnitřní na přehrávaný hlas Miky včetně streamovaného TTS. Mikrofon sám nezapíná. Planeta se otáčí ve všech třech osách, s jasnými předními a tlumenými zadními obrysy kontinentů nad jemnou drátěnou sítí. Mapová data jsou přibalená v `web/assets/jarvis/earth-coastlines.json` a nevyžadují internet.
+**Jarvis** zobrazuje hologram mimo knihovnu VRM modelů. Celý hologram tvoří planeta Země, prostorové zvukové vlny, prstenec z krychlí a světelné body rozmístěné v objemu; nepoužívá VRM ani kostru. Každý hlasový prstenec tvoří tři otevřené zvlněné pásy s jemnou sítí; mají hloubku i při pohledu z boku. Při řeči se objevují kratší nepravidelné vlnky a lokální trhání sítě. Scénu doplňují čtyři tenké technické kružnice, 2 600 světelných teček zahuštěných u hlasových prstenců a tlumená záře, která v klidu pomalu kolísá a při řeči zesílí. Celá scéna používá společné prostorové otáčení a perspektivní projekci. Krychle mají stínované stěny a svítící hrany; planeta zakrývá vzdálenější části hologramu. Vykreslování přednostně používá WebGL 2: pohyb částic, deformace prstenců, osvětlení a prostorová projekce se počítají v GPU shaderech. Geometrie se nahrává jednou, bez textur a dodatečných obrazových bufferů; při nečinnosti CPU předává pouze parametry animace. Není-li WebGL 2 dostupné, použije se původní Canvas 2D. Při jeho výběru se lidská postava nenačítá. Vnější vlny reagují na připojený mikrofon (ruční i průběžné naslouchání), vnitřní na přehrávaný hlas Miky včetně streamovaného TTS. Mikrofon sám nezapíná. Natočení Země odpovídá aktuálnímu času počítače a přepočítává se jednou za sekundu podle greenwichského hvězdného času. Přední obrysy kontinentů jsou jasné, zadní tlumené. Mapová data jsou přibalená v `web/assets/jarvis/earth-coastlines.json` a nevyžadují internet.
 
 Při přiblížení nebo zvětšení okna WebGL automaticky přepíná na podrobnější pobřeží v `web/assets/jarvis/earth-coastlines-detail.json` (5 128 bodů místo 2 797). Obě geometrie připraví jednou; při změně velikosti pouze vybere GPU buffer. Přepnutí zohledňuje hustotu pixelů displeje a má odstup mezi zapnutím a vypnutím detailů, aby mapa při drobných změnách velikosti neblikala. Canvas 2D zachovává úspornou mapu.
 
-Tažením myší otáčej celým hologramem, **Shift + tažení** jej otáčí v rovině obrazovky a kolečko mění jeho velikost. Automatické otáčení planety se při manipulaci pozastaví a po krátké prodlevě plynule pokračuje. Po zaměření hologramu lze použít šipky, **+/-** a **Home**. **Reset pozice** v části **Zobrazení** obnoví pohled. Úpravy se uchovávají po dobu otevření stránky i při přepínání režimů. **Automatické otáčení planety** se ukládá samostatně a volba **Zobrazit Jarvise nebo avatara** ovládá viditelnost obou režimů. V režimu postavičky na ploše funguje i hologram; při proklikávání lze ovládání myší odemknout vypnutím proklikávání. Základní reakce na dvojklik podporují oblasti Celý avatar a Mimo avatara. Kosterní animace a nastavení těla, osvětlení či podstavce pro Jarvis neplatí; hlasové reakce pokračují. Pozadí a orámování jsou společné pro oba režimy.
+Od přiblížení 2× zobrazí vrstva Země tenké pozemní hranice a názvy států na přivrácené polokouli. Názvy se zobrazují poblíž středu států jako samostatný text v jazyce rozhraní, pokud je překlad k dispozici. Při nedostatku místa mají přednost názvy států před názvy měst. Data Natural Earth jsou dostupná offline stejně jako pobřeží.
 
-Jarvis respektuje omezení pohybu a pozastaví vykreslování při skrytí či úsporném režimu. Při vypnutí zobrazení nebo přepnutí na režim Avatar uvolní GPU geometrii a shadery a zmenší kreslicí buffer. Úsporný režim navíc řízeně uvolní WebGL kontext, pokud to prohlížeč podporuje; po návratu se scéna obnoví. Základní geometrie včetně obou podrobností pobřeží má přibližně 2,17 MiB; další paměť spotřebují kreslicí buffer a ovladač podle velikosti okna a hustoty pixelů. Dosavadní nastavení pozadí Jarvis se při načtení převede na režim Jarvis se zapnutým zobrazením a transparentním pozadím. Barevná varianta aplikace Jarvis zůstává samostatná.
+Tažením myší otáčej celým hologramem, **Shift + tažení** jej otáčí v rovině obrazovky a kolečko mění jeho velikost. Pohled lze oddálit na desetinu výchozího měřítka. Natočení Země závisí na čase i během ovládání kamery. Po zaměření hologramu lze použít šipky, **+/-** a **Home**. **Reset pozice** v části **Zobrazení** obnoví pohled. Úpravy se uchovávají po dobu otevření stránky i při přepínání režimů. Volba **Zobrazit Jarvise nebo avatara** ovládá viditelnost obou režimů. V režimu postavičky na ploše funguje i hologram; při proklikávání lze ovládání myší odemknout vypnutím proklikávání. Základní reakce na dvojklik podporují oblasti Celý avatar a Mimo avatara. Kosterní animace a nastavení těla, osvětlení či podstavce pro Jarvis neplatí; hlasové reakce pokračují. Pozadí a orámování jsou společné pro oba režimy.
+
+Jarvis respektuje omezení pohybu a pozastaví vykreslování při skrytí či úsporném režimu. Při vypnutí zobrazení nebo přepnutí na režim Avatar uvolní GPU geometrii a shadery a zmenší kreslicí buffer. Úsporný režim navíc řízeně uvolní WebGL kontext, pokud to prohlížeč podporuje; po návratu se scéna obnoví. Základní geometrie včetně obou podrobností pobřeží má přibližně 2,17 MiB; další paměť spotřebují kreslicí buffer a ovladač podle velikosti okna a hustoty pixelů. Dosavadní nastavení pozadí Jarvis se při načtení převede na režim Jarvis se zapnutým zobrazením a transparentním pozadím. Barevná varianta aplikace **Tyrkysová** zůstává samostatná.
 
 Jarvis je funkční základ pro další rozšiřování holografického zobrazení. Jeho vzhled, reakce na zvuk a interakce budeme dále postupně rozvíjet podle používání a domluvy s uživatelem; konkrétní rozšíření a jejich priority zatím nejsou pevně stanovené. Záměr dalšího rozvoje je vedený ve [FUTURE_WORK.cs.md](../FUTURE_WORK.cs.md). GPU renderer a shadery obsahuje `web/jarvis-webgl.js`, referenční Canvas renderer a geometrii pro výběr myší `web/jarvis-scene.js`, zvukové vstupy, ovládání a běh animace `web/jarvis.js`. Skutečnou kompilaci shaderů, porovnávací snímky a obnovu kontextu ověřuje `node scripts/check_jarvis_webgl.cjs`; výsledky ukládá do `test-output/jarvis-webgl/`. Tento test používá Electron a nenahrazuje měření celkové spotřeby CPU ve Firefoxu.
 
+**Reset pozice** i klávesa **Home** obnovují výchozí polohu kamery. Viditelná polokoule závisí na aktuálním čase. Tažení otáčí přivrácenou částí Země ve směru myši bez ohledu na předchozí natočení.
+
+Červená značka **Tady jsem** ukazuje polohu z nastavení **Můj profil**, když je místo na přivrácené straně Země. Tečka má stejnou velikost jako značky měst. Text se zobrazí od přiblížení 2× a posune se vedle tečky, pokud by překrýval název státu. Pokud se nevejde, zůstane vidět tečka. Jarvis použije již povolenou polohu prohlížeče nebo přibližnou polohu výchozího města. Město vyhledává přes stejnou službu Open-Meteo jako počasí, i když je počasí vypnuté. Souřadnice z prohlížeče zůstávají pro potřeby značky v prohlížeči.
+
 Zvukové prstence, technické kružnice a prstenec z krychlí jsou kolem Země nakloněné v různých rovinách. Částice sledují roviny zvukových prstenců.
+
+Od dvojnásobného přiblížení se na přední straně Země zobrazí značky hlavních měst. Pohled lze zvětšit až dvanáctkrát. Kolečko přibližuje oblast pod kurzorem a pravé tlačítko umožňuje pohled posunout. Názvy měst se zobrazují jako text vedle značek tam, kde mají dost místa. Kliknutím nebo klávesou Enter na názvu státu se otevře jeho detail. V nadpisu je název státu a za ním název hlavního města, pokud je k dispozici. Detail ukazuje údaje o státu a dostupné údaje o hlavním městě včetně místního času, časového pásma a počtu obyvatel. Názvy měst se přebírají z GeoNames bez překladu. [Zdroj a obnova dat](../web/assets/jarvis/README.cs.md).
+
+Volba **Zobrazit Zemi a sluneční soustavu** zapíná perspektivní pohled od Země s glóbem, popisky, magnetosférou, družicemi, hvězdami a planetami. **Zobrazit efekty** ovládá prstence, částice a záři v obou pohledech i při vypnutých astronomických vrstvách. Obě volby jsou ve výchozím stavu zapnuté. Magnetosféru tvoří 48 siločar s krytím 12,5 %. Mezi přiblížením 1,2× a 2× plynule mizí. Siločáry znázorňují hlavní magnetické pole v okolí Země podle modelu IGRF‑14 pro epochu 2026.0. [Zdroj a obnova dat](../web/assets/jarvis/README.cs.md#magnetické-siločáry).
+
+### Družice Země
+
+Družice na geostacionárních (GEO), nízkých (LEO) a středních (MEO) drahách se zobrazují v pohledu se Zemí uprostřed. Zapnutí společné volby zachová nastavené přiblížení. Družice na vyšších drahách mohou být mimo záběr. Glóbus a vzdálenosti družic používají stejné měřítko. Tečky družic mají na všech drahách stejnou velikost a krytí přibližně 22 %.
+
+Polohy jsou průběžné odhady podle času počítače a orbitálních dat ze skupiny aktivních družic CelesTrak. Pro první stažení je potřeba internet. Při výpadku zdroje lze dočasně použít dříve stažená data. [Zdroj a způsob výpočtu](../web/assets/jarvis/README.cs.md#družice-země).
+
+### Sluneční soustava
+
+Natočením glóbu se mění směr pohledu z prostoru u Země. Slunce, Měsíc a planety se objeví s popisky, když se dostanou před kameru do záběru. Volba **Slunce jako střed** otevře ortografický přehled celé soustavy i při vypnutém pohledu od Země. Ve výchozím stavu je vypnutá. Pokud jsou zapnuté oba pohledy, zobrazí se přehled od Slunce. Zvětšení, natočení a posunutí se pro oba pohledy pamatují samostatně až do zavření aplikace. Všechny tři volby se ukládají mezi spuštěními.
+
+Oba pohledy používají stejné heliocentrické souřadnice v astronomických jednotkách. Perspektivní pohled používá společné měřítko pro velikosti těles i vzdálenosti. Značky vzdálených těles mají minimální průměr přibližně tři obrazové body, aby zůstaly viditelné. Ortografický přehled používá zvětšené značky. Dráhy mají v obou pohledech tenké průsvitné čáry. Vzorky dráhy Země zahrnují její aktuální polohu a blízké okolí, takže dráha prochází přesně středem glóbu. Polohy odpovídají aktuálnímu času počítače a přepočítávají se jednou za minutu. Hvězdy tvoří vzdálené pozadí ve skutečných směrech podle katalogu. Po zapnutí se podklady načtou z místní instalace. WebGL vykresluje hvězdy, dráhy a tělesa ve třech dávkách. Při vypnutých efektech se pohled od Slunce překresluje jen při změně zobrazení nebo poloh těles. Canvas 2D používá řidší výběr hvězd. [Zdroj a obnova dat](../web/assets/jarvis/README.cs.md#hvězdy-a-polohy-těles).
+
+Dráha Měsíce sleduje přibližně jeden oběh kolem Země. V obou pohledech se posouvá se Zemí a prochází aktuální polohou Měsíce. V přehledu celé soustavy je kvůli měřítku těsně u značky Země.
 
 ### Projektová bublina v Jarvisu a u Avatara
 
@@ -186,28 +210,24 @@ Přehled **Znalosti** podporuje připnutí konkrétního rozhovoru, tématu, sez
 nebo projektu jako samostatné bubliny. Volba **Zobrazovat připnuté bubliny** řídí jejich
 viditelnost v obou scénách. Více popisuje [Mapa znalostí](conversation.cs.md#mapa-znalostí-paměť-a-projekty).
 
-Následující část popisuje starší tematické projektové záznamy. U témat, která je už mají,
-se dají otevřít tlačítkem **Starší projektové záznamy** v podrobnostech znalostí.
-
-Z podrobností tématu můžeš otevřít editor jeho existujících projektových záznamů.
-Ulož krátký stav, potvrzená rozhodnutí a otevřené kroky. V editoru
-vyhledej zprávy a zvol, které zprávy nebo jejich přílohy připojit jako podklady.
-
-Bubliny se objeví kolem hologramu nebo Avatara. Kliknutí otevře editor příslušného projektu.
-Menší bubliny zaměří rozhodnutí, otevřené kroky nebo podklady, pokud daná část obsahuje záznamy.
+Bubliny se objeví kolem hologramu nebo Avatara. Kliknutí otevře malé okno s detailem připnuté položky.
 U Avatara vychází velikost bublin z výchozího portrétu. Při plynulém oddálení na celou postavu
 se bubliny postupně zmenšují spolu s postavou.
-Další bubliny využívají největší volné mezery v prostoru při výchozím pohledu a mají mírně
-odlišné vzdálenosti od středu. Při otáčení scény se vzdálenější bubliny postupně zeslabují
-až na 25 % krytí. Tažení levým tlačítkem otáčí pohled,
+Pružné spojnice sledují hlavu Avatara. Bubliny ji následují s mírným zpožděním a po pohybu
+se zhoupnou jako balónky. Při systémovém nastavení omezeného pohybu následují hlavu okamžitě
+a bez zhoupnutí.
+U Jarvise se při přiblížení bubliny rozestoupí a jejich průměr je omezen velikostí po použití **Reset pozice**.
+Připnuté bubliny se rozmisťují kolem středu ve třech rozměrech. Po změně
+obsahu se během přibližně 2,4 sekundy zvětší a posunou dál od středu až na svou běžnou
+maximální velikost a vzdálenost. Během 30 dnů bez změny se postupně zmenší na 62 %
+maximálního průměru a přiblíží na 72 % maximální vzdálenosti. Při zapnutém omezení pohybu se změna
+projeví ihned. Při otáčení scény se kresba vzdálenějších bublin zeslabuje až na 25 %
+běžného krytí. Popisky ve světlém motivu zůstávají výraznější, aby byly čitelné i na světlé výplni.
+Vzdálenost nemění krytí ikon.
+Tažení levým tlačítkem otáčí pohled,
 pravé tlačítko ho posouvá, kolečko přibližuje. U Jarvise lze po zaměření scény posouvat
 i pomocí **Alt + šipky**. Volná část scény zůstává ovladatelná.
-U postavičky na ploše zůstávají při zapnutém proklikávání dostupné i bubliny a jejich editor.
-Tlačítko **Použít v rozhovoru** v editoru naváže na připojené téma a nad otázkou zobrazí název aktivního projektu.
-Běžné prohlížení na výběr kontextu nemá vliv. **Zobrazovat projektové bubliny** v nastavení
-**Zobrazení** skryje bubliny ve scéně. Správa z tématu, hledání i aktivní kontext rozhovoru fungují dál.
-
-Ukládání, zálohování a sdílení popisují [Projektové záznamy](conversation.cs.md#projektové-záznamy).
+U postavičky na ploše zůstávají při zapnutém proklikávání dostupné bubliny i podrobnosti ve Znalostech.
 
 ## Stíny a barevné úpravy avatara
 

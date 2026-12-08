@@ -144,9 +144,13 @@ Text conversations, summaries and explicitly saved memories are stored in SQLite
 ## Appearance
 
 Open **Settings → Application settings → Appearance** on the conversation page.
-Choose a **Dark / Light** theme and **Green, Blue, Violet, Rose, Amber or Jarvis** palette.
+Choose a **Dark / Light** theme and an **Amber, Blue, Gray, Green, Purple, Rose or Turquoise** palette.
+**Gray** uses shades of gray for surfaces, text, controls and the hologram. Status colors for
+errors, recording and other meaningful indicators retain their color.
 The **Jarvis** variant uses turquoise shades matching the display mode of the same name; its dark theme has an almost black base and an accent matching the outer waves. It also works in the light theme and can be selected independently of the avatar background.
-The hologram and its glow use the selected palette's hue. The **Jarvis** palette preserves its original turquoise.
+The hologram and its glow use the selected palette's hue. **Turquoise** preserves Jarvis's
+original hue. In the dark theme it uses a nearly black base and an accent matching the outer
+waves. It also works in the light theme and can be selected independently of the avatar background.
 Changes immediately affect forms, chat, Markdown, statuses, notifications and the avatar background.
 They do not alter the VRM model's lighting or materials.
 

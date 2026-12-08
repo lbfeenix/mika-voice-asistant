@@ -19,10 +19,11 @@
           <select id="themeColor" data-i18n-sort>
             <option value="amber">Amber</option>
             <option value="blue">Blue</option>
+            <option value="gray">Gray</option>
             <option value="green" selected>Green</option>
-            <option value="jarvis" data-i18n-ignore>Jarvis</option>
             <option value="violet">Purple</option>
             <option value="rose">Rose</option>
+            <option value="turquoise">Turquoise</option>
           </select>
         </div>
       </div>
@@ -141,8 +142,16 @@
       </label>
       <div id="jarvisSettingsFields" class="form-group" hidden>
         <label class="checkbox">
-          <input type="checkbox" id="jarvisIdle" checked />
-          Automatic planet rotation
+          <input type="checkbox" id="jarvisShowEffects" checked />
+          Show effects
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" id="jarvisShowSolarSystem" checked />
+          Show Earth and the solar system
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" id="jarvisSunCentered" />
+          Sun at the center
         </label>
         <button id="jarvisResetPosition" type="button" class="secondary">Reset position</button>
         <p class="hint">
@@ -908,7 +917,7 @@ přestaň tančit</textarea>
       Start Ollama to list its installed models. To use Home Assistant or flexible Mika commands,
       choose a local model that supports tool calling.
     </p>
-    <fieldset id="ollamaWebSettings" class="form-fieldset form-group" hidden>
+    <fieldset id="ollamaWebSettings" class="form-fieldset" hidden>
       <legend class="form-legend-medium">Web search</legend>
       <label for="ollamaWebProvider">Search provider</label>
       <select id="ollamaWebProvider" disabled>
@@ -1383,7 +1392,7 @@ přestaň tančit</textarea>
       </details>
     </fieldset>
     <fieldset id="topicHistoryBox" class="form-fieldset" aria-labelledby="topicHistoryHeading">
-      <legend id="topicHistoryHeading">Topics and message history</legend>
+      <legend id="topicHistoryHeading">Topic organization</legend>
       <label class="checkbox">
         <input id="topicsEnabled" type="checkbox" checked />
         Automatically organize messages into topics
@@ -1397,12 +1406,12 @@ přestaň tančit</textarea>
         id="manageTopics"
         data-popup-toggle
         aria-haspopup="dialog"
-        aria-controls="topicManager"
+        aria-controls="knowledgeDialog"
         aria-expanded="false"
         type="button"
         class="secondary"
       >
-        Topics and message history
+        Show message history
       </button>
     </fieldset>
     <fieldset id="savedMemoriesBox" class="form-fieldset" aria-labelledby="savedMemoriesHeading">
@@ -1785,9 +1794,9 @@ Konec</textarea>
         <button id="vocalLibraryAdd" type="button" class="secondary">Add vocal reaction</button>
       </div>
       <template id="vocalReactionEditorTemplate">
-        <div class="vrma-item vocal-library-group">
+        <div class="disclosure-row vrma-item vocal-library-group">
           <details
-            class="vrma-rules vocal-library-rules"
+            class="list-disclosure vrma-rules vocal-library-rules"
             name="vocal-reaction-settings"
             data-vocal-part="rules"
           >
@@ -1825,7 +1834,7 @@ Konec</textarea>
         </div>
       </template>
       <p id="noVocalReactions" hidden>Add a vocal reaction to start generating sounds.</p>
-      <div id="vocalLibraryGroups" class="vrma-items"></div>
+      <div id="vocalLibraryGroups" class="disclosure-list vrma-items"></div>
       <p id="vocalLibraryStatus" class="hint" role="status" aria-live="polite"></p>
     </div>
   </details>
@@ -1847,8 +1856,12 @@ Konec</textarea>
       </label>
     </template>
     <template id="eventReactionEditorTemplate">
-      <div class="vrma-item event-item">
-        <details class="event-rules" name="event-definitions" data-reaction-part="rules">
+      <div class="disclosure-row vrma-item event-item">
+        <details
+          class="list-disclosure event-rules"
+          name="event-definitions"
+          data-reaction-part="rules"
+        >
           <summary>
             <span data-reaction-part="title"></span>
             <small data-reaction-part="meta" data-i18n-ignore></small>
@@ -1875,17 +1888,20 @@ Konec</textarea>
           </label>
           <div class="appearance-grid">
             <div>
+              <fieldset class="form-fieldset event-animations">
+                <legend>Animation</legend>
+                <div data-reaction-part="motions"></div>
+              </fieldset>
               <p class="hint">
                 Choose animations for this event. Ordered playback follows the selection numbers;
                 use the arrows to change it.
               </p>
-              <fieldset class="event-animations" data-reaction-part="motions"></fieldset>
               <p class="hint" data-reaction-part="no-animations" hidden>
                 No animations are available yet.
               </p>
             </div>
             <div data-reaction-part="parts">
-              <fieldset class="event-animations" data-field="clickParts">
+              <fieldset class="form-fieldset event-animations" data-field="clickParts">
                 <legend>Double-click areas</legend>
                 <label class="checkbox">
                   <input type="checkbox" value="any" />
@@ -2021,7 +2037,7 @@ Konec</textarea>
         </div>
       </div>
     </template>
-    <div id="reactionItems" class="event-list"></div>
+    <div id="reactionItems" class="disclosure-list"></div>
     <p id="reactionStatus" class="hint" role="status" aria-live="polite" data-template-help>
       Reactions use the conversation volume. Their phrases and response variants use the
       conversation language. Regenerate other languages in Languages.
@@ -2802,9 +2818,9 @@ Konec</textarea>
           </h4>
         </template>
         <template id="animationEditorTemplate">
-          <div class="vrma-item">
+          <div class="disclosure-row vrma-item">
             <details
-              class="vrma-rules"
+              class="list-disclosure vrma-rules"
               name="avatar-animation-settings"
               data-animation-part="rules"
             >
@@ -2887,7 +2903,7 @@ Konec</textarea>
             </div>
           </div>
         </template>
-        <div id="vrmaItems" class="vrma-items"></div>
+        <div id="vrmaItems" class="disclosure-list vrma-items"></div>
       </fieldset>
     </div>
   </details>
@@ -2909,9 +2925,9 @@ Konec</textarea>
       </label>
     </template>
     <template id="statesEventRulesTemplate">
-      <div class="vrma-item event-item">
+      <div class="disclosure-row vrma-item event-item">
         <details
-          class="event-rules state-rules"
+          class="list-disclosure event-rules state-rules"
           name="companion-state-settings"
           data-state-part="rules"
         >
@@ -2946,14 +2962,14 @@ Konec</textarea>
             animation loops; a single-frame pose is held.
           </p>
           <div class="state-event-columns">
-            <div role="group" data-state-part="startEvents-group">
-              <h4 data-state-part="startEvents-heading">Starting events</h4>
+            <fieldset class="form-fieldset">
+              <legend>Starting events</legend>
               <div class="state-event-options" data-state-part="startEvents"></div>
-            </div>
-            <div role="group" data-state-part="endEvents-group">
-              <h4 data-state-part="endEvents-heading">Ending events</h4>
+            </fieldset>
+            <fieldset class="form-fieldset">
+              <legend>Ending events</legend>
               <div class="state-event-options" data-state-part="endEvents"></div>
-            </div>
+            </fieldset>
           </div>
           <label class="checkbox">
             <span>Disable spontaneous remarks</span>
@@ -2971,14 +2987,14 @@ Konec</textarea>
         </div>
       </div>
     </template>
-    <div id="stateItems" class="event-list"></div>
+    <div id="stateItems" class="disclosure-list"></div>
     <p id="stateStatus" class="hint" role="status" aria-live="polite"></p>
   </details>
 </div>
 
 <!-- Templates shared by runtime and recognition settings. -->
 <template id="settingsBoxTemplate">
-  <fieldset><legend></legend></fieldset>
+  <fieldset class="form-fieldset"><legend></legend></fieldset>
 </template>
 
 <template id="settingsCheckboxTemplate">
@@ -2997,7 +3013,7 @@ Konec</textarea>
 </template>
 
 <template id="settingsExpandedGroupTemplate">
-  <fieldset class="form-fieldset form-group">
+  <fieldset class="form-fieldset">
     <legend data-setting-title class="form-legend-medium"></legend>
     <p class="hint" data-setting-help></p>
     <div class="form-grid" data-setting-grid></div>

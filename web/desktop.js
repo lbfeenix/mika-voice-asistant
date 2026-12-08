@@ -74,7 +74,7 @@
     if (!window.HlasDesktop.companion || !current.clickThrough) return;
     const target = document.elementFromPoint(x, y);
     const control = !!target?.closest(
-      '.desktop-toolbar, .desktop-resize-edge, #projectBubbleEditor, button, [role="img"]:not(#jarvisAvatar)',
+      '.desktop-toolbar, .desktop-resize-edge, #knowledgeDialog, button, [role="img"]:not(#jarvisAvatar)',
     );
     const avatar = !!window.HlasAvatarDesktopHit?.(x, y);
     bridge.hit(pressed || control || avatar);

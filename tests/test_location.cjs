@@ -23,7 +23,12 @@ Object.defineProperty(w.navigator, 'geolocation', {
   },
 });
 let config = { values: {}, csrf: 'test' };
+const lookups = [];
 w.fetch = async (path, options = {}) => {
+  if (path === '/api/location/geocode') {
+    lookups.push(options);
+    return { ok: true, json: async () => ({ location: { latitude: 49.59, longitude: 17.25 } }) };
+  }
   if (options.body) Object.assign(config.values, JSON.parse(options.body).values);
   return {
     ok: true,
@@ -44,12 +49,21 @@ const settle = () => new Promise((r) => setImmediate(r));
   el('staticLocation').value = 'Olomouc, Česko';
   el('staticLocation').dispatchEvent(new w.Event('input'));
   assert.equal((await w.HlasLocation.resolve()).text, 'Olomouc, Česko');
+  const coordinates = await w.HlasLocation.coordinates();
+  assert.equal(coordinates.latitude, 49.59);
+  assert.equal(coordinates.longitude, 17.25);
+  assert.equal(lookups[0].headers['X-Local-Token'], 'test');
+  assert.deepEqual(JSON.parse(lookups[0].body).location, {
+    mode: 'static',
+    text: 'Olomouc, Česko',
+  });
   assert.equal(requests.length, 0);
   assert.equal(el('locationStatus').textContent, '');
   assert.equal(el('locationStatus').hidden, true);
   el('browserLocation').checked = true;
   el('browserLocation').dispatchEvent(new w.Event('change'));
   const first = w.HlasLocation.resolve();
+  const mapPosition = w.HlasLocation.coordinates();
   assert.equal(requests.length, 1, 'Share an in-progress location request');
   assert.equal(requests[0].options.enableHighAccuracy, false);
   assert.equal(requests[0].options.timeout, 12000);
@@ -59,6 +73,8 @@ const settle = () => new Promise((r) => setImmediate(r));
   assert.equal(position.mode, 'browser');
   assert.equal(position.latitude, 49.59);
   assert.equal(position.text, undefined, 'Do not attach the home address when travelling');
+  assert.equal((await mapPosition).latitude, 49.59);
+  assert.equal(lookups.length, 1, 'Browser coordinates stay on the client for the map');
   await w.HlasSettings.flush();
   const storage = JSON.parse(w.localStorage.getItem('hlas.device.v1'));
   assert.equal(storage.values.browserLocation, true);
@@ -86,6 +102,7 @@ const settle = () => new Promise((r) => setImmediate(r));
   el('staticLocation').value = '';
   el('staticLocation').dispatchEvent(new w.Event('input'));
   assert.equal(await w.HlasLocation.resolve(), null);
+  assert.equal(await w.HlasLocation.coordinates(), null);
   await w.HlasSettings.flush();
   assert.equal(config.values.staticLocation, '', 'Clearing the saved address must persist');
   await settle();
