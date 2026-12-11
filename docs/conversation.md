@@ -35,7 +35,7 @@ An empty question is allowed and receives a request to describe/summarize the fi
 Automatically sent voice questions include the currently selected attachments.
 
 Attachments are stored in `.local/files/YYYY/MM/` with UTC timestamps and random IDs in their names.
-SQLite stores original names, relative paths, sizes, checksums and message associations.
+[SQLite](https://sqlite.org/) stores original names, relative paths, sizes, checksums and message associations.
 They are saved with the question even if the answer later fails.
 Click their names in history to download them. Reopening a conversation includes them for the model again
 if the original exchange is still in context. By default, attachments in one context are limited to 20 MiB and 100,000 text characters; both budgets are configurable.
@@ -96,7 +96,7 @@ The archive no longer has the original 25-exchange limit. By default, the model 
 exchanges within 100,000 characters plus the current question. Message and character limits are editable in
 **Settings → Conversation, storage and performance**; context retains complete question/answer pairs,
 and shortening it does not delete the archive. Older content remains stored and is summarized automatically when enabled.
-Explicitly saved memories are also available; see below.
+The model can also use explicitly saved memory entries as described below.
 Remaining enhancements are tracked in [FUTURE_WORK.md](../FUTURE_WORK.md).
 
 Today's backup is updated using the SQLite backup API at startup, after settings changes and when responses
@@ -126,13 +126,15 @@ Tests: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ### Summaries and memories
 
-The settings panel has three sections that stay open: **Summary of the selected saved conversation** (preferences, content, sources and regeneration), **Topic organization** (automatic classification and a link to history in Knowledge), and **Saved memories** (memory use, search, pagination and editing). Refresh both summaries and memories above these sections. Original source messages are still expandable.
+The settings panel contains **Conversations**, **Summary of the selected saved conversation**, **Topic organization**, and **Saved memories**. Use the shared refresh control above the sections. The summary's source messages can be expanded.
+
+Under **Conversations**, set the pause after which Mika starts another conversation. The default is 120 minutes since the last completed exchange. Set it to zero to disable automatic splitting. Once the pause has elapsed, Mika creates a new conversation after completing the next regular response. Local commands, unanswered questions and waiting alone leave the conversation intact. Selecting a saved conversation keeps the first regular question there. Explicitly following up on a message or topic likewise keeps the question in the current conversation. The new conversation can still use relevant topics and memory entries according to your settings.
 
 When topic organization is enabled, background topic classification and summaries replace automatic summaries of individual conversations. The following automatic conversation-summary behavior applies when topic organization is disabled. Manually rebuilding an old summary remains available and uses an additional AI request.
 
 **Settings → Summaries and memories** has two independent options, both enabled by default:
 **Use automatic conversation summaries** and **Use saved memories across conversations**.
-Disabling use does not delete saved data. A summary belongs to one conversation; memories are shared by this installation.
+Disabling use does not delete saved data. A summary belongs to one conversation. The installation shares memory entries across conversations.
 
 After a regular reply is saved, Mika updates the summary of older completed messages outside the
 context window in the background once at least four unsummarized exchanges accumulate. Voice
@@ -152,26 +154,25 @@ Generating a summary uses additional requests and counts against the connected a
 If generation fails, Mika keeps the previous summary and displays a warning next to the corresponding reply.
 
 Say or type **Mika, remember that I like astronomy** to save exactly `I like astronomy`,
-without model inference or an LLM call; acknowledgment commits together with the saved memory.
+without model inference or an LLM call. Mika saves the acknowledgment and memory entry in one transaction.
 The command also works without an address, or in Czech, for example **Miko, zapamatuj si, mám rád astronomii**.
 It uses the current address and language profiles, ignores case and accents and must start the question.
 It does not resolve references such as “remember this”: state the complete fact. Questions with attachments go to the normal model.
 Voice commands still follow addressing and transcript-submission rules. The **Commands** overview also lists memory saving using the current language and configured prefixes. Editing happens in the panel; deletion is also available through a forgetting command, described below.
 
-The panel supports adding, editing and deleting memories of 1,000 characters each, with search and pages of 100 entries; identical new text does not create duplicates.
+The panel supports adding, editing and deleting memory entries of up to 1,000 characters each, with search and pages of 100 entries; identical new text does not create duplicates.
 Entries retain creation/update dates and a source conversation link and message ID when saved by command.
 Soft-deleting the source chat retains its memories and marks their source as deleted; links are physically removed only during permanent cleanup. Unsaved edits survive a failed save.
-A local full-text index retrieves at most 20 candidates plus the three most recently updated memories. Selection among these uses shared words with accents removed,
+A local full-text index retrieves at most 20 candidates plus the three most recently updated memory entries. Selection among these uses shared words with accents removed,
 up to 12 entries and 8,000 characters; this is simple matching without embeddings or synonym recognition.
-When enabled, the conversation model receives selected facts. Disabling memories does not filter the same facts out of original messages or the current conversation summary. They are supplied as reference data;
+When enabled, the conversation model receives selected facts. Disabling memory use does not filter the same facts out of original messages or the current conversation summary. They are supplied as reference data;
 the current question and profile take precedence. When model commands are enabled, validated tools additionally support explicit saving and forgetting, as described below.
 
 Memories and summaries are stored in SQLite and included in normal backups and restoration.
 Deleting a memory does not remove the fact from original messages, summaries, exports or older backups.
 Changes apply to the next request; context already sent cannot be recalled.
 Personal facts are not inferred automatically and ordinary ChatGPT history is not imported.
-Options and the **Save a memory** system event belong in `.local/config.json` with defaults in `config.defaults.json`. **Event reactions** lets you edit Czech/English prefixes, responses, animations, selection, timing and repeat interval. The default reaction is a short acknowledgment and a nod. Speech and animation start only after a successful write; ordinary answer reading is skipped to prevent duplicate speech. Empty responses retain a chat acknowledgment without event speech; empty animations disable motion. Disabling the event or clearing its phrases disables the respective command. Preview plays the reaction without saving; double-click is unavailable for this event because it provides no text to save.
-Commands for saving and forgetting memories are configured exclusively through the corresponding event phrases in `eventReactions`. Empty phrases disable the command; authored text and language variants are preserved.
+Exact Czech and English phrases for saving and forgetting are listed in `data/conversation_memory.json`. In **Event reactions**, configure one optional **Knowledge - changed** reaction for successful Knowledge changes. Memory commands work even with this reaction disabled. When speech playback is enabled, Mika reads the specific confirmation once. On update, separate save and forget reactions are replaced by the default shared reaction.
 Summary instructions and localized acknowledgments live separately in `data/conversation_memory.json`.
 
 Validation: `python -m unittest tests.test_conversation_memory tests.test_backend`, `node tests/test_conversation_memory.cjs`.
@@ -190,7 +191,7 @@ when opening or closing it. Each list shows at most one expanded item. A topic's
 its source conversations, and a conversation's details show the topics that include its
 messages. Each link shows the number of messages.
 
-**Memory** includes the system **Memories** list used by the “remember” command. You can name
+**Memory** includes the system **Memories** list used by the “remember that” command. Manage the same entries under **Settings → Summaries and memories → Saved memories**. You can name
 and edit custom lists. Edit the overall Memory summary, individual list summaries and entries
 manually. The existing memory setting controls whether saved memories are selected for an
 answer. A custom list entry can reference a message by the number shown in **Messages**.
@@ -216,37 +217,42 @@ A backup made before the upgrade contains the original database.
 
 **Messages**, the first tab in **Knowledge**, offers full-text search and 50 messages per page. It can show every message or only the active conversation. **Show message history** in the conversation or topic details opens the same tab filtered to that item. Live chat loads a bounded recent window (at least 200 messages). Older content remains in history. Separate links allow one message to belong to several topics or none.
 
+Each message in history shows the name of its source conversation. Browsing history preserves your draft and where it will be sent.
+
+In the top right of a completed message, click the branching arrow labeled **Follow up on this message** to attach its text as a source to your draft question. Below the draft, Mika shows the message number, a preview and a control to remove the source. Send the question manually. The model receives the selected message even from an older conversation beyond its usual context window. For messages longer than 12,000 characters, it receives the first and last 6,000 characters with the omission marked. The selection applies to one question and includes only the message text. A cloud model receives the text with the question.
+
 Checkboxes select up to 500 messages across pages. Shift-click selects a range on the current page. Create a topic from the selected messages or choose bulk action targets in **Assign selected messages to topics**. In the details of an existing topic, rename, close, reopen it or merge it into another topic. **Resume this topic** prioritizes its context without forcing related detours into it. Clear continuation under **Topic organization** in history. Manual assignments are marked and protected. Releasing them returns the links to automatic management. Removal bars automatic reassignment to the topic. **Allow automatic assignment again** removes that restriction for checked topics and clears global exclusions. Clear global exclusions even without selecting a topic. Undo the last bulk change if organization has left the data unchanged.
 
 **Automatically organize messages into topics** defaults to enabled, initially for new messages only. One occasional request to the same selected conversation model classifies messages and summarizes topics without action tools. Defaults: batches of 12 messages, publishing a topic after 4 related messages, at most 8 attempts per UTC day and at least 600 seconds between calls. Individual user and assistant messages count. Configure these under **Topic organization**; zero daily requests stops organization calls. When using ChatGPT, auxiliary requests count toward service usage. The separate request count does not give an exact credit balance.
 
 Disabling automation retains data and manual controls. Under **Topic organization** in history, recomputing unassigned messages or the entire history, including old messages, requires confirmation, preserves manual interventions and runs in stoppable batches with progress; it resumes after restart. It remains available with automation off. Limits and intervals include manual recomputation and failed attempts and survive restart. Ordinary answers do not wait for organization.
 
-Summaries are bounded working views, not exhaustive transcripts. The model receives a text batch, several candidate topics and source excerpts; long messages have marked beginning/end excerpts. Corrections and deletion invalidate affected summaries and queue only a bounded recent topic batch for rebuilding, not the entire archive. Concurrent results based on changed data are discarded. Personal memories are never created automatically.
+Summaries are bounded working views, not exhaustive transcripts. The model receives a text batch, several candidate topics and source excerpts; long messages have marked beginning/end excerpts. Corrections and deletion invalidate affected summaries and queue only a bounded recent topic batch for rebuilding, not the entire archive. Concurrent results based on changed data are discarded. Saving personal information to memory requires an explicit request or manual entry.
 
 **Delete selected messages** works independently of automation and performs only soft deletion: it sets `messages.deleted_at`, retaining original content, links and attachments. Marked messages are excluded from history, topics, new exports, search and AI context; their attachments cannot be downloaded even through an old link. Affected summaries are invalidated and stale organization results discarded. Deleting an entire conversation works the same way and also hides that conversation. An orphan question or answer after partial exchange deletion is not sent as conversation context.
 
-The dialog explains attachment retention. A checkbox, unchecked by default, offers soft deletion of related saved memories; these are hidden and no longer used. Retained memories mark their deleted source and lose their physical message link during later cleanup. Separate memory-editor deletion and explicit forgetting are unchanged.
+The dialog explains attachment retention. A checkbox, unchecked by default, offers soft deletion of related memory entries; these are hidden and no longer used. Retained entries mark their deleted source and lose their physical message link during later cleanup. Separate memory-editor deletion and explicit forgetting are unchanged.
 
-**Permanently clean deleted messages (count)** under **Topic organization** displays the total number of soft-deleted messages across this installation. Only its separate confirmation dialog, showing message, attachment and marked-memory counts, permanently removes them from the current database and disk. A changed scope requires renewed confirmation. Physically shared files remain while another retained attachment uses them. Existing backups and exports are unchanged. The interface provides neither a deleted-message browser nor a restore button; before cleanup, restoration requires manual database changes.
+**Permanently clean deleted messages (count)** under **Topic organization** displays the total number of soft-deleted messages across this installation. Only its separate confirmation dialog, showing message, attachment and marked memory entry counts, permanently removes them from the current database and disk. A changed scope requires renewed confirmation. Physically shared files remain while another retained attachment uses them. Existing backups and exports are unchanged. The interface provides neither a deleted-message browser nor a restore button; before cleanup, restoration requires manual database changes.
 
 Settings live in `.local/config.json` with defaults in `config.defaults.json`; model instructions live in `data/topic_organization.json`. Tests without real AI calls: `python -m unittest tests.test_topics tests.test_topics_http`, `node tests/test_topics.cjs`. Larger-history benchmark: `python scripts/benchmark_topics.py`, output `test-output/topics-benchmark.json`. The following table summarizes remaining implementation and validation; FUTURE_WORK contains the detailed list.
 
 ### Remaining communication-organization work
 
-As of November 15, 2026, topics, bulk controls and soft deletion with permanent cleanup are implemented. [FUTURE_WORK.md](../FUTURE_WORK.md) tracks the remaining tasks.
+As of December 11, 2026, topics, bulk controls and soft deletion with permanent cleanup are implemented. [FUTURE_WORK.md](../FUTURE_WORK.md) tracks the remaining tasks.
 
 | Area | Current status |
 | --- | --- |
-| Automatic time-based sessions, correction and merging | Not implemented; current saved conversations are not created this way automatically. |
-| Unified Now / History / Conversations / Topics / Memory views | Partial: live chat, history with topics and a memory editor exist; the target unified interface remains outstanding. |
-| Resuming a specific older message and a separate temporary mode without long-term memory | Not implemented; resuming an entire topic already works. |
-| Spoken and typed commands that change topic assignments and merge topics | Not implemented; current changes use buttons and checkboxes. |
+| Automatic conversation splitting | Mika starts a saved conversation after a configurable pause. Farewells, addressing Mika again and correcting automatic boundaries remain to be evaluated. |
+| Connecting the active conversation to Knowledge history | Messages show their source conversation. Filter history to the active conversation and return to the draft when following up on a message. |
+| Following up on a specific older message | Available in the **Messages** tab in Knowledge for one manually submitted question. |
+| Separate temporary mode without long-term memory | Remains to be implemented. |
+| Voice and text commands in Knowledge | Link conversations, topics and projects and pin or unpin bubbles. Merge topics manually. |
 | Structured decisions, open questions, per-claim provenance and validity | Currently one text summary and model instructions; a separate data design remains outstanding. |
 | Semantic search, synonyms and targeted retrieval of longer original passages | Currently local full-text search and bounded excerpts; the need and design of an extension require evaluation. |
 | Actual classification/summary quality, ChatGPT consumption and visual interface review | Requires real-world validation. Automated tests did not call a real model and appearance was not checked in a browser. |
 
-Automated verification of completed functionality: 118 Python tests in the selected suite and all 88 JavaScript test files passed. The local benchmark used 100,000 messages and 10,000 memories; it does not measure the entire application with AI, TTS and normal backups or guarantee its capacity. Results are in `test-output/topics-benchmark.json`, logs in `logs/soft-delete-*.log`. Restart the server and reload the page to load the new version.
+Automated verification of completed functionality: 118 Python tests in the selected suite and all 88 JavaScript test files passed. The local benchmark used 100,000 messages and 10,000 memory entries; it does not measure the entire application with AI, TTS and normal backups or guarantee its capacity. Results are in `test-output/topics-benchmark.json`, logs in `logs/soft-delete-*.log`. Restart the server and reload the page to load the new version.
 
 ### Flexible local commands through the model
 
@@ -254,13 +260,17 @@ Automated verification of completed functionality: 118 Python tests in the selec
 
 For every question, the catalog is built directly from event definitions without a separate action allowlist. Each **Event reactions** entry has **Allow the model to trigger this event** (`modelCallable`) and editable **Event meaning for the model (English)** (`modelDescription`). Defaults expose user commands, including camera controls, repeating the reply and stopping speech; automatic events such as idle, waiting, speaking, error and rejection are disabled for the model. An event must also be enabled, have at least one phrase in the conversation language and an available handler in the submitting page. Phrases are examples for the model, which can interpret equivalent wording. A custom event with an empty description uses its name. Older definitions inherit missing model fields from distribution defaults by system function; explicit disabling, empty descriptions and custom settings are preserved. The model returns a real identifier rather than command text for matching again; the server validates identifiers, arguments and current availability.
 
-Confirmation texts for local actions and saving or forgetting memories come exclusively from the corresponding event responses. An empty text list adds no fallback acknowledgment; assigned audio reactions or animations may still run without text.
+For Knowledge changes, including saving and forgetting memory entries, the result determines the confirmation text. Other local actions use their event responses.
 
-The model can phrase an explicitly requested fact concisely through the memory-saving tool. Exact local saving commands still retain literal text. The **Forget a memory** system event has its own phrases, responses and animations; its default is a short acknowledgment and a nod. **Mika, forget that I like astronomy** locally removes the single exactly matching memory (ignoring case and accents). For paraphrases or spelling errors, the model can select the semantically matching ID. It should ask when multiple targets are possible; one action never clears the entire library.
+The model can express an explicitly requested fact more concisely with the memory tool. An exact local save command stores the literal text. **Mika, forget that I like astronomy** locally removes one exact match, ignoring case and accents. For a paraphrase or spelling error, the model can select a semantically matching ID. It should ask when several entries could match.
 
-When memory use is enabled, selecting a memory to forget can send a bounded selection of at most 23 candidate and recent memories of 1,000 characters each to the model, in addition to normal relevant-memory selection. Disabling memory use excludes that catalog and the model forgetting tool; exact local forgetting and manual management still work. Forgetting does not delete original messages, summaries, exports or backups, and the same facts may remain in the current chat context.
+In a regular spoken or typed request, link one conversation to a topic or project, or one topic to a project. For example, say “Mika, link the current conversation to the Avatar motion topic” or “Mika, add the Avatar motion topic to the Mika project.” When you link a whole conversation to a topic, the link appears in both Knowledge details and can be removed from either. Individual message assignments are independent of that link.
 
-Memory changes and acknowledgment text commit together in one transaction. Music and listening operations execute only in the page that submitted the question; the server waits for its result. A single claim prevents polling from replaying an action, and interruption cancels actions not yet executed. An operation already started cannot be undone by interruption. Failure, rejection or missing acknowledgment does not create a successful exchange and never automatically retries the action. Success plays the configured response and animations without duplicate ordinary answer reading.
+Use “Pin the Avatar motion topic as a bubble” to pin an existing conversation, memory list, project or topic. “Unpin the Avatar motion topic bubble” removes the pin. Mika asks for clarification when a title is ambiguous or missing. Repeating an already completed change triggers no additional reaction. Flexible requests require local model commands to be enabled and a model that supports tools.
+
+With memory enabled, Mika can send the model up to 23 candidate and recent memory entries of up to 1,000 characters each when deciding which entry to forget. This is in addition to the usual relevant entries. With memory use disabled, the catalog and model forgetting tool are unavailable. Exact local forgetting and manual management still work. Original messages, summaries, exports and backups retain their content, so the same information can still appear in the current chat context.
+
+Memory changes and acknowledgment text commit together in one transaction. Music and listening operations execute only in the page that submitted the question; the server waits for its result. A single claim prevents polling from replaying an action, and interruption cancels actions not yet executed. An operation already started cannot be undone by interruption. Failure, rejection or missing acknowledgment does not create a successful exchange and never automatically retries the action. Success plays the configured reaction. For Knowledge changes, Mika reads the specific confirmation once when speech playback is enabled.
 
 A model response can select at most one local action; the server rejects a simultaneous batch mixing local actions and Home Assistant tools before executing that batch. Ordinary questions have no extra network classification round, though tool descriptions increase input size. Explicitly final text streams; unphased interim commentary is held until the completed response is validated. Home Assistant and summary generation may still require their own requests. Audio source access follows browser permission rules. If the selected model does not support tools, disable this option; exact local commands remain available. System action meanings and model instructions live in `data/local_tools.json`; custom names and phrases remain in event configuration.
 

@@ -44,7 +44,7 @@ kostra s animací při 30 snímcích za sekundu a intenzitě dané systémové a
 textur, klidového pohupování, pružných vlasů, mimiky a artikulace. Export živou
 postavu nijak nemění. Název souboru je například `mika-bow.vrma`.
 
-První ověření v Blenderu s aktuálním doplňkem **VRM format**:
+První ověření v [Blenderu](https://github.com/blender/blender) s aktuálním doplňkem [VRM format](https://github.com/saturday06/VRM-Addon-for-Blender):
 
 1. **File → Import → VRM (.vrm)**: otevři svoji postavu (pro tento postup VRM 1.0).
 2. Nastav snímkovou frekvenci scény na **30 fps**.

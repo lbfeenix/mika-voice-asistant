@@ -18,6 +18,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse, quote, unquote
+import uuid
 import wave
 import webbrowser
 from mika.chatgpt import ChatGPT, ConnectionError as ChatGPTError, RequestCancelled
@@ -42,7 +43,9 @@ from mika.conversation_memory import (
     remember_command,
     forget_command,
     memory_command,
+    memory_confirmation,
     memory_context,
+    memory_phrases,
     update_summary,
 )
 from mika.local_tools import LocalAction, LocalTools, development_draft_available
@@ -75,6 +78,16 @@ from mika.calendar_mcp import (
     relative_calendar_events,
 )
 from mika.calendar_questions import calendar_answer, calendar_request
+from mika.daily_briefing import (
+    automatic_briefing_state,
+    briefing_command,
+    briefing_now,
+    briefing_resources,
+    briefing_selection,
+    claim_automatic_briefing,
+    compose_briefing,
+    update_automatic_briefing,
+)
 from mika.mcp_tools import McpToolClient, McpToolServer, PROTOCOL_VERSION
 from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
 from mika.reminders import ReminderScheduler
@@ -433,7 +446,7 @@ def mika_mcp(cancel_event=None, clock=None):
     )
 
 
-def load_conversation(identifier):
+def load_conversation(identifier, *, explicit_resume=False):
     store = data_store()
     limit = max(200, store.effective_settings()["contextMaxMessages"]) + 2
     messages = store.messages(identifier, limit)
@@ -451,6 +464,8 @@ def load_conversation(identifier):
             question_created_at=None,
             answer_created_at=None,
             conversation_id=identifier,
+            explicit_conversation_resume=explicit_resume,
+            automatic_conversation_from=None,
             message="",
             summary_updated_at=None,
             summary_warning="",
@@ -642,6 +657,9 @@ def answer(
     provider="chatgpt",
     calendar_args=None,
     local_only=False,
+    message_reference=None,
+    idle_conversation=False,
+    daily_command=None,
 ):
     global AUTO_SUMMARY_CANCEL
     started = time.perf_counter()
@@ -731,30 +749,40 @@ def answer(
         llm_log = create_llm_logger(
             values["llmRequestLogging"], provider, model, identifier, db_turn
         )
-        memory_text = remember_command(question, values) if not attached else None
+        allow_local_shortcut = not (attached or message_reference)
+        memory_text = remember_command(question, values) if allow_local_shortcut else None
         forget_id = (
             forget_command(question, values, data_store().memories())
-            if not attached and memory_command(question, values, "memory-forget")
+            if allow_local_shortcut and memory_command(question, values, "memory-forget")
             else None
         )
         action = None
         model_action = False
         if memory_text or forget_id:
             kind = "memory-save" if memory_text else "memory-forget"
-            definition = next(
-                item
-                for item in values["eventReactions"]
-                if item["event"] == kind and item["enabled"]
-            )
             action = LocalAction(
-                definition["id"], kind, memory_text=memory_text, memory_id=forget_id
+                "knowledge-changed", kind, memory_text=memory_text, memory_id=forget_id
             )
-        uses_model = not action and calendar_args is None
+        uses_model = not action and calendar_args is None and daily_command is None
         if uses_model and (local_only or CHAT_CANCEL.is_set() or not values["llmEnabled"]):
             raise RequestCancelled(LLM_DISABLED)
-        context = recent_context(
-            history[:-1], values["contextMaxMessages"], values["contextMaxChars"]
-        ) + [history[-1]]
+        topics = (
+            store.topic_context(question, explicit_only=not values["topicsEnabled"])
+            if uses_model
+            else []
+        )
+        split_conversation = (
+            idle_conversation
+            and uses_model
+            and not any(topic["explicit_resume"] for topic in topics)
+        )
+        context = (
+            []
+            if split_conversation
+            else recent_context(
+                history[:-1], values["contextMaxMessages"], values["contextMaxChars"]
+            )
+        ) + [user_message]
         prompt_history = (
             model_input(context, data_store().attachment, limits=values) if uses_model else []
         )
@@ -781,6 +809,8 @@ def answer(
 
         reference = {}
         if uses_model:
+            if message_reference:
+                reference["selected_message"] = message_reference
             calendar_enabled = bool(values["googleAgendaSources"]["calendarIds"])
             if calendar_enabled and (provider == "chatgpt" or client.supports_home_tools(model)):
 
@@ -802,11 +832,11 @@ def answer(
                 )
                 if tools.tools:
                     options["local_tools"] = tools
-            topics = data_store().topic_context(question, explicit_only=not values["topicsEnabled"])
             if topics:
                 reference["topics"] = topics
             if (
-                values["summaryEnabled"]
+                not split_conversation
+                and values["summaryEnabled"]
                 and not values["topicsEnabled"]
                 and values["contextMaxMessages"]
                 and values["contextMaxChars"]
@@ -849,7 +879,18 @@ def answer(
             options["persona"] = persona
         if client_clock:
             options["client_clock"] = client_clock
-        if calendar_args is not None:
+        if daily_command:
+            text = compose_briefing(
+                GOOGLE_CONNECTION,
+                store.effective_settings,
+                client_clock,
+                location,
+                kind=daily_command,
+                markdown=True,
+                cancel_event=CHAT_CANCEL,
+            )["text"]
+            delta(text)
+        elif calendar_args is not None:
             with CHAT_STATE_LOCK:
                 CHAT["message"] = "Reading Google Calendar…"
             calendar_tools = McpToolClient(mika_mcp(CHAT_CANCEL, client_clock).rpc)
@@ -893,7 +934,25 @@ def answer(
                 action = text
                 model_action = True
         reaction = None
-        if action and action.event == "development-draft":
+        knowledge_events = ("knowledge-change", "memory-save", "memory-forget")
+        knowledge_action = action and action.event in knowledge_events
+        knowledge_command = None
+        if knowledge_action:
+            current = store.effective_settings()
+            if model_action and (
+                not current["localCommandsLLM"]
+                or (action.event == "memory-forget" and not current["memoryEnabled"])
+            ):
+                raise ValueError("The requested local tool is not available.")
+            if action.event == "knowledge-change":
+                text = ""
+                knowledge_command = (action.knowledge, identifier, current["communicationLanguage"])
+            else:
+                memory_text, forget_id = action.memory_text, action.memory_id
+                text = memory_confirmation(action.event, current)
+            with CHAT_STATE_LOCK:
+                CHAT["response_kind"] = "knowledge-command"
+        elif action and action.event == "development-draft":
             current = data_store().effective_settings()
             if not current["localCommandsLLM"] or not development_draft_available(current):
                 raise ValueError("The requested local event is no longer available.")
@@ -936,13 +995,7 @@ def answer(
             with CHAT_STATE_LOCK:
                 if CHAT_CANCEL.is_set():
                     raise RequestCancelled("The response was interrupted.")
-                CHAT["response_kind"] = (
-                    None
-                    if action.event == "reminder-list"
-                    else action.event
-                    if action.event.startswith("memory-")
-                    else "local-event"
-                )
+                CHAT["response_kind"] = None if action.event == "reminder-list" else "local-event"
             if action.event == "reminder-created":
                 reminder_scheduler().create(
                     action.reminder_text, action.reminder_due_at, notify=False
@@ -959,7 +1012,7 @@ def answer(
                     else "Scheduled reminders:\n"
                     + "\n".join(f"{item['text']} — {item['dueAt']}" for item in pending)
                 )
-            elif action.event not in ("memory-save", "memory-forget"):
+            else:
                 wait_browser_action(action, identifier, values["chatTimeoutSeconds"])
             variants = definition["text"][values["communicationLanguage"]] if definition else []
             reaction_text = format_message(secrets.choice(variants), values) if variants else ""
@@ -974,10 +1027,9 @@ def answer(
         if sources:
             assistant["sources"] = list(sources)
         transient_command = bool(
-            action
-            and action.event not in ("memory-save", "memory-forget", "reminder-list")
-            and not attached
+            action and action.event not in (*knowledge_events, "reminder-list") and not attached
         )
+        new_conversation_id = uuid.uuid4().hex if split_conversation and not action else None
         if transient_command:
             history.pop()
         else:
@@ -995,26 +1047,44 @@ def answer(
                 saved_after = data_store().messages(
                     identifier, max(200, values["contextMaxMessages"]) + 2
                 )
+                result = store.finish_turn(
+                    db_turn,
+                    text,
+                    sources,
+                    outputs=outputs,
+                    memory_text=memory_text,
+                    forget_memory_id=forget_id,
+                    knowledge_command=knowledge_command,
+                    new_conversation_id=new_conversation_id,
+                    record_exchange=uses_model and not action,
+                )
+                if knowledge_action:
+                    text, changed, generated = result
+                    assistant["content"] = text
+                    if changed:
+                        reaction = {"event": "knowledge-changed", "text": text}
+                else:
+                    generated = result
+                if generated:
+                    assistant["attachments"] = generated
+                if new_conversation_id:
+                    saved_after = [m for m in saved_after if m["turn_id"] == db_turn]
+                    history = [user_message, assistant]
                 for saved_message in saved_after:
                     if saved_message["turn_id"] == db_turn:
                         saved_message["status"] = "complete"
+                        if new_conversation_id:
+                            saved_message["conversation_id"] = new_conversation_id
                         if saved_message["role"] == "assistant":
                             saved_message.update(content=text, sources=list(sources))
-                mutation = {
-                    **({"memory_text": memory_text} if memory_text else {}),
-                    **({"forget_memory_id": forget_id} if forget_id else {}),
-                }
-                generated = data_store().finish_turn(
-                    db_turn, text, sources, outputs=outputs, **mutation
-                )
-                if generated:
-                    assistant["attachments"] = generated
-                    for saved_message in saved_after:
-                        if (
-                            saved_message["turn_id"] == db_turn
-                            and saved_message["role"] == "assistant"
-                        ):
-                            saved_message["attachments"] = generated
+                            if generated:
+                                saved_message["attachments"] = generated
+            if new_conversation_id:
+                CHAT["automatic_conversation_from"] = identifier
+                CHAT["conversation_id"] = identifier = new_conversation_id
+                CHAT["summary_updated_at"] = None
+            if uses_model and not action:
+                CHAT["explicit_conversation_resume"] = False
             CHAT.update(
                 phase="done",
                 history=history[-max(200, values["contextMaxMessages"]) :],
@@ -1630,6 +1700,20 @@ class Handler(BaseHTTPRequestHandler):
             except (ChatGPTError, OSError, StorageError, ValueError):
                 self.reply(400, {"error": "Could not open the Ollama web search settings."})
             return
+        if route == "/api/daily-briefing":
+            try:
+                selection = briefing_selection(GOOGLE_CONNECTION, data_store().effective_settings())
+                self.reply(
+                    200,
+                    {
+                        "commands": briefing_resources()["commands"],
+                        "calendar": bool(selection.get("calendarIds")),
+                        "tasks": bool(selection.get("taskListIds")),
+                    },
+                )
+            except (OSError, StorageError, ValueError):
+                self.reply(500, {"error": "Could not load daily briefing settings."})
+            return
         if route == "/api/google-agenda":
             try:
                 self.reply(
@@ -1766,12 +1850,16 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/app":
             try:
                 connection = auth().public_status()
-                self.reply(200, {"csrf": APP_TOKEN, "auth": connection})
+                self.reply(
+                    200,
+                    {"csrf": APP_TOKEN, "auth": connection, "memory_commands": memory_phrases()},
+                )
             except ChatGPTError as exc:
                 self.reply(
                     200,
                     {
                         "csrf": APP_TOKEN,
+                        "memory_commands": memory_phrases(),
                         "auth": {"connected": False, "accounts": [], "message": str(exc)},
                     },
                 )
@@ -2002,6 +2090,14 @@ class Handler(BaseHTTPRequestHandler):
                         self.reply(200, path.read_bytes(), KINDS[kind][path.suffix.lower()])
             except (OSError, ValueError):
                 self.reply(404, {"error": "Bundled asset is unavailable."})
+        elif route in (
+            "/assets/favicon/favicon-avatar.ico",
+            "/assets/favicon/favicon-avatar.png",
+            "/assets/favicon/favicon-jarvis.ico",
+            "/assets/favicon/favicon-jarvis.png",
+        ):
+            content_type = "image/png" if route.endswith(".png") else "image/vnd.microsoft.icon"
+            self.reply(200, (ROOT / "web" / route[1:]).read_bytes(), content_type)
         elif route.startswith("/assets/frames/"):
             root = (ROOT / "web/assets/frames").resolve()
             path = (ROOT / "web" / route.lstrip("/")).resolve()
@@ -2091,6 +2187,7 @@ class Handler(BaseHTTPRequestHandler):
             "/locales/cs.json",
             "/conversation.js",
             "/google-agenda.js",
+            "/daily-briefing.js",
             "/home-assistant.js",
             "/help.js",
             "/expressions.js",
@@ -2252,6 +2349,43 @@ class Handler(BaseHTTPRequestHandler):
             except WeatherUnavailable:
                 self.reply(502, {"error": "Location lookup is temporarily unavailable."})
             return
+        if route == "/api/daily-briefing":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                body = self.json_body(maximum=4096)
+                store = data_store()
+                action = body.get("action", "prepare")
+                if action in ("played", "release", "renew"):
+                    updated = update_automatic_briefing(
+                        store, body.get("date"), body.get("token"), action
+                    )
+                    self.reply(200, {"updated": updated})
+                    return
+                if action != "prepare":
+                    raise ValueError("Invalid daily briefing action.")
+                location = validate_location(body.get("location"))
+                clock = validate_clock(body.get("client_clock"))
+                day = briefing_now(clock).date().isoformat()
+                state = automatic_briefing_state(store, day)
+                if state != "available" or not store.effective_settings()["dailyBriefingAuto"]:
+                    self.reply(200, {"date": day, "played": state == "played"})
+                    return
+                briefing = compose_briefing(
+                    GOOGLE_CONNECTION, store.effective_settings, clock, location
+                )
+                claim = (
+                    claim_automatic_briefing(store, briefing["date"])
+                    if briefing["hasContent"]
+                    else None
+                )
+                self.reply(200, {**briefing, "claim": claim} if claim else {"date": day})
+            except (ValueError, OverflowError) as error:
+                self.reply(400, {"error": str(error)})
+            except (OSError, StorageError):
+                self.reply(500, {"error": "Could not read the daily briefing."})
+            return
         if route == "/api/weather":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -2353,7 +2487,9 @@ class Handler(BaseHTTPRequestHandler):
                             else store.defaults["settings"]["googleAgendaSources"]
                         )
                         calendars = selection["calendarIds"]
-                        keys = CALENDAR_SOURCE_KEYS if sidebar else ("calendarIds",)
+                        keys = (
+                            (*CALENDAR_SOURCE_KEYS, "taskListIds") if sidebar else ("calendarIds",)
+                        )
                         has_sources = any(selection.get(key) for key in keys)
                         agenda = GOOGLE_CONNECTION.agenda() if has_sources else None
                     now = datetime.now(timezone.utc)
@@ -3031,6 +3167,7 @@ class Handler(BaseHTTPRequestHandler):
                                 SUMMARY_CANCEL.set()
                                 if CHAT["phase"] == "answering" and CHAT.get("model") not in (
                                     "local-calendar",
+                                    "local-daily-briefing",
                                     "local-memory",
                                 ):
                                     CHAT_CANCEL.set()
@@ -3045,11 +3182,16 @@ class Handler(BaseHTTPRequestHandler):
                             SPEECH.unload_voice()
                         if TOPICS is not None:
                             topic_organizer().settings_changed()
+                    google_sources = {
+                        "googleAgendaSources",
+                        "googleTaskReminders",
+                        "googleTaskReminderTime",
+                    }
                     if (
                         GOOGLE_SYNC is not None
-                        and {"googleAgendaSources", "googleCalendarSyncSeconds"} & changed.keys()
+                        and (google_sources | {"googleCalendarSyncSeconds"}) & changed.keys()
                     ):
-                        GOOGLE_SYNC.refresh(invalidate="googleAgendaSources" in changed)
+                        GOOGLE_SYNC.refresh(invalidate=bool(google_sources & changed.keys()))
                     if "codexLimitsEnabled" in data.get("values", {}):
                         codex_limit_monitor()
                     if "elevenLabsLimitsEnabled" in changed:
@@ -3273,6 +3415,7 @@ class Handler(BaseHTTPRequestHandler):
                     web_search = data.get("web_search", False)
                     location = validate_location(data.get("location"))
                     client_clock = validate_clock(data.get("client_clock"))
+                    source_id = data.get("reference_message_id")
                     attachments = decode_attachments(data.get("attachments"), limits=values)
                     if isinstance(question, str) and not question.strip() and attachments:
                         question = "Describe or summarize the attached files."
@@ -3280,10 +3423,14 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Web search must be on or off.")
                     if not isinstance(question, str) or not 0 < len(question.strip()) <= 12000:
                         raise ValueError("The question must contain 1 to 12,000 characters.")
-                    memory_text = remember_command(question, values) if not attachments else None
+                    allow_local_shortcut = not attachments and source_id is None
+                    memory_text = (
+                        remember_command(question, values) if allow_local_shortcut else None
+                    )
                     forget_id = (
                         forget_command(question, values, data_store().memories())
-                        if not attachments and memory_command(question, values, "memory-forget")
+                        if allow_local_shortcut
+                        and memory_command(question, values, "memory-forget")
                         else None
                     )
                     local_event_ids = data.get("local_event_ids", [])
@@ -3300,12 +3447,19 @@ class Handler(BaseHTTPRequestHandler):
                     if memory_text and len(memory_text) > 1000:
                         raise ValueError("A memory must contain 1 to 1,000 characters.")
                     stored_model = "local-memory"
-                    calendar_args = (
-                        calendar_request(question, client_clock)
-                        if not (attachments or memory_text or forget_id)
+                    daily_command = (
+                        briefing_command(question, values)
+                        if allow_local_shortcut and not (memory_text or forget_id)
                         else None
                     )
-                    if calendar_args is not None:
+                    calendar_args = (
+                        calendar_request(question, client_clock)
+                        if allow_local_shortcut and not (memory_text or forget_id or daily_command)
+                        else None
+                    )
+                    if daily_command:
+                        stored_model = "local-daily-briefing"
+                    elif calendar_args is not None:
                         stored_model = "local-calendar"
                     elif not memory_text and not forget_id:
                         if not values["llmEnabled"] or data.get("local_only") is True:
@@ -3340,6 +3494,20 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError(
                                 "The conversation changed in another tab. Reload before sending."
                             )
+                        message_reference = (
+                            data_store().message_reference(source_id)
+                            if source_id is not None
+                            else None
+                        )
+                        idle_conversation = (
+                            stored_model
+                            not in ("local-calendar", "local-daily-briefing", "local-memory")
+                            and message_reference is None
+                            and not CHAT.get("explicit_conversation_resume")
+                            and data_store().conversation_is_idle(
+                                identifier, values["conversationIdleMinutes"]
+                            )
+                        )
                         saved = data_store().messages(
                             identifier, max(200, values["contextMaxMessages"]) + 2
                         )
@@ -3348,6 +3516,7 @@ class Handler(BaseHTTPRequestHandler):
                             question.strip(),
                             stored_model,
                             attachments,
+                            defer_activity=idle_conversation,
                         )
                         turn_messages = [
                             m
@@ -3369,6 +3538,7 @@ class Handler(BaseHTTPRequestHandler):
                             stored_model
                             not in (
                                 "local-calendar",
+                                "local-daily-briefing",
                                 "local-memory",
                             )
                             and not data_store().effective_settings()["llmEnabled"]
@@ -3381,6 +3551,7 @@ class Handler(BaseHTTPRequestHandler):
                             model=stored_model,
                             saved_messages=saved,
                             db_turn=db_turn,
+                            automatic_conversation_from=None,
                             pending_attachments=pending,
                             question_created_at=stamps["user"],
                             answer_created_at=stamps["assistant"],
@@ -3388,11 +3559,7 @@ class Handler(BaseHTTPRequestHandler):
                             web_state="",
                             summary_warning="",
                             ollama_progress=None,
-                            response_kind="memory-save"
-                            if memory_text
-                            else "memory-forget"
-                            if forget_id
-                            else None,
+                            response_kind="knowledge-command" if memory_text or forget_id else None,
                             reaction=None,
                             pending_local_action=None,
                             local_error_kind="error",
@@ -3414,7 +3581,14 @@ class Handler(BaseHTTPRequestHandler):
                             provider,
                             calendar_args,
                         ),
-                        kwargs={"local_only": bool(memory_text or forget_id or calendar_args)},
+                        kwargs={
+                            "local_only": bool(
+                                memory_text or forget_id or calendar_args or daily_command
+                            ),
+                            "message_reference": message_reference,
+                            "idle_conversation": idle_conversation,
+                            "daily_command": daily_command,
+                        },
                         daemon=True,
                     ).start()
                     self.reply(202, {"accepted": True, "turn": turn})
@@ -3449,7 +3623,7 @@ class Handler(BaseHTTPRequestHandler):
                         reset_chat()
                         self.reply(200, {"ok": True})
                     elif route == "/api/chat/open":
-                        load_conversation(data.get("id", ""))
+                        load_conversation(data.get("id", ""), explicit_resume=True)
                         self.reply(200, {"ok": True})
                     elif route == "/api/chat/rename":
                         data_store().rename(data.get("id", ""), data.get("title"))

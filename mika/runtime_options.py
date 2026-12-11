@@ -65,6 +65,13 @@ RUNTIME_OPTIONS = {
         "Maximum organization requests per UTC day",
         "Shared by automatic and manual topic jobs. Zero disables organization requests; conversation and manual assignment remain available.",
     ),
+    "conversationIdleMinutes": (
+        0,
+        43200,
+        "Conversations",
+        "Start a new conversation after a pause (minutes)",
+        "Applies to the next answered question after this pause. Explicit follow-ups continue in the current conversation. Zero disables automatic conversation splitting.",
+    ),
     "contextMaxMessages": (
         0,
         2000,

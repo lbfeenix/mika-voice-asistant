@@ -1362,13 +1362,9 @@ const commandItems = () =>
       (item) =>
         item.enabled &&
         window.HlasWorkPopup?.commandAvailable(item.event) !== false &&
-        ![
-          'memory-save',
-          'memory-forget',
-          'reminder-created',
-          'reminder-cancelled',
-          'reminder-fired',
-        ].includes(item.event),
+        !['knowledge-changed', 'reminder-created', 'reminder-cancelled', 'reminder-fired'].includes(
+          item.event,
+        ),
     )
     .map((item) => ({
       ...item,

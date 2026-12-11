@@ -4,12 +4,13 @@ const assert = require('node:assert/strict'),
 const { JSDOM } = require('jsdom');
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
 const frame = JSON.parse(fs.readFileSync('web/assets/frames/catalog.json', 'utf8')).frames[0];
-async function page(saved) {
+async function page(saved, desktopBridge) {
   const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost/',
       runScripts: 'outside-only',
     }),
     w = dom.window;
+  if (desktopBridge) w.MikaDesktop = desktopBridge;
   let values = { ...saved };
   const patches = [];
   w.fetch = async (path, options = {}) => {
@@ -52,11 +53,26 @@ async function page(saved) {
   return { dom, w, patches, el: (id) => w.document.getElementById(id) };
 }
 (async () => {
-  const { dom, w, patches, el } = await page({
-    avatarDisplayMode: 'image',
-    avatarBackgroundImage: 'a'.repeat(32),
-    avatarPictureFrame: '01',
-  });
+  const desktopIcons = [];
+  const { dom, w, patches, el } = await page(
+    {
+      avatarDisplayMode: 'image',
+      avatarBackgroundImage: 'a'.repeat(32),
+      avatarPictureFrame: '01',
+    },
+    { setIcon: (icon) => desktopIcons.push(icon) },
+  );
+  const favicon = w.document.querySelector('link[rel="icon"]');
+  assert.equal(favicon.getAttribute('href'), '/assets/favicon/favicon-avatar.ico');
+  for (const [renderer, icon] of [
+    ['jarvis', 'jarvis'],
+    ['vrm', 'avatar'],
+  ]) {
+    el('avatarStage').dataset.avatarRenderer = renderer;
+    await Promise.resolve();
+    assert.equal(favicon.getAttribute('href'), `/assets/favicon/favicon-${icon}.ico`);
+  }
+  assert.deepEqual(desktopIcons, ['avatar', 'jarvis', 'avatar']);
   const display = el('avatarDisplayMode').closest('#displaySettings');
   assert.equal(display.parentElement.id, 'applicationSettings');
   assert.equal(display.tagName, 'FIELDSET');

@@ -113,7 +113,7 @@ The page loads the saved selection when opened; another already-open tab adopts 
 
 Verification: `python -m unittest tests.test_avatar_library`; `node tests/test_avatar_library_ui.mjs`.
 
-Rendering is local using Three.js and three-vrm. The bundled VRM is about 11 MB; normal use needs neither npm
+Rendering is local using [Three.js](https://threejs.org/) and [three-vrm](https://github.com/pixiv/three-vrm). The bundled VRM is about 11 MB; normal use needs neither npm
 nor an external 3D service. It supports portrait/full-body framing, blinking, idle motion, nodding and waving.
 Disabling the avatar pauses rendering. A confirmed start phrase triggers a smiling right-hand wave.
 An accepted voice question triggers a neutral left-hand wave, as does the stop phrase.
@@ -164,6 +164,8 @@ Applications for managing and editing avatars include:
 
 ## Jarvis display mode
 
+The browser tab icon updates immediately when you switch between Avatar and Jarvis.
+
 In **Settings → Application settings → Visualization**, choose **Avatar** or **Jarvis**. Returning to Avatar mode loads the last selected VRM model. Selecting Jarvis displays the motion command replies in the same section. Switching the conversation language opens the other saved version. Text supports the same ICU templates as event reactions. Each nonempty line is a randomly selected alternative; an empty language field means silence without fallback. For Jarvis, these texts replace the original text and vocal audio of custom events with at least one assigned animation. Skeletal animations are skipped. System events and custom events without animations use their normal reactions. Settings are saved in `.local/config.json`; distribution defaults are empty. Recognition and response selection are local, without an LLM.
 
 **Jarvis** displays a hologram outside the VRM model library. The hologram consists of Earth, spatial sound waves, a cube ring and light points distributed through a volume; it uses no VRM or skeleton. Each voice ring consists of three open, undulating bands with a fine mesh and depth even from the side. Speech produces short irregular ripples and local mesh tearing. Four thin technical circles, 2,600 light points concentrated near the voice rings and a subdued glow complete the scene; the glow slowly varies at rest and strengthens during speech. The whole scene shares spatial rotation and perspective projection. Cubes have shaded faces and glowing edges; the planet occludes distant parts of the hologram. Rendering prefers WebGL 2: particle motion, ring deformation, lighting and projection run in GPU shaders. Geometry uploads once, without textures or additional image buffers; at rest the CPU only passes animation parameters. If WebGL 2 is unavailable, the original Canvas 2D renderer is used. Selecting Jarvis does not load a human character. Outer waves react to an attached microphone (manual recording or continuous listening), inner waves to Mika's speech including streamed TTS. It does not activate the microphone itself. Earth’s orientation follows the computer clock and updates once a second using Greenwich sidereal time. Front continent outlines are bright and rear outlines are subdued. Bundled map data in `web/assets/jarvis/earth-coastlines.json` requires no internet.
@@ -186,6 +188,10 @@ settings apply to Avatar mode. Vocal reactions continue in Jarvis. Both modes sh
 and border.
 
 Jarvis respects reduced motion and pauses rendering while hidden or saving resources. Hiding the display or switching to Avatar mode releases GPU geometry and shaders and shrinks the drawing buffer. Resource saving also deliberately releases the WebGL context where supported; the scene is restored on return. Base geometry including both coastline detail levels occupies approximately 2.17 MiB; the drawing buffer and driver consume additional memory according to window size and pixel density. Legacy Jarvis background settings migrate on load to Jarvis mode with display enabled and a transparent background. The **Turquoise** application palette remains independent of the display mode.
+
+The WebGL glow fades in both color and opacity toward its edge. A fine, stable dithering pattern reduces banding in the dark gradient and keeps the edge fully transparent. The same glow appears in the browser and the transparent desktop companion. Set the default `smoothGlow` option in `web/jarvis-webgl.js` to `false` to restore the previous glow calculation.
+
+When the hologram is small, such as in desktop companion mode, WebGL reduces the opacity of minimum-width lines so overlapping rings and grid lines accumulate less brightness.
 
 Jarvis provides a working foundation for further hologram development. Its appearance, audio reactions and interactions will evolve through use and agreement with the user; specific enhancements and priorities remain undefined. Further development is tracked in [FUTURE_WORK.md](../FUTURE_WORK.md). `web/jarvis-webgl.js` contains the GPU renderer and shaders, `web/jarvis-scene.js` the reference Canvas renderer and picking geometry, and `web/jarvis.js` audio inputs, controls and animation lifecycle. `node scripts/check_jarvis_webgl.cjs` checks actual shader compilation, comparison screenshots and context recovery, saving results to `test-output/jarvis-webgl/`. This Electron test does not replace total CPU measurements in Firefox.
 

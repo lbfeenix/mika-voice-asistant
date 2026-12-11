@@ -6,6 +6,9 @@ import { ReactionRunner } from '../web/reaction-runner.mjs';
 import { mountReactions } from '../web/reactions.mjs';
 import { mountMusicPanel } from '../web/music-ui.mjs';
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
+for (const item of defaults.eventReactions) {
+  assert.ok(item.modelDescription?.trim(), `Missing model meaning for ${item.id}`);
+}
 const settle = async () => {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
 };
@@ -197,19 +200,29 @@ const settle = async () => {
   assert.equal(await api.request(newConversation.event, { definition: newConversation }), true);
   assert.equal(newConversations, 1);
   assert.equal(motions.length, 0, 'The chat runs the reaction after the reset');
-  assert.ok(api.definition('memory-save'));
+  const knowledge = api.definition('knowledge-changed');
+  const knowledgeRow = d.querySelector('[data-event-id=knowledge-changed]');
+  const knowledgeDescription = knowledgeRow.querySelector('[data-field=modelDescription]');
+  assert.equal(knowledgeDescription.value, knowledge.modelDescription);
+  assert.equal(knowledgeDescription.disabled, true);
+  const knowledgeCooldown = knowledgeRow.querySelector('[data-field=cooldown]');
+  knowledgeCooldown.value = '2';
+  knowledgeCooldown.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await settle();
+  const savedKnowledge = stored.find((item) => item.event === 'knowledge-changed');
+  assert.equal(savedKnowledge.cooldown, 2);
+  assert.equal(savedKnowledge.modelDescription, knowledge.modelDescription);
   assert.equal(
     api.match('zapamatuj si'),
     null,
     'A bare memory prefix cannot acknowledge an unsaved fact',
   );
-  assert.equal(
-    d.querySelector('[data-event-id=memory-save] [data-field=clickParts]').parentElement.hidden,
-    true,
-  );
+  assert.equal(knowledgeRow.querySelector('[data-field=clickParts]').parentElement.hidden, true);
   const previewCount = spoken.length;
   w.dispatchEvent(
-    new w.CustomEvent('hlas:memory-saved', { detail: { text: 'Successfully saved' } }),
+    new w.CustomEvent('hlas:knowledge-changed', {
+      detail: { event: 'knowledge-changed', text: 'Successfully saved' },
+    }),
   );
   assert.equal(callbacks.text, 'Successfully saved');
   callbacks.onPlay();

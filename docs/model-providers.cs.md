@@ -5,7 +5,7 @@
 ## Výběr poskytovatele a modelu
 
 V **Nastavení → AI model a chat (LLM)** zvol **Ollama** nebo **ChatGPT** a potom konkrétní model.
-V **Ollamě** Mika načítá konverzační modely ze spuštěné služby na `127.0.0.1:11434`.
+V [Ollamě](https://github.com/ollama/ollama) Mika načítá konverzační modely ze spuštěné služby na `127.0.0.1:11434`.
 Po instalaci nebo odebrání modelu klikni na **Obnovit modely**. Pokud Ollama nabízí i cloudové
 modely, seznam je označí ikonou cloudu. Volby pro každého poskytovatele se pamatují samostatně.
 ChatGPT je výchozí poskytovatel.
@@ -30,7 +30,7 @@ například tanec do rytmu hudby. U obecných příkazů Home Assistantu pro zap
 Mika vyžaduje název zařízení, případně místnost nebo patro spolu s jedním typem zařízení.
 
 Přepnutí modelu pokračuje ve stejném uloženém rozhovoru. Použitý model dostane otázku a
-dostupný kontext podle nastavených limitů včetně případných povolených vzpomínek a profilu.
+dostupný kontext podle nastavených limitů včetně obsahu paměti a profilu, pokud jsou zapnuté.
 Před přechodem do cloudu Mika upozorní na předání kontextu. Pokud stejný cloudový poskytovatel
 už v rozhovoru odpověděl po poslední místní odpovědi, Mika může další otázky posílat automaticky
 podle nastavení diktování. Když je potřeba potvrzení, přepis počká v poli na ruční odeslání.
@@ -59,7 +59,7 @@ a výsledky nástrojů i odpovědi. Protokol může obsahovat citlivé údaje a 
    Text můžeš upravit a odešle se až tlačítkem **Odeslat otázku**.
 
 Připojení používá společné limity předplatného, nevytváří novou zásobu používání.
-Nemá přístup k existujícím chatům a vzpomínkám v ChatGPT. Podrobnosti jsou v kapitolách [Připomínky](calendar-and-weather.cs.md#připomínky), [Home Assistant](home-assistant.cs.md#home-assistant-přes-místní-mcp) a [Aktuální informace z internetu](#aktuální-informace-z-internetu).
+Nemá přístup k existujícím chatům a paměti v ChatGPT. Podrobnosti jsou v kapitolách [Připomínky](calendar-and-weather.cs.md#připomínky), [Home Assistant](home-assistant.cs.md#home-assistant-přes-místní-mcp) a [Aktuální informace z internetu](#aktuální-informace-z-internetu).
 Modely se načítají z účtu; žádný placený API klíč ani alternativní účtování se automaticky nepoužije.
 Dostupnost čerpání předplatného lze definitivně ověřit až přihlášením uživatele a první skutečnou odpovědí.
 

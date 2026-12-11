@@ -146,6 +146,22 @@ class OllamaTests(unittest.TestCase):
         self.assertEqual(request["format"], schema)
         self.assertTrue(request["messages"][0]["content"].startswith("Translate."))
 
+    def test_explicit_follow_up_is_quoted_outside_system_instructions(self):
+        question = {"role": "user", "content": "Explain the earlier answer."}
+        source = {"id": 9, "role": "assistant", "content": "Historical answer to explain."}
+        self.client.answer(
+            "chat:latest",
+            [question],
+            lambda _: None,
+            reference_context={"selected_message": source, "summary": "Existing summary"},
+        )
+        messages = self.requests[-1][1]["messages"]
+        self.assertIn("Existing summary", messages[0]["content"])
+        self.assertNotIn(source["content"], messages[0]["content"])
+        self.assertEqual(messages[1]["role"], "user")
+        self.assertEqual(json.loads(messages[1]["content"]), {"selected_message": source})
+        self.assertEqual(messages[-1], question)
+
     def test_cancellation_and_unfinished_stream(self):
         cancelled = threading.Event()
         with self.assertRaises(RequestCancelled):

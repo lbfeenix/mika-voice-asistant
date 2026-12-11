@@ -6,11 +6,13 @@ import json
 import threading
 import time
 
-from mika.google_agenda import GoogleAgendaError
+from mika.google_agenda import GoogleAgendaError, selected_open_tasks
 
 
 SYNC_INTERVALS = (30, 60, 300, 600, 1800, 3600)
 GOOGLE_SOURCE = "google-calendar"
+GOOGLE_TASK_SOURCE = "google-tasks"
+GOOGLE_REMINDER_SOURCES = {GOOGLE_SOURCE, GOOGLE_TASK_SOURCE}
 CALENDAR_LOOKAHEAD = timedelta(days=29)
 
 
@@ -97,8 +99,6 @@ def upcoming_events(agenda, calendars, now, today):
 def sidebar_agenda(agenda, selection, now, today, zone):
     """Return up to five ongoing or future events and today's dedicated entries."""
     limit = 5
-    midnight = datetime.combine(today, datetime_time.min, zone)
-    tomorrow = datetime.combine(today + timedelta(days=1), datetime_time.min, zone)
     utc_midnight = datetime.combine(today, datetime_time.min, timezone.utc)
     calendars = selection["calendarIds"]
     colors = selection.get("calendarColors", {})
@@ -162,30 +162,59 @@ def sidebar_agenda(agenda, selection, now, today, zone):
         row["calendars"].sort(key=lambda source: source["name"].casefold())
     result = {"events": events, "hasCalendars": bool(calendars)}
     for key, output in (("holidayCalendarIds", "holidays"), ("nameDayCalendarIds", "nameDays")):
-        sources = selection.get(key, [])
-        titles = set()
-        loaded = False
-        for calendar in sources:
-            try:
-                # The API evaluates all-day dates in each source calendar's zone.
-                events = agenda.events(
-                    calendar, utc_midnight - timedelta(days=1), utc_midnight + timedelta(days=2)
-                )
-            except GoogleAgendaError:
-                unavailable += 1
-                continue
-            loaded = True
-            for event in events:
-                start, end = event["start"], event["end"]
-                if isinstance(start, datetime):
-                    matches = start < tomorrow and end > midnight
-                else:
-                    matches = start <= today < end
-                title = " ".join((event.get("summary") or "").split())
-                if matches and title:
-                    titles.add(title)
-        result[output] = sorted(titles, key=str.casefold) if loaded else None
+        result[output], failed = calendar_day_titles(agenda, selection.get(key, []), today, zone)
+        unavailable += failed
+    lists = selection.get("taskListIds", [])
+    if lists:
+        result["tasks"], result["unavailableTaskLists"] = selected_open_tasks(agenda, lists)
+        result["hasTaskLists"] = True
     return {**result, "unavailable": unavailable}
+
+
+def calendar_day_titles(agenda, calendars, today, zone):
+    midnight = datetime.combine(today, datetime_time.min, zone)
+    tomorrow = datetime.combine(today + timedelta(days=1), datetime_time.min, zone)
+    utc_midnight = datetime.combine(today, datetime_time.min, timezone.utc)
+    titles = set()
+    unavailable = 0
+    for calendar in calendars:
+        try:
+            # The API evaluates all-day dates in each source calendar's zone.
+            events = agenda.events(
+                calendar, utc_midnight - timedelta(days=1), utc_midnight + timedelta(days=2)
+            )
+        except GoogleAgendaError:
+            unavailable += 1
+            continue
+        for event in events:
+            start, end = event["start"], event["end"]
+            matches = (
+                start < tomorrow and end > midnight
+                if isinstance(start, datetime)
+                else start <= today < end
+            )
+            title = " ".join((event.get("summary") or "").split())
+            if matches and title:
+                titles.add(title)
+    return sorted(titles, key=str.casefold) if len(calendars) > unavailable else None, unavailable
+
+
+def _task_reminder_window(today, remind_at):
+    due = datetime.combine(today, datetime_time.fromisoformat(remind_at)).astimezone()
+    expires = datetime.combine(today + timedelta(days=1), datetime_time.min).astimezone()
+    return due, expires
+
+
+def task_reminders(agenda, account, task_list, source, today, due, expires):
+    rows = []
+    for task in agenda.due_tasks(task_list, today):
+        identifier = _key(account, task_list, task["id"], today.isoformat())
+        title = " ".join((task.get("title") or "").split())
+        if title:
+            rows.append(
+                (source, "gtask-" + identifier, identifier, title[:1000], _utc(due), _utc(expires))
+            )
+    return rows
 
 
 class CalendarReminderQueue:
@@ -236,7 +265,9 @@ class CalendarReminderQueue:
                         "id": row["id"],
                         "text": row["text"],
                         "dueAt": row["dueAt"],
-                        "source": GOOGLE_SOURCE,
+                        "source": GOOGLE_TASK_SOURCE
+                        if row["id"].startswith("gtask-")
+                        else GOOGLE_SOURCE,
                         "status": "pending",
                     }
                 )
@@ -296,33 +327,37 @@ class GoogleCalendarSync:
         delay = settings["googleCalendarSyncSeconds"]
         account = selection["connectionId"]
         calendars = selection["calendarIds"]
+        task_time = settings.get("googleTaskReminderTime")
+        lists = selection.get("taskListIds", []) if settings.get("googleTaskReminders") else []
         with self.connection.lock:
-            if calendars and (
+            if (calendars or lists) and (
                 not account
                 or not self.connection.status()["connected"]
                 or self.connection.connection_id() != account
             ):
                 calendars = []
+                lists = []
             sources = {calendar: _key(account, calendar) for calendar in calendars}
+            task_sources = {task_list: _key(account, "task", task_list) for task_list in lists}
             with self.lock, self.scheduler.lock:
                 if generation != self.generation or self.closed.is_set():
                     return delay
-                self.scheduler.google.retain(sources.values())
+                self.scheduler.google.retain([*sources.values(), *task_sources.values()])
             try:
-                agenda = self.connection.agenda() if sources else None
+                agenda = self.connection.agenda() if sources or task_sources else None
             except GoogleAgendaError:
                 with self.lock, self.scheduler.lock:
                     if generation == self.generation:
                         self.scheduler.google.active.clear()
                 return delay
-        for calendar, source in sources.items():
+        for identifier, source in sources.items():
             with self.lock:
                 if generation != self.generation or self.closed.is_set():
                     break
             now = self.clock()
             try:
                 events = agenda.events(
-                    calendar, now - timedelta(minutes=1), now + CALENDAR_LOOKAHEAD
+                    identifier, now - timedelta(minutes=1), now + CALENDAR_LOOKAHEAD
                 )
                 rows = event_reminders(account, source, events, self.clock())
             except (GoogleAgendaError, KeyError, TypeError, ValueError):
@@ -334,4 +369,31 @@ class GoogleCalendarSync:
                 if generation != self.generation or self.closed.is_set():
                     break
                 self.scheduler.google.replace(source, rows)
+        if task_sources:
+            delay = min(
+                delay, self.sync_tasks(agenda, account, task_sources, task_time, generation)
+            )
         return delay
+
+    def sync_tasks(self, agenda, account, sources, task_time, generation):
+        now = self.clock()
+        today = now.astimezone().date()
+        due, expires = _task_reminder_window(today, task_time)
+        if now < due:
+            return (due - now).total_seconds()
+        for task_list, source in sources.items():
+            with self.lock:
+                if generation != self.generation or self.closed.is_set():
+                    break
+            try:
+                rows = task_reminders(agenda, account, task_list, source, today, due, expires)
+            except (GoogleAgendaError, KeyError, TypeError, ValueError):
+                with self.lock, self.scheduler.lock:
+                    if generation == self.generation:
+                        self.scheduler.google.active.discard(source)
+                continue
+            with self.lock, self.scheduler.lock:
+                if generation != self.generation or self.closed.is_set():
+                    break
+                self.scheduler.google.replace(source, rows)
+        return max(0, (expires - self.clock()).total_seconds())

@@ -127,6 +127,9 @@
   filter: grayscale(1);
   opacity: 1;
 }
+:root input[type='file']:disabled {
+  background-color: initial;
+}
 :root :is(input, textarea):disabled::placeholder {
   color: var(--disabled-text);
   opacity: 1;

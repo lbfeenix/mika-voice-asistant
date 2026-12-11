@@ -111,6 +111,8 @@ el('speechVoice').replaceChildren(
 );
 w.HlasSettings.restoreSelect('speechVoice');
 assert.equal(w.HlasI18n.t('Languages'), 'Jazyky');
+assert.equal(el('savedMemoriesHeading').textContent.trim(), 'Paměti');
+assert.equal(w.HlasI18n.t('Memories'), 'Paměti');
 assert.match(el('ollamaToolsWarning').textContent, /Tento model nepodporuje volání nástrojů/);
 assert.match(el('ollamaToolsWarning').textContent, /Ovládání Home Assistantu a volně formulované/);
 for (const [selector, title] of [
@@ -118,7 +120,7 @@ for (const [selector, title] of [
   ['#cameraSettings', 'Kamera'],
   ['#componentPanel', 'Hlasové komponenty'],
   ['#connectionSettings', 'AI model a chat (LLM)'],
-  ['#conversationMemory', 'Souhrny a vzpomínky'],
+  ['#conversationMemory', 'Souhrny a paměť'],
   ['#profileSettings', 'Můj profil'],
   ['#recognitionSettings', 'Přepis řeči na text (STT)'],
   ['#resourceSettings', 'Úspora prostředků'],

@@ -10,12 +10,12 @@ from mika.config_defaults import (
 from mika.elevenlabs import TTS_MODELS
 from mika.resource_policy import RESOURCE_THRESHOLDS
 from mika.message_translation import phrase_conflicts
-from mika.reaction_config import validate_reactions
+from mika.reaction_config import phrase_forms, phrase_key, validate_reactions
 from mika.state_config import validate_states, bundled_states
 from mika.camera_config import LEGACY_CAMERA_ACTIONS, validate_camera_commands
 from contextlib import contextmanager
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import math
 import os
@@ -27,7 +27,11 @@ import uuid
 from mika.file_storage import DiskFiles, backup_files
 from mika.runtime_options import RUNTIME_OPTIONS, validate_runtime, public_runtime_options
 from mika.topic_storage import TopicStorage, initialize as initialize_topics
-from mika.knowledge import KnowledgeStorage, initialize as initialize_knowledge
+from mika.knowledge import (
+    KnowledgeStorage,
+    apply_knowledge_command,
+    initialize as initialize_knowledge,
+)
 from mika.notifications import NotificationHistory
 from mika.message_format import parse_message
 from mika.gender_migration import normalize_gender_settings
@@ -85,6 +89,12 @@ CHECKS = {
     "localCommandsLLM",
     "topicsEnabled",
     "weatherEnabled",
+    "dailyBriefingAuto",
+    "dailyBriefingCalendar",
+    "dailyBriefingDate",
+    "dailyBriefingTasks",
+    "dailyBriefingWeather",
+    "googleTaskReminders",
 }
 CHOICES = {
     "developmentAgent": {"claude-code", "codex", "github-copilot"},
@@ -261,6 +271,10 @@ def validated_settings(values):
             valid = valid_sources(value)
         elif key == "googleCalendarSyncSeconds":
             valid = type(value) is int and value in SYNC_INTERVALS
+        elif key == "googleTaskReminderTime":
+            valid = isinstance(value, str) and re.fullmatch(
+                r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value
+            )
         elif key == "cameraCommands":
             validate_camera_commands(value)
             valid = True
@@ -556,6 +570,7 @@ class Store(TopicStorage, KnowledgeStorage):
                     "companionStates",
                     "googleAgendaSources",
                     "googleCalendarSyncSeconds",
+                    "googleTaskReminderTime",
                     "remarkLibrary",
                     "speechVolume",
                     "remarkVolume",
@@ -652,6 +667,7 @@ class Store(TopicStorage, KnowledgeStorage):
                 migrated_jarvis_layers = migrate_jarvis_layers(self.config["values"])
                 migrated_jarvis = self.config["values"].get("avatarDisplayMode") == "jarvis"
                 migrated_question_event = self._migrate_question_input_event()
+                migrated_knowledge_event = self._migrate_knowledge_event()
                 normalized = validated_settings(self.config["values"])
                 migrated_vocal_groups = False
                 for key in ("waitingVocalGroup", "monologueVocalGroup"):
@@ -679,6 +695,7 @@ class Store(TopicStorage, KnowledgeStorage):
                 or migrated_jarvis_layers
                 or removed_jarvis_idle
                 or migrated_question_event
+                or migrated_knowledge_event
                 or migrated_genders
                 or migrated_vocal_groups
             ):
@@ -713,13 +730,17 @@ class Store(TopicStorage, KnowledgeStorage):
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS conversations (
-                    id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
+                    id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL, deleted_at TEXT, last_exchange_at TEXT);
                 CREATE TABLE IF NOT EXISTS messages (
                     id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
                     turn_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
                     model TEXT NOT NULL, sources TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, deleted_at TEXT);
                 CREATE INDEX IF NOT EXISTS messages_conversation ON messages(conversation_id, id);
                 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS daily_briefing_delivery (
+                    day TEXT PRIMARY KEY, token TEXT, expires_at REAL NOT NULL, played INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS conversation_summaries (
                     conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
                     content TEXT NOT NULL, message_ids TEXT NOT NULL, model TEXT NOT NULL, updated_at TEXT NOT NULL);
@@ -756,6 +777,18 @@ class Store(TopicStorage, KnowledgeStorage):
                 db.execute("DROP TABLE IF EXISTS project_records")
                 db.execute("DROP TABLE IF EXISTS project_records_search")
                 db.execute("DROP TABLE IF EXISTS project_bubble")
+            if "last_exchange_at" not in {
+                row["name"] for row in db.execute("PRAGMA table_info(conversations)")
+            }:
+                db.execute("ALTER TABLE conversations ADD COLUMN last_exchange_at TEXT")
+                db.execute(
+                    """UPDATE conversations SET last_exchange_at=(
+                        SELECT max(m.created_at) FROM messages m
+                        WHERE m.conversation_id=conversations.id AND m.role='assistant'
+                          AND m.status='complete' AND m.deleted_at IS NULL
+                          AND m.model NOT LIKE 'local-%'
+                    )"""
+                )
             db.execute("PRAGMA user_version=4")
         NotificationHistory(self.directory)
         with self.connection() as db:
@@ -871,6 +904,43 @@ class Store(TopicStorage, KnowledgeStorage):
         self.config["cameraCommandEventsVersion"] = 1
         return True
 
+    def _migrate_knowledge_event(self):
+        values = self.config["values"]
+        events = values.get("eventReactions")
+        if not isinstance(events, list):
+            return False
+        retired = {
+            item.get("id")
+            for item in events
+            if isinstance(item, dict) and item.get("event") in ("memory-save", "memory-forget")
+        }
+        if not retired:
+            return False
+        remaining = [
+            item for item in events if not isinstance(item, dict) or item.get("id") not in retired
+        ]
+        definitions = [item for item in remaining if isinstance(item, dict)]
+        if not any(item.get("event") == "knowledge-changed" for item in definitions):
+            template = deepcopy(
+                next(
+                    item
+                    for item in self.defaults["settings"]["eventReactions"]
+                    if item["event"] == "knowledge-changed"
+                )
+            )
+            identifiers = {item.get("id") for item in definitions}
+            while template["id"] in identifiers:
+                template["id"] += "-system"
+            remaining.append(template)
+        values["eventReactions"] = remaining
+        states = values.get("companionStates")
+        for state in states if isinstance(states, list) else []:
+            if isinstance(state, dict):
+                for key in ("startEvents", "endEvents"):
+                    if isinstance(state.get(key), list):
+                        state[key] = [event for event in state[key] if event not in retired]
+        return True
+
     def resolved_events(self):
         values = self.settings()["values"]
         items = deepcopy(values.get("eventReactions", self.defaults["settings"]["eventReactions"]))
@@ -895,10 +965,12 @@ class Store(TopicStorage, KnowledgeStorage):
                 default["event"]
                 in {
                     "conversation-new",
+                    "daily-briefing",
                     "development-draft",
                     "codex-limit",
                     "development-start",
                     "elevenlabs-limit",
+                    "knowledge-changed",
                     "photo-retake",
                     "recording-limit",
                     "recording-warning",
@@ -915,6 +987,18 @@ class Store(TopicStorage, KnowledgeStorage):
                             for conflict in phrase_conflicts([*items, item], language)
                         ):
                             item["phrases"][language] = []
+                elif item["event"] == "daily-briefing":
+                    for language, phrases in item["phrases"].items():
+                        conflicts = {
+                            conflict["phrase"]
+                            for conflict in phrase_conflicts([*items, item], language)
+                            if item["id"] in conflict["eventIds"]
+                        }
+                        item["phrases"][language] = [
+                            phrase
+                            for phrase in phrases
+                            if conflicts.isdisjoint((phrase_key(phrase), *phrase_forms(phrase)))
+                        ]
                 identifiers.add(item["id"])
                 items.append(item)
         return items
@@ -1181,7 +1265,8 @@ class Store(TopicStorage, KnowledgeStorage):
         with self.lock, self.connection() as db:
             return [
                 dict(row)
-                for row in db.execute("""SELECT c.*, COUNT(m.id) AS message_count FROM conversations c
+                for row in db.execute("""SELECT c.id,c.title,c.created_at,c.updated_at,c.deleted_at,
+                       COUNT(m.id) AS message_count FROM conversations c
                        LEFT JOIN messages m ON m.conversation_id=c.id AND m.deleted_at IS NULL WHERE c.deleted_at IS NULL GROUP BY c.id ORDER BY c.updated_at DESC, c.id""")
             ]
 
@@ -1205,20 +1290,39 @@ class Store(TopicStorage, KnowledgeStorage):
             self._mark_messages_deleted(db, "m.conversation_id=?", [identifier])
             db.execute("DELETE FROM metadata WHERE key='active' AND value=?", (identifier,))
 
-    def begin_turn(self, identifier, question, model, attachments=None):
+    def conversation_is_idle(self, identifier, minutes):
+        if not minutes:
+            return False
+        with self.lock, self.connection() as db:
+            activity = db.execute(
+                """SELECT last_exchange_at FROM conversations c
+                   WHERE c.id=? AND c.deleted_at IS NULL AND last_exchange_at IS NOT NULL
+                     AND EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id
+                                AND m.role='assistant' AND m.status='complete'
+                                AND m.deleted_at IS NULL AND m.model NOT LIKE 'local-%')""",
+                (identifier,),
+            ).fetchone()
+        return bool(
+            activity
+            and datetime.fromisoformat(now()) - datetime.fromisoformat(activity[0])
+            >= timedelta(minutes=minutes)
+        )
+
+    def begin_turn(self, identifier, question, model, attachments=None, *, defer_activity=False):
         with self.lock, self.connection() as db:
             turn = uuid.uuid4().hex
             stamp = now()
-            count = db.execute(
-                "SELECT COUNT(*) FROM messages WHERE conversation_id=? AND deleted_at IS NULL",
-                (identifier,),
-            ).fetchone()[0]
-            db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (stamp, identifier))
-            if not count:
-                db.execute(
-                    "UPDATE conversations SET title=? WHERE id=?",
-                    (re.sub(r"\s+", " ", question)[:70], identifier),
-                )
+            if not defer_activity:
+                has_messages = db.execute(
+                    "SELECT 1 FROM messages WHERE conversation_id=? AND deleted_at IS NULL LIMIT 1",
+                    (identifier,),
+                ).fetchone()
+                db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (stamp, identifier))
+                if not has_messages:
+                    db.execute(
+                        "UPDATE conversations SET title=? WHERE id=?",
+                        (re.sub(r"\s+", " ", question)[:70], identifier),
+                    )
             for role, content, status in [
                 ("user", question, "pending"),
                 ("assistant", "", "streaming"),
@@ -1304,12 +1408,44 @@ class Store(TopicStorage, KnowledgeStorage):
         outputs=None,
         memory_text=None,
         forget_memory_id=None,
+        knowledge_command=None,
+        new_conversation_id=None,
+        record_exchange=True,
     ):
         generated = []
+        knowledge_changed = False
         with self.lock, self.connection() as db:
+            if new_conversation_id is not None and status == "complete":
+                question = db.execute(
+                    "SELECT content,created_at FROM messages WHERE turn_id=? AND role='user'",
+                    (turn,),
+                ).fetchone()
+                if question is None:
+                    raise StorageError("The question for the new conversation is missing.")
+                title = re.sub(r"\s+", " ", question["content"])[:70]
+                db.execute(
+                    "INSERT INTO conversations(id,title,created_at,updated_at) VALUES (?,?,?,?)",
+                    (new_conversation_id, title, question["created_at"], now()),
+                )
+                db.execute(
+                    "UPDATE messages SET conversation_id=? WHERE turn_id=?",
+                    (new_conversation_id, turn),
+                )
+                db.execute(
+                    "UPDATE attachments SET conversation_id=? WHERE turn_id=?",
+                    (new_conversation_id, turn),
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO metadata VALUES ('active',?)", (new_conversation_id,)
+                )
+            if knowledge_command is not None and status == "complete":
+                text, knowledge_changed = apply_knowledge_command(db, *knowledge_command)
             if forget_memory_id is not None and status == "complete":
-                if not db.execute("DELETE FROM memories WHERE id=?", (forget_memory_id,)).rowcount:
+                if not db.execute(
+                    "DELETE FROM memories WHERE id=? AND deleted_at IS NULL", (forget_memory_id,)
+                ).rowcount:
                     raise ValueError("Memory not found.")
+                knowledge_changed = True
             if memory_text is not None and status == "complete":
                 row = db.execute(
                     "SELECT conversation_id,id FROM messages WHERE turn_id=? AND role='user'",
@@ -1317,7 +1453,13 @@ class Store(TopicStorage, KnowledgeStorage):
                 ).fetchone()
                 if row is None:
                     raise ValueError("Memory source message was not found.")
-                self._save_memory(db, None, memory_text, row[0], row[1])
+                memory_id = self._save_memory(db, None, memory_text, row[0], row[1])
+                knowledge_changed = bool(
+                    db.execute(
+                        "SELECT 1 FROM memories WHERE id=? AND message_id=?",
+                        (memory_id, row[1]),
+                    ).fetchone()
+                )
             if outputs:
                 row = db.execute(
                     "SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1", (turn,)
@@ -1345,11 +1487,25 @@ class Store(TopicStorage, KnowledgeStorage):
                 "UPDATE messages SET content=?,sources=? WHERE turn_id=? AND role='assistant'",
                 (text, json.dumps(sources, ensure_ascii=False), turn),
             )
+            completed_at = now()
             db.execute(
-                "UPDATE conversations SET updated_at=? WHERE id=(SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1)",
-                (now(), turn),
+                """UPDATE conversations SET updated_at=?,
+                     last_exchange_at=CASE WHEN ? THEN ? ELSE last_exchange_at END
+                   WHERE id=(SELECT conversation_id FROM messages WHERE turn_id=? LIMIT 1)""",
+                (
+                    completed_at,
+                    status == "complete"
+                    and record_exchange
+                    and memory_text is None
+                    and forget_memory_id is None
+                    and knowledge_command is None,
+                    completed_at,
+                    turn,
+                ),
             )
         self.backup_safe()
+        if knowledge_command is not None or memory_text is not None or forget_memory_id is not None:
+            return text, knowledge_changed, generated
         return generated
 
     def backup_safe(self):

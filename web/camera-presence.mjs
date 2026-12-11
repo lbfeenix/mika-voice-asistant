@@ -155,6 +155,10 @@ export function mountCameraPresence(document, window, { detector = createCameraD
     detector,
     settings: (key) => window.HlasSettings.get(key),
     onStatus(value) {
+      if (value !== status)
+        window.dispatchEvent(
+          new window.CustomEvent('hlas:camera-presence-state', { detail: value }),
+        );
       status = value;
       render();
     },

@@ -107,6 +107,31 @@ class EventReactions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already assigned"):
             validate_reactions([item, other])
 
+    def test_daily_briefing_defaults_preserve_existing_phrases_and_empty_values(self):
+        output = Path(__file__).resolve().parents[1] / "test-output"
+        output.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=output) as directory:
+            store = Store(directory)
+            existing = deepcopy(store.resolved_events()[0])
+            existing.update(id="custom-briefing", event="custom", name="My command")
+            existing["phrases"] = {"cs": ["Přehled dne!"], "en": []}
+            store.patch_settings({"eventReactions": [existing]})
+            events = store.resolved_events()
+            self.assertEqual(events[0], existing)
+            briefing = next(item for item in events if item["event"] == "daily-briefing")
+            self.assertNotIn("přehled dne", briefing["phrases"]["cs"])
+            self.assertIn("přečti mi přehled dne", briefing["phrases"]["cs"])
+            briefing["phrases"] = {"cs": [], "en": []}
+            store.patch_settings({"eventReactions": events})
+            self.assertEqual(
+                next(
+                    item
+                    for item in Store(directory).resolved_events()
+                    if item["id"] == briefing["id"]
+                ),
+                briefing,
+            )
+
     def test_voice_input_event_rename_preserves_settings_and_state_links(self):
         output = Path(__file__).resolve().parents[1] / "test-output"
         output.mkdir(exist_ok=True)
@@ -160,12 +185,14 @@ class EventReactions(unittest.TestCase):
                     {item["event"] for item in migrated.resolved_events()[1:]},
                     {
                         "conversation-new",
+                        "daily-briefing",
                         "recording-warning",
                         "recording-limit",
                         "codex-limit",
                         "development-draft",
                         "development-start",
                         "elevenlabs-limit",
+                        "knowledge-changed",
                         "photo-retake",
                         "dictation-close",
                         "dictation-new",

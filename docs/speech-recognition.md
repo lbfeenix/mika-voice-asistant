@@ -133,7 +133,7 @@ The API returns the selected mode as `quality_level`. Manual comparison transcri
 - No cloud recognizer or separate neural wake-word detector is used. Local Whisper transcribes short segments
   even while waiting for the address. Unaddressed speech outside an open conversation is not passed to the model.
 - The browser detects speech by signal level and splits it after a pause. Up to 0.5 s before detected onset
-  is retained. Subsequent transcription uses faster-whisper's Silero VAD.
+  is retained. Subsequent transcription uses [Silero VAD](https://github.com/snakers4/silero-vad) from [faster-whisper](https://github.com/SYSTRAN/faster-whisper).
 - Lower the threshold (e.g. -48 dBFS) if quiet speech is missed; raise it if noise triggers too often.
   Increase the pause when thinking pauses split questions too early.
   Earlier setup notes used 1.4 s by default and 2.8 s as a longer example; current choices are 0.5, 1, 1.5, 2, 2.5 and 3 s.

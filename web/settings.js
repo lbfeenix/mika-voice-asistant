@@ -67,6 +67,12 @@
     'memoryEnabled',
     'topicsEnabled',
     'weatherEnabled',
+    'dailyBriefingAuto',
+    'dailyBriefingCalendar',
+    'dailyBriefingDate',
+    'dailyBriefingTasks',
+    'dailyBriefingWeather',
+    'googleTaskReminders',
     'localCommandsLLM',
     'profileEnabled',
     'assistantEnabled',
@@ -123,6 +129,7 @@
     'resourceGames',
     'remarkQuietStart',
     'remarkQuietEnd',
+    'googleTaskReminderTime',
     'assistantAddress',
     'staticLocation',
     'profileDisplayName',
@@ -278,7 +285,7 @@
           : typeof value === 'string' &&
             value.length <= (limits[id] || (selects.includes(id) ? 256 : 80)) &&
             (!fixedSelects.has(id) || Array.from(el(id).options).some((o) => o.value === value)) &&
-            (!['remarkQuietStart', 'remarkQuietEnd'].includes(id) ||
+            (!['googleTaskReminderTime', 'remarkQuietStart', 'remarkQuietEnd'].includes(id) ||
               /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) &&
             (id !== 'avatarGroundColor' || /^#[0-9a-fA-F]{6}$/.test(value)) &&
             (id !== 'assistantAddress' || !!value.trim());
@@ -791,6 +798,7 @@
       groups = new Map();
     const status = el('applicationOptionsStatus');
     const targets = {
+      Conversations: 'conversationMemory',
       'Conversation context and backups': 'connectionSettings',
       'Speech playback': 'speechSettings',
       'Browser location': 'locationSettings',
@@ -811,7 +819,7 @@
         );
         const template = timeout
           ? 'settingsTimeoutGroupTemplate'
-          : spec.group === 'Conversation context and backups'
+          : ['Conversation context and backups', 'Conversations'].includes(spec.group)
             ? 'settingsExpandedGroupTemplate'
             : 'settingsDisclosureGroupTemplate';
         const group = cloneTemplate(template);
@@ -821,7 +829,8 @@
           group.querySelector('[data-setting-title]').textContent = spec.group;
           group.querySelector('[data-setting-help]').remove();
         }
-        target.append(group);
+        if (spec.group === 'Conversations') el('conversationSummaryBox').before(group);
+        else target.append(group);
         groups.set(groupKey, grid);
       }
       const boolean = spec.min === null;

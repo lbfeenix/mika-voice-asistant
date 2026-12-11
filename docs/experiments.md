@@ -36,6 +36,8 @@ The same suite with user-added `qwen3.5:4b` (Q4_K_M, thinking disabled) on CPU: 
 
 An additional attempt with the same three conversions and more detailed Czech instructions, including examples, did not reliably fix the issues: the model mixed formal and informal address, returned slash-separated gender alternatives, addressed a woman with masculine forms and once returned a different JSON schema without `text`. Responses took 11.95–13.72 s and the model unloaded again. This was a targeted prompted attempt, not an independent test of new sentences. Dataset: `test-output/local-llm-qwen-cs-instructions.json`; report: `logs/local-llm-qwen3.5-4b-cpu-cs-instructions.json`.
 
+The runs used [Gemma 3 4B](https://ollama.com/library/gemma3:4b), [Gemma 4 12B](https://ollama.com/library/gemma4:12b), [Llama 3 8B](https://ollama.com/library/llama3:8b) and [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) from the Ollama catalog.
+
 Technical references: [Ollama Chat API](https://docs.ollama.com/api/chat), [loaded model information](https://docs.ollama.com/api/ps). Run offline diagnostic checks with `.\.venv\Scripts\python.exe -m unittest tests.test_local_llm_probe -v`.
 
 ## Archived experiment: bidirectional ChatGPT bridge
@@ -58,10 +60,10 @@ This is an archive of standalone experiments. The app’s vocal expression setti
 
 Standalone experiments and evaluations live under `test-output/vocal-reactions/` and `data/vocal-reaction-evaluations.json`. Narelle's stronger local laughter repair and corrected aaah were accepted by listening; replacement B for Jirka's problematic laughter is only tentatively preferred. A manual edit of one recording is not a general library repair. Breathing was excluded from further experiments.
 
-`setup_cosyvoice.cmd` prepares an isolated Python 3.11 and CosyVoice 2 under `.local/cosyvoice/`
+`setup_cosyvoice.cmd` prepares an isolated Python 3.11 and [CosyVoice 2](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B) under `.local/cosyvoice/`
 and weights under `models/cosyvoice2-0.5b/`. Mika's main environment is unchanged. Selected
-weights require about 4.1 GB; Python, PyTorch, dependencies and the installation cache need
-additional space. Source and weights have pinned revisions. CosyVoice uses the
+weights require about 4.1 GB; Python, [PyTorch](https://pytorch.org/), dependencies and the installation cache need
+additional space. Source and weights have pinned revisions. [CosyVoice](https://github.com/QwenAudio/CosyVoice) uses the
 [Apache 2.0 license](https://github.com/QwenAudio/CosyVoice/blob/main/LICENSE); TTS voice terms also apply to the reference.
 
 The following helpers support comparisons and experiment reproduction. Content is selected by data specifications; some require downloaded originals and earlier-round artifacts that are not included in a clean installation.
@@ -70,7 +72,7 @@ The following helpers support comparisons and experiment reproduction. Content i
 | --- | --- |
 | `scripts/downloaded_vocal_reaction_lab.py` | Convert downloaded templates to multiple voices; `--spec` selects the data experiment and `--directory` a new output directory. |
 | `scripts/repair_vocal_transients.py` | Attenuate or replace selected regions according to `--spec`, with complete WAV files and short comparison excerpts. These are manual experiments, not automatic application repairs. |
-| `scripts/vocal_reaction_variants.py` | Timing variants of existing audio selected by a data specification; requires FFmpeg. |
+| `scripts/vocal_reaction_variants.py` | Timing variants of existing audio selected by a data specification; requires [FFmpeg](https://ffmpeg.org/). |
 
 Downloaded-template comparison uses at most half the available logical processors: three of six on the tested computer. Application preparation, the original generation experiment and local repairs remain on one processor. Reuse stored references where possible instead of unnecessarily rerunning reference synthesis and heavy models. Application preparation logs are in `logs/vocal-prepare-*.log`; working references are removed after successful completion.
 

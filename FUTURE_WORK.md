@@ -2,7 +2,7 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated December 9, 2026.
+Open tasks and deferred ideas. Updated December 10, 2026.
 Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
@@ -10,11 +10,10 @@ Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferre
 
 Remaining parts of the November 12, 2026 proposal, clarified November 15. The following list contains only remaining implementation; [Topics and bulk message management](docs/conversation.md#topics-and-bulk-message-management) describes completed features and controls. Do not start further work automatically without choosing a task with the user.
 
-- **Automatic sessions and boundaries.** Group activity by inactivity, farewells and renewed address; allow correcting or merging incorrectly split sessions. Explicit continuity takes precedence over elapsed time. Boundaries must not mean forgetting a topic; normal use should gradually stop requiring manual creation and switching of discussions. Current saved conversations are not these automatic sessions.
-- **Unified views.** Knowledge already connects Conversations, Topics and Memory. Bring Now and History into the shared view. Browsing older content should preserve the destination of new messages and keep original messages accessible through links.
-- **Replying to a specific message and temporary mode.** Add explicit continuation from an older message and design a separate temporary conversation option without long-term memory; globally disabling memories does not replace it.
-- **Voice and text commands for topic management.** Extend validated tools in the ordinary model request with explicit topic assignment, removal and merging at the same priority as manual controls. Resolve target messages and topics unambiguously and ask when unclear.
-- **More precise topic status and provenance.** The current model is instructed to distinguish user claims, assistant proposals, accepted decisions and uncertain estimates, but stores one topic summary text. Design structured decisions and open questions, claim sources, validity, corrections and contradiction handling separately. Permanent personal memories must still be explicit or approved; newer explicit corrections take precedence. Mentioning a task alone must not create a reminder.
+- **Boundaries for automatically started conversations.** Evaluate farewells and addressing Mika again as additional signals alongside the configurable pause. Design a way to correct or merge conversations split at the wrong point.
+- **Temporary mode.** Design a separate option for a temporary conversation without long-term memory. The current switch disables memory use globally.
+- **Additional topic operations.** Specify voice commands for unlinking or merging topics separately if needed. Keep individual message selection and bulk assignment in the manual controls.
+- **More precise topic status and provenance.** The current model is instructed to distinguish user claims, assistant proposals, accepted decisions and uncertain estimates, but stores one topic summary text. Design structured decisions, open questions, claim sources, validity, corrections and contradiction handling separately. Long-term memory should still require an explicit request or approval for personal information. Newer explicit corrections take precedence. Mentioning a task alone must not create a reminder.
 - **Context selection and source retrieval.** Determine when current local full-text search, recent topics and bounded source excerpts suffice and when longer source passages are needed. Semantic search and synonym recognition are not implemented. Extensions should not automatically add another local LLM when using ChatGPT; similarity alone must not decide continuity. When uncertain, avoid permanent classification and ask only when ambiguity changes the reply.
 - **Usage and limits.** Measure actual ChatGPT usage for classification and summaries and adjust default batches and limits accordingly.
 
@@ -31,15 +30,15 @@ Idea recorded on November 19, 2026; defer implementation for now. The user prefe
 
 **Confirmed intent on November 22, 2026:** create a shared long-term context store accessible to Mika and ChatGPT.
 
-Knowledge already supports manual management of projects, memories and other lists in SQLite.
+Knowledge already supports manual management of projects and memory in [SQLite](https://sqlite.org/).
 Design a shared read/write interface, a connection to the ChatGPT account in use, and long-term
 operation. [Knowledge map, memory and projects](docs/conversation.md#knowledge-map-memory-and-projects).
 
 Example: discuss project development in ChatGPT and save conclusions; later ask Mika “Where did we leave off?” to retrieve current status from the same store. Explicit corrections should become available to both clients without manually transferring between two memory copies.
 
-- **Architecture:** extract a memory service with a shared database and MCP interface for search, reading, writing, updates and explicit forgetting. Route both clients' writes through the service. Build on existing SQLite storage, memories, source-linked summaries and Mika's local MCP client; design migration and connections before implementation.
+- **Architecture:** extract a memory service with a shared database and MCP interface for search, reading, writing, updates and explicit forgetting. Route both clients' writes through the service. Build on existing SQLite storage, memory, source-linked summaries and Mika's local MCP client; design migration and connections before implementation.
 - **Availability and operation:** decide between local operation with ChatGPT connectivity and a separately hosted service. Local operation requires a running computer; remote operation adds hosting requirements. Verify read/write availability in the user's ChatGPT account and interface, authentication and connectivity. Mika must remain functional without shared memory, with independent LLM, STT, TTS and avatar.
-- **Content:** distinguish projects (status, decisions, open questions and next steps), conversation/topic summaries and long-term memories/preferences. Preserve provenance, creation/update times and available source message links. Distinguish confirmed user claims from model summaries and inferences.
+- **Content:** distinguish projects (status, decisions, open questions and next steps), conversation/topic summaries and long-term saved information and preferences. Preserve provenance, creation/update times and available source message links. Distinguish confirmed user claims from model summaries and inferences.
 - **First version:** enable targeted search and reading for selected Knowledge content. Add explicit saving, updates and forgetting through MCP. Select bounded relevant excerpts for context. Defer automatic memory inference and contradiction merging until consent rules and quality verification are designed.
 - **Sharing scope:** this is a custom shared memory, not automatic access to built-in ChatGPT memory or its entire history. Share selected saved information; preserve separate conversations and personality profiles. This does not revive the frozen experiment controlling Mika's entire conversation through ChatGPT.
 - **Management and reliability:** design change history, protection against concurrent overwriting, duplicates and contradictions, backups and restoration. Define private/shared data and client permissions. Clarify forgetting effects on summaries, source messages and backups; automatic summaries must not overwrite confirmed long-term facts without checks. Treat stored content as reference data rather than action instructions.
@@ -56,7 +55,7 @@ Example: discuss project development in ChatGPT and save conclusions; later ask 
 
 The goal is to prepare an installer and updates for other users.
 
-- Evaluate Electron's requirements and package the backend with its own Python runtime so users do not have to install development tools or start the server and browser manually.
+- Evaluate [Electron](https://www.electronjs.org/) requirements and package the backend with its own [Python](https://www.python.org/) runtime so users do not have to install development tools or start the server and browser manually.
 - Design optional hiding of the desktop character toolbar.
 - Distinguish a single application or installer from literally one EXE file. Consider installed and portable distribution and optional startup after login. Verify the backend and voice-process lifecycle, tray icon and return to the main window in the packaged application.
 - Complete download, full installation and runtime measurements for distribution, including Python and the desktop wrapper; verify updates preserve downloaded models.
@@ -69,11 +68,86 @@ The goal is to prepare an installer and updates for other users.
 
 Idea confirmed by the user on November 15, 2026.
 
-- Offer an optional daily agenda and task overview, including all-day events.
-- Remind the user about incomplete tasks due today or overdue. The [Google Tasks API](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) provides the date without a time. Offer a custom reminder time in Mika. Leave voice creation and editing of events or tasks as a separately agreed enhancement.
+- Leave voice creation and editing of events or tasks as a separately agreed enhancement.
 - In the distributable Windows app, synchronize and deliver reminders while the window is minimized
   or hidden. Account for speech playback, the tray icon and Windows notifications. Reminders
   while the computer is powered off are outside this proposal.
+
+## 💡 Voice control of Mika settings
+
+Proposal from December 9, 2026. Allow common settings changes through natural spoken and typed
+requests. Build on [flexible local commands](docs/conversation.md#flexible-local-commands-through-the-model).
+The model selects the intended action and its parameters. Mika validates, saves and confirms the
+change after it succeeds.
+
+- **Settings catalog.** Share the definition between the form and local tools. For each setting,
+  describe its purpose, type, permitted values or how to fetch current choices, and allowed
+  operations. Expose all explicitly allowed settings through one tool for discovery and one for
+  changes. Give the model only the relevant part of the catalog. Keep sensitive values, internal
+  options and direct access to the configuration file outside the interface.
+- **Switching conversation models.** Choose from currently available models and ask when more than
+  one matches. Apply the provider and model change from the next question in the same conversation.
+  Preserve the existing confirmation before sending context to a cloud provider. Add an exact
+  local switching command that also works with a model that lacks tool support.
+  [Selecting a provider and model](docs/model-providers.md#selecting-a-provider-and-model)
+- **MCP interface.** Build the first version on Mika's local tools. If external assistants need
+  to make changes, consider MCP as another interface over the same catalog and rules.
+- **Shared settings changes.** Use the same validation, save and interface refresh path for manual
+  and voice changes. Validate and save related values together to prevent a partial change if one
+  value fails.
+- **Start with appearance.** Begin with theme and color, for example “Mika, make it turquoise.”
+  Apply the saved change immediately in the open window. Then use the same path for LLM switching.
+  [Application appearance](docs/settings.md#appearance)
+
+## 💡 Music player and playback controls
+
+**High priority.** Start with a local MP3 player and connect it to a separate effects module.
+YouTube Music is the next source. SoundCloud and Spotify have lower priority.
+
+### Effects module
+
+Process audio in a separate module independent of the player, queue and source file format.
+The first source will be the MP3 player. Make the same algorithms and controls available through
+a shared interface for TTS, ambient sounds and other sources as needed. Each connected source
+can enable and configure effects independently. Processing happens during playback and leaves
+source files intact.
+
+- **Ambient mode.** Mix in an optional layer of noise, rain or other background sound, with its own volume.
+- **Bilateral mode.** Pan sound smoothly between the left and right ear. Allow speed and intensity
+  adjustments and preserve the original stereo channels.
+- **Focus mode.** Gently reduce distracting frequencies or dynamic peaks. Depending on the recording,
+  soften prominent highs or vocals. How much vocal attenuation is possible depends on the mix.
+
+### Local MP3 player
+
+- **Directories.** In the popup, choose the configured base directory or one within it. Include MP3
+  files in the selected directory and all its subdirectories at any depth.
+- **Effects.** Offer **No effect**, **Ambient**, **Bilateral** and **Focus**. Allow only one active
+  effect at a time. For Ambient, show mix level and several supplied backgrounds such as rain or
+  noise. For Bilateral, show pan intensity and speed. For Focus, show attenuation intensity.
+  Hide effect settings when **No effect** is selected.
+- **Voice and text commands.** Start and control playback from the conversation. Connect the player
+  to the existing [beat analysis and dance](docs/music-and-dance.md) so playback and dancing can
+  be controlled independently.
+- **Settings.** Add a main **Music playback** section, initially with just the music base directory.
+- **Popup controls.** Play, pause, resume or stop and return to the start of the track. Add previous
+  and next controls, plus a seek slider showing elapsed time and total duration. Give music its own
+  volume slider and a mute control that restores the previous level. Use the existing Phosphor
+  icons with accessible names.
+- **Sorting and track selection.** Offer sort field, direction and shuffle in the popup. Show the
+  queue with the active track marked and allow choosing another track directly. Plan for title
+  and artist search and queue management. Repeating the current track or the queue is optional.
+- **Playback information.** Show the selected directory and current filename. Use available
+  metadata to show title, artist, album and release year.
+
+### Additional music sources
+
+- **SoundCloud.** For occasional use, start by opening a saved track or playlist link.
+- **Spotify.** Use general Windows media session controls if Spotify exposes a session. Direct
+  Spotify API integration is outside the plan. Dancing can use existing WASAPI capture.
+- **YouTube Music.** Start external sources by opening saved playlists in the signed-in browser.
+  Determine when playback can start and which commands (pause, resume and next track) the
+  browser exposes through its Windows media session.
 
 ## 💡 Jarvis: further hologram development
 
@@ -100,8 +174,26 @@ Ideas confirmed by the user on November 13, 2026. The user has an EMEET PIXY Dua
 
 - **Exact optional component requirements.** Use clean installations to refine download, installed size and temporary free-space estimates in `data/components.json`, including auxiliary environments, sources and caches. Distinguish file size, occupied space and hard links shared across directories. Old approximate XTTS/CosyVoice totals do not establish current package sizes. Verify CPU/GPU variants, compatible dependency sharing and environment reduction separately; optional downloads do not reduce an installation with every feature enabled.
 - **CosyVoice source cleanup.** Managed models and installation caches can already be removed separately. Before adding removal of CosyVoice helper sources, check whether other features use them. Preserve custom paths, shared environments, user sounds and settings.
-- **CosyVoice for ordinary TTS.** Separate uploaded vocal template conversion from full TTS and investigate already downloaded CosyVoice2-0.5B. Czech is not a declared supported language; verify pronunciation, reliability, quality and latency before offering it. Installing both engines does not guarantee the best quality for every voice or language.
+- **CosyVoice for ordinary TTS.** Separate uploaded vocal template conversion from full TTS and investigate already downloaded [CosyVoice2-0.5B](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B). Czech is not a declared supported language; verify pronunciation, reliability, quality and latency before offering it. Installing both engines does not guarantee the best quality for every voice or language.
 - **Standalone distribution and clean computer.** Finish packaging with its own Python runtime and desktop wrapper and measure actual size, first installation, update and removal on a clean machine. Exclude work backups, test data and personal assets. Follow the related distributable Windows application task for licensing and distribution terms.
+
+## 💡 Local OpenEuroLLM model for Czech
+
+Idea from December 9, 2026. The goal is short response times for Czech conversation on the
+current computer with 16 GB of RAM. Larger tested models were too slow, and smaller ones made
+Czech errors. OpenEuroLLM includes Czech in pretraining and in some instruction-tuned variants.
+If the project publishes a smaller conversation model, check whether its Czech remains usable
+with lower memory requirements and faster responses.
+[Prelude model card](https://huggingface.co/openeurollm/prelude-base)
+
+When a suitable quantized conversation model becomes available for Ollama, compare it with
+previous models at the same 4,096-token context length. Try instruction-tuned Prelude 9B in
+`Q4_K_M` as a reference if a working chat template is available. Measure time to first response
+and peak RAM and VRAM while transcription and speech synthesis run. Check how much RAM remains
+for programs Mika launches. Evaluate naturalness, grammatical gender and variable preservation
+in Czech lines.
+[Local model diagnostics](docs/experiments.md#experiment-local-llm-for-lines-and-conversation) ·
+[Instruction-tuned variants](https://huggingface.co/openeurollm/Prelude-9B-EU-Synthetic-SFT)
 
 ## 💡 Mobile app
 
@@ -164,7 +256,7 @@ Implemented features, individual movements and the in-place dance decision are d
 - Add a configurable timing offset between motion and audible music, including Bluetooth headphones.
 - Detect the first beat within uploaded dance clips; currently the first authored beat is assumed at time zero.
 - Improve irregular clip coverage in experimental motion-based BPM estimation; weak suggestions are not confirmed BPM.
-- Implement native Linux capture through PulseAudio/PipeWire monitors; the provider registry is ready but no Linux source works yet.
+- Implement native Linux capture through [PulseAudio](https://wiki.freedesktop.org/Software/PulseAudio/) or [PipeWire](https://pipewire.org/) monitors; the provider registry is ready but no Linux source works yet.
 
 ## 💡 Context-based conversation initiation
 
@@ -220,6 +312,11 @@ This extends the original November 20, 2026 proposal.
 - In living-picture mode, preserve a shared aspect ratio and composition for the background, character and frame when resizing the window. Choose framing based on animation reach; any hands being cropped by the frame should be a deliberate decision.
 - As another optional improvement, allow uploading background videos alongside the current images; idea noted November 15, 2026, with implementation deferred. For the first version, consider short videos in supported formats (such as MP4/WebM), playing automatically in a muted loop, with animated Mika in front and an optional static frame. Retain image background selection and a shared composition when resizing the window. Extend the library, upload validation, storage and backups; define size limits and serve video in portions without loading the entire file into memory. Handle unsupported videos, playback errors and pausing when the view is not visible; verify the impact on performance and backup size. Assess automatic conversion and compression of arbitrary formats separately. This is an option for the living picture within the application, not a change to the preferred desktop-character direction.
 
+## ✔️ Daily briefing and Google Tasks reminders
+
+- The [daily briefing](docs/calendar-and-weather.md#daily-briefing) reads selected sections when the camera first detects presence or on request.
+- [Google Tasks](docs/calendar-and-weather.md#google-calendar-and-tasks-with-google-personal-mode) are available in the left panel, in settings and on request. Mika can issue reminders for tasks due today and overdue at the chosen time.
+
 ## ✔️ Voice input for development tasks in VS Code projects
 
 Mika accepts spoken and typed tasks and runs the selected agent in the chosen project folder.
@@ -240,7 +337,7 @@ Expanded following discussion with the user on November 10, 2026. Two types of 3
 - Hide the terrain-to-panorama transition using sufficiently large terrain, matched colors and horizon, fog, or distant hills and vegetation. Constrain the camera so terrain edges, views underneath it and other distracting transitions remain hidden.
 - **Indoor environment:** a real, larger room, such as a box with inward-visible walls, a floor, ceiling and objects inside. Individual surfaces can have separate geometry and materials. Reserve enough clear space around Mika for arms, bows, dancing and other animations so she does not pass through furniture.
 - Room geometry alone does not provide collisions. Automatically preventing the character from passing through objects would be a separate enhancement; initially plan safe furniture placement based on animation reach and camera constraints against passing through walls and floors.
-- Build environments directly in Three.js or prepare them in Blender and export as glTF/GLB; load the scene separately from the VRM avatar. Verify supported materials, baking procedural materials into textures, and limitations of light and World environment export; do not assume the appearance will match a Blender render.
+- Build environments directly in [Three.js](https://threejs.org/) or prepare them in [Blender](https://github.com/blender/blender) and export as glTF/GLB; load the scene separately from the VRM avatar. Verify supported materials, baking procedural materials into textures, and limitations of light and World environment export; do not assume the appearance will match a Blender render.
 - Separate the visible background from lighting and reflections. Design appropriate camera behavior, lights and animation space for each environment; consider fixed room lighting instead of the current camera-following light direction, and verify consistency with the character's MToon materials.
 - Retain the current simple presentation, optionally with solid-color or gradient backgrounds. Assess chat readability, portrait and full-body framing, the shadow under the feet, asset sizes and performance impact.
 - Store environment selection and editable parameters in `.local/config.json` with distribution defaults in `config.defaults.json`; preserve user changes and explicit empty values. Keep images, textures, models and the environment catalog separate from application code so content changes do not require code changes.
@@ -248,7 +345,7 @@ Expanded following discussion with the user on November 10, 2026. Two types of 3
 ## ❌ Additional local LLM providers
 
 In **Settings → AI model and chat (LLM)**, offer more options for running models locally
-alongside Ollama.
+alongside [Ollama](https://github.com/ollama/ollama).
 
 - **llama.cpp** through its local HTTP server, `llama-server`.
   [Server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
@@ -304,7 +401,7 @@ An interesting idea, rejected by the user on November 17, 2026; do not implement
 
 ## ❌ MMD support alongside VRM
 
-MMD support is not currently planned or required for further development; assess any integration separately.
+Support for [MikuMikuDance (MMD)](https://sites.google.com/view/vpvp/) formats is not currently planned or required for further development; assess any integration separately.
 
 - Before adding MMD models and animations, evaluate a suitable runtime and integration with the current Three.js player.
 - Design and verify skeleton, IK, proportion, expression and physics transfer; do not assume direct interchangeability with VRM/VRMA or compatibility with every model.
@@ -323,7 +420,7 @@ Idea noted November 6, 2026; deferred by agreement, do not implement now.
 
 ## ❌ SearXNG as an additional web search provider
 
-Add **SearXNG** to the existing selection under **Settings → AI model and chat (LLM) →
+Add [SearXNG](https://github.com/searxng/searxng) to the existing selection under **Settings → AI model and chat (LLM) →
 Web search**. When selected, show an address field for a self-hosted instance with the JSON API
 enabled. It can run on the same computer or home network without exposing a port to the internet.
 
@@ -333,14 +430,34 @@ and error reporting. Users can select one search provider for their local model.
 
 ## ❌ Third local speech model alongside Piper and XTTS
 
-The general choice of another model remains deferred. The specific evaluation of the already installed CosyVoice and its optional distribution are now tracked under “Small application core and optional voice components”; this does not confirm its suitability for Czech TTS.
+Choosing another general-purpose model alongside [Piper](https://github.com/OHF-Voice/piper1-gpl)
+and [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) remains deferred. Evaluation and optional
+distribution of the installed [CosyVoice](https://github.com/QwenAudio/CosyVoice) are tracked
+under “Small application core and optional voice components.” Its suitability for Czech TTS
+still needs evaluation.
 
-Idea noted November 9, 2026; deferred by agreement with the user, do not implement now.
+The November 9, 2026 idea remains deferred. As of December 9, the preferred candidate for later
+testing is [OmniVoice GGUF in VoiceStudio](https://github.com/debpalash/VoiceStudio/blob/main/docs/engines/omnivoice-gguf.md).
+The goal is multilingual local TTS with usable Czech voices, low VRAM use and short conversation
+latency. Run synthesis on an RTX 3070 with 8 GB of VRAM through Vulkan. Mika currently uses
+[ElevenLabs](https://elevenlabs.io/) for this purpose.
 
-- Evaluate multilingual TTS with Czech support: aim for a more natural voice than Piper and shorter waits than XTTS; the Czech-only Pocket TTS Czech model does not meet the multilingual requirement.
-- Compare Supertonic 3, OmniVoice and Chatterbox using the same Czech and other-language samples: naturalness, pronunciation, time to first audio, overall speed and CPU/GPU and memory requirements on the user's computer.
-- For Supertonic 3, account for discontinued official support and check for a successor or maintained community version before selection; for Chatterbox, verify the specific Czech variant and its multilingual capabilities rather than assuming the speed of English Turbo/Nano variants applies to Czech.
-- Chatterbox was the previously discussed project, but the user has no preference for it. Recommend a specific model only after listening and measurement; currently record the idea without installation or integration.
+Candidate sources include [OmniVoice](https://github.com/k2-fsa/OmniVoice),
+[OmniVoice GGUF weights](https://huggingface.co/Serveurperso/OmniVoice-GGUF) and the
+[VoiceStudio repository](https://github.com/debpalash/VoiceStudio).
+
+- Try `Q4_K_M` first. If voice quality or pronunciation is inadequate, compare `Q8_0` using the
+  same Czech and other-language samples.
+- Measure peak VRAM, time to first audio after loading and on repeat replies, and overall speed
+  alongside Whisper and the avatar. Compare loading the model per request with keeping it resident.
+- Use listening and measurements to decide whether to connect VoiceStudio as an optional local
+  TTS service for Mika.
+
+Among previous candidates, [Chatterbox](https://github.com/resemble-ai/chatterbox) requires checking
+the specific Czech variant and its multilingual support.
+[Pocket TTS Czech](https://huggingface.co/vvolhejn/pocket-tts-czech) covers Czech only.
+[Supertonic 3](https://github.com/supertone-oss-archive/supertonic) runs on the CPU in VoiceStudio
+and its original project is archived.
 
 ## ❌ Desktop window and icon awareness: idea for a later return
 

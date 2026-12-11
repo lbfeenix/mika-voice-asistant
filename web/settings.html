@@ -478,11 +478,7 @@
       </p>
     </details>
   </details>
-  <details
-    id="musicPanel"
-    class="card settings-panel music-panel settings-section"
-    aria-labelledby="musicHeading"
-  >
+  <details id="musicPanel" class="card settings-panel" aria-labelledby="musicHeading">
     <summary id="musicHeading">Music analysis</summary>
     <div class="music-command-row">
       <label class="checkbox">
@@ -1212,6 +1208,34 @@ přestaň tančit</textarea>
       <p id="elevenLabsLimitStatus" class="hint" role="status">Monitoring is disabled.</p>
       <p id="elevenLabsLimitSaveStatus" class="hint" role="status"></p>
     </details>
+    <details id="dailyBriefingSettings" class="settings-panel settings-disclosure">
+      <summary>Daily briefing</summary>
+      <label class="checkbox">
+        <input id="dailyBriefingAuto" type="checkbox" />
+        Speak the briefing on the first camera detection of the day
+      </label>
+      <p class="hint">You can also ask Mika for the daily briefing at any time.</p>
+      <label class="checkbox">
+        <input id="dailyBriefingDate" type="checkbox" />
+        Date and name days
+      </label>
+      <label class="checkbox">
+        <input id="dailyBriefingTasks" type="checkbox" disabled />
+        Open tasks
+      </label>
+      <label class="checkbox">
+        <input id="dailyBriefingCalendar" type="checkbox" disabled />
+        Today's calendar events
+      </label>
+      <label class="checkbox">
+        <input id="dailyBriefingWeather" type="checkbox" disabled />
+        Today's weather forecast
+      </label>
+      <p class="hint">
+        Use a Google calendar for name days, select calendar and task sources, and set a weather
+        location to make those parts available.
+      </p>
+    </details>
     <details id="googleAgendaSettings" class="settings-panel settings-disclosure">
       <summary>Google Calendar and Tasks</summary>
       <p class="hint">
@@ -1259,7 +1283,8 @@ přestaň tančit</textarea>
         <p>Choose which calendars and task lists Mika should use.</p>
         <p>Calendars</p>
         <p class="hint">
-          Calendars marked for name days or public holidays appear in the sidebar for today only.
+          Name-day and public-holiday calendars provide today's entries. The daily briefing also
+          uses the name-day calendars.
         </p>
         <ul id="googleCalendars" class="google-calendars"></ul>
         <p>Task lists</p>
@@ -1274,6 +1299,17 @@ přestaň tančit</textarea>
         <p id="googleUpcomingStatus" class="hint" role="status"></p>
         <ul id="googleUpcomingItems"></ul>
       </details>
+      <details id="openTasksPanel" class="settings-panel settings-disclosure" hidden>
+        <summary>Open tasks</summary>
+        <ul id="openTaskItems" class="agenda-items"></ul>
+        <p id="openTaskStatus" class="hint" role="status" hidden></p>
+      </details>
+      <label class="checkbox">
+        <input id="googleTaskReminders" type="checkbox" disabled />
+        Remind me about Google Tasks due today or overdue
+      </label>
+      <label for="googleTaskReminderTime">Daily task reminder time</label>
+      <input id="googleTaskReminderTime" type="time" disabled />
     </details>
     <details id="homeAssistantSettings" class="settings-panel settings-disclosure">
       <summary>Home Assistant</summary>
@@ -1878,15 +1914,15 @@ Konec</textarea>
             Event name
             <input maxlength="160" data-field="name" />
           </label>
-          <label class="checkbox">
+          <label class="checkbox" data-reaction-part="model-callable">
             <input type="checkbox" data-field="modelCallable" />
             Allow model to trigger this event
           </label>
-          <label>
+          <label data-reaction-part="model-description">
             Event meaning for the model
             <input maxlength="1000" data-field="modelDescription" />
           </label>
-          <div class="appearance-grid">
+          <div class="appearance-grid" data-reaction-part="animation-settings">
             <div>
               <fieldset class="form-fieldset event-animations">
                 <legend>Animation</legend>
@@ -1966,7 +2002,7 @@ Konec</textarea>
               </fieldset>
             </div>
           </div>
-          <div class="appearance-grid animation-timing">
+          <div class="appearance-grid animation-timing" data-reaction-part="timing">
             <label>
               Animation selection
               <select data-field="selection">
@@ -2016,17 +2052,17 @@ Konec</textarea>
           <p class="hint" data-reaction-part="reminder-hint">
             For a due reminder, insert {reminder} where its text should appear.
           </p>
-          <label>
+          <label data-reaction-part="vocal">
             Saved vocal reaction
             <select data-field="vocalReaction" data-i18n-ignore></select>
           </label>
-          <p class="hint">
+          <p class="hint" data-reaction-part="vocal-hint">
             The saved sound plays before response text. Uses the current voice; unavailable sounds
             are skipped.
           </p>
-          <p class="hint" data-reaction-part="memory-hint" hidden>
-            Memory commands require a fact to save or forget. Speech and animation start only after
-            a successful change.
+          <p class="hint" data-reaction-part="knowledge-hint" hidden>
+            This reaction plays after a successful change in Knowledge. Mika confirms the specific
+            change for conversation commands.
           </p>
         </details>
         <div class="vrma-item-heading">

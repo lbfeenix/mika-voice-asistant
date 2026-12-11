@@ -26,6 +26,10 @@ Přesný název zjistíš pomocí `ollama list`. Diagnostika nic nestahuje, nein
 a nepřepíná na ChatGPT; odmítá modely označené jako vzdálené v metadatech Ollama.
 Před měřením nech ostatní požadavky na tentýž model doběhnout: test ho po skončení uvolňuje.
 
+Použité varianty v katalogu Ollamy jsou [Gemma 3 4B](https://ollama.com/library/gemma3:4b),
+[Gemma 4 12B](https://ollama.com/library/gemma4:12b), [Llama 3 8B](https://ollama.com/library/llama3:8b)
+a [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b).
+
 ```powershell
 .\.venv\Scripts\python.exe scripts/check_local_llm.py --model gemma3:4b --output logs/local-llm-gemma3-4b-cpu.json
 .\.venv\Scripts\python.exe scripts/check_local_llm.py --model gemma4:12b --output logs/local-llm-gemma4-12b-cpu.json
@@ -130,10 +134,10 @@ Níže je archiv samostatných experimentů. Běžné nastavení hlasových proj
 
 Samostatné poslechové pokusy a jejich hodnocení jsou v `test-output/vocal-reactions/` a `data/vocal-reaction-evaluations.json`. Smích Narelle se silnější lokální opravou a opravené „aaah“ byly poslechově přijaté; u Jirkova problémového smíchu je náhrada B pouze předběžně lepší. Ruční úprava jednoho zvuku není obecnou opravou celé knihovny. Dech byl z dalšího experimentování vyřazen.
 
-`setup_cosyvoice.cmd` připraví oddělený Python 3.11 a CosyVoice 2 v `.local/cosyvoice/`
+`setup_cosyvoice.cmd` připraví oddělený Python 3.11 a [CosyVoice 2](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B) v `.local/cosyvoice/`
 a model v `models/cosyvoice2-0.5b/`. Hlavní prostředí Miky se nemění. Vybrané váhy potřebují
-přibližně 4,1 GB; další místo zabere Python, PyTorch, závislosti a instalační mezipaměť.
-Zdrojový kód i váhy mají připnuté revize. CosyVoice používá licenci
+přibližně 4,1 GB; další místo zabere Python, [PyTorch](https://pytorch.org/), závislosti a instalační mezipaměť.
+Zdrojový kód i váhy mají připnuté revize. [CosyVoice](https://github.com/QwenAudio/CosyVoice) používá licenci
 [Apache 2.0](https://github.com/QwenAudio/CosyVoice/blob/main/LICENSE); pro referenci platí i podmínky hlasu TTS.
 
 Pro porovnávání a reprodukci pokusů jsou k dispozici následující pomocné skripty. Obsah vybírají datové specifikace; některé vyžadují stažené originály a výstupy předchozích kol, které nejsou součástí čisté instalace.
@@ -142,7 +146,7 @@ Pro porovnávání a reprodukci pokusů jsou k dispozici následující pomocné
 | --- | --- |
 | `scripts/downloaded_vocal_reaction_lab.py` | Převod stažených předloh do více hlasů; `--spec` vybírá datový experiment, `--directory` nový výstupní adresář. |
 | `scripts/repair_vocal_transients.py` | Lokální zeslabení nebo náhrada vybraného úseku podle `--spec`, včetně celých WAVů a krátkých srovnávacích výřezů. Jde o ruční pokusy, ne automatickou opravu aplikace. |
-| `scripts/vocal_reaction_variants.py` | Časové obměny existujícího zvuku podle datové specifikace; vyžaduje FFmpeg. |
+| `scripts/vocal_reaction_variants.py` | Časové obměny existujícího zvuku podle datové specifikace; vyžaduje [FFmpeg](https://ffmpeg.org/). |
 
 Porovnání stažených předloh používá nejvýše polovinu dostupných logických jader; na ověřeném počítači tři ze šesti. Aplikační příprava, původní generovací experiment a lokální opravy zůstávají na jednom jádru. Referenční řeč a náročné modely nespouštěj zbytečně znovu, pokud lze použít uloženou referenci. Logy přípravy aplikace jsou v `logs/vocal-prepare-*.log` a pracovní reference se po úspěšném dokončení odstraní.
 

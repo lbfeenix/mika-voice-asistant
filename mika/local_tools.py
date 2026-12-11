@@ -30,6 +30,7 @@ class LocalAction:
     reminder_due_at: str | None = None
     reminder_id: str | None = None
     development_agent: str | None = None
+    knowledge: dict | None = None
 
 
 class LocalTools:
@@ -66,11 +67,7 @@ class LocalTools:
                     },
                 )
             )
-        ordinary = [
-            item
-            for item in self.events.values()
-            if item["event"] not in ("memory-save", "memory-forget")
-        ]
+        ordinary = list(self.events.values())
         if ordinary:
             catalog = [
                 {
@@ -99,13 +96,10 @@ class LocalTools:
                     {"event_id": {"type": "string", "enum": [item["id"] for item in ordinary]}},
                 )
             )
-        if self.definition("memory-save"):
-            self.tools.append(
-                self.tool(
-                    "save_memory", self.data["save_description"], {"text": {"type": "string"}}
-                )
-            )
-        if self.definition("memory-forget") and self.memories:
+        self.tools.append(
+            self.tool("save_memory", self.data["save_description"], {"text": {"type": "string"}})
+        )
+        if self.memories:
             catalog = [
                 {"id": item["id"], "content": item["content"]} for item in self.memories.values()
             ]
@@ -118,6 +112,10 @@ class LocalTools:
                     {"memory_id": {"type": "string", "enum": list(self.memories)}},
                 )
             )
+        self.tools.extend(
+            self.tool(name, definition["description"], definition["properties"])
+            for name, definition in self.data["knowledge_tools"].items()
+        )
         self.tools.extend(
             [
                 self.tool(
@@ -155,9 +153,6 @@ class LocalTools:
             },
         }
 
-    def definition(self, kind):
-        return next((item for item in self.events.values() if item["event"] == kind), None)
-
     @property
     def names(self):
         return {tool["name"] for tool in self.tools}
@@ -170,6 +165,26 @@ class LocalTools:
             args = json.loads(call.get("arguments", ""))
         except (TypeError, ValueError):
             raise ValueError("The model returned invalid local command arguments.") from None
+        if name in self.data["knowledge_tools"]:
+            properties = self.data["knowledge_tools"][name]["properties"]
+            if not isinstance(args, dict) or set(args) != set(properties):
+                raise ValueError("The model returned invalid knowledge command arguments.")
+            for key, rule in properties.items():
+                value = args[key]
+                if rule["type"] == "boolean":
+                    valid = type(value) is bool
+                else:
+                    valid = (
+                        isinstance(value, str)
+                        and len(value) <= 120
+                        and all(ord(char) >= 32 for char in value)
+                        and ("enum" not in rule or value in rule["enum"])
+                    )
+                if not valid:
+                    raise ValueError("The model returned invalid knowledge command arguments.")
+            return LocalAction(
+                "knowledge-changed", "knowledge-change", knowledge={"op": name, **args}
+            )
         if name == "draft_development_task":
             if (
                 not isinstance(args, dict)
@@ -223,7 +238,7 @@ class LocalTools:
             raise ValueError("The model returned invalid local command arguments.")
         if name == "run_local_event":
             item = self.events.get(args[key])
-            if not item or item["event"] in ("memory-save", "memory-forget"):
+            if not item:
                 raise ValueError("The requested local event is not available.")
             return LocalAction(item["id"], item["event"])
         if name == "save_memory":
@@ -231,9 +246,7 @@ class LocalTools:
                 ord(c) < 32 and c not in "\n\r\t" for c in args[key]
             ):
                 raise ValueError("A memory must contain 1 to 1,000 characters.")
-            item = self.definition("memory-save")
-            return LocalAction(item["id"], item["event"], memory_text=args[key].strip())
+            return LocalAction("knowledge-changed", "memory-save", memory_text=args[key].strip())
         if args[key] not in self.memories:
             raise ValueError("The requested memory is not available.")
-        item = self.definition("memory-forget")
-        return LocalAction(item["id"], item["event"], memory_id=args[key])
+        return LocalAction("knowledge-changed", "memory-forget", memory_id=args[key])

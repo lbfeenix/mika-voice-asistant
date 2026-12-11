@@ -37,6 +37,7 @@ w.fetch = async (path, options = {}) => {
   else if (path === '/api/chat/send') {
     chat = {
       ...chat,
+      automatic_conversation_from: null,
       turn: chat.turn + 1,
       phase: 'answering',
       text: '',
@@ -80,6 +81,8 @@ function question(text, id) {
   fire('hlas:speech-state', { busy: true });
   chat = {
     ...chat,
+    conversation_id: 'chat-after-pause',
+    automatic_conversation_from: 'chat-a',
     phase: 'done',
     question: '',
     text: '',
@@ -87,6 +90,7 @@ function question(text, id) {
   };
   await refresh();
   assert.equal(sends().length, 1, 'LLM completion releases the next question even while TTS plays');
+  assert.equal(sends()[0].body.conversation_id, 'chat-after-pause');
   // Starting a new speech session briefly emits false before true, synchronously.
   fire('hlas:speech-state', { busy: false });
   fire('hlas:speech-state', { busy: true });

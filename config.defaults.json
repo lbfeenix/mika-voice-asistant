@@ -103,6 +103,11 @@
     "developmentAgent": "codex",
     "developmentProjectPath": "",
     "weatherEnabled": true,
+    "dailyBriefingAuto": true,
+    "dailyBriefingCalendar": true,
+    "dailyBriefingDate": true,
+    "dailyBriefingTasks": true,
+    "dailyBriefingWeather": true,
     "weatherProvider": "open-meteo",
     "weatherRefreshMinutes": "10",
     "autoStartListening": false,
@@ -137,6 +142,8 @@
     "profileEnabled": true,
     "assistantEnabled": true,
     "uiLanguage": "cs",
+    "googleTaskReminders": false,
+    "googleTaskReminderTime": "09:00",
     "communicationLanguage": "cs",
     "recognitionEnabled": true,
     "recognitionLanguage": "communication",
@@ -392,6 +399,7 @@
       }
     },
     "contextMaxMessages": 48,
+    "conversationIdleMinutes": 120,
     "contextMaxChars": 100000,
     "backupRetentionCount": 7,
     "speechLeadInMs": 125,
@@ -571,7 +579,7 @@
         "cooldown": 0,
         "clickParts": [],
         "modelCallable": false,
-        "modelDescription": ""
+        "modelDescription": "Open a new empty chat and keep the previous chat in the conversation library."
       },
       {
         "id": "wake",
@@ -604,7 +612,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": "Start the addressed conversation and follow-up listening window."
+        "modelDescription": "Greet the user and temporarily accept follow-up speech without requiring them to say Mika's name. This uses the current chat and requires microphone listening to already be on."
       },
       {
         "id": "stop",
@@ -635,7 +643,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": "End the conversation and stop reply speech."
+        "modelDescription": "End voice follow-up mode and require the user's next voice question to address Mika again. Stop current speech and clear queued voice questions. Keep microphone listening and the current chat active."
       },
       {
         "id": "actions-stop",
@@ -660,7 +668,7 @@
         "cooldown": 0,
         "clickParts": [],
         "modelCallable": false,
-        "modelDescription": "Stop current local actions, queued speech and animations."
+        "modelDescription": "Cancel the current answer, queued voice questions, speech, and non-music animations. Keep microphone listening, music analysis, and music-driven dancing active."
       },
       {
         "id": "dance-start",
@@ -689,7 +697,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": "Start avatar dancing and music analysis if needed."
+        "modelDescription": "Start continuous avatar dancing synchronized with music. Start music analysis if needed."
       },
       {
         "id": "dance-stop",
@@ -747,7 +755,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": "Start local analysis of music audio."
+        "modelDescription": "Start listening to the selected music source for local audio analysis."
       },
       {
         "id": "music-stop",
@@ -970,7 +978,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Make the avatar wave with its right hand."
       },
       {
         "id": "command-waveboth",
@@ -1001,7 +1009,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Make the avatar wave with both hands."
       },
       {
         "id": "command-question-end",
@@ -1032,7 +1040,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Make the avatar wave with its left hand."
       },
       {
         "id": "command-nod",
@@ -1063,7 +1071,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Make the avatar nod in acknowledgement or agreement."
       },
       {
         "id": "command-shake",
@@ -1094,7 +1102,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Make the avatar shake its head to signal disagreement."
       },
       {
         "id": "command-think",
@@ -1125,7 +1133,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Play a thinking gesture on the avatar."
       },
       {
         "id": "command-explain",
@@ -1156,7 +1164,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Play the avatar's right-hand explaining gesture."
       },
       {
         "id": "command-explainleft",
@@ -1187,7 +1195,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Play the avatar's left-hand explaining gesture."
       },
       {
         "id": "command-shrug",
@@ -1218,7 +1226,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Make the avatar shrug."
       },
       {
         "id": "command-explainboth",
@@ -1249,7 +1257,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Play the avatar's two-handed explaining gesture."
       },
       {
         "id": "command-bow",
@@ -1280,7 +1288,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Make the avatar bow."
       },
       {
         "id": "command-welcome",
@@ -1311,7 +1319,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Play the avatar's welcoming gesture."
       },
       {
         "id": "command-amused",
@@ -1342,7 +1350,7 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Play the avatar's amused laughter animation."
       },
       {
         "id": "command-curious",
@@ -1373,72 +1381,30 @@
         "cooldown": 5,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Make the avatar look curious."
       },
       {
-        "id": "memory-save",
-        "event": "memory-save",
+        "id": "knowledge-changed",
+        "event": "knowledge-changed",
         "name": "",
         "enabled": true,
         "text": {
-          "cs": [
-            "Zapamatovala jsem si to."
-          ],
-          "en": [
-            "I have saved that to memory."
-          ]
+          "cs": [],
+          "en": []
         },
         "animations": [
           "system-nod"
         ],
         "selection": "random",
         "phrases": {
-          "cs": [
-            "zapamatuj si"
-          ],
-          "en": [
-            "remember that",
-            "remember this"
-          ]
+          "cs": [],
+          "en": []
         },
         "timing": "together",
         "cooldown": 0,
         "clickParts": [],
-        "modelCallable": true,
-        "modelDescription": "Save an explicitly requested memory."
-      },
-      {
-        "id": "memory-forget",
-        "event": "memory-forget",
-        "name": "",
-        "enabled": true,
-        "text": {
-          "cs": [
-            "Zapomněla jsem na to."
-          ],
-          "en": [
-            "I have removed that memory."
-          ]
-        },
-        "animations": [
-          "system-nod"
-        ],
-        "selection": "random",
-        "phrases": {
-          "cs": [
-            "zapomeň",
-            "zapomeň si"
-          ],
-          "en": [
-            "forget that",
-            "forget this"
-          ]
-        },
-        "timing": "together",
-        "cooldown": 0,
-        "clickParts": [],
-        "modelCallable": true,
-        "modelDescription": "Remove an explicitly selected saved memory."
+        "modelCallable": false,
+        "modelDescription": "Acknowledge a successful change to saved knowledge."
       },
       {
         "id": "reminder-created",
@@ -1501,6 +1467,49 @@
         "clickParts": [],
         "modelCallable": false,
         "modelDescription": "React after a reminder has been cancelled."
+      },
+      {
+        "id": "daily-briefing",
+        "event": "daily-briefing",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "co mám dnes",
+            "co mě dnes čeká",
+            "dej mi přehled dne",
+            "denní přehled",
+            "dnešní přehled",
+            "přečti mi denní přehled",
+            "přečti mi přehled dne",
+            "přehled dne",
+            "přehled dne prosím",
+            "přehled na dnešek",
+            "řekni mi přehled dne"
+          ],
+          "en": [
+            "daily briefing",
+            "daily overview",
+            "daily summary",
+            "give me the daily briefing",
+            "read me the daily briefing",
+            "today's briefing",
+            "what do I have today",
+            "what's on my agenda today"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Read the configured daily briefing on request."
       },
       {
         "id": "reminder-fired",
@@ -1591,7 +1600,7 @@
         "cooldown": 0,
         "clickParts": [],
         "modelCallable": true,
-        "modelDescription": ""
+        "modelDescription": "Put the requested coding task in an editable draft for the selected agent. Wait for the user to start it."
       },
       {
         "id": "codex-limit",
@@ -1638,7 +1647,7 @@
         "cooldown": 0,
         "clickParts": [],
         "modelCallable": false,
-        "modelDescription": ""
+        "modelDescription": "Submit the current development task draft to the selected coding agent for the configured project."
       },
       {
         "id": "elevenlabs-limit",
@@ -1708,7 +1717,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Add the current tool result to the message draft without sending it.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1734,7 +1743,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Close the active tool window.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1760,7 +1769,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Copy the current tool text or image to the clipboard.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1786,7 +1795,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Show the voice commands available in the active tool window.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1812,7 +1821,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Undo the last supported change in the active tool.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1838,7 +1847,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Open the dictation editor for transcribed speech and manual edits.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1864,7 +1873,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Close the dictation window.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1890,7 +1899,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Clear the current dictation text so the user can start a new draft.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1916,7 +1925,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Pause adding recognized speech to the current dictation while keeping the draft.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1942,7 +1951,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Read the current dictation draft aloud.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1968,7 +1977,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Resume adding recognized speech to the current dictation.",
         "animations": [],
         "selection": "random",
         "phrases": {
@@ -1994,7 +2003,7 @@
         "name": "",
         "enabled": true,
         "modelCallable": false,
-        "modelDescription": "",
+        "modelDescription": "Return to the live camera preview so the user can take a replacement photo.",
         "animations": [],
         "selection": "random",
         "phrases": {

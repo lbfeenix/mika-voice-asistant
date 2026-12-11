@@ -14,6 +14,8 @@
     summaryUpdatedAt = null;
   let chat = { phase: 'idle', history: [], question: '', text: '' };
   const failedReplies = new Map();
+  let messageReference = null,
+    lastMessageReference = null;
   const confirmedCloudContext = new Map();
   let ollamaModels = [];
   const cloudWarning =
@@ -212,12 +214,13 @@
     )
       return;
     if (
-      !el('autoSendSTT').checked ||
+      (!el('autoSendSTT').checked && !voiceQueue[0].forceSend) ||
       el('question').value.trim() ||
+      messageReference ||
       window.HlasAttachments?.hasFiles()
     )
       return;
-    if (llmEnabled() && !modelReady()) return;
+    if (llmEnabled() && !modelReady() && !isBriefing(voiceQueue[0].text)) return;
     const item = voiceQueue.shift();
     queueView();
     el('question').value = item.text;
@@ -268,6 +271,9 @@
     window.dispatchEvent(event);
     return event.defaultPrevented ? event.detail : null;
   }
+  function isBriefing(text) {
+    return !window.HlasAttachments?.hasFiles() && window.HlasDailyBriefing?.matches(text);
+  }
   function controls() {
     const pending =
       sending ||
@@ -307,14 +313,27 @@
       pending ||
       changingAccount ||
       !(chat.history?.length || chat.saved_messages?.length || chat.question);
-    const local = !!localCommand(el('question').value.trim(), true);
+    el('chatMessageReference').hidden = !messageReference;
+    el('chatMessageReferenceNumber').textContent = messageReference
+      ? '#' + messageReference.id
+      : '';
+    el('chatMessageReferencePreview').textContent = messageReference?.preview || '';
+    el('chatMessageReferenceCloud').hidden = !llmEnabled() || !cloudModel();
+    el('clearChatMessageReference').disabled = sending;
+    const local = !messageReference && !!localCommand(el('question').value.trim(), true);
     const remember =
-      window.HlasMemory?.isCommand(el('question').value) && !window.HlasAttachments?.hasFiles();
+      !messageReference &&
+      window.HlasMemory?.isCommand(el('question').value) &&
+      !window.HlasAttachments?.hasFiles();
+    const briefing = !messageReference && isBriefing(el('question').value);
     const localOnly =
-      !llmEnabled() && el('question').value.trim() && !window.HlasAttachments?.hasFiles();
+      !messageReference &&
+      !llmEnabled() &&
+      el('question').value.trim() &&
+      !window.HlasAttachments?.hasFiles();
     el('sendQuestion').disabled = local
       ? sending || resettingChat || changingAccount
-      : remember || localOnly
+      : remember || briefing || localOnly
         ? pending || changingAccount
         : !modelReady() ||
           pending ||
@@ -661,6 +680,15 @@
     return article;
   }
   function renderChat() {
+    if (chat.automatic_conversation_from) {
+      for (const queued of voiceQueue)
+        if (queued.conversation === chat.automatic_conversation_from)
+          queued.conversation = chat.conversation_id;
+      if (messageReference?.conversation === chat.automatic_conversation_from)
+        messageReference.conversation = chat.conversation_id;
+    }
+    if (messageReference && messageReference.conversation !== chat.conversation_id)
+      messageReference = null;
     if (chat.phase === 'error')
       failedReplies.set(String(chat.db_turn || chat.turn), chat.message || 'Reply failed');
     if (
@@ -791,22 +819,27 @@
         !interruptionActive &&
         !el('question').value &&
         lastQuestion
-      )
+      ) {
         el('question').value = lastQuestion;
+        if (awaitingReply && chat.turn === awaitingTurn && !messageReference)
+          messageReference = lastMessageReference;
+      }
     } else if (chat.phase === 'done' && changed) message(chat.message);
     else if (chat.phase === 'cancelled' && changed) {
       clearVoiceQueue();
       message(chat.message);
     } else if (chat.phase === 'cancelling') message('Interrupting previous response…');
     const ownReply = awaitingReply && chat.turn === awaitingTurn;
-    const localReply = [
-      'development-draft',
-      'local-event',
-      'memory-forget',
-      'memory-save',
-    ].includes(chat.response_kind);
+    const knowledgeChanged =
+      ownReply && chat.phase === 'done' && chat.reaction?.event === 'knowledge-changed';
+    const localReply =
+      ['development-draft', 'local-event'].includes(chat.response_kind) ||
+      (knowledgeChanged && window.HlasReactions?.definition?.('knowledge-changed')?.enabled);
     const localFinished = ownReply && localReply && chat.phase === 'done' && !!chat.reaction;
-    const localFailed = ownReply && localReply && chat.phase === 'error';
+    const localFailed =
+      ownReply &&
+      chat.phase === 'error' &&
+      (localReply || chat.response_kind === 'knowledge-command');
     if (changed || (ownReply && chat.phase === 'done')) {
       const last = (chat.history || []).at(-1);
       window.dispatchEvent(
@@ -857,14 +890,11 @@
     );
     controls();
     if (ownReply && chat.pending_local_action) void performLocalAction(chat.pending_local_action);
-    if (localFinished)
+    if (knowledgeChanged)
+      window.dispatchEvent(new CustomEvent('hlas:knowledge-changed', { detail: chat.reaction }));
+    else if (localFinished)
       window.dispatchEvent(
-        new CustomEvent(
-          chat.reaction.event === 'memory-save'
-            ? 'hlas:memory-saved'
-            : 'hlas:local-event-completed',
-          { detail: chat.reaction },
-        ),
+        new CustomEvent('hlas:local-event-completed', { detail: chat.reaction }),
       );
     else if (localFailed)
       window.HlasReactions?.run(chat.local_error_kind === 'rejection' ? 'rejection' : 'error');
@@ -911,6 +941,7 @@
       const app = update?.chat ? update : await api('/api/app');
       await window.HlasSettings?.ready;
       csrf = app.csrf;
+      window.HlasMemory?.setCommands?.(app.memory_commands);
       if (el('ollamaWebSettings') && !ollamaWebLoaded) {
         ollamaWebLoaded = true;
         api(ollamaWebPath)
@@ -1066,9 +1097,31 @@
       controls();
     }
   }
-  window.HlasChat = { startNewConversation };
+  window.HlasChat = {
+    get conversationId() {
+      return chat.conversation_id;
+    },
+    startNewConversation,
+    followUpOnMessage({ id, content }) {
+      if (!chat.conversation_id || sending || resettingChat || changingAccount) return false;
+      const text = content.trim().replace(/\s+/gu, ' ');
+      messageReference = {
+        id,
+        preview: text.length > 120 ? text.slice(0, 120) + '…' : text,
+        conversation: chat.conversation_id,
+      };
+      controls();
+      return true;
+    },
+  };
+  el('clearChatMessageReference').onclick = () => {
+    messageReference = null;
+    controls();
+    el('question').focus();
+  };
   el('newChat').onclick = startNewConversation;
   el('question').oninput = controls;
+  window.addEventListener('hlas:daily-briefing-commands', controls);
   el('responseFormat').addEventListener('change', renderChat);
   el('question').onkeydown = (event) => {
     if (event.ctrlKey && event.key === 'Enter' && !el('sendQuestion').disabled)
@@ -1080,15 +1133,22 @@
     message('', false);
     renderKey = '';
     const question = el('question').value.trim();
-    const local = localCommand(question);
+    const reference = messageReference;
+    if (reference && automatic) {
+      message('Review and send the follow-up manually.');
+      return;
+    }
+    const local = !reference && localCommand(question);
     if (local) {
       el('question').value = '';
       message(local.status || 'Local command executed.');
       controls();
       return;
     }
-    const remember = window.HlasMemory?.isCommand(question) && !window.HlasAttachments?.hasFiles();
-    const localOnly = !llmEnabled();
+    const remember =
+      !reference && window.HlasMemory?.isCommand(question) && !window.HlasAttachments?.hasFiles();
+    const briefing = !reference && isBriefing(question);
+    const localOnly = briefing || !llmEnabled();
     if (!localOnly && !remember && needsCloudConfirmation()) {
       if (automatic) {
         clearVoiceQueue();
@@ -1106,8 +1166,11 @@
       else await window.HlasSettings?.flush();
       if (version !== submissionVersion) return;
       if (!localOnly && !llmEnabled()) return;
-      const location =
-        !localOnly && window.HlasLocation ? await window.HlasLocation.resolve() : null;
+      const location = briefing
+        ? await window.HlasDailyBriefing.location({ passive: true })
+        : !localOnly && window.HlasLocation
+          ? await window.HlasLocation.resolve()
+          : null;
       if (version !== submissionVersion) return;
       const attachments =
         !localOnly && window.HlasAttachments ? await window.HlasAttachments.prepare() : [];
@@ -1118,7 +1181,8 @@
         ...(localOnly ? { local_only: true } : requestModel()),
         web_search: !localOnly && provider() === 'chatgpt' && el('webSearch').checked,
         location,
-        conversation_id: chat.conversation_id,
+        conversation_id: reference?.conversation ?? chat.conversation_id,
+        ...(reference ? { reference_message_id: reference.id } : {}),
         attachments,
         client_clock,
         local_event_ids: window.HlasReactions?.availableIds?.() || [],
@@ -1128,6 +1192,8 @@
       awaitingTurn = accepted.turn;
       lastQuestion = question;
       lastQuestionSource = source;
+      lastMessageReference = reference;
+      if (messageReference === reference) messageReference = null;
       el('question').value = '';
       window.HlasAttachments?.clear();
       chat = await api('/api/chat/status');
@@ -1204,6 +1270,7 @@
       (el('autoSendSTT').checked || detail.forceSend) &&
       !detail.interrupt &&
       draftEmpty &&
+      !messageReference &&
       (speechBusy ||
         sending ||
         resettingChat ||
@@ -1222,6 +1289,7 @@
         text: transcriptText,
         conversation: chat.conversation_id,
         account: connection.active,
+        forceSend: detail.forceSend && isBriefing(transcriptText),
       });
       queueView();
       scheduleVoiceQueue();
@@ -1235,6 +1303,7 @@
           'The new transcript was not submitted because there is a draft question. You can insert the transcript manually.',
           true,
         );
+      else if (messageReference) message('Review and send the follow-up manually.');
       else if (el('sendQuestion').disabled)
         message(
           'The transcript is ready, but automatic sending is unavailable. Check the connection and model.',

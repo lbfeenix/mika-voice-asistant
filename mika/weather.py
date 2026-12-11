@@ -1,5 +1,6 @@
-"""Fetch current Open-Meteo conditions with a small, in-memory cache."""
+"""Fetch current and daily weather with a small, in-memory cache."""
 
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from http.client import HTTPException
 import json
@@ -151,20 +152,27 @@ def _conditions(latitude, longitude, _period):
     return {"temperature": temperature, "code": code, "day": bool(day)}
 
 
-def current_weather(location, language, provider="open-meteo", refresh_minutes=10):
+def _weather_place(location, language):
     if location is None:
         return None
+    if location["mode"] == "static":
+        place = resolve_static_place(location["text"], language)
+        if place is None:
+            return None
+        latitude, longitude, label = place
+    else:
+        latitude, longitude = location["latitude"], location["longitude"]
+        label = ""
+    return round(latitude, 2), round(longitude, 2), label
+
+
+def current_weather(location, language, provider="open-meteo", refresh_minutes=10):
     now = time.monotonic()
     try:
-        if location["mode"] == "static":
-            place = resolve_static_place(location["text"], language)
-            if place is None:
-                return None
-            latitude, longitude, label = place
-        else:
-            latitude, longitude = location["latitude"], location["longitude"]
-            label = ""
-        latitude, longitude = round(latitude, 2), round(longitude, 2)
+        place = _weather_place(location, language)
+        if place is None:
+            return None
+        latitude, longitude, label = place
         if provider == "met-norway":
             conditions = met_weather.current_conditions(latitude, longitude)
         else:
@@ -175,4 +183,83 @@ def current_weather(location, language, provider="open-meteo", refresh_minutes=1
             raise ValueError("Invalid current temperature.")
         return {**conditions, "place": label}
     except _PROVIDER_ERRORS as error:
+        raise WeatherUnavailable from error
+
+
+@lru_cache(maxsize=64)
+def _daily_conditions(latitude, longitude, day, zone, _period):
+    data = _read(
+        "https://api.open-meteo.com/v1/forecast",
+        latitude=latitude,
+        longitude=longitude,
+        daily="temperature_2m_min,temperature_2m_max,weather_code",
+        temperature_unit="celsius",
+        timezone=zone,
+        start_date=day,
+        end_date=day,
+    )["daily"]
+    index = data["time"].index(day)
+    return {
+        "minimum": data["temperature_2m_min"][index],
+        "maximum": data["temperature_2m_max"][index],
+        "code": data["weather_code"][index],
+        "remaining": False,
+    }
+
+
+@lru_cache(maxsize=64)
+def _hourly_conditions(latitude, longitude, start, end, _period):
+    start, end = start.astimezone(timezone.utc), end.astimezone(timezone.utc)
+    last = end - timedelta(microseconds=1)
+    data = _read(
+        "https://api.open-meteo.com/v1/forecast",
+        latitude=latitude,
+        longitude=longitude,
+        hourly="temperature_2m,weather_code",
+        temperature_unit="celsius",
+        timezone="UTC",
+        start_date=start.date().isoformat(),
+        end_date=last.date().isoformat(),
+    )["hourly"]
+    indexes = [
+        i
+        for i, stamp in enumerate(data["time"])
+        if start <= datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc) < end
+    ]
+    temperatures = [data["temperature_2m"][i] for i in indexes]
+    return {
+        "minimum": min(temperatures),
+        "maximum": max(temperatures),
+        "code": max(data["weather_code"][i] for i in indexes),
+        "remaining": False,
+    }
+
+
+def daily_weather(location, language, provider, refresh_minutes, start, end):
+    try:
+        place = _weather_place(location, language)
+        if place is None:
+            return None
+        latitude, longitude, _ = place
+        if provider == "met-norway":
+            conditions = met_weather.daily_conditions(latitude, longitude, start, end)
+        else:
+            interval = refresh_minutes * 60
+            period = (interval, time.monotonic() // interval)
+            zone = getattr(start.tzinfo, "key", None)
+            if zone:
+                conditions = _daily_conditions(
+                    latitude, longitude, start.date().isoformat(), zone, period
+                )
+            else:
+                conditions = _hourly_conditions(latitude, longitude, start, end, period)
+        for value in (conditions["minimum"], conditions["maximum"]):
+            if type(value) not in (int, float) or not math.isfinite(value):
+                raise ValueError("Invalid daily temperature.")
+        if conditions["minimum"] > conditions["maximum"] or (
+            type(conditions["code"]) is not int and conditions["code"] != "sleet"
+        ):
+            raise ValueError("Invalid daily weather conditions.")
+        return conditions
+    except _PROVIDER_ERRORS + (IndexError,) as error:
         raise WeatherUnavailable from error

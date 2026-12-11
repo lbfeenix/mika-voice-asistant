@@ -39,8 +39,6 @@ class ConversationMemory(unittest.TestCase):
 
     def test_explicit_prefix_and_custom_addresses(self):
         values = {**self.values, "assistantAddress": "Miko"}
-        values["eventReactions"] = json.loads(json.dumps(values["eventReactions"]))
-        memory = next(item for item in values["eventReactions"] if item["event"] == "memory-save")
         for question in (
             "Miko, zapamatuj si, mám rád hudbu",
             "ZAPAMATUJ SI: mám rád hudbu",
@@ -62,11 +60,9 @@ class ConversationMemory(unittest.TestCase):
             "Řekl jsem: zapamatuj si text",
         ):
             self.assertIsNone(remember_command(question, values))
-        memory["phrases"] = {"cs": [], "en": []}
-        self.assertIsNone(remember_command("zapamatuj si text", values))
-        memory["phrases"] = {"en": ["keep this"]}
-        values["communicationLanguage"] = "en"
-        self.assertEqual(remember_command("keep this: Custom fact", values), "Custom fact")
+        self.assertEqual(
+            remember_command("zapamatuj si text", {**values, "eventReactions": []}), "text"
+        )
 
     def test_memory_and_acknowledgment_commit_together(self):
         turn = self.store.begin_turn(self.identifier, "Remember this fact", "local-memory")
@@ -202,24 +198,49 @@ class ConversationMemory(unittest.TestCase):
 
     def test_settings_preserve_disabled_flags_and_empty_command_lists(self):
         events = json.loads(json.dumps(self.values["eventReactions"]))
-        next(item for item in events if item["event"] == "memory-save")["phrases"] = {
-            "cs": [],
-            "en": [],
-        }
+        next(item for item in events if item["event"] == "knowledge-changed")["enabled"] = False
         self.store.patch_settings(
             {"summaryEnabled": False, "memoryEnabled": False, "eventReactions": events}
         )
         settings = Store(self.store.directory).effective_settings()
         self.assertFalse(settings["summaryEnabled"])
         self.assertFalse(settings["memoryEnabled"])
-        self.assertEqual(
-            next(item for item in settings["eventReactions"] if item["event"] == "memory-save")[
-                "phrases"
-            ],
-            {"cs": [], "en": []},
+        self.assertFalse(
+            next(
+                item for item in settings["eventReactions"] if item["event"] == "knowledge-changed"
+            )["enabled"]
         )
         with self.assertRaises(ValueError):
             validated_settings({"summaryEnabled": "false"})
+
+    def test_reload_replaces_retired_memory_reactions_and_keeps_saved_memories(self):
+        memory_id = self.store.save_memory(None, "Persistent fact")
+        config = self.store.settings()
+        events = [
+            item for item in self.values["eventReactions"] if item["event"] != "knowledge-changed"
+        ]
+        template = next(
+            item for item in self.values["eventReactions"] if item["event"] == "knowledge-changed"
+        )
+        events.extend(
+            {
+                **template,
+                "id": kind,
+                "event": kind,
+                "phrases": {"cs": ["old command " + kind], "en": []},
+            }
+            for kind in ("memory-forget", "memory-save")
+        )
+        config["values"]["eventReactions"] = events
+        self.store.config_path.write_text(json.dumps(config), encoding="utf-8")
+
+        reopened = Store(self.store.directory)
+        definitions = reopened.settings()["values"]["eventReactions"]
+        kinds = [item["event"] for item in definitions]
+        self.assertNotIn("memory-forget", kinds)
+        self.assertNotIn("memory-save", kinds)
+        self.assertEqual(kinds.count("knowledge-changed"), 1)
+        self.assertEqual(reopened.memories()[0]["id"], memory_id)
 
     def test_model_request_labels_reference_as_data_and_keeps_home_context(self):
         client = ChatGPT.__new__(ChatGPT)

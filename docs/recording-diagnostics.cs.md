@@ -13,7 +13,7 @@ Volba **Zapnout přepis řeči** zastaví po vypnutí naslouchání i ruční p�
 
 Diagnostika avatara je přímo v náhledu; ostatní diagnostika zůstává v Nastavení. Pro sledování avatara zavři Nastavení; analýza hudby pokračuje, dokud je stránka viditelná.
 
-Zavření Nastavení odloží průběžné vykreslování diagnostiky hudby, úrovně mikrofonu, stavu hudebního pohybu avatara, úspory prostředků a přípravy hlasů do dalšího otevření okna. Uchovávají se pouze poslední čekající hodnoty. Skryté přehledy vzpomínek a shrnutí se neobnovují při událostech chatu. Nečinný měřák ručního mikrofonu přestane vzorkovat do otevření Nastavení; nahrávání nadále sbírá statistiky kvality zvuku. Analýza hudby, tanec, trvalé naslouchání, stahování a příprava hlasů pokračují nezávisle na těchto výpisech.
+Zavření Nastavení odloží průběžné vykreslování diagnostiky hudby, úrovně mikrofonu, stavu hudebního pohybu avatara, úspory prostředků a přípravy hlasů do dalšího otevření okna. Uchovávají se pouze poslední čekající hodnoty. Skryté přehledy paměti a souhrnů se neobnovují při událostech chatu. Nečinný měřák ručního mikrofonu přestane vzorkovat do otevření Nastavení; nahrávání nadále sbírá statistiky kvality zvuku. Analýza hudby, tanec, trvalé naslouchání, stahování a příprava hlasů pokračují nezávisle na těchto výpisech.
 
 ## Rychlost odezvy
 

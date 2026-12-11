@@ -58,6 +58,7 @@
       'remarks-scheduler',
       'remarks',
       'memory',
+      'daily-briefing',
       'chat',
       'library',
       'lip-sync',

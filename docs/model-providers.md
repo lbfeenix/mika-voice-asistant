@@ -5,7 +5,7 @@
 ## Selecting a provider and model
 
 In **Settings → AI model and chat (LLM)**, choose **Ollama** or **ChatGPT**, then select a model.
-For **Ollama**, Mika loads conversation models from the running service at `127.0.0.1:11434`.
+For [Ollama](https://github.com/ollama/ollama), Mika loads conversation models from the running service at `127.0.0.1:11434`.
 Click **Refresh models** after installing or removing a model. A cloud icon identifies any cloud
 models offered by Ollama. Each provider remembers its model selection. ChatGPT is the default provider.
 
@@ -29,7 +29,7 @@ model distinguishes a configured one-off action from a continuous mode such as d
 Generic Home Assistant power commands require a device name, or a room or floor with one device type.
 
 Changing models continues the same saved conversation. The selected model receives the question
-and available context according to the configured limits, including any enabled memories and profile.
+and available context according to the configured limits, including memory and profile data when enabled.
 Mika shows a context-sharing notice before switching to the cloud. If the same cloud provider
 has already answered since the last local answer, Mika can send further questions automatically
 according to the dictation settings. When confirmation is required, the transcript stays in the input
@@ -57,7 +57,7 @@ The log can contain sensitive data and survives turning the option off.
    Edit it if needed; it is sent only when you click **Send question**.
 
 The connection shares subscription limits rather than adding a separate allowance.
-It cannot access existing ChatGPT chats or memories. See [Reminders](calendar-and-weather.md#reminders), [Home Assistant](home-assistant.md#home-assistant-over-local-mcp) and [Current information from the web](#current-information-from-the-web).
+It cannot access existing ChatGPT chats or memory. See [Reminders](calendar-and-weather.md#reminders), [Home Assistant](home-assistant.md#home-assistant-over-local-mcp) and [Current information from the web](#current-information-from-the-web).
 Models come from the account; no paid API key or alternative billing is used automatically.
 Subscription usage can only be conclusively verified through user sign-in and the first real response.
 

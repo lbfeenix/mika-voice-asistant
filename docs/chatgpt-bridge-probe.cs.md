@@ -28,7 +28,7 @@ Automatická synchronizace paměti ani převzetí celé historie nejsou součás
 ## Stav ověření
 
 - Místní stavový automat, HTTP/MCP přenos, korelace odpovědí, zrušení, časový limit a ochrany původu: automaticky otestováno.
-- Směrování přepisu do mostu, návrat do běžného režimu a jednorázové předání odpovědi řeči: otestováno v JSDOM.
+- Směrování přepisu do mostu, návrat do běžného režimu a jednorázové předání odpovědi řeči: otestováno v [jsdom](https://github.com/jsdom/jsdom).
 - Základní obousměrný cyklus ve webovém ChatGPT: uživatel potvrdil funkčnost 17. listopadu 2026.
   Otázka „Kolik je šest krát sedm?“ získala odpověď „Šest krát sedm je čtyřicet dva.“;
   snímek ukázal návrat odpovědi do Miky a uživatel potvrdil její slyšitelné přehrání.

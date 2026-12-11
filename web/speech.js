@@ -458,10 +458,15 @@
       }),
     );
     showClip(s, item);
+    playWave(s, item);
+    buttons();
+  }
+  function playWave(s, item) {
     player
       .play()
       .then(() => {
         if (valid(s) && s.current === item) {
+          playbackBlocked = false;
           status(
             s.savedReaction
               ? 'Playing saved vocal reaction.'
@@ -470,11 +475,16 @@
                 : 'Playing response.',
           );
           if (s.kind === 'remark') s.onPlay?.();
+          buttons();
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (valid(s) && s.current === item) {
-          if (s.kind === 'remark')
+          if (s.waitForAudio && error?.name === 'NotAllowedError') {
+            playbackBlocked = true;
+            status('The browser blocked audio. Click Enable audio to play the queued speech.');
+            buttons();
+          } else if (s.kind === 'remark')
             fail(
               s,
               new Error(
@@ -486,7 +496,6 @@
           else status('Audio is ready. Click ▶ in the player to continue the queue.');
         }
       });
-    buttons();
   }
   function showClip(s, item) {
     el('downloadSpeech').href = item.url;
@@ -1019,6 +1028,12 @@
     get enabled() {
       return speechEnabled();
     },
+    resumePlayback() {
+      const item = session?.current;
+      if (!playbackBlocked || !item || item.stream) return;
+      if (session.canPlay && !session.canPlay()) stop(false);
+      else playWave(session, item);
+    },
     stopAnswer() {
       window.dispatchEvent(new CustomEvent('hlas:waiting-vocal-stop'));
       // Silence future snapshots too, even before the first sentence reaches TTS.
@@ -1075,6 +1090,8 @@
       duringCapture = false,
       localSpeech = false,
       cacheAudio = false,
+      segment = false,
+      waitForAudio = false,
     }) {
       if (!available()) return false;
       if (duringCapture && !window.HlasListener?.capturePlaybackAllowed) return false;
@@ -1094,7 +1111,9 @@
       s.onPlay = onPlay;
       s.onEnd = onEnd;
       s.canPlay = canPlay;
-      s.text.push(text);
+      s.segmented = segment;
+      s.waitForAudio = waitForAudio;
+      s.text.push(...(segment ? s.parser.push(text, true) : [text]));
       pump();
       return true;
     },

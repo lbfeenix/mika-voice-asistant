@@ -161,9 +161,17 @@ async function start() {
     },
     area,
   );
+  const icons = new Map(
+    ['avatar', 'jarvis'].map((variant) => [
+      variant,
+      path.join(root, 'web/assets/favicon', `favicon-${variant}.ico`),
+    ]),
+  );
+  let currentIcon = icons.get('avatar');
   window = new BrowserWindow({
     ...normalBounds,
     title: 'Mika',
+    icon: currentIcon,
     show: false,
     frame: false,
     transparent: true,
@@ -191,6 +199,14 @@ async function start() {
   ipcMain.handle('mika:desktop-command', (event, name) => {
     if (!trusted(event)) throw Error('Untrusted desktop command.');
     return command(name);
+  });
+  ipcMain.on('mika:desktop-icon', (event, variant) => {
+    if (!trusted(event)) return;
+    const icon = icons.get(variant);
+    if (!icon || icon === currentIcon) return;
+    window.setIcon(icon);
+    tray.setImage(icon);
+    currentIcon = icon;
   });
   ipcMain.on('mika:desktop-hit', (event, hit) => {
     if (!trusted(event) || typeof hit !== 'boolean') return;
@@ -245,15 +261,7 @@ async function start() {
       app.quit();
     }
   });
-  // A small generated icon avoids shipping personal avatar artwork.
-  const pixels = Buffer.alloc(16 * 16 * 4);
-  for (let i = 0; i < pixels.length; i += 4) {
-    pixels[i] = 130;
-    pixels[i + 1] = 205;
-    pixels[i + 2] = 160;
-    pixels[i + 3] = 255;
-  }
-  tray = new Tray(nativeImage.createFromBitmap(pixels, { width: 16, height: 16 }));
+  tray = new Tray(currentIcon);
   tray.setToolTip('Mika');
   const settingsPath = path.join(root, '.local/config.json');
   const language = fs.existsSync(settingsPath)

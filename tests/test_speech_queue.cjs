@@ -802,6 +802,41 @@ const stream = (turn, text, phase = 'answering') =>
     'The welcome no longer blocks automatic remarks',
   );
   el('speechVoice').value = 'test-voice';
+  const wavPlayer = el('speechPlayer');
+  const playWave = wavPlayer.play;
+  wavPlayer.play = async () => {
+    throw Object.assign(new Error('Audio requires user activation.'), { name: 'NotAllowedError' });
+  };
+  let briefingStarted = false;
+  let briefingFinished = false;
+  assert.equal(
+    context.window.HlasSpeech.previewRemark({
+      text: 'Today is Wednesday.',
+      reaction: true,
+      segment: true,
+      waitForAudio: true,
+      onPlay: () => {
+        briefingStarted = true;
+      },
+      onEnd: (error) => {
+        briefingFinished = !error;
+      },
+    }),
+    true,
+  );
+  await settle();
+  assert.equal(briefingStarted, false);
+  assert.equal(
+    events.filter((event) => event.type === 'hlas:speech-state').at(-1).detail.blocked,
+    true,
+  );
+  wavPlayer.play = playWave;
+  context.window.HlasSpeech.resumePlayback();
+  await settle();
+  assert.equal(briefingStarted, true);
+  wavPlayer.end();
+  await settle();
+  assert.equal(briefingFinished, true);
   const streamsBeforePiper = streamPlayers.length;
   fire('hlas:read-answer', { text: 'Piper stays on WAV.', messageKey: 'piper-wav' });
   await settle();

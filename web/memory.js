@@ -13,8 +13,15 @@
     memoryOffset = 0,
     moreMemories = false;
   const drafts = new Map();
+  let commands = {};
   const norm = (text) => text.toLocaleLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
   window.HlasMemory = {
+    setCommands(value) {
+      if (value) commands = value;
+    },
+    phrases(kind, language) {
+      return commands[kind]?.[language] || [];
+    },
     isCommand(question) {
       const settings = window.HlasSettings;
       if (!settings) return false;
@@ -31,12 +38,8 @@
           text = text.slice(address.length).replace(/^[\s,:!]+/u, '');
           break;
         }
-      const events = window.HlasReactions?.library ?? settings.get('eventReactions');
-      const memory = events?.filter(
-        (item) => ['memory-save', 'memory-forget'].includes(item.event) && item.enabled,
-      );
-      return (memory || [])
-        .flatMap((item) => item.phrases[language] || [])
+      return Object.values(commands)
+        .flatMap((item) => item[language] || [])
         .map((phrase) => window.HlasMessageFormat?.format(phrase) ?? phrase)
         .some(
           (phrase) =>
@@ -86,7 +89,9 @@
     try {
       await window.HlasSettings.beforeSend();
       await api(path, body);
-      window.dispatchEvent(new Event('hlas:memory-changed'));
+      window.dispatchEvent(
+        new CustomEvent('hlas:knowledge-changed', { detail: { event: 'knowledge-changed' } }),
+      );
       if (body.id) drafts.delete(body.id);
       dirty = drafts.size > 0;
       await refresh();

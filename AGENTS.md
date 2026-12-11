@@ -25,6 +25,9 @@
 - `npm run format` formats all project-owned source files. Never format generated bundles, third-party libraries, downloaded assets or user data. Respect `.prettierignore` and Ruff exclusions.
 - Ruff is used only through `ruff format`; linting is not part of this workflow.
 
+## Voice commands
+- All voice commands should be editable in settings Event reactions, not hardcoded.
+
 ## Sort items and lists
 - Sort all item listings and lists alphabetically by name, ignore punctuation.
 - When a list contains both system and user-added items, show system items first, then user-added items. Sort each group alphabetically by name.
@@ -33,7 +36,6 @@
 - Put shared configuration values set by the user in `.local/config.json` and distribution defaults in `config.defaults.json`. Store other content in separate data files.
 
 ## Web markup and selectors
-
 - Prefer keeping the markup for a complete row, card, or editor together in HTML. Let JavaScript fill in data and handle state and events. Use separate templates for parts that repeat or work independently. Build markup in JavaScript when it makes genuinely dynamic content easier to maintain.
 - Prefer existing CSS classes for styling. In JavaScript, prefer an existing ID for a unique element and a scoped `data-*` selector inside repeated templates. Keep a clear existing selector if changing it would require adding a class or ID solely for consistency.
 

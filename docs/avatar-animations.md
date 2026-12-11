@@ -40,7 +40,7 @@ Export produces a standalone humanoid rig animated at 30 fps with that animation
 without the model, textures, idle sway, spring hair, facial expressions or lip sync.
 Export does not change the live avatar. An example file name is `mika-bow.vrma`.
 
-First roundtrip in Blender with the current **VRM format** add-on:
+First roundtrip in [Blender](https://github.com/blender/blender) with the current [VRM format](https://github.com/saturday06/VRM-Addon-for-Blender) add-on:
 
 1. **File → Import → VRM (.vrm)**: open your avatar (VRM 1.0 for this procedure).
 2. Set scene frame rate to **30 fps**.

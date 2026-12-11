@@ -192,8 +192,8 @@ class GoogleAgenda:
             f"{TASKS_API}/users/@me/lists", fields="nextPageToken,items(id,title)", maxResults=100
         )
 
-    def due_tasks(self, list_id, through):
-        """Read incomplete tasks due on or before the supplied local calendar date."""
+    def open_tasks(self, list_id):
+        """Read all visible incomplete tasks and preserve their date-only deadlines."""
         entries = self._items(
             f"{TASKS_API}/lists/{quote(list_id, safe='')}/tasks",
             showAssigned="true",
@@ -205,16 +205,40 @@ class GoogleAgenda:
         tasks = []
         try:
             for entry in entries:
-                if (
-                    entry.get("status") != "needsAction"
-                    or entry.get("deleted")
-                    or not entry.get("due")
-                ):
+                if entry.get("status") != "needsAction" or entry.get("deleted"):
                     continue
                 # Tasks stores a calendar date encoded in a timestamp. Do not shift it to a timezone.
-                due = date.fromisoformat(entry["due"].split("T", 1)[0])
-                if due <= through:
-                    tasks.append({**entry, "due": due})
+                due = entry.get("due")
+                tasks.append(
+                    {**entry, "due": date.fromisoformat(due.split("T", 1)[0]) if due else None}
+                )
         except (AttributeError, TypeError, ValueError):
             raise GoogleAgendaError("Google returned an invalid task due date.") from None
         return tasks
+
+    def due_tasks(self, list_id, through):
+        return [
+            task
+            for task in self.open_tasks(list_id)
+            if task["due"] is not None and task["due"] <= through
+        ]
+
+
+def selected_open_tasks(agenda, lists):
+    tasks = []
+    unavailable = 0
+    for identifier in lists:
+        try:
+            entries = agenda.open_tasks(identifier)
+        except GoogleAgendaError:
+            unavailable += 1
+            continue
+        tasks.extend(
+            {
+                "title": " ".join((entry.get("title") or "").split()),
+                "due": entry["due"].isoformat() if entry["due"] else None,
+            }
+            for entry in entries
+        )
+    tasks.sort(key=lambda task: (task["title"].casefold(), task["due"] or ""))
+    return tasks, unavailable

@@ -12,7 +12,7 @@ Response audio is intentionally not automatically persisted in files, SQLite or 
 All three values are saved on the server, work during playback and range from 0–100%; zero mutes audio. They do not change system volume.
 
 **Response voice** is below the conversation. In Settings, choose a **Speech synthesis** engine and then one of its voices.
-Piper uses the CPU, optional XTTS-v2 uses an NVIDIA GPU, and optional ElevenLabs uses the internet.
+[Piper](https://github.com/OHF-Voice/piper1-gpl) uses the CPU, optional [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) uses an NVIDIA GPU, and optional [ElevenLabs](https://elevenlabs.io/) requires an internet connection.
 Mika remembers the selected engine and each engine’s last voice for each conversation language.
 
 ### ElevenLabs for transcription and speech synthesis

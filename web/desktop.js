@@ -27,7 +27,11 @@
 
   let current = { mode: 'window' };
   let pressed = false;
-  window.HlasDesktop = { companion: false, clickThrough: true };
+  window.HlasDesktop = {
+    companion: false,
+    clickThrough: true,
+    showWindow: () => command('window'),
+  };
   const el = (id) => document.getElementById(id);
   function apply(state) {
     if (!state) return;
@@ -38,8 +42,10 @@
     window.HlasDesktop.companion = companion;
     window.HlasDesktop.clickThrough = state.clickThrough;
     document.documentElement.dataset.desktop = state.mode;
-    el('desktopMode').textContent = companion ? 'Window' : 'Desktop companion';
-    el('desktopMode').title = companion ? 'Open main window' : 'Desktop companion';
+    const modeLabel = companion ? 'Open main window' : 'Desktop companion';
+    const modeButton = el('desktopMode');
+    modeButton.title = modeLabel;
+    modeButton.setAttribute('aria-label', modeLabel);
     el('desktopTop').hidden = !companion;
     el('desktopClicks').hidden = !companion;
     el('desktopTop').setAttribute('aria-pressed', String(state.alwaysOnTop));
@@ -55,17 +61,16 @@
       window.dispatchEvent(new CustomEvent('hlas:desktop-mode', { detail: state }));
     window.dispatchEvent(new Event('resize'));
   }
-  function send(command) {
-    bridge
-      .command(command)
-      .then(apply)
-      .catch((error) => {
-        window.HlasSettings?.notify(error.message, true);
-      });
+  async function command(action) {
+    apply(await bridge.command(action));
+  }
+  function send(action) {
+    command(action).catch((error) => window.HlasSettings?.notify(error.message, true));
   }
   el('desktopMode').onclick = () => send(current.mode === 'companion' ? 'window' : 'companion');
   el('desktopTop').onclick = () => send('top');
   el('desktopClicks').onclick = () => send('click-through');
+  el('desktopMaximize').onclick = () => send('maximize');
   el('desktopMinimize').onclick = () => send('minimize');
   el('desktopQuit').onclick = () => send('quit');
 

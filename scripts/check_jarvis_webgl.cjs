@@ -116,6 +116,66 @@ app.whenReady().then(async () => {
         (await window.webContents.capturePage()).toPNG(),
       );
     }
+    const glow = await window.webContents.executeJavaScript(`(() => {
+      const sample = (renderer, voice, glow=1) => {
+        const gl=renderer.gl, pixels=new Uint8Array(640*4);
+        const originalDraw=renderer.draw;
+        renderer.draw=function(batch) {
+          if (batch===this.glow) originalDraw.call(this,batch);
+        };
+        // Measure the shader's own dithering separately from driver dithering.
+        const driverDither=gl.isEnabled(gl.DITHER);
+        gl.disable(gl.DITHER);
+        renderer.render({width:640,height:640,size:600,phase:0,inputLevel:0,outputLevel:0,
+          showEarth:false,glow,voice});
+        renderer.draw=originalDraw;
+        if (driverDither) gl.enable(gl.DITHER);
+        gl.readPixels(0,320,640,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        return pixels;
+      };
+      const oldCanvas=document.createElement('canvas');
+      oldCanvas.width=oldCanvas.height=640;
+      const old=JarvisWebGL.create(oldCanvas,scene,{smoothGlow:false});
+      const original=sample(old,0);
+      old.dispose();
+      const improved=sample(gpu,0), repeated=sample(gpu,0), speech=sample(gpu,1);
+      const alpha=(pixels,x)=>pixels[4*x+3];
+      const alphaChanges=(pixels)=>{
+        let count=0;
+        for(let x=421;x<585;x++) count+=Number(alpha(pixels,x)!==alpha(pixels,x-1));
+        return count;
+      };
+      return {
+        originalChanges:alphaChanges(original), improvedChanges:alphaChanges(improved),
+        stable:improved.every((value,index)=>value===repeated[index]),
+        premultiplied:improved.every((value,index)=>value<=improved[index|3]),
+        transparentEdge:improved.slice(636*4).every(value=>value===0),
+        silentGlow:alpha(improved,320), originalGlow:alpha(original,320),
+        speechGlow:alpha(speech,320),
+        zeroGlow:sample(gpu,0,0).every(value=>value===0), error:gpu.gl.getError(),
+      };
+    })()`);
+    assert.equal(glow.error, 0);
+    assert.ok(glow.improvedChanges > glow.originalChanges, 'Dithering breaks up flat alpha bands');
+    assert.ok(glow.stable, 'Dithering stays stable across identical frames');
+    assert.ok(glow.premultiplied && glow.transparentEdge && glow.zeroGlow);
+    assert.ok(Math.abs(glow.silentGlow - glow.originalGlow) <= 1);
+    assert.ok(glow.speechGlow > glow.silentGlow, 'Speech still brightens the glow');
+    const scaleBrightness = await window.webContents.executeJavaScript(`(() => {
+      const gl=gpu.gl;
+      const pixels=new Uint8Array(640*640*4);
+      const blueEnergy=(size)=>{
+        gpu.render({width:640,height:640,size,phase:0.8,inputLevel:0,outputLevel:0,glow:1,voice:0});
+        gl.readPixels(0,0,640,640,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        let sum=0;
+        for(let i=2;i<pixels.length;i+=4) sum+=pixels[i];
+        return sum/(size*size);
+      };
+      return {window:blueEnergy(600),companion:blueEnergy(300),error:gl.getError()};
+    })()`);
+    assert.equal(scaleBrightness.error, 0);
+    const brightnessRatio = scaleBrightness.companion / scaleBrightness.window;
+    assert.ok(brightnessRatio >= 0.85 && brightnessRatio <= 1.15, 'Resizing preserves brightness');
     for (const name of ['vendor/astronomy.browser.min.js', 'jarvis-astronomy.js']) {
       await window.webContents.executeJavaScript(
         fs.readFileSync(path.join(root, 'web', name), 'utf8'),
@@ -494,12 +554,23 @@ app.whenReady().then(async () => {
       path.join(output, 'solar-system.png'),
       (await window.webContents.capturePage({ x: 0, y: 0, width: 780, height: 660 })).toPNG(),
     );
-    fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, 'logs', 'jarvis-webgl-result.json'),
-      JSON.stringify({ results, solar, magnetic, lineWidths, lifecycle, controller }, null, 2),
+    const summary = JSON.stringify(
+      {
+        results,
+        glow,
+        scaleBrightness,
+        solar,
+        magnetic,
+        lineWidths,
+        lifecycle,
+        controller,
+      },
+      null,
+      2,
     );
-    console.log(JSON.stringify({ results, solar, magnetic, lifecycle, controller }, null, 2));
+    fs.mkdirSync(path.join(root, 'logs'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'logs', 'jarvis-webgl-result.json'), summary);
+    console.log(summary);
     app.exit(0);
   } catch (error) {
     console.error(error);

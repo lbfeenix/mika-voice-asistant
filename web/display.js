@@ -10,6 +10,18 @@
       .getElementById('displayAvatarPictureFrameTemplate')
       .content.firstElementChild.cloneNode(true);
   stage.append(frameLayer);
+  const favicon = el('appFavicon');
+  function updateFavicon() {
+    const mode = stage.dataset.avatarRenderer === 'jarvis' ? 'jarvis' : 'avatar';
+    const href = `/assets/favicon/favicon-${mode}.ico`;
+    if (favicon.getAttribute('href') !== href) favicon.href = href;
+    window.MikaDesktop?.setIcon(mode);
+  }
+  new MutationObserver(updateFavicon).observe(stage, {
+    attributeFilter: ['data-avatar-renderer'],
+  });
+  updateFavicon();
+
   let renderedFrame = null;
   function layoutFrame() {
     if (frameLayer.hidden || !renderedFrame) return;

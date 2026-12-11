@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from email.message import Message
 from email.utils import formatdate
 import gzip
@@ -6,13 +7,14 @@ import json
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
+from zoneinfo import ZoneInfo
 
 from mika import met_weather, weather
 
 
 class CurrentWeatherTest(unittest.TestCase):
     def setUp(self):
-        for cache in (weather._conditions, weather._find_place):
+        for cache in (weather._conditions, weather._daily_conditions, weather._find_place):
             cache.cache_clear()
             self.addCleanup(cache.cache_clear)
 
@@ -118,8 +120,53 @@ class CurrentWeatherTest(unittest.TestCase):
             weather.current_weather(location, "en", refresh_minutes=5)
         self.assertEqual(read.call_count, 3)
 
+    @patch("mika.weather._read")
+    def test_daily_open_meteo_uses_the_local_day_and_temperature_extremes(self, read):
+        start = datetime(2026, 12, 9, tzinfo=ZoneInfo("Europe/Prague"))
+        read.return_value = {
+            "daily": {
+                "time": ["2026-12-09"],
+                "temperature_2m_min": [-5],
+                "temperature_2m_max": [4],
+                "weather_code": [73],
+            }
+        }
+        forecast = weather.daily_weather(
+            {"mode": "browser", "latitude": 50.081, "longitude": 14.422},
+            "cs",
+            "open-meteo",
+            10,
+            start,
+            start + timedelta(days=1),
+        )
+        self.assertEqual(forecast, {"minimum": -5, "maximum": 4, "code": 73, "remaining": False})
+        self.assertEqual(read.call_args.kwargs["start_date"], "2026-12-09")
+        self.assertEqual(read.call_args.kwargs["timezone"], "Europe/Prague")
+
 
 class MetNorwayTest(unittest.TestCase):
+    @patch("mika.met_weather._forecast")
+    def test_daily_met_reports_remaining_hours_and_uses_the_local_day(self, forecast):
+        forecast.return_value = [
+            {
+                "time": stamp,
+                "data": {
+                    "instant": {"details": {"air_temperature": temperature}},
+                    "next_1_hours": {"summary": {"symbol_code": symbol}},
+                },
+            }
+            for stamp, temperature, symbol in [
+                ("2026-12-09T08:00:00Z", -2, "cloudy"),
+                ("2026-12-09T10:00:00Z", 5, "rain"),
+                ("2026-12-09T23:00:00Z", 8, "thunder"),
+            ]
+        ]
+        start = datetime(2026, 12, 9, tzinfo=ZoneInfo("Europe/Prague"))
+        self.assertEqual(
+            met_weather.daily_conditions(50.08, 14.42, start, start + timedelta(days=1)),
+            {"minimum": -2, "maximum": 5, "code": 63, "remaining": True},
+        )
+
     @patch("mika.met_weather.urlopen")
     def test_forecast_honors_expiry_and_reuses_gzip_data_after_304(self, urlopen):
         self.addCleanup(met_weather._CACHE.clear)

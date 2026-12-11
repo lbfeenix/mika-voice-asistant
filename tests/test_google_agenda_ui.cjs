@@ -17,6 +17,11 @@ let syncSeconds = 60;
 let eventReads = 0;
 let nameDays = ['Blanka'];
 let holidays = [];
+let unavailableTaskLists = 0;
+let tasks = [
+  { title: '<b>Pay bill</b>', due: '2026-01-01' },
+  { title: 'Undated task', due: null },
+];
 window.setTimeout = (callback) => {
   poll = callback;
 };
@@ -78,6 +83,9 @@ window.fetch = async (url, options) => {
             : [],
           nameDays: selection.nameDayCalendarIds?.length ? nameDays : null,
           holidays,
+          hasTaskLists: selection.taskListIds.length > 0,
+          tasks,
+          unavailableTaskLists,
         };
         break;
       }
@@ -157,6 +165,31 @@ window.fetch = async (url, options) => {
   assert.deepEqual(selection.taskListIds, ['inbox']);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(el('sidebarAgenda').hidden, false);
+  assert.equal(el('sidebarOpenTasks').hidden, false);
+  assert.equal(el('openTasksPanel').hidden, false);
+  assert.equal(el('sidebarOpenTasks').querySelector('h3').textContent.trim(), 'Open tasks');
+  assert.equal(el('openTasksPanel').querySelector('summary').textContent.trim(), 'Open tasks');
+  assert.equal(el('dailyBriefingTasks').parentElement.textContent.trim(), 'Open tasks');
+  assert.equal(
+    el('googleTaskReminders').parentElement.textContent.trim(),
+    'Remind me about Google Tasks due today or overdue',
+  );
+  const taskItems = el('sidebarOpenTaskItems');
+  assert.equal(taskItems.querySelector('b'), null);
+  assert.equal(
+    taskItems.firstElementChild.querySelector('[data-task-title]').textContent,
+    '<b>Pay bill</b>',
+  );
+  assert.equal(taskItems.firstElementChild.querySelector('time').dateTime, '2026-01-01');
+  assert.equal(taskItems.lastElementChild.querySelector('time').hidden, true);
+  tasks = [];
+  await poll();
+  assert.equal(el('sidebarOpenTaskStatus').textContent, 'No open tasks.');
+  assert.equal(el('openTaskStatus').textContent, 'No open tasks.');
+  unavailableTaskLists = 1;
+  await poll();
+  assert.equal(el('sidebarOpenTaskStatus').textContent, 'Some task lists could not be loaded.');
+  assert.equal(el('openTaskStatus').textContent, 'Some task lists could not be loaded.');
   const sidebarEvent = el('sidebarEvents').firstElementChild;
   assert.match(sidebarEvent.textContent, /<b>Meeting<\/b>/);
   assert.doesNotMatch(sidebarEvent.textContent, /calendar|Family/);

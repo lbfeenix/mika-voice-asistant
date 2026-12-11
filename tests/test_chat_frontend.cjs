@@ -144,6 +144,7 @@ async function fetch(path, options = {}) {
     assert.equal(options.headers['X-Local-Token'], 'test-csrf');
     const previousHistory = current.history;
     current = {
+      conversation_id: body.conversation_id,
       phase: 'done',
       history: [
         { role: 'user', content: body.question },
@@ -157,8 +158,8 @@ async function fetch(path, options = {}) {
     if (body.question === 'Remember this fact')
       current = {
         ...current,
-        response_kind: 'memory-save',
-        reaction: { event: 'memory-save', text: 'Saved acknowledgment' },
+        response_kind: 'knowledge-command',
+        reaction: { event: 'knowledge-changed', text: 'Saved acknowledgment' },
       };
     if (body.question === 'Please stop moving')
       current = {
@@ -416,7 +417,8 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   const reactions = [],
     answers = [],
     streams = [];
-  window.addEventListener('hlas:memory-saved', (event) => reactions.push(event.detail));
+  window.HlasReactions = { definition: () => ({ enabled: true }) };
+  window.addEventListener('hlas:knowledge-changed', (event) => reactions.push(event.detail));
   window.addEventListener('hlas:answer', (event) => answers.push(event.detail));
   window.addEventListener('hlas:answer-stream', (event) => streams.push(event.detail));
   el('question').value = 'Remember this fact';
@@ -522,6 +524,43 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   assert.equal(el('chatStatus').textContent, 'New conversation ready.');
   assert.equal(el('newChat').disabled, true);
   assert.equal(requests.filter((request) => request.path === '/api/chat/reset').length, 2);
+
+  window.HlasSettings.beforeSend = async () => {};
+  const destination = current.conversation_id;
+  assert.equal(window.HlasChat.followUpOnMessage({ id: 21, content: 'Archived answer' }), true);
+  assert.equal(el('chatMessageReference').hidden, false);
+  assert.equal(el('chatMessageReferenceNumber').textContent, '#21');
+  assert.equal(el('chatMessageReferencePreview').textContent, 'Archived answer');
+  assert.equal(el('chatMessageReferenceCloud').hidden, false);
+  el('clearChatMessageReference').onclick();
+  assert.equal(el('chatMessageReference').hidden, true);
+
+  window.HlasChat.followUpOnMessage({ id: 37, content: 'Another archived answer' });
+  const sendsBeforeFollowUp = requests.filter(
+    (request) => request.path === '/api/chat/send',
+  ).length;
+  el('question').value = '';
+  await listeners.get('hlas:transcript')({
+    detail: { id: 'follow-up-voice', text: 'Expand on that', forceSend: true },
+  });
+  assert.equal(el('question').value, 'Expand on that');
+  assert.equal(
+    requests.filter((request) => request.path === '/api/chat/send').length,
+    sendsBeforeFollowUp,
+  );
+  await el('sendQuestion').onclick();
+  assert.equal(
+    requests.filter((request) => request.path === '/api/chat/send').length,
+    sendsBeforeFollowUp + 1,
+  );
+  const sent = JSON.parse(requests.findLast(({ path }) => path === '/api/chat/send').options.body);
+  assert.equal(sent.conversation_id, destination);
+  assert.equal(sent.reference_message_id, 37);
+  assert.equal(sent.question, 'Expand on that');
+  assert.equal(el('chatMessageReference').hidden, true);
+  window.HlasChat.followUpOnMessage({ id: 37, content: 'Another archived answer' });
+  assert.equal(await window.HlasChat.startNewConversation(), true);
+  assert.equal(el('chatMessageReference').hidden, true);
   console.log(
     'OK: sign-in state, model selection, transcript handoff, explicit question submission and response rendering.',
   );

@@ -22,10 +22,13 @@ const resize = require('../scripts/desktop/resize.cjs');
   let cursor = { x: 100, y: 100 };
   let tick;
   let desktop;
+  const windowIcons = [];
+  const trayIcons = [];
   class Window extends EventEmitter {
     constructor(options) {
       super();
       desktop = this;
+      windowIcons.push(options.icon);
       this.ignoring = false;
       this.bounds = { x: options.x, y: options.y, width: options.width, height: options.height };
       this.webContents = new EventEmitter();
@@ -49,6 +52,9 @@ const resize = require('../scripts/desktop/resize.cjs');
     setAlwaysOnTop(value) {
       this.onTop = value;
     }
+    setIcon(icon) {
+      windowIcons.push(icon);
+    }
     setIgnoreMouseEvents(value) {
       this.ignoring = value;
     }
@@ -69,6 +75,13 @@ const resize = require('../scripts/desktop/resize.cjs');
     }
   }
   class Tray extends EventEmitter {
+    constructor(icon) {
+      super();
+      trayIcons.push(icon);
+    }
+    setImage(icon) {
+      trayIcons.push(icon);
+    }
     setToolTip() {}
     setContextMenu() {}
   }
@@ -90,7 +103,6 @@ const resize = require('../scripts/desktop/resize.cjs');
     screen,
     Tray,
     Menu: { buildFromTemplate: (items) => items },
-    nativeImage: { createFromBitmap() {} },
     shell: {},
     dialog: {},
   };
@@ -124,7 +136,6 @@ const resize = require('../scripts/desktop/resize.cjs');
       return require(name);
     },
     __dirname: path.resolve('scripts/desktop'),
-    Buffer,
     process,
     setTimeout,
     clearTimeout,
@@ -139,6 +150,27 @@ const resize = require('../scripts/desktop/resize.cjs');
   await new Promise(setImmediate);
   assert.ok(desktop);
   const event = { sender: desktop.webContents, senderFrame: desktop.webContents.mainFrame };
+  const foreign = { ...event, sender: {} };
+  let bridge;
+  vm.runInNewContext(fs.readFileSync('scripts/desktop/preload.cjs', 'utf8'), {
+    require: () => ({
+      contextBridge: { exposeInMainWorld: (_name, api) => (bridge = api) },
+      ipcRenderer: { send: (channel, ...args) => ipcMain.emit(channel, event, ...args) },
+    }),
+  });
+  const avatarIcon = path.resolve('web/assets/favicon/favicon-avatar.ico');
+  const jarvisIcon = path.resolve('web/assets/favicon/favicon-jarvis.ico');
+  for (const icon of [avatarIcon, jarvisIcon]) assert.ok(fs.existsSync(icon));
+  bridge.setIcon('avatar');
+  ipcMain.emit('mika:desktop-icon', foreign, 'jarvis');
+  bridge.setIcon('../jarvis');
+  assert.deepEqual(windowIcons, [avatarIcon]);
+  assert.deepEqual(trayIcons, windowIcons);
+  bridge.setIcon('jarvis');
+  bridge.setIcon('jarvis');
+  bridge.setIcon('avatar');
+  assert.deepEqual(windowIcons, [avatarIcon, jarvisIcon, avatarIcon]);
+  assert.deepEqual(trayIcons, windowIcons);
   const command = (name) => handlers.get('mika:desktop-command')(event, name);
   const normal = desktop.getBounds();
   command('companion');
@@ -167,12 +199,11 @@ const resize = require('../scripts/desktop/resize.cjs');
   command('companion');
   assert.deepEqual(desktop.getBounds(), resized);
   assert.equal(desktop.loads, 1, 'Switching and resizing keep the same page.');
-  const foreign = { ...event, sender: {} };
   ipcMain.emit('mika:desktop-resize', foreign, 'w');
   cursor = { x: corner.x - 200, y: corner.y };
   tick();
   assert.deepEqual(desktop.getBounds(), resized, 'Foreign renderers cannot resize the window.');
-  console.log('OK: actual desktop IPC, resize polling, release, ownership and per-mode sizes.');
+  console.log('OK: desktop IPC for native icons, resize polling, release and per-mode sizes.');
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

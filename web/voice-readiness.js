@@ -42,10 +42,21 @@
     banner.classList.toggle('error', !!failed);
   }
   window.HlasVoiceReadiness = {
+    get recognitionPhase() {
+      return states.get('recognition');
+    },
+    get readyForBriefing() {
+      return (
+        states.get('speech') === 'ready' &&
+        (!document.getElementById('recognitionEnabled')?.checked ||
+          states.get('recognition') === 'ready')
+      );
+    },
     set(kind, phase) {
       states.set(kind, phase);
       render();
       if (kind === 'speech') setSpeakerVoicePhase?.(phase);
+      window.dispatchEvent(new CustomEvent('hlas:voice-readiness'));
     },
   };
   window.addEventListener('hlas:ui-language', render);

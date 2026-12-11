@@ -20,7 +20,7 @@
     topicOffset = 0,
     topicQuery = '',
     linkedFilter = null,
-    activeConversation = null,
+    activeConversation = window.HlasChat?.conversationId,
     historyQuery = '',
     next = null,
     cursors = [null],
@@ -169,6 +169,14 @@
     renderMessages();
     controls();
   }
+  function renderMessageConversations() {
+    for (const row of el('topicMessages').children) {
+      const label = row.querySelector('[data-message-conversation]');
+      const title = window.HlasConversationLibrary?.title(row.dataset.conversationId);
+      label.textContent = title || '';
+      label.hidden = !title;
+    }
+  }
   function renderMessages() {
     const list = el('topicMessages');
     list.replaceChildren();
@@ -176,6 +184,7 @@
     rows.forEach((message, index) => {
       const article = cloneTemplate('topicMessageTemplate');
       article.dataset.messageId = message.id;
+      article.dataset.conversationId = message.conversation_id;
       const check = article.querySelector('[data-message-select]');
       check.checked = selected.has(message.id);
       check.disabled = busy || working;
@@ -208,6 +217,11 @@
 
       const content = article.querySelector('[data-message-content]');
       content.textContent = message.content;
+      const followUp = article.querySelector('[data-message-follow-up]');
+      followUp.hidden = message.status !== 'complete' || !message.content.trim();
+      followUp.onclick = () => {
+        if (window.HlasChat?.followUpOnMessage(message)) window.HlasKnowledge.returnToQuestion();
+      };
       let badgesCount = 0;
       const badges = article.querySelector('[data-topic-badges]');
       const excluded = article.querySelector('[data-topic-excluded]');
@@ -237,6 +251,7 @@
       }
       list.append(article);
     });
+    renderMessageConversations();
   }
   async function loadStatus() {
     const status = await api('/api/chat/topics/status');
@@ -270,13 +285,13 @@
     return loadMessages();
   }
   async function show(filter, focusSearch) {
-    setCurrentConversation(el('conversationPicker').value || activeConversation);
+    setCurrentConversation(activeConversation);
     if (filter !== undefined) {
       linkedFilter = filter;
-      linkedScope.hidden = !filter;
-      linkedScope.disabled = !filter;
-      linkedScope.textContent = filter ? filter.title : '';
-      scope.value = filter ? 'linked' : 'all';
+      linkedScope.hidden = !linkedFilter;
+      linkedScope.disabled = !linkedFilter;
+      linkedScope.textContent = linkedFilter?.title || '';
+      scope.value = linkedFilter ? 'linked' : 'all';
       el('historySearch').value = '';
     }
     note('');
@@ -540,6 +555,7 @@
     if (isVisible() && followsConversation)
       applyFilters().catch((error) => note(error.message, true));
   });
+  window.addEventListener('hlas:conversation-library', renderMessageConversations);
   window.addEventListener('hlas:ui-language', () => {
     if (isVisible()) {
       renderMessages();

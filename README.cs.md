@@ -4,7 +4,7 @@
 
 Mika je osobní AI asistentka pro Windows. Funguje v prohlížeči i jako desktopová aplikace.
 Česky nebo anglicky s ní můžeš mluvit, psát si, diktovat text a nastavovat připomínky.
-Pro rozhovor si můžeš vybrat ChatGPT nebo místní model v Ollamě.
+Pro rozhovor si můžeš vybrat ChatGPT nebo místní model v [Ollamě](https://github.com/ollama/ollama).
 V přehledu Znalosti můžeš procházet uložené rozhovory, témata, seznamy v Paměti a projekty.
 
 Mika může vystupovat jako animovaná 3D postava ve formátu VRM, která gestikuluje a tančí

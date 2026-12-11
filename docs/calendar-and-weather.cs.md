@@ -17,7 +17,7 @@ U kalendářů typu **Události** můžeš vybrat barvu. Levý panel zobrazuje a
 událostí s datem a časem. Barevný puntík před názvem události ukazuje zdrojový kalendář.
 Po najetí na puntík se zobrazí název kalendáře.
 Pod nimi ukazuje dnešní jmeniny a státní svátek, pokud je příslušný zdroj pro dnešek uvádí.
-Kalendáře označené pro jmeniny nebo svátky slouží jen levému panelu. Běžné přehledy událostí, připomínky a dotazy
+Kalendáře jmenin používá také denní přehled. Běžné přehledy událostí, připomínky a dotazy
 na kalendář používají zdroje označené jako **Události**.
 Pokud Google přístup odmítne, zkontroluj povolení Google Calendar API a Google Tasks API
 v osobním projektu. Mika ukládá konfiguraci klienta a obnovovací token šifrovaně pro aktuálního
@@ -36,8 +36,15 @@ podle stávajícího nastavení. Při výpadku čtení počká na další úspě
 Pokud mezitím uplynulo několik předstihů, připomene poslední z nich, dokud událost nezačala.
 Předstih nula se doručuje při začátku události s tolerancí jedné minuty.
 
-Klient umí načíst nedokončené úkoly s termínem na dnešek nebo po termínu.
-Denní přehled včetně celodenních událostí a upozornění na úkoly jsou v přípravě.
+Levý panel a rozbalovací blok **Nedokončené úkoly** zobrazují otevřené úkoly z vybraných
+seznamů včetně úkolů bez termínu. Úkoly po termínu mají označení u data. Na otevřené úkoly se můžeš
+zeptat i přímo povelem **„Miko, jaké mám nedokončené úkoly?“**.
+
+Volba **Připomínat úkoly Google na dnešek a po termínu** je ve výchozím stavu vypnutá.
+Po zapnutí Mika připomene každý takový úkol jednou denně v nastavený čas podle časového pásma počítače,
+na kterém běží backend. Pokud je Mika v danou dobu vypnutá nebo jsou data nedostupná, připomínku
+může doručit později téhož dne. Hlasové přehrání a oznámení Windows používají stejné nastavení
+doručení jako připomínky událostí.
 
 Na vybrané kalendáře se můžeš zeptat i v psaném nebo hlasovém rozhovoru, například
 **„Miko, co mám zítra v kalendáři?“** nebo **„Co mám v kalendáři 3. prosince?“**. ChatGPT a místní
@@ -55,6 +62,29 @@ U běžných dotazů na relativní období počítá data Mika. Nástroj `list_r
 přijímá směr, jednotku a počet pro dny, týdny a víkendy v rozsahu do 31 dní. „Další tři týdny“
 začnou příštím pondělím a každý víkend zahrnuje jen sobotu a neděli. Dotaz na oba víkendy vrátí
 dvě samostatné skupiny.
+
+## Denní přehled
+
+V **Nastavení → Integrace → Denní přehled** lze nastavit datum a jmeniny, nedokončené úkoly,
+dnešní události a předpověď počasí. Volby pro Google se zpřístupní po výběru příslušného zdroje.
+Předpověď vyžaduje zapnuté počasí a výchozí nebo povolenou polohu. Datum je k dispozici vždy,
+jmeniny přidá vybraný kalendář. Přehled zahrnuje i celodenní události a úkoly bez termínu nebo
+s budoucím termínem. Při výpadku vybraného zdroje Mika přečte dostupné části.
+
+Při zapnuté detekci přítomnosti kamerou Mika přehled automaticky přečte jednou za místní den.
+Počká na připravený hlas i na rozpoznávání, pokud je zapnuté. Přehled se přehraje, když je
+uživatel stále před kamerou a neprobíhá jiná konverzace nebo přehrávání. Úspěšné přehrání si backend
+pamatuje i po restartu a pro další otevřená okna. Samostatnou volbou lze automatické čtení vypnout.
+Volba automatického čtení je dostupná při zapnuté kameře a syntéze řeči.
+Pokud prohlížeč vyžádá interakci před přehráním, použij tlačítko **Povolit zvuk**.
+
+Kdykoliv se můžeš zeptat hlasem nebo napsat **„Miko, přečti mi přehled dne“**.
+Spouštěcí fráze upravíš v **Nastavení → Reakce na události → Denní přehled** pro aktuální
+jazyk rozhovoru. Aktivní fráze najdeš v **Nápověda → Povely**. Vypnutí reakce nebo smazání
+všech frází vypne vyvolání povelem v příslušném jazyce. Automatické čtení při zaznamenání
+přítomnosti má vlastní volbu v Integracích.
+Mika odpověď sestaví přímo z dostupných zdrojů i při vypnutém jazykovém modelu.
+U služby MET Norway se předpověď může vztahovat ke zbytku dne podle dostupných hodin.
 
 ## Místní datum, čas a počasí
 

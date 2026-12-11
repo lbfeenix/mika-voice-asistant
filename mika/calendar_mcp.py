@@ -132,7 +132,7 @@ def relative_calendar_events(arguments, query, clock=None):
     return {"periods": periods}
 
 
-def calendar_range(agenda, calendars, first_day, last_day, zone, cancel_event=None):
+def calendar_range(agenda, calendars, first_day, last_day, zone, cancel_event=None, *, limit=100):
     start = datetime.combine(first_day, time.min, zone).astimezone(timezone.utc)
     end = datetime.combine(last_day + timedelta(days=1), time.min, zone).astimezone(timezone.utc)
     items = {}
@@ -157,7 +157,9 @@ def calendar_range(agenda, calendars, first_day, last_day, zone, cancel_event=No
                     continue
                 begins, ends = begins.astimezone(zone), ends.astimezone(zone)
             identifier = calendar_occurrence_key("", calendar, event)
-            title = " ".join((event.get("summary") or "").split())[:400]
+            title = " ".join((event.get("summary") or "").split())
+            if limit is not None:
+                title = title[:400]
             if identifier not in items or (title and not items[identifier]["title"]):
                 items[identifier] = {
                     "start": begins.isoformat(),
@@ -177,10 +179,10 @@ def calendar_range(agenda, calendars, first_day, last_day, zone, cancel_event=No
     return {
         "date": first_day.isoformat(),
         "endDate": last_day.isoformat(),
-        "timeZone": zone.key,
-        "events": events[:100],
+        "timeZone": getattr(zone, "key", str(zone)),
+        "events": events[:limit],
         "unavailableCalendars": unavailable,
-        "truncated": len(events) > 100,
+        "truncated": limit is not None and len(events) > limit,
     }
 
 

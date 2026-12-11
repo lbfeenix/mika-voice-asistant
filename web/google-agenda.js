@@ -113,6 +113,7 @@
           : 'Choose the JSON file downloaded from Google Personal Mode.';
     note(value.message || status);
     controls();
+    window.dispatchEvent(new CustomEvent('hlas:google-agenda-changed'));
     refreshSidebar();
   }
 
@@ -267,7 +268,46 @@
       sidebarError || (unavailable ? 'Some Google calendars could not be loaded.' : ''),
     );
     status.hidden = !status.textContent;
-    sidebar.hidden = !state.connected || (!hasCalendars && days.hidden && status.hidden);
+    sidebar.hidden =
+      !state.connected ||
+      (!hasCalendars && days.hidden && status.hidden && !sidebarData?.hasTaskLists);
+    renderTasks();
+  }
+
+  function renderTasks() {
+    const { tasks = [], hasTaskLists, unavailableTaskLists } = sidebarData || {};
+    const today = localDate(new Date());
+    const dateFormat = new Intl.DateTimeFormat(document.documentElement.lang || 'en', {
+      dateStyle: 'medium',
+      timeZone: 'UTC',
+    });
+    const message = unavailableTaskLists
+      ? 'Some task lists could not be loaded.'
+      : tasks.length
+        ? ''
+        : 'No open tasks.';
+    for (const [panel, items, status] of [
+      ['sidebarOpenTasks', 'sidebarOpenTaskItems', 'sidebarOpenTaskStatus'],
+      ['openTasksPanel', 'openTaskItems', 'openTaskStatus'],
+    ]) {
+      el(panel).hidden = !state.connected || !hasTaskLists;
+      el(status).textContent = t(message);
+      el(status).hidden = !message;
+      el(items).replaceChildren(
+        ...tasks.map((task) => {
+          const row = cloneTemplate('openTaskRowTemplate');
+          row.querySelector('[data-task-title]').textContent = task.title || t('Untitled task');
+          const time = row.querySelector('time');
+          time.hidden = !task.due;
+          if (task.due) {
+            time.dateTime = task.due;
+            const date = dateFormat.format(new Date(task.due));
+            time.textContent = task.due < today ? date + ' (' + t('Overdue') + ')' : date;
+          }
+          return row;
+        }),
+      );
+    }
   }
 
   async function refreshSidebar() {
@@ -372,6 +412,7 @@
       });
       dirty = false;
       note('Google sources saved.');
+      window.dispatchEvent(new CustomEvent('hlas:google-agenda-changed'));
       loadUpcoming();
       refreshSidebar();
     });

@@ -1,7 +1,7 @@
 import { sortLibraryItems } from './library-order.mjs';
 import { confirmDeletion } from './confirm-deletion.mjs';
 import { ReactionRunner } from './reaction-runner.mjs';
-import { AnimationCommands } from './avatar-commands.mjs';
+import { AnimationCommands, commandText } from './avatar-commands.mjs';
 import { AnimationClicks } from './avatar-clicks.mjs';
 
 export const SYSTEM_EVENTS = {
@@ -31,6 +31,7 @@ export const SYSTEM_EVENTS = {
   'person-absent': 'Camera - person absent',
   'actions-stop': 'Actions - stop',
   'conversation-new': 'Conversation - start new',
+  'daily-briefing': 'Daily briefing',
   wake: 'Conversation - greet',
   stop: 'Conversation - say goodbye',
   'question-input-completed': 'Question - voice input completed',
@@ -44,8 +45,7 @@ export const SYSTEM_EVENTS = {
   'dance-start': 'Dance - start',
   'dance-stop': 'Dance - stop',
   'music-dance': 'Dance - animations to music',
-  'memory-save': 'Memory - save',
-  'memory-forget': 'Memory - forget',
+  'knowledge-changed': 'Knowledge - changed',
   'reminder-created': 'Reminder - created',
   'reminder-cancelled': 'Reminder - cancelled',
   'reminder-fired': 'Reminder - due',
@@ -118,10 +118,10 @@ export function mountReactions(document, window) {
             item.enabled &&
             window.HlasWorkPopup?.commandAvailable(item.event) !== false &&
             ![
+              'daily-briefing',
               'development-draft',
               'development-start',
-              'memory-save',
-              'memory-forget',
+              'knowledge-changed',
               'reminder-created',
               'reminder-cancelled',
               'reminder-fired',
@@ -139,10 +139,10 @@ export function mountReactions(document, window) {
           (item) =>
             item.enabled &&
             ![
+              'daily-briefing',
               'development-draft',
               'development-start',
-              'memory-save',
-              'memory-forget',
+              'knowledge-changed',
               'reminder-created',
               'reminder-cancelled',
               'reminder-fired',
@@ -265,18 +265,12 @@ export function mountReactions(document, window) {
             window.HlasWorkPopup?.commandAvailable(item.event) !== false &&
             (item.modelCallable ?? item.event === 'custom') &&
             item.phrases[language()].length &&
-            (item.event === 'custom' ||
-              ['memory-save', 'memory-forget'].includes(item.event) ||
-              operations.has(item.event)),
+            (item.event === 'custom' || operations.has(item.event)),
         )
         .map((item) => item.id),
     async execute(id, valid) {
       const item = library.find((item) => item.id === id && item.enabled);
-      if (
-        !item ||
-        !api.availableIds().includes(id) ||
-        ['memory-save', 'memory-forget'].includes(item.event)
-      )
+      if (!item || !api.availableIds().includes(id))
         throw Error('The requested local event is no longer available.');
       if (!valid())
         throw Object.assign(Error('The local action was interrupted.'), { kind: 'rejection' });
@@ -295,6 +289,18 @@ export function mountReactions(document, window) {
     match: (text, provided) => commands.match(text, provided),
     click: (part) => clicks.match(part),
     definition: (event) => library.find((item) => item.event === event),
+    matchesBriefing(text) {
+      const item = api.definition('daily-briefing');
+      if (!item?.enabled) return false;
+      const phrase = commandText(text);
+      const address = ['mika', 'miko', el('assistantName').value, el('assistantAddress').value]
+        .map(commandText)
+        .filter(Boolean)
+        .sort((left, right) => right.length - left.length)
+        .find((value) => phrase.startsWith(value + ' '));
+      const command = address ? phrase.slice(address.length + 1) : phrase;
+      return item.phrases[language()].some((value) => command === commandText(format(value)));
+    },
     label,
     cancel: () => runner.cancel(),
     get preservingMusic() {
@@ -357,7 +363,7 @@ export function mountReactions(document, window) {
   const completed = (event) => {
     const definition = event.detail.id
       ? library.find((item) => item.id === event.detail.id && item.event === event.detail.event)
-      : api.definition(event.detail.event || 'memory-save');
+      : api.definition(event.detail.event);
     if (!definition?.enabled) return;
     const text = event.detail.text || '';
     const code = language(),
@@ -377,11 +383,15 @@ export function mountReactions(document, window) {
     const ticket = api.run(definition.event, {
       requireSpeech: event.detail.event === 'reminder-fired',
       literalText: true,
-      definition: { ...definition, text: { cs: [], en: [], [code]: response } },
+      definition: {
+        ...definition,
+        ...(definition.event === 'knowledge-changed' && text ? { cooldown: 0 } : {}),
+        text: { cs: [], en: [], [code]: response },
+      },
     });
     event.detail.processed = ticket.spoken;
   };
-  window.addEventListener('hlas:memory-saved', completed);
+  window.addEventListener('hlas:knowledge-changed', completed);
   window.addEventListener('hlas:local-event-completed', completed);
   window.addEventListener('hlas:ui-language', () => {
     const list = el('reminderItems');
@@ -436,11 +446,7 @@ export function mountReactions(document, window) {
     });
   const editors = new Map();
   function updateEditorLanguage() {
-    for (const node of el('reactionItems').querySelectorAll(
-      '[data-field^="phrases-"], [data-field^="text-"]',
-    )) {
-      node.parentElement.hidden = !node.dataset.field.endsWith('-' + language());
-    }
+    for (const editor of editors.values()) editor.updateFields();
   }
   window.addEventListener('hlas:texts-updated', () => {
     library = structuredClone(window.HlasSettings.get('eventReactions'));
@@ -697,14 +703,31 @@ export function mountReactions(document, window) {
       for (const input of parts.querySelectorAll('input[type="checkbox"]'))
         input.checked = item.clickParts.includes(input.value);
       const partsColumn = part('parts');
-      const memoryHint = part('memory-hint');
-      const updateMemoryFields = () => {
-        const memory = ['memory-save', 'memory-forget'].includes(system.value);
-        partsColumn.hidden = memory;
-        memoryHint.hidden = !memory;
+      const knowledgeHint = part('knowledge-hint');
+      const updateFields = () => {
+        const knowledge = system.value === 'knowledge-changed';
+        const briefing = system.value === 'daily-briefing';
+        partsColumn.hidden = knowledge;
+        knowledgeHint.hidden = !knowledge;
+        modelCallable.disabled = knowledge;
+        modelDescription.disabled = knowledge;
+        for (const name of [
+          'animation-settings',
+          'model-callable',
+          'model-description',
+          'preview',
+          'timing',
+          'vocal',
+          'vocal-hint',
+        ])
+          part(name).hidden = briefing;
+        for (const code of ['cs', 'en']) {
+          part('phrases-' + code).hidden = knowledge || code !== language();
+          part('text-' + code).hidden = knowledge || briefing || code !== language();
+        }
       };
-      system.addEventListener('change', updateMemoryFields);
-      updateMemoryFields();
+      system.addEventListener('change', updateFields);
+      updateFields();
       const editor = {
         item,
         motion,
@@ -712,6 +735,7 @@ export function mountReactions(document, window) {
         title,
         detail,
         meta: hint,
+        updateFields,
         empty: part('no-animations'),
         animationOrder: [...item.animations],
       };
@@ -728,18 +752,25 @@ export function mountReactions(document, window) {
           event: system.value,
           name: system.value === 'custom' ? name.value.trim() : '',
           enabled: enabled.checked,
-          modelCallable: modelCallable.checked,
+          modelCallable: system.value !== 'knowledge-changed' && modelCallable.checked,
           modelDescription: modelDescription.value.trim(),
           animations: selectedAnimations(editor),
           selection: selection.value,
-          phrases: { cs: variants(phrases.cs, 20, 1000), en: variants(phrases.en, 20, 1000) },
-          text: { cs: variants(texts.cs, 40, 1000), en: variants(texts.en, 40, 1000) },
+          phrases:
+            system.value === 'knowledge-changed'
+              ? { cs: [], en: [] }
+              : { cs: variants(phrases.cs, 20, 1000), en: variants(phrases.en, 20, 1000) },
+          text:
+            system.value === 'knowledge-changed'
+              ? { cs: [], en: [] }
+              : { cs: variants(texts.cs, 40, 1000), en: variants(texts.en, 40, 1000) },
           vocalReaction: vocal.value,
           timing: timing.value,
           cooldown: Number(cooldown.value),
-          clickParts: ['memory-save', 'memory-forget'].includes(system.value)
-            ? []
-            : [...parts.querySelectorAll('input:checked')].map((input) => input.value),
+          clickParts:
+            system.value === 'knowledge-changed'
+              ? []
+              : [...parts.querySelectorAll('input:checked')].map((input) => input.value),
         };
       };
       preview.onclick = () => {

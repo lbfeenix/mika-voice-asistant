@@ -170,3 +170,18 @@ class GoogleAgendaTests(unittest.TestCase):
         url = urlsplit(urlopen.call_args.args[0].full_url)
         self.assertEqual(url.path, "/tasks/v1/lists/list%2F1/tasks")
         self.assertEqual(parse_qs(url.query)["showCompleted"], ["false"])
+
+    @patch("mika.google_agenda.urlopen")
+    def test_open_tasks_include_future_and_undated_items(self, urlopen):
+        urlopen.return_value = page(
+            items=[
+                {"id": "future", "status": "needsAction", "due": "2026-12-30T00:00:00Z"},
+                {"id": "undated", "status": "needsAction"},
+                {"id": "removed", "status": "needsAction", "deleted": True},
+                {"id": "complete", "status": "completed"},
+            ]
+        )
+        self.assertEqual(
+            [(item["id"], item["due"]) for item in self.agenda.open_tasks("inbox")],
+            [("future", date(2026, 12, 30)), ("undated", None)],
+        )

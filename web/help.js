@@ -198,16 +198,18 @@
       for (const item of window.HlasReactions.library.filter(
         (item) =>
           item.enabled &&
-          !['reminder-created', 'reminder-cancelled', 'reminder-fired'].includes(item.event),
+          ![
+            'knowledge-changed',
+            'reminder-created',
+            'reminder-cancelled',
+            'reminder-fired',
+          ].includes(item.event),
       )) {
         const phrases = item.phrases[el('communicationLanguage').value].map(
           (text) => window.HlasMessageFormat?.format(text) ?? text,
         );
         row(
-          phrases.map(
-            (phrase) =>
-              `${phrase}${['memory-save', 'memory-forget'].includes(item.event) ? ' …' : ''}`,
-          ),
+          phrases,
           window.HlasReactions.label(item),
           item.animations
             .map(
@@ -219,6 +221,18 @@
         );
       }
       const language = el('communicationLanguage').value;
+      for (const [kind, label] of [
+        ['memory-save', 'Save memory'],
+        ['memory-forget', 'Delete memory'],
+      ]) {
+        const phrases = window.HlasMemory?.phrases(kind, language) || [];
+        if (phrases.length)
+          row(
+            phrases.map((phrase) => `${phrase} …`),
+            t(label),
+            '',
+          );
+      }
       for (const [event, action] of [
         ['reminder-created', 'Create a reminder and let Mika interpret its time and text'],
         ['reminder-cancelled', 'Cancel a reminder by describing it'],

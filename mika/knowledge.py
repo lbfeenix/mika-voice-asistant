@@ -1,5 +1,7 @@
 """Stored knowledge collections, project links, and pinned views."""
 
+import json
+from pathlib import Path
 import unicodedata
 import uuid
 
@@ -7,6 +9,7 @@ from mika.topic_storage import search_terms, stamp
 
 MEMORIES = "memories"
 PAGE_SIZE = 30
+COMMAND_TEXT = Path(__file__).resolve().parents[1] / "data" / "knowledge_commands.json"
 
 CATALOG = {
     "conversation": """SELECT id, title, created_at, updated_at, NULL AS author,
@@ -45,6 +48,12 @@ def initialize(db):
             target_id TEXT NOT NULL, PRIMARY KEY(project_id, kind, target_id));
         CREATE INDEX IF NOT EXISTS knowledge_project_targets
             ON knowledge_project_links(kind, target_id);
+        CREATE TABLE IF NOT EXISTS knowledge_conversation_topics (
+            conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+            topic_id TEXT NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+            PRIMARY KEY(conversation_id, topic_id));
+        CREATE INDEX IF NOT EXISTS knowledge_conversation_topics_target
+            ON knowledge_conversation_topics(topic_id);
         CREATE TABLE IF NOT EXISTS knowledge_pins (
             kind TEXT NOT NULL CHECK(kind IN ('conversation', 'memory', 'project', 'topic')),
             target_id TEXT NOT NULL, PRIMARY KEY(kind, target_id));
@@ -170,8 +179,8 @@ def _message_relationships(db, kind, identifier):
             "l.topic_id=?",
         ),
     }[kind]
-    return [
-        {**dict(row), "kind": target_kind}
+    related = {
+        row["id"]: dict(row)
         for row in db.execute(
             f"""SELECT t.id, t.title, COUNT(*) AS message_count
             FROM topic_links l JOIN messages m ON m.id=l.message_id {joins}
@@ -179,12 +188,113 @@ def _message_relationships(db, kind, identifier):
             GROUP BY t.id ORDER BY knowledge_name(t.title), t.id""",
             (identifier,),
         )
+    }
+    if kind == "conversation":
+        source_column, target_column = "conversation_id", "topic_id"
+    else:
+        source_column, target_column = "topic_id", "conversation_id"
+    for row in db.execute(
+        f"""SELECT t.id, t.title FROM ({CATALOG[target_kind]}) t
+            JOIN knowledge_conversation_topics l ON l.{target_column}=t.id
+            WHERE l.{source_column}=?""",
+        (identifier,),
+    ):
+        related.setdefault(row["id"], dict(row))["direct"] = True
+    return [
+        {**row, "kind": target_kind}
+        for row in sorted(related.values(), key=lambda item: (_name_key(item["title"]), item["id"]))
     ]
+
+
+def _set_pin(db, kind, identifier, pinned):
+    if pinned:
+        return db.execute(
+            "INSERT OR IGNORE INTO knowledge_pins VALUES (?, ?)", (kind, identifier)
+        ).rowcount
+    return db.execute(
+        "DELETE FROM knowledge_pins WHERE kind=? AND target_id=?", (kind, identifier)
+    ).rowcount
+
+
+def _link_project(db, project, kind, target):
+    changed = db.execute(
+        "INSERT OR IGNORE INTO knowledge_project_links VALUES (?, ?, ?)", (project, kind, target)
+    ).rowcount
+    if changed:
+        db.execute("UPDATE knowledge_projects SET updated_at=? WHERE id=?", (stamp(), project))
+    return changed
+
+
+def _link_conversation_topic(db, conversation, topic):
+    return db.execute(
+        "INSERT OR IGNORE INTO knowledge_conversation_topics VALUES (?, ?)", (conversation, topic)
+    ).rowcount
+
+
+def apply_knowledge_command(db, args, current_conversation, language):
+    messages = json.loads(COMMAND_TEXT.read_text(encoding="utf-8"))
+    _enable_name_sort(db)
+
+    def say(key, **params):
+        return messages[key][language].format(**params)
+
+    def resolve(kind, title):
+        if kind == "current_conversation":
+            if title.strip():
+                raise ValueError("An explicit title cannot refer to the current conversation.")
+            return _target(db, "conversation", current_conversation), ""
+        key = _name_key(title)
+        if not key:
+            return None, say("missing_title")
+        query = _catalog(kind)
+        system_title = say("system_memory_title")
+        legacy_title = messages["legacy_system_memory_title"].get(language, "")
+        candidates = db.execute(
+            f"""SELECT id, title, system FROM ({query})
+                WHERE (system=1 AND ? IN (knowledge_name(?), knowledge_name(?)))
+                    OR (system=0 AND knowledge_name(title)=?)
+                LIMIT 2""",
+            (key, system_title, legacy_title, key),
+        ).fetchall()
+        if len(candidates) != 1:
+            return None, say("ambiguous" if candidates else "missing", title=title)
+        item = dict(candidates[0])
+        item.update(kind=kind, title=system_title if item["system"] else item["title"])
+        return item, ""
+
+    if args["op"] == "set_knowledge_bubble":
+        item, question = resolve(args["kind"], args["title"])
+        if not item:
+            return question, False
+        pinned = args["pinned"]
+        changed = _set_pin(db, item["kind"], item["id"], pinned)
+        return say("bubble_pinned" if pinned else "bubble_unpinned", title=item["title"]), changed
+    source_kind = args["source_kind"]
+    target_kind = args["target_kind"]
+    if target_kind == "topic" and source_kind == "topic":
+        raise ValueError("Choose a conversation to link to a topic.")
+    source, question = resolve(source_kind, args["source_title"])
+    if not source:
+        return question, False
+    target, question = resolve(target_kind, args["target_title"])
+    if not target:
+        return question, False
+    if target_kind == "topic":
+        changed = _link_conversation_topic(db, source["id"], target["id"])
+    else:
+        changed = _link_project(db, target["id"], source["kind"], source["id"])
+    key = f"linked_{source['kind']}_{target_kind}"
+    return say(key, source=source["title"], target=target["title"]), changed
 
 
 class KnowledgeStorage:
     @staticmethod
     def merge_knowledge_topic(db, source, target):
+        db.execute(
+            """INSERT OR IGNORE INTO knowledge_conversation_topics
+                SELECT conversation_id, ? FROM knowledge_conversation_topics WHERE topic_id=?""",
+            (target, source),
+        )
         db.execute(
             """INSERT OR IGNORE INTO knowledge_project_links
                 SELECT project_id, kind, ? FROM knowledge_project_links
@@ -260,6 +370,25 @@ class KnowledgeStorage:
         with self.lock, self.connection() as db:
             row = _visible_message(db, identifier)
             return self._decorate_messages(db, [row])[0] if row else None
+
+    def message_reference(self, identifier):
+        if type(identifier) is not int or not 1 <= identifier <= 2**63 - 1:
+            raise ValueError("Invalid source message number.")
+        with self.lock, self.connection() as db:
+            row = _visible_message(db, identifier)
+        if not row or row["status"] != "complete" or not row["content"].strip():
+            raise ValueError("The selected source message is no longer available.")
+        content = row["content"]
+        truncated = len(content) > 12000
+        if truncated:
+            content = content[:6000] + "\n[Middle omitted from this excerpt]\n" + content[-6000:]
+        return {
+            "id": identifier,
+            "role": row["role"],
+            "created_at": row["created_at"],
+            "content": content,
+            "content_truncated": truncated,
+        }
 
     def knowledge_detail(self, kind, identifier, offset=0):
         _offset(offset)
@@ -342,16 +471,17 @@ class KnowledgeStorage:
                 return {}
             if action in ("pin", "unpin"):
                 _target(db, kind, identifier)
-                if action == "pin":
-                    db.execute(
-                        "INSERT OR IGNORE INTO knowledge_pins VALUES (?, ?)", (kind, identifier)
-                    )
-                else:
-                    db.execute(
-                        "DELETE FROM knowledge_pins WHERE kind=? AND target_id=?",
-                        (kind, identifier),
-                    )
-                return {"id": identifier}
+                changed = _set_pin(db, kind, identifier, action == "pin")
+                return {"id": identifier, "changed": bool(changed)}
+            if action == "unlink-conversation-topic":
+                _target(db, "conversation", identifier)
+                topic = _field(data, "target", 120, required=True)
+                _target(db, "topic", topic)
+                changed = db.execute(
+                    "DELETE FROM knowledge_conversation_topics WHERE conversation_id=? AND topic_id=?",
+                    (identifier, topic),
+                ).rowcount
+                return {"id": identifier, "changed": bool(changed)}
             if action in ("link", "unlink"):
                 _target(db, "project", identifier)
                 if kind not in LINKABLE:
@@ -359,19 +489,18 @@ class KnowledgeStorage:
                 target = _field(data, "target", 120, required=True)
                 if action == "link":
                     _target(db, kind, target)
-                    db.execute(
-                        "INSERT OR IGNORE INTO knowledge_project_links VALUES (?, ?, ?)",
-                        (identifier, kind, target),
-                    )
+                    changed = _link_project(db, identifier, kind, target)
                 else:
-                    db.execute(
+                    changed = db.execute(
                         "DELETE FROM knowledge_project_links WHERE project_id=? AND kind=? AND target_id=?",
                         (identifier, kind, target),
-                    )
-                db.execute(
-                    "UPDATE knowledge_projects SET updated_at=? WHERE id=?", (stamp(), identifier)
-                )
-                return {"id": identifier}
+                    ).rowcount
+                    if changed:
+                        db.execute(
+                            "UPDATE knowledge_projects SET updated_at=? WHERE id=?",
+                            (stamp(), identifier),
+                        )
+                return {"id": identifier, "changed": bool(changed)}
             if action in ("save-entry", "delete-entry"):
                 _target(db, "memory", identifier)
                 entry = data.get("entry")

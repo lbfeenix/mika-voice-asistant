@@ -13,7 +13,7 @@ On first use, the local recognizer downloads the selected model weights from Hug
 
 Only one server instance can listen on a port. Stop the old server with Ctrl+C before starting an updated version; otherwise the browser can receive new page files alongside settings cached by the old process. Startup rejects an occupied port before loading storage.
 
-1. For the first installation, run `setup.cmd` (Python 3.13 and internet access required). The base installs Piper with the Czech female Kasandra voice and the English female Amy voice (both medium); it does not install STT, XTTS or CosyVoice.
+1. For the first installation, run `setup.cmd` ([Python 3.13](https://www.python.org/downloads/) and internet access required). The base installs [Piper](https://github.com/OHF-Voice/piper1-gpl) with the Czech female Kasandra voice and the English female Amy voice (both medium); it does not install STT, XTTS or CosyVoice.
 2. Run `start.cmd`. It opens http://127.0.0.1:8765/.
 3. For voice input, install STT in **Settings → Voice components**. On first installation, you can alternatively run `setup_stt.cmd` and restart Mika. Allow microphone access in Edge / Chrome, select your headset and click **Connect microphone**. Typed conversations and Piper speech work without STT.
 
@@ -119,7 +119,7 @@ Remaining implementation, reported bugs and agreed extensions are tracked in [FU
 
 Model responses stream in as text and can be read locally. Voice mode splits utterances by pauses rather than grammatical
 sentence completeness. The avatar is connected; automatic long-term memory and importing ordinary ChatGPT chats remain deferred.
-Faster-whisper is a Whisper implementation; changing implementation alone does not guarantee more accurate recognition.
+[Faster-whisper](https://github.com/SYSTRAN/faster-whisper) is an implementation of [Whisper](https://github.com/openai/whisper); changing implementation alone does not guarantee more accurate recognition.
 Parakeet may be added as another recognizer if needed; it is not part of this prototype.
 
 ## Troubleshooting
@@ -133,7 +133,7 @@ Parakeet may be added as another recognizer if needed; it is not part of this pr
 - Subscription use denied/unavailable: check the connection in ChatGPT. Sign-in alone does not authorize subscription usage.
 - Subscription limit: the app does not switch to paid API billing. Wait for the limit to reset or return later.
 
-Sources: https://github.com/SYSTRAN/faster-whisper and https://huggingface.co/Systran.
+SYSTRAN publishes the faster-whisper weights on [Hugging Face](https://huggingface.co/Systran).
 Sign-in: https://developers.openai.com/siwc/token-sharing-open-source/sign-in
 Responses: https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference
 Limitations: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations

@@ -50,7 +50,7 @@ async function main() {
   };
   const czech = {
     Memory: 'Paměť',
-    Memories: 'Vzpomínky',
+    Memories: 'Paměti',
     Messages: 'Zprávy',
   };
   window.HlasI18n = {
@@ -272,10 +272,10 @@ async function main() {
   await settle();
   await toggle(memoryPanel, 'Recipes');
   assert.equal(recipes.open, false);
-  const memories = await toggle(memoryPanel, 'Vzpomínky');
+  const memories = await toggle(memoryPanel, 'Paměti');
   assert.equal(memories.open, true);
   assert.equal(recipes.getAttribute('name'), memories.getAttribute('name'));
-  await toggle(memoryPanel, 'Vzpomínky');
+  await toggle(memoryPanel, 'Paměti');
   await toggle(memoryPanel, 'Recipes');
   assert.equal(recipes.open, true);
   assert.match(content.textContent, /A few favorite recipes/);
@@ -290,8 +290,8 @@ async function main() {
   await settle();
   const recipesOrb = orbs().find((item) => item.title === 'Paměť - Recipes');
   assert.equal(recipesOrb.textContent.trim(), 'Recipes');
-  const memoriesOrb = orbs().find((item) => item.title === 'Paměť - Vzpomínky');
-  assert.equal(memoriesOrb.textContent.trim(), 'Vzpomínky');
+  const memoriesOrb = orbs().find((item) => item.title === 'Paměť - Paměti');
+  assert.equal(memoriesOrb.textContent.trim(), 'Paměti');
   pinsTab.click();
   await settle();
   const bubblePanel = el('knowledgePinsPanel');
@@ -305,7 +305,7 @@ async function main() {
       .map((item) => item.title)
       .sort(),
   );
-  assert.equal(bubbleList()[0].textContent, 'Vzpomínky');
+  assert.equal(bubbleList()[0].textContent, 'Paměti');
   assert.equal(el('knowledgePinsPanel').querySelector('h3'), null);
   const filterBubbles = (type) => {
     const filter = el('knowledgeBubbleType');
@@ -321,7 +321,7 @@ async function main() {
   assert.equal(pinsTab.getAttribute('aria-selected'), 'true');
   assert.equal(el('knowledgeBubbleType').value, 'project');
   assert.deepEqual(filterBubbles('topic'), ['Animations']);
-  assert.deepEqual(filterBubbles('memory'), ['Vzpomínky', 'Recipes']);
+  assert.deepEqual(filterBubbles('memory'), ['Paměti', 'Recipes']);
   const pinnedRecipes = await toggle(bubblePanel, 'Recipes');
   assert.match(pinnedRecipes.textContent, /Tomato soup/);
   await toggle(bubblePanel, 'Recipes');

@@ -136,8 +136,14 @@ const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')),
   assert.equal(el('newRemarkEn').hidden, false);
   assert.equal(el('remarkText').textContent, '', 'An empty language must remain silent');
   assert.equal(el('previewRemark').disabled, true);
-  for (const node of el('reactionItems').querySelectorAll('[data-field^="text-"]'))
-    assert.equal(node.parentElement.hidden, !node.dataset.field.endsWith('-en'));
+  for (const node of el('reactionItems').querySelectorAll('[data-field^="text-"]')) {
+    const eventId = node.closest('[data-event-id]').dataset.eventId;
+    const usesGeneratedText = ['daily-briefing', 'knowledge-changed'].includes(eventId);
+    assert.equal(
+      node.parentElement.hidden,
+      usesGeneratedText || !node.dataset.field.endsWith('-en'),
+    );
+  }
   el('chatModel').add(new w.Option('Test', 'test-model'));
   el('chatModel').value = 'test-model';
   w.eval(fs.readFileSync('web/message-translation.js', 'utf8'));

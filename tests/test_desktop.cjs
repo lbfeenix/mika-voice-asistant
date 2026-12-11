@@ -140,6 +140,7 @@ try {
 (async () => {
   const dom = new JSDOM(
     '<main><input id="draft" value="Unsent message"><dialog id="conversationSettings"></dialog>' +
+      '<div id="avatarStage"></div>' +
       '<canvas id="jarvisAvatar" role="img"></canvas><button id="orb">Project</button>' +
       '<dialog id="knowledgeDialog" open><p id="projectText">Project details</p></dialog></main>',
     {
@@ -148,6 +149,9 @@ try {
     },
   );
   const w = dom.window;
+  const styles = w.document.createElement('style');
+  styles.textContent = fs.readFileSync('web/styles/desktop.css', 'utf8');
+  w.document.head.append(styles);
   let state = { mode: 'window', alwaysOnTop: true, clickThrough: true };
   let onState, onPointer, hit;
   const commands = [];
@@ -189,9 +193,32 @@ try {
   );
   w.eval(fs.readFileSync('web/desktop.js', 'utf8'));
   await new Promise(setImmediate);
+  const icons = w.document.querySelectorAll('.desktop-drag img');
+  const visible = (element) => w.getComputedStyle(element).display !== 'none';
+  assert.deepEqual(
+    [...icons].map((icon) => [icon.getAttribute('src'), visible(icon)]),
+    [
+      ['/assets/favicon/favicon-avatar.png', true],
+      ['/assets/favicon/favicon-jarvis.png', false],
+    ],
+  );
+  w.document.getElementById('avatarStage').dataset.avatarRenderer = 'jarvis';
+  assert.deepEqual([...icons].map(visible), [false, true]);
+  w.document.getElementById('avatarStage').dataset.avatarRenderer = 'vrm';
+  assert.deepEqual([...icons].map(visible), [true, false]);
+  const modeButton = w.document.getElementById('desktopMode');
+  const modeIcons = modeButton.querySelectorAll('.ph-light');
+  const maximize = w.document.getElementById('desktopMaximize');
+  assert.equal(modeButton.getAttribute('aria-label'), 'Desktop companion');
+  assert.deepEqual([...modeIcons].map(visible), [true, false]);
+  assert.equal(maximize.disabled, true);
+  maximize.click();
+  assert.deepEqual(commands, []);
   const draft = w.document.getElementById('draft');
-  w.document.getElementById('desktopMode').click();
+  modeButton.click();
   await new Promise(setImmediate);
+  assert.equal(modeButton.getAttribute('aria-label'), 'Open main window');
+  assert.deepEqual([...modeIcons].map(visible), [false, true]);
   assert.equal(w.HlasDesktop.companion, true);
   assert.equal(w.document.documentElement.dataset.desktop, 'companion');
   assert.equal(w.HlasDesktop.clickThrough, true);
@@ -241,11 +268,21 @@ try {
   w.dispatchEvent(new w.Event('pointerup'));
   onPointer({ x: 50, y: 50 });
   assert.equal(hit, false);
-  onState({ ...state, mode: 'window' });
+  await w.HlasDesktop.showWindow();
   assert.equal(w.HlasDesktop.companion, false);
+  assert.deepEqual([...modeIcons].map(visible), [true, false]);
+  assert.equal(top.hidden, true);
+  assert.equal(clicks.hidden, true);
   assert.equal(w.document.getElementById('draft'), draft);
   assert.equal(draft.value, 'Unsent message');
-  assert.deepEqual(commands, ['companion', 'top', 'top', 'click-through', 'click-through']);
+  assert.deepEqual(commands, [
+    'companion',
+    'top',
+    'top',
+    'click-through',
+    'click-through',
+    'window',
+  ]);
   dom.window.close();
 
   const browser = new JSDOM('<main></main>', { runScripts: 'outside-only' });

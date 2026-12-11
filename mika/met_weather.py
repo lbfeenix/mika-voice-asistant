@@ -82,6 +82,11 @@ def current_conditions(latitude, longitude):
             break
         current = entry["data"]
     temperature = current["instant"]["details"]["air_temperature"]
+    code, day = _condition(current)
+    return {"temperature": temperature, "code": code, "day": day}
+
+
+def _condition(current):
     period = (
         current.get("next_1_hours") or current.get("next_6_hours") or current.get("next_12_hours")
     )
@@ -96,8 +101,27 @@ def current_conditions(latitude, longitude):
         code = 73
     elif "rain" in condition:
         code = 63
+    return code, phase not in {"night", "polartwilight"}
+
+
+def daily_conditions(latitude, longitude, start, end):
+    temperatures, codes = [], []
+    first = None
+    for entry in _forecast(latitude, longitude):
+        stamp = datetime.fromisoformat(entry["time"])
+        if not start <= stamp < end:
+            continue
+        first = first or stamp
+        data = entry["data"]
+        temperatures.append(data["instant"]["details"]["air_temperature"])
+        code, _ = _condition(data)
+        codes.append(code)
+    if not temperatures:
+        raise ValueError("No forecast is available for this day.")
+    severity = (-1, 0, 1, 2, 3, 45, 63, 73, "sleet", 95)
     return {
-        "temperature": temperature,
-        "code": code,
-        "day": phase not in {"night", "polartwilight"},
+        "minimum": min(temperatures),
+        "maximum": max(temperatures),
+        "code": max(codes, key=severity.index),
+        "remaining": first > start,
     }

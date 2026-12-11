@@ -196,6 +196,10 @@ class HttpBoundary(unittest.TestCase):
             self.assertIn(b'id="speechEnabled"', fragment)
             self.assertNotIn(b'id="chatMessages"', fragment)
         for route, kind in [
+            ("/assets/favicon/favicon-avatar.ico", "image/vnd.microsoft.icon"),
+            ("/assets/favicon/favicon-avatar.png", "image/png"),
+            ("/assets/favicon/favicon-jarvis.ico", "image/vnd.microsoft.icon"),
+            ("/assets/favicon/favicon-jarvis.png", "image/png"),
             ("/assets/jarvis/earth-countries.json", "application/json"),
             ("/music-timing.mjs", "text/javascript"),
             ("/music-periodicity.mjs", "text/javascript"),
@@ -260,7 +264,7 @@ class HttpBoundary(unittest.TestCase):
                 "(width <= 900px)",
                 "(width > 900px)",
                 "(width >= 1600px)",
-                "(900px < width < 2800px)",
+                "(900px < width)",
                 "(width >= 2800px)",
             },
             "theme": {"(width <= 600px)"},
@@ -789,9 +793,14 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(memory["content"], "mám rád astronomii")
         self.assertEqual(memory["conversation_id"], state["conversation_id"])
         self.assertEqual(memory["message_id"], state["saved_messages"][0]["id"])
-        self.assertEqual(state["response_kind"], "memory-save")
-        self.assertEqual(state["reaction"]["event"], "memory-save")
+        self.assertEqual(state["response_kind"], "knowledge-command")
+        self.assertEqual(state["reaction"]["event"], "knowledge-changed")
         self.assertEqual(state["reaction"]["text"], state["saved_messages"][-1]["content"])
+        self.post(
+            "/api/chat/send", {"question": "Miko, zapamatuj si, mám rád astronomii", "model": ""}
+        )
+        self.assertIsNone(self.wait()["reaction"])
+        self.assertEqual(len(server.DATA.memories()), 1)
 
     def test_llm_switch_blocks_both_providers_and_leaves_local_memory_available(self):
         with (
@@ -860,31 +869,313 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertNotIn("reference_context", self.fake.answer.call_args.kwargs)
         self.assertEqual(len(server.DATA.memories()), 1)
 
-    def test_memory_event_owns_phrases_reply_and_failed_save_has_no_success_reaction(self):
-        events = server.DATA.effective_settings()["eventReactions"]
-        memory = next(item for item in events if item["event"] == "memory-save")
-        memory["phrases"] = {"cs": ["keep this fact"], "en": []}
-        memory["text"] = {"cs": ["Custom acknowledgment"], "en": []}
-        self.post("/api/settings", {"values": {"eventReactions": events}})
-        self.post("/api/chat/send", {"question": "keep this fact: Custom fact", "model": ""})
+    def age_conversation(self, identifier, minutes):
+        then = server.datetime.now(server.timezone.utc) - timedelta(minutes=minutes)
+        with server.DATA.connection() as db:
+            db.execute(
+                "UPDATE conversations SET last_exchange_at=? WHERE id=?",
+                (then.isoformat(), identifier),
+            )
+
+    def test_inactive_conversation_moves_only_the_new_exchange_and_attachments(self):
+        store = server.DATA
+        old = store.active()
+        self.post(
+            "/api/settings",
+            {
+                "values": {
+                    "conversationIdleMinutes": 30,
+                    "topicsEnabled": False,
+                    "summaryEnabled": False,
+                }
+            },
+        )
+        self.fake.answer.return_value = ("Answer.", None)
+        request = {"model": "test-model", "conversation_id": old}
+        self.post("/api/chat/send", {**request, "question": "Original question."})
+        self.assertEqual(self.wait()["conversation_id"], old)
+        self.age_conversation(old, 29)
+        self.post("/api/chat/send", {**request, "question": "Question before the limit."})
+        self.assertEqual(self.wait()["conversation_id"], old)
+        self.assertEqual(len(self.fake.answer.call_args.args[1]), 3)
+        self.age_conversation(old, 31)
+        archived = store.messages(old)
+        self.post(
+            "/api/chat/send",
+            {
+                **request,
+                "question": "Question after the limit.",
+                "attachments": [{"name": "note.txt", "data": base64.b64encode(b"Note").decode()}],
+            },
+        )
         state = self.wait()
         self.assertEqual(state["phase"], "done")
-        self.assertEqual(state["reaction"]["text"], "Custom acknowledgment")
+        new = state["conversation_id"]
+        self.assertNotEqual(new, old)
+        self.assertEqual(state["automatic_conversation_from"], old)
+        self.assertEqual(store.active(), new)
+        self.assertEqual(store.messages(old), archived)
+        self.assertEqual(len(self.fake.answer.call_args.args[1]), 1)
+        self.assertEqual(len(state["history"]), 2)
+        self.assertEqual(state["saved_messages"], store.messages(new))
+        file_id = state["saved_messages"][0]["attachments"][0]["id"]
+        self.assertEqual(store.attachment(file_id)["conversation_id"], new)
+        self.assertEqual(store.attachment(file_id)["data"], b"Note")
+        self.post("/api/chat/send", {"model": "test-model", "question": "Continue."})
+        self.assertEqual(self.wait()["conversation_id"], new)
+
+    def test_idle_limit_respects_active_topic_open_and_message_reference(self):
+        store = server.DATA
+        identifier = store.active()
+        self.post("/api/settings", {"values": {"conversationIdleMinutes": 30}})
+        self.fake.answer.return_value = ("Answer.", None)
+        self.post("/api/chat/send", {"model": "test-model", "question": "Original question."})
+        state = self.wait()
+        source_id = state["saved_messages"][-1]["id"]
+        topic = store.change_topic("create", title="Active topic")
+
+        with self.subTest("message"):
+            self.age_conversation(identifier, 31)
+            self.post(
+                "/api/chat/send",
+                {
+                    "model": "test-model",
+                    "question": "Explain the answer.",
+                    "reference_message_id": source_id,
+                },
+            )
+            self.assertEqual(self.wait()["conversation_id"], identifier)
+        with self.subTest("topic"):
+            self.age_conversation(identifier, 31)
+            store.change_topic("resume", topic=topic)
+            self.post("/api/chat/send", {"model": "test-model", "question": "Continue the topic."})
+            self.assertEqual(self.wait()["conversation_id"], identifier)
+            self.post("/api/chat/topics/change", {"action": "clear-resume"})
+        with self.subTest("open"):
+            self.age_conversation(identifier, 31)
+            self.post("/api/chat/open", {"id": identifier})
+            self.post(
+                "/api/chat/send", {"model": "test-model", "question": "Continue this conversation."}
+            )
+            self.assertEqual(self.wait()["conversation_id"], identifier)
+        with self.subTest("disabled"):
+            self.post("/api/settings", {"values": {"conversationIdleMinutes": 0}})
+            self.age_conversation(identifier, 31)
+            self.post("/api/chat/send", {"model": "test-model", "question": "Continue."})
+            self.assertEqual(self.wait()["conversation_id"], identifier)
+        self.assertEqual(len(store.list_conversations()), 1)
+
+    def test_idle_conversation_stays_active_for_local_commands_and_failed_questions(self):
+        store = server.DATA
+        identifier = store.active()
+        self.post("/api/settings", {"values": {"conversationIdleMinutes": 30}})
+        self.fake.answer.return_value = ("Answer.", None)
+        self.post("/api/chat/send", {"model": "test-model", "question": "Original question."})
+        self.wait()
+        self.age_conversation(identifier, 31)
+        self.post("/api/chat/send", {"model": "", "question": "Zapamatuj si, mám rád hudbu"})
+        self.assertEqual(self.wait()["conversation_id"], identifier)
+        self.assertTrue(store.conversation_is_idle(identifier, 30))
+
+        def action(_model, _history, _delta, **options):
+            return options["local_tools"].validate_call(
+                {"name": "list_reminders", "arguments": "{}"}
+            ), None
+
+        self.fake.answer.side_effect = action
+        self.post("/api/chat/send", {"model": "test-model", "question": "List reminders."})
+        self.assertEqual(self.wait()["conversation_id"], identifier)
+        self.assertTrue(store.conversation_is_idle(identifier, 30))
+        self.fake.answer.side_effect = server.ChatGPTError("Model unavailable.")
+        self.post("/api/chat/send", {"model": "test-model", "question": "A new question."})
+        self.assertEqual(self.wait()["phase"], "error")
+        self.assertEqual(store.active(), identifier)
+        self.assertEqual(len(store.list_conversations()), 1)
+        self.fake.answer.side_effect = None
+        self.post("/api/chat/send", {"model": "test-model", "question": "A new question."})
+        self.assertNotEqual(self.wait()["conversation_id"], identifier)
+
+    def test_message_follow_up_uses_visible_source_for_one_turn(self):
+        source_conversation = server.DATA.active()
+        source_turn = server.DATA.begin_turn(source_conversation, "Archived question", "old-model")
+        original = "A" * 6000 + "omitted" + "B" * 6000
+        server.DATA.finish_turn(source_turn, original, [])
+        source = server.DATA.messages(source_conversation)[-1]
+        self.post("/api/chat/reset", {})
+        target = server.DATA.active()
+        self.post("/api/settings", {"values": {"contextMaxMessages": 0, "topicsEnabled": False}})
+        self.fake.answer.return_value = ("Answer", None)
+        request = {
+            "question": "Can you explain the ending?",
+            "model": "test-model",
+            "conversation_id": target,
+            "reference_message_id": source["id"],
+        }
+        self.assertEqual(self.post("/api/chat/send", request)[0], 202)
+        self.assertEqual(self.wait()["phase"], "done")
+        args, kwargs = self.fake.answer.call_args
+        self.assertEqual(args[1], [{"role": "user", "content": request["question"]}])
+        selected = kwargs["reference_context"]["selected_message"]
+        self.assertEqual(selected["id"], source["id"])
+        self.assertEqual(selected["role"], "assistant")
+        self.assertTrue(selected["content_truncated"])
+        self.assertEqual(
+            selected["content"], "A" * 6000 + "\n[Middle omitted from this excerpt]\n" + "B" * 6000
+        )
+        self.assertEqual(server.DATA.active(), target)
+        self.assertEqual(server.DATA.messages(target)[0]["content"], request["question"])
+
+        self.post("/api/chat/send", {"question": "Another question", "model": "test-model"})
+        self.assertEqual(self.wait()["phase"], "done")
+        self.assertNotIn(
+            "selected_message", self.fake.answer.call_args.kwargs.get("reference_context", {})
+        )
+
+        server.DATA.delete(source_conversation)
+        self.fake.answer.reset_mock()
+        for invalid in (source["id"], True, str(source["id"]), 2**63):
+            with self.subTest(reference=invalid), self.assertRaises(HTTPError) as error:
+                self.post("/api/chat/send", {**request, "reference_message_id": invalid})
+            self.assertEqual(error.exception.code, 400)
+            error.exception.close()
+        self.fake.answer.assert_not_called()
+        self.assertEqual(len(server.DATA.messages(target)), 4)
+
+    def test_memory_command_survives_disabled_reaction_and_failed_save_has_no_success_event(self):
+        events = server.DATA.effective_settings()["eventReactions"]
+        reaction = next(item for item in events if item["event"] == "knowledge-changed")
+        reaction["enabled"] = False
+        self.post("/api/settings", {"values": {"eventReactions": events}})
+        self.post("/api/chat/send", {"question": "Zapamatuj si: Custom fact", "model": ""})
+        state = self.wait()
+        self.assertEqual(state["phase"], "done")
+        self.assertEqual(state["reaction"]["text"], "Uložila jsem to do paměti.")
         self.assertEqual(server.DATA.memories()[0]["content"], "Custom fact")
+        self.assertEqual(
+            server.DATA.knowledge_detail("memory", "memories")["items"][0]["content"],
+            "Custom fact",
+        )
         self.fake.answer.assert_not_called()
         with patch.object(server.DATA, "_save_memory", side_effect=ValueError("Disk full")):
-            self.post("/api/chat/send", {"question": "keep this fact: Unsaved fact", "model": ""})
+            self.post("/api/chat/send", {"question": "Zapamatuj si: Unsaved fact", "model": ""})
             state = self.wait()
         self.assertEqual(state["phase"], "error")
         self.assertIsNone(state["reaction"])
         self.assertEqual(len(server.DATA.memories()), 1)
-        memory["text"] = {"cs": [], "en": []}
-        self.post("/api/settings", {"values": {"eventReactions": events}})
-        self.post("/api/chat/send", {"question": "keep this fact: Silent fact", "model": ""})
-        state = self.wait()
-        self.assertEqual(state["phase"], "done")
-        self.assertEqual(state["reaction"]["text"], "")
-        self.assertEqual(state["saved_messages"][-1]["content"], "")
+
+    def test_knowledge_commands_link_single_items_and_toggle_bubbles(self):
+        store = server.DATA
+        conversation = store.active()
+        archive = store.new_conversation()
+        store.rename(archive, "Kamera v pokoji")
+        self.post("/api/chat/open", {"id": conversation})
+        self.post("/api/settings", {"values": {"topicsEnabled": False, "summaryEnabled": False}})
+        topic = store.change_topic("create", title="Pohyb avatara")
+        project = store.change_knowledge({"action": "save", "kind": "project", "title": "Mika"})[
+            "id"
+        ]
+
+        def send(question, name, **args):
+            def answer(_model, _history, _delta, **options):
+                tool = {"name": name, "arguments": json.dumps(args)}
+                return options["local_tools"].validate_call(tool), None
+
+            self.fake.answer.side_effect = answer
+            self.assertEqual(
+                self.post("/api/chat/send", {"question": question, "model": "test-model"})[0], 202
+            )
+            result = self.wait()
+            self.assertEqual(result["phase"], "done", result["message"])
+            return result
+
+        command = {
+            "source_kind": "current_conversation",
+            "source_title": "",
+            "target_kind": "topic",
+            "target_title": "Pohyb avatara",
+        }
+        state = send("K tématu Pohyb avatara přidej tento rozhovor.", "link_knowledge", **command)
+        self.assertEqual(state["reaction"]["event"], "knowledge-changed")
+        self.assertIn("Pohyb avatara", state["saved_messages"][-1]["content"])
+        self.assertEqual(
+            store.knowledge_detail("conversation", conversation)["related"][0]["id"], topic
+        )
+        self.assertTrue(store.knowledge_detail("topic", topic)["related"][0]["direct"])
+        self.assertEqual(store.knowledge_detail("topic", topic)["items"], [])
+        self.assertIsNone(
+            send("Přiřaď znovu tento rozhovor k tématu.", "link_knowledge", **command)["reaction"]
+        )
+
+        for kind, title, identifier in [
+            ("conversation", "Kamera v pokoji", archive),
+            ("topic", "Pohyb avatara", topic),
+        ]:
+            send(
+                f"Přidej {title} do projektu Mika.",
+                "link_knowledge",
+                source_kind=kind,
+                source_title=title,
+                target_kind="project",
+                target_title="Mika",
+            )
+            self.assertEqual(store.knowledge_detail(kind, identifier)["projects"][0]["id"], project)
+
+        send(
+            "Připni téma Pohyb avatara.",
+            "set_knowledge_bubble",
+            kind="topic",
+            title="pohyb avatara",
+            pinned=True,
+        )
+        self.assertEqual(store.knowledge_pins()[0]["id"], topic)
+        send(
+            "Zruš bublinu Pohyb avatara.",
+            "set_knowledge_bubble",
+            kind="topic",
+            title="Pohyb avatara",
+            pinned=False,
+        )
+        self.assertEqual(store.knowledge_pins(), [])
+
+        state = send(
+            "Připni Paměti.",
+            "set_knowledge_bubble",
+            kind="memory",
+            title="Paměti",
+            pinned=True,
+        )
+        self.assertIn("„Paměti“", state["saved_messages"][-1]["content"])
+        self.assertEqual(store.knowledge_pins()[0]["id"], "memories")
+        state = send(
+            "Zruš bublinu Vzpomínky.",
+            "set_knowledge_bubble",
+            kind="memory",
+            title="Vzpomínky",
+            pinned=False,
+        )
+        self.assertIn("„Paměti“", state["saved_messages"][-1]["content"])
+        self.assertEqual(store.knowledge_pins(), [])
+
+        store.change_knowledge({"action": "save", "kind": "project", "title": "MIKA"})
+        state = send(
+            "Přidej tento rozhovor do projektu Mika.",
+            "link_knowledge",
+            **{**command, "target_kind": "project", "target_title": "Mika"},
+        )
+        self.assertIsNone(state["reaction"])
+        self.assertIn("Kterou máš na mysli?", state["saved_messages"][-1]["content"])
+        self.assertEqual(store.knowledge_detail("conversation", conversation)["projects"], [])
+        self.assertEqual(store.active(), conversation)
+
+        self.post(
+            "/api/chat/knowledge",
+            {
+                "action": "unlink-conversation-topic",
+                "id": conversation,
+                "target": topic,
+            },
+        )
+        self.assertEqual(store.knowledge_detail("topic", topic)["related"], [])
 
     def test_model_memory_save_and_semantic_forget_share_the_normal_request(self):
         ids = [item["id"] for item in server.DATA.effective_settings()["eventReactions"]]
@@ -920,7 +1211,7 @@ class ChatHttpFlow(unittest.TestCase):
         )
         state = self.wait()
         self.assertEqual(state["phase"], "done", state["message"])
-        self.assertEqual(state["reaction"]["event"], "memory-forget")
+        self.assertEqual(state["reaction"]["event"], "knowledge-changed")
         self.assertEqual(server.DATA.memories(), [])
         self.assertEqual(self.fake.answer.call_count, 2)
 
@@ -930,7 +1221,7 @@ class ChatHttpFlow(unittest.TestCase):
         self.post("/api/chat/send", {"question": "Mika, forget that I like astronomy", "model": ""})
         state = self.wait()
         self.assertEqual(state["phase"], "done", state["message"])
-        self.assertEqual(state["response_kind"], "memory-forget")
+        self.assertEqual(state["response_kind"], "knowledge-command")
         self.assertEqual(server.DATA.memories(), [])
         self.fake.answer.assert_not_called()
 
@@ -1341,6 +1632,103 @@ class ChatHttpFlow(unittest.TestCase):
         self.fake.answer.assert_not_called()
         self.assertEqual(agenda.events.call_count, 1)
 
+    def test_daily_briefing_chat_and_automatic_playback_work_without_a_model(self):
+        connection = Mock(lock=threading.RLock())
+        connection.connection_id.return_value = "b" * 32
+        agenda = connection.agenda.return_value
+        today = server.date(2026, 12, 9)
+        agenda.events.side_effect = lambda calendar, *_: [
+            {
+                "id": calendar,
+                "summary": {"events": "Conference", "names": "Vratislav"}[calendar],
+                "start": today,
+                "end": today + timedelta(days=1),
+            }
+        ]
+        agenda.open_tasks.return_value = [
+            {"title": "Call the dentist", "due": today},
+            {"title": "Read the article", "due": None},
+        ]
+        server.DATA.patch_settings(
+            {
+                "llmEnabled": False,
+                "weatherEnabled": False,
+                "googleAgendaSources": {
+                    "connectionId": "b" * 32,
+                    "calendarIds": ["events"],
+                    "nameDayCalendarIds": ["names"],
+                    "taskListIds": ["inbox"],
+                },
+            }
+        )
+        clock = {
+            "timezone": "Europe/Prague",
+            "offset_minutes": 60,
+            "utc": "2026-12-08T23:30:00Z",
+        }
+        route = "/api/daily-briefing"
+        with patch.object(server, "GOOGLE_CONNECTION", connection):
+            with urlopen(self.url + route) as response:
+                status = json.load(response)
+            self.assertTrue(status["calendar"])
+            self.assertTrue(status["tasks"])
+            with self.assertRaises(HTTPError) as error:
+                self.post(route, {"client_clock": clock}, token=False)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.close()
+            self.assertEqual(
+                self.post(
+                    "/api/chat/send",
+                    {
+                        "question": "Miko, přečti mi přehled dne.",
+                        "client_clock": clock,
+                        "local_only": True,
+                    },
+                )[0],
+                202,
+            )
+            state = self.wait()
+            self.assertEqual(state["phase"], "done")
+            for entry in (
+                "9. prosince",
+                "Vratislav",
+                "celý den",
+                "Conference",
+                "Call the dentist",
+                "Read the article",
+            ):
+                self.assertIn(entry, state["history"][-1]["content"])
+            self.fake.answer.assert_not_called()
+            _, first = self.post(route, {"client_clock": clock})
+            self.assertEqual(first["date"], "2026-12-09")
+            self.assertTrue(first["claim"])
+            self.assertNotIn("claim", self.post(route, {"client_clock": clock})[1])
+            self.assertEqual(
+                self.post(
+                    route,
+                    {
+                        "date": first["date"],
+                        "token": first["claim"],
+                        "action": "release",
+                    },
+                )[1],
+                {"updated": True},
+            )
+            _, second = self.post(route, {"client_clock": clock})
+            self.assertNotEqual(first["claim"], second["claim"])
+            self.assertEqual(
+                self.post(
+                    route,
+                    {
+                        "date": second["date"],
+                        "token": second["claim"],
+                        "action": "played",
+                    },
+                )[1],
+                {"updated": True},
+            )
+            self.assertTrue(self.post(route, {"client_clock": clock})[1]["played"])
+
     def test_calendar_weekends_chat_lists_two_weekends_without_weekday_events(self):
         connection = Mock(lock=threading.RLock())
         connection.connection_id.return_value = "a" * 32
@@ -1402,7 +1790,16 @@ class ChatHttpFlow(unittest.TestCase):
             persona=None,
             local_tools=None,
         ):
-            self.assertEqual(local_tools.names, {"create_reminder", "list_reminders"})
+            self.assertEqual(
+                local_tools.names,
+                {
+                    "create_reminder",
+                    "link_knowledge",
+                    "list_reminders",
+                    "save_memory",
+                    "set_knowledge_bubble",
+                },
+            )
             seen_history.append([dict(item) for item in history])
             on_delta("Dobrý ")
             on_delta("den.")

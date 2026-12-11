@@ -12,7 +12,7 @@ Audio odpovědí se záměrně automaticky neukládá do souborů, SQLite ani z�
 Všechny tři hodnoty se ukládají na serveru, fungují i během přehrávání a mají rozsah 0–100 %; nula ztlumí zvuk. Systémovou hlasitost nemění.
 
 Pod rozhovorem je **Hlas odpovědi**. V nastavení vyber **Syntéza řeči** a potom hlas vybraného modulu.
-Piper používá CPU, volitelné XTTS-v2 kartu NVIDIA a volitelné ElevenLabs připojení k internetu.
+[Piper](https://github.com/OHF-Voice/piper1-gpl) používá CPU, volitelné [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) kartu NVIDIA a volitelné [ElevenLabs](https://elevenlabs.io/) připojení k internetu.
 Pro každý jazyk komunikace se pamatuje zvolený modul i poslední hlas jednotlivých modulů.
 
 ### ElevenLabs pro přepis a syntézu

@@ -4,7 +4,7 @@
 
 Mika is a personal AI assistant for Windows that runs in a browser or as a desktop app.
 You can talk or type in Czech or English, dictate text, and set reminders.
-Choose ChatGPT or a local Ollama model for conversation.
+Choose ChatGPT or a local [Ollama](https://github.com/ollama/ollama) model for conversation.
 Use Knowledge to browse saved conversations, topics, memory lists, and projects.
 
 Mika can appear as an animated 3D VRM character that gestures and dances to music,

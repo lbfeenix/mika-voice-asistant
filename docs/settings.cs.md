@@ -125,7 +125,7 @@ Pokud prohlížeč ukládání zakáže, serverové nastavení zůstává funkč
 Serverové nastavení je společné pro všechny klienty stejné instalace. Volby zařízení platí pouze pro daný prohlížeč a adresu.
 Další otevřená stránka načte změny při otevření nebo obnovení; běžící rozhovor se změnami v jiné kartě nepřenastavuje.
 Pro hlasový režim používej jednu kartu. Neukládá se zapnutí mikrofonu, zvukové nahrávky ani rozepsaná neodeslaná otázka.
-Textové rozhovory, souhrny a výslovně uložené vzpomínky se ukládají do SQLite; automatické odvozování paměti zůstává v [FUTURE_WORK.cs.md](../FUTURE_WORK.cs.md).
+Textové rozhovory, souhrny a výslovně uložené údaje v paměti se ukládají do SQLite; automatické odvozování paměti zůstává v [FUTURE_WORK.cs.md](../FUTURE_WORK.cs.md).
 
 ## Vzhled aplikace
 
@@ -181,7 +181,7 @@ Změna profilu se projeví od další otázky, ne zpětně v již vytvořených 
 Checkbox **Používat profil v rozhovoru** umožňuje předávání vypnout bez ztráty vyplněných polí.
 Vymazání pole se uloží jako odstranění daného údaje z aktuálního profilu. Starší textové odpovědi a zálohy
 se tím nemažou a informace již zmíněná v daném chatu může být stále v jeho historii.
-Profil se nepřebírá automaticky z běžného ChatGPT a nevyplňuje se automatickými odhady. Je oddělený od výslovně uložených vzpomínek popsaných níže.
+Profil se nepřebírá automaticky z běžného ChatGPT a nevyplňuje se automatickými odhady. Je oddělený od [paměti používané napříč rozhovory](conversation.cs.md#souhrny-a-paměť).
 Při zapnutí dostává vybraný model vyplněné údaje spolu s každou otázkou.
 
 Rozbalovací sekce **Převzít vybrané preference z ChatGPT** připraví zadání podle jména, role a povahy
@@ -242,7 +242,7 @@ Diagnostika úsporného režimu se automaticky ukládá do `logs/resource-saving
 ## Soukromí a nastavení
 
 Vybraný poskytovatel dostává text otázky a dostupný kontext podle nastavení. Kontext může
-obsahovat historii, souhrn, vzpomínky, profil, přílohy a data zapnutých nástrojů. ChatGPT tato
+obsahovat historii, souhrn, obsah paměti, profil, přílohy a data zapnutých nástrojů. ChatGPT tato
 data zpracovává u OpenAI, místní modely Ollamy na počítači a cloudové modely ve službě Ollama Cloud.
 
 Mikrofon: Web Audio AudioWorklet → mono PCM WAV 16 kHz. Nahrávka žije v paměti prohlížeče a během přepisu také lokálního Python serveru.

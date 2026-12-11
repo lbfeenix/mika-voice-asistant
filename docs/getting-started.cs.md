@@ -13,7 +13,7 @@ stahuje váhy vybraného modelu z Hugging Face.
 
 Na jednom portu může běžet pouze jedna instance serveru. Před spuštěním nové verze ukonči starý server pomocí Ctrl+C; jinak může prohlížeč načíst nové soubory stránky, ale staré nastavení z paměti běžícího procesu. Obsazený port se při startu odmítne ještě před načtením úložiště.
 
-1. Při první instalaci spusť `setup.cmd` (Python 3.13 a internet). Základ instaluje Piper s českým ženským hlasem Kasandra a anglickým ženským hlasem Amy (oba medium); neinstaluje STT, XTTS ani CosyVoice.
+1. Při první instalaci spusť `setup.cmd` ([Python 3.13](https://www.python.org/downloads/) a internet). Základ instaluje [Piper](https://github.com/OHF-Voice/piper1-gpl) s českým ženským hlasem Kasandra a anglickým ženským hlasem Amy (oba medium); neinstaluje STT, XTTS ani CosyVoice.
 2. Spusť `start.cmd`. Otevře se http://127.0.0.1:8765/.
 3. Pro hlasový vstup nainstaluj STT v **Nastavení → Hlasové komponenty**. Při první instalaci lze alternativně spustit `setup_stt.cmd` a restartovat Miku. Povol mikrofon v Edge / Chrome, vyber headset a klikni **Připojit mikrofon**. Psaný rozhovor a řeč Piperu fungují bez STT.
 
@@ -92,7 +92,7 @@ Trvalý požadavek aplikace, potvrzený 18. listopadu 2026: LLM (rozhovor), STT 
 
 Stav k 4. prosinci 2026. Mika podporuje rozhovor přes ChatGPT nebo Ollamu, společné pracovní okno pro diktování a focení a volitelné monitorování limitů Codexu. K dispozici je také detekce přítomnosti, správa vlastních podstavců a volitelných hlasových komponent a obnovení po úspoře prostředků.
 
-- Historie rozhovorů, zálohy, automatické souhrny se zdroji a výslovně spravované vzpomínky jsou implementované.
+- Historie rozhovorů, zálohy, automatické souhrny se zdroji a ručně spravovaná paměť jsou implementované.
 - Témata, dávkové třídění a souhrny na pozadí s limity pomocných dotazů, stránkovaná historie a ruční hromadná správa jsou implementované.
 - Mazání zpráv a rozhovorů je měkké, zachovává přílohy; samostatné trvalé vyčištění ukazuje počet zpráv a vyžaduje potvrzení.
 - Přesné místní povely fungují bez modelu; volitelné modelové nástroje rozpoznávají volné formulace událostí, hudby, tance a paměťových operací v běžném požadavku rozhovoru.
@@ -108,7 +108,7 @@ Zbývající implementaci, nahlášené chyby a dohodnutá rozšíření eviduje
 ## Co zatím neobsahuje
 
 Textová odpověď modelu se přijímá streamovaně a lze ji lokálně přečíst. Hlasový režim ukončuje úseky podle pauz, ne podle gramatické úplnosti vět. Avatar už je připojený; dlouhodobá automatická paměť a import běžných chatů z ChatGPT zatím zbývají.
-Faster-whisper je implementace Whisperu; sama výměna implementace nezaručuje přesnější přepis.
+[Faster-whisper](https://github.com/SYSTRAN/faster-whisper) je implementace [Whisperu](https://github.com/openai/whisper); sama výměna implementace nezaručuje přesnější přepis.
 Parakeet přidáme jako další rozpoznávač, pokud bude třeba; tento prototyp jej zatím neobsahuje.
 
 ## Potíže
@@ -122,7 +122,7 @@ Parakeet přidáme jako další rozpoznávač, pokud bude třeba; tento prototyp
 - Odmítnuté čerpání nebo nedostupné předplatné: zkontroluj připojení v ChatGPT. Samotné přihlášení ještě neopravňuje čerpat tarif.
 - Limit předplatného: aplikace jej nepřevádí na placené API. Vyčkej na obnovení limitu nebo pokračuj později.
 
-Zdroje: https://github.com/SYSTRAN/faster-whisper a https://huggingface.co/Systran.
+Váhy faster-whisperu publikuje [SYSTRAN na Hugging Face](https://huggingface.co/Systran).
 Přihlášení: https://developers.openai.com/siwc/token-sharing-open-source/sign-in
 Odpovědi: https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference
 Omezení: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations

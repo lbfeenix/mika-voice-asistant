@@ -31,7 +31,13 @@ const { JSDOM, VirtualConsole } = require('jsdom');
       ]),
     );
     w.HlasI18n = { language: 'cs', t: (text) => catalogs[w.HlasI18n.language][text] || text };
-    w.HlasSettings = { get: (key) => structuredClone(defaults[key]), notify: () => {} };
+    w.HlasSettings = {
+      get: (key) => structuredClone(defaults[key]),
+      notify: () => {},
+      saveEventReactions: async (items) => structuredClone(items),
+    };
+    const { commands } = JSON.parse(fs.readFileSync('data/conversation_memory.json', 'utf8'));
+    w.HlasMemory = { phrases: (kind, language) => commands[kind][language] };
     w.fetch = async () => ({ ok: false });
     w.eval(fs.readFileSync('web/help.js', 'utf8'));
     const button = el('openHelp'),
@@ -60,15 +66,35 @@ const { JSDOM, VirtualConsole } = require('jsdom');
       [...el('commandsRows').querySelectorAll('tr')].map((row) => row.cells[0].textContent);
     assert.ok(commandCells().some((text) => text.split('\n').includes('Ahoj')));
     assert.ok(commandCells().some((text) => text.includes('zapamatuj si …')));
+    const briefing = events.definition('daily-briefing');
+    assert.ok(commandCells().some((text) => text.split('\n').includes('přečti mi přehled dne')));
+    assert.match(el('commandsRows').textContent, /Denní přehled/);
+    const briefingRow = d.querySelector(`[data-event-id="${briefing.id}"]`);
+    assert.equal(briefingRow.querySelector('[data-reaction-part="phrases-cs"]').hidden, false);
+    assert.equal(briefingRow.querySelector('[data-reaction-part="preview"]').hidden, true);
+    const editBriefing = async (field, property, value) => {
+      const input = d.querySelector(`[data-event-id="${briefing.id}"] [data-field="${field}"]`);
+      input[property] = value;
+      const saved = new Promise((resolve) =>
+        w.addEventListener('hlas:reactions-saved', resolve, { once: true }),
+      );
+      input.dispatchEvent(new w.Event('change', { bubbles: true }));
+      await saved;
+    };
+    await editBriefing('phrases-cs', 'value', 'naplánuj mi den');
+    assert.ok(commandCells().includes('naplánuj mi den'));
+    assert.doesNotMatch(el('commandsRows').textContent, /přečti mi přehled dne/);
+    await editBriefing('enabled', 'checked', false);
+    assert.doesNotMatch(el('commandsRows').textContent, /naplánuj mi den/);
     assert.doesNotMatch(commandCells().join('\n'), /Miko/);
     assert.match(el('commandsRows').textContent, /custom greeting/);
     assert.match(el('commandsRows').textContent, /First clip/);
     assert.match(el('commandsRows').textContent, /Second clip/);
     assert.equal(el('commandsRows').querySelector('b'), null, 'Custom names stay plain text');
-    custom.enabled = false;
+    events.definition('custom').enabled = false;
     w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
     assert.doesNotMatch(el('commandsRows').textContent, /custom greeting/);
-    custom.enabled = true;
+    events.definition('custom').enabled = true;
     el('communicationLanguage').value = 'en';
     el('assistantAddress').value = 'Amy';
     w.HlasI18n.language = 'en';
@@ -76,9 +102,9 @@ const { JSDOM, VirtualConsole } = require('jsdom');
     assert.ok(commandCells().includes('greet me'));
     assert.ok(commandCells().some((text) => text.includes('remember that …')));
     assert.doesNotMatch(commandCells().join('\n'), /Amy/);
-    events.definition('memory-save').phrases.en = [];
+    events.definition('knowledge-changed').enabled = false;
     w.dispatchEvent(new w.Event('hlas:local-commands-changed'));
-    assert.doesNotMatch(el('commandsRows').textContent, /remember that/);
+    assert.match(el('commandsRows').textContent, /remember that/);
     el('closeHelp').click();
     assert.equal(dialog.open, false);
     assert.equal(d.activeElement, button);

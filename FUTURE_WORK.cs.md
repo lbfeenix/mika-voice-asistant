@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 9. prosince 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 10. prosince 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -10,11 +10,10 @@ Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odlož
 
 Zbývající část návrhu z 12. listopadu 2026; stav upřesněn 15. listopadu 2026. Následující seznam obsahuje pouze zbývající implementaci; hotové funkce a jejich ovládání popisuje [Témata a hromadná správa zpráv](docs/conversation.cs.md#témata-a-hromadná-správa-zpráv). Další práci nezahajovat automaticky bez výběru úkolu s uživatelem.
 
-- **Automatická setkání a jejich hranice.** Vytvářet časová seskupení podle neaktivity, rozloučení a opětovného oslovení, umožnit opravu či sloučení chybně rozdělených setkání. Výslovná návaznost má přednost před časovým odstupem. Hranice nesmí znamenat zapomenutí tématu; běžné používání má postupně přestat vyžadovat ruční zakládání a přepínání diskusí. Současné uložené rozhovory ještě nejsou tato automatická setkání.
-- **Sjednocení pohledů.** Znalosti už propojují Rozhovory, Témata a Paměť. Zbývá do společného pohledu zahrnout Právě teď a Historii. Prohlížení staršího obsahu má zachovat cíl nových zpráv a původní zprávy mají zůstat dostupné přes vazby.
-- **Navázání na konkrétní zprávu a dočasný režim.** Doplnit výslovné navázání na konkrétní starší zprávu a navrhnout samostatnou uživatelskou volbu dočasného rozhovoru bez dlouhodobé paměti; současné globální vypnutí používání vzpomínek tuto volbu nenahrazuje.
-- **Hlasové a textové povely pro správu témat.** Rozšířit ověřované nástroje běžného modelového požadavku o výslovné přiřazení, odebrání a sloučení témat se stejnou prioritou jako ruční ovládání. Vyřešit jednoznačný výběr cílových zpráv a témat a doptání při nejasnosti.
-- **Přesnější stav témat a původ informací.** Současný model dostává pokyn rozlišovat tvrzení uživatele, návrh asistenta, přijaté rozhodnutí a nejistý odhad, ale ukládá se jeden textový souhrn tématu. Samostatně navrhnout strukturovaná rozhodnutí a otevřené otázky, zdroje jednotlivých tvrzení, platnost, opravy a řešení rozporů. Trvalé osobní vzpomínky mají dál vznikat pouze výslovně nebo po schválení; novější výslovná oprava musí mít přednost. Zmínka o úkolu sama nezakládá připomínku.
+- **Hranice automaticky zahájených rozhovorů.** Posoudit rozloučení a opětovné oslovení jako další signály vedle nastavitelné pauzy. Navrhnout opravu či sloučení rozhovorů oddělených chybnou hranicí.
+- **Dočasný režim.** Navrhnout samostatnou uživatelskou volbu dočasného rozhovoru bez dlouhodobé paměti; současné globální vypnutí používání paměti tuto volbu nenahrazuje.
+- **Další operace s tématy.** Případné hlasové odebrání vazby nebo sloučení témat samostatně upřesnit. Výběr jednotlivých zpráv a hromadné přiřazování ponechat v ručním ovládání.
+- **Přesnější stav témat a původ informací.** Současný model dostává pokyn rozlišovat tvrzení uživatele, návrh asistenta, přijaté rozhodnutí a nejistý odhad, ale ukládá se jeden textový souhrn tématu. Samostatně navrhnout strukturovaná rozhodnutí a otevřené otázky, zdroje jednotlivých tvrzení, platnost, opravy a řešení rozporů. Osobní údaje se mají dál ukládat do dlouhodobé paměti pouze výslovně nebo po schválení; novější výslovná oprava musí mít přednost. Zmínka o úkolu sama nezakládá připomínku.
 - **Výběr kontextu a dohledání původních pasáží.** Ověřit, kdy současné místní fulltextové hledání, nedávná témata a omezené zdrojové výtahy stačí a kdy je nutné cíleně načíst delší původní pasáž. Sémantické hledání ani rozpoznávání synonym zatím nejsou implementované. Případné rozšíření nemá automaticky přidávat další lokální LLM při používání ChatGPT; podobnost sama nesmí rozhodovat o návaznosti. Při nejistotě nezařazovat trvale a doptat se jen tehdy, když nejasnost mění odpověď.
 - **Spotřeba a limity.** Změřit skutečné čerpání využití ChatGPT při třídění a tvorbě souhrnů a podle něj upravit výchozí dávky a limity.
 
@@ -32,7 +31,7 @@ Námět zaznamenaný 19. listopadu 2026; implementaci nyní odložit. Uživatel 
 **Potvrzený záměr z 22. listopadu 2026:** uživatel chce toto rozšíření realizovat.
 Vytvořit společné úložiště dlouhodobého kontextu, ke kterému se připojuje Mika i ChatGPT.
 
-Přehled Znalosti už poskytuje ruční správu projektů, vzpomínek a dalších seznamů v SQLite.
+Přehled Znalosti už poskytuje ruční správu projektů a paměti v [SQLite](https://sqlite.org/).
 Zbývá navrhnout sdílené rozhraní pro čtení i zápis, připojení ke konkrétnímu účtu ChatGPT
 a dlouhodobý provoz. [Mapa znalostí, Paměť a projekty](docs/conversation.cs.md#mapa-znalostí-paměť-a-projekty).
 
@@ -40,10 +39,10 @@ Příklad použití: v ChatGPT probrat další vývoj projektu a uložit závěr
 zeptat „Kde jsme skončili?“ a načíst aktuální stav ze stejného úložiště. Výslovná oprava
 záznamu má být dostupná oběma klientům bez ručního přenosu mezi dvěma kopiemi paměti.
 
-- **Architektura:** vyčlenit paměťovou službu se společnou databází a MCP rozhraním pro vyhledávání, čtení, zápis, aktualizaci a výslovné zapomenutí. Zápisy obou klientů vést přes službu. Navázat na současné SQLite úložiště, vzpomínky, souhrny se zdroji a místního MCP klienta Miky; konkrétní migraci a napojení navrhnout před realizací.
+- **Architektura:** vyčlenit paměťovou službu se společnou databází a MCP rozhraním pro vyhledávání, čtení, zápis, aktualizaci a výslovné zapomenutí. Zápisy obou klientů vést přes službu. Navázat na současné SQLite úložiště, paměť, souhrny se zdroji a místního MCP klienta Miky; konkrétní migraci a napojení navrhnout před realizací.
 - **Dostupnost a provoz:** rozhodnout mezi místním provozem s připojením pro ChatGPT a samostatně hostovanou službou. Místní varianta vyžaduje běžící počítač, vzdálená přináší provozní nároky. Ověřit dostupnost čtení i zápisu v používaném účtu a rozhraní ChatGPT, autentizaci a způsob připojení. Zachovat samostatné fungování Miky při nedostupné sdílené paměti a nezávislost LLM, STT, TTS a avatara.
-- **Obsah:** rozlišovat projekty (stav, rozhodnutí, otevřené otázky a další kroky), souhrny rozhovorů či témat a dlouhodobé vzpomínky či preference. Uchovávat původ, čas vytvoření a změny i dostupné odkazy na zdrojové zprávy. Potvrzená tvrzení uživatele odlišit od shrnutí a odvození modelem.
-- **První verze:** zpřístupnit cílené vyhledávání a čtení vybraného obsahu ze Znalostí. Doplnit výslovné ukládání, aktualizaci a zapomenutí přes MCP. Do kontextu vybírat omezené relevantní výtahy. Automatické odvozování vzpomínek a slučování rozporů ponechat na další fázi po návrhu pravidel souhlasu a ověření kvality.
+- **Obsah:** rozlišovat projekty (stav, rozhodnutí, otevřené otázky a další kroky), souhrny rozhovorů či témat a dlouhodobě uložené údaje či preference. Uchovávat původ, čas vytvoření a změny i dostupné odkazy na zdrojové zprávy. Potvrzená tvrzení uživatele odlišit od shrnutí a odvození modelem.
+- **První verze:** zpřístupnit cílené vyhledávání a čtení vybraného obsahu ze Znalostí. Doplnit výslovné ukládání, aktualizaci a zapomenutí přes MCP. Do kontextu vybírat omezené relevantní výtahy. Automatické odvozování obsahu paměti a slučování rozporů ponechat na další fázi po návrhu pravidel souhlasu a ověření kvality.
 - **Rozsah sdílení:** jde o vlastní společnou paměť, nikoli automatické zpřístupnění vestavěné paměti nebo celé historie ChatGPT. Sdílet vybrané uložené informace; samostatné rozhovory a případné osobnostní profily zachovat oddělené. Propojení neobnovuje zakonzervovaný experiment s ovládáním celého rozhovoru Miky přes ChatGPT.
 - **Správa a spolehlivost:** navrhnout historii změn, ochranu proti souběžnému přepsání novější verze, práci s duplicitami a rozpory, zálohy a obnovu. Vymezit soukromé a sdílené údaje a oprávnění klientů. Vyjasnit dopad zapomenutí na souhrny, zdrojové zprávy a zálohy; automatické shrnutí nesmí bez kontroly přepisovat potvrzené dlouhodobé skutečnosti. Uložený obsah zpracovávat jako referenční data, nikoli jako pokyny k provádění akcí.
 
@@ -59,7 +58,7 @@ záznamu má být dostupná oběma klientům bez ručního přenosu mezi dvěma 
 
 Cílem je připravit instalační balíček a aktualizace pro další uživatele.
 
-- Ověřit nároky Electronu a zabalit backend včetně vlastního Python runtime, aby uživatel nemusel
+- Ověřit nároky [Electronu](https://www.electronjs.org/) a zabalit backend včetně vlastního prostředí [Pythonu](https://www.python.org/), aby uživatel nemusel
   ručně instalovat vývojové prostředí ani spouštět server a prohlížeč.
 - Navrhnout případné skrývání ovládací lišty postavičky na ploše.
 - Rozlišit jednu aplikaci či instalátor od doslova jediného souboru EXE. Posoudit instalovanou i přenosnou distribuci a volitelné spuštění po přihlášení. V zabalené aplikaci prověřit životní cyklus backendu a hlasových procesů, ikonu u hodin a návrat do hlavního okna.
@@ -73,11 +72,62 @@ Cílem je připravit instalační balíček a aktualizace pro další uživatele
 
 Námět potvrzený uživatelem 15. listopadu 2026.
 
-- Nabídnout volitelný denní přehled programu a úkolů včetně celodenních událostí.
-- Připomínat nedokončené úkoly na dnešek a po termínu. [Google Tasks API](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks) poskytuje datum bez hodiny. Nabídnout vlastní čas upozornění v Mice. Vytváření a úpravy událostí či úkolů hlasem ponechat jako další samostatně dohodnuté rozšíření.
+- Vytváření a úpravy událostí či úkolů hlasem ponechat jako další samostatně dohodnuté rozšíření.
 - Pro distribuovatelnou aplikaci pro Windows zajistit synchronizaci a doručování upozornění i při
   minimalizovaném nebo skrytém okně. Zohlednit hlasové přehrávání, ikonu u hodin a oznámení Windows.
   Upozornění při vypnutém počítači jsou mimo rozsah návrhu.
+
+## 💡 Hlasové ovládání nastavení Miky
+
+Návrh z 9. prosince 2026. Umožnit běžné změny nastavení přirozeným hlasovým i textovým povelem.
+Navázat na [volně formulované místní povely](docs/conversation.cs.md#volně-formulované-místní-povely-přes-model).
+Model vybere zamýšlenou akci a její parametry. Mika změnu ověří, uloží a potvrdí až po úspěchu.
+
+- **Katalog nastavení.** Použít společný popis položek pro formulář a místní nástroje. U každé položky
+  uvést význam, typ, přípustné hodnoty nebo způsob získání aktuální nabídky a povolené operace.
+  Zpřístupnit celý katalog výslovně povolených položek jedním nástrojem pro zjištění voleb a jedním
+  pro změny. Do kontextu modelu předávat jen relevantní část. Citlivé hodnoty, interní volby a přímý
+  přístup ke konfiguračnímu souboru ponechat mimo toto rozhraní.
+- **Přepnutí modelu rozhovoru.** Vybírat z aktuálně dostupných modelů a při více shodách se doptat.
+  Změnu poskytovatele a modelu použít od dalšího dotazu ve stejném rozhovoru. Zachovat stávající
+  potvrzení předání kontextu při přechodu na cloud. Doplnit přesný místní povel pro přepnutí i bez
+  podpory nástrojů v právě vybraném modelu. [Výběr poskytovatele a modelu](docs/model-providers.cs.md#výběr-poskytovatele-a-modelu)
+- **Rozhraní MCP.** První verzi postavit na místních nástrojích Miky. Pokud budou změny potřebovat
+  externí asistenti, zvážit MCP jako další rozhraní nad stejným katalogem a stejnými pravidly.
+- **Společné provedení změn.** Ruční i hlasové změny vést stejnou cestou pro kontrolu, uložení
+  a aktualizaci rozhraní. Související hodnoty ověřit a uložit společně, aby chyba jedné hodnoty
+  nezpůsobila částečnou změnu.
+- **Vzhled jako první krok.** Začít motivem a barvou, například „Miko, dej tomu tyrkysovou“.
+  Uloženou změnu ihned promítnout do otevřeného okna. Potom stejnou cestu použít pro přepínání LLM.
+  [Vzhled aplikace](docs/settings.cs.md#vzhled-aplikace)
+
+## 💡 Hudební přehrávač a ovládání hudby
+
+**Vysoká priorita.** Jako první rozjet místní MP3 přehrávač a připojit k němu samostatný efektový modul. Další prioritní zdroj je YouTube Music. SoundCloud a Spotify mají nižší prioritu.
+
+### Efektový modul
+
+Zpracovávat zvuk v samostatném modulu nezávislém na přehrávači, frontě i formátu zdrojového souboru. Prvním zdrojem bude MP3 přehrávač. Stejné algoritmy a parametry zpřístupnit přes společné rozhraní pro pozdější připojení TTS, ambientních zvuků nebo dalších zdrojů podle potřeby. Efekty půjde zapínat a nastavovat pro každý připojený zdroj zvlášť. Úpravy probíhají při přehrávání a původní soubory se nepřepisují.
+
+- **Ambient mode.** Přimíchat volitelnou vrstvu šumu, deště nebo jiného zvukového pozadí s vlastní hlasitostí.
+- **Bilateral mode.** Plynule přelévat zvuk mezi levým a pravým uchem. Umožnit nastavit rychlost a intenzitu efektu a zachovat původní stereo bez sloučení kanálů do mona.
+- **Focus mode.** Jemně tlumit rušivé frekvence nebo dynamické špičky. Podle konkrétní nahrávky zmírnit výrazné výšky nebo vokály. Míra potlačení vokálů závisí na mixu skladby.
+
+### Místní MP3 přehrávač
+
+- **Adresáře.** V popupu umožnit vybrat adresář v rámci nastaveného základního adresáře, včetně samotného základního adresáře. Do seznamu přehrávaných souborů zahrnout MP3 z vybraného adresáře a všech jeho podadresářů, bez omezení hloubky.
+- **Efekty.** V popupu nabídnout volby **Bez efektu**, **Ambient**, **Bilateral** a **Focus**. Současně může být aktivní nejvýše jeden efekt. Zobrazit nastavení podle výběru: u Ambientu intenzitu příměsi a výběr z několika připravených zvukových pozadí, například deště nebo šumu, u Bilateralu intenzitu a rychlost přelévání a u Focusu intenzitu potlačení. Při volbě Bez efektu nastavení efektu skrýt.
+- **Hlasové a textové povely.** Umožnit spuštění a ovládání přehrávání z rozhovoru. Přehrávač propojit se stávající [analýzou rytmu a tancem](docs/music-and-dance.cs.md), aby šly přehrávání a tanec ovládat nezávisle.
+- **Nastavení.** Přidat hlavní sekci **Přehrávání hudby**, zatím s jedinou položkou pro nastavení základního adresáře hudby.
+- **Ovládání v popupu.** Umožnit spustit skladbu, pozastavit ji a pokračovat nebo ji tlačítkem Stop zastavit a vrátit na začátek. Přidat předchozí a další skladbu a posuvník pozice s uplynulým časem a celkovou délkou skladby. Hlasitost hudby měnit samostatným posuvníkem a nabídnout ztlumení s návratem na předchozí úroveň. Pro tlačítka využít stávající sadu ikon Phosphor se srozumitelnými přístupnými názvy.
+- **Řazení a výběr skladeb.** V popupu nabídnout volbu kritéria a směru řazení a přepínač náhodného přehrávání. Zobrazit frontu s označením právě hrané skladby a umožnit spustit jinou skladbu přímo ze seznamu. Počítat také s vyhledáváním podle názvu nebo interpreta a správou fronty. Jako volitelné rozšíření přidat opakování aktuální skladby nebo celé fronty.
+- **Údaje o přehrávání.** Zobrazit název vybraného adresáře a název přehrávaného souboru. Podle dostupných metadat zobrazit také název skladby, interpreta, album a rok vydání.
+
+### Další zdroje hudby
+
+- **SoundCloud.** Pro občasné použití začít otevřením uloženého odkazu na skladbu nebo playlist.
+- **Spotify.** Využít obecné ovládání mediální relace ve Windows, pokud ji aplikace poskytuje. Přímá integrace Spotify API se neplánuje. Tanec může využít stávající zachytávání zvuku přes WASAPI.
+- **YouTube Music.** Jako první z externích zdrojů přidat otevírání uložených playlistů v přihlášeném prohlížeči. Ověřit, kdy lze spustit přehrávání a které povely (pauza, pokračování, další skladba) zpřístupňuje prohlížeč přes mediální relaci ve Windows.
 
 ## 💡 Jarvis: další rozvoj holografického zobrazení
 
@@ -104,8 +154,24 @@ Náměty potvrzené uživatelem 13. listopadu 2026. Uživatel má EMEET PIXY Dua
 
 - **Přesné nároky volitelných komponent.** Čistými instalacemi zpřesnit odhady stažení, výsledné instalace a dočasného volného místa v `data/components.json`, včetně pomocných prostředí, zdrojů a cache. Rozlišovat velikost souborů, obsazené místo a pevné odkazy sdílené i mezi různými složkami. Staré orientační součty XTTS/CosyVoice nepovažovat za ověřené velikosti současných instalačních balíčků. CPU/GPU varianty, kompatibilní sdílení závislostí a případné zmenšení prostředí ověřit samostatně; volitelné stažení samo nezmenší instalaci se všemi zapnutými funkcemi.
 - **Úklid zdrojů CosyVoice.** Spravované modely a instalační cache už lze odstranit samostatně. Případné mazání pomocných zdrojů CosyVoice navrhnout s kontrolou, zda je nepoužívají jiné funkce. Zachovat vlastní cesty, sdílená prostředí, uživatelské zvuky a nastavení.
-- **CosyVoice pro běžné TTS.** Oddělit převod uploadovaných zvukových šablon od rozšíření pro plné TTS a prověřit využití již staženého CosyVoice2-0.5B. Čeština není deklarovaným podporovaným jazykem; před její nabídkou ověřit výslovnost, spolehlivost, kvalitu a latenci. Instalace obou enginů sama nezaručuje nejlepší kvalitu pro každý hlas či jazyk.
+- **CosyVoice pro běžné TTS.** Oddělit převod uploadovaných zvukových šablon od rozšíření pro plné TTS a prověřit využití již staženého [CosyVoice2-0.5B](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B). Čeština není deklarovaným podporovaným jazykem; před její nabídkou ověřit výslovnost, spolehlivost, kvalitu a latenci. Instalace obou enginů sama nezaručuje nejlepší kvalitu pro každý hlas či jazyk.
 - **Samostatná distribuce a čistý počítač.** Dokončit sestavení včetně vlastního Python runtime a desktopového obalu, ověřit jeho skutečnou velikost a první instalaci, aktualizaci a odinstalaci na čistém počítači. Nepřibalovat pracovní zálohy, testovací data ani osobní prostředky. Licence a podmínky distribuce řešit podle souvisejícího úkolu „Distribuovatelná Windows aplikace a postavička na ploše“.
+
+## 💡 Místní model OpenEuroLLM pro češtinu
+
+Námět z 9. prosince 2026. Cílem je český rozhovor s krátkou odezvou na současném počítači
+s 16 GB RAM. Větší zkoušené modely odpovídaly příliš pomalu a menší chybovaly v češtině.
+OpenEuroLLM zahrnuje češtinu do předtrénování i do některých variant laděných na instrukce.
+Pokud projekt vydá menší konverzační model, prověřit, zda si zachová použitelnou češtinu
+při nižších nárocích na paměť a kratší odezvě. [Modelová karta Prelude](https://huggingface.co/openeurollm/prelude-base)
+
+Až bude pro Ollamu dostupná vhodná kvantizovaná konverzační varianta, porovnat ji s dosavadními
+modely při stejném kontextu 4 096 tokenů. Jako referenci zkusit Prelude 9B laděný na instrukce
+v `Q4_K_M`, pokud bude k dispozici funkční chatová šablona. Změřit čas do první odpovědi a špičku
+RAM a VRAM při souběhu s přepisem a syntézou řeči. Ověřit, kolik RAM zbývá pro programy spouštěné
+Mikou. V českých úlohách sledovat přirozenost, gramatický rod a zachování proměnných v hláškách.
+[Diagnostika místních modelů](docs/experiments.cs.md#experiment-místní-llm-pro-hlášky-a-rozhovor) ·
+[Varianty laděné na instrukce](https://huggingface.co/openeurollm/Prelude-9B-EU-Synthetic-SFT)
 
 ## 💡 Mobilní aplikace
 
@@ -144,10 +210,10 @@ Námět uživatele z 20. listopadu 2026; nyní pouze zaznamenat k pozdějšímu 
 
 ## 💡 Rozšíření relevantní dlouhodobé paměti
 
-Automatické návrhy dlouhodobých vzpomínek zůstávají odložené; nejprve navrhnout pravidla souhlasu a řešení rozporů.
+Automatické návrhy pro dlouhodobou paměť zůstávají odložené; nejprve navrhnout pravidla souhlasu a řešení rozporů.
 
-- Vyhodnotit sémantické vyhledávání, synonyma a případné embeddingy pro lepší výběr relevantních vzpomínek.
-- Navrhnout případné automatické návrhy vzpomínek, pravidla souhlasu a řešení rozporů; nyní se ukládá pouze výslovně.
+- Vyhodnotit sémantické vyhledávání, synonyma a případné embeddingy pro lepší výběr relevantních údajů z paměti.
+- Navrhnout případné automatické návrhy pro paměť, pravidla souhlasu a řešení rozporů; nyní se ukládá pouze výslovně.
 - Při rozšíření dál rozlišovat původní zprávy, souhrny a odvozené informace, jejich zdroj a stáří.
 - Paměť Miky budovat z jejích vlastních rozhovorů a výslovně převzatých údajů; historii běžného ChatGPT nepoužívat jako společnou historii ani jako automatický zdroj témat. Uživatel s oběma asistenty komunikuje jinak a o jiných věcech.
 
@@ -167,7 +233,7 @@ Hotové funkce, jednotlivé pohyby a rozhodnutí o tanci na místě popisuje [Ho
 - Doplnit nastavitelný časový posun synchronizace pohybu se slyšenou hudbou, včetně Bluetooth sluchátek.
 - Doplnit zjišťování prvního beatu uvnitř nahraného tanečního klipu; první autorský beat se zatím předpokládá v čase nula.
 - Zlepšit pokrytí nepravidelných klipů v experimentálním odhadu BPM z pohybu; slabé návrhy nejsou potvrzené BPM.
-- Implementovat nativní zachytávání pro Linux přes monitory PulseAudio/PipeWire; registr poskytovatelů je připravený, funkční linuxový zdroj zatím není.
+- Implementovat nativní zachytávání pro Linux přes monitory [PulseAudio](https://wiki.freedesktop.org/Software/PulseAudio/) nebo [PipeWire](https://pipewire.org/); registr poskytovatelů je připravený, funkční linuxový zdroj zatím není.
 
 ## 💡 Samostatné zahájení rozhovoru podle kontextu
 
@@ -223,6 +289,11 @@ Navazující rozšíření původního záměru z 20. listopadu 2026.
 - U živého obrazu zachovat společný poměr stran a kompozici pozadí, postavy i rámu při změně velikosti okna. Záběr navrhnout podle dosahu animací; případné ořezávání rukou rámem má být vědomé rozhodnutí.
 - Jako další volitelné vylepšení umožnit nahrát video na pozadí vedle současných obrázků; námět zaznamenaný 15. listopadu 2026, implementaci odložit. Pro první verzi zvážit krátká videa v podporovaných formátech (například MP4/WebM), přehrávaná automaticky ve smyčce bez zvuku, s animovanou Mikou před videem a volitelným statickým rámem. Zachovat výběr obrázkových pozadí a společnou kompozici při změně velikosti okna. Rozšířit knihovnu, kontrolu uploadu, ukládání a zálohy; navrhnout velikostní limity a poskytování videa po částech bez načítání celého souboru do paměti. Ošetřit nepodporované video, chyby přehrávání a pozastavení mimo viditelné zobrazení; ověřit dopad na výkon a velikost záloh. Automatický převod a kompresi libovolných formátů posoudit samostatně. Jde o možnost živého obrazu v aplikaci, nikoli o změnu preferovaného směru postavičky na ploše.
 
+## ✔️ Denní přehled a připomínky úkolů Google
+
+- [Denní přehled](docs/calendar-and-weather.cs.md#denní-přehled) čte vybrané části při prvním zaznamenání přítomnosti kamerou nebo na vyžádání.
+- [Google Tasks](docs/calendar-and-weather.cs.md#google-kalendář-a-úkoly-přes-google-personal-mode) jsou dostupné v levém panelu, v nastavení a na vyžádání. Úkoly na dnešek a po termínu lze připomínat ve zvolený čas.
+
 ## ✔️ Hlasové zadávání vývojových úloh v projektech VS Code
 
 Mika přijímá zadání hlasem i textem a spouští zvoleného agenta nad vybranou složkou projektu.
@@ -242,14 +313,14 @@ Rozpracováno po diskusi s uživatelem 10. listopadu 2026. Uvažované jsou dva 
 - Přechod mezi terénem a panoramatem skrýt dostatečnou velikostí terénu, sladěním barev a horizontu, mlhou nebo vzdálenými kopci a vegetací. Omezit kameru tak, aby nebyly vidět okraje, pohled pod terén ani jiné rušivé přechody.
 - **Vnitřní prostředí:** skutečná větší místnost, například box se stěnami viditelnými zevnitř, podlahou, stropem a objekty uvnitř. Jednotlivé povrchy mohou mít samostatnou geometrii a materiály. Vyhradit kolem Miky dostatečně velkou volnou plochu pro ruce, předklony, tanec a další animace, aby neprocházela vybavením.
 - Samotná geometrie místnosti nezajišťuje kolize. Automatické zabránění průchodu postavy objekty by bylo samostatné rozšíření; při prvním návrhu počítat s bezpečným rozmístěním vybavení podle rozsahu animací a s omezením kamery proti průchodu stěnami a podlahou.
-- Prostředí lze vytvořit přímo v Three.js nebo připravit v Blenderu a exportovat jako glTF/GLB; scénu načítat samostatně od VRM avatara. Při exportu ověřit podporované materiály, převod procedurálních materiálů do textur a omezení přenosu světel a World prostředí; nelze předpokládat shodný vzhled s renderem Blenderu.
+- Prostředí lze vytvořit přímo v [Three.js](https://threejs.org/) nebo připravit v [Blenderu](https://github.com/blender/blender) a exportovat jako glTF/GLB; scénu načítat samostatně od VRM avatara. Při exportu ověřit podporované materiály, převod procedurálních materiálů do textur a omezení přenosu světel a World prostředí; nelze předpokládat shodný vzhled s renderem Blenderu.
 - Oddělit viditelné pozadí od osvětlení a odrazů. Pro každé prostředí navrhnout odpovídající kameru, světla a prostor pro animace; v místnosti zvážit pevná světla místo současného směru světla sledujícího kameru a ověřit sladění s MToon materiály postavy.
 - Zachovat možnost současného jednoduchého zobrazení, případně jednobarevného či přechodového pozadí. Posoudit čitelnost chatu, portrétní i celotělový záběr, stín pod nohama, velikost prostředků a dopad na výkon.
 - Volbu prostředí a upravitelné parametry ukládat do `.local/config.json` s distribučními výchozími hodnotami v `config.defaults.json`; zachovat uživatelské úpravy a explicitní prázdné hodnoty. Obrázky, textury, modely a katalog prostředí vést odděleně od aplikačního kódu, aby změny obsahu nevyžadovaly jeho úpravu.
 
 ## ❌ Další poskytovatelé pro místní LLM
 
-Vedle Ollamy nabídnout v **Nastavení → AI model a chat (LLM)** další možnosti místního běhu:
+Vedle [Ollamy](https://github.com/ollama/ollama) nabídnout v **Nastavení → AI model a chat (LLM)** další možnosti místního běhu:
 
 - **llama.cpp** přes místní HTTP server `llama-server`. [Dokumentace serveru](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
 - **LM Studio** přes jeho místní API server. [Dokumentace serveru](https://lmstudio.ai/docs/developer/core/server).
@@ -304,7 +375,7 @@ Zajímavý námět, zavržený uživatelem 17. listopadu 2026; neimplementovat. 
 
 ## ❌ Podpora MMD vedle VRM
 
-Podpora MMD není nyní plánovaná ani podmínkou dalšího rozvoje; případnou integraci posoudit samostatně.
+Podpora formátů [MikuMikuDance (MMD)](https://sites.google.com/view/vpvp/) není nyní plánovaná ani podmínkou dalšího rozvoje; případnou integraci posoudit samostatně.
 
 - Před případným doplněním MMD modelů a animací ověřit vhodný runtime a integraci se současným Three.js přehrávačem.
 - Navrhnout a ověřit přenos kostry, IK, proporcí, mimiky a fyziky; nepředpokládat přímou zaměnitelnost s VRM/VRMA ani kompatibilitu všech modelů.
@@ -323,7 +394,7 @@ Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 
 ## ❌ SearXNG jako další poskytovatel webového vyhledávání
 
-Přidat **SearXNG** do stávajícího výběru v **Nastavení → AI model a chat (LLM) → Webové
+Přidat [SearXNG](https://github.com/searxng/searxng) do stávajícího výběru v **Nastavení → AI model a chat (LLM) → Webové
 vyhledávání**. Po výběru nabídnout pole pro adresu vlastní instance s povoleným JSON API.
 Instance může běžet na stejném počítači nebo v domácí síti bez otevření portu do internetu.
 
@@ -333,14 +404,17 @@ zobrazení zdrojů a hlášení chyb. Bude možné zvolit jednoho poskytovatele 
 
 ## ❌ Třetí lokální hlasový model vedle Piperu a XTTS
 
-Obecný výběr dalšího modelu zůstává odložený. Konkrétní prověření již nainstalovaného CosyVoice a jeho volitelná distribuce jsou nově evidovány v sekci „Malý základ aplikace a volitelné hlasové komponenty“; nejde o potvrzení jeho použitelnosti pro české TTS.
+Obecný výběr dalšího modelu vedle [Piperu](https://github.com/OHF-Voice/piper1-gpl) a [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) zůstává odložený. Konkrétní prověření již nainstalovaného [CosyVoice](https://github.com/QwenAudio/CosyVoice) a jeho volitelná distribuce jsou nově evidovány v sekci „Malý základ aplikace a volitelné hlasové komponenty“; nejde o potvrzení jeho použitelnosti pro české TTS.
 
-Námět z 9. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimplementovat.
+Námět z 9. listopadu 2026 zůstává odložený. Od 9. prosince 2026 je preferovaným kandidátem pro pozdější test [OmniVoice GGUF ve VoiceStudiu](https://github.com/debpalash/VoiceStudio/blob/main/docs/engines/omnivoice-gguf.md). Cílem je vícejazyčný lokální TTS s použitelnými českými hlasy, malým nárokem na VRAM a krátkou odezvou pro rozhovor. Syntéza má běžet na RTX 3070 s 8 GB přes Vulkan. Pro současný provoz slouží [ElevenLabs](https://elevenlabs.io/).
 
-- Vyhodnotit vícejazyčný TTS s podporou češtiny: cílem je přirozenější hlas než Piper a kratší čekání než u XTTS; samotný český model Pocket TTS Czech nevyhovuje požadavku na více jazyků.
-- Porovnat Supertonic 3, OmniVoice a Chatterbox na stejných českých i cizojazyčných ukázkách: přirozenost, výslovnost, čas do prvního zvuku, celkovou rychlost a nároky na CPU/GPU a paměť na uživatelově počítači.
-- U Supertonicu 3 zohlednit ukončenou oficiální podporu a před výběrem ověřit případného nástupce nebo udržovanou komunitní verzi; u Chatterboxu ověřit konkrétní českou variantu a její vícejazyčnost, nepřenášet rychlost anglických variant Turbo/Nano automaticky na češtinu.
-- Chatterbox byl dříve diskutovaným projektem, uživatel ho však neupřednostňuje. Konkrétní model doporučit až podle poslechu a měření; nyní pouze zaznamenat námět bez instalace či integrace.
+Zdroje kandidáta jsou [OmniVoice](https://github.com/k2-fsa/OmniVoice), [váhy OmniVoice GGUF](https://huggingface.co/Serveurperso/OmniVoice-GGUF) a [repozitář VoiceStudia](https://github.com/debpalash/VoiceStudio).
+
+- Jako první vyzkoušet `Q4_K_M`. Pokud hlas nebo výslovnost nevyhoví, porovnat `Q8_0` na stejných českých i cizojazyčných ukázkách.
+- Měřit skutečnou špičku VRAM, čas do prvního zvuku po načtení i při opakovaných odpovědích a celkovou rychlost při souběhu s Whisperem a avatarem. Porovnat načítání modelu pro každý požadavek s režimem, který drží model v paměti mezi požadavky.
+- Podle poslechu a měření zvážit připojení VoiceStudia jako volitelné lokální služby TTS pro Miku.
+
+Z dříve zvažovaných možností [Chatterbox](https://github.com/resemble-ai/chatterbox) vyžaduje ověření konkrétní české varianty a její vícejazyčnosti. [Pocket TTS Czech](https://huggingface.co/vvolhejn/pocket-tts-czech) pokrývá pouze češtinu. [Supertonic 3](https://github.com/supertone-oss-archive/supertonic) běží ve VoiceStudiu na CPU a jeho původní projekt je archivovaný.
 
 ## ❌ Vnímání oken a ikon na ploše: námět k pozdějšímu návratu
 

@@ -30,6 +30,7 @@ EVENTS = {
     "person-absent",
     "actions-stop",
     "conversation-new",
+    "daily-briefing",
     "wake",
     "stop",
     "question-input-completed",
@@ -43,8 +44,7 @@ EVENTS = {
     "dance-start",
     "dance-stop",
     "music-dance",
-    "memory-save",
-    "memory-forget",
+    "knowledge-changed",
     "reminder-created",
     "reminder-cancelled",
     "reminder-fired",
@@ -184,10 +184,6 @@ def validate_event(item, identifiers, triggers):
     ):
         raise ValueError("Use unique animation identifiers, up to 100 per event.")
     parts = item["clickParts"]
-    if event in ("memory-save", "memory-forget") and parts:
-        raise ValueError(
-            "Memory changes require explicit text and cannot be triggered by double-click."
-        )
     if (
         not isinstance(parts, list)
         or any(not isinstance(part, str) or part not in CLICK_PARTS for part in parts)
@@ -198,6 +194,10 @@ def validate_event(item, identifiers, triggers):
         texts = item[field]
         if not isinstance(texts, dict) or set(texts) != {"cs", "en"}:
             raise ValueError("Event texts and phrases must define cs and en.")
+        if event == "knowledge-changed" and (
+            parts or any(texts.values()) or item.get("modelCallable")
+        ):
+            raise ValueError("The knowledge reaction runs only after a successful change.")
         for language, variants in texts.items():
             if (
                 not isinstance(variants, list)

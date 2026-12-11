@@ -28,7 +28,7 @@ Automatic memory synchronization and importing the full history are not part of 
 ## Verification status
 
 - Local state machine, HTTP/MCP transport, reply correlation, cancellation, expiry, and origin checks: covered by automated tests.
-- Routing transcripts into the bridge, returning to normal mode, and dispatching replies once to speech: tested in JSDOM.
+- Routing transcripts into the bridge, returning to normal mode, and dispatching replies once to speech: tested in [jsdom](https://github.com/jsdom/jsdom).
 - Basic bidirectional round trip in ChatGPT on the web: confirmed by the user on November 17, 2026.
   The question “Kolik je šest krát sedm?” received “Šest krát sedm je čtyřicet dva.”;
   the screenshot showed the reply returned to Mika, and the user confirmed audible playback.

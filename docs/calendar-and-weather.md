@@ -18,7 +18,7 @@ You can choose a color for each event calendar. The left panel shows up to five 
 events with their dates and times. The colored dot identifies the source calendar. Hover
 over it to see the calendar name.
 Below the events, the panel shows today’s name days and public holiday when the selected
-sources provide them. Sources marked as name days or holidays are used only in the left panel.
+sources provide them. The daily briefing also uses name-day calendars.
 Event lists, reminders and calendar questions use calendars marked **Events**.
 If Google denies access, check whether the Google Calendar API and Google Tasks API are enabled in
 your personal project. Mika encrypts the client configuration and refresh token for the current
@@ -35,8 +35,14 @@ to the existing settings. If fetching fails, Mika waits for the next successful 
 reminder times passed meanwhile, it delivers the most recent one as long as the event has yet to
 start. A zero-minute reminder is delivered at the event start with a one-minute tolerance.
 
-The client can fetch incomplete tasks due today or overdue. The daily agenda, including all-day
-events, and task notifications are still planned.
+The left panel and the expandable **Open tasks** section show incomplete tasks from the selected
+lists, including tasks without a due date. Overdue tasks are labeled next to their dates. You can
+also ask **“Mika, what are my open tasks?”**.
+
+**Remind me about Google Tasks due today or overdue** is off by default. When enabled, Mika sends
+one reminder per eligible task per day at the configured time, using the backend computer's time
+zone. If Mika is off or the data is unavailable at that time, the reminder can arrive later that
+day. Speech and Windows notifications use the same delivery settings as event reminders.
 
 In a typed or spoken conversation, ask about selected calendars with questions like **“Mika,
 what's on my calendar tomorrow?”** or **“What's on my calendar on December 3?”** ChatGPT and local
@@ -54,6 +60,29 @@ Mika calculates dates for common relative periods. The `list_relative_calendar_e
 accepts a direction, unit and count for days, weeks and weekends within a 31-day span. “The next
 three weeks” start next Monday, and each weekend covers Saturday and Sunday. Asking about both
 weekends returns two separate groups.
+
+## Daily briefing
+
+In **Settings → Integrations → Daily briefing**, choose the date and name days, open tasks,
+today's events and the weather forecast. Google options become available after you select their
+sources. Weather requires the integration to be enabled and a default or permitted location.
+The date is always available, and name days come from the selected calendar. The briefing includes
+all-day events and tasks with future or missing due dates. If a selected source fails, Mika reads
+the sections it can retrieve.
+
+With camera presence detection enabled, Mika automatically reads the briefing once per local day.
+It waits for the selected voice and, if enabled, speech recognition to be ready. Playback starts
+while you are still in front of the camera and no other conversation or playback is active. The
+backend remembers successful playback after a restart and across open windows. Automatic playback
+has a separate switch that is available when the camera and speech synthesis are enabled.
+If the browser requires a gesture before playing sound, click **Enable audio**.
+
+At any time, say or type **“Mika, read me the daily briefing”**. Edit the trigger phrases for the
+current conversation language in **Settings → Event reactions → Daily briefing**. See active
+phrases in **Help → Commands**. Disabling the reaction or clearing its phrases prevents activation
+by command in that language. Presence-triggered playback has its own switch under Integrations.
+Mika builds the response directly from available sources, including when the language model is
+disabled. Depending on the hours available from MET Norway, the forecast may cover the rest of the day.
 
 ## Local date, time and weather
 

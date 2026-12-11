@@ -96,8 +96,8 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       csrf = result.csrf;
       for (const item of result.events || []) {
         if (item.event === 'reminder-fired') {
-          if (item.reminder.source !== 'google-calendar')
-            status.textContent = `Reminder: ${item.reminder.text}`;
+          const googleReminder = ['google-calendar', 'google-tasks'].includes(item.reminder.source);
+          if (!googleReminder) status.textContent = `Reminder: ${item.reminder.text}`;
           if (
             result.nativeReminders ||
             window.HlasResources?.nativeReminders ||
@@ -106,7 +106,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
             continue;
           let reminder = item.reminder;
           let claim;
-          if (reminder.source === 'google-calendar') {
+          if (googleReminder) {
             ({ claim } = await api({ action: 'claim-google', id: reminder.id }));
             if (!claim) continue;
             reminder = claim.item;

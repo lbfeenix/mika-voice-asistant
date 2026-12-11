@@ -18,7 +18,7 @@ controls automatic reading of replies.
 
 Avatar diagnostics appears directly in the preview; other diagnostics remain in Settings. Close Settings to watch the avatar; music analysis continues while the page stays visible.
 
-Closing Settings defers live diagnostic painting for music, microphone levels, avatar music status, resource status and voice preparation until the window opens again. Only the latest pending values are retained. Hidden memory and summary views do not refresh from chat events. The idle manual microphone meter stops sampling until Settings opens; recording still collects audio-quality statistics. Music analysis, dance, continuous listening, downloads and voice preparation continue independently of these displays.
+Closing Settings defers live diagnostic painting for music, microphone levels, avatar music status, resource status and voice preparation until the window opens again. Only the latest pending values are retained. Hidden memory and conversation summary views do not refresh from chat events. The idle manual microphone meter stops sampling until Settings opens; recording still collects audio-quality statistics. Music analysis, dance, continuous listening, downloads and voice preparation continue independently of these displays.
 
 ## Response latency
 

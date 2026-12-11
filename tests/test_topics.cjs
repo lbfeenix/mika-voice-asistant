@@ -31,7 +31,7 @@ const settle = async () => {
     get: (key) => defaults[key],
     beforeSend: async () => {},
   };
-  w.HlasI18n = { t: (text) => text, locale: 'en-US' };
+  w.HlasI18n = { t: (text) => text, sourceText: (node) => node.textContent, locale: 'en-US' };
   w.confirm = () => {
     confirmCalls++;
     return true;
@@ -54,10 +54,32 @@ const settle = async () => {
     title: 'Archived conversation',
     related: [{ id: 'camera', kind: 'topic', title: '<Camera>' }],
   };
+  const conversations = [
+    { id: 'active', title: 'Current draft conversation' },
+    conversation,
+    { id: 'new-active', title: 'Another active conversation' },
+  ].map((item) => ({
+    ...item,
+    updated_at: '2026-11-15T10:00:00Z',
+    message_count: 3,
+  }));
+  let active = 'active';
+  let followed;
+  w.HlasChat = {
+    get conversationId() {
+      return active;
+    },
+    followUpOnMessage(message) {
+      followed = message;
+      return true;
+    },
+  };
   let rows = [1, 2, 3].map((id) => ({
     id,
+    conversation_id: 'archive',
     role: id === 2 ? 'assistant' : 'user',
     content: 'Message ' + id,
+    status: id === 3 ? 'interrupted' : 'complete',
     created_at: '2026-11-15T10:00:00Z',
     topics: id === 1 ? [{ id: 'camera', title: '<Camera>', origin: 'manual' }] : [],
     blocked_topics: [],
@@ -68,7 +90,9 @@ const settle = async () => {
     const body = options.body ? JSON.parse(options.body) : null;
     calls.push({ path, body, options });
     let data = { ok: true };
-    if (path.startsWith('/api/chat/knowledge')) {
+    if (path === '/api/settings') data = { csrf: 'synthetic-token' };
+    else if (path === '/api/chat/conversations') data = { active, conversations };
+    else if (path.startsWith('/api/chat/knowledge')) {
       assert.equal(options.headers['X-Local-Token'], 'synthetic-token');
       const query = new URL(path, w.location.href).searchParams;
       const items = query.get('kind') === 'topic' ? topics : [conversation];
@@ -122,7 +146,10 @@ const settle = async () => {
     }
     return { ok: true, json: async () => data };
   };
-  for (const script of ['topics', 'knowledge']) w.eval(fs.readFileSync(`web/${script}.js`, 'utf8'));
+  for (const script of ['conversation', 'library', 'topics', 'knowledge'])
+    w.eval(fs.readFileSync(`web/${script}.js`, 'utf8'));
+  const { mountDevelopmentTasks } = await import('../web/development-tasks.mjs');
+  mountDevelopmentTasks(d, w);
   const lastHistoryQuery = () =>
     new URL(
       calls.findLast((call) => call.path.startsWith('/api/chat/messages?')).path,
@@ -151,11 +178,11 @@ const settle = async () => {
   assert.equal(el('knowledgeHistoryPanel').hidden, false);
   assert.equal(el('selectedMessageActions').hidden, true);
   assert.equal(el('historyTopicTargets').hidden, true);
-  w.dispatchEvent(new w.CustomEvent('hlas:chat-view', { detail: { id: 'active' } }));
   el('historyScope').value = 'conversation';
   el('historyScope').dispatchEvent(new w.Event('change'));
   await settle();
   assert.equal(lastHistoryQuery().get('conversation'), 'active');
+  el('question').value = 'Unsent question';
   el('knowledgeConversationTab').click();
   await settle();
   await expand('knowledgeConversationPanel', conversation.title);
@@ -169,6 +196,43 @@ const settle = async () => {
   await settle();
   assert.equal(lastHistoryQuery().get('conversation'), 'archive');
   assert.equal(el('historyScope').selectedOptions[0].textContent, conversation.title);
+  assert.equal(
+    el('topicMessages').querySelector('[data-message-conversation]').textContent,
+    conversation.title,
+  );
+  active = 'new-active';
+  w.dispatchEvent(new w.CustomEvent('hlas:chat-view', { detail: { id: active } }));
+  await settle();
+  assert.equal(lastHistoryQuery().get('conversation'), 'archive');
+  assert.equal(el('question').value, 'Unsent question');
+
+  const followUpActions = el('topicMessages').querySelectorAll('[data-message-follow-up]');
+  assert.equal(followUpActions[2].hidden, true);
+  assert.equal(followUpActions[1].hidden, false);
+  const action = followUpActions[1];
+  const header = action.closest('.topic-message-header');
+  assert.equal(header.lastElementChild, action);
+  assert.ok(header.querySelector('label [data-message-select]'));
+  assert.ok(header.querySelector('label [data-message-heading]'));
+  assert.equal(action.getAttribute('aria-label'), 'Follow up on this message');
+  assert.ok(action.querySelector('.ph-light.ph-arrows-split[aria-hidden="true"]'));
+  el('developmentTab').click();
+  el('toggleChat').click();
+  assert.equal(el('companionChat').hidden, true);
+  assert.equal(el('conversationPanel').hidden, true);
+  action.click();
+  await settle();
+  assert.equal(followed.id, 2);
+  assert.equal(el('knowledgeDialog').open, false);
+  assert.equal(el('companionChat').hidden, false);
+  assert.equal(el('conversationPanel').hidden, false);
+  assert.equal(d.activeElement, el('question'));
+  assert.equal(el('question').value, 'Unsent question');
+  assert.equal(
+    calls.some(({ path }) => path === '/api/chat/open' || path === '/api/chat/send'),
+    false,
+  );
+  el('knowledgeDialog').showModal();
   el('knowledgeTopicTab').click();
   await settle();
   await expand('knowledgeTopicPanel', '<Camera>');

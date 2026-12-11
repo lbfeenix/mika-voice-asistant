@@ -5,7 +5,7 @@
 ## Camera presence
 
 Run `npm ci` and `npm run setup:camera` once. The second command prepares the pinned
-MediaPipe runtime and EfficientDet-Lite0 model from Google's official storage, verifies
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) runtime and [EfficientDet-Lite0](https://developers.google.com/edge/mediapipe/solutions/vision/object_detector#models) model from Google's official storage, verifies
 SHA-256 and saves them in ignored `web/vendor/camera/`. Runtime operation makes no internet downloads.
 Detection uses the camera's ordinary video input, rather than PIXY's internal tracking or PTZ API.
 

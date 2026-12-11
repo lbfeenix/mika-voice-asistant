@@ -5,7 +5,10 @@
   const microphoneButton = el('startConversation');
   const brand = shell.querySelector('.brand');
   const audioButton = el('enableSpeechAudio');
-  audioButton.onclick = () => window.HlasAudioStream?.unlock();
+  audioButton.onclick = () => {
+    window.HlasAudioStream?.unlock();
+    window.HlasSpeech?.resumePlayback?.();
+  };
 
   const drawer = el('sharedSettings');
   const settingsTabs = drawer.querySelector('.settings-tabs');
@@ -93,6 +96,16 @@
     const visible = chatPanel.hidden;
     setSidePanelsVisible(visible);
     window.HlasSettings?.setChatVisible?.(visible);
+  };
+  window.HlasConversationView = {
+    async focusQuestion() {
+      if (window.HlasDesktop?.companion) await window.HlasDesktop.showWindow();
+      if (chatPanel.hidden) setSidePanelsVisible(true);
+      const tab = el('conversationTab');
+      if (el('conversationPanel').hidden) tab.click();
+      const question = el('question');
+      (question.disabled ? tab : question).focus();
+    },
   };
   const player = el('speechPlayer');
   const audioHome = el('answerAudioHome');

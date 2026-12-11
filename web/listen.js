@@ -536,6 +536,8 @@
       outcome = routed.kind;
       routedText = routed.text || '';
       const directReminder = routed.kind === 'question' && reminderPrefix(routed.text);
+      const dailyBriefing =
+        routed.kind === 'question' && window.HlasDailyBriefing?.matches(routed.text);
       if (routed.kind === 'question' && !data.limit) {
         const camera = new CustomEvent('hlas:camera-command', {
           cancelable: true,
@@ -561,20 +563,22 @@
           status(lastCommandStatus);
           return;
         }
-        const command = new CustomEvent('hlas:animation-command', {
-          cancelable: true,
-          detail: {
-            text: routed.text,
-            allowSimilar: matchedAddress || matchedWake,
-          },
-        });
-        window.dispatchEvent(command);
-        if (command.defaultPrevented) {
-          outcome = 'animation';
-          if (router.deadline > Date.now()) router.deadline = Date.now() + router.timeoutMs;
-          lastCommandStatus = command.detail.status || 'Voice command submitted to animation.';
-          status(lastCommandStatus);
-          return;
+        if (!dailyBriefing) {
+          const command = new CustomEvent('hlas:animation-command', {
+            cancelable: true,
+            detail: {
+              text: routed.text,
+              allowSimilar: matchedAddress || matchedWake,
+            },
+          });
+          window.dispatchEvent(command);
+          if (command.defaultPrevented) {
+            outcome = 'animation';
+            if (router.deadline > Date.now()) router.deadline = Date.now() + router.timeoutMs;
+            lastCommandStatus = command.detail.status || 'Voice command submitted to animation.';
+            status(lastCommandStatus);
+            return;
+          }
         }
       }
       lastCommandStatus = '';
@@ -620,16 +624,18 @@
               id,
               source: 'listener',
               interrupt: interruptEnabled(),
-              forceSend: directReminder,
+              forceSend: directReminder || dailyBriefing,
             },
           }),
         );
         status(
-          directReminder
-            ? t('Reminder command sent for processing.')
-            : el('autoSendSTT').checked
-              ? 'Voice question queued for sending.'
-              : 'The question is ready in the chat. Automatic sending is off.',
+          dailyBriefing
+            ? t('Daily briefing request sent for processing.')
+            : directReminder
+              ? t('Reminder command sent for processing.')
+              : el('autoSendSTT').checked
+                ? 'Voice question queued for sending.'
+                : 'The question is ready in the chat. Automatic sending is off.',
         );
       } else
         status(

@@ -21,6 +21,24 @@ def encoded(name, data):
 
 
 class RuntimeOptions(unittest.TestCase):
+    def test_idle_limit_uses_existing_exchange_dates_after_database_upgrade(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(folder)
+            identifier = store.active()
+            turn = store.begin_turn(identifier, "Earlier question", "test-model")
+            store.finish_turn(turn, "Earlier answer", [])
+            with store.connection() as db:
+                db.execute(
+                    "UPDATE messages SET created_at='2000-01-01T10:00:00+00:00' WHERE turn_id=?",
+                    (turn,),
+                )
+                db.execute("ALTER TABLE conversations DROP COLUMN last_exchange_at")
+            upgraded = Store(folder)
+            upgraded.rename(identifier, "Old conversation")
+            self.assertTrue(upgraded.conversation_is_idle(identifier, 120))
+            self.assertFalse(upgraded.conversation_is_idle(identifier, 0))
+            self.assertEqual(len(upgraded.messages(identifier)), 2)
+
     def test_clause_minimum_zero_is_preserved_and_invalid_values_are_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             defaults = load_defaults()
@@ -47,6 +65,7 @@ class RuntimeOptions(unittest.TestCase):
             store.patch_settings(
                 {
                     "contextMaxMessages": 0,
+                    "conversationIdleMinutes": 0,
                     "locationHighAccuracy": False,
                     "speechBufferPerAnswer": 1,
                     "speechBufferTotal": 1,
@@ -56,6 +75,7 @@ class RuntimeOptions(unittest.TestCase):
                 set(store.settings()["values"]),
                 {
                     "contextMaxMessages",
+                    "conversationIdleMinutes",
                     "locationHighAccuracy",
                     "speechBufferPerAnswer",
                     "speechBufferTotal",
@@ -65,6 +85,7 @@ class RuntimeOptions(unittest.TestCase):
             path.write_text(json.dumps(defaults), encoding="utf-8")
             reloaded = Store(Path(folder) / "user", defaults_path=path)
             self.assertEqual(reloaded.effective_settings()["contextMaxMessages"], 0)
+            self.assertEqual(reloaded.effective_settings()["conversationIdleMinutes"], 0)
             self.assertFalse(reloaded.effective_settings()["locationHighAccuracy"])
             self.assertEqual(reloaded.effective_settings()["chatTimeoutSeconds"], 240)
             self.assertEqual(
@@ -79,6 +100,8 @@ class RuntimeOptions(unittest.TestCase):
                 {"locationHighAccuracy": 1},
                 {"backupRetentionCount": 0},
                 {"contextMaxChars": 1.5},
+                {"conversationIdleMinutes": -1},
+                {"conversationIdleMinutes": 43201},
             ):
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     reloaded.patch_settings(invalid)

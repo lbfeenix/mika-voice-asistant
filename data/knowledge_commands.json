@@ -1,0 +1,41 @@
+{
+  "ambiguous": {
+    "cs": "Název „{title}“ má více položek stejného typu. Kterou máš na mysli? Rozliš je prosím v názvu.",
+    "en": "More than one item of that type is named “{title}”. Which one do you mean? Please give them distinct titles."
+  },
+  "bubble_pinned": {
+    "cs": "Bublina pro „{title}“ je připnutá.",
+    "en": "The bubble for “{title}” is pinned."
+  },
+  "bubble_unpinned": {
+    "cs": "Bublina pro „{title}“ je odebraná.",
+    "en": "The bubble for “{title}” has been removed."
+  },
+  "legacy_system_memory_title": {
+    "cs": "Vzpomínky"
+  },
+  "linked_conversation_project": {
+    "cs": "Rozhovor „{source}“ je přiřazený k projektu „{target}“.",
+    "en": "The conversation “{source}” is linked to the project “{target}”."
+  },
+  "linked_conversation_topic": {
+    "cs": "Rozhovor „{source}“ je přiřazený k tématu „{target}“.",
+    "en": "The conversation “{source}” is linked to the topic “{target}”."
+  },
+  "linked_topic_project": {
+    "cs": "Téma „{source}“ je přiřazené k projektu „{target}“.",
+    "en": "The topic “{source}” is linked to the project “{target}”."
+  },
+  "missing": {
+    "cs": "Ve Znalostech není položka s názvem „{title}“. Jak se přesně jmenuje?",
+    "en": "I couldn't find “{title}” in Knowledge by that title. What is its exact name?"
+  },
+  "missing_title": {
+    "cs": "Jaký je přesný název položky, kterou máš na mysli?",
+    "en": "What is the exact title of the item you mean?"
+  },
+  "system_memory_title": {
+    "cs": "Paměti",
+    "en": "Memories"
+  }
+}

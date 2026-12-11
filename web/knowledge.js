@@ -144,6 +144,15 @@
     await window.HlasTopics.show(filter, focusSearch);
   }
 
+  async function returnToQuestion() {
+    try {
+      await window.HlasConversationView.focusQuestion();
+      if (dialog.open) dialog.close();
+    } catch (error) {
+      report(error);
+    }
+  }
+
   function itemRow(label, run, onError) {
     const row = cloneTemplate('knowledgeRowTemplate');
     const control = button(label, run, true, onError);
@@ -345,6 +354,12 @@
     setStatus();
     const request = ticket;
     const result = await api({}, body);
+    if (result.changed !== false)
+      window.dispatchEvent(
+        new CustomEvent('hlas:knowledge-changed', {
+          detail: { event: 'knowledge-changed', fromEditor: true },
+        }),
+      );
     refreshPins().catch(scope?.onError ?? report);
     if (scope ? scope.isCurrent() : request === ticket) await after(result);
   }
@@ -502,17 +517,23 @@
     return disclosure;
   }
 
-  function links(parent, heading, entries, scope, project) {
+  function links(parent, heading, entries, scope, owner) {
     if (!entries.length) return;
     const group = cloneTemplate('knowledgeLinksTemplate');
     group.querySelector('summary').textContent = t(heading);
     const list = group.querySelector('[data-items]');
     for (const entry of entries) {
       const row = itemRow(title(entry), () => scope.navigate(entry), scope.onError);
-      if (project) {
-        const unlink = scope.control('Unlink', () =>
-          scope.update({ action: 'unlink', id: project.id, kind: entry.kind, target: entry.id }),
-        );
+      if (owner?.kind === 'project' || (owner && entry.direct)) {
+        const body =
+          owner.kind === 'project'
+            ? { action: 'unlink', id: owner.id, kind: entry.kind, target: entry.id }
+            : {
+                action: 'unlink-conversation-topic',
+                id: owner.kind === 'conversation' ? owner.id : entry.id,
+                target: owner.kind === 'topic' ? owner.id : entry.id,
+              };
+        const unlink = scope.control('Unlink', () => scope.update(body));
         unlink.setAttribute('aria-label', t('Unlink') + ' ' + title(entry));
         row.append(unlink);
       }
@@ -736,8 +757,8 @@
       if (!item.items.length) body.append(node(document.createElement('p'), 'No linked items.'));
     } else {
       links(body, 'Projects', item.projects ?? [], scope);
-      if (kind === 'conversation') links(body, 'Topics', item.related ?? [], scope);
-      if (kind === 'topic') links(body, 'Conversations', item.related ?? [], scope);
+      if (kind === 'conversation') links(body, 'Topics', item.related ?? [], scope, item);
+      if (kind === 'topic') links(body, 'Conversations', item.related ?? [], scope, item);
       if (kind === 'memory') {
         const entries = page.querySelector('[data-item-entries]');
         entries.hidden = false;
@@ -883,14 +904,12 @@
     visibilityObserver.observe(canvas, { attributeFilter: ['hidden'] });
   for (const event of ['hlas:desktop-mode', 'hlas:display-settings', 'hlas:resource-state'])
     window.addEventListener(event, renderOrbitVisibility);
-  for (const event of [
-    'focus',
-    'hlas:memory-changed',
-    'hlas:memory-saved',
-    'hlas:topics-changed',
-  ]) {
+  for (const event of ['focus', 'hlas:topics-changed']) {
     window.addEventListener(event, () => refreshPins().catch(report));
   }
+  window.addEventListener('hlas:knowledge-changed', ({ detail }) => {
+    if (!detail.fromEditor) refreshPins().catch(report);
+  });
   window.addEventListener('hlas:chat-view', ({ detail }) => {
     const signature = JSON.stringify([detail.id, detail.count, detail.phase]);
     if (signature === lastChatView) return;
@@ -913,6 +932,6 @@
     };
     browse(view.kind, view.query, view.offset, false, target).catch(report);
   });
-  window.HlasKnowledge = { open };
+  window.HlasKnowledge = { open, returnToQuestion };
   refreshPins().catch(report);
 })();

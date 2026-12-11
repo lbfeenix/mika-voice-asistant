@@ -320,6 +320,7 @@
       item.button.style.top = `${point.y}px`;
       item.button.style.width = item.button.style.height = `${Math.max(32, radius * 2)}px`;
       item.button.style.zIndex = index + 1;
+      item.button.firstElementChild.style.setProperty('--orb-depth-opacity', opacity);
       item.button.lastElementChild.style.setProperty('--orb-depth-opacity', opacity);
     });
   }

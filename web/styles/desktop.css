@@ -4,54 +4,90 @@
   z-index: 11000;
   height: 44px;
   display: flex;
-  gap: 5px;
-  align-items: center;
-  padding: 4px 8px;
-  box-sizing: border-box;
-  background: var(--panel, #1b2119);
-  border-bottom: 1px solid var(--line, #394033);
-  border-radius: 8px 8px 0 0;
-}
-.desktop-toolbar button {
-  margin: 0;
-  padding: 5px 8px;
-  font-size: var(--font-size-standard);
-  white-space: nowrap;
-  app-region: no-drag;
-}
-.desktop-toolbar button[aria-pressed] {
-  opacity: 1;
-}
-.desktop-toolbar button[aria-pressed]::before {
-  display: inline-block;
-  width: 1em;
-  margin-right: 4px;
-}
-.desktop-toolbar button[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: var(--accent);
-}
-.desktop-toolbar button[aria-pressed='true']::before {
-  content: '✓';
-}
-.desktop-toolbar button[aria-pressed='false'] {
-  background: var(--surface);
-  color: var(--muted);
-  border-color: var(--line);
-}
-.desktop-toolbar button[aria-pressed='false']::before {
-  content: '○';
+  overflow: clip;
+  background: var(--card, #1b2119);
+  border: 1px solid var(--line, #394033);
+  border-radius: var(--border-radius-standard) var(--border-radius-standard) 0 0;
 }
 .desktop-drag {
-  flex: 1;
-  align-self: stretch;
   display: flex;
+  flex: 1;
   align-items: center;
-  min-width: 35px;
-  font-weight: 600;
+  gap: 8px;
+  min-width: 0;
+  padding-inline: 14px 8px;
   user-select: none;
   app-region: drag;
+}
+.desktop-drag img {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  object-fit: contain;
+}
+.desktop-drag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html:has(#avatarStage[data-avatar-renderer='jarvis']) [data-desktop-icon='avatar'],
+html:not(:has(#avatarStage[data-avatar-renderer='jarvis'])) [data-desktop-icon='jarvis'],
+html[data-desktop='window'] [data-desktop-mode-icon='companion'],
+html[data-desktop='companion'] [data-desktop-mode-icon='window'] {
+  display: none;
+}
+.desktop-actions,
+.desktop-caption-buttons {
+  display: flex;
+  flex: none;
+}
+.desktop-actions {
+  margin-inline-end: 8px;
+}
+/* Caption controls use full-height backplates and a system-style close state. */
+.desktop-toolbar button {
+  width: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-size-standard);
+  line-height: 1;
+  app-region: no-drag;
+}
+.desktop-caption-buttons button {
+  width: 46px;
+}
+.desktop-toolbar button:not([hidden]) {
+  display: grid;
+  place-items: center;
+}
+.desktop-toolbar button:disabled {
+  cursor: default;
+}
+.desktop-toolbar button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.desktop-toolbar button:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  filter: none;
+}
+.desktop-toolbar button:active:not(:disabled) {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+.desktop-toolbar button:focus-visible {
+  outline-offset: -3px;
+}
+.desktop-toolbar #desktopQuit:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.desktop-toolbar #desktopQuit:active {
+  background: #a5271b;
 }
 .desktop-resize-edge {
   position: fixed;
@@ -112,8 +148,34 @@
   right: 0;
   cursor: nwse-resize;
 }
+/* Keep the native scrollbar track from painting over transparent corners. */
+html[data-desktop='window']::-webkit-scrollbar {
+  width: 10px;
+  background: transparent;
+}
+html[data-desktop='window']::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--border-radius-standard);
+  background: var(--line) padding-box;
+}
 html[data-desktop='window'] body {
+  background: transparent;
+  isolation: isolate;
   padding-top: 44px;
+}
+/* Keep the rounded background aligned with the toolbar when the page scrolls. */
+html[data-desktop='window'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--bg);
+  border-radius: var(--border-radius-standard);
+}
+html[data-desktop='window'] body > main {
+  border-block-end: 1px solid var(--line, #394033);
+  border-radius: 0 0 var(--border-radius-standard) var(--border-radius-standard);
 }
 html[data-desktop='companion'],
 html[data-desktop='companion'] body {

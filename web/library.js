@@ -5,7 +5,11 @@
     items = [],
     busy = false,
     working = false,
-    key = '';
+    key = '',
+    refreshRequest = 0;
+  window.HlasConversationLibrary = {
+    title: (id) => items.find((item) => item.id === id)?.title,
+  };
   el('libraryActions').prepend(el('newChat'));
   const note = (text, error = false) => {
     el('libraryStatus').textContent = text;
@@ -51,10 +55,12 @@
     controls();
   }
   async function refresh() {
+    const request = ++refreshRequest;
     try {
-      const result = await api('/api/chat/conversations'),
-        previous = el('conversationPicker').value,
-        changed = active !== result.active;
+      const result = await api('/api/chat/conversations');
+      if (request !== refreshRequest) return;
+      const previous = el('conversationPicker').value;
+      const changed = active !== result.active;
       items = result.conversations;
       active = result.active;
       el('conversationPicker').replaceChildren();
@@ -76,8 +82,9 @@
         result.warning ||
           'Conversations are saved automatically. Recent context limits, summaries and saved memories control what the model receives.',
       );
+      window.dispatchEvent(new Event('hlas:conversation-library'));
     } catch (error) {
-      note(error.message, true);
+      if (request === refreshRequest) note(error.message, true);
     }
   }
   async function action(path, body) {

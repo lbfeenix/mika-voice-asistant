@@ -4,6 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Mika - conversation</title>
+    <link
+      id="appFavicon"
+      rel="icon"
+      type="image/vnd.microsoft.icon"
+      href="/assets/favicon/favicon-avatar.ico"
+    />
     <style>
       html:not([data-app-state='ready']) body > main {
         visibility: hidden;
@@ -246,9 +252,14 @@
               </section>
               <section id="sidebarAgenda" class="sidebar-agenda" hidden>
                 <section id="sidebarUpcoming" hidden>
-                  <h2>Upcoming events</h2>
-                  <ul id="sidebarEvents" class="sidebar-events"></ul>
+                  <h3>Upcoming events</h3>
+                  <ul id="sidebarEvents" class="agenda-items"></ul>
                   <p id="sidebarEventsEmpty" class="hint" hidden>No upcoming Google events.</p>
+                </section>
+                <section id="sidebarOpenTasks" hidden>
+                  <h3>Open tasks</h3>
+                  <ul id="sidebarOpenTaskItems" class="agenda-items"></ul>
+                  <p id="sidebarOpenTaskStatus" class="hint" role="status" hidden></p>
                 </section>
                 <div class="sidebar-calendar-days" id="sidebarCalendarDays" hidden>
                   <div id="sidebarNameDays" hidden>
@@ -347,6 +358,19 @@
                   maxlength="12000"
                   placeholder="Type a question or insert the latest voice transcript."
                 ></textarea>
+                <div id="chatMessageReference" hidden>
+                  <div class="attachment-actions">
+                    <span>Following up on message</span>
+                    <span id="chatMessageReferenceNumber" data-i18n-ignore></span>
+                    <button id="clearChatMessageReference" class="text-button" type="button">
+                      Remove reference
+                    </button>
+                  </div>
+                  <p id="chatMessageReferencePreview" class="hint" data-i18n-ignore></p>
+                  <p id="chatMessageReferenceCloud" class="hint" hidden>
+                    The selected message text will be sent to the cloud model.
+                  </p>
+                </div>
                 <div class="attachment-compose">
                   <label
                     for="attachFiles"
@@ -656,14 +680,65 @@
 
     <template id="desktopToolbarTemplate">
       <nav class="desktop-toolbar" aria-label="Desktop controls">
-        <span class="desktop-drag">Mika</span>
-        <button id="desktopMode" type="button">Desktop companion</button>
-        <button id="desktopTop" type="button" title="Always on top">Top</button>
-        <button id="desktopClicks" type="button" title="Pass clicks outside the character">
-          Clicks
-        </button>
-        <button id="desktopMinimize" type="button" aria-label="Minimize">−</button>
-        <button id="desktopQuit" type="button" aria-label="Quit Mika">×</button>
+        <div class="desktop-drag">
+          <img src="/assets/favicon/favicon-avatar.png" data-desktop-icon="avatar" alt="" />
+          <img src="/assets/favicon/favicon-jarvis.png" data-desktop-icon="jarvis" alt="" />
+          <span>Mika</span>
+        </div>
+        <div class="desktop-actions">
+          <button
+            id="desktopMode"
+            type="button"
+            aria-label="Desktop companion"
+            title="Desktop companion"
+          >
+            <span
+              class="ph-light ph-user"
+              data-desktop-mode-icon="window"
+              aria-hidden="true"
+            ></span>
+            <span
+              class="ph-light ph-app-window"
+              data-desktop-mode-icon="companion"
+              aria-hidden="true"
+            ></span>
+          </button>
+          <button
+            id="desktopTop"
+            type="button"
+            aria-label="Always on top"
+            title="Always on top"
+            hidden
+          >
+            <span class="ph-light ph-push-pin" aria-hidden="true"></span>
+          </button>
+          <button
+            id="desktopClicks"
+            type="button"
+            aria-label="Pass clicks outside the character"
+            title="Pass clicks outside the character"
+            hidden
+          >
+            <span class="ph-light ph-cursor-click" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="desktop-caption-buttons">
+          <button id="desktopMinimize" type="button" aria-label="Minimize" title="Minimize">
+            <span class="ph-light ph-minus" aria-hidden="true"></span>
+          </button>
+          <button
+            id="desktopMaximize"
+            type="button"
+            aria-label="Maximize"
+            title="Maximize"
+            disabled
+          >
+            <span class="ph-light ph-square" aria-hidden="true"></span>
+          </button>
+          <button id="desktopQuit" type="button" aria-label="Quit Mika" title="Quit Mika">
+            <span class="ph-light ph-x" aria-hidden="true"></span>
+          </button>
+        </div>
       </nav>
     </template>
 
@@ -733,7 +808,7 @@
       <li data-i18n-ignore>
         <span data-event-calendars></span>
         <span data-event-name></span>
-        <span class="sidebar-event-meta"><time></time></span>
+        <span class="agenda-item-meta"><time></time></span>
       </li>
     </template>
 
@@ -742,6 +817,13 @@
         <time></time>
         –
         <span data-event-name></span>
+      </li>
+    </template>
+
+    <template id="openTaskRowTemplate">
+      <li data-i18n-ignore>
+        <span data-task-title></span>
+        <time class="agenda-item-meta"></time>
       </li>
     </template>
 
@@ -1027,10 +1109,23 @@
 
     <template id="topicMessageTemplate">
       <article class="topic-message">
-        <label class="checkbox">
-          <input type="checkbox" data-message-select />
-          <span data-message-heading data-i18n-ignore></span>
-        </label>
+        <div class="topic-message-header">
+          <label class="checkbox">
+            <input type="checkbox" data-message-select />
+            <span data-message-heading data-i18n-ignore></span>
+          </label>
+          <button
+            class="secondary"
+            type="button"
+            data-message-follow-up
+            title="Follow up on this message"
+            aria-label="Follow up on this message"
+            hidden
+          >
+            <span class="ph-light ph-arrows-split" aria-hidden="true"></span>
+          </button>
+        </div>
+        <p class="hint" data-message-conversation data-i18n-ignore hidden></p>
         <p class="memory-content" data-message-content data-i18n-ignore></p>
         <div class="topic-badges" data-topic-badges hidden>
           <span data-topic-excluded hidden>Automatic assignment excluded</span>

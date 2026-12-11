@@ -6,7 +6,7 @@ import threading
 import time
 import uuid
 
-from mika.calendar_reminders import CalendarReminderQueue, GOOGLE_SOURCE
+from mika.calendar_reminders import CalendarReminderQueue, GOOGLE_REMINDER_SOURCES
 from mika.notifications import NotificationHistory
 
 
@@ -177,7 +177,7 @@ class ReminderScheduler:
                 (
                     item
                     for item in self.due_items()
-                    if item["id"] == identifier and item.get("source") == GOOGLE_SOURCE
+                    if item["id"] == identifier and item.get("source") in GOOGLE_REMINDER_SOURCES
                 ),
                 None,
             )
@@ -202,7 +202,7 @@ class ReminderScheduler:
             if item is None:
                 return False
             sender(item)
-            if item.get("source") == GOOGLE_SOURCE:
+            if item.get("source") in GOOGLE_REMINDER_SOURCES:
                 self.google.acknowledge(item)
             else:
                 self.acknowledge(identifier)

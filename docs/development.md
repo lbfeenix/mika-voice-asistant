@@ -52,7 +52,7 @@ npm ci
 available separately as `format:web`, `format:web:check`, `format:python` and `format:python:check`.
 The Python commands use the project's Windows virtual environment.
 
-Prettier uses `.prettierrc.json`; Ruff uses `ruff.toml` and runs only as a formatter. Both target
+[Prettier](https://prettier.io/) uses `.prettierrc.json`. [Ruff](https://docs.astral.sh/ruff/) uses `ruff.toml` and runs only as a formatter. Both target
 100-character lines, with two-space web indentation and four-space Python indentation. No linter is
 configured. Generated bundles in `web/vendor/`, external assets, editable content data and local user
 data are excluded. Formatter versions are pinned in `package-lock.json` and `requirements-dev.txt`.
@@ -64,7 +64,7 @@ For ordinary edits, format only the changed files with `npx prettier --write <fi
 ## Backing up source code with Git
 
 The repository contains source files, tests, documentation and prepared web bundles, including the fallback avatar.
-Local sign-in data, settings, conversations, attachments and custom avatars in `.local/` are excluded from Git.
+Local sign-in data, settings, conversations, attachments and custom avatars in `.local/` are excluded from [Git](https://git-scm.com/).
 So are `.venv/`, `node_modules/`, downloaded `models/`, temporary output and `.env` files.
 Use the [separate data backups](conversation.md#storage-backups-and-conversation-management) for settings and conversations. For an off-computer backup,
 copy both the daily ZIP and `backups/objects/` to another storage device. Sign-in credentials are not included.
@@ -81,4 +81,4 @@ git push
 `git status` shows changes, `commit` saves a local revision, and `push` uploads it to the configured private repository.
 Earlier commits remain in history. On another computer, first use `git clone` into a new directory,
 then follow the [installation steps](getting-started.md#starting-the-app). Prepared web bundles are included in the repository;
-Node.js is only needed to rebuild them or run JavaScript tests.
+[Node.js](https://nodejs.org/en) is only needed to rebuild them or run JavaScript tests.

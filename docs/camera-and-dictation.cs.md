@@ -5,7 +5,7 @@
 ## Přítomnost před kamerou
 
 Jednorázově spusť `npm ci` a `npm run setup:camera`. Druhý příkaz připraví připnutý
-MediaPipe runtime a model EfficientDet-Lite0 z oficiálního úložiště Google, ověří SHA-256
+runtime [MediaPipe](https://github.com/google-ai-edge/mediapipe) a model [EfficientDet-Lite0](https://developers.google.com/edge/mediapipe/solutions/vision/object_detector#models) z oficiálního úložiště Google, ověří SHA-256
 a uloží je do ignorovaného `web/vendor/camera/`. Za běhu se nic nestahuje z internetu.
 Detekce používá běžný obrazový vstup kamery, nikoli interní sledování nebo PTZ rozhraní PIXY.
 

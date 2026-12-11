@@ -73,6 +73,9 @@ const settle = async () => {
   d.getElementById('chatModel').add(new w.Option('Test', 'test'));
   d.getElementById('chatModel').value = 'test';
   w.eval(source);
+  w.HlasMemory.setCommands(
+    JSON.parse(fs.readFileSync('data/conversation_memory.json', 'utf8')).commands,
+  );
   assert(w.HlasMemory.isCommand('Miko, zapamatuj si, mám rád hudbu'));
   assert(!w.HlasMemory.isCommand('Mika, remember that I like music'));
   defaults.communicationLanguage = 'en';

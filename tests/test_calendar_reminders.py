@@ -7,9 +7,11 @@ from zoneinfo import ZoneInfo
 
 from mika.calendar_reminders import (
     GOOGLE_SOURCE,
+    GOOGLE_TASK_SOURCE,
     GoogleCalendarSync,
     event_reminders,
     sidebar_agenda,
+    task_reminders,
     upcoming_events,
 )
 from mika.google_agenda import GoogleAgendaError
@@ -95,6 +97,67 @@ class CalendarReminderTests(unittest.TestCase):
         requested.clear()
         sync.refresh(invalidate=False)
         self.assertTrue(requested.wait(3))
+
+    def test_task_reminders_claim_once_per_task_and_day(self):
+        today = self.now.astimezone().date()
+        agenda = Mock()
+        agenda.due_tasks.return_value = [{"id": "task", "title": "Pay bill", "due": today}]
+        earlier = self.now.astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        tomorrow = earlier + timedelta(days=1)
+        rows = task_reminders(agenda, "account", "inbox", "source", today, earlier, tomorrow)
+        self.scheduler.google.replace("source", rows)
+        agenda.due_tasks.assert_called_once_with("inbox", today)
+        due = self.scheduler.due_items()
+        self.assertEqual(due[0]["source"], GOOGLE_TASK_SOURCE)
+        claim = self.scheduler.claim_google(due[0]["id"])
+        self.assertIsNotNone(claim)
+        self.assertEqual(self.scheduler.due_items(), [])
+        self.scheduler.finish_google(due[0]["id"], claim["token"], False)
+        claim = self.scheduler.claim_google(due[0]["id"])
+        self.scheduler.finish_google(due[0]["id"], claim["token"], True)
+        self.scheduler.google.replace("source", rows)
+        self.assertEqual(self.scheduler.due_items(), [])
+        next_day = task_reminders(
+            agenda,
+            "account",
+            "inbox",
+            "source",
+            today + timedelta(days=1),
+            tomorrow,
+            tomorrow + timedelta(days=1),
+        )
+        self.assertNotEqual(rows[0][1], next_day[0][1])
+
+    def test_task_sync_fetches_fresh_data_at_the_configured_local_time(self):
+        connection = Mock(lock=threading.RLock())
+        connection.status.return_value = {"connected": True}
+        connection.connection_id.return_value = "account"
+        agenda = connection.agenda.return_value
+        today = self.now.astimezone().date()
+        local_now = datetime.combine(today, datetime.min.time()).astimezone() + timedelta(hours=8)
+        settings = {
+            "googleCalendarSyncSeconds": 3600,
+            "googleAgendaSources": {
+                "connectionId": "account",
+                "calendarIds": [],
+                "taskListIds": ["inbox"],
+            },
+            "googleTaskReminders": True,
+            "googleTaskReminderTime": "08:30",
+        }
+        sync = GoogleCalendarSync(
+            self.scheduler, connection, lambda: settings, clock=lambda: local_now
+        )
+        self.assertEqual(sync.sync(), 1800)
+        agenda.due_tasks.assert_not_called()
+        local_now += timedelta(minutes=30)
+        agenda.due_tasks.return_value = [{"id": "task", "title": "Pay bill", "due": today}]
+        sync.sync()
+        agenda.due_tasks.assert_called_once_with("inbox", today)
+        self.assertEqual(self.scheduler.google.due(local_now)[0]["text"], "Pay bill")
+        settings["googleTaskReminders"] = False
+        sync.sync()
+        self.assertEqual(self.scheduler.google.due(local_now), [])
 
     def test_upcoming_lists_untimed_and_unalerted_events_with_partial_calendar_errors(self):
         agenda = Mock()

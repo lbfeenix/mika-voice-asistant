@@ -169,6 +169,32 @@ class ConnectionTests(unittest.TestCase):
         self.assertNotIn("refresh_token", restored.account())
         self.assertEqual(restored.account()["client_id"], "oaiapp_test")
 
+    def test_explicit_follow_up_is_sent_as_reference_data(self):
+        self.auth.token = lambda: "synthetic-token"
+        self.auth.catalog = [{"id": "test-model", "name": "Test"}]
+        question = {"role": "user", "content": "Explain the earlier answer."}
+        source = {"id": 9, "role": "assistant", "content": "Historical answer to explain."}
+        events = [
+            {"type": "response.output_text.delta", "delta": "Answer"},
+            {"type": "response.completed", "response": {"usage": {}}},
+        ]
+        stream = "".join(f"data: {json.dumps(event)}\n\n" for event in events).encode()
+        with patch("mika.chatgpt.request", return_value=io.BytesIO(stream)) as network:
+            self.auth.answer(
+                "test-model",
+                [question],
+                lambda _: None,
+                reference_context={"selected_message": source},
+            )
+        body = network.call_args.kwargs["body"]
+        self.assertNotIn(source["content"], body["instructions"])
+        self.assertEqual(body["input"][0]["role"], "user")
+        self.assertEqual(
+            json.loads(body["input"][0]["content"]),
+            {"conversation_reference_data": {"selected_message": source}},
+        )
+        self.assertEqual(body["input"][-1], question)
+
     def test_streamed_answer_requires_terminal_success(self):
         self.auth.token = lambda: "synthetic-token"
         self.auth.catalog = [{"id": "test-model", "name": "Test"}]

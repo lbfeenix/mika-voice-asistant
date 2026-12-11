@@ -137,7 +137,7 @@ Ve výsledku API je zvolený režim jako `quality_level`. Ruční srovnávací p
 - Není použit cloudový rozpoznávač ani samostatný neuronový detektor wake wordu.
   Krátké úseky se přepisují lokálním Whisperem i během čekání na oslovení. Mimo otevřený rozhovor se bez oslovení nepředávají modelu.
 - V prohlížeči se řeč zachytí podle úrovně signálu a rozdělí po nastavené pauze.
-  Zachová se až 0,5 s zvuku před rozpoznaným začátkem. Následný přepis používá Silero VAD z faster-whisper.
+  Zachová se až 0,5 s zvuku před rozpoznaným začátkem. Následný přepis používá [Silero VAD](https://github.com/snakers4/silero-vad) z [faster-whisper](https://github.com/SYSTRAN/faster-whisper).
 - Při vynechávání tichého hlasu sniž práh (např. -48 dBFS). Při častém spouštění hlukem jej zvyš.
   Při předčasném dělení během přemýšlení prodluž pauzu.
   Dřívější poznámky uváděly výchozí 1,4 s a delší příklad 2,8 s; aktuální volby jsou 0,5, 1, 1,5, 2, 2,5 a 3 s.

@@ -93,7 +93,6 @@ body {
   line-height: 1.5;
 }
 main {
-  max-width: 1160px;
   margin: auto;
   padding: 30px 38px;
 }
@@ -149,10 +148,18 @@ header {
   margin: 0 0 12px;
 }
 h1 {
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -2px;
   line-height: 1.1;
   margin: 0 0 20px;
+}
+h2 {
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+h3 {
+  font-weight: 600;
+  margin: 0;
 }
 .layout {
   display: grid;
@@ -181,10 +188,6 @@ h1 {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-}
-h2 {
-  font-weight: 500;
-  margin: 0;
 }
 .section-title button {
   margin-left: auto;
@@ -380,10 +383,6 @@ audio {
 .results {
   margin-top: 20px;
 }
-.results .section-title h3 {
-  margin: 0;
-  font-weight: 500;
-}
 .optional {
   font-weight: 400;
   color: var(--muted);
@@ -556,7 +555,6 @@ footer {
 }
 dialog {
   --dialog-padding: 24px;
-
   background: var(--card);
   color: var(--text);
   border: 1px solid var(--line);
@@ -575,6 +573,7 @@ dialog[data-popup] {
   margin: auto;
   opacity: 0.95;
   inline-size: var(--dialog-width, auto);
+  max-block-size: 90dvh;
 }
 .popup-heading {
   display: flex;
@@ -614,7 +613,6 @@ dialog p {
 .help-dialog,
 .knowledge-dialog {
   --dialog-width: 960px;
-
   block-size: 90dvh;
 }
 .message-delete-confirmation {
@@ -737,7 +735,6 @@ dialog p {
   padding: 12px 0;
 }
 .avatar-controls h3 {
-  font-weight: 500;
   line-height: 1.2;
   margin: 0 0 18px;
   letter-spacing: -0.5px;
@@ -772,7 +769,6 @@ dialog p {
   text-decoration: none;
 }
 .conversation-page main {
-  max-width: 1500px;
   padding: 24px 32px;
 }
 .companion-toolbar {
@@ -879,8 +875,7 @@ dialog p {
   display: none;
 }
 .weather-icon {
-  height: 40px;
-  font-size: 40px;
+  font-size: 2.5rem; /* font size exception */
   color: var(--muted);
 }
 .today-weather #todayTemperature {
@@ -910,20 +905,27 @@ dialog p {
   background: var(--surface);
   overflow-wrap: anywhere;
 }
-.sidebar-agenda h2 {
-  margin: 0 0 8px;
-  font-size: var(--font-size-h2);
+.sidebar-agenda section:not([hidden]) {
+  border-block-end: 1px solid var(--line);
+  margin-block-end: 6px;
 }
-.sidebar-events {
+.sidebar-agenda section:not(:first-child) h3,
+.sidebar-agenda section:not([hidden]) + .sidebar-calendar-days {
+  padding-block-start: 8px;
+}
+.sidebar-agenda h3 {
+  margin: 0 0 8px;
+}
+.agenda-items {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.sidebar-events li {
+.agenda-items li {
   padding-block: 6px;
   border-block-end: 1px solid var(--line);
 }
-.sidebar-events li:last-child {
+.agenda-items li:last-child {
   border-block-end: 0;
 }
 .sidebar-calendar-dot {
@@ -934,7 +936,7 @@ dialog p {
   border: 1px solid var(--field-border);
   border-radius: 50%;
 }
-.sidebar-event-meta {
+.agenda-item-meta {
   display: block;
   color: var(--muted);
   font-size: var(--font-size-note);
@@ -946,11 +948,6 @@ dialog p {
 .sidebar-calendar-days:not([hidden]) {
   display: grid;
   gap: 6px;
-}
-#sidebarUpcoming:not([hidden]) + .sidebar-calendar-days {
-  border-block-start: 1px solid var(--line);
-  margin-block-start: 8px;
-  padding-block-start: 8px;
 }
 .sidebar-calendar-days span:not([data-i18n-ignore]) {
   color: var(--muted);
@@ -1069,7 +1066,6 @@ dialog p {
 }
 .settings-tab-heading {
   color: var(--text);
-  font-weight: 500;
   margin: 0 0 16px;
 }
 .settings-section {
@@ -1077,7 +1073,6 @@ dialog p {
   border-bottom: 1px solid var(--line);
 }
 .settings-section h3 {
-  font-weight: 500;
   margin: 0 0 12px;
 }
 .conversation-settings .listen-panel > label:has(#continuousListen) {
@@ -1254,12 +1249,6 @@ dialog p {
 }
 #assistantStatus {
   color: var(--accent);
-}
-.conversation-settings .settings-section {
-  border: 1px solid var(--line);
-  border-radius: var(--border-radius-standard);
-  padding: 20px;
-  margin: 20px 0;
 }
 .attachment-compose {
   margin-top: 12px;
@@ -1833,7 +1822,7 @@ body.avatar-focus {
 .list-disclosure > summary,
 .knowledge-item,
 .topic-list-entry > .checkbox,
-.topic-message > .checkbox {
+.topic-message-header > .checkbox {
   box-sizing: border-box;
   min-height: 42px;
   overflow-wrap: anywhere;
@@ -1871,6 +1860,9 @@ body.avatar-focus {
   color: var(--text);
   text-decoration: none;
   cursor: pointer;
+}
+.event-item [data-reaction-part][hidden] {
+  display: none;
 }
 .vrma-item-heading .vrma-icon:hover:not(:disabled),
 .vrma-item-heading .vrma-icon:focus-visible {
@@ -2209,12 +2201,6 @@ label[hidden] {
 .microphone-indicator:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-}
-.music-panel {
-  margin: 20px 0;
-}
-.music-panel > select {
-  max-width: 520px;
 }
 .music-readings {
   display: grid;
@@ -3069,6 +3055,7 @@ button.project-orb > span {
   color: hsl(var(--hue) calc(24% * var(--palette-saturation-factor)) 95%);
   opacity: var(--orb-depth-opacity, 1);
   font-size: var(--font-size-standard);
+  font-weight: 400;
   line-height: 1.15;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3087,8 +3074,9 @@ button.project-orb > span {
 }
 @container (min-width: 90px) {
   .project-orb > .ph-light {
-    font-size: var(--font-size-h1);
+    font-size: 2.5rem; /* font size exception */
     margin-block-end: 4px;
+    opacity: calc(var(--orb-depth-opacity, 1) / 1.5);
   }
   .project-orb-label {
     display: -webkit-box;
@@ -3112,7 +3100,6 @@ button.project-orb > span {
   inset: var(--fullscreen-header-top) 0 auto;
   z-index: 5;
   width: calc(100% - 64px);
-  max-width: 1436px;
   margin-inline: auto;
   padding-bottom: 0;
   border-bottom: 0;
@@ -3131,7 +3118,12 @@ button.project-orb > span {
     width: calc(100% - 36px);
   }
 }
-@media (--breakpoint-tablet < width < --breakpoint-big) {
+@media (--breakpoint-tablet < width) {
+  .conversation-page.display-fullscreen .companion-side {
+    z-index: 1;
+    /* Leave room for the 42px header buttons and a top and bottom gap. */
+    margin-top: calc(var(--fullscreen-header-top) + 42px + var(--fullscreen-header-top));
+  }
   .conversation-page.display-fullscreen
     .companion-grid:not(.side-panels-hidden)
     > .companion-visual {
@@ -3139,35 +3131,10 @@ button.project-orb > span {
     grid-row: 1;
     isolation: isolate;
   }
-  .conversation-page.display-fullscreen .companion-side {
-    z-index: 1;
-    /* Leave room for the 42px header buttons and a top and bottom gap. */
-    margin-top: calc(var(--fullscreen-header-top) + 42px + var(--fullscreen-header-top));
-  }
 }
 @media (width >= --breakpoint-big) {
-  .companion-grid:not(.side-panels-hidden) {
+  .conversation-page.display-fullscreen .companion-grid:not(.side-panels-hidden) {
     column-gap: 0;
-  }
-  .companion-grid:not(.side-panels-hidden) > .companion-visual {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    isolation: isolate;
-  }
-  .companion-grid > .companion-side {
-    z-index: 1;
-  }
-  .conversation-page:not(.display-fullscreen) .companion-side {
-    position: relative;
-    width: min(calc((100vw - 64px) / 5), 100% * 5);
-  }
-  .conversation-page:not(.display-fullscreen) .companion-tools {
-    right: calc((100vw - 1500px) / 2);
-    justify-self: start;
-  }
-  .conversation-page:not(.display-fullscreen) .companion-chat {
-    left: calc((100vw - 1500px) / 2);
-    justify-self: end;
   }
 }
 
@@ -3235,14 +3202,33 @@ button.project-orb > span {
   overflow-wrap: anywhere;
 }
 .topic-list-entry > .checkbox,
-.topic-message > .checkbox {
-  width: 100%;
+.topic-message-header > .checkbox {
   margin: 0;
   padding-block: 12px;
 }
 .topic-list-entry > .checkbox input,
-.topic-message > .checkbox input {
+.topic-message-header > .checkbox input {
   margin: 0;
+}
+.topic-message-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.topic-message-header > .checkbox {
+  min-inline-size: 0;
+}
+.topic-message-header > button:not([hidden]) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  padding: 4px;
+}
+.topic-message-header .ph-arrows-split {
+  transform: rotate(-90deg);
 }
 .topic-message {
   padding-block-end: 12px;

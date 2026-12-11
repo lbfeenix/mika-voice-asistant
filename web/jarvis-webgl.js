@@ -265,9 +265,11 @@ void main() {
     vec2 direction=end-start;
     float length=max(length(direction),0.000001);
     vec2 normal=vec2(-direction.y,direction.x)/length;
-    float width=aStyle.z==0.0 ? 1.0/uScale : aStyle.z;
-    if (kind==5 && a.z<PLANET_LIMB_DEPTH) width=0.0015;
-    width=max(width,0.65/uScale);
+    float nominalWidth=aStyle.z;
+    if (kind==5 && a.z<PLANET_LIMB_DEPTH) nominalWidth=0.0015;
+    float width=nominalWidth==0.0 ? 1.0/uScale : nominalWidth;
+    const float minimumLinePixels=0.65;
+    width=max(width,minimumLinePixels/uScale);
     if (kind==4) width=min(width,0.85/uScale);
     if (kind==13) width=uSkyShape.z/uScale;
     if (kind==5 || kind==10 || kind==11) {
@@ -283,8 +285,16 @@ void main() {
       vLineRadius=radius;
       projected=start+tangent*vLine.x+normal*vLine.y;
     } else projected=mix(start,end,uv.x)+normal*(uv.y-0.5)*width;
+    // Keep thin hologram lines sampled, but avoid adding light as they crowd together.
+    const float referenceScale=600.0;
+    float lineCoverage=1.0;
+    if (kind==1) lineCoverage=min(1.0,uScale/referenceScale);
+    else if (kind==0 || kind==2 || kind==4 || kind==5 || kind==6) {
+      lineCoverage=min(1.0,max(nominalWidth,minimumLinePixels/referenceScale)/width);
+    }
     vWorld=mix(a,b,uv.x);
     vColor=mix(colorA,colorB,uv.x);
+    vColor.a*=lineCoverage;
   }
   vLocal=projected;
   vec2 clip=(projected*uScale+uPan)*2.0/uViewport;
@@ -294,7 +304,7 @@ void main() {
 }
 `;
 
-  const FRAGMENT = `#version 300 es
+  const FRAGMENT = (smoothGlow) => `#version 300 es
 precision highp float;
 in vec4 vColor;
 in vec3 vWorld;
@@ -330,6 +340,16 @@ void main() {
     float t=clamp((d-0.1)/0.44,0.0,1.0);
     color=vec4(mix(vec3(0,130,158),vec3(0,139,170),min(1.0,t/0.65))/255.0,
       t<0.65 ? mix(first,middle,t/0.65) : mix(middle,0.0,(t-0.65)/0.35));
+    if (${smoothGlow}) {
+      float tail=clamp((1.0-t)/0.35,0.0,1.0);
+      float alpha=clamp(color.a*tail*(2.0-tail),0.0,1.0);
+      vec3 rgb=color.rgb*mix(1.0,0.9,t);
+      // Share one threshold so the premultiplied channels stay at or below alpha.
+      // The pattern is fixed to screen pixels and leaves transparent pixels at zero.
+      float threshold=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(0.06711056,0.00583715))));
+      outColor=floor(vec4(rgb*alpha,alpha)*255.0+threshold)/255.0;
+      return;
+    }
   } else if (uShowEarth && vKind!=4 && vKind!=5 && vKind!=6 && vKind!=11 && vKind!=13 &&
     (vKind!=12 || vLineRadius>0.0)) {
     // Analytic sphere occlusion replaces per-frame CPU depth buckets and clipping paths.
@@ -362,7 +382,7 @@ void main() {
   }
 
   class JarvisWebGL {
-    static create(canvas, scene) {
+    static create(canvas, scene, { smoothGlow = true } = {}) {
       const gl = canvas.getContext('webgl2', {
         alpha: true,
         antialias: true,
@@ -372,10 +392,10 @@ void main() {
         premultipliedAlpha: true,
       });
       if (!gl) return null;
-      return new JarvisWebGL(gl, scene);
+      return new JarvisWebGL(gl, scene, smoothGlow);
     }
 
-    constructor(gl, scene) {
+    constructor(gl, scene, smoothGlow) {
       this.gl = gl;
       this.scene = scene;
       this.batches = [];
@@ -395,7 +415,7 @@ void main() {
         };
         this.program = gl.createProgram();
         gl.attachShader(this.program, compile(gl.VERTEX_SHADER, VERTEX));
-        gl.attachShader(this.program, compile(gl.FRAGMENT_SHADER, FRAGMENT));
+        gl.attachShader(this.program, compile(gl.FRAGMENT_SHADER, FRAGMENT(smoothGlow)));
         gl.linkProgram(this.program);
         if (!gl.getProgramParameter(this.program, gl.LINK_STATUS))
           throw new Error(gl.getProgramInfoLog(this.program) || 'Could not link Jarvis shaders.');

@@ -78,8 +78,15 @@ class LocalToolTests(unittest.TestCase):
             self.assertEqual(tools.events, {})
             self.assertEqual(
                 tools.names,
-                {"create_reminder", "list_reminders"},
-                "Server-owned reminders remain available without browser event handlers",
+                {
+                    "create_reminder",
+                    "forget_memory",
+                    "link_knowledge",
+                    "list_reminders",
+                    "save_memory",
+                    "set_knowledge_bubble",
+                },
+                "Server-owned operations remain available without browser reactions",
             )
 
     def test_memory_catalog_obeys_memory_use_setting(self):
@@ -128,6 +135,14 @@ class LocalToolTests(unittest.TestCase):
             self.call("save_memory", text="x", extra=True),
             self.call("save_memory", text="x" * 1001),
             self.call("save_memory", text=""),
+            self.call("set_knowledge_bubble", kind="topic", title="Camera", pinned="true"),
+            self.call(
+                "link_knowledge",
+                source_kind="message",
+                source_title="1",
+                target_kind="topic",
+                target_title="Camera",
+            ),
             {**self.call("save_memory", text="x"), "arguments": "broken"},
         ]:
             with self.subTest(call=call), self.assertRaises(ValueError):

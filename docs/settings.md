@@ -139,7 +139,7 @@ Server settings remain usable if browser storage is blocked.
 Server settings are shared by clients of the same installation. Device options apply only to that browser and address.
 Other pages read changes when opened or reloaded; a running conversation is not reconfigured by changes in another tab.
 Use one tab for voice mode. Microphone activation, audio recordings and unsent question drafts are not persisted.
-Text conversations, summaries and explicitly saved memories are stored in SQLite; automatic memory inference remains in [FUTURE_WORK.md](../FUTURE_WORK.md).
+Text conversations, summaries and explicitly saved memory entries are stored in SQLite; automatic memory inference remains in [FUTURE_WORK.md](../FUTURE_WORK.md).
 
 ## Appearance
 
@@ -192,7 +192,7 @@ not answers already generated.
 **Use profile in conversations** disables profile sharing without losing entered values.
 Clearing a field removes it from the active profile. Older answers and backups are not deleted;
 information mentioned earlier in the current chat may remain in its history.
-The profile is not automatically imported from ordinary ChatGPT or filled by automatic guesses. It is separate from the explicitly saved memories described below.
+The profile is not automatically imported from ordinary ChatGPT or filled by automatic guesses. It is separate from the [memory used across conversations](conversation.md#summaries-and-memories).
 When enabled, the selected model receives the entered details with each question.
 
 The expandable **Bring selected preferences from ChatGPT** section prepares a prompt using the enabled
@@ -249,7 +249,7 @@ Resource-saving diagnostics are automatically saved to `logs/resource-saving.jso
 ## Privacy and configuration
 
 The selected provider receives the question and available context according to your settings.
-Context can include history, summaries, memories, profile data, attachments and data from enabled
+Context can include history, summaries, memory entries, profile data, attachments and data from enabled
 tools. ChatGPT processes this data at OpenAI, local Ollama models process it on the computer, and
 cloud models process it through Ollama Cloud.
 

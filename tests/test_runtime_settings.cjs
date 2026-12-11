@@ -12,6 +12,7 @@ const schema = Object.fromEntries(
     ['resourceCpuPercent', 1, 100, 'Automatic resource saving'],
     ['resourceMinFreeVramMiB', 0, 65536, 'Automatic resource saving'],
     ['contextMaxMessages', 0, 2000, 'Conversation context and backups'],
+    ['conversationIdleMinutes', 0, 43200, 'Conversations'],
     ['backupRetentionCount', 1, 365, 'Conversation context and backups'],
     ['speechBufferTotal', 1, 32, 'Speech playback'],
     ['speechBufferPerAnswer', 1, 16, 'Speech playback'],
@@ -88,6 +89,9 @@ async function change(w, id, value) {
   assert.equal(config.values.resourceGpuPercent, 90);
   await change(w, 'resourceGpuPercent', 90);
   await change(w, 'contextMaxMessages', 0);
+  assert.equal(el('conversationIdleMinutes').value, '120');
+  await change(w, 'conversationIdleMinutes', 0);
+  assert.equal(config.values.conversationIdleMinutes, 0);
   await change(w, 'locationHighAccuracy', false);
   assert.equal(w.HlasSettings.get('contextMaxMessages'), 0);
   assert.equal(config.values.locationHighAccuracy, false);
@@ -128,6 +132,7 @@ async function change(w, id, value) {
       ['chatTimeoutSeconds', '#connectionSettings'],
       ['homeTimeoutSeconds', '#homeAssistantSettings'],
       ['contextMaxMessages', '#connectionSettings'],
+      ['conversationIdleMinutes', '#conversationMemory'],
       ['backupRetentionCount', '#connectionSettings'],
       ['speechBufferTotal', '#speechSettings'],
       ['speechBufferPerAnswer', '#speechSettings'],
