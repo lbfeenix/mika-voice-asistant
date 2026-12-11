@@ -260,6 +260,7 @@
     "sttStrictness": "strict",
     "themeMode": "dark",
     "themeColor": "green",
+    "musicDirectory": "",
     "musicDanceIntensity": "1",
     "musicDanceRhythm": "every",
     "musicDanceRandomTurning": false,
@@ -727,6 +728,165 @@
         "clickParts": [],
         "modelCallable": true,
         "modelDescription": "Stop avatar dancing while keeping music analysis running."
+      },
+      {
+        "id": "playback-artist",
+        "event": "playback-artist",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přehraj hudbu od",
+            "přehraj mi hudbu od",
+            "přehraj mi něco od",
+            "přehraj mi skladbu od",
+            "přehraj něco od",
+            "přehraj skladbu od"
+          ],
+          "en": [
+            "play me something by",
+            "play music by",
+            "play something by"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play a track by the artist named after the command in the local music library."
+      },
+      {
+        "id": "playback-next",
+        "event": "playback-next",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "další skladba"
+          ],
+          "en": [
+            "next track"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play the next track in the selected music player."
+      },
+      {
+        "id": "playback-pause",
+        "event": "playback-pause",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pozastav hudbu"
+          ],
+          "en": [
+            "pause music"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Pause playback in the selected music player."
+      },
+      {
+        "id": "playback-play",
+        "event": "playback-play",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pusť hudbu",
+            "pokračuj v přehrávání"
+          ],
+          "en": [
+            "play music",
+            "resume music"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Start or resume playback in the selected music player."
+      },
+      {
+        "id": "playback-previous",
+        "event": "playback-previous",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "předchozí skladba"
+          ],
+          "en": [
+            "previous track"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play the previous track in the selected music player."
+      },
+      {
+        "id": "playback-stop",
+        "event": "playback-stop",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zastav přehrávání"
+          ],
+          "en": [
+            "stop playback"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Stop playback in the selected music player."
       },
       {
         "id": "music-start",

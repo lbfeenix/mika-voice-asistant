@@ -22,7 +22,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     starting = false,
     danceRequest = 0,
     musicListening = false;
-  const native = () => !['microphone', 'shared'].includes(source.value);
+  const native = () => !['local-player', 'microphone', 'shared'].includes(source.value);
   let outputVersion = 0,
     nativeReady = true,
     nativeText = '',
@@ -264,9 +264,11 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
         lastPaint = now;
         status(
           now - lastSampleAt > 500
-            ? native()
-              ? 'Waiting for native audio data…'
-              : 'Audio processing is paused by the browser.'
+            ? source.value === 'local-player'
+              ? 'Waiting for the local player to play music…'
+              : native()
+                ? 'Waiting for native audio data…'
+                : 'Audio processing is paused by the browser.'
             : features?.silent
               ? 'Analyzing locally · silence or very quiet input.'
               : 'Analyzing audio locally.',
@@ -289,7 +291,13 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     source.disabled = true;
     output.disabled = true;
     refresh.disabled = true;
-    status(native() ? 'Starting local audio capture…' : 'Choose or allow a music audio source…');
+    status(
+      source.value === 'local-player'
+        ? 'Waiting for the local player to play music…'
+        : native()
+          ? 'Starting local audio capture…'
+          : 'Choose or allow a music audio source…',
+    );
     try {
       const options = native()
         ? { outputId: output.value }

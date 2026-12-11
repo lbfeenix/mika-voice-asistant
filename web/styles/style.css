@@ -609,10 +609,279 @@ dialog p {
 .camera-photo-dialog {
   --dialog-width: 720px;
 }
+.music-player-dialog select,
+.music-player-dialog input[type='search'] {
+  inline-size: 100%;
+}
+.music-player-columns:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 20px 24px;
+  margin-block-start: 16px;
+}
+.music-player-heading .music-player-source-tabs {
+  margin-inline: auto;
+}
+#windowsMediaPanel {
+  margin-block-start: 16px;
+}
+.windows-media-picker {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.windows-media-picker label {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+}
+.windows-media-picker select {
+  display: block;
+  margin-block-start: 7px;
+}
+#openWindowsMusicService {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pulldown-options {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--border-radius-standard);
+  box-shadow: 0 6px 18px #0004;
+  list-style: none;
+  padding: 6px;
+}
+@supports (position-area: block-end span-inline-start) {
+  #windowsMusicServices {
+    position-anchor: auto;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    margin: 4px 0;
+  }
+}
+.pulldown-options :is(button, a) {
+  display: block;
+  margin: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--border-radius-standard);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-size-standard);
+  font-weight: normal;
+  text-align: start;
+  text-decoration: none;
+}
+.pulldown-options :is(button:not(:disabled), a):is(:hover, :focus-visible) {
+  background: var(--user-bg);
+  color: var(--accent);
+  filter: none;
+}
+.pulldown-options :is(button, a):focus-visible {
+  outline-offset: -2px;
+}
+.music-player-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  border-block-end: 1px solid var(--line);
+  padding-block-end: 4px;
+}
+.music-player-transport > .music-player-controls {
+  flex: 2 1 32rem;
+  min-inline-size: 0;
+}
+.music-player-transport > .music-player-volume-controls {
+  flex: 1 1 10rem;
+}
+@media (width <= --breakpoint-mobile) {
+  .music-player-columns:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .music-player-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .music-player-heading .music-player-source-tabs {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: start;
+    margin-inline: 0;
+  }
+  .music-player-heading .popup-close {
+    grid-area: 1 / 2;
+  }
+}
+.music-player-track {
+  overflow-wrap: anywhere;
+}
+.music-player-track p {
+  margin-block: 0.3em;
+}
+#musicPlayerTrack {
+  color: var(--text);
+}
+#musicPlayerTrack:empty {
+  display: none;
+}
+.music-player-dialog p.hint {
+  font-size: var(--font-size-note);
+}
+.music-player-controls:not([hidden]),
+.music-player-queue-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 8px;
+}
+.music-player-compact-track {
+  flex-shrink: 0;
+  margin: 12px 0 0;
+  font-size: var(--font-size-standard);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.music-player-compact:not([hidden]) {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.music-player-compact button {
+  flex: none;
+  inline-size: 30px;
+  block-size: 32px;
+  padding: 0;
+}
+.music-player-compact input[type='range'] {
+  min-inline-size: 0;
+}
+.music-player-compact [data-music-control='Volume'] {
+  flex: 1;
+  max-inline-size: 4.5rem;
+}
+.music-player-compact [data-music-control='Seek'] {
+  flex: 2;
+}
+.music-player-sort {
+  display: flex;
+  align-items: flex-end;
+  flex: 2 1 16rem;
+  min-inline-size: 0;
+  gap: 8px;
+}
+.music-player-sort label {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+}
+.music-player-controls button,
+.music-player-sort button {
+  margin: 0;
+}
+.music-player-controls button[aria-pressed='true'],
+.music-player-sort button[aria-pressed='true'],
+.music-player-queue summary[aria-current='true'],
+.music-folder-row button[aria-current='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.music-player-position,
+.music-player-volume,
+.music-player-queue-options > label {
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+  margin: 0;
+}
+.music-player-dialog input[type='range'],
+.music-player-compact input[type='range']:not([hidden]) {
+  display: block;
+  inline-size: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.music-player-queue,
+.music-folders,
+.music-folders ul {
+  padding: 0;
+  margin-block: 8px 0;
+  list-style: none;
+}
+.music-folders {
+  max-block-size: min(32dvh, 18rem);
+  overflow: auto;
+}
+.music-folders[hidden] {
+  display: none;
+}
+.music-folders ul {
+  margin-block-start: 0;
+  padding-inline-start: 16px;
+}
+.music-folder-row {
+  display: flex;
+  align-items: baseline;
+}
+.music-folder-row button {
+  min-block-size: 42px;
+  margin: 0;
+}
+.music-folder-row [data-expand-folder] {
+  flex: none;
+  inline-size: 32px;
+}
+.music-folder-row [data-expand-folder]:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.music-folder-row [data-expand-folder]:disabled[aria-expanded='false'] {
+  visibility: hidden;
+}
+.music-folder-row [data-select-folder] {
+  min-inline-size: 0;
+  text-align: start;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.music-folder-row [data-select-folder]:hover {
+  color: var(--accent);
+}
+.music-queue-rules {
+  --disclosure-actions-width: 138px;
+}
+.music-queue-rules dl {
+  margin: 0;
+  font-size: var(--font-size-standard);
+}
+.music-queue-rules dl > div:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  overflow-wrap: anywhere;
+}
+.music-queue-rules dd {
+  margin: 0;
+}
+#musicPlayerMetadataProgress label {
+  font-size: var(--font-size-note);
+}
+#musicPlayerMetadataBar {
+  display: block;
+  inline-size: 100%;
+  accent-color: var(--accent);
+}
+.conversation-settings,
+.help-dialog,
+.knowledge-dialog,
+.music-player-dialog {
+  --dialog-width: 960px;
+}
 .conversation-settings,
 .help-dialog,
 .knowledge-dialog {
-  --dialog-width: 960px;
   block-size: 90dvh;
 }
 .message-delete-confirmation {
@@ -1328,18 +1597,9 @@ dialog p {
   min-width: 160px;
   max-height: calc(100dvh - 24px);
   overflow: auto;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--border-radius-standard);
-  background: var(--card);
-  box-shadow: 0 6px 18px #0004;
 }
 .supplement-options:popover-open {
   display: grid;
-}
-.supplement-options button {
-  text-align: left;
-  margin: 0;
 }
 #cameraPhotoVideo,
 #cameraPhotoResult {
@@ -2100,8 +2360,8 @@ label[hidden] {
 .commands-table th {
   font-weight: 700;
 }
-.commands-table td:first-child {
-  font-weight: 600;
+.commands-table td[data-column='action'] {
+  white-space: initial;
 }
 
 .microphone-indicator {
@@ -2524,7 +2784,8 @@ details.settings-disclosure[open] > summary {
 .event-rules {
   --disclosure-actions-width: 72px;
 }
-.event-rules > summary small {
+.event-rules > summary small,
+.music-queue-rules > summary small:not([hidden]) {
   display: block;
   color: var(--muted);
   font-size: var(--font-size-note);

@@ -15,6 +15,7 @@
     });
   }
   try {
+    await script('/library-order.mjs', true);
     await script('/i18n.js');
     const [settingsResponse] = await Promise.all([fetch('/settings.html'), window.HlasI18n?.ready]);
     if (!settingsResponse.ok) throw new Error('Unable to load /settings.html');
@@ -79,6 +80,7 @@
     await script('/project-orbit.js');
     await script('/topics.js');
     await script('/knowledge.js');
+    await script('/music-player.mjs', true);
     await script('/music-ui.mjs', true);
     await script('/vendor/avatar.bundle.js', true);
     await window.HlasAvatarReady;

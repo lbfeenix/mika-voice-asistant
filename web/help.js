@@ -108,6 +108,11 @@
     t = (text) => window.HlasI18n?.t(text) || text;
   const dialog = el('helpDialog');
   const panel = el('helpCommandsPanel');
+  const reminderActions = new Map([
+    ['reminder-created', 'Create a reminder and let Mika interpret its time and text'],
+    ['reminder-cancelled', 'Cancel a reminder by describing it'],
+    ['reminder-fired', 'Runs automatically when the reminder is due'],
+  ]);
   let sortColumn = null;
   let sortDirection = 0;
   let originalRows = [];
@@ -126,12 +131,22 @@
     });
   }
 
+  function compareNames() {
+    const language = window.HlasI18n?.language;
+    const options = { sensitivity: 'base' };
+    return (
+      window.HlasNameOrder?.(language, options) ?? new Intl.Collator(language, options).compare
+    );
+  }
+
   function sortRows() {
-    const rows = [...el('commandsRows').rows];
+    const body = el('commandsRows');
     if (sortDirection === 0 || sortColumn === null) {
-      rows.forEach((row, index) => el('commandsRows').append(originalRows[index] || row));
+      body.append(...originalRows);
       return;
     }
+    const rows = [...originalRows];
+    const compare = compareNames();
     rows.sort((a, b) => {
       const aValue = a
         .querySelector('[data-column="' + sortColumn + '"]')
@@ -141,13 +156,9 @@
         .querySelector('[data-column="' + sortColumn + '"]')
         .textContent.split('\n')[0]
         .trim();
-      return (
-        aValue.localeCompare(bValue, window.HlasI18n?.language || undefined, {
-          sensitivity: 'base',
-        }) * sortDirection
-      );
+      return compare(aValue, bValue) * sortDirection;
     });
-    rows.forEach((row) => el('commandsRows').append(row));
+    body.append(...rows);
   }
 
   function toggleSort(index) {
@@ -181,46 +192,48 @@
     const rows = el('commandsRows');
     rows.replaceChildren();
     originalRows = [];
-    function row(commands, action, animations) {
-      if (!commands.length) return;
+    function row(commands, action, animations, reaction) {
       const tr = cloneTemplate('commandHelpRowTemplate');
-      const cells = {
-        phrase: commands.join('\n'),
-        action: t(action),
-        animations: animations || t('None assigned'),
-      };
-      for (const [key, value] of Object.entries(cells))
-        tr.querySelector('[data-column="' + key + '"]').textContent = value;
-      rows.append(tr);
+      tr.classList.toggle('custom-command', reaction.event === 'custom');
+      tr.querySelector('[data-column="phrase"]').textContent = commands.join('\n') || '-';
+      tr.querySelector('[data-column="animations"]').textContent = animations || t('None assigned');
+      const actionButton = tr.querySelector('[data-open-reaction]');
+      actionButton.textContent = action;
+      actionButton.title = t('Open event reaction settings');
+      window.HlasDialogs.markOpener(actionButton, 'conversationSettings');
+      actionButton.onclick = () => window.HlasReactions.openEditor(reaction, actionButton);
       originalRows.push(tr);
     }
-    if (window.HlasReactions) {
-      for (const item of window.HlasReactions.library.filter(
-        (item) =>
-          item.enabled &&
-          ![
-            'knowledge-changed',
-            'reminder-created',
-            'reminder-cancelled',
-            'reminder-fired',
-          ].includes(item.event),
-      )) {
-        const phrases = item.phrases[el('communicationLanguage').value].map(
-          (text) => window.HlasMessageFormat?.format(text) ?? text,
-        );
+    const reactions = window.HlasReactions;
+    if (reactions) {
+      const language = el('communicationLanguage').value;
+      const animationNames = new Map(
+        (window.HlasAvatarReactions?.items() || []).map(({ id, name }) => [id, name]),
+      );
+      for (const item of reactions.settingsItems) {
+        const reminderAction = reminderActions.get(item.event);
+        const phrases = item.event === 'reminder-fired' ? [] : item.phrases[language];
+        if (item.event === 'custom' && (!item.enabled || !phrases.length)) continue;
+        if (!item.enabled && phrases.length && !reminderAction) continue;
+
+        const commands = phrases.map((text) => {
+          const phrase = window.HlasMessageFormat?.format(text) ?? text;
+          return reminderAction ? `${phrase} …` : phrase;
+        });
+        const action = [
+          reactions.label(item),
+          reminderAction && t(reminderAction),
+          !item.enabled && t('Disabled'),
+        ]
+          .filter(Boolean)
+          .join(' · ');
         row(
-          phrases,
-          window.HlasReactions.label(item),
-          item.animations
-            .map(
-              (id) =>
-                window.HlasAvatarReactions?.items().find((animation) => animation.id === id)
-                  ?.name || id,
-            )
-            .join('\n'),
+          commands,
+          action,
+          item.animations.map((id) => animationNames.get(id) || id).join('\n'),
+          item,
         );
       }
-      const language = el('communicationLanguage').value;
       for (const [kind, label] of [
         ['memory-save', 'Save memory'],
         ['memory-forget', 'Delete memory'],
@@ -231,35 +244,19 @@
             phrases.map((phrase) => `${phrase} …`),
             t(label),
             '',
+            { event: 'knowledge-changed' },
           );
       }
-      for (const [event, action] of [
-        ['reminder-created', 'Create a reminder and let Mika interpret its time and text'],
-        ['reminder-cancelled', 'Cancel a reminder by describing it'],
-        ['reminder-fired', 'Runs automatically when the reminder is due'],
-      ]) {
-        const definition = window.HlasReactions.definition(event);
-        if (!definition) continue;
-        const phrases =
-          event === 'reminder-fired'
-            ? []
-            : (definition.phrases[language] || []).map(
-                (text) => window.HlasMessageFormat?.format(text) ?? text,
-              );
-        const commands = phrases.length ? phrases.map((phrase) => `${phrase} …`) : ['-'];
-        const animations = (definition.animations || [])
-          .map(
-            (id) =>
-              window.HlasAvatarReactions?.items().find((animation) => animation.id === id)?.name ||
-              id,
-          )
-          .join('\n');
-        row(
-          commands,
-          `${window.HlasReactions.label(definition)} · ${t(action)}${definition.enabled ? '' : ' · ' + t('Disabled')}`,
-          animations,
-        );
-      }
+      const compare = compareNames();
+      originalRows.sort(
+        (a, b) =>
+          Number(a.classList.contains('custom-command')) -
+            Number(b.classList.contains('custom-command')) ||
+          compare(
+            a.querySelector('[data-open-reaction]').textContent,
+            b.querySelector('[data-open-reaction]').textContent,
+          ),
+      );
       el('commandsStatus').textContent = '';
       sortRows();
       return;

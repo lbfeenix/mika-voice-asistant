@@ -12,6 +12,7 @@ import re
 import secrets
 import subprocess
 import socket
+import sqlite3
 from pathlib import Path
 import sys
 import threading
@@ -90,6 +91,16 @@ from mika.daily_briefing import (
 )
 from mika.mcp_tools import McpToolClient, McpToolServer, PROTOCOL_VERSION
 from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
+from mika.music_index import MusicIndex
+from mika.music_library import (
+    MusicLibraryError,
+    byte_range,
+    folders,
+    metadata_request,
+    music_root,
+    track_path,
+    tracks,
+)
 from mika.reminders import ReminderScheduler
 from mika.topics import TopicOrganizer
 from mika.resource_policy import ResourcePolicy
@@ -97,6 +108,7 @@ from mika.resource_log import ResourceLog
 from mika.windows_resources import WindowsResources
 from mika.web_search import SearchSettings
 from mika.windows_notifications import WindowsNotifications, ReminderDelivery
+from mika.windows_media import MediaSessionError, WindowsMedia
 from mika.recognition_backend import RecognitionBackend
 from mika.components import Components, ComponentBusy
 from mika.config_defaults import merge_defaults
@@ -140,6 +152,7 @@ RECOGNITION_PREPARATION = {}
 MODELS = {"turbo", "large-v3"}
 APP_TOKEN = secrets.token_urlsafe(32)
 MUSIC_CAPTURE = MusicCapture()
+WINDOWS_MEDIA = WindowsMedia(ROOT)
 SPEECH = Speech(
     ROOT / "models" / "piper",
     xtts=XttsBackend(ROOT),
@@ -160,6 +173,8 @@ LOCAL_ACTIONS = {}
 CHAT = {"phase": "idle", "text": "", "question": "", "history": [], "message": "", "turn": 0}
 DATA = None
 DATA_LOCK = threading.Lock()
+MUSIC_INDEXES = {}
+MUSIC_INDEX_LOCK = threading.Lock()
 CHAT_INIT_LOCK = threading.Lock()
 REMINDERS = None
 TOPICS = None
@@ -421,6 +436,28 @@ def data_store():
         if DATA is None:
             DATA = Store(ROOT / ".local")
     return DATA
+
+
+def music_index(directory):
+    with MUSIC_INDEX_LOCK:
+        if directory not in MUSIC_INDEXES:
+            MUSIC_INDEXES[directory] = MusicIndex(directory / "music-index.sqlite3")
+        return MUSIC_INDEXES[directory]
+
+
+def refresh_music_index(store):
+    directory = store.effective_settings()["musicDirectory"]
+    if directory:
+        try:
+            music_index(store.directory).status(music_root(directory))
+        except (OSError, sqlite3.Error, ValueError, RuntimeError) as error:
+            print(f"Could not start the music index: {error}", file=sys.stderr)
+
+
+def watch_music_index(stop):
+    while not stop.is_set():
+        refresh_music_index(data_store())
+        stop.wait(60)
 
 
 def reminder_scheduler():
@@ -1502,10 +1539,124 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass  # Playback was cancelled while local synthesis finished.
 
+    def windows_media(self, control=False):
+        if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+            self.reply(403, {"error": "Reload the page and try again."})
+            return
+        try:
+            result = (
+                WINDOWS_MEDIA.control(self.json_body(1024)) if control else WINDOWS_MEDIA.list()
+            )
+            self.reply(200, result)
+        except MediaSessionError as error:
+            self.reply(error.status, {"error": str(error)})
+        except ValueError:
+            self.reply(400, {"error": "Invalid Windows media command."})
+
+    def music_library(self, route, refresh=False):
+        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        if route == "/api/music/library/audio":
+            try:
+                root = music_root(data_store().effective_settings()["musicDirectory"])
+                path = track_path(
+                    root, query.get("id", [""])[0], query.get("signature", [""])[0], APP_TOKEN
+                )
+                audio = path.open("rb")
+            except (OSError, ValueError, RuntimeError):
+                self.reply(404, {"error": "The requested music file is unavailable."})
+                return
+            with audio:
+                self.music_file(audio)
+            return
+        if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+            self.reply(403, {"error": "Reload the page and try again."})
+            return
+        try:
+            store = data_store()
+            root = music_root(store.effective_settings()["musicDirectory"])
+            directory = query.get("folder", [""])[0]
+            if route == "/api/music/library/folders":
+                self.reply(
+                    200, {"name": root.name or root.anchor, "folders": folders(root, directory)}
+                )
+            elif route == "/api/music/library/tracks":
+                self.reply(200, {"tracks": tracks(root, directory, APP_TOKEN)})
+            elif route == "/api/music/library/index":
+                if refresh and self.json_body(1024) != {}:
+                    raise MusicLibraryError("Invalid music index request.")
+                self.reply(200, music_index(store.directory).status(root, refresh=refresh))
+            elif route == "/api/music/library/search":
+                index = music_index(store.directory)
+                state = index.status(root)
+                self.reply(
+                    200,
+                    {
+                        "name": root.name or root.anchor,
+                        "folders": index.search(root, query.get("search", [""])[0][:512]),
+                        "index": state,
+                    },
+                )
+            elif route == "/api/music/library/artist":
+                name = query.get("name", [""])[0].strip()
+                if not name or len(name) > 160:
+                    raise MusicLibraryError("Enter an artist name.")
+                index = music_index(store.directory)
+                state = index.status(root)
+                self.reply(200, {"index": state, **index.pick_artist(root, name, APP_TOKEN)})
+            elif route == "/api/music/library/metadata":
+                folder, files = metadata_request(root, self.json_body(262144))
+                index = music_index(store.directory)
+                state = index.status(root)
+                self.reply(200, {"metadata": index.metadata(root, folder, files), "index": state})
+        except MusicLibraryError as error:
+            self.reply(400, {"error": str(error)})
+        except (OSError, sqlite3.Error, ValueError, RuntimeError):
+            self.reply(400, {"error": "The music directory could not be read."})
+
+    def music_file(self, audio):
+        size = os.fstat(audio.fileno()).st_size
+        range_header = self.headers.get("Range")
+        try:
+            start, end = byte_range(range_header, size)
+        except ValueError:
+            self.reply(416, b"", extra_headers={"Content-Range": f"bytes */{size}"})
+            return
+        self.send_response(206 if range_header else 200)
+        self.send_header("Accept-Ranges", "bytes")
+        if range_header:
+            self.send_header("Content-Range", f"bytes {start}-{end - 1}/{size}")
+        self.send_header("Content-Type", "audio/mpeg")
+        self.send_header("Content-Length", str(end - start))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        try:
+            audio.seek(start)
+            remaining = end - start
+            while remaining and (chunk := audio.read(min(remaining, 64 * 1024))):
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass  # Seeking or switching tracks cancels the previous media request.
+
     def do_GET(self):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == "/api/music/windows-media":
+            self.windows_media()
+            return
+        if route in (
+            "/api/music/library/folders",
+            "/api/music/library/search",
+            "/api/music/library/index",
+            "/api/music/library/artist",
+            "/api/music/library/tracks",
+            "/api/music/library/audio",
+        ):
+            self.music_library(route)
+            return
         if route == "/api/jarvis/satellites":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -2048,6 +2199,11 @@ class Handler(BaseHTTPRequestHandler):
             "/states.mjs",
             "/state-runtime.mjs",
             "/music-ui.mjs",
+            "/music-player.mjs",
+            "/music-folders.mjs",
+            "/music-queue.mjs",
+            "/music-effects.mjs",
+            "/windows-media.mjs",
             "/music-input.mjs",
             "/music-analysis.mjs",
             "/music-native.mjs",
@@ -2270,6 +2426,15 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == "/api/music/library/metadata":
+            self.music_library(route)
+            return
+        if route == "/api/music/library/index":
+            self.music_library(route, refresh=True)
+            return
+        if route == "/api/music/windows-media":
+            self.windows_media(control=True)
+            return
         if route == "/api/chat/knowledge":
             self.knowledge_request(change=True)
             return
@@ -3196,6 +3361,8 @@ class Handler(BaseHTTPRequestHandler):
                         codex_limit_monitor()
                     if "elevenLabsLimitsEnabled" in changed:
                         elevenlabs_limit_monitor()
+                    if "musicDirectory" in changed:
+                        refresh_music_index(data_store())
                     if RESOURCES is not None:
                         RESOURCES.wake.set()
                     self.reply(200, result)
@@ -3753,6 +3920,8 @@ if __name__ == "__main__":
         )
     server.daemon_threads = True
     args.port = server.server_port
+    music_index_stop = threading.Event()
+    threading.Thread(target=watch_music_index, args=(music_index_stop,), daemon=True).start()
     try:
         GOOGLE_SYNC = GoogleCalendarSync(
             reminder_scheduler(), GOOGLE_CONNECTION, data_store().effective_settings
@@ -3789,6 +3958,7 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        music_index_stop.set()
         with CHAT_STATE_LOCK:
             if AUTO_SUMMARY_CANCEL is not None:
                 AUTO_SUMMARY_CANCEL.set()
@@ -3814,4 +3984,5 @@ if __name__ == "__main__":
             REMINDERS.close()
         SPEECH.xtts.shutdown()
         MUSIC_CAPTURE.close()
+        WINDOWS_MEDIA.close()
         server.server_close()

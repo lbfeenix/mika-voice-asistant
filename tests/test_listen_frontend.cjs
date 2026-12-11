@@ -613,9 +613,35 @@ async function clip(text) {
     [true, false],
     'Only explicit addresses allow approximate matches',
   );
+  const spokenVariant = { event: 'repeat', id: 'repeat' };
+  const variantRequests = [];
+  window.HlasReactions = {
+    definition: () => null,
+    match: () => null,
+    matchSpokenVariant: (text) => (text === 'zopakuj mi to' ? spokenVariant : null),
+    label: () => 'Repeat',
+    request: (kind, options) => variantRequests.push([kind, options.definition]),
+  };
+  await clip('zopakuj mi to');
+  assert.deepEqual(variantRequests, [['repeat', spokenVariant]]);
+  assert.equal(transcriptBefore(), count + 3);
+  await clip('Miko vyprávěj mi něco');
+  assert.equal(
+    events.filter((event) => event.type === 'hlas:transcript').at(-1).detail.text,
+    'vyprávěj mi něco',
+  );
+  const typedVariant = new sandbox.CustomEvent('hlas:text-command', {
+    cancelable: true,
+    detail: { text: 'Miko zopakuj mi to' },
+  });
+  window.dispatchEvent(typedVariant);
+  assert.equal(typedVariant.defaultPrevented, false);
+  assert.equal(variantRequests.length, 1);
   await clip('Konec Miko');
   const outsideCount = transcriptBefore();
   await clip('Miko ukloň se');
+  assert.equal(variantRequests.length, 1);
+  delete window.HlasReactions;
   assert.equal(commands.length, 3, 'Addressed animation works outside a conversation');
   assert.ok(el('listenStatus').textContent.includes('Hlasový povel: Úklona.'));
   await clip('Miko jaké bude počasí?');

@@ -1,7 +1,7 @@
-import { sortLibraryItems } from './library-order.mjs';
+import { createNameComparator, sortLibraryItems } from './library-order.mjs';
 import { confirmDeletion } from './confirm-deletion.mjs';
 import { ReactionRunner } from './reaction-runner.mjs';
-import { AnimationCommands, commandText } from './avatar-commands.mjs';
+import { afterCommandPrefix, AnimationCommands, commandText } from './avatar-commands.mjs';
 import { AnimationClicks } from './avatar-clicks.mjs';
 
 export const SYSTEM_EVENTS = {
@@ -45,6 +45,12 @@ export const SYSTEM_EVENTS = {
   'dance-start': 'Dance - start',
   'dance-stop': 'Dance - stop',
   'music-dance': 'Dance - animations to music',
+  'playback-artist': 'Playback - play by artist',
+  'playback-next': 'Playback - next track',
+  'playback-pause': 'Playback - pause',
+  'playback-play': 'Playback - play or resume',
+  'playback-previous': 'Playback - previous track',
+  'playback-stop': 'Playback - stop',
   'knowledge-changed': 'Knowledge - changed',
   'reminder-created': 'Reminder - created',
   'reminder-cancelled': 'Reminder - cancelled',
@@ -122,6 +128,7 @@ export function mountReactions(document, window) {
               'development-draft',
               'development-start',
               'knowledge-changed',
+              'playback-artist',
               'reminder-created',
               'reminder-cancelled',
               'reminder-fired',
@@ -287,8 +294,34 @@ export function mountReactions(document, window) {
       return true;
     },
     match: (text, provided) => commands.match(text, provided),
+    matchSpokenVariant(text) {
+      if (language() !== 'cs') return null;
+      const variant = commands.matchWithoutCzechPronouns(text);
+      return variant && !commands.match(text, { peek: true }) ? variant : null;
+    },
+    matchArtist(text) {
+      const definition = api.definition('playback-artist');
+      if (!definition?.enabled) return null;
+      const phrases = definition.phrases[language()].map((phrase) => format(phrase));
+      const name = phrases
+        .map((phrase) => afterCommandPrefix(text, phrase))
+        .filter(Boolean)
+        .sort((left, right) => left.length - right.length)[0];
+      return name && commandText(name) ? { definition, name } : null;
+    },
     click: (part) => clicks.match(part),
     definition: (event) => library.find((item) => item.event === event),
+    openEditor({ id, event }, opener) {
+      const editor = id
+        ? editors.get(id)
+        : [...editors.values()].find(({ item }) => item.event === event);
+      if (!editor) return;
+      window.HlasConversationView.openSettings(opener, 'reactionSettings');
+      editor.detail.open = true;
+      const summary = editor.detail.querySelector('summary');
+      summary.focus({ preventScroll: true });
+      summary.scrollIntoView?.({ block: 'start' });
+    },
     matchesBriefing(text) {
       const item = api.definition('daily-briefing');
       if (!item?.enabled) return false;
@@ -308,6 +341,9 @@ export function mountReactions(document, window) {
     },
     get library() {
       return library;
+    },
+    get settingsItems() {
+      return [...library, ...missingSystemItems()];
     },
     get activeEvent() {
       return runner.current?.event || runner.motionState?.event || null;
@@ -581,14 +617,13 @@ export function mountReactions(document, window) {
     saveQueue = pending;
     return pending;
   }
-  function render(openId = null, replaceId = null) {
-    const existing = new Map(
-        [...el('reactionItems').children].map((row) => [row.dataset.eventId, row]),
-      ),
-      previous = new Map(editors),
-      nodes = [];
-    editors.clear();
-    const missing = Object.keys(SYSTEM_EVENTS)
+  function updateRemoveButton(button, item) {
+    button.disabled = item.event !== 'custom';
+    button.title = t('Delete reaction');
+    button.setAttribute('aria-label', button.title + ' · ' + label(item));
+  }
+  function missingSystemItems() {
+    return Object.keys(SYSTEM_EVENTS)
       .filter((event) => !library.some((item) => item.event === event))
       .map((event) => {
         let id = event;
@@ -604,8 +639,16 @@ export function mountReactions(document, window) {
           modelDescription: template?.modelDescription ?? '',
         };
       });
+  }
+  function render(openId = null, replaceId = null) {
+    const existing = new Map(
+        [...el('reactionItems').children].map((row) => [row.dataset.eventId, row]),
+      ),
+      previous = new Map(editors),
+      nodes = [];
+    editors.clear();
     for (const item of sortLibraryItems(
-      [...(newEntry ? [newEntry] : []), ...library, ...missing],
+      [...(newEntry ? [newEntry] : []), ...api.settingsItems],
       el('uiLanguage')?.value || 'en',
       label,
       (item) => item.event !== 'custom',
@@ -615,6 +658,7 @@ export function mountReactions(document, window) {
           editor = previous.get(item.id);
         editor.item = item;
         editor.title.textContent = label(item);
+        updateRemoveButton(editor.remove, item);
         editors.set(item.id, editor);
         if (item.id === openId) editor.detail.open = true;
         nodes.push(row);
@@ -646,9 +690,8 @@ export function mountReactions(document, window) {
       const enabled = field('enabled');
       enabled.checked = item.enabled;
       const system = field('event');
-      const systemChoices = Object.entries(SYSTEM_EVENTS).sort((a, b) =>
-        t(a[1]).localeCompare(t(b[1]), el('uiLanguage')?.value || 'en'),
-      );
+      const compare = createNameComparator(el('uiLanguage')?.value || 'en');
+      const systemChoices = Object.entries(SYSTEM_EVENTS).sort((a, b) => compare(t(a[1]), t(b[1])));
       for (const [id, label] of [...systemChoices, ['custom', 'Custom event']])
         system.add(new window.Option(t(label), id));
       system.value = item.event;
@@ -707,10 +750,12 @@ export function mountReactions(document, window) {
       const updateFields = () => {
         const knowledge = system.value === 'knowledge-changed';
         const briefing = system.value === 'daily-briefing';
+        const artist = system.value === 'playback-artist';
         partsColumn.hidden = knowledge;
         knowledgeHint.hidden = !knowledge;
-        modelCallable.disabled = knowledge;
-        modelDescription.disabled = knowledge;
+        part('playback-artist-hint').hidden = !artist;
+        modelCallable.disabled = knowledge || artist;
+        modelDescription.disabled = knowledge || artist;
         for (const name of [
           'animation-settings',
           'model-callable',
@@ -803,21 +848,20 @@ export function mountReactions(document, window) {
       detail.addEventListener('input', () => editor.schedule());
       detail.addEventListener('change', () => editor.schedule(true));
       const remove = part('remove');
-      if (item.event === 'custom') {
-        remove.title = t('Delete reaction');
-        remove.setAttribute('aria-label', t('Delete reaction') + ' · ' + label(item));
-        remove.dataset.removeReaction = item.id;
-        remove.onclick = async () => {
-          if (!(await confirmDeletion(document, 'Delete reaction?', name.value))) return;
-          window.clearTimeout(editor.timer);
-          if (newEntry?.id === item.id) {
-            newEntry = null;
-            render();
-            return;
-          }
-          await save(() => library.filter((other) => other.id !== item.id));
-        };
-      } else remove.remove();
+      editor.remove = remove;
+      updateRemoveButton(remove, item);
+      remove.dataset.removeReaction = item.id;
+      remove.onclick = async () => {
+        if (remove.disabled || !(await confirmDeletion(document, 'Delete reaction?', name.value)))
+          return;
+        window.clearTimeout(editor.timer);
+        if (newEntry?.id === item.id) {
+          newEntry = null;
+          render();
+          return;
+        }
+        await save(() => library.filter((other) => other.id !== item.id));
+      };
       nodes.push(row);
     }
     const list = el('reactionItems');

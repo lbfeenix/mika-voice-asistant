@@ -6,6 +6,8 @@ import re
 import uuid
 from datetime import datetime, timezone
 
+from mika.name_order import name_sort_key
+
 
 def stamp():
     return datetime.now(timezone.utc).isoformat()
@@ -168,9 +170,11 @@ class TopicStorage:
         ids = [row["id"] for row in rows]
         marks = ",".join("?" for _ in ids)
         links = {}
+        db.create_function("topic_name", 1, name_sort_key, deterministic=True)
         for row in db.execute(
             f"""SELECT l.message_id,t.id,t.title,t.state,l.origin FROM topic_links l
-                                 JOIN topics t ON t.id=l.topic_id WHERE l.message_id IN ({marks}) AND t.state!='draft' ORDER BY t.title""",
+                JOIN topics t ON t.id=l.topic_id WHERE l.message_id IN ({marks}) AND t.state!='draft'
+                ORDER BY topic_name(t.title), t.id""",
             ids,
         ):
             links.setdefault(row["message_id"], []).append(dict(row))

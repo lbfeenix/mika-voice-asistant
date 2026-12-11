@@ -29,7 +29,7 @@
 - All voice commands should be editable in settings Event reactions, not hardcoded.
 
 ## Sort items and lists
-- Sort all item listings and lists alphabetically by name, ignore punctuation.
+- Sort item listings alphabetically by name. At every position in the name, sort special characters before digits and digits before letters.
 - When a list contains both system and user-added items, show system items first, then user-added items. Sort each group alphabetically by name.
 
 ## Keep data separate from code, use MVC

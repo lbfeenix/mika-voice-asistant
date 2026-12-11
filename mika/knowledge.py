@@ -5,6 +5,7 @@ from pathlib import Path
 import unicodedata
 import uuid
 
+from mika.name_order import name_sort_key
 from mika.topic_storage import search_terms, stamp
 
 MEMORIES = "memories"
@@ -128,6 +129,7 @@ def _name_key(name):
 
 def _enable_name_sort(db):
     db.create_function("knowledge_name", 1, _name_key, deterministic=True)
+    db.create_function("name_sort_key", 1, name_sort_key, deterministic=True)
 
 
 def _visible_message(db, identifier):
@@ -154,13 +156,13 @@ def _relationships(db, kind, identifier, offset):
         return db.execute(
             f"""SELECT t.* FROM ({TARGETS}) t JOIN knowledge_project_links l
             ON l.kind=t.kind AND l.target_id=t.id WHERE l.project_id=?
-            ORDER BY t.system DESC, knowledge_name(t.title), t.id LIMIT ? OFFSET ?""",
+            ORDER BY t.system DESC, name_sort_key(t.title), t.id LIMIT ? OFFSET ?""",
             (identifier, PAGE_SIZE + 1, offset),
         ).fetchall()
     return db.execute(
         """SELECT 'project' AS kind, p.id, p.title FROM knowledge_projects p
         JOIN knowledge_project_links l ON l.project_id=p.id
-        WHERE l.kind=? AND l.target_id=? ORDER BY knowledge_name(p.title), p.id
+        WHERE l.kind=? AND l.target_id=? ORDER BY name_sort_key(p.title), p.id
         LIMIT ? OFFSET ?""",
         (kind, identifier, PAGE_SIZE, offset),
     ).fetchall()
@@ -185,7 +187,7 @@ def _message_relationships(db, kind, identifier):
             f"""SELECT t.id, t.title, COUNT(*) AS message_count
             FROM topic_links l JOIN messages m ON m.id=l.message_id {joins}
             WHERE {condition} AND m.deleted_at IS NULL
-            GROUP BY t.id ORDER BY knowledge_name(t.title), t.id""",
+            GROUP BY t.id ORDER BY name_sort_key(t.title), t.id""",
             (identifier,),
         )
     }
@@ -202,7 +204,9 @@ def _message_relationships(db, kind, identifier):
         related.setdefault(row["id"], dict(row))["direct"] = True
     return [
         {**row, "kind": target_kind}
-        for row in sorted(related.values(), key=lambda item: (_name_key(item["title"]), item["id"]))
+        for row in sorted(
+            related.values(), key=lambda item: (name_sort_key(item["title"]), item["id"])
+        )
     ]
 
 
@@ -336,7 +340,7 @@ class KnowledgeStorage:
             rows = db.execute(
                 f"""SELECT * FROM ({source})
                 WHERE {" OR ".join(conditions)}
-                ORDER BY system DESC, knowledge_name(title), id LIMIT ? OFFSET ?""",
+                ORDER BY system DESC, name_sort_key(title), id LIMIT ? OFFSET ?""",
                 (*args, PAGE_SIZE + 1, offset),
             ).fetchall()
             result = _page(rows, offset)
@@ -362,7 +366,7 @@ class KnowledgeStorage:
                     END AS activity_at
                     FROM ({TARGETS}) t
                     JOIN knowledge_pins p ON p.kind=t.kind AND p.target_id=t.id
-                    ORDER BY t.system DESC, knowledge_name(t.title), t.id""")
+                    ORDER BY t.system DESC, name_sort_key(t.title), t.id""")
             ]
 
     def knowledge_source(self, value):

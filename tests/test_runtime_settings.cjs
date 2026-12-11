@@ -76,7 +76,17 @@ async function change(w, id, value) {
   assert.deepEqual(config.values, {}, 'Do not save inherited defaults on first load');
   assert.ok(el('resourceEnterSeconds').closest('#resourceSettings'));
   assert.equal(el('resourceEnterSeconds').value, '6');
+  const setTimeout = w.setTimeout.bind(w);
+  let latestTimer;
+  w.setTimeout = (callback, delay, ...args) => {
+    latestTimer = { callback, delay };
+    return setTimeout(callback, delay, ...args);
+  };
   await change(w, 'resourceEnterSeconds', 30);
+  assert.equal(el('settingsToast').textContent, 'Settings saved on the server.');
+  assert.equal(latestTimer.delay, 3000);
+  latestTimer.callback();
+  assert.equal(el('settingsToast').hidden, true);
   assert.equal(el('resourceResumeSeconds').value, '45');
   await change(w, 'resourceResumeSeconds', 0);
   assert.equal(config.values.resourceResumeSeconds, 0);

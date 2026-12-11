@@ -6,6 +6,17 @@ export const commandText = (text) =>
       .replace(/\p{M}/gu, '')
       .match(/[\p{L}\p{N}]+/gu) || []
   ).join(' ');
+
+export function afterCommandPrefix(text, prefix) {
+  const key = commandText(prefix);
+  if (!key || !commandText(text).startsWith(key + ' ')) return '';
+  const tokens = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+  const last = tokens[key.split(' ').length - 1];
+  return text
+    .slice(last.index + last[0].length)
+    .replace(/^[\s,.:;!?—–-]+/u, '')
+    .trim();
+}
 // Narrow correction for an observed Czech STT substitution; no fuzzy substring matching.
 const commandKey = (text) => {
   const phrase = commandText(text);
@@ -76,6 +87,20 @@ export class AnimationCommands {
     this.items = items;
     this.random = random;
     this.lastId = null;
+  }
+  matchWithoutCzechPronouns(text) {
+    const words = text
+      .toLocaleLowerCase('cs')
+      .normalize('NFC')
+      .match(/[\p{L}\p{N}\p{M}]+/gu);
+    if (!words || words.length > 5) return null;
+    const remaining = words.filter((word) => word !== 'si' && word !== 'mi');
+    if (!remaining.length || remaining.length === words.length) return null;
+    const phrase = commandText(remaining.join(' '));
+    const matches = this.items().filter((item) =>
+      (item.rules?.commands || []).some((command) => commandText(command) === phrase),
+    );
+    return matches.length === 1 ? matches[0] : null;
   }
   match(text, { allowSimilar = false, peek = false } = {}) {
     const phrase = commandKey(text);

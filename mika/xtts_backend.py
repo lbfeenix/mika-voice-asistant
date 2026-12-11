@@ -13,6 +13,7 @@ import subprocess
 import threading
 from mika.xtts_resources import manifest
 from mika.component_config import component_enabled
+from mika.name_order import name_sort_key
 from mika.process_tree import close_owned_process_tree, start_owned_process
 
 MODEL_FILES = ("config.json", "vocab.json", "model.pth", "speakers_xtts.pth", "LICENSE.txt")
@@ -135,7 +136,8 @@ class XttsBackend:
                 "model_card_url": "https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt",
             }
             for item in sorted(
-                self.items.values(), key=lambda item: (item["language"], item["name"])
+                self.items.values(),
+                key=lambda item: (item["language"], name_sort_key(item["name"])),
             )
         ]
 

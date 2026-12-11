@@ -217,11 +217,13 @@ nebo projektu jako samostatné bubliny. Volba **Zobrazovat připnuté bubliny** 
 viditelnost v obou scénách. Více popisuje [Mapa znalostí](conversation.cs.md#mapa-znalostí-paměť-a-projekty).
 
 Bubliny se objeví kolem hologramu nebo Avatara. Kliknutí otevře malé okno s detailem připnuté položky.
-U Avatara vychází velikost bublin z výchozího portrétu. Při plynulém oddálení na celou postavu
-se bubliny postupně zmenšují spolu s postavou.
+Při zoomování mezi záběry **Portrét** a **Celá postava** drží bubliny u Avatara stejnou velikost.
+Při oddalování se ve stejném rozsahu vyrovnává i zmenšování odstupu bublin od hlavy na obrazovce.
+Při přiblížení za hranici portrétu se bubliny zvětšují. Při oddálení za záběr celé postavy se zmenšují.
 Pružné spojnice sledují hlavu Avatara. Bubliny ji následují s mírným zpožděním a po pohybu
 se zhoupnou jako balónky. Při systémovém nastavení omezeného pohybu následují hlavu okamžitě
 a bez zhoupnutí.
+Když se bublina dostane mimo viditelnou část scény, její spojnice zůstává viditelná až k okraji.
 U Jarvise se při přiblížení bubliny rozestoupí a jejich průměr je omezen velikostí po použití **Reset pozice**.
 Připnuté bubliny se rozmisťují kolem středu ve třech rozměrech. Po změně
 obsahu se během přibližně 2,4 sekundy zvětší a posunou dál od středu až na svou běžnou

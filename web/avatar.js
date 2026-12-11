@@ -112,6 +112,8 @@ const orbitHeadWorld = new THREE.Vector3();
 const orbitHead = { offset: [0, 0, 0], layout: 0 };
 let orbitHeadBone;
 let orbitUnit = 1;
+let orbitBodyDistance = 1;
+let orbitDepthOffset = 0;
 let orbitRevision = 0;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 if (reduced.matches && !window.HlasSettings?.has('avatarIdle')) el('avatarIdle').checked = false;
@@ -347,7 +349,7 @@ function cameraFrame(view, direction, aspect) {
       direction,
     });
   const target = new THREE.Vector3(0, modelHeight * (portrait ? 0.83 : 0.51), 0);
-  const span = modelHeight * (portrait ? 0.333 : 0.98);
+  const span = modelHeight * (portrait ? 0.333 : 1.1128);
   let distance =
     (span / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))) * Math.max(1, 1 / aspect);
   if (portrait) distance *= PORTRAIT_DISTANCE_SCALE;
@@ -356,9 +358,10 @@ function cameraFrame(view, direction, aspect) {
 function frameOrbit() {
   if (!stage.clientWidth || !stage.clientHeight) return;
   const aspect = stage.clientWidth / stage.clientHeight;
-  const { target, distance } = cameraFrame('portrait', new THREE.Vector3(0, 0, 1), aspect);
-  // Keep the neutral layout in model space so the camera alone drives the zoom.
+  const direction = new THREE.Vector3(0, 0, 1);
+  const { target, distance } = cameraFrame('portrait', direction, aspect);
   orbitAnchor.copy(target);
+  orbitBodyDistance = cameraFrame('body', direction, aspect).distance;
   orbitUnit =
     distance * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(aspect, 1) * 0.94;
   orbitHead.layout++;
@@ -392,6 +395,24 @@ function resize() {
   if (cameraState) cameraState.resize();
   else frameCamera();
 }
+function updateOrbitFraming() {
+  const portraitDistance = cameraFrame(
+    'portrait',
+    orbitVertex.setFromMatrixColumn(camera.matrixWorld, 2),
+    camera.aspect,
+  ).distance;
+  const cameraDistance = camera.position.distanceTo(controls.target);
+  const zoomRange = Math.max(0, orbitBodyDistance - portraitDistance);
+  const zoomWithinRange = THREE.MathUtils.clamp(cameraDistance - portraitDistance, 0, zoomRange);
+  // Cancel changes in depth within the preset range, keeping each bubble's relative depth.
+  const anchorDepth = -orbitVertex.copy(orbitAnchor).applyMatrix4(camera.matrixWorldInverse).z;
+  const depthOffset = zoomRange > 0 ? cameraDistance - zoomWithinRange - anchorDepth : 0;
+  if (!orbitCamera.equals(camera.matrixWorld) || depthOffset !== orbitDepthOffset) {
+    orbitCamera.copy(camera.matrixWorld);
+    orbitDepthOffset = depthOffset;
+    orbitRevision++;
+  }
+}
 function projectOrbitVertex([x, y, z]) {
   orbitVertex
     .set(x * orbitUnit, -y * orbitUnit, z * orbitUnit)
@@ -399,12 +420,14 @@ function projectOrbitVertex([x, y, z]) {
     .applyMatrix4(camera.matrixWorldInverse);
   const distance = -orbitVertex.z;
   if (distance <= camera.near || distance >= camera.far) return null;
-  const scale = (camera.projectionMatrix.elements[5] * viewHeight * orbitUnit) / (2 * distance);
+  const projectionScale = (camera.projectionMatrix.elements[5] * viewHeight * orbitUnit) / 2;
+  const bubbleDistance = Math.max(camera.near, distance + orbitDepthOffset);
   orbitVertex.applyMatrix4(camera.projectionMatrix);
   return {
     x: ((1 + orbitVertex.x) * viewWidth) / 2,
     y: ((1 - orbitVertex.y) * viewHeight) / 2,
-    scale,
+    scale: projectionScale / distance,
+    bubbleScale: projectionScale / bubbleDistance,
     depth: -distance,
   };
 }
@@ -700,10 +723,7 @@ function animate(now, dt) {
   }
   const orbit = window.HlasProjectOrbit;
   if (orbit?.active) {
-    if (!orbitCamera.equals(camera.matrixWorld)) {
-      orbitCamera.copy(camera.matrixWorld);
-      orbitRevision++;
-    }
+    updateOrbitFraming();
     orbitHeadBone.localToWorld(orbitHeadWorld.copy(orbitHeadLocal)).sub(orbitHeadRest);
     orbitHead.offset[0] = orbitHeadWorld.x / orbitUnit;
     orbitHead.offset[1] = -orbitHeadWorld.y / orbitUnit;

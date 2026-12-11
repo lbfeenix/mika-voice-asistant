@@ -543,7 +543,8 @@ přestaň tančit</textarea>
     </p>
     <label for="musicSource">Music source</label>
     <select id="musicSource">
-      <option value="microphone">Microphone selected above</option>
+      <option value="local-player">Local MP3 player</option>
+      <option value="microphone" selected>Microphone selected above</option>
       <option value="shared">Shared tab or computer audio</option>
       <option value="windows-loopback">Computer audio through Windows (WASAPI)</option>
     </select>
@@ -695,6 +696,17 @@ přestaň tančit</textarea>
       </p>
     </details>
   </details>
+  <details id="musicPlaybackSettings" class="card settings-panel">
+    <summary>Music playback</summary>
+    <label for="musicDirectory">Base music directory</label>
+    <input id="musicDirectory" type="text" spellcheck="false" maxlength="32767" />
+    <p class="hint">Enter the absolute path to the folder containing your MP3 files.</p>
+    <button id="refreshMusicIndex" type="button" class="secondary" disabled>
+      Refresh music index
+    </button>
+    <p id="musicIndexStatus" class="hint" role="status" data-i18n-ignore hidden></p>
+  </details>
+
   <details id="recognitionSettings" class="card settings-panel">
     <summary>Speech to text (STT)</summary>
     <label class="checkbox">
@@ -2040,6 +2052,9 @@ Konec</textarea>
               data-i18n-ignore
             ></textarea>
           </label>
+          <p class="hint" data-reaction-part="playback-artist-hint" hidden>
+            Enter command beginnings here. Say or type the artist name after the phrase.
+          </p>
           <label data-reaction-part="text-cs">
             Responses (Czech) · one variant per line
             <textarea rows="2" maxlength="40039" data-field="text-cs" data-i18n-ignore></textarea>
@@ -2066,7 +2081,9 @@ Konec</textarea>
           </p>
         </details>
         <div class="vrma-item-heading">
-          <button type="button" class="vrma-icon" data-reaction-part="preview">▶</button>
+          <button type="button" class="vrma-icon" data-reaction-part="preview">
+            <span class="ph-light ph-play" aria-hidden="true"></span>
+          </button>
           <button type="button" class="vrma-icon" data-reaction-part="remove">
             <span class="ph-light ph-trash" aria-hidden="true"></span>
           </button>

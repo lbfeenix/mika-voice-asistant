@@ -259,11 +259,15 @@ w.HTMLDialogElement.prototype.close = function (value) {
   const bundledGroup = d.querySelector('[data-group="builtin-reaction"]');
   assert.equal(bundledGroup.querySelector('[data-autosave]').disabled, true);
   assert.equal(bundledGroup.querySelector('input[type="file"]'), null);
-  assert.equal(bundledGroup.querySelector(':scope > .vrma-item-heading').childElementCount, 1);
+  assert.equal(bundledGroup.querySelector(':scope > .vrma-item-heading').childElementCount, 2);
+  const bundledRemove = action('Delete reaction', bundledGroup);
+  assert.equal(bundledRemove.disabled, true);
+  assert.ok(bundledRemove.querySelector('.ph-trash'));
   assert.equal(bundledGroup.querySelector('textarea'), null);
   assert.equal(bundledGroup.querySelector('[data-preview]').disabled, false);
   w.dispatchEvent(new w.Event('hlas:speech-state'));
   assert.equal(bundledGroup.querySelector('[data-autosave]').disabled, true);
+  assert.equal(bundledRemove.disabled, true);
   dom.window.close();
   console.log('OK: generated library, replacement, errors, offline preview, rename and deletion.');
 })().catch((error) => {

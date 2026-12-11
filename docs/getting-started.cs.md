@@ -75,7 +75,7 @@ v prohlížeči pro místní adresu Miky povolené automatické přehrávání z
 
 ## Nápověda v aplikaci
 
-Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno se záložkami **Readme** a **Povely**. Readme nabízí témata dokumentace v jazyce rozhraní; Povely zobrazují aktuální hlasové a psané příkazy podle jazyka rozhovoru a nastavení. Zavřete ho tlačítkem **Zavřít** nebo klávesou Escape. Přehled se načítá z `README.md` nebo `README.cs.md` a jednotlivá témata z adresáře `docs/`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
+Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno se záložkami **Readme** a **Povely**. Readme nabízí témata dokumentace v jazyce rozhraní. Povely zobrazují aktuální hlasové a psané příkazy podle jazyka rozhovoru a nastavení. Zobrazují také systémové události bez spouštěcí fráze v aktuálním jazyce. U těchto událostí je ve sloupci s povelem pomlčka. Kliknutím na název akce otevřeš nastavení její reakce. Okno zavřeš tlačítkem **Zavřít** nebo klávesou Escape. Přehled se načítá z `README.md` nebo `README.cs.md` a jednotlivá témata z adresáře `docs/`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
 
 ## Zásadní požadavek: nezávislé volitelné komponenty
 

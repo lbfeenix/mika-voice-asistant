@@ -168,7 +168,9 @@
     for (const identifier of selected) {
       if (!labels.has(identifier)) labels.set(identifier, `${identifier} ${t('(unavailable)')}`);
     }
-    const entries = [...labels].sort((left, right) => left[1].localeCompare(right[1]));
+    const locale = document.documentElement.lang || 'en';
+    const compare = window.HlasNameOrder?.(locale) ?? new Intl.Collator(locale).compare;
+    const entries = [...labels].sort((left, right) => compare(left[1], right[1]));
     const items = entries.map(([identifier, name]) => {
       const item = cloneTemplate('googleAgendaItemTemplate');
       const checkbox = item.querySelector('[data-source-select]');
@@ -366,12 +368,12 @@
       const { events, hasCalendars, unavailable } = await request('/events', { today });
       if (current !== upcomingRequest || !upcoming.open) return;
       const locale = document.documentElement.lang || 'en';
-      const names = new Intl.Collator(locale);
+      const compare = window.HlasNameOrder?.(locale) ?? new Intl.Collator(locale).compare;
       const rows = events.map((event) => ({
         ...event,
         sortTime: new Date(event.allDay ? `${event.start}T00:00:00` : event.start).getTime(),
       }));
-      rows.sort((a, b) => a.sortTime - b.sortTime || names.compare(a.title, b.title));
+      rows.sort((a, b) => a.sortTime - b.sortTime || compare(a.title, b.title));
       const fragment = document.createDocumentFragment();
       for (const event of rows) {
         const row = cloneTemplate('googleUpcomingEventTemplate');

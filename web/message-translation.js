@@ -92,6 +92,8 @@
     else if (state.phase === 'error') {
       note(state.error, true);
       if (state.conflicts?.length) {
+        const locale = window.HlasI18n?.locale || 'en-US';
+        const compare = window.HlasNameOrder?.(locale) ?? new Intl.Collator(locale).compare;
         const ids = new Set(state.conflicts.flatMap((conflict) => conflict.eventIds)),
           reactions = window.HlasReactions,
           labels = [...ids]
@@ -99,11 +101,7 @@
               const item = reactions?.library.find((item) => item.id === id);
               return { label: item ? reactions.label(item) : id, custom: item?.event === 'custom' };
             })
-            .sort(
-              (a, b) =>
-                Number(a.custom) - Number(b.custom) ||
-                a.label.localeCompare(b.label, window.HlasI18n?.locale || 'en-US'),
-            )
+            .sort((a, b) => Number(a.custom) - Number(b.custom) || compare(a.label, b.label))
             .map((item) => item.label);
         status.textContent += ' ' + t('Conflicting events: {0}.').replace('{0}', labels.join(', '));
       }

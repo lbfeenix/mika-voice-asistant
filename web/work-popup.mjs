@@ -1,4 +1,5 @@
 import { commandText } from './avatar-commands.mjs';
+import { createNameComparator } from './library-order.mjs';
 
 function afterAddress(text, address) {
   const source = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
@@ -88,7 +89,8 @@ export function mountWorkPopup(document, window) {
     const items = catalog().filter(
       (item) => applicable(item.definition.event) && item.phrases.length,
     );
-    items.sort((a, b) => a.label.localeCompare(b.label, el('uiLanguage')?.value || 'en'));
+    const compareCommands = createNameComparator(el('uiLanguage')?.value || 'en');
+    items.sort((a, b) => compareCommands(a.label, b.label));
     el('cameraPhotoCommands').textContent = items
       .map((item) => `${item.label}: ${address}, ${item.phrases[0]}`)
       .join(' · ');
@@ -101,17 +103,16 @@ export function mountWorkPopup(document, window) {
       );
     }
     const select = el('workTool');
-    const options = [...select.options].sort((a, b) =>
-      a.textContent.localeCompare(b.textContent, window.HlasI18n?.language || 'en'),
-    );
+    const compare = createNameComparator(window.HlasI18n?.language || 'en');
+    const options = [...select.options].sort((a, b) => compare(a.textContent, b.textContent));
     if (options.some((option, index) => select.options[index] !== option)) {
       select.replaceChildren(...options);
       select.value = current || '';
     }
     const buttons = [...supplementOptions.children].sort((a, b) =>
-      t(tools.get(a.dataset.workOpen)?.label || '').localeCompare(
+      compare(
+        t(tools.get(a.dataset.workOpen)?.label || ''),
         t(tools.get(b.dataset.workOpen)?.label || ''),
-        window.HlasI18n?.language || 'en',
       ),
     );
     if (buttons.some((button, index) => supplementOptions.children[index] !== button))
@@ -244,8 +245,9 @@ export function mountWorkPopup(document, window) {
         else void perform(Object.keys(entry.events).find((event) => entry.events[event].open));
       });
       el('workTool').add(new window.Option(t(entry.label), id));
+      const compare = createNameComparator(el('uiLanguage')?.value || 'en');
       const options = [...el('workTool').options].sort((a, b) =>
-        a.textContent.localeCompare(b.textContent, el('uiLanguage')?.value || 'en'),
+        compare(a.textContent, b.textContent),
       );
       el('workTool').replaceChildren(...options);
       for (const event of Object.keys(entry.events))

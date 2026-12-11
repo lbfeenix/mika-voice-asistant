@@ -170,16 +170,14 @@ export class VRMAUI {
         };
       const remove = row.querySelector('[data-action="remove"]');
       this.actionIcon(remove, 'Delete', item.name, 'ph-light ph-trash');
-      remove.disabled = this.busy;
       remove.dataset.removeAnimation = item.id;
-      remove.setAttribute('aria-label', 'Delete animation ' + item.name);
       remove.onclick = async () => {
+        if (remove.disabled) return;
         const current = this.findItem(item.id) || item;
         if (await confirmDeletion(this.document, 'Delete animation?', current.name))
           return this.remove(current);
       };
       row.dataset.animationId = item.id;
-      if (item.system || item.builtin) remove.remove();
       const editor = this.ruleEditor(item, row.querySelector('[data-animation-part="rules"]'));
       if (item.builtin)
         for (const field of editor.querySelectorAll('input,textarea,select,button'))
@@ -225,10 +223,8 @@ export class VRMAUI {
       play.disabled = !this.ready || this.busy;
       this.playIcon(play, item);
       const remove = row.querySelector('[data-remove-animation]');
-      if (remove) {
-        remove.disabled = this.busy;
-        remove.setAttribute('aria-label', 'Delete animation ' + item.name);
-      }
+      remove.disabled = this.busy || Boolean(item.system || item.builtin);
+      remove.setAttribute('aria-label', 'Delete animation ' + item.name);
       const download = row.querySelector('[data-download-animation]');
       download.download = item.name + '.vrma';
       download.setAttribute('aria-label', 'Download animation ' + item.name);
@@ -763,7 +759,7 @@ export class VRMAUI {
   }
 
   async remove(item) {
-    if (this.busy || item.system) return;
+    if (this.busy || item.system || item.builtin) return;
     this.busy = true;
     await this.flush(true);
     this.render();

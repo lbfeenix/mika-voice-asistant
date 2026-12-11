@@ -1,6 +1,7 @@
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createNameComparator } = require('../web/library-order.mjs');
 
 const root = path.resolve(__dirname, '..');
 const filename = 'ne_50m_admin_0_countries.geojson';
@@ -26,7 +27,8 @@ const countries = JSON.parse(input).features.map(({ properties }) => {
   };
 });
 
-countries.sort((a, b) => a.name.localeCompare(b.name, 'en', { ignorePunctuation: true }));
+const compare = createNameComparator('en');
+countries.sort((a, b) => compare(a.name, b.name));
 const data = {
   source: {
     name: 'Natural Earth 1:50m Admin 0 countries',

@@ -2,6 +2,11 @@
   'use strict';
   const el = (id) => document.getElementById(id),
     settings = window.HlasSettings;
+  function nameOrder() {
+    const locale = document.documentElement.lang || 'en';
+    const options = { sensitivity: 'base', numeric: true };
+    return window.HlasNameOrder?.(locale, options) ?? new Intl.Collator(locale, options).compare;
+  }
   let items = [],
     frames = [],
     busy = false;
@@ -106,12 +111,8 @@
       new Set(catalog.frames.map((frame) => frame.id)).size !== catalog.frames.length
     )
       throw new Error('Invalid picture frame catalog.');
-    frames = [...catalog.frames].sort((a, b) =>
-      a.name.localeCompare(b.name, document.documentElement.lang || 'en', {
-        numeric: true,
-        sensitivity: 'base',
-      }),
-    );
+    const compare = nameOrder();
+    frames = [...catalog.frames].sort((a, b) => compare(a.name, b.name));
     const empty = document.createElement('option');
     empty.value = '';
     empty.textContent = 'No frame';
@@ -166,13 +167,9 @@
   }
   async function refresh() {
     const catalog = await request('/api/display/images');
+    const compare = nameOrder();
     items = [...catalog.items].sort(
-      (a, b) =>
-        Number(!!b.builtin) - Number(!!a.builtin) ||
-        a.name.localeCompare(b.name, document.documentElement.lang || 'en', {
-          numeric: true,
-          sensitivity: 'base',
-        }),
+      (a, b) => Number(!!b.builtin) - Number(!!a.builtin) || compare(a.name, b.name),
     );
     const node = el('avatarBackgroundImage');
     const empty = document.createElement('option');

@@ -14,6 +14,7 @@ import threading
 import time
 
 from mika.codex_limits import MonitorError, codex_command
+from mika.name_order import name_sort_key
 from mika.process_tree import ProcessTree, close_owned_process_tree, start_owned_process
 
 
@@ -274,7 +275,7 @@ class DevelopmentTask:
             path = self.project_file(value)
             if path:
                 files.add(str(path.relative_to(self.project)))
-        self.state["files"] = sorted(files, key=str.casefold)
+        self.state["files"] = sorted(files, key=name_sort_key)
 
     def publish_diff(self, diff):
         self.state["diff"] = diff[:64_000]
@@ -664,7 +665,9 @@ class AcpTask(DevelopmentTask):
             if changes:
                 complete_diffs = [
                     (path, old, new)
-                    for path, (old, new) in sorted(self.diffs.items())
+                    for path, (old, new) in sorted(
+                        self.diffs.items(), key=lambda item: name_sort_key(item[0])
+                    )
                     if len(old) + len(new) <= 128_000
                 ]
                 self.publish_diff(

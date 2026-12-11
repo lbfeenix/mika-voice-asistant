@@ -98,6 +98,7 @@
     window.HlasSettings?.setChatVisible?.(visible);
   };
   window.HlasConversationView = {
+    openSettings,
     async focusQuestion() {
       if (window.HlasDesktop?.companion) await window.HlasDesktop.showWindow();
       if (chatPanel.hidden) setSidePanelsVisible(true);
@@ -177,10 +178,15 @@
   const settingsVisibilityChanged = () =>
     window.dispatchEvent(new CustomEvent('hlas:settings-visibility'));
   settingsDialog.addEventListener('close', settingsVisibilityChanged);
+  function openSettings(opener, sectionId) {
+    window.HlasDialogs.show(settingsDialog, opener);
+    const index = settingsSections.findIndex((section) => section.id === sectionId);
+    if (index >= 0) selectSettingsTab(index);
+    else settingsVisibilityChanged();
+  }
   el('openSettings').onclick = ({ currentTarget }) => {
     if (window.HlasDialogs.closeFrom(settingsDialog, currentTarget)) return;
-    window.HlasDialogs.show(settingsDialog, currentTarget);
-    settingsVisibilityChanged();
+    openSettings(currentTarget);
   };
   el('closeSettings').onclick = () => settingsDialog.close();
   function toggleListening(value) {

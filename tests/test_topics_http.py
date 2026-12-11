@@ -149,6 +149,17 @@ class TopicHttp(unittest.TestCase):
         self.assertIsNone(self.get(f"{path}?message={self.ids[0]}", headers)["source"])
         self.assertEqual(detail("memory", memory)["items"][0]["content"], "Tripod")
 
+    def test_knowledge_catalog_sorts_symbols_before_digits_and_letters(self):
+        names = ["Ab", "A10", "A2", "A_1", "A__0", "10", "2", "™", "_Mix"]
+        for title in names:
+            self.store.change_knowledge({"action": "save", "kind": "memory", "title": title})
+        catalog = self.get("/api/chat/knowledge?kind=memory", {"X-Local-Token": server.APP_TOKEN})
+        self.assertEqual(catalog["items"][0]["id"], "memories")
+        self.assertEqual(
+            [item["title"] for item in catalog["items"][1:]],
+            ["_Mix", "™", "2", "10", "A__0", "A_1", "A2", "A10", "Ab"],
+        )
+
     def test_knowledge_overview_counts_visible_messages(self):
         headers = {"X-Local-Token": server.APP_TOKEN}
         path = "/api/chat/knowledge?overview=1"

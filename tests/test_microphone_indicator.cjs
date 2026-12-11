@@ -50,7 +50,8 @@ const expire = () => {
     'The microphone control replaces the separate indicator',
   );
   assert.equal(el('openNotifications').previousElementSibling.id, 'stopConversation');
-  assert.equal(el('openNotifications').nextElementSibling.id, 'openKnowledge');
+  assert.equal(el('openNotifications').nextElementSibling.id, 'openMusicPlayer');
+  assert.equal(el('openMusicPlayer').nextElementSibling.id, 'openKnowledge');
   assert.equal(el('openKnowledge').nextElementSibling.id, 'openSettings');
   assert.equal(el('openSettings').nextElementSibling.id, 'openHelp');
   assert.equal(el('toggleChat').previousElementSibling.id, 'openHelp');

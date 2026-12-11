@@ -284,45 +284,64 @@
       const projectBubble = avatar
         ? ([x, y, z]) => project([x + offset[0], y + offset[1], z + offset[2]])
         : project;
-      const point = projectBubble(item.point);
-      const scale = point ? Math.min(point.scale, point.maxBubbleScale ?? point.scale) : 0;
+      const projectedCenter = projectBubble(item.point);
+      if (!projectedCenter) {
+        item.button.hidden = true;
+        continue;
+      }
+      const restCenter = avatar ? project(offset) : center;
+      const scale =
+        projectedCenter.bubbleScale ??
+        Math.min(projectedCenter.scale, projectedCenter.maxBubbleScale ?? projectedCenter.scale);
+      const meshScale = scale / projectedCenter.scale;
+      // Use the same zoom compensation for the avatar bubble's size and distance from the head.
+      const point =
+        avatar && restCenter && meshScale !== 1
+          ? {
+              ...projectedCenter,
+              x: restCenter.x + (projectedCenter.x - restCenter.x) * meshScale,
+              y: restCenter.y + (projectedCenter.y - restCenter.y) * meshScale,
+            }
+          : projectedCenter;
       const radius = Math.max(12, item.radius * scale);
       const visible =
-        point &&
         point.x + radius > 0 &&
         point.x - radius < width &&
         point.y + radius > 0 &&
         point.y - radius < height;
       item.button.hidden = !visible;
-      if (visible) {
-        const restCenter = avatar ? project(offset) : center;
-        const depth = restCenter ? (point.depth - restCenter.depth) / depthUnit : 0;
-        const rear = Math.min(1, Math.max(0, -depth / (Math.hypot(...item.point) * 0.8)));
-        const opacity = 1 - 0.75 * rear;
-        bubbles.push({
-          item,
-          point,
-          radius,
-          opacity,
-          restCenter,
-          projectBubble,
-          meshScale: scale / point.scale,
-        });
-      }
+      const depth = restCenter ? (point.depth - restCenter.depth) / depthUnit : 0;
+      const rear = Math.min(1, Math.max(0, -depth / (Math.hypot(...item.point) * 0.8)));
+      const opacity = 1 - 0.75 * rear;
+      bubbles.push({
+        item,
+        point,
+        radius,
+        opacity,
+        restCenter,
+        projectBubble,
+        projectedCenter,
+        meshScale,
+        visible,
+      });
     }
     // Both projection adapters return a depth that grows towards the viewer.
     bubbles.sort((a, b) => a.point.depth - b.point.depth);
     for (const { point, radius, opacity, restCenter } of bubbles)
       drawLink(center, point, radius, opacity, avatar ? restCenter : null);
-    bubbles.forEach(({ item, point, radius, opacity, meshScale, projectBubble }, index) => {
-      drawBubble(point, radius, item, projectBubble, opacity, meshScale);
-      item.button.style.left = `${point.x}px`;
-      item.button.style.top = `${point.y}px`;
-      item.button.style.width = item.button.style.height = `${Math.max(32, radius * 2)}px`;
-      item.button.style.zIndex = index + 1;
-      item.button.firstElementChild.style.setProperty('--orb-depth-opacity', opacity);
-      item.button.lastElementChild.style.setProperty('--orb-depth-opacity', opacity);
-    });
+    bubbles
+      .filter(({ visible }) => visible)
+      .forEach(
+        ({ item, point, radius, opacity, projectedCenter, meshScale, projectBubble }, index) => {
+          drawBubble(point, radius, item, projectBubble, opacity, projectedCenter, meshScale);
+          item.button.style.left = `${point.x}px`;
+          item.button.style.top = `${point.y}px`;
+          item.button.style.width = item.button.style.height = `${Math.max(32, radius * 2)}px`;
+          item.button.style.zIndex = index + 1;
+          item.button.firstElementChild.style.setProperty('--orb-depth-opacity', opacity);
+          item.button.lastElementChild.style.setProperty('--orb-depth-opacity', opacity);
+        },
+      );
   }
 
   function drawLink(center, point, radius, opacity, restCenter) {
@@ -367,7 +386,7 @@
     context.globalAlpha = 1;
   }
 
-  function drawBubble({ x, y }, radius, item, project, opacity, meshScale) {
+  function drawBubble({ x, y }, radius, item, project, opacity, projectedCenter, meshScale) {
     const fill = context.createRadialGradient(
       x - radius * 0.32,
       y - radius * 0.38,
@@ -404,8 +423,8 @@
           started = false;
           continue;
         }
-        const meshX = x + (projected.x - x) * meshScale;
-        const meshY = y + (projected.y - y) * meshScale;
+        const meshX = x + (projected.x - projectedCenter.x) * meshScale;
+        const meshY = y + (projected.y - projectedCenter.y) * meshScale;
         if (started) context.lineTo(meshX, meshY);
         else context.moveTo(meshX, meshY);
         started = true;

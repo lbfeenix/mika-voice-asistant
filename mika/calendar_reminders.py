@@ -7,6 +7,7 @@ import threading
 import time
 
 from mika.google_agenda import GoogleAgendaError, selected_open_tasks
+from mika.name_order import name_sort_key
 
 
 SYNC_INTERVALS = (30, 60, 300, 600, 1800, 3600)
@@ -156,10 +157,10 @@ def sidebar_agenda(agenda, selection, now, today, zone):
                 row["title"] = title
             row["calendars"].append(source)
 
-    closest = sorted(items.values(), key=lambda item: (item[0], item[1]["title"].casefold()))
+    closest = sorted(items.values(), key=lambda item: (item[0], name_sort_key(item[1]["title"])))
     events = [row for _, row in closest[:limit]]
     for row in events:
-        row["calendars"].sort(key=lambda source: source["name"].casefold())
+        row["calendars"].sort(key=lambda source: name_sort_key(source["name"]))
     result = {"events": events, "hasCalendars": bool(calendars)}
     for key, output in (("holidayCalendarIds", "holidays"), ("nameDayCalendarIds", "nameDays")):
         result[output], failed = calendar_day_titles(agenda, selection.get(key, []), today, zone)
@@ -196,7 +197,7 @@ def calendar_day_titles(agenda, calendars, today, zone):
             title = " ".join((event.get("summary") or "").split())
             if matches and title:
                 titles.add(title)
-    return sorted(titles, key=str.casefold) if len(calendars) > unavailable else None, unavailable
+    return sorted(titles, key=name_sort_key) if len(calendars) > unavailable else None, unavailable
 
 
 def _task_reminder_window(today, remind_at):

@@ -2,7 +2,7 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated December 10, 2026.
+Open tasks and deferred ideas. Updated December 11, 2026.
 Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
 Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
@@ -99,55 +99,11 @@ change after it succeeds.
   Apply the saved change immediately in the open window. Then use the same path for LLM switching.
   [Application appearance](docs/settings.md#appearance)
 
-## 💡 Music player and playback controls
+## 💡 Music: saved links to tracks and playlists
 
-**High priority.** Start with a local MP3 player and connect it to a separate effects module.
-YouTube Music is the next source. SoundCloud and Spotify have lower priority.
-
-### Effects module
-
-Process audio in a separate module independent of the player, queue and source file format.
-The first source will be the MP3 player. Make the same algorithms and controls available through
-a shared interface for TTS, ambient sounds and other sources as needed. Each connected source
-can enable and configure effects independently. Processing happens during playback and leaves
-source files intact.
-
-- **Ambient mode.** Mix in an optional layer of noise, rain or other background sound, with its own volume.
-- **Bilateral mode.** Pan sound smoothly between the left and right ear. Allow speed and intensity
-  adjustments and preserve the original stereo channels.
-- **Focus mode.** Gently reduce distracting frequencies or dynamic peaks. Depending on the recording,
-  soften prominent highs or vocals. How much vocal attenuation is possible depends on the mix.
-
-### Local MP3 player
-
-- **Directories.** In the popup, choose the configured base directory or one within it. Include MP3
-  files in the selected directory and all its subdirectories at any depth.
-- **Effects.** Offer **No effect**, **Ambient**, **Bilateral** and **Focus**. Allow only one active
-  effect at a time. For Ambient, show mix level and several supplied backgrounds such as rain or
-  noise. For Bilateral, show pan intensity and speed. For Focus, show attenuation intensity.
-  Hide effect settings when **No effect** is selected.
-- **Voice and text commands.** Start and control playback from the conversation. Connect the player
-  to the existing [beat analysis and dance](docs/music-and-dance.md) so playback and dancing can
-  be controlled independently.
-- **Settings.** Add a main **Music playback** section, initially with just the music base directory.
-- **Popup controls.** Play, pause, resume or stop and return to the start of the track. Add previous
-  and next controls, plus a seek slider showing elapsed time and total duration. Give music its own
-  volume slider and a mute control that restores the previous level. Use the existing Phosphor
-  icons with accessible names.
-- **Sorting and track selection.** Offer sort field, direction and shuffle in the popup. Show the
-  queue with the active track marked and allow choosing another track directly. Plan for title
-  and artist search and queue management. Repeating the current track or the queue is optional.
-- **Playback information.** Show the selected directory and current filename. Use available
-  metadata to show title, artist, album and release year.
-
-### Additional music sources
-
-- **SoundCloud.** For occasional use, start by opening a saved track or playlist link.
-- **Spotify.** Use general Windows media session controls if Spotify exposes a session. Direct
-  Spotify API integration is outside the plan. Dancing can use existing WASAPI capture.
-- **YouTube Music.** Start external sources by opening saved playlists in the signed-in browser.
-  Determine when playback can start and which commands (pause, resume and next track) the
-  browser exposes through its Windows media session.
+In the music player’s **Open** menu, support saving and opening links to specific YouTube Music
+playlists, followed by SoundCloud tracks and playlists. Open the links in the signed-in browser
+and use the available Windows media session for playback controls.
 
 ## 💡 Jarvis: further hologram development
 
@@ -326,6 +282,13 @@ Claude Code and GitHub Copilot use ACP. A direct voice command bypasses Mika’s
 model. A free-form request can use the model’s local tool to copy the original transcript into
 the draft. Phrases and replies have their own event reactions.
 [Usage](docs/development-tasks.md#voice-input-for-development-tasks-in-vs-code-projects)
+
+## ✔️ Local MP3 player and Windows media sessions
+
+The local library has a metadata index, folder selection, an editable queue, audio effects and
+commands for playback and artist selection. The player provides a separate audio source for
+avatar dancing. External controls follow the capabilities of each Windows media session.
+Direct Spotify API integration remains outside the plan. [Music and avatar dance](docs/music-and-dance.md#local-mp3-player)
 
 ## ❌ 3D avatar environment
 

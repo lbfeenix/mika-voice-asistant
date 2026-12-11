@@ -2,7 +2,7 @@ import readPageHtml from './page-fixture.cjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { sortLibraryItems } from '../web/library-order.mjs';
+import { createNameComparator, sortLibraryItems } from '../web/library-order.mjs';
 import { mountReactions } from '../web/reactions.mjs';
 import { mountStates } from '../web/states.mjs';
 
@@ -19,6 +19,12 @@ assert.deepEqual(
   expected,
 );
 assert.deepEqual(items, original, 'Rendering must not mutate the source catalog');
+assert.deepEqual(
+  ['Ab', 'A10', 'a2', 'A_1', 'A__0', 'Chata', 'Citron', 'Čaj', '10', '2', '™', '_mix'].sort(
+    createNameComparator('cs'),
+  ),
+  ['_mix', '™', '2', '10', 'A__0', 'A_1', 'a2', 'A10', 'Ab', 'Citron', 'Čaj', 'Chata'],
+);
 assert.deepEqual(
   sortLibraryItems(
     [

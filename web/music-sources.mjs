@@ -5,6 +5,7 @@ import { NativeMusicInput } from './music-native.mjs';
 // Native provider IDs come from the server; adding Linux needs no new UI branch.
 export class MusicSources {
   constructor(environment = globalThis) {
+    this.environment = environment;
     this.browser = new MusicInput(environment);
     this.native = new NativeMusicInput(environment);
     this.input = null;
@@ -17,7 +18,12 @@ export class MusicSources {
   }
   start(source, options) {
     this.stop();
-    this.input = ['microphone', 'shared'].includes(source) ? this.browser : this.native;
+    this.input =
+      source === 'local-player'
+        ? this.environment.HlasMusicPlayer.createInput()
+        : ['microphone', 'shared'].includes(source)
+          ? this.browser
+          : this.native;
     return this.input.start(source, options);
   }
   sample() {

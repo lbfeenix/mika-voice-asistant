@@ -136,18 +136,17 @@ async function listDevices() {
   if (request !== deviceListRequest) return;
   const selected = $('microphone').value;
   $('microphone').replaceChildren(new Option('System default microphone', ''));
+  const locale = document.documentElement?.lang || 'en';
+  const options = { sensitivity: 'base', numeric: true };
+  const compare =
+    window.HlasNameOrder?.(locale, options) ?? new Intl.Collator(locale, options).compare;
   devices
     .filter((device) => device.deviceId && device.label)
     .map((device) => ({
       deviceId: device.deviceId,
       label: device.label,
     }))
-    .sort((a, b) =>
-      a.label.localeCompare(b.label, document.documentElement?.lang || 'en', {
-        numeric: true,
-        sensitivity: 'base',
-      }),
-    )
+    .sort((a, b) => compare(a.label, b.label))
     .forEach((device) => {
       const option = new Option(device.label, device.deviceId);
       option.dataset.deviceLabel = device.label;

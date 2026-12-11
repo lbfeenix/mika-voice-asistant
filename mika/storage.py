@@ -147,6 +147,7 @@ CHOICES = {
 }
 TEXTS = {
     "developmentProjectPath": 1024,
+    "musicDirectory": 32767,
     "jarvisMotionRepliesCs": 40039,
     "jarvisMotionRepliesEn": 40039,
     "microphone": 256,
@@ -975,7 +976,7 @@ class Store(TopicStorage, KnowledgeStorage):
                     "recording-limit",
                     "recording-warning",
                 }
-                or default["event"].startswith(("work-", "dictation-"))
+                or default["event"].startswith(("work-", "dictation-", "playback-"))
             ) and default["event"] not in existing:
                 item = deepcopy(default)
                 while item["id"] in identifiers:
@@ -987,7 +988,7 @@ class Store(TopicStorage, KnowledgeStorage):
                             for conflict in phrase_conflicts([*items, item], language)
                         ):
                             item["phrases"][language] = []
-                elif item["event"] == "daily-briefing":
+                elif item["event"] == "daily-briefing" or item["event"].startswith("playback-"):
                     for language, phrases in item["phrases"].items():
                         conflicts = {
                             conflict["phrase"]

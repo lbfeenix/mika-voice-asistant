@@ -129,12 +129,14 @@
     const language = el('uiLanguage')?.value || 'en';
     const label = (item) =>
       item.labels?.[language] || item.labels?.en || item.labels?.cs || item.id;
-    const collator = new Intl.Collator(language, { sensitivity: 'base', numeric: true });
+    const options = { sensitivity: 'base', numeric: true };
+    const compare =
+      window.HlasNameOrder?.(language, options) ?? new Intl.Collator(language, options).compare;
     const items = [...(window.HlasVocalLibrary?.groups() || [])].sort(
       (a, b) =>
         Number(!!(b.system || b.builtin)) - Number(!!(a.system || a.builtin)) ||
-        collator.compare(label(a), label(b)) ||
-        collator.compare(a.id, b.id),
+        compare(label(a), label(b)) ||
+        compare(a.id, b.id),
     );
     for (const id of ['waitingVocalGroup', 'monologueVocalGroup']) {
       const node = el(id);
@@ -151,8 +153,8 @@
       ].sort(
         (a, b) =>
           Number(!!(b.system || b.builtin)) - Number(!!(a.system || a.builtin)) ||
-          collator.compare(label(a), label(b)) ||
-          collator.compare(a.id, b.id),
+          compare(label(a), label(b)) ||
+          compare(a.id, b.id),
       );
       node.replaceChildren();
       for (const item of choices) {

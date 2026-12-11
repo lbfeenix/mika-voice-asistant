@@ -148,6 +148,19 @@
               <span class="notification-count" hidden></span>
             </button>
             <button
+              id="openMusicPlayer"
+              type="button"
+              class="secondary header-icon"
+              title="Music player"
+              aria-label="Music player"
+              aria-haspopup="dialog"
+              aria-controls="musicPlayerDialog"
+              aria-expanded="false"
+              data-popup-toggle
+            >
+              <span class="ph-light ph-music-notes" aria-hidden="true"></span>
+            </button>
+            <button
               id="openKnowledge"
               aria-expanded="false"
               data-popup-toggle
@@ -250,6 +263,85 @@
                   </div>
                 </div>
               </section>
+              <p
+                id="musicPlayerCompactTrack"
+                class="music-player-compact-track"
+                data-i18n-ignore
+                hidden
+              ></p>
+              <div
+                id="musicPlayerCompact"
+                class="music-player-controls music-player-compact"
+                role="group"
+                aria-label="Music player"
+                hidden
+              >
+                <button
+                  type="button"
+                  class="secondary"
+                  data-music-control="Mute"
+                  aria-label="Mute music"
+                  title="Mute music"
+                  aria-pressed="false"
+                >
+                  <span class="ph-light ph-speaker-high" aria-hidden="true"></span>
+                </button>
+                <input
+                  type="range"
+                  data-music-control="Volume"
+                  min="0"
+                  max="100"
+                  value="75"
+                  aria-label="Music volume"
+                  title="Music volume"
+                />
+                <button
+                  type="button"
+                  class="secondary"
+                  data-music-control="Previous"
+                  aria-label="Previous track"
+                  title="Previous track"
+                >
+                  <span class="ph-light ph-skip-back" aria-hidden="true"></span>
+                </button>
+                <button
+                  type="button"
+                  data-music-control="Toggle"
+                  aria-label="Play music"
+                  title="Play music"
+                >
+                  <span class="ph-light ph-play" aria-hidden="true"></span>
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  data-music-control="Stop"
+                  aria-label="Stop playback"
+                  title="Stop playback"
+                >
+                  <span class="ph-light ph-stop" aria-hidden="true"></span>
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  data-music-control="Next"
+                  aria-label="Next track"
+                  title="Next track"
+                >
+                  <span class="ph-light ph-skip-forward" aria-hidden="true"></span>
+                </button>
+                <input
+                  type="range"
+                  data-music-control="Seek"
+                  min="0"
+                  max="0"
+                  step="any"
+                  value="0"
+                  aria-label="Playback position"
+                  title="Playback position"
+                  disabled
+                />
+              </div>
               <section id="sidebarAgenda" class="sidebar-agenda" hidden>
                 <section id="sidebarUpcoming" hidden>
                   <h3>Upcoming events</h3>
@@ -396,11 +488,10 @@
                       <span>Supplement</span>
                       <span aria-hidden="true">▾</span>
                     </summary>
-                    <div class="supplement-options" popover="manual">
+                    <div class="pulldown-options supplement-options" popover="manual">
                       <button
                         id="openDictation"
                         type="button"
-                        class="secondary"
                         data-work-open="dictation"
                         aria-controls="cameraPhotoDialog"
                         aria-expanded="false"
@@ -411,7 +502,6 @@
                       <button
                         id="openPhotoCamera"
                         type="button"
-                        class="secondary"
                         data-work-open="photo"
                         aria-controls="cameraPhotoDialog"
                         aria-expanded="false"
@@ -637,7 +727,9 @@
     <template id="commandHelpRowTemplate">
       <tr>
         <td data-column="phrase"></td>
-        <td data-column="action"></td>
+        <td data-column="action">
+          <button type="button" class="text-button" data-open-reaction></button>
+        </td>
         <td data-column="animations"></td>
       </tr>
     </template>
@@ -1140,11 +1232,370 @@
         aria-controls="cameraPhotoDialog"
         aria-expanded="false"
         type="button"
-        class="secondary"
       ></button>
     </template>
 
     <!-- Popup dialogs interface elements. -->
+
+    <dialog
+      id="musicPlayerDialog"
+      class="music-player-dialog"
+      data-popup
+      aria-labelledby="musicPlayerHeading"
+    >
+      <header class="popup-heading popup-heading-sticky music-player-heading" data-dialog-handle>
+        <h2 id="musicPlayerHeading">Music player</h2>
+        <div
+          id="musicPlayerSourceTabs"
+          class="button-tabs music-player-source-tabs"
+          role="tablist"
+          aria-label="Playback source"
+        >
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerLocalTab"
+            role="tab"
+            aria-selected="true"
+            aria-controls="musicPlayerLocalPanel"
+          >
+            Local player
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerWindowsTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="windowsMediaPanel"
+            tabindex="-1"
+          >
+            Media sessions
+          </button>
+        </div>
+        <button type="button" class="secondary popup-close" id="closeMusicPlayer">Close</button>
+      </header>
+      <div class="music-player-track">
+        <p id="musicPlayerTrack" data-i18n-ignore></p>
+        <p class="hint" id="musicPlayerMetadata" data-i18n-ignore hidden></p>
+      </div>
+      <div class="music-player-transport">
+        <div class="music-player-controls music-player-volume-controls" data-music-local>
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerMute"
+            aria-label="Mute music"
+            title="Mute music"
+            aria-pressed="false"
+          >
+            <span class="ph-light ph-speaker-high" aria-hidden="true"></span>
+          </button>
+          <label class="music-player-volume">
+            Music volume
+            <input id="musicPlayerVolume" type="range" min="0" max="100" value="75" />
+          </label>
+        </div>
+        <div class="music-player-controls">
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerPrevious"
+            aria-label="Previous track"
+            title="Previous track"
+          >
+            <span class="ph-light ph-skip-back" aria-hidden="true"></span>
+          </button>
+          <button type="button" id="musicPlayerToggle" aria-label="Play music" title="Play music">
+            <span class="ph-light ph-play" aria-hidden="true"></span>
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerStop"
+            aria-label="Stop playback"
+            title="Stop playback"
+          >
+            <span class="ph-light ph-stop" aria-hidden="true"></span>
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerNext"
+            aria-label="Next track"
+            title="Next track"
+          >
+            <span class="ph-light ph-skip-forward" aria-hidden="true"></span>
+          </button>
+          <label class="music-player-position" data-music-local>
+            <span id="musicPlayerTime" class="hint" data-i18n-ignore>0:00 / 0:00</span>
+            <input
+              id="musicPlayerSeek"
+              type="range"
+              min="0"
+              max="0"
+              step="any"
+              value="0"
+              aria-label="Playback position"
+              disabled
+            />
+          </label>
+        </div>
+      </div>
+      <div
+        id="musicPlayerLocalPanel"
+        class="music-player-columns"
+        role="tabpanel"
+        aria-labelledby="musicPlayerLocalTab"
+      >
+        <div class="music-player-source-panel">
+          <div>
+            <h3 id="musicPlayerFolderHeading">Music folder</h3>
+            <label for="musicPlayerFolderSearch">Filter by folder or file name</label>
+            <input id="musicPlayerFolderSearch" type="search" />
+            <ul
+              id="musicPlayerFolder"
+              class="disclosure-list music-folders"
+              aria-labelledby="musicPlayerFolderHeading"
+            ></ul>
+            <ul
+              id="musicPlayerFolderResults"
+              class="disclosure-list music-folders"
+              aria-label="Matching music folders"
+              hidden
+            ></ul>
+            <p class="hint" id="musicPlayerFolderSearchStatus" role="status" data-i18n-ignore></p>
+            <p class="hint" id="musicPlayerStatus" role="status" data-i18n-ignore></p>
+          </div>
+          <fieldset class="form-fieldset">
+            <legend>Audio effect</legend>
+            <select id="musicPlayerEffect" aria-label="Audio effect" data-i18n-sort>
+              <option value="ambient">Ambient</option>
+              <option value="bilateral">Bilateral</option>
+              <option value="focus">Focus</option>
+              <option value="none" selected>No effect</option>
+            </select>
+            <div id="musicPlayerEffectSettings" hidden>
+              <label for="musicPlayerIntensity">Effect intensity</label>
+              <input id="musicPlayerIntensity" type="range" min="0" max="100" value="30" />
+              <div id="musicPlayerAmbientSettings" hidden>
+                <label for="musicPlayerBackground">Background sound</label>
+                <select id="musicPlayerBackground" data-i18n-sort>
+                  <option value="rain">Rain</option>
+                  <option value="noise">Soft noise</option>
+                </select>
+              </div>
+              <div id="musicPlayerBilateralSettings" hidden>
+                <label for="musicPlayerRate">Panning rate (cycles per second)</label>
+                <input id="musicPlayerRate" type="range" min="0.1" max="2" step="0.1" value="0.4" />
+              </div>
+            </div>
+          </fieldset>
+        </div>
+        <div class="music-player-queue-panel">
+          <h3>Play queue</h3>
+          <label for="musicPlayerSearch">Search by title or artist</label>
+          <input id="musicPlayerSearch" type="search" />
+          <div id="musicPlayerMetadataProgress" role="status" hidden>
+            <label for="musicPlayerMetadataBar" data-i18n-ignore></label>
+            <progress id="musicPlayerMetadataBar"></progress>
+          </div>
+          <div class="music-player-queue-options">
+            <div class="music-player-sort">
+              <button
+                type="button"
+                class="secondary"
+                id="musicPlayerRefresh"
+                aria-label="Reload"
+                title="Reload"
+              >
+                <span class="ph-light ph-arrow-clockwise" aria-hidden="true"></span>
+              </button>
+              <label>
+                Sort by
+                <select id="musicPlayerSort" data-i18n-sort>
+                  <option value="album">Album</option>
+                  <option value="artist">Artist</option>
+                  <option value="file" selected>File name</option>
+                  <option value="title">Track title</option>
+                  <option value="year">Year</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                class="secondary"
+                id="musicPlayerDirection"
+                aria-label="Descending sort order"
+                title="Ascending"
+                aria-pressed="false"
+              >
+                <span class="ph-light ph-sort-ascending" aria-hidden="true"></span>
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                id="musicPlayerShuffle"
+                aria-label="Shuffle playback"
+                title="Shuffle playback"
+                aria-pressed="false"
+              >
+                <span class="ph-light ph-shuffle" aria-hidden="true"></span>
+              </button>
+            </div>
+            <label>
+              Repeat
+              <select id="musicPlayerRepeat" data-i18n-sort>
+                <option value="none">No repeat</option>
+                <option value="queue">Repeat queue</option>
+                <option value="track">Repeat track</option>
+              </select>
+            </label>
+          </div>
+          <ul
+            id="musicPlayerQueue"
+            class="disclosure-list music-player-queue"
+            aria-label="Play queue"
+          ></ul>
+          <p class="hint" id="musicPlayerQueueStatus" role="status" data-i18n-ignore hidden></p>
+        </div>
+      </div>
+      <div id="windowsMediaPanel" role="tabpanel" aria-labelledby="musicPlayerWindowsTab" hidden>
+        <div class="windows-media-picker">
+          <label>
+            Windows player
+            <select id="windowsMediaSession" data-i18n-ignore disabled></select>
+          </label>
+          <button
+            type="button"
+            class="secondary"
+            id="openWindowsMusicService"
+            popovertarget="windowsMusicServices"
+          >
+            Open
+            <span class="ph-light ph-caret-down" aria-hidden="true"></span>
+          </button>
+          <ul id="windowsMusicServices" class="pulldown-options" popover="auto" data-i18n-ignore>
+            <li>
+              <a href="https://music.apple.com/" target="_blank" rel="noopener noreferrer">
+                Apple Music
+              </a>
+            </li>
+            <li>
+              <a href="https://soundcloud.com/" target="_blank" rel="noopener noreferrer">
+                SoundCloud
+              </a>
+            </li>
+            <li>
+              <a href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">
+                Spotify
+              </a>
+            </li>
+            <li>
+              <a href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">
+                YouTube
+              </a>
+            </li>
+            <li>
+              <a href="https://music.youtube.com/" target="_blank" rel="noopener noreferrer">
+                YouTube Music
+              </a>
+            </li>
+          </ul>
+        </div>
+        <p class="hint" id="windowsMediaStatus" role="status" data-i18n-ignore hidden></p>
+      </div>
+      <template id="musicPlayerFolderItem">
+        <li class="disclosure-row">
+          <div class="music-folder-row">
+            <button
+              type="button"
+              class="text-button"
+              data-expand-folder
+              aria-expanded="false"
+              aria-label="Expand subfolders"
+              title="Expand subfolders"
+            >
+              <span class="ph-light ph-caret-right" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="text-button" data-select-folder>
+              <span data-folder-name data-i18n-ignore></span>
+            </button>
+          </div>
+          <div data-subfolders hidden>
+            <p class="hint" data-folder-status data-i18n-ignore hidden></p>
+            <ul class="disclosure-list" data-folder-children></ul>
+          </div>
+        </li>
+      </template>
+      <template id="musicPlayerQueueItem">
+        <li class="disclosure-row">
+          <details class="list-disclosure music-queue-rules">
+            <summary>
+              <span data-name data-i18n-ignore></span>
+              <small data-track-summary data-i18n-ignore hidden></small>
+            </summary>
+            <dl data-track-tags hidden>
+              <div data-tag="album" hidden>
+                <dt>Album</dt>
+                <dd data-i18n-ignore></dd>
+              </div>
+              <div data-tag="artist" hidden>
+                <dt>Artist</dt>
+                <dd data-i18n-ignore></dd>
+              </div>
+              <div data-tag="title" hidden>
+                <dt>Track title</dt>
+                <dd data-i18n-ignore></dd>
+              </div>
+              <div data-tag="year" hidden>
+                <dt>Year</dt>
+                <dd data-i18n-ignore></dd>
+              </div>
+            </dl>
+            <p class="hint" data-track-note data-i18n-ignore></p>
+          </details>
+          <div class="vrma-item-heading">
+            <button
+              type="button"
+              class="vrma-icon"
+              data-track
+              aria-label="Play track"
+              title="Play track"
+            >
+              <span class="ph-light ph-play" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              class="vrma-icon"
+              data-move="-1"
+              aria-label="Move track up"
+              title="Move track up"
+            >
+              <span class="ph-light ph-arrow-up" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              class="vrma-icon"
+              data-move="1"
+              aria-label="Move track down"
+              title="Move track down"
+            >
+              <span class="ph-light ph-arrow-down" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              class="vrma-icon"
+              data-remove
+              aria-label="Remove track from queue"
+              title="Remove track from queue"
+            >
+              <span class="ph-light ph-trash" aria-hidden="true"></span>
+            </button>
+          </div>
+        </li>
+      </template>
+      <audio id="musicPlayerAudio" preload="metadata"></audio>
+    </dialog>
 
     <dialog id="jarvisCountryDialog" data-popup aria-labelledby="jarvisCountryHeading">
       <header

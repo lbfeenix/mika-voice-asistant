@@ -22,7 +22,7 @@ async function page(conversation = false, legacy = null) {
   };
   const schedule = w.setTimeout.bind(w);
   w.setTimeout = (callback, delay, ...args) => {
-    if (delay === 5000) w.expireToast = callback;
+    if (delay === 3000) w.expireToast = callback;
     return schedule(callback, delay, ...args);
   };
   if (legacy) {

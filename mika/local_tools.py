@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 from mika.message_format import format_message
+from mika.name_order import name_sort_key
 
 
 RESOURCE = Path(__file__).resolve().parents[1] / "data" / "local_tools.json"
@@ -43,7 +44,9 @@ class LocalTools:
                 values["eventReactions"],
                 key=lambda item: (
                     item["event"] == "custom",
-                    (item["name"] or item.get("modelDescription", "") or item["event"]).casefold(),
+                    name_sort_key(
+                        item["name"] or item.get("modelDescription", "") or item["event"]
+                    ),
                 ),
             )
             if item["enabled"]

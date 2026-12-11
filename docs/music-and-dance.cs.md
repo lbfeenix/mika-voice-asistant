@@ -2,9 +2,90 @@
 
 [Přehled dokumentace](../README.cs.md)
 
+## Místní MP3 přehrávač
+
+V **Nastavení → Přehrávání hudby** zadej úplnou cestu k základnímu adresáři. Mika na pozadí
+vytvoří místní index v SQLite a při běžícím serveru ho kontroluje zhruba po půlhodině.
+Tlačítko **Obnovit hudební index** vynutí okamžitou kontrolu. U nových a změněných MP3
+Mika načte metadata, smazané soubory z indexu odstraní. Nastavení ukazuje průběh nebo
+čas poslední úspěšné obnovy. Během obnovy zůstává k dispozici předchozí index.
+
+V horní liště rozhovoru otevři ikonou not **Hudební přehrávač**. Ve stromu **Složka hudby** rozbaluj
+podadresáře šipkami a vybírej je kliknutím na název. Výchozí volbou je základní adresář.
+Při řazení názvů jsou speciální znaky včetně podtržítka před číslicemi a číslice před písmeny.
+Platí to na začátku i uvnitř názvu.
+Pole **Filtrovat podle názvu složky nebo souboru** hledá v indexu i v nerozbalených podsložkách
+a funguje bez diakritiky. Rozbalí větve vedoucí ke složkám, jejichž název nebo název některého
+souboru odpovídá dotazu. Při prvním indexování můžou být výsledky neúplné. Pokud filtr nenajde
+žádnou shodu, strom je prázdný. Vymazáním dotazu zobrazíš běžný strom.
+Fronta obsahuje MP3 přímo v právě vybraném adresáři. Názvy souborů se zobrazí hned. Údaje ID3
+o skladbě, interpretovi, albu a roce se doplní z indexu.
+Zdroj se přepíná záložkami **Místní přehrávač** a **Mediální relace** v hlavičce.
+Složky a efekt jsou vlevo, fronta se seznamem skladeb vpravo. Ovládání přehrávání
+je nad nimi. V úzkém okně se obě části zobrazí pod sebou.
+
+- Skladbu spustíš ikonou přehrání v jejím řádku. Kliknutím na název rozbalíš podrobnosti.
+  Pauza zachová pozici, **Zastavit přehrávání** ji vrátí na
+  začátek. K dispozici jsou předchozí a další skladba, posuvník pozice, samostatná hlasitost
+  a ztlumení. Zavření popupu přehrávání nepřeruší. **Zastavit vše** ho ukončí.
+- Jakmile se hudba spustí, pod hodinami v levém panelu se zobrazí řádek se ztlumením,
+  hlasitostí, předchozí skladbou, přehráním a pauzou, zastavením, další skladbou
+  a posuvníkem pozice. Nad ovládáním je název přehrávaného souboru. Po najetí na něj
+  se zobrazí údaje o skladbě z popupu. Pokud soubor údaje nemá, zobrazí se jeho cesta.
+  Řádek funguje i po zavření popupu a zůstane dostupný při pauze. Po zastavení nebo
+  dohrání místní fronty se skryje.
+- Frontu můžeš řadit podle alba, interpreta, názvu souboru, názvu skladby nebo roku.
+  Ikony vedle kritéria přepínají směr řazení a náhodné pořadí. Vyhledávání podle názvu
+  nebo interpreta filtruje zobrazení fronty. Skladby lze přesouvat, odebírat a opakovat
+  jednotlivě nebo jako celou frontu. Ikona **Načíst znovu** před řazením obnoví strom složek
+  a sestaví frontu z aktuálních souborů ve vybraném adresáři, včetně skladeb dříve odebraných z fronty.
+- **Ambient** přimíchá déšť nebo jemný šum, **Bilateral** střídavě zeslabuje levý a pravý kanál
+  se zadanou intenzitou a rychlostí. **Focus** přitlumí výšky a část středního pásma
+  a zjemní hlasité špičky. Výsledek u vokálů závisí na mixu skladby. Efekty se zpracovávají
+  v reálném čase a původní soubory se nemění.
+- Výchozí povely v češtině jsou **Miko, pusť hudbu**, **Miko, pozastav hudbu**,
+  **Miko, pokračuj v přehrávání**, **Miko, další skladba**, **Miko, předchozí skladba**
+  a **Miko, zastav přehrávání**. Psané i hlasové varianty se upravují v **Reakcích na události**
+  pod názvy začínajícími slovem **Přehrávání**. Pokud prohlížeč vyžaduje první interakci
+  pro povolení zvuku, spusť skladbu v popupu.
+- Povel **Miko, přehraj mi něco od Mika Oldfielda** hledá v místní knihovně. Při shodě podle
+  názvu složky Mika vybere složku a spustí její běžnou frontu od začátku. Pokud složka
+  obsahuje skladby jen v podsložkách, otevře první podsložku se skladbami podle řazení názvů.
+  Pokud shodu najde až v názvu souboru nebo v poli interpret z MP3 tagů, přehraje nalezenou skladbu.
+  Při nejednoznačné shodě nabídne jména, z nichž můžeš vybrat a zopakovat povel s přesnějším jménem.
+  V reakci **Přehrávání – podle interpreta** můžeš upravit začátky povelů. Při vyslovení
+  nebo napsání povelu připoj za vybranou frázi jméno interpreta.
+- Pro tanec zvol **Nastavení → Analýza hudby → Zdroj hudby → Místní MP3 přehrávač** a zapni
+  tanec. Analýza čte zvuk před efektem a změnou hlasitosti. Přehrávání a tanec se zapínají
+  i vypínají samostatně.
+
+Základní adresář se ukládá do společného nastavení. V použitém prohlížeči si Mika pamatuje,
+zda byl přehrávač otevřený, jeho záložku, vybraný adresář, rozbalené položky, hlasitost,
+efekty, vyhledávání a nastavení fronty včetně přesunutých a odebraných skladeb. Po obnovení
+stránky se načte i naposledy vybraná skladba a její pozice. Místní přehrávání se spustí
+až po povelu nebo stisku tlačítka. Pro existující instalaci přidej nové závislosti příkazem
+`.\.venv\Scripts\python.exe -m pip install -r requirements.txt` a restartuj server.
+
+## Přehrávače přes mediální relace Windows
+
+Spusť skladbu ve Spotify, SoundCloudu nebo YouTube Music. V popupu **Hudební přehrávač**
+otevři záložku **Mediální relace** a vyber přehrávač ze seznamu.
+Nabídka **Otevřít** vedle výběru přehrávače otevírá webové verze služeb v prohlížeči.
+U relace z prohlížeče pomůže rozlišit přehrávače název skladby nebo interpret. Mika zobrazuje
+jen relace, které přehrávače zpřístupní Windows, a povolí tlačítka podle možností vybrané relace.
+Ovládání v levém panelu funguje i pro vybranou relaci. Pozice skladby se mění v externím
+přehrávači. Hlasitost a ztlumení se nastavují v externím přehrávači nebo ve Windows.
+
+Povely pro přehrání, pauzu, zastavení a přechod mezi skladbami fungují pro místní přehrávač
+i vybranou relaci Windows. Hledání podle interpreta používá místní knihovnu.
+Volba zdroje určuje, kam Mika posílá základní povely. Po obnovení stránky se obnoví i výběr
+relace Windows, pokud relace stále existuje. Přehrávání v externí aplikaci běží nezávisle.
+Když externí relace skončí, vyber ji po dalším spuštění znovu.
+Pro tanec podle hudby z externí aplikace nastav jako zdroj analýzy **Zvuk počítače přes Windows (WASAPI)**.
+
 ## Tanec avatara podle živé hudby
 
-Implementováno v rozhovoru: místní analýza hudby ze tří zdrojů (mikrofon, sdílený zvuk a Windows WASAPI),
+Implementováno v rozhovoru: místní analýza hudby ze čtyř zdrojů (mikrofon, místní MP3 přehrávač, sdílený zvuk a Windows WASAPI),
 procedurální tanec s IK nohou a nahrané taneční klipy vybírané podle BPM. K dispozici jsou čtyři intenzity,
 tři režimy rytmu pohybu, nastavitelné časování odezvy a společná tolerance BPM; volby se ukládají.
 Analýza nevyžaduje STT, LLM, odesílání audia do cloudu ani jeho trvalé ukládání. Zachytávání se vždy spouští výslovně.
@@ -208,7 +289,7 @@ Nadále platí počet opakování a korekce výšky. Samotné BPM neopraví nena
 Ztišení/zastaralý vstup, vypnutí tance/analýzy, výrazná změna tempa, skrytý avatar a přednostní akce uvolní klipy spuštěné hudbou.
 Ruční přehrávání zachovává původní rychlost a zastavení hudby jej neruší.
 
-Třetí zdroj **Zvuk počítače přes Windows (WASAPI)** funguje, i když jsou Mika i hudba ve Firefoxu.
+Zdroj **Zvuk počítače přes Windows (WASAPI)** funguje, i když jsou Mika i hudba ve Firefoxu.
 Vyber tento zdroj, zvol sluchátka/reproduktory, na kterých skutečně hraje hudba (nebo výchozí výstup systému), a spusť analýzu.
 Sdílení obrazovky není potřeba. **Obnovit zvukové výstupy** znovu načte zařízení po připojení sluchátek nebo změně zařízení.
 Výchozí výstup se určí při spuštění zachytávání; běžící zachytávání na něm zůstane až do zastavení.

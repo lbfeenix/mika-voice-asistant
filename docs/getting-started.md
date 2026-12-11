@@ -83,9 +83,11 @@ Allow autoplay for Mika's local address in your browser to hear audio as soon as
 
 The **Help** button in the conversation top bar opens a scrollable window with **Readme** and
 **Commands** tabs. Readme lists documentation topics in the interface language. Commands shows the
-current spoken and typed commands for the conversation language and settings. Close the window
-with **Close** or Escape. The index comes from `README.md` or `README.cs.md` and the topics come
-from `docs/`. Documentation updates also update the in-app help.
+current spoken and typed commands for the conversation language and settings. System events without
+a trigger phrase in that language still appear, with a dash in the command column. Click the action
+name to open its reaction settings. Close the window with **Close** or Escape. The index comes from
+`README.md` or `README.cs.md` and the topics come from `docs/`. Documentation updates also update
+the in-app help.
 
 ## Core requirement: independent optional components
 

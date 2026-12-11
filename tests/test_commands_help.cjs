@@ -5,6 +5,15 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 (async () => {
   const { mountReactions } = await import('../web/reactions.mjs');
   const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8')).settings;
+  defaults.eventReactions = defaults.eventReactions.filter(
+    (item) => item.event !== 'person-absent',
+  );
+  defaults.eventReactions.push({
+    ...defaults.eventReactions.find((item) => item.event === 'custom'),
+    id: 'another-custom',
+    name: 'Another custom event',
+    phrases: { cs: ['another greeting'], en: ['another greeting'] },
+  });
   for (const conversation of [false, true]) {
     const errors = [],
       virtualConsole = new VirtualConsole();
@@ -72,6 +81,62 @@ const { JSDOM, VirtualConsole } = require('jsdom');
     const briefingRow = d.querySelector(`[data-event-id="${briefing.id}"]`);
     assert.equal(briefingRow.querySelector('[data-reaction-part="phrases-cs"]').hidden, false);
     assert.equal(briefingRow.querySelector('[data-reaction-part="preview"]').hidden, true);
+    const settings = el('conversationSettings');
+    const reactionSection = el('reactionSettings');
+    const reactionTab = d.querySelector('[role="tab"][aria-controls="reactionSettings"]');
+    const helpRows = () => [...el('commandsRows').rows];
+    const actionFor = (phrase, action) =>
+      helpRows()
+        .find(
+          (row) =>
+            row.cells[0].textContent.split('\n').includes(phrase) &&
+            (!action || row.cells[1].textContent.trim().startsWith(action)),
+        )
+        .querySelector('[data-column="action"] button');
+    let scrolled;
+    w.HTMLElement.prototype.scrollIntoView = function (options) {
+      scrolled = { element: this, block: options.block };
+    };
+    const openFromHelp = (phrase, reactionId, actionName) => {
+      const action = actionFor(phrase, actionName);
+      const editor = d.querySelector(`[data-event-id="${reactionId}"] details`);
+      const summary = editor.querySelector('summary');
+      scrolled = null;
+      action.focus();
+      action.click();
+      assert.equal(dialog.open, true);
+      assert.equal(settings.open, true);
+      assert.equal(reactionTab.getAttribute('aria-selected'), 'true');
+      assert.equal(reactionSection.hidden, false);
+      assert.equal(editor.open, true);
+      assert.equal(d.activeElement, summary);
+      assert.deepEqual(scrolled, { element: summary, block: 'start' });
+      assert.equal(action.getAttribute('aria-expanded'), 'true');
+      return action;
+    };
+    assert.ok([...el('commandsRows').rows].every((row) => row.cells[1].querySelector('button')));
+    const briefingAction = openFromHelp('přečti mi přehled dne', briefing.id);
+    assert.equal(briefingAction.title, 'Otevřít nastavení reakce na událost');
+    el('closeSettings').click();
+    assert.equal(d.activeElement, briefingAction);
+    assert.equal(briefingAction.getAttribute('aria-expanded'), 'false');
+    openFromHelp('another greeting', 'another-custom');
+    el('settingsTab0').click();
+    const actionHeader = d.querySelector('[data-command-column="action"]');
+    actionHeader.click();
+    assert.equal(actionHeader.getAttribute('aria-sort'), 'ascending');
+    openFromHelp('custom greeting', custom.id);
+    openFromHelp('zapamatuj si …', events.definition('knowledge-changed').id);
+    const thinking = events.definition('thinking');
+    const thinkingAction = openFromHelp('-', thinking.id, events.label(thinking));
+    assert.equal(thinkingAction.textContent, 'Odpověď - čekat');
+    const absentAction = openFromHelp('-', 'person-absent', 'Kamera - osoba nepřítomna');
+    assert.match(absentAction.textContent, /Vypnuto/);
+    const due = events.definition('reminder-fired');
+    openFromHelp('-', due.id, events.label(due));
+    const knowledge = events.definition('knowledge-changed');
+    openFromHelp('-', knowledge.id, events.label(knowledge));
+    el('closeSettings').click();
     const editBriefing = async (field, property, value) => {
       const input = d.querySelector(`[data-event-id="${briefing.id}"] [data-field="${field}"]`);
       input[property] = value;
@@ -100,6 +165,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
     w.HlasI18n.language = 'en';
     w.dispatchEvent(new w.Event('hlas:communication-language'));
     assert.ok(commandCells().includes('greet me'));
+    assert.equal(actionFor('-', 'Response - wait').textContent, 'Response - wait');
     assert.ok(commandCells().some((text) => text.includes('remember that …')));
     assert.doesNotMatch(commandCells().join('\n'), /Amy/);
     events.definition('knowledge-changed').enabled = false;
@@ -112,7 +178,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
     dom.window.close();
   }
   console.log(
-    'OK: event-owned command overview, loading, both pages/languages, safe labels, shared clips, disabled/empty phrases and focus.',
+    'OK: command overview, sorting, reaction settings links, languages, safe labels, shared clips, disabled/empty phrases and focus.',
   );
 })().catch((error) => {
   console.error(error);

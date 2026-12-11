@@ -2,9 +2,87 @@
 
 [Documentation index](../README.md)
 
+## Local MP3 player
+
+Enter the full path to your music root folder in **Settings → Music playback**. Mika builds a
+local SQLite index in the background and checks it about every half hour while the server is
+running. **Refresh music index** starts a check immediately. Mika reads metadata from new and
+changed MP3s and removes deleted files from the index. Settings shows the refresh progress or
+the time of the last successful refresh. The previous index remains available during a refresh.
+
+Open **Music player** with the music note icon in the conversation top bar. In the **Music folder**
+tree, use the arrows to expand subfolders and click a name to select it. The root folder is selected
+by default. Special characters, including underscores, sort before digits, and digits sort before
+letters at every position in a name.
+**Filter by folder or file name** searches the index, including collapsed subfolders, and ignores
+diacritics. It expands branches leading to a matching folder or to a folder containing a matching
+file. Results may be incomplete while the first indexing pass runs. The tree is empty when there
+are no matches. Clear the query to restore the full tree.
+The queue contains the MP3s directly inside the selected folder. File names appear immediately.
+ID3 details for the track, artist, album and year come from the index.
+Switch between **Local player** and **Media sessions** using the tabs in the header.
+Folders and effects are on the left, while the track queue is on the right. Playback controls are
+above them. In narrow windows, the two sections stack vertically.
+
+- Use the play icon in a track row to play it. Click its name to expand the details. Pausing keeps
+  the current position. **Stop playback** returns it to the start. Controls include previous and
+  next track, seeking, separate volume and mute. Closing the window keeps playback running.
+  **Stop all** ends it.
+- When playback starts, a row under the clock in the left panel shows mute, volume, previous track,
+  play and pause, stop, next track and a seek slider. The current file name appears above it. Hover
+  over the name for the same track details shown in the player, or the file path if there is no
+  metadata. The row stays available when the window is closed and while playback is paused. It
+  disappears after playback stops or the local queue finishes.
+- Sort the queue by album, artist, file name, track title or year. The icons beside the sort
+  selector toggle sort direction and shuffle. Searching by title or artist filters the displayed
+  queue. Tracks can be moved or removed, and you can repeat a track or the full queue.
+  **Reload**, beside the sort controls, refreshes the folder tree and rebuilds the queue from the
+  current files in the selected folder, including tracks previously removed from the queue.
+- **Ambient** mixes in rain or soft noise. **Bilateral** alternates attenuation of the left and
+  right channels at the selected intensity and speed. **Focus** dampens highs and part of the midrange
+  and softens loud peaks. Its effect on vocals depends on the track mix. Effects run in real time
+  and leave the original files intact.
+- The default English commands include **Mika, play music**, **Mika, pause music**,
+  **Mika, resume music**, **Mika, next track**, **Mika, previous track** and
+  **Mika, stop playback**. Edit spoken and typed variants under **Event reactions** in the entries
+  that begin with **Playback**. If the browser requires a first interaction before allowing audio,
+  start a track in the player window.
+- **Mika, play me something by Mike Oldfield** searches the local library. A folder name match picks
+  the folder and plays its usual queue from the start. If tracks are only in subfolders, Mika opens
+  the first subfolder containing tracks in folder-name order. If a match is found only in a file
+  name or an MP3 artist tag, Mika plays the matching track. For ambiguous matches, Mika offers names
+  so you can repeat the command with a more specific name. Edit command prefixes in
+  **Playback - play by artist** and add the artist’s name after the chosen prefix.
+- To dance to local tracks, select **Settings → Music analysis → Music source → Local MP3 player**
+  and turn on dancing. Analysis reads audio before effects and volume changes. Playback and dancing
+  can be turned on or off independently.
+
+The root folder is stored in shared settings. The browser remembers whether the player was open,
+its tab, the selected folder, expanded entries, volume, effects, search and queue settings, including
+moved and removed tracks. Reloading the page also restores the last selected track and its position.
+Local playback starts when you use a command or press a button. For an existing installation, run
+`.\.venv\Scripts\python.exe -m pip install -r requirements.txt` to install new dependencies and restart
+the server.
+
+## Players through Windows media sessions
+
+Start a track in Spotify, SoundCloud or YouTube Music. In **Music player**, open **Media sessions**
+and select a player from the list. The **Open** menu beside the player selector opens the services’
+web versions. For browser sessions, the track title or artist helps tell players apart. Mika shows
+the sessions that players expose to Windows and enables buttons according to each selected session’s
+capabilities. The left panel controls also work with the selected session. Use the external player
+to seek, and the external player or Windows to adjust volume and mute.
+
+Play, pause, stop and track navigation commands work with either the local player or the selected
+Windows session. Artist search uses the local library. The source selection determines where Mika
+sends the basic commands. Reloading the page restores the selected Windows session if it still exists.
+Playback in the external app runs independently. When the external session ends, select it again
+after restarting it. To dance to music from another app, set the analysis source to
+**Computer audio through Windows (WASAPI)**.
+
 ## Avatar dancing to live music
 
-Implemented in the conversation: local music analysis from three sources (microphone, shared audio and Windows WASAPI),
+Implemented in the conversation: local music analysis from four sources (microphone, local MP3 player, shared audio and Windows WASAPI),
 procedural dancing with leg IK and uploaded dance clips selected by BPM. Four intensity levels,
 three movement rhythms, configurable response timing and shared BPM tolerance are available, with persistent preferences.
 Analysis requires no STT, LLM, cloud audio uploads or permanent audio storage. Capture always starts explicitly.
@@ -224,7 +302,7 @@ Repeat count and height correction still apply. BPM alone cannot repair a mismat
 Quiet/stale audio, stopped dancing/capture, major tempo changes, hidden avatars and higher-priority actions release music-owned clips.
 Manual playback remains at its authored speed and is not cancelled by stopping music.
 
-The third source, **Computer audio through Windows (WASAPI)**, works even when both Mika and music are in Firefox.
+**Computer audio through Windows (WASAPI)** works even when both Mika and music are in Firefox.
 Choose this source, select the headphones/speakers that actually play the music (or the system default), then start analysis.
 No screen sharing is needed. **Refresh audio outputs** reloads the device list after connecting headphones or changing devices.
 The default output is resolved when capture starts; an active capture stays on that output until stopped.

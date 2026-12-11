@@ -19,9 +19,10 @@
     const banner = document.getElementById('voiceReadiness');
     if (!banner) return;
     const paused = window.HlasResources?.active;
+    const compare = window.HlasNameOrder?.() ?? new Intl.Collator().compare;
     const pending = [...states]
       .filter(([kind, phase]) => messages[kind]?.[phase])
-      .sort(([left], [right]) => left.localeCompare(right));
+      .sort(([left], [right]) => compare(left, right));
     const t = (text) => window.HlasI18n?.t(text) || text;
     banner.hidden = paused || !pending.length;
     banner.textContent = pending.map(([kind, phase]) => t(messages[kind][phase])).join(' ');

@@ -193,14 +193,17 @@
     const choice = el('remarkChoice'),
       previous = choice.value,
       mood = el('remarkMood').value;
-    const collator = new Intl.Collator(language(), { sensitivity: 'base', numeric: true });
+    const locale = language();
+    const options = { sensitivity: 'base', numeric: true };
+    const compare =
+      window.HlasNameOrder?.(locale, options) ?? new Intl.Collator(locale, options).compare;
     choice.replaceChildren(
       ...library
         .filter((item) => !mood || item.mood === mood)
         .sort(
           (a, b) =>
-            collator.compare(format(a.text[language()] || ''), format(b.text[language()] || '')) ||
-            a.id.localeCompare(b.id),
+            compare(format(a.text[locale] || ''), format(b.text[locale] || '')) ||
+            compare(a.id, b.id),
         )
         .map((item) => new Option(format(item.text[language()]), item.id)),
     );

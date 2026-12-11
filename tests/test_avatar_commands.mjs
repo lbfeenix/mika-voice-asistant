@@ -85,3 +85,28 @@ assert.equal(
   lastBeforeProbe,
   'Checking the typed draft must not change random selection history',
 );
+
+const spokenVariants = new AnimationCommands({
+  items: () => [
+    { id: 'repeat', rules: { commands: ['zopakuj to'] } },
+    { id: 'remember', rules: { commands: ['zapamatuj si to'] } },
+    { id: 'wave', rules: { commands: ['zamávej'] } },
+    { id: 'other-wave', rules: { commands: ['zamávej'] } },
+    { id: 'long', rules: { commands: ['ukaž všechny animace uložené v knihovně'] } },
+  ],
+});
+assert.equal(spokenVariants.matchWithoutCzechPronouns('Zopakuj, MI to!').id, 'repeat');
+assert.equal(spokenVariants.matchWithoutCzechPronouns('zopakuj si to').id, 'repeat');
+assert.equal(spokenVariants.matchWithoutCzechPronouns('zapamatuj mi to'), null);
+assert.equal(spokenVariants.matchWithoutCzechPronouns('zapamatuj to'), null);
+assert.equal(spokenVariants.match('zapamatuj si to').id, 'remember');
+assert.equal(spokenVariants.matchWithoutCzechPronouns('zopakuj mě to'), null);
+assert.equal(spokenVariants.matchWithoutCzechPronouns('zopakuj mí to'), null);
+assert.equal(spokenVariants.matchWithoutCzechPronouns('zopakuj MÍ'.normalize('NFD') + ' to'), null);
+assert.equal(spokenVariants.matchWithoutCzechPronouns('zopakuj mikrofon to'), null);
+assert.equal(
+  spokenVariants.matchWithoutCzechPronouns('ukaž mi všechny animace uložené v knihovně'),
+  null,
+);
+assert.equal(spokenVariants.matchWithoutCzechPronouns('zamávej mi'), null);
+assert.equal(spokenVariants.matchWithoutCzechPronouns('si mi'), null);

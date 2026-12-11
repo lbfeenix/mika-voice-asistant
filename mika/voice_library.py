@@ -10,6 +10,8 @@ import uuid
 from urllib.parse import quote
 from urllib.request import urlopen
 
+from mika.name_order import name_sort_key
+
 CATALOG_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/voices.json"
 MODEL_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 BUNDLED_CATALOG = Path(__file__).resolve().parents[1] / "data" / "piper-voices.json"
@@ -158,7 +160,10 @@ class VoiceLibrary:
                     "model_card_url": MODEL_BASE + quote(card, safe="/"),
                 }
             )
-        return sorted(result, key=lambda item: (item["language_code"], item["name"], item["id"]))
+        return sorted(
+            result,
+            key=lambda item: (item["language_code"], name_sort_key(item["name"]), item["id"]),
+        )
 
     def catalog(self):
         with self.state_lock:

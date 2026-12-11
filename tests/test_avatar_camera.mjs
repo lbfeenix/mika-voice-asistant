@@ -489,7 +489,7 @@ const framing = avatarSource.slice(
   avatarSource.indexOf('function cameraFrame('),
   avatarSource.indexOf('function pose('),
 );
-const { frameCamera, frameOrbit, projectOrbitVertex } = runInNewContext(
+const { frameCamera, frameOrbit, projectOrbitVertex, updateOrbitFraming } = runInNewContext(
   `
     const viewWidth = 640, viewHeight = 480, modelHeight = 1.6;
     const stage = { clientWidth: viewWidth, clientHeight: viewHeight };
@@ -498,10 +498,12 @@ const { frameCamera, frameOrbit, projectOrbitVertex } = runInNewContext(
       focus: new THREE.Vector3(0, 1.35, 0.08),
     };
     const orbitAnchor = new THREE.Vector3(), orbitVertex = new THREE.Vector3();
+    const orbitCamera = new THREE.Matrix4();
     let orbitUnit = 1, orbitRevision = 0;
+    let orbitBodyDistance = 1, orbitDepthOffset = 0;
     const orbitHead = { layout: 0 };
     ${framing}
-    ({ frameCamera, frameOrbit, projectOrbitVertex });
+    ({ frameCamera, frameOrbit, projectOrbitVertex, updateOrbitFraming });
   `,
   {
     THREE,
@@ -517,6 +519,7 @@ orbit.state.reframe();
 const bubble = [0.2, -0.1, 0.15];
 const projectBubble = () => {
   orbit.camera.updateMatrixWorld();
+  updateOrbitFraming();
   return projectOrbitVertex(bubble);
 };
 const portrait = projectBubble();
@@ -525,11 +528,34 @@ assert.equal(orbit.state.lastView, 'body');
 assert.deepEqual(projectBubble(), portrait, 'Starting the transition keeps the same projection');
 run(orbit, 1, { dancing: true });
 const halfway = projectBubble();
+close(
+  halfway.bubbleScale,
+  portrait.bubbleScale,
+  'Bubble size stays constant during the transition',
+);
 run(orbit, 1.2, { dancing: true });
 const fullBody = projectBubble();
+const feetY = new THREE.Vector3(0, 0, 0).project(orbit.camera).y;
+const headY = new THREE.Vector3(0, 1.6, 0).project(orbit.camera).y;
+assert.ok(feetY > -0.94 && feetY < -0.89, 'Full body leaves a small margin below the feet');
+assert.ok(headY < 0.9 && headY > 0.85, 'Full body leaves a small margin above the head');
 assert.ok(portrait.scale > halfway.scale && halfway.scale > fullBody.scale);
+close(fullBody.bubbleScale, portrait.bubbleScale, 'Full body uses the portrait bubble size');
+
+const bodyPosition = orbit.camera.position.clone();
+orbit.camera.position.lerp(orbit.controls.target, -0.5);
+assert.ok(
+  projectBubble().bubbleScale < fullBody.bubbleScale,
+  'Zooming past full body shrinks bubbles',
+);
+orbit.camera.position.copy(bodyPosition);
 orbit.state.updateAutomatic(orbit.clock, { conversation: true });
 assert.deepEqual(projectBubble(), fullBody, 'Returning to portrait keeps the initial projection');
 run(orbit, 2.2, { conversation: true });
 assert.deepEqual(projectBubble(), portrait);
+orbit.camera.position.lerp(orbit.controls.target, 0.25);
+assert.ok(
+  projectBubble().bubbleScale > portrait.bubbleScale,
+  'Zooming past portrait grows bubbles',
+);
 orbit.close();

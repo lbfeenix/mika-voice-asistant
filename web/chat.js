@@ -430,6 +430,12 @@
   el('ollamaWebSave')?.addEventListener('click', () => updateOllamaWebSettings());
   el('ollamaWebRemove')?.addEventListener('click', () => updateOllamaWebSettings(true));
   el('ollamaWebProvider')?.addEventListener('change', updateOllamaWebFields);
+  function nameOrder() {
+    const locale = document.documentElement?.lang || 'en';
+    const options = { sensitivity: 'base', numeric: true };
+    return window.HlasNameOrder?.(locale, options) ?? new Intl.Collator(locale, options).compare;
+  }
+
   function renderConnection() {
     el('accountStatus').textContent = connection.connected
       ? `Connected: ${connection.email || 'ChatGPT account'}`
@@ -441,13 +447,9 @@
     const fingerprint = JSON.stringify([connection.accounts, connection.active]);
     if (fingerprint !== authFingerprint) {
       picker.replaceChildren(new Option('Connect another account / workspace', ''));
+      const compare = nameOrder();
       [...(connection.accounts || [])]
-        .sort((a, b) =>
-          a.label.localeCompare(b.label, document.documentElement?.lang || 'en', {
-            numeric: true,
-            sensitivity: 'base',
-          }),
-        )
+        .sort((a, b) => compare(a.label, b.label))
         .forEach((account) => picker.add(new Option(account.label, account.id)));
       picker.value = connection.active || selected || '';
       authFingerprint = fingerprint;
@@ -478,15 +480,9 @@
       const showLocation = ollama && data.models.some((item) => item.cloud);
       picker.replaceChildren();
       if (ollama) picker.add(new Option('Select an Ollama model', ''));
+      const compare = nameOrder();
       [...data.models]
-        .sort(
-          (a, b) =>
-            Number(!!a.cloud) - Number(!!b.cloud) ||
-            a.name.localeCompare(b.name, document.documentElement?.lang || 'en', {
-              numeric: true,
-              sensitivity: 'base',
-            }),
-        )
+        .sort((a, b) => Number(!!a.cloud) - Number(!!b.cloud) || compare(a.name, b.name))
         .forEach((model) => {
           const name = showLocation ? (model.cloud ? '☁ ' : '🖥 ') + model.name : model.name;
           const option = new Option(name, model.id);

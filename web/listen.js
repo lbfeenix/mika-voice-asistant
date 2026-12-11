@@ -571,11 +571,16 @@
               allowSimilar: matchedAddress || matchedWake,
             },
           });
-          window.dispatchEvent(command);
-          if (command.defaultPrevented) {
+          const reactions = window.HlasReactions;
+          const variant = directReminder ? null : reactions?.matchSpokenVariant?.(routed.text);
+          if (variant) reactions.request(variant.event, { definition: variant });
+          else window.dispatchEvent(command);
+          if (command.defaultPrevented || variant) {
             outcome = 'animation';
             if (router.deadline > Date.now()) router.deadline = Date.now() + router.timeoutMs;
-            lastCommandStatus = command.detail.status || 'Voice command submitted to animation.';
+            lastCommandStatus = variant
+              ? `Event: ${reactions.label(variant)}.`
+              : command.detail.status || 'Voice command submitted to animation.';
             status(lastCommandStatus);
             return;
           }

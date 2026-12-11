@@ -157,6 +157,53 @@ try {
   assert.deepEqual(paint(), jarvisPositions, 'Avatar movement does not affect the Jarvis layout');
   near(buttonX(), startX);
   assert.equal(curves.length, 0);
+
+  head.offset = [0, 0, 0];
+  paintAvatar();
+  const portraitWidth = buttons[0].style.width;
+  const portraitX = buttonX();
+  const portraitY = parseFloat(buttons[0].style.top);
+  orbit.paint(
+    'avatar',
+    600,
+    600,
+    1,
+    ([x, y, z]) => ({
+      x: 320 + x * (scale / 2),
+      y: 280 + y * (scale / 2),
+      depth: z,
+      scale: scale / 2,
+      bubbleScale: scale,
+    }),
+    head,
+  );
+  assert.equal(buttons[0].style.width, portraitWidth, 'Camera zoom does not shrink the bubbles');
+  near(buttonX() - 320, portraitX - 300);
+  near(parseFloat(buttons[0].style.top) - 280, portraitY - 300);
+
+  orbit.setItems([entries[0]], () => {});
+  const projectOffscreen = ([x, y, z]) => ({
+    x: 300 + x * 5000,
+    y: 300 + y * scale,
+    depth: z,
+    scale,
+  });
+  const visibleFills = fillOpacities.length;
+  curves.length = 0;
+  orbit.paint('avatar', 600, 600, 2, projectOffscreen, head);
+  assert.equal(buttons[0].hidden, true);
+  assert.equal(fillOpacities.length, visibleFills, 'The offscreen bubble is not painted');
+  assert.equal(curves.length, 1, 'The offscreen bubble still has a curved link');
+  assert.ok(
+    curves[0].start[0] > 0 && curves[0].points[4] < 0,
+    'The link crosses the viewport edge',
+  );
+
+  dashes.length = 0;
+  orbit.paint('jarvis', 600, 600, 2, projectOffscreen);
+  assert.equal(buttons[0].hidden, true);
+  assert.equal(fillOpacities.length, visibleFills);
+  assert.equal(dashes.length, 1, 'Jarvis keeps the dashed link to the offscreen bubble');
 } finally {
   w.close();
 }

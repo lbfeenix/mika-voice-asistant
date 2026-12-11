@@ -190,6 +190,10 @@ const settle = async () => {
   assert.equal(d.querySelectorAll('[data-event-id]').length, stored.length);
   const newConversation = api.match('nový rozhovor', { peek: true });
   assert.equal(newConversation.event, 'conversation-new');
+  assert.equal(api.matchSpokenVariant('zopakuj mi to')?.event, 'repeat');
+  assert.equal(api.matchArtist('Přehraj mi něco od Mika Oldfielda').name, 'Mika Oldfielda');
+  assert.equal(api.matchArtist('Přehraj mi něco od'), null);
+  assert.equal(api.match('přehraj mi něco od', { peek: true }), null);
   let newConversations = 0;
   w.HlasChat = {
     async startNewConversation() {
@@ -287,7 +291,12 @@ const settle = async () => {
   el('communicationLanguage').value = 'en';
   w.dispatchEvent(new w.Event('hlas:communication-language'));
   assert.ok(api.match('hello there'));
-  api.run('wake', { preview: true });
+  assert.equal(api.matchSpokenVariant('hello mi there'), null);
+  const previewButton = row().querySelector('.vrma-item-heading [data-reaction-part="preview"]');
+  const previewIcon = previewButton.querySelector('.ph-light.ph-play[aria-hidden="true"]');
+  assert.ok(previewIcon);
+  assert.ok(previewButton.getAttribute('aria-label'));
+  previewIcon.click();
   assert.equal(callbacks.text, 'English greeting');
   callbacks.onEnd();
   row().querySelector('[data-field=text-en]').value = '';
@@ -323,7 +332,7 @@ const settle = async () => {
     'Adding an event preserves another open draft',
   );
   custom.querySelector('[data-field=name]').value = 'Custom dance';
-  custom.querySelector('[data-field=phrases-cs]').value = 'custom dance';
+  custom.querySelector('[data-field=phrases-cs]').value = 'custom dance\nzopakuj mi to';
   custom.querySelector('[data-field=text-cs]').value = 'With pleasure';
   custom.querySelector('[data-animation=system-bow]').checked = true;
   custom
@@ -331,6 +340,8 @@ const settle = async () => {
     .dispatchEvent(new w.Event('change', { bubbles: true }));
   await settle();
   assert.equal(api.match('custom dance').name, 'Custom dance');
+  assert.equal(api.match('zopakuj mi to').name, 'Custom dance');
+  assert.equal(api.matchSpokenVariant('zopakuj mi to'), null);
   const rows = [...el('reactionItems').children];
   assert.ok(
     rows
@@ -343,8 +354,13 @@ const settle = async () => {
     'Unsaved greeting',
     'Saving another event preserves the existing draft',
   );
-  assert.equal(row().querySelector('[data-remove-reaction]'), null);
+  const systemRemove = row().querySelector('.vrma-item-heading [data-remove-reaction]');
+  assert.equal(systemRemove.disabled, true);
+  assert.ok(systemRemove.querySelector('.ph-trash'));
+  systemRemove.click();
+  assert.equal(d.querySelector('dialog.delete-confirmation'), null);
   const remove = custom.querySelector('.vrma-item-heading [data-remove-reaction]');
+  assert.equal(remove.disabled, false);
   remove.click();
   assert.equal(d.querySelector('dialog.delete-confirmation p').textContent, 'Custom dance');
   d.querySelector('dialog.delete-confirmation .secondary').click();

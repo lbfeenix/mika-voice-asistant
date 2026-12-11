@@ -9,6 +9,7 @@ Use Knowledge to browse saved conversations, topics, memory lists, and projects.
 
 Mika can appear as an animated 3D VRM character that gestures and dances to music,
 or as Jarvis, a voice-responsive hologram inspired by *Iron Man*. Jarvis shows Earth and the solar system.
+From the conversation, you can play MP3s from a local library or control players that expose a Windows media session.
 You can enable voice and visual features independently. The project is in development and welcomes suggestions and bug reports.
 
 ## Documentation
@@ -20,8 +21,8 @@ You can enable voice and visual features independently. The project is in develo
 - [ChatGPT, Ollama and web search](docs/model-providers.md)
 - [Conversations, memory, projects and attachments](docs/conversation.md)
 - [Desktop app](docs/desktop.md)
-- [Development, project structure and tests](docs/development.md)
 - [Development tasks and Codex limits](docs/development-tasks.md)
+- [Development, project structure and tests](docs/development.md)
 - [Event reactions and spontaneous remarks](docs/voice-reactions.md)
 - [Future work and deferred ideas](FUTURE_WORK.md)
 - [Getting started and installation](docs/getting-started.md)

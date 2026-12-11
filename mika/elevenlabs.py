@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from mika.chatgpt import ConnectionError as StorageError, protect, write_atomic
+from mika.name_order import name_sort_key
 
 PROVIDER = "elevenlabs"
 VOICE_PREFIX = PROVIDER + ":"
@@ -326,7 +327,7 @@ class ElevenLabs:
             query["next_page_token"] = token
         return sorted(
             voices.values(),
-            key=lambda voice: (not voice["system"], voice["name"].casefold(), voice["id"]),
+            key=lambda voice: (not voice["system"], name_sort_key(voice["name"]), voice["id"]),
         )
 
     def synthesize(self, text, voice, speed, *, model=TTS_MODEL):

@@ -123,6 +123,7 @@
   ];
   const texts = [
     'developmentProjectPath',
+    'musicDirectory',
     'jarvisMotionRepliesCs',
     'jarvisMotionRepliesEn',
     'avatarGroundColor',
@@ -200,7 +201,7 @@
   }
   let toastTimer;
   const toast = el('settingsToast');
-  const note = (text, error = false) => {
+  const note = (text, error = false, duration = 5000) => {
     clearTimeout(toastTimer);
     // Keep notifications in the top layer while a modal confirmation is open.
     (document.querySelector('dialog:modal') || document.body).append(toast);
@@ -212,7 +213,7 @@
     toastTimer = setTimeout(() => {
       toast.hidden = true;
       toast.textContent = '';
-    }, 5000);
+    }, duration);
   };
   document.addEventListener(
     'close',
@@ -267,6 +268,7 @@
     resourceGames: 4000,
     staticLocation: 300,
     developmentProjectPath: 1024,
+    musicDirectory: 32767,
     profileAbout: 2000,
     profileInstructions: 3000,
     assistantRole: 300,
@@ -412,7 +414,7 @@
       .then(async () => {
         try {
           await request('/api/settings', { values: patch });
-          note('Settings saved on the server.');
+          note('Settings saved on the server.', false, 3000);
         } catch (error) {
           for (const [id, value] of Object.entries(patch))
             if (values[id] === value && !(id in outbox)) outbox[id] = value;
@@ -561,7 +563,7 @@
             deviceKey,
             JSON.stringify({ version: 1, values: { ...read(deviceKey), [id]: value } }),
           );
-          note('Device selection saved in this browser.');
+          note('Device selection saved in this browser.', false, 3000);
         } catch {
           note('Could not save device selection in this browser.', true);
         }
@@ -1356,21 +1358,19 @@
     const lightingSelect = el('avatarLightingStyle');
     const populateLighting = () => {
       const selected = values.avatarLightingStyle;
+      const language = el('uiLanguage').value;
+      const label = (profile) => profile.label[language] ?? profile.label.en ?? profile.id;
+      const options = { sensitivity: 'base', numeric: true };
+      const compare =
+        window.HlasNameOrder?.(language, options) ?? new Intl.Collator(language, options).compare;
       lightingSelect.replaceChildren(
         ...[...values.avatarLightingProfiles]
-          .sort((a, b) =>
-            (a.label[el('uiLanguage').value] ?? a.label.en ?? a.id).localeCompare(
-              b.label[el('uiLanguage').value] ?? b.label.en ?? b.id,
-              el('uiLanguage').value,
-              { numeric: true, sensitivity: 'base' },
-            ),
-          )
+          .sort((a, b) => compare(label(a), label(b)))
           .map((profile) => {
             const option = document.createElement('option');
             option.value = profile.id;
             option.setAttribute('data-i18n-ignore', '');
-            option.textContent =
-              profile.label[el('uiLanguage').value] ?? profile.label.en ?? profile.id;
+            option.textContent = label(profile);
             return option;
           }),
       );

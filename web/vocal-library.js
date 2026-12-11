@@ -185,6 +185,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       });
       const remove = part('remove');
       bindAction(remove, 'Delete reaction', label(group), async () => {
+        if (remove.disabled) return;
         if (
           !(await confirmDeletion(
             document,
@@ -203,7 +204,6 @@ import { confirmDeletion } from './confirm-deletion.mjs';
           await request('delete', { id: group.id });
         });
       });
-      const actions = part('actions');
       const play = part('play');
       const variants = part('variants');
       const files = group.files.filter((file) => file.eligible);
@@ -221,7 +221,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       } else play.remove();
       if (files.length < 2) variants.remove();
       if (group.builtin) {
-        remove.remove();
+        remove.dataset.readonly = '';
         part('generation').remove();
         name.dataset.readonly = '';
         name.disabled = true;
@@ -259,7 +259,6 @@ import { confirmDeletion } from './confirm-deletion.mjs';
         });
         if (!group.files.some((file) => file.outdated)) part('warning').remove();
       }
-      if (!actions.querySelector('button')) actions.remove();
       host.append(section);
     }
     el('noVocalReactions').hidden = catalog.groups.length > 0;

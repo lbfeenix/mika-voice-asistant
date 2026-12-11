@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 10. prosince 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 11. prosince 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
 Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -101,33 +101,11 @@ Model vybere zamýšlenou akci a její parametry. Mika změnu ověří, uloží 
   Uloženou změnu ihned promítnout do otevřeného okna. Potom stejnou cestu použít pro přepínání LLM.
   [Vzhled aplikace](docs/settings.cs.md#vzhled-aplikace)
 
-## 💡 Hudební přehrávač a ovládání hudby
+## 💡 Hudba: uložené odkazy na skladby a playlisty
 
-**Vysoká priorita.** Jako první rozjet místní MP3 přehrávač a připojit k němu samostatný efektový modul. Další prioritní zdroj je YouTube Music. SoundCloud a Spotify mají nižší prioritu.
-
-### Efektový modul
-
-Zpracovávat zvuk v samostatném modulu nezávislém na přehrávači, frontě i formátu zdrojového souboru. Prvním zdrojem bude MP3 přehrávač. Stejné algoritmy a parametry zpřístupnit přes společné rozhraní pro pozdější připojení TTS, ambientních zvuků nebo dalších zdrojů podle potřeby. Efekty půjde zapínat a nastavovat pro každý připojený zdroj zvlášť. Úpravy probíhají při přehrávání a původní soubory se nepřepisují.
-
-- **Ambient mode.** Přimíchat volitelnou vrstvu šumu, deště nebo jiného zvukového pozadí s vlastní hlasitostí.
-- **Bilateral mode.** Plynule přelévat zvuk mezi levým a pravým uchem. Umožnit nastavit rychlost a intenzitu efektu a zachovat původní stereo bez sloučení kanálů do mona.
-- **Focus mode.** Jemně tlumit rušivé frekvence nebo dynamické špičky. Podle konkrétní nahrávky zmírnit výrazné výšky nebo vokály. Míra potlačení vokálů závisí na mixu skladby.
-
-### Místní MP3 přehrávač
-
-- **Adresáře.** V popupu umožnit vybrat adresář v rámci nastaveného základního adresáře, včetně samotného základního adresáře. Do seznamu přehrávaných souborů zahrnout MP3 z vybraného adresáře a všech jeho podadresářů, bez omezení hloubky.
-- **Efekty.** V popupu nabídnout volby **Bez efektu**, **Ambient**, **Bilateral** a **Focus**. Současně může být aktivní nejvýše jeden efekt. Zobrazit nastavení podle výběru: u Ambientu intenzitu příměsi a výběr z několika připravených zvukových pozadí, například deště nebo šumu, u Bilateralu intenzitu a rychlost přelévání a u Focusu intenzitu potlačení. Při volbě Bez efektu nastavení efektu skrýt.
-- **Hlasové a textové povely.** Umožnit spuštění a ovládání přehrávání z rozhovoru. Přehrávač propojit se stávající [analýzou rytmu a tancem](docs/music-and-dance.cs.md), aby šly přehrávání a tanec ovládat nezávisle.
-- **Nastavení.** Přidat hlavní sekci **Přehrávání hudby**, zatím s jedinou položkou pro nastavení základního adresáře hudby.
-- **Ovládání v popupu.** Umožnit spustit skladbu, pozastavit ji a pokračovat nebo ji tlačítkem Stop zastavit a vrátit na začátek. Přidat předchozí a další skladbu a posuvník pozice s uplynulým časem a celkovou délkou skladby. Hlasitost hudby měnit samostatným posuvníkem a nabídnout ztlumení s návratem na předchozí úroveň. Pro tlačítka využít stávající sadu ikon Phosphor se srozumitelnými přístupnými názvy.
-- **Řazení a výběr skladeb.** V popupu nabídnout volbu kritéria a směru řazení a přepínač náhodného přehrávání. Zobrazit frontu s označením právě hrané skladby a umožnit spustit jinou skladbu přímo ze seznamu. Počítat také s vyhledáváním podle názvu nebo interpreta a správou fronty. Jako volitelné rozšíření přidat opakování aktuální skladby nebo celé fronty.
-- **Údaje o přehrávání.** Zobrazit název vybraného adresáře a název přehrávaného souboru. Podle dostupných metadat zobrazit také název skladby, interpreta, album a rok vydání.
-
-### Další zdroje hudby
-
-- **SoundCloud.** Pro občasné použití začít otevřením uloženého odkazu na skladbu nebo playlist.
-- **Spotify.** Využít obecné ovládání mediální relace ve Windows, pokud ji aplikace poskytuje. Přímá integrace Spotify API se neplánuje. Tanec může využít stávající zachytávání zvuku přes WASAPI.
-- **YouTube Music.** Jako první z externích zdrojů přidat otevírání uložených playlistů v přihlášeném prohlížeči. Ověřit, kdy lze spustit přehrávání a které povely (pauza, pokračování, další skladba) zpřístupňuje prohlížeč přes mediální relaci ve Windows.
+V nabídce **Otevřít** v hudebním přehrávači umožnit ukládat a otevírat odkazy na konkrétní
+playlisty YouTube Music a později i na skladby nebo playlisty SoundCloudu. Odkazy otevírat
+v přihlášeném prohlížeči a pro ovládání přehrávání využít dostupnou mediální relaci Windows.
 
 ## 💡 Jarvis: další rozvoj holografického zobrazení
 
@@ -302,6 +280,13 @@ a změněné soubory se dají otevřít ve VS Code. Codex používá App Server,
 Copilot používají ACP. Přímý hlasový povel obchází konverzační model Miky. Volný pokyn může přes
 místní nástroj modelu vložit původní přepis do konceptu. Fráze a odpovědi mají vlastní reakce na
 události. [Použití](docs/development-tasks.cs.md#hlasové-zadávání-vývojových-úloh-v-projektech-vs-code)
+
+## ✔️ Místní MP3 přehrávač a mediální relace Windows
+
+Místní knihovna má index metadat, výběr složek, upravitelnou frontu, zvukové efekty a povely pro
+přehrávání i výběr interpreta. Přehrávač poskytuje samostatný zdroj zvuku pro tanec avatara.
+Externí přehrávače lze ovládat podle možností jejich relace Windows. Přímá integrace Spotify API
+se neplánuje. [Hudba a tanec avatara](docs/music-and-dance.cs.md#místní-mp3-přehrávač)
 
 ## ❌ 3D prostředí avatara
 

@@ -50,15 +50,16 @@ const settle = async () => {
   await settle();
   assert.deepEqual(
     scripts.map((s) => s.src),
-    ['/i18n.js'],
+    ['/library-order.mjs', '/i18n.js'],
   );
+  assert.equal(scripts[0].type, 'module');
   const fragment = fs.readFileSync('web/settings.html', 'utf8');
   releaseFragment({ ok: true, text: async () => fragment });
   await settle();
   assert.equal(elements.sharedSettings.innerHTML, fragment);
   assert.deepEqual(
     scripts.map((s) => s.src),
-    ['/i18n.js', '/message-format.js', '/settings.js'],
+    ['/library-order.mjs', '/i18n.js', '/message-format.js', '/settings.js'],
     'No microphone/chat controller may start before restored settings',
   );
   release();
@@ -121,7 +122,7 @@ const settle = async () => {
   await settle();
   assert.deepEqual(
     scripts.map((s) => s.src),
-    ['/i18n.js'],
+    ['/library-order.mjs', '/i18n.js'],
   );
   assert.equal(document.documentElement.dataset.appState, 'error');
   assert.match(elements.appStartupMessage.textContent, /Unable to load \/settings\.html/);

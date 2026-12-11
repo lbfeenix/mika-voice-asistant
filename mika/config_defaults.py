@@ -249,7 +249,8 @@ def load_defaults(path=None):
             set(device) != {"browserLocation", "musicSource", "musicOutput"}
             or type(device["browserLocation"]) is not bool
             or any(not isinstance(device[key], str) for key in ("musicSource", "musicOutput"))
-            or device["musicSource"] not in ("microphone", "shared", "windows-loopback")
+            or device["musicSource"]
+            not in ("local-player", "microphone", "shared", "windows-loopback")
         ):
             raise ValueError("Invalid device defaults.")
         home = document["homeAssistant"]

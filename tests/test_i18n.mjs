@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
 import { systemAnimations } from '../web/avatar-system.mjs';
+import { createNameComparator } from '../web/library-order.mjs';
 const en = JSON.parse(fs.readFileSync('web/locales/en.json', 'utf8'));
 const cs = JSON.parse(fs.readFileSync('web/locales/cs.json', 'utf8'));
 assert.deepEqual(Object.keys(en).sort(), Object.keys(cs).sort());
@@ -34,6 +35,7 @@ async function page() {
       runScripts: 'outside-only',
     }),
     w = dom.window;
+  w.HlasNameOrder = createNameComparator;
   w.fetch = async (path, options = {}) => {
     if (path === '/locales/en.json') return { ok: true, json: async () => en };
     if (path === '/locales/cs.json') return { ok: true, json: async () => cs };
@@ -69,6 +71,13 @@ const change = async (id, value) => {
   await settle();
 };
 const optionLabels = (id) => [...el(id).options].map((option) => option.label);
+const customOptions = d.createElement('select');
+customOptions.id = 'customOptions';
+customOptions.dataset.i18nSort = '';
+customOptions.append(...['A', '10', '2', '™', '_Custom'].map((name) => new w.Option(name)));
+d.body.append(customOptions);
+await settle();
+assert.deepEqual(optionLabels('customOptions'), ['_Custom', '™', '2', '10', 'A']);
 assert.deepEqual(optionLabels('llmProvider'), ['ChatGPT', 'Ollama']);
 assert.deepEqual(optionLabels('themeColor'), [
   'Fialová',

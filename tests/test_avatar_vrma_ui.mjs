@@ -175,7 +175,10 @@ assert.equal(
   'Editing BPM does not assign the animation to an event',
 );
 const systemRow = d.querySelector('[data-animation-id=system-bow]');
-assert.equal(systemRow.querySelectorAll('.vrma-icon').length, 2);
+assert.equal(systemRow.querySelectorAll('.vrma-icon').length, 3);
+const systemRemove = systemRow.querySelector('[data-remove-animation]');
+assert.equal(systemRemove.disabled, true);
+assert.ok(systemRemove.querySelector('.ph-trash'));
 assert.equal(systemRow.querySelector('[name=commands]'), null);
 systemRow.querySelector('[name=intensity]').value = '2';
 systemRow.querySelector('[name=heightOffsetCm]').value = '-5.5';
@@ -278,7 +281,10 @@ ui.items = [
 ];
 ui.render();
 const bundledRow = d.querySelector('[data-animation-id="builtin-sample"]');
-assert.equal(bundledRow.querySelector('[data-remove-animation]'), null);
+assert.equal(bundledRow.querySelector('[data-remove-animation]').disabled, true);
+ui.syncRows();
+assert.equal(systemRemove.disabled, true);
+assert.equal(bundledRow.querySelector('[data-remove-animation]').disabled, true);
 assert.ok([...bundledRow.querySelectorAll('input,textarea,select')].every((node) => node.disabled));
 await ui.play(ui.items[0]);
 assert.equal(played > playedBeforeStop, true);

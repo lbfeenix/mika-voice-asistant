@@ -704,6 +704,10 @@
       t = (text) => window.HlasI18n?.t(text) || text,
       selection = window.HlasSettings?.speechSelection?.(),
       language = el('communicationLanguage')?.value || 'cs';
+    const locale = document.documentElement?.lang || 'en';
+    const options = { sensitivity: 'base', numeric: true };
+    const compare =
+      window.HlasNameOrder?.(locale, options) ?? new Intl.Collator(locale, options).compare;
     const choices = voiceCatalog
       .filter(
         (voice) =>
@@ -712,12 +716,7 @@
           (!voice.language || voice.language === language),
       )
       .sort(
-        (a, b) =>
-          Number(b.system === true) - Number(a.system === true) ||
-          a.name.localeCompare(b.name, document.documentElement?.lang || 'en', {
-            numeric: true,
-            sensitivity: 'base',
-          }),
+        (a, b) => Number(b.system === true) - Number(a.system === true) || compare(a.name, b.name),
       );
     const selectable = choices.filter((voice) => voice.selectable !== false);
     const saved = selection ? selection.voice : window.HlasSettings?.get?.('speechVoice');

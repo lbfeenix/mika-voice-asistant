@@ -7,6 +7,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
+from mika.name_order import name_sort_key
 
 CALENDAR_API = "https://www.googleapis.com/calendar/v3"
 TASKS_API = "https://tasks.googleapis.com/tasks/v1"
@@ -240,5 +241,5 @@ def selected_open_tasks(agenda, lists):
             }
             for entry in entries
         )
-    tasks.sort(key=lambda task: (task["title"].casefold(), task["due"] or ""))
+    tasks.sort(key=lambda task: (name_sort_key(task["title"]), task["due"] or ""))
     return tasks, unavailable

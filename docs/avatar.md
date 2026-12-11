@@ -262,10 +262,12 @@ In **Knowledge**, pin a conversation, topic, memory list or project as an indivi
 See the [Knowledge map, memory and projects](conversation.md#knowledge-map-memory-and-projects).
 
 Bubbles appear around the hologram or Avatar. Click one to open a small window with the pinned
-item’s details. Avatar bubble size follows the default portrait. The bubbles shrink along with the
-character when zooming out to the full-body view. Elastic connectors follow the Avatar’s head.
-Bubbles follow with a slight delay and sway briefly after movement. With reduced motion enabled,
-they follow immediately without swaying.
+item’s details. Avatar bubbles keep the same size when zooming between **Portrait** and **Full body**.
+Within that range, zooming out also compensates for the decreasing on-screen distance from the head.
+Bubbles grow when zooming in past Portrait and shrink when zooming out past Full body.
+Elastic connectors follow the Avatar’s head. Bubbles follow with a slight delay and sway briefly
+after movement. With reduced motion enabled, they follow immediately without swaying.
+When a bubble moves outside the visible scene, its connector remains visible up to the edge.
 
 In Jarvis, bubbles spread apart as you zoom in. Their diameter is capped at the size after
 **Reset position**. Pins are arranged in three dimensions. After their content changes, bubbles

@@ -9,6 +9,7 @@ V přehledu Znalosti můžeš procházet uložené rozhovory, témata, seznamy v
 
 Mika může vystupovat jako animovaná 3D postava ve formátu VRM, která gestikuluje a tančí
 podle hudby, nebo jako hlasem řízený hologram Jarvis inspirovaný filmem *Iron Man*. Jarvis zobrazuje Zemi a sluneční soustavu.
+V rozhovoru můžeš přehrávat MP3 z místní knihovny nebo ovládat přehrávače, které zpřístupňují mediální relaci Windows.
 Hlasové funkce i zobrazení lze zapínat samostatně. Projekt je ve vývoji a vítá náměty i hlášení chyb.
 
 ## Dokumentace

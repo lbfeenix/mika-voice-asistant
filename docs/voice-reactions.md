@@ -21,6 +21,17 @@ The **Answer - repeat** system event rereads the entire latest reply in the curr
 
 For **Daily briefing**, set whether the command is enabled and edit its trigger phrases. Configure its content and automatic playback in [Integrations](calendar-and-weather.md#daily-briefing).
 
+In **Help → Commands**, click a name in the **Action** column. Settings opens the **Event reactions**
+tab, expands the corresponding event and scrolls it into view. Commands to save and delete memory
+open the shared **Knowledge - changed** reaction.
+
+If a Czech spoken command fails the usual match, Mika tries dropping the standalone words `si`
+and `mi` from commands of up to five words, excluding the assistant address. Mika compares the
+result with full saved phrases and triggers a reaction only when exactly one available event
+matches. For example, saving “zopakuj to” also accepts “zopakuj mi to”. A saved phrase containing
+`si` or `mi` still requires them in this comparison. The speech transcript and text sent to chat
+retain their original wording.
+
 The editor shows phrases and replies only for the current conversation language; switching languages opens the other saved version. Triggers and replies use only the conversation language without falling back when a list is empty. Phrases contain commands without the shared address: at most 20 phrases per language; evaluated phrases are at most 80 characters, ICU templates at most 1000. At most 40 replies per language are read through the selected TTS voice at vocal reaction volume without an LLM. Empty phrases disable voice activation; empty texts leave events silent; empty animations retain only speech or the system operation. For explicit commands, cooldown limits speech rather than execution. A greeting combined with a question does not insert a separate greeting reply.
 
 A command first dispatches its reaction while the system operation may start concurrently. Even “I am listening to the music” may be spoken before source opening finishes. Failure is queued after the entire original line and animation: **Error** indicates technical failure, while **Rejection** indicates a declined or unavailable request. Each has authored speech and animations. Their own failure cannot dispatch further error events. A new question, request, interruption or **Stop all** cancels pending reactions and follow-up corrections; it does not undo operations already performed.

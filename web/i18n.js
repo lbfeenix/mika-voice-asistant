@@ -84,8 +84,8 @@
     if (node.data !== next) node.data = next;
   }
   function sortOptions(select) {
-    const collator = new Intl.Collator(language, { ignorePunctuation: true });
-    const ordered = [...select.options].sort((a, b) => collator.compare(a.label, b.label));
+    const compare = window.HlasNameOrder?.(language) ?? new Intl.Collator(language).compare;
+    const ordered = [...select.options].sort((a, b) => compare(a.label, b.label));
     if (ordered.every((option, index) => option === select.options[index])) return;
 
     const selected = select.selectedOptions[0];

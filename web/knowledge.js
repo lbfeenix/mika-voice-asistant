@@ -30,13 +30,17 @@
     project: 'Projects',
     topic: 'Topics',
   };
-  const nameOrder = () =>
-    new Intl.Collator(window.HlasI18n?.language, {
-      ignorePunctuation: true,
-      sensitivity: 'base',
-    });
-  const areaEntries = () =>
-    Object.entries(kinds).sort((a, b) => t(a[1]).localeCompare(t(b[1]), window.HlasI18n?.language));
+  function nameOrder() {
+    const language = window.HlasI18n?.language;
+    const options = { sensitivity: 'base' };
+    return (
+      window.HlasNameOrder?.(language, options) ?? new Intl.Collator(language, options).compare
+    );
+  }
+  function areaEntries() {
+    const compare = nameOrder();
+    return Object.entries(kinds).sort((a, b) => compare(t(a[1]), t(b[1])));
+  }
   let view = { kind: 'history' };
   let ticket = 0;
   let content;
@@ -163,12 +167,10 @@
 
   function renderBubbleList(list) {
     if (!list) return;
-    const collator = nameOrder();
+    const compare = nameOrder();
     const entries = (orbit?.getEntries() ?? [])
       .filter(({ kind }) => !bubbleType || bubbleType === kind)
-      .sort(
-        (a, b) => Number(!!b.system) - Number(!!a.system) || collator.compare(a.label, b.label),
-      );
+      .sort((a, b) => Number(!!b.system) - Number(!!a.system) || compare(a.label, b.label));
     const signature = JSON.stringify(
       entries.map(({ key, label, tooltip }) => [key, label, tooltip]),
     );
@@ -248,11 +250,9 @@
       if (request !== ticket || !dialog.open) return;
     }
     if (extra) {
-      const collator = nameOrder();
+      const compare = nameOrder();
       items.push(extra);
-      items.sort(
-        (a, b) => Number(!!b.system) - Number(!!a.system) || collator.compare(title(a), title(b)),
-      );
+      items.sort((a, b) => Number(!!b.system) - Number(!!a.system) || compare(title(a), title(b)));
     }
     if (kind === 'memory') {
       content.append(

@@ -6,6 +6,7 @@ import threading
 import time
 import math
 
+from mika.name_order import name_sort_key
 
 RESOURCE_THRESHOLDS = {
     "resourceEnterSeconds": "enterSeconds",
@@ -223,7 +224,7 @@ class ResourcePolicy:
             }
             self.trigger_processes = sorted(
                 ({"pid": pid, "name": processes.get(pid, "")} for pid in involved),
-                key=lambda item: (item["name"].casefold(), item["pid"]),
+                key=lambda item: (name_sort_key(item["name"]), item["pid"]),
             )
             if self.logged_mode != mode:
                 event = "monitor_started" if self.logged_mode is None else "mode_changed"
