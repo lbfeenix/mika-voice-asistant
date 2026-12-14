@@ -4,6 +4,7 @@ import { AvatarPicker, bindAvatarDoubleClick } from '../web/avatar-picking.mjs';
 import { AvatarGaze } from '../web/avatar-gaze.mjs';
 import { AvatarPoseFrame } from '../web/avatar-pose.mjs';
 import { AvatarRenderLoop } from '../web/avatar-render-loop.mjs';
+import { AvatarHeadView } from '../web/avatar-camera.mjs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import fs from 'node:fs';
@@ -29,7 +30,7 @@ const dom = new JSDOM(readPageHtml(), {
   pretendToBeVisual: true,
 });
 const w = dom.window;
-Object.assign(w, { AvatarPoseFrame, AvatarRenderLoop });
+Object.assign(w, { AvatarHeadView, AvatarPoseFrame, AvatarRenderLoop });
 Object.assign(w, {
   THREE,
   MusicAnimations,

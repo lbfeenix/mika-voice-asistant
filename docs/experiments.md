@@ -54,66 +54,11 @@ The experiment is exposed only when `--chatgpt-bridge-probe` is explicitly provi
 Occasional context sharing can use manual insertion of a reviewed ChatGPT summary into Mika's memory.
 This variant has no plans for automatic synchronization or history import.
 
-## Standalone listening experiments and diagnostics
+## Manual recording edits
 
-This is an archive of standalone experiments. The app’s vocal expression settings do not run CosyVoice conversion.
-
-Standalone experiments and evaluations live under `test-output/vocal-reactions/` and `data/vocal-reaction-evaluations.json`. Narelle's stronger local laughter repair and corrected aaah were accepted by listening; replacement B for Jirka's problematic laughter is only tentatively preferred. A manual edit of one recording is not a general library repair. Breathing was excluded from further experiments.
-
-`setup_cosyvoice.cmd` prepares an isolated Python 3.11 and [CosyVoice 2](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B) under `.local/cosyvoice/`
-and weights under `models/cosyvoice2-0.5b/`. Mika's main environment is unchanged. Selected
-weights require about 4.1 GB; Python, [PyTorch](https://pytorch.org/), dependencies and the installation cache need
-additional space. Source and weights have pinned revisions. [CosyVoice](https://github.com/QwenAudio/CosyVoice) uses the
-[Apache 2.0 license](https://github.com/QwenAudio/CosyVoice/blob/main/LICENSE); TTS voice terms also apply to the reference.
-
-The following helpers support comparisons and experiment reproduction. Content is selected by data specifications; some require downloaded originals and earlier-round artifacts that are not included in a clean installation.
-
-| Tool | Purpose |
-| --- | --- |
-| `scripts/downloaded_vocal_reaction_lab.py` | Convert downloaded templates to multiple voices; `--spec` selects the data experiment and `--directory` a new output directory. |
-| `scripts/repair_vocal_transients.py` | Attenuate or replace selected regions according to `--spec`, with complete WAV files and short comparison excerpts. These are manual experiments, not automatic application repairs. |
-| `scripts/vocal_reaction_variants.py` | Timing variants of existing audio selected by a data specification; requires [FFmpeg](https://ffmpeg.org/). |
-
-Downloaded-template comparison uses at most half the available logical processors: three of six on the tested computer. Application preparation, the original generation experiment and local repairs remain on one processor. Reuse stored references where possible instead of unnecessarily rerunning reference synthesis and heavy models. Application preparation logs are in `logs/vocal-prepare-*.log`; working references are removed after successful completion.
-
-`vocal_reactions.cmd` reads the saved voice and speed, generates a short reference and closes
-its own XTTS process before generating reactions. The reference, nine laughter/breath attempts
-and an `index.html` listening page go into a new `test-output/vocal-reactions/` folder; diagnostics
-go into `logs/`. Pass `--voice xtts:cs:narelle-moon` to select an installed voice without changing
-app settings. An empty voice is not replaced and missing voices are not downloaded automatically.
-
-The original generation experiment starts at below-normal priority with affinity to one logical processor
-and one numerical thread; child processes inherit affinity. On this six-thread CPU, this limits
-these processes to approximately one sixth of total CPU. Every two seconds, a supervisor checks
-available RAM and stops the run if it falls below 3 GB; this is not a hard allocation limit.
-Disk and GPU usage are not capped. Cancellation and timeout of the main script stop its process
-tree on Windows. Announce further heavy runs in advance.
-`vocal_reactions.cmd --resume --directory test-output/vocal-reactions/first-narelle` reuses the
-existing reference and skips successful clips, checking the reference checksum first.
-The loader excludes unnecessary training objects from the CosyVoice configuration.
-
-Run a further listening round with `vocal_reactions.cmd --experiment data/vocal-reaction-pair-followup.json`.
-The experiment file selects expression types, seeds, an existing voice reference and comparison clips.
-The selected voice and speed must match the reference, whose checksum is also verified.
-The new page presents selected original clips alongside new candidates. Experiment options are
-saved in the report for later `--resume`; saved application settings are not overwritten.
-
-Create lightweight timing variants of a selected clip without loading a model with
-`python scripts/vocal_reaction_variants.py --experiment data/vocal-reaction-tempo-variants.json --directory test-output/vocal-reactions/tempo-narelle`.
-The output directory must be empty. The input clip and tempos are defined in the data JSON; FFmpeg must be on `PATH`.
-The `atempo` filter changes tempo without an intended pitch change, but naturalness needs listening evaluation.
-These are derivatives of the same expression. This script also uses below-normal priority, one logical processor and RAM monitoring.
-
-Generation defaults to CPU. Individual `vocalReactionLab` defaults in `config.defaults.json`
-can be overridden in the same section of `.local/config.json`, for example setting `device`
-to `cuda` when enough VRAM is available. Inputs and localized references are stored in
-`data/vocal-reaction-samples.json`; empty lists are not replenished. CosyVoice disables
-Hugging Face access during synthesis.
-
-Standalone `[laughter]` and `[breath]` tags are experimental: listeners must judge voice
-similarity, naturalness and unwanted words. A breath is not a guaranteed sigh; melodic
-humming is not included yet. The JSON report records timings, sizes and individual errors.
-Standalone experiment outputs are not imported into the application library automatically; upload usable recordings after listening review.
+The `scripts/repair_vocal_transients.py` utility attenuates or replaces a selected region
+according to a `--spec` data file and saves a WAV file and short comparison excerpts.
+It runs as a standalone tool for manual edits.
 
 ## Standalone XTTS-v2 listening test on NVIDIA GPU
 

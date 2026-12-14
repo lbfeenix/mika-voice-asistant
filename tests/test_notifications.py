@@ -173,7 +173,7 @@ class NotificationTests(unittest.TestCase):
             scheduler = ReminderScheduler(directory)
             scheduler.notifications.record([{"id": "one", "text": "Reminder"}])
             with (
-                patch.object(server, "native_reminders_enabled", return_value=False),
+                patch.object(server, "resources_active", return_value=False),
                 patch.object(
                     scheduler.notifications,
                     "summary",

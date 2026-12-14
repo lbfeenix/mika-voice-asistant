@@ -353,8 +353,14 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   listeners.get('hlas:transcript')({ detail: 'Jak se máš?' });
   assert.equal(el('question').value, 'Jak se máš?');
   assert.equal(el('sendQuestion').disabled, false);
+  el('searchSavedMemory').checked = true;
   await el('sendQuestion').onclick();
   await settle();
+  assert.equal(el('searchSavedMemory').checked, false);
+  assert.equal(
+    JSON.parse(requests.find((r) => r.path === '/api/chat/send').options.body).search_saved_memory,
+    true,
+  );
   assert.equal(el('question').value, '');
   assert.equal(el('chatMessages').childNodes.length, 2);
   assert.equal(
@@ -369,6 +375,11 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   await settle();
   assert.equal(requests.filter((r) => r.path === '/api/chat/send').length, 2);
+  assert.equal(
+    JSON.parse(requests.findLast((r) => r.path === '/api/chat/send').options.body)
+      .search_saved_memory,
+    undefined,
+  );
   listeners.get('hlas:transcript')({
     detail: { text: 'Automatická otázka', id: 'clip-1', source: 'listener' },
   });

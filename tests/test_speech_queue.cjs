@@ -795,6 +795,21 @@ const stream = (turn, text, phase = 'answering') =>
   );
   greetingStream.end();
   await settle();
+  let reminderError;
+  assert.equal(
+    context.window.HlasSpeech.previewRemark({
+      text: 'Reminder',
+      reaction: true,
+      failOnBlocked: true,
+      onEnd: (error) => {
+        reminderError = error;
+      },
+    }),
+    true,
+  );
+  await settle();
+  assert.match(reminderError?.message, /Playback was blocked/);
+  assert.equal(context.window.HlasSpeech.busy, false);
   blockStreamPlayback = false;
   assert.equal(
     context.window.HlasSpeech.busy,

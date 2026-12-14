@@ -2,8 +2,8 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated December 11, 2026.
-Completed features and controls are documented in [README.md](README.md). Vocal experiment listening history is retained in `data/vocal-reaction-evaluations.json`.
+Open tasks and deferred ideas. Updated December 14, 2026.
+Completed features and controls are documented in [README.md](README.md).
 Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
 ## 💡 Automatic organization of continuous communication
@@ -45,11 +45,8 @@ Example: discuss project development in ChatGPT and save conclusions; later ask 
 
 ## 💡 Further vocal reaction development
 
-- Consider diagnostics for newly introduced impulses or crackling when comparing originals and conversions. Flag suspicious passages for listening; a strong peak alone does not prove an error and must not cause automatic cutting or muting.
-- Add a male sigh reference, possibly longer sighs and useful laughter types. Breathing is excluded by user decision. Consider melodic humming as a separate experiment.
 - Design possible automatic insertion of vocals into ordinary replies, including frequency, timing and interruption. Do not permanently retain generated replies or audio history.
 - Evaluate additional input formats and compression of saved variants; compare disk use, quality and playback support while preserving originals and voice links.
-- If defects persist, consider other maintained converters on the same references and target voices. Decide through listening and measured requirements, prioritizing fidelity to the selected voice.
 
 ## 💡 Distributable Windows application and desktop companion
 
@@ -60,7 +57,7 @@ The goal is to prepare an installer and updates for other users.
 - Distinguish a single application or installer from literally one EXE file. Consider installed and portable distribution and optional startup after login. Verify the backend and voice-process lifecycle, tray icon and return to the main window in the packaged application.
 - Complete download, full installation and runtime measurements for distribution, including Python and the desktop wrapper; verify updates preserve downloaded models.
 - Define supported Windows versions and hardware profiles. Verify operation without an NVIDIA GPU, CPU variants and possible other GPU backends. Measure RAM/VRAM, disk, latency and quality. Detect available resources and offer suitable models or clear feature limits. Assess support for other operating systems separately from Windows packaging.
-- Before distribution, prepare and verify a default set of avatars, vocal reactions, events and assignments, backgrounds and frames. Do not implement this set now: vocal reactions must exclusively use user-uploaded files and conversions, without system laughter, breathing, sighs or automatically created groups. Store future distribution content in separate data catalogs, apart from personal content; installation and updates must not overwrite customizations or restore explicitly removed items. Resolve licensing, redistribution, modifications and attribution for each asset under the following inventory.
+- Before distribution, prepare and verify a default set of avatars, vocal reactions, events and assignments, backgrounds and frames. Defer that set for now. Current vocal reactions use only files the user uploads or generates, without built-in laughter, breathing, sighs or automatically created groups. Store future distribution content in separate data catalogs, apart from personal content. Installation and updates must preserve customizations and explicit removals. Resolve licensing, redistribution, modifications and attribution for each asset under the following inventory.
 - Before public distribution, inventory licenses for code, bundled libraries and runtimes, STT/TTS weights, voice references, preset characters, animations, sounds, textures and other assets. Record origin, author, specific license, redistribution/modification permission, commercial restrictions and attribution; replace or exclude items with missing or unclear rights. Private use or download availability does not establish redistribution rights.
 - Prepare clean installation for another user: separate application files from writable settings, models and history, preserve custom content and explicit empty values during updates, and exclude personal data and credentials. Verify installation, update, removal and first launch on a clean computer; review applicable sign-in and external service distribution terms before release.
 
@@ -69,9 +66,10 @@ The goal is to prepare an installer and updates for other users.
 Idea confirmed by the user on November 15, 2026.
 
 - Leave voice creation and editing of events or tasks as a separately agreed enhancement.
-- In the distributable Windows app, synchronize and deliver reminders while the window is minimized
-  or hidden. Account for speech playback, the tray icon and Windows notifications. Reminders
-  while the computer is powered off are outside this proposal.
+- In the distributable package, keep the backend running and synchronizing sources while the window
+  is minimized or hidden in the notification area. Build on existing voice playback and
+  [automatic Windows delivery](docs/calendar-and-weather.md#reminders). Reminders while the computer
+  is powered off are outside this proposal.
 
 ## 💡 Voice control of Mika settings
 
@@ -123,15 +121,15 @@ Ideas confirmed by the user on November 13, 2026. The user has an EMEET PIXY Dua
 
 - Later use presence to time ordinary reminders and Mika's initiative. Handle time-critical reminders separately and let users set whether Mika can initiate contact.
 - Consider adding short video. Before designing it, verify support in the selected service or model, limits and possible frame selection.
-- Investigate interfaces for PTZ, tracking status and person position. The Dual-Camera label alone does not imply access to internal detections or two separate video inputs.
+- Check separately whether PIXY exposes the tracked person's position or a second video input.
+- Obtain actual PIXY motor angles during built-in tracking, including in front of a white wall.
+  DirectShow and Windows Kernel Streaming returned fixed values even while the camera visibly moved.
+  The vendor command `CMD_GET_MOTOR_POS` with header `09 63 01 02` returned a two-byte response
+  without an angle for each axis on the wired PIXY in tracking mode. EMEET STUDIO expects data for
+  two angles. Check model and firmware support for built-in tracking. Mika can already control both
+  axes on the physical wired PIXY through UVC based on face position.
+  [EMEET HID command table](https://raw.githubusercontent.com/LarsArtmann/emeet-pixyd/master/tools/emhid/cmdtable.json)
 - Account for the PTZ camera's orientation if the avatar later follows the user with its eyes and head.
-
-## 💡 Small application core and optional voice components
-
-- **Exact optional component requirements.** Use clean installations to refine download, installed size and temporary free-space estimates in `data/components.json`, including auxiliary environments, sources and caches. Distinguish file size, occupied space and hard links shared across directories. Old approximate XTTS/CosyVoice totals do not establish current package sizes. Verify CPU/GPU variants, compatible dependency sharing and environment reduction separately; optional downloads do not reduce an installation with every feature enabled.
-- **CosyVoice source cleanup.** Managed models and installation caches can already be removed separately. Before adding removal of CosyVoice helper sources, check whether other features use them. Preserve custom paths, shared environments, user sounds and settings.
-- **CosyVoice for ordinary TTS.** Separate uploaded vocal template conversion from full TTS and investigate already downloaded [CosyVoice2-0.5B](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B). Czech is not a declared supported language; verify pronunciation, reliability, quality and latency before offering it. Installing both engines does not guarantee the best quality for every voice or language.
-- **Standalone distribution and clean computer.** Finish packaging with its own Python runtime and desktop wrapper and measure actual size, first installation, update and removal on a clean machine. Exclude work backups, test data and personal assets. Follow the related distributable Windows application task for licensing and distribution terms.
 
 ## 💡 Local OpenEuroLLM model for Czech
 
@@ -189,10 +187,8 @@ User idea from November 20, 2026; record for later exploration only, without imp
 
 ## 💡 Relevant long-term memory extensions
 
-Automatic long-term memory suggestions remain deferred; first design consent and conflict-handling rules.
-
 - Evaluate semantic retrieval, synonyms and possible embeddings to improve relevant-memory selection.
-- Design possible automatic memory suggestions, consent rules and conflict handling; currently saving is explicit only.
+- Defer automatic memory suggestions until consent and conflict-handling rules are in place. Saving is currently explicit only.
 - Keep distinguishing original messages, summaries and inferred information, including sources and age, when extending the feature.
 - Build Mika's memory from its own conversations and explicitly adopted information; do not use ordinary ChatGPT history as shared history or an automatic source of topics. The user talks differently and about different things with each assistant.
 
@@ -257,38 +253,10 @@ This extends the original November 20, 2026 proposal.
 
 ## 💡 Knowledge bubbles
 
-- **Notes and links.** Design separate bubbles for Markdown notes with links between entries.
-  Add targeted search and reading for individual notes.
-- **Composable panels.** Design a data format for overviews assembled from supported elements,
-  such as source lists, steps and typed actions.
-
-## 💡 Living picture: composition, camera and video
-
-- Add a living-picture mode with a locked camera: prevent orbiting, zooming, panning and automatic reframing while preserving speech, expressions, gestures and optional double-click interactions.
-- In living-picture mode, preserve a shared aspect ratio and composition for the background, character and frame when resizing the window. Choose framing based on animation reach; any hands being cropped by the frame should be a deliberate decision.
-- As another optional improvement, allow uploading background videos alongside the current images; idea noted November 15, 2026, with implementation deferred. For the first version, consider short videos in supported formats (such as MP4/WebM), playing automatically in a muted loop, with animated Mika in front and an optional static frame. Retain image background selection and a shared composition when resizing the window. Extend the library, upload validation, storage and backups; define size limits and serve video in portions without loading the entire file into memory. Handle unsupported videos, playback errors and pausing when the view is not visible; verify the impact on performance and backup size. Assess automatic conversion and compression of arbitrary formats separately. This is an option for the living picture within the application, not a change to the preferred desktop-character direction.
-
-## ✔️ Daily briefing and Google Tasks reminders
-
-- The [daily briefing](docs/calendar-and-weather.md#daily-briefing) reads selected sections when the camera first detects presence or on request.
-- [Google Tasks](docs/calendar-and-weather.md#google-calendar-and-tasks-with-google-personal-mode) are available in the left panel, in settings and on request. Mika can issue reminders for tasks due today and overdue at the chosen time.
-
-## ✔️ Voice input for development tasks in VS Code projects
-
-Mika accepts spoken and typed tasks and runs the selected agent in the chosen project folder.
-The panel shows progress, approval requests, command output and reported changes, and lets you
-stop the task. You can open the project and changed files in VS Code. Codex uses App Server.
-Claude Code and GitHub Copilot use ACP. A direct voice command bypasses Mika’s conversation
-model. A free-form request can use the model’s local tool to copy the original transcript into
-the draft. Phrases and replies have their own event reactions.
-[Usage](docs/development-tasks.md#voice-input-for-development-tasks-in-vs-code-projects)
-
-## ✔️ Local MP3 player and Windows media sessions
-
-The local library has a metadata index, folder selection, an editable queue, audio effects and
-commands for playback and artist selection. The player provides a separate audio source for
-avatar dancing. External controls follow the capabilities of each Windows media session.
-Direct Spotify API integration remains outside the plan. [Music and avatar dance](docs/music-and-dance.md#local-mp3-player)
+- **Notes in chat.** Link from a reply to the specific entry found in on-demand Memory.
+- **Overviews in chat.** Use the question to search help (the README, topics in `docs/` and the
+  Future plans tab) and saved memories where applicable. Show the overview as a regular model reply
+  in Markdown with links to the sources actually used. Design buttons once the useful actions are clear.
 
 ## ❌ 3D avatar environment
 
@@ -347,6 +315,17 @@ Deferred by agreement on November 6, 2026; do not implement now.
 - Consider expression-only VRMA, currently rejected by the importer without humanoid rotation tracks.
 - Preserve the priority of lip sync, blinking and the app's own expressions if file expressions are added.
 
+## ❌ Small application core and optional voice components
+
+Further work was deferred by agreement on December 14, 2026. The Piper base and separate management
+of Whisper and XTTS are available. Mika currently uses ElevenLabs for everyday speech.
+
+- Measure downloads, installed size and temporary disk usage when disk space becomes an
+  issue or when preparing a release. Account for caches and hard links shared across folders.
+
+The [distributable Windows application and desktop companion](#-distributable-windows-application-and-desktop-companion)
+task covers the standalone installer and clean-machine verification.
+
 ## ❌ Configurable transitions between animations and poses
 
 Idea noted November 6, 2026; deferred by agreement, do not implement now.
@@ -394,10 +373,7 @@ and error reporting. Users can select one search provider for their local model.
 ## ❌ Third local speech model alongside Piper and XTTS
 
 Choosing another general-purpose model alongside [Piper](https://github.com/OHF-Voice/piper1-gpl)
-and [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) remains deferred. Evaluation and optional
-distribution of the installed [CosyVoice](https://github.com/QwenAudio/CosyVoice) are tracked
-under “Small application core and optional voice components.” Its suitability for Czech TTS
-still needs evaluation.
+and [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) remains deferred.
 
 The November 9, 2026 idea remains deferred. As of December 9, the preferred candidate for later
 testing is [OmniVoice GGUF in VoiceStudio](https://github.com/debpalash/VoiceStudio/blob/main/docs/engines/omnivoice-gguf.md).
@@ -431,3 +407,19 @@ Idea recorded with the user on November 19, 2026; retain it as a thought only, w
 - Keep opening items and moving windows as part of the desktop character's interactions deferred
   along with position detection. Voice commands for working with programs are covered in
   [Controlling browsers and Windows applications](#-controlling-browsers-and-windows-applications).
+
+## ❌ Living picture: composition, camera and video
+
+Deferred by agreement on December 14, 2026, with no scheduled date.
+
+- Add a living-picture mode with a camera lock that prevents orbiting, zooming, panning and
+  automatic reframing. Allow editing the saved view later and configuring it for each background.
+  Keep speech, expressions, gestures and optional double-click interactions available while locked.
+- Allow users to upload background videos alongside existing images. The idea was recorded on
+  November 15, 2026. For the first version, consider short videos in supported formats such as
+  MP4 or WebM, playing automatically in a muted loop, with Mika in front and an optional static
+  frame. Extend the library, upload validation, storage and backups. Design size limits and serve
+  video in chunks without loading the whole file into memory. Handle unsupported videos, playback
+  errors and pausing when the view is hidden. Check the effect on performance and backup size.
+  Evaluate automatic conversion and compression of arbitrary formats separately. This idea applies
+  to the living picture in the app.

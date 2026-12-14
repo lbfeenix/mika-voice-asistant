@@ -14,7 +14,7 @@ export class CameraStreams {
         const media = this.window.navigator.mediaDevices;
         if (!media?.getUserMedia)
           throw new Error('Camera access requires localhost or HTTPS and a supported browser.');
-        return media.getUserMedia({
+        const stream = await media.getUserMedia({
           audio: false,
           video: {
             ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
@@ -23,6 +23,11 @@ export class CameraStreams {
             frameRate: { ideal: 30 },
           },
         });
+        this.notify(stream, true);
+        for (const track of stream.getTracks()) {
+          track.addEventListener?.('ended', () => this.notify(stream, false), { once: true });
+        }
+        return stream;
       });
     }
     entry.users++;
@@ -43,9 +48,16 @@ export class CameraStreams {
         if (--entry.users === 0) {
           stream.getTracks().forEach((track) => track.stop());
           if (this.entries.get(deviceId) === entry) this.entries.delete(deviceId);
+          this.notify(stream, false);
         }
       },
     };
+  }
+
+  notify(stream, active) {
+    this.window.dispatchEvent?.(
+      new this.window.CustomEvent('hlas:camera-stream', { detail: { stream, active } }),
+    );
   }
 }
 

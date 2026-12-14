@@ -450,6 +450,10 @@
                   maxlength="12000"
                   placeholder="Type a question or insert the latest voice transcript."
                 ></textarea>
+                <label class="checkbox">
+                  <input id="searchSavedMemory" type="checkbox" autocomplete="off" />
+                  Search on-demand memory for this question
+                </label>
                 <div id="chatMessageReference" hidden>
                   <div class="attachment-actions">
                     <span>Following up on message</span>
@@ -919,8 +923,8 @@
       </li>
     </template>
 
-    <template id="helpJumpTemplate">
-      <button type="button" class="secondary" data-i18n-ignore=""></button>
+    <template id="helpChapterTemplate">
+      <li><a data-i18n-ignore></a></li>
     </template>
 
     <template id="jarvisDisplayTemplate">
@@ -973,12 +977,6 @@
         <div data-item-meta></div>
         <div class="button-row" data-actions></div>
         <div data-item-content></div>
-        <details class="settings-disclosure" data-item-entries hidden>
-          <summary></summary>
-          <div data-add-entry></div>
-          <ul class="knowledge-list" data-items></ul>
-          <p data-empty-entries hidden>No items found.</p>
-        </details>
       </div>
     </template>
 
@@ -1034,14 +1032,12 @@
       <div class="knowledge-map-branches"></div>
     </template>
 
-    <template id="knowledgeMemoryEntryTemplate">
-      <li class="knowledge-entry knowledge-memory-entry">
-        <div data-meta></div>
-        <p data-content data-i18n-ignore></p>
-        <div data-editor></div>
+    <template id="knowledgeMemoryContentTemplate">
+      <div class="knowledge-entry">
+        <p class="hint" data-usage></p>
+        <div data-content data-i18n-ignore></div>
         <div data-source></div>
-        <button type="button" class="secondary" data-delete>Delete entry</button>
-      </li>
+      </div>
     </template>
 
     <template id="knowledgeMessageTemplate">
@@ -1116,18 +1112,14 @@
       </section>
     </template>
 
-    <template id="memoryEntryTemplate">
-      <div class="memory-entry">
-        <textarea maxlength="1000" rows="2" data-memory-text></textarea>
-        <p class="hint">
-          <span data-memory-source data-i18n-ignore></span>
-          <button type="button" class="text-button" data-memory-link>
-            Open source conversation
-          </button>
-        </p>
-        <button type="button" class="secondary" data-memory-save>Save memory</button>
-        <button type="button" class="text-button" data-memory-remove>Delete memory</button>
-      </div>
+    <template id="memoryUsageTemplate">
+      <label>
+        <span>Memory use</span>
+        <select data-value>
+          <option value="automatic">Automatic when relevant</option>
+          <option value="on-demand">On demand only</option>
+        </select>
+      </label>
     </template>
 
     <template id="memorySourceTemplate">
@@ -1727,6 +1719,17 @@
           <button
             type="button"
             class="secondary"
+            id="helpPlansTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="helpPlansPanel"
+            tabindex="-1"
+          >
+            Future plans
+          </button>
+          <button
+            type="button"
+            class="secondary"
             id="helpCommandsTab"
             role="tab"
             aria-selected="false"
@@ -1738,11 +1741,37 @@
         </div>
         <button type="button" class="secondary popup-close" id="closeHelp" autofocus>Close</button>
       </header>
-      <section id="helpReadmePanel" role="tabpanel" aria-labelledby="helpReadmeTab">
-        <p class="hint">This help displays the project README in your interface language.</p>
-        <nav class="help-sections" aria-label="Help sections"></nav>
+      <section
+        id="helpReadmePanel"
+        role="tabpanel"
+        aria-labelledby="helpReadmeTab"
+        data-help-document="README"
+      >
+        <nav class="markdown-content" aria-label="Help sections" hidden>
+          <ul data-help-sections=""></ul>
+        </nav>
         <p class="hint" role="status" id="helpStatus"></p>
         <article id="helpContent" class="markdown-content" data-i18n-ignore></article>
+      </section>
+      <section
+        id="helpPlansPanel"
+        role="tabpanel"
+        aria-labelledby="helpPlansTab"
+        data-help-document="FUTURE_WORK"
+        hidden
+      >
+        <nav class="markdown-content help-plan-columns" aria-label="Help sections" hidden>
+          <section aria-labelledby="helpOpenPlansHeading">
+            <h2 id="helpOpenPlansHeading">Open plans</h2>
+            <ul data-help-sections="💡"></ul>
+          </section>
+          <section aria-labelledby="helpDeferredPlansHeading">
+            <h2 id="helpDeferredPlansHeading">Deferred plans</h2>
+            <ul data-help-sections="❌"></ul>
+          </section>
+        </nav>
+        <p class="hint" role="status"></p>
+        <article class="markdown-content" data-i18n-ignore></article>
       </section>
       <section id="helpCommandsPanel" role="tabpanel" aria-labelledby="helpCommandsTab" hidden>
         <p class="hint">
@@ -1770,6 +1799,9 @@
         </div>
         <p id="commandsStatus" class="hint" role="status" data-i18n-ignore></p>
       </section>
+      <button type="button" class="secondary help-scroll-top" id="helpScrollTop" hidden>
+        Back to top
+      </button>
     </dialog>
 
     <dialog
@@ -1927,18 +1959,34 @@
           </details>
           <div class="topic-bulk">
             <span id="selectedMessages" role="status" data-i18n-ignore hidden></span>
-            <button id="selectMessagePage" type="button" class="secondary">Select this page</button>
-            <div id="selectedMessageActions" class="button-row" hidden>
-              <button id="clearMessageSelection" type="button" class="secondary">
-                Clear selection
-              </button>
-              <button id="createTopic" type="button" class="secondary">
-                Create topic from selected messages
-              </button>
-              <button id="excludeTopicMessages" type="button" class="secondary">
-                Keep without automatic topics
-              </button>
-              <button id="allowExcludedMessages" type="button" class="secondary">
+            <button
+              id="messageSelectionButton"
+              type="button"
+              class="secondary"
+              popovertarget="messageSelectionOptions"
+            >
+              Selection
+              <span class="ph-light ph-caret-down" aria-hidden="true"></span>
+            </button>
+            <div id="messageSelectionOptions" class="pulldown-options" popover="auto">
+              <button id="selectMessagePage" type="button">Select this page</button>
+              <button id="clearMessageSelection" type="button">Clear selection</button>
+              <button id="invertMessageSelection" type="button">Invert selection</button>
+            </div>
+            <button
+              id="messageEditButton"
+              type="button"
+              class="secondary"
+              popovertarget="messageEditOptions"
+              disabled
+            >
+              Edit
+              <span class="ph-light ph-caret-down" aria-hidden="true"></span>
+            </button>
+            <div id="messageEditOptions" class="pulldown-options" popover="auto">
+              <button id="createTopic" type="button">Create topic from selection</button>
+              <button id="excludeTopicMessages" type="button">Keep without automatic topics</button>
+              <button id="allowExcludedMessages" type="button">
                 Remove automatic assignment exclusion
               </button>
               <button id="deleteSelectedMessages" type="button" class="danger">

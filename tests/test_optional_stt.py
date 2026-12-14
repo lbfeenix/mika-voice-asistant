@@ -91,7 +91,7 @@ import sys
 
 class BlockVoiceEngines(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.split('.')[0] in {'faster_whisper', 'av', 'torch', 'TTS', 'cosyvoice'}:
+        if fullname.split('.')[0] in {'faster_whisper', 'av', 'torch', 'TTS'}:
             raise ModuleNotFoundError(fullname)
 
 sys.meta_path.insert(0, BlockVoiceEngines())
@@ -102,7 +102,7 @@ assert server.RECOGNITION.process is None
 assert server.SPEECH is not None
 library = VocalLibrary(sys.argv[1])
 identifier = library.create("Offline reaction")
-catalog = library.catalog(legacy_conversion=False)
+catalog = library.catalog()
 assert any(group["id"] == identifier for group in catalog["groups"])
 assert catalog["clips"] == []
 """

@@ -50,11 +50,6 @@
           t(item.runtimeReady ? 'Runtime installed' : 'Runtime not installed') +
           ' · ' +
           t(item.modelReady ? 'Models available' : 'Models not downloaded');
-        const cosyvoice = item.id === 'cosyvoice';
-        setNote(
-          part('unused'),
-          cosyvoice && 'Mika no longer needs CosyVoice. It is kept for possible future use.',
-        );
         setNote(
           part('disabled'),
           item.enabled === false && 'Component is disabled until it is installed again.',
@@ -77,11 +72,8 @@
           required: item.requiredFreeBytes,
           environment: item.sizes.runtime.allocatedBytes,
           models: item.sizes.models.allocatedBytes,
-          helpers: item.sizes.helpers?.allocatedBytes,
-          cache: item.sizes.installerCache?.allocatedBytes,
         }))
           part(key).textContent = size(value);
-        if (!cosyvoice) part('storage').remove();
         const controls = [
           [
             'install',
@@ -95,12 +87,6 @@
             !item.modelsRemovable || !(item.modelReady || item.sizes.models.fileBytes > 0),
           ],
         ];
-        if (cosyvoice)
-          controls.push([
-            'clear-cache',
-            'Clear cache',
-            !(item.sizes.installerCache?.fileBytes > 0),
-          ]);
         for (const [action, label, unavailable] of controls) {
           const button = part(action);
           button.textContent = t(label);
@@ -114,7 +100,6 @@
             change(item.id, action);
           });
         }
-        if (!cosyvoice) part('clear-cache').remove();
         return card;
       });
       el('componentItems').replaceChildren(...cards);

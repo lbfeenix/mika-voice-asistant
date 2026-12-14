@@ -15,6 +15,13 @@ FOLLOW_UP_INSTRUCTIONS = (
 )
 
 
+MEMORY_SEARCH_INSTRUCTIONS = (
+    " The user explicitly requested a search of saved memories for this question."
+    " Use the on_demand_memories search results and mention their titles when available."
+    " If the results do not contain the requested information, say so without inventing a match."
+)
+
+
 def resources():
     return json.loads(RESOURCE.read_text(encoding="utf-8"))
 
@@ -78,23 +85,23 @@ def forget_command(question, values, memories):
     return matches[0]["id"] if len(matches) == 1 else None
 
 
-def memory_context(items, question):
+def memory_context(items, question, *, include_recent=True):
     """Select relevant entries plus recent explicit facts within a fixed budget."""
     words = set(re.findall(r"\w{3,}", normalized(question)))
+
+    def entry_words(item):
+        return set(re.findall(r"\w{3,}", normalized(item.get("title", "") + " " + item["content"])))
+
     ranked = sorted(
         enumerate(items),
         key=lambda pair: (
-            len(words & set(re.findall(r"\w{3,}", normalized(pair[1]["content"])))),
+            len(words & entry_words(pair[1])),
             -pair[0],
         ),
         reverse=True,
     )
-    selected = {item["id"] for item in items[:3]}
-    selected.update(
-        item["id"]
-        for _, item in ranked[:9]
-        if words & set(re.findall(r"\w{3,}", normalized(item["content"])))
-    )
+    selected = {item["id"] for item in items[:3]} if include_recent else set()
+    selected.update(item["id"] for _, item in ranked[:9] if words & entry_words(item))
     result, size = [], 0
     for _, item in ranked:
         if item["id"] in selected and size + len(item["content"]) <= 8000:
@@ -111,6 +118,8 @@ def memory_context(items, question):
                     )
                 }
             )
+            if item.get("title"):
+                result[-1]["title"] = item["title"]
             size += len(item["content"])
     return result
 

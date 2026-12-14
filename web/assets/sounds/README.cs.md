@@ -6,7 +6,7 @@ Přidej soubory do tohoto adresáře nebo jeho podadresářů a položky do sezn
 
 Podporované soubory: mono 16bitové PCM WAV, 16–48 kHz, do 30 sekund a 4 MiB. Katalogy podporují nejvýše 200 položek a 1 MiB JSON. Přidání položek nevyžaduje změnu kódu.
 
-Zvuky navíc vyžadují `group` (stabilní ID skupiny `builtin-…`), `labels` (neprázdný objekt s názvy skupiny v `en` a/nebo `cs`) a `gender` (`feminine` nebo `masculine`). Varianty sdílejí ID skupiny a shodné názvy. Originály lze ihned přehrávat; chybějící hlasové převody používají stávající frontu přípravy a uživatelskou cache. Změny katalogu či zdroje zneplatní neaktuální převody a zveřejnění rozpracovaných úloh.
+Zvuky navíc vyžadují `group` (stabilní ID skupiny `builtin-…`), `labels` (neprázdný objekt s názvy skupiny v `en` a/nebo `cs`) a `gender` (`feminine` nebo `masculine`). Varianty sdílejí ID skupiny a shodné názvy. Originály lze ihned přehrávat z knihovny hlasových reakcí.
 
 Přibalené položky jsou jen ke čtení, nabízejí se vedle uživatelských uploadů a aplikace je chrání před změnou či smazáním. Nikdy se nekopírují do zapisovatelného uživatelského katalogu. Existující uploady, úpravy a explicitně prázdné uživatelské knihovny zůstávají zachované; prázdné distribuční katalogy nic nepřidávají.
 

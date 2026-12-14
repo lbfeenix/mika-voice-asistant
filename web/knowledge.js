@@ -269,8 +269,11 @@
     content.append(search);
     if (kind === 'memory' || kind === 'project') {
       content.append(
-        editor(kind === 'memory' ? 'New memory list' : 'New project', entityFields(), (values) =>
-          mutate({ action: 'save', kind, ...values }, (result) => open(kind, result.id)),
+        editor(
+          kind === 'memory' ? 'New memory' : 'New project',
+          kind === 'memory' ? memoryFields() : entityFields(),
+          (values) =>
+            mutate({ action: 'save', kind, ...values }, (result) => open(kind, result.id)),
         ),
       );
     }
@@ -309,29 +312,35 @@
   }
 
   function entityFields(item = {}) {
-    const fields = [
-      ['author', 'Author', item.author, 120],
+    return [
+      ['title', 'Name', item.title, 120, false, true],
       ['summary', 'Summary', item.summary, 6000, true],
     ];
-    if (!item.system) fields.unshift(['title', 'Name', item.title, 120, false, true]);
-    return fields;
   }
 
   function editor(label, fields, save, onError = report) {
     const disclosure = cloneTemplate('knowledgeEditorTemplate');
     disclosure.querySelector('summary').textContent = t(label);
     const form = disclosure.querySelector('form');
+    const fieldList = form.querySelector('[data-fields]');
     const controls = new Map();
     for (const [key, caption, value, limit, multiline, required] of fields) {
       const field = cloneTemplate(
-        multiline ? 'knowledgeMultilineFieldTemplate' : 'knowledgeSingleLineFieldTemplate',
+        key === 'usage_mode'
+          ? 'memoryUsageTemplate'
+          : multiline
+            ? 'knowledgeMultilineFieldTemplate'
+            : 'knowledgeSingleLineFieldTemplate',
       );
-      field.querySelector('span').textContent = t(caption);
       const input = field.querySelector('[data-value]');
-      input.maxLength = limit;
-      input.required = Boolean(required);
+      if (key !== 'usage_mode') {
+        field.querySelector('span').textContent = t(caption);
+        input.maxLength = limit;
+        input.required = Boolean(required);
+      }
       input.value = value ?? '';
-      form.querySelector('[data-fields]').append(field);
+      field.dataset.field = key;
+      fieldList.append(field);
       controls.set(key, input);
     }
     const submit = form.querySelector('button[type="submit"]');
@@ -367,8 +376,11 @@
   function metadata(item) {
     const row = cloneTemplate('knowledgeMetaTemplate');
     const format = (value) => new Date(value).toLocaleString(window.HlasI18n?.language);
+    let author = item.author;
+    if (author === 'user') author = el('profileDisplayName')?.value.trim() || t('YOU');
+    else if (author === 'assistant') author = el('assistantName')?.value.trim() || 'Mika';
     for (const [key, value] of Object.entries({
-      author: item.author,
+      author,
       created: item.created_at && format(item.created_at),
       updated: item.updated_at && format(item.updated_at),
     })) {
@@ -393,47 +405,24 @@
     return section;
   }
 
-  function entryEditor(item, entry, scope) {
-    const fields = [['content', 'Content', entry?.content, item.system ? 1000 : 6000, true, true]];
-    if (!item.system) {
-      fields.unshift(['author', 'Author', entry?.author, 120]);
-      fields.push(['source', 'Source message number', entry?.message_id, 19]);
-    }
-    return editor(
-      entry ? 'Edit' : 'Add entry',
-      fields,
-      (values) =>
-        scope.update({
-          action: 'save-entry',
-          kind: item.kind,
-          id: item.id,
-          entry: entry?.id,
-          ...values,
-        }),
-      scope.onError,
-    );
+  function memoryFields(item = {}) {
+    return [
+      ['title', 'Name', item.name, 120],
+      ['content', 'Content', item.content, 6000, true],
+      ['usage_mode', '', item.usage_mode ?? 'on-demand'],
+      ['source', 'Source message number', item.message_id, 19],
+    ];
   }
 
-  function memoryEntry(item, entry, scope) {
-    const row = cloneTemplate('knowledgeMemoryEntryTemplate');
-    row.querySelector('[data-meta]').append(metadata(entry));
-    row.querySelector('[data-content]').textContent = entry.content;
-    row.querySelector('[data-editor]').append(entryEditor(item, entry, scope));
-    if (entry.message_id)
-      row.querySelector('[data-source]').append(sourceMessage(entry.message_id));
-    row.querySelector('[data-delete]').onclick = async () => {
-      if (!window.confirm(t('Delete this memory entry?'))) return;
-      try {
-        await scope.update({
-          action: 'delete-entry',
-          kind: item.kind,
-          id: item.id,
-          entry: entry.id,
-        });
-      } catch (error) {
-        scope.onError(error);
-      }
-    };
+  function memoryContent(item) {
+    const row = cloneTemplate('knowledgeMemoryContentTemplate');
+    const content = row.querySelector('[data-content]');
+    row.querySelector('[data-usage]').textContent = t(
+      item.usage_mode === 'automatic' ? 'Automatic when relevant' : 'On demand only',
+    );
+    if (window.HlasMarkdown) window.HlasMarkdown.render(content, item.content, 'markdown-extended');
+    else content.textContent = item.content;
+    if (item.message_id) row.querySelector('[data-source]').append(sourceMessage(item.message_id));
     return row;
   }
 
@@ -473,12 +462,13 @@
     return disclosure;
   }
 
-  function projectLinks(item, scope) {
+  function linkPicker(item, scope) {
     const disclosure = cloneTemplate('knowledgeLinkPickerTemplate');
     const result = disclosure.querySelector('[data-results]');
     const pager = disclosure.querySelector('[data-pages]');
     const type = disclosure.querySelector('select');
-    for (const [kind, label] of areaEntries().filter(([kind]) => kind !== 'project')) {
+    for (const [kind, label] of areaEntries()) {
+      if (item.kind === 'project' && kind === 'project') continue;
       const option = new Option(t(label));
       option.value = kind;
       type.append(option);
@@ -495,10 +485,17 @@
       const rows = data.items.map((entry) => {
         const row = itemRow(
           title(entry),
-          () => scope.update({ action: 'link', id: item.id, kind, target: entry.id }),
+          () =>
+            scope.update({
+              action: item.kind === 'memory' ? 'link-memory' : 'link',
+              id: item.id,
+              kind,
+              target: entry.id,
+            }),
           scope.onError,
         );
-        row.firstElementChild.disabled = linked.has(entry.id);
+        row.firstElementChild.disabled =
+          linked.has(entry.id) || (kind === item.kind && entry.id === item.id);
         return row;
       });
       result.replaceChildren(...rows);
@@ -524,16 +521,28 @@
     const list = group.querySelector('[data-items]');
     for (const entry of entries) {
       const row = itemRow(title(entry), () => scope.navigate(entry), scope.onError);
-      if (owner?.kind === 'project' || (owner && entry.direct)) {
+      if (owner?.kind === 'project' || owner?.kind === 'memory' || (owner && entry.direct)) {
         const body =
-          owner.kind === 'project'
-            ? { action: 'unlink', id: owner.id, kind: entry.kind, target: entry.id }
+          owner.kind === 'project' || owner.kind === 'memory'
+            ? {
+                action: owner.kind === 'memory' ? 'unlink-memory' : 'unlink',
+                id: owner.id,
+                kind: entry.kind,
+                target: entry.id,
+              }
             : {
                 action: 'unlink-conversation-topic',
                 id: owner.kind === 'conversation' ? owner.id : entry.id,
                 target: owner.kind === 'topic' ? owner.id : entry.id,
               };
-        const unlink = scope.control('Unlink', () => scope.update(body));
+        const unlink = scope.control('Unlink', () => {
+          if (
+            (owner.kind === 'project' || owner.kind === 'memory') &&
+            !window.confirm(t('Unlink “{0}”?').replace('{0}', () => title(entry)))
+          )
+            return;
+          return scope.update(body);
+        });
         unlink.setAttribute('aria-label', t('Unlink') + ' ' + title(entry));
         row.append(unlink);
       }
@@ -721,30 +730,42 @@
             reload,
           ),
         ),
+        scope.control('Delete this topic', () => {
+          if (
+            !window.confirm(
+              t('Delete topic “{0}” and its links? Messages will be kept.').replace('{0}', () =>
+                title(item),
+              ),
+            )
+          )
+            return;
+          return scope.change({ action: 'delete', topic: id }, undefined, remove);
+        }),
       );
     }
-    if (editable && !item.system) {
+    if (editable) {
       actions.append(
-        scope.control('Delete', () => {
-          if (!window.confirm(t('Delete this knowledge item?'))) return;
+        scope.control(kind === 'memory' ? 'Delete this memory' : 'Delete this project', () => {
+          if (!window.confirm(t('Delete “{0}”?').replace('{0}', () => title(item)))) return;
           return scope.update({ action: 'delete', kind, id }, remove);
         }),
       );
     }
-    body.append(summarySection(item.summary));
+    body.append(kind === 'memory' ? memoryContent(item) : summarySection(item.summary));
     if (kind === 'topic') body.append(mergeTopics(item, scope));
     if (editable) {
-      body.append(
-        editor(
-          'Edit details',
-          entityFields(item),
-          (values) => scope.update({ action: 'save', kind, id, ...values }),
-          onError,
-        ),
+      const detailsEditor = editor(
+        'Edit details',
+        kind === 'memory' ? memoryFields(item) : entityFields(item),
+        (values) => scope.update({ action: 'save', kind, id, ...values }),
+        onError,
       );
+      if (kind === 'memory')
+        detailsEditor.querySelector('[data-fields]').classList.add('memory-detail-fields');
+      body.append(detailsEditor);
     }
-    if (kind === 'project') {
-      body.append(projectLinks(item, scope));
+    if (editable) {
+      body.append(linkPicker(item, scope));
       for (const [targetKind, label] of areaEntries()) {
         links(
           body,
@@ -754,21 +775,18 @@
           item,
         );
       }
-      if (!item.items.length) body.append(node(document.createElement('p'), 'No linked items.'));
-    } else {
-      links(body, 'Projects', item.projects ?? [], scope);
-      if (kind === 'conversation') links(body, 'Topics', item.related ?? [], scope, item);
-      if (kind === 'topic') links(body, 'Conversations', item.related ?? [], scope, item);
-      if (kind === 'memory') {
-        const entries = page.querySelector('[data-item-entries]');
-        entries.hidden = false;
-        entries.querySelector('summary').textContent = t('Entries');
-        const items = entries.querySelector('[data-items]');
-        entries.querySelector('[data-add-entry]').append(entryEditor(item, null, scope));
-        for (const entry of item.items) items.append(memoryEntry(item, entry, scope));
-        entries.querySelector('[data-empty-entries]').hidden = item.items.length > 0;
-      }
+      if (kind === 'project' && !item.items.length)
+        body.append(node(document.createElement('p'), 'No linked items.'));
     }
+    if (kind !== 'project')
+      links(
+        body,
+        kind === 'memory' ? 'Referenced by projects' : 'Projects',
+        item.projects ?? [],
+        scope,
+      );
+    if (kind === 'conversation') links(body, 'Topics', item.related ?? [], scope, item);
+    if (kind === 'topic') links(body, 'Conversations', item.related ?? [], scope, item);
     if (editable) pages(body, offset, item.next, load, onError);
     return page;
   }
@@ -856,7 +874,7 @@
     }
     const descriptions = {
       conversation: 'Each message belongs to one conversation.',
-      memory: 'Memory entries can link to their source messages.',
+      memory: 'Saved texts can link to other knowledge and source messages.',
       topic: 'A message can be part of several topics.',
     };
     for (const [kind, label] of areaEntries().filter(([kind]) => kind !== 'project')) {

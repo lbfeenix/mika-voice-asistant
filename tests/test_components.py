@@ -67,27 +67,34 @@ class ComponentTests(unittest.TestCase):
         path.write_bytes(b"test data")
         return path
 
-    def test_explicit_cleanup_removes_only_selected_cache(self):
-        cosy = self.write_file(".local/cosyvoice/cache/archive-v0/torch.dll")
-        shared = self.write_file(".local/component-cache/pip/http-v2/download")
-        runtime = self.write_file(".local/cosyvoice/venv/Lib/site-packages/torch/torch.dll")
-        os.unlink(runtime)
-        os.link(cosy, runtime)
-        model = self.write_file("models/cosyvoice2-0.5b/llm.pt")
-        helper = self.write_file(".local/cosyvoice/python/python.exe")
+    def test_shared_cache_cleanup_preserves_runtime_and_settings(self):
+        cache = self.write_file(".local/component-cache/pip/http-v2/download")
+        runtime = self.write_file(".local/xtts-venv/Lib/site-packages/TTS/__init__.py")
+        runtime.unlink()
+        os.link(cache, runtime)
         self.configure({"values": {"model": "elevenlabs"}})
         before = (self.root / ".local/config.json").read_bytes()
-        self.assertEqual(
-            self.run_operation("clear-cache", "cosyvoice")["operation"]["phase"], "done"
-        )
-        self.assertFalse(cosy.exists())
-        self.assertEqual(runtime.read_bytes(), b"test data")
-        self.assertTrue(shared.exists())
         self.assertEqual(self.run_operation("clear-cache", "shared")["operation"]["phase"], "done")
-        self.assertFalse(shared.exists())
-        self.assertTrue(model.exists())
-        self.assertTrue(helper.exists())
+        self.assertFalse(cache.exists())
+        self.assertEqual(runtime.read_bytes(), b"test data")
         self.assertEqual((self.root / ".local/config.json").read_bytes(), before)
+
+    def test_retired_component_preferences_and_operation_do_not_block_supported_components(self):
+        self.configure({"componentManagement": {"disabled": ["retired", "xtts"]}})
+        state = self.root / ".local/component-operation.json"
+        state.write_text(json.dumps({"phase": "running", "component": "retired"}), encoding="utf-8")
+        manager = Components(self.root)
+        self.addCleanup(manager.close)
+
+        result = manager.catalog()
+        self.assertEqual(result["operation"]["phase"], "idle")
+        self.assertEqual(
+            {item["id"]: item["enabled"] for item in result["components"]},
+            {"stt": True, "xtts": False},
+        )
+        with self.assertRaisesRegex(ValueError, "Unknown component"):
+            manager.start("retired", "install")
+        manager.measure_thread.join(5)
 
     def test_models_can_be_removed_after_uninstall(self):
         runtime, model = self.ready_stt()
@@ -123,7 +130,6 @@ class ComponentTests(unittest.TestCase):
 
     def test_model_removal_preserves_other_files_and_runtime(self):
         for identifier, model, unrelated in (
-            ("cosyvoice", "cosyvoice2-0.5b/llm.pt", "cosyvoice2-0.5b/notes.txt"),
             ("piper", "piper/cs_CZ-kasandra-medium.onnx", "piper/voice-catalog.json"),
             ("xtts", "xtts-v2/model.pth", "xtts-v2/notes.txt"),
         ):

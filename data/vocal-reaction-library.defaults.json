@@ -1,6 +1,3 @@
 {
-  "groups": [],
-  "referenceTextsFile": "data/vocal-reaction-samples.json",
-  "seed": 41,
-  "outputProcessing": {"preserveVocoderPeaks": true, "matchTemplateRms": true}
+  "groups": []
 }

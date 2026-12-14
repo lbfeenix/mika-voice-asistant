@@ -5,7 +5,10 @@
 ## Camera presence
 
 Run `npm ci` and `npm run setup:camera` once. The second command prepares the pinned
-[MediaPipe](https://github.com/google-ai-edge/mediapipe) runtime and [EfficientDet-Lite0](https://developers.google.com/edge/mediapipe/solutions/vision/object_detector#models) model from Google's official storage, verifies
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) runtime and the
+[EfficientDet-Lite0](https://developers.google.com/edge/mediapipe/solutions/vision/object_detector#models)
+and [BlazeFace](https://developers.google.com/edge/mediapipe/solutions/vision/face_detector#models)
+models from Google's official storage, verifies
 SHA-256 and saves them in ignored `web/vendor/camera/`. Runtime operation makes no internet downloads.
 Detection uses the camera's ordinary video input, rather than PIXY's internal tracking or PTZ API.
 
@@ -35,6 +38,69 @@ After fixing denied permission or a disconnected camera, use **Retry camera**.
 Concurrent access by another application depends on the camera driver. On November 18, 2026,
 the user confirmed that the EMEET PIXY detected both arrival and departure even under poor
 conditions. You can configure a greeting as a reaction to **Person in front of camera**.
+
+## View follows head position
+
+In the **Camera** panel, turn on **View follows head position** and look at the screen from
+your usual position. The first reliably detected face sets the center. Lean left or right to
+see the 3D avatar slightly from the side. Raise your head for a higher view or lower it for a
+view from below. During a brief detection gap, Mika holds the last angle for up to 400 ms.
+After a longer gap or when you turn the feature off, the view smoothly returns to the angle
+set with the mouse. Head motion leaves the saved angle intact.
+
+Use **Retry camera** to set the center again. The preview is up to 480 px wide and shows the
+last detected face position with a thin green box. When detection drops out, the box disappears
+immediately, while the avatar view may still hold its last angle briefly. Below the preview,
+X and Y show the face offset from the geometric center as percentages of image width and height.
+Positive values mean rightward and upward movement from your perspective. The live PIXY preview
+also shows horizontal pan and vertical tilt in degrees reported by the driver, followed by
+the difference from the saved zero. On some PIXY cameras using built-in tracking, the driver's
+readings remain fixed while the motors visibly move.
+
+**Head tracking rotation strength (%)** scales rotation for the same head movement. The default
+of 50% allows up to 7.5° in each direction. At 100% the limit is 15°, at 200% it is 30°, and at 0%
+head movement produces no rotation. Changes apply immediately. **Invert avatar X axis** and
+**Invert avatar Y axis** reverse the horizontal and vertical viewing directions in both tracking modes.
+
+The feature is off by default. It runs independently or alongside presence detection. Both features
+use the same selected camera and process frames locally. When several faces are visible, the view
+returns to the center until one face remains. In an existing installation, rerun `npm run setup:camera`
+first to install the face detection model.
+
+## EMEET PIXY controls on Windows
+
+When a wired EMEET PIXY (USB `328F:00C0`) is connected, the **Camera** panel shows an
+**EMEET PIXY** section. **Camera zoom (%)** ranges from 100% to 150%, with the widest view at
+100%. Mika saves and restores the setting while using PIXY video.
+
+Select the physical **EMEET PIXY**, sit in your usual position and click **Find me**. Mika turns off
+continuous tracking, takes over the motors through Windows UVC and looks for one face for up to
+12 seconds. It moves the camera even when nobody is in the frame, as long as fresh frames keep
+arriving. Once it centers the face, it stops and displays **The face is centered.** You can then
+click **Save current rotation as zero**. Mika retains the setting across restarts. A search that
+ends without centering a face preserves the saved zero.
+
+Enable **Follow head with PIXY motors** for continuous tracking. Both axes target the geometric
+center of the frame. Mika combines the driver angle relative to the saved zero with the face position
+to calculate the view of the avatar. The view can react during camera rotation when the camera's
+movement cannot explain the face shift in the image. If the face disappears or the angle reading
+briefly fails, Mika holds the last view. Once the camera settles, Mika uses one fresh frame to
+calculate both target angles and sends them together. It skips corrections below 2° on each axis.
+
+If live video continues for 300 ms after the face disappears, PIXY briefly searches in the last
+known direction. When that direction is unclear, it checks both sides of the last view. If it finds
+the face, it resumes tracking. Otherwise, it moves toward the configured center and waits. A frozen
+image or multiple faces prevents the search from starting.
+
+With motor tracking, the avatar view ranges up to 45° horizontally and 15° vertically at 100%, and
+up to 90° horizontally and 30° vertically at 200%. The offset of the face from the image center
+determines which way the motors turn. Select the physical input for direct motor control. With the
+EMEET Studio virtual camera, PIXY uses built-in tracking and Mika estimates rotation from the image.
+After updating, restart the Mika server and reload the page.
+
+Motor tracking also works with **View follows head position** turned off. Mika releases the video
+input when the page is hidden or resource saving is active. USB HID switches the tracking mode.
+[emeet-pixyd protocol description](https://emeet-pixyd.lars.software/architecture/hid-protocol/)
 
 ## Supplement: shared dictation and camera window
 

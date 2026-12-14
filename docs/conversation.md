@@ -8,7 +8,11 @@ Under **My profile → Response formatting**, choose:
 
 - **Plain text**: display original markup without interpreting it.
 - **Markdown · CommonMark**: bold, italics, headings, lists, quotations, links and code blocks.
-- **Extended Markdown** (default): also tables and strikethrough. This is not a complete implementation of all GitHub extensions.
+- **Extended Markdown** (default): also tables, strikethrough, task lists and automatic web links using GFM rules.
+
+A task list renders `- [ ] Pending` as an empty checkbox and `- [x] Done` as a checked one.
+Edit the source text to change the checkbox state. Addresses starting with `https://`, `http://`
+or `www.` can appear as links without `[text](address)` syntax. Email addresses stay as text.
 
 The server stores the choice as `responseFormat` for both screens and rerenders saved answers.
 It only controls display, not LLM instructions, history or text passed to speech synthesis. User messages remain plain text.
@@ -126,7 +130,9 @@ Tests: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ### Summaries and memories
 
-The settings panel contains **Conversations**, **Summary of the selected saved conversation**, **Topic organization**, and **Saved memories**. Use the shared refresh control above the sections. The summary's source messages can be expanded.
+The settings panel contains **Conversations**, **Summary of the selected saved conversation**,
+**Topic organization**, and **Saved memories**. You can refresh the selected conversation's summary
+and expand its source messages. Manage individual memory entries in **Knowledge → Memory**.
 
 Under **Conversations**, set the pause after which Mika starts another conversation. The default is 120 minutes since the last completed exchange. Set it to zero to disable automatic splitting. Once the pause has elapsed, Mika creates a new conversation after completing the next regular response. Local commands, unanswered questions and waiting alone leave the conversation intact. Selecting a saved conversation keeps the first regular question there. Explicitly following up on a message or topic likewise keeps the question in the current conversation. The new conversation can still use relevant topics and memory entries according to your settings.
 
@@ -160,13 +166,24 @@ It uses the current address and language profiles, ignores case and accents and 
 It does not resolve references such as “remember this”: state the complete fact. Questions with attachments go to the normal model.
 Voice commands still follow addressing and transcript-submission rules. The **Commands** overview also lists memory saving using the current language and configured prefixes. Editing happens in the panel; deletion is also available through a forgetting command, described below.
 
-The panel supports adding, editing and deleting memory entries of up to 1,000 characters each, with search and pages of 100 entries; identical new text does not create duplicates.
-Entries retain creation/update dates and a source conversation link and message ID when saved by command.
-Soft-deleting the source chat retains its memories and marks their source as deleted; links are physically removed only during permanent cleanup. Unsaved edits survive a failed save.
-A local full-text index retrieves at most 20 candidates plus the three most recently updated memory entries. Selection among these uses shared words with accents removed,
-up to 12 entries and 8,000 characters; this is simple matching without embeddings or synonym recognition.
-When enabled, the conversation model receives selected facts. Disabling memory use does not filter the same facts out of original messages or the current conversation summary. They are supplied as reference data;
-the current question and profile take precedence. When model commands are enabled, validated tools additionally support explicit saving and forgetting, as described below.
+In **Knowledge → Memory**, you can search, add, edit and delete saved text and change each
+entry's **Memory use**. The “remember that” command saves up to 1,000 characters in
+**Automatic when relevant** mode. Manually edited entries can contain up to 6,000 characters,
+and new manual entries default to **On demand only**.
+Entries retain creation and update dates and, when saved by command, a source conversation link and
+message ID. Soft-deleting the source chat retains its entries and makes the source message
+unavailable in Knowledge. Permanent cleanup removes the links. Unsaved edits survive a failed save.
+
+When automatic memory use is enabled, Mika searches locally for relevant automatic entries
+and adds up to three of the most recent automatic entries. To search **On demand only** entries,
+check **Search on-demand memory for this question** and submit the question manually. The option
+applies to one submission and works even when automatic use is off. Enter specific words or names
+from the text you want to find. Matching uses shared words with accents removed, and each retrieval
+has an 8,000-character budget.
+
+The model receives the results as reference data. The current question and profile take precedence.
+If a reply quotes a saved entry, that text can appear in the context of later questions as conversation
+history. With model commands enabled, validated tools support explicit saving and forgetting.
 
 Memories and summaries are stored in SQLite and included in normal backups and restoration.
 Deleting a memory does not remove the fact from original messages, summaries, exports or older backups.
@@ -180,7 +197,7 @@ Validation: `python -m unittest tests.test_conversation_memory tests.test_backen
 ### Knowledge map, memory and projects
 
 **Knowledge** in the main toolbar opens the **Messages** tab. Other tabs contain saved
-conversations, topics, memory lists, projects and bubbles. You can also reach the selected
+conversations, topics, Memory, projects and bubbles. You can also reach the selected
 conversation through **Details**. **Knowledge map** in the **Knowledge** window shows the
 structure and current counts. Each message belongs to one conversation, can be assigned to
 several topics, and can be the source of a memory entry. The map buttons switch to the
@@ -191,23 +208,32 @@ when opening or closing it. Each list shows at most one expanded item. A topic's
 its source conversations, and a conversation's details show the topics that include its
 messages. Each link shows the number of messages.
 
-**Memory** includes the system **Memories** list used by the “remember that” command. Manage the same entries under **Settings → Summaries and memories → Saved memories**. You can name
-and edit custom lists. Edit the overall Memory summary, individual list summaries and entries
-manually. The existing memory setting controls whether saved memories are selected for an
-answer. A custom list entry can reference a message by the number shown in **Messages**.
+**Memory** has one manually edited summary and a list of individual saved texts. Each entry can
+have its own title, usage mode, links to other Knowledge items and a link to a source message
+identified by the number shown in **Messages**. Knowledge displays these texts as Extended Markdown.
+The “remember that” command adds an entry directly to Memory. You can edit each entry's title, text
+and usage mode in its details.
+
+When updating an older database, Mika converts custom list entries to individual saved texts and
+preserves their usage modes. The former lists become separate saved texts containing their summaries
+and links to the original entries. Existing pins and project links continue to point to those texts.
 
 A **project** has its own summary and can link to any number of conversations, topics and
-memory lists. The same item can belong to several projects. Unlinking an item or deleting a
+individual Memory entries. The same item can belong to several projects. Unlinking an item or deleting a
 project removes the relevant links. Opening an item from the map or a project preserves the
 active conversation.
 
+Project and Memory details show the last person or assistant to save the item as its author.
+Manual saves record you, and saves through “remember that” record Mika. Deleting a project or
+Memory entry and removing its links in the editor require confirmation.
+
 **Pin as bubble** displays an item in Avatar and Jarvis. The bubble's tooltip shows its type
-and name, for example **Memory - Memories**. The **Bubbles** tab remains available when the 3D
-display is hidden. Filter by type to show all bubbles or only pinned memory lists, projects,
+and name, for example **Memory - Camera settings**. The **Bubbles** tab remains available when the 3D
+display is hidden. Filter by type to show all bubbles or only pinned Memory entries, projects,
 conversations or topics. A bubble near the character opens details in a small standalone
 window. In **Bubbles**, the detail expands inline in the filtered list. Both load the current
-summary, metadata and content from the original item. Unpinning updates the pinned list. New
-lists, projects, links and pins are stored in SQLite and included in normal backups.
+summary, metadata and content from the original item. Unpinning updates the pinned list. Saved
+texts, projects, links and pins are stored in SQLite and included in normal backups.
 
 When upgrading the database from version 3 to version 4, Mika removes legacy topic-based project
 records, including their MCP sharing settings. Existing Knowledge projects and pins are preserved.
@@ -219,9 +245,19 @@ A backup made before the upgrade contains the original database.
 
 Each message in history shows the name of its source conversation. Browsing history preserves your draft and where it will be sent.
 
+In a topic's details, **Delete topic** removes the topic, its summary, links and pinned bubble after
+confirmation. Messages stay in their original conversations and other topics. You can create a
+topic from those messages manually. Automatic organization can create a similar topic while
+processing new messages or recomputing history. Deleting the topic alone does not queue previously
+processed messages again.
+
 In the top right of a completed message, click the branching arrow labeled **Follow up on this message** to attach its text as a source to your draft question. Below the draft, Mika shows the message number, a preview and a control to remove the source. Send the question manually. The model receives the selected message even from an older conversation beyond its usual context window. For messages longer than 12,000 characters, it receives the first and last 6,000 characters with the omission marked. The selection applies to one question and includes only the message text. A cloud model receives the text with the question.
 
 Checkboxes select up to 500 messages across pages. Shift-click selects a range on the current page. Create a topic from the selected messages or choose bulk action targets in **Assign selected messages to topics**. In the details of an existing topic, rename, close, reopen it or merge it into another topic. **Resume this topic** prioritizes its context without forcing related detours into it. Clear continuation under **Topic organization** in history. Manual assignments are marked and protected. Releasing them returns the links to automatic management. Removal bars automatic reassignment to the topic. **Allow automatic assignment again** removes that restriction for checked topics and clears global exclusions. Clear global exclusions even without selecting a topic. Undo the last bulk change if organization has left the data unchanged.
+
+The **Selection** menu can select the entire current page, invert its selection or clear the
+selection across all pages. The **Edit** menu can create a topic, exclude selected messages
+from automatic assignment, clear that exclusion or delete the selected messages.
 
 **Automatically organize messages into topics** defaults to enabled, initially for new messages only. One occasional request to the same selected conversation model classifies messages and summarizes topics without action tools. Defaults: batches of 12 messages, publishing a topic after 4 related messages, at most 8 attempts per UTC day and at least 600 seconds between calls. Individual user and assistant messages count. Configure these under **Topic organization**; zero daily requests stops organization calls. When using ChatGPT, auxiliary requests count toward service usage. The separate request count does not give an exact credit balance.
 
@@ -266,7 +302,7 @@ The model can express an explicitly requested fact more concisely with the memor
 
 In a regular spoken or typed request, link one conversation to a topic or project, or one topic to a project. For example, say “Mika, link the current conversation to the Avatar motion topic” or “Mika, add the Avatar motion topic to the Mika project.” When you link a whole conversation to a topic, the link appears in both Knowledge details and can be removed from either. Individual message assignments are independent of that link.
 
-Use “Pin the Avatar motion topic as a bubble” to pin an existing conversation, memory list, project or topic. “Unpin the Avatar motion topic bubble” removes the pin. Mika asks for clarification when a title is ambiguous or missing. Repeating an already completed change triggers no additional reaction. Flexible requests require local model commands to be enabled and a model that supports tools.
+Use “Pin the Avatar motion topic as a bubble” to pin an existing conversation, individual Memory entry, project or topic. “Unpin the Avatar motion topic bubble” removes the pin. Mika asks for clarification when a title is ambiguous or missing. Repeating an already completed change triggers no additional reaction. Flexible requests require local model commands to be enabled and a model that supports tools.
 
 With memory enabled, Mika can send the model up to 23 candidate and recent memory entries of up to 1,000 characters each when deciding which entry to forget. This is in addition to the usual relevant entries. With memory use disabled, the catalog and model forgetting tool are unavailable. Exact local forgetting and manual management still work. Original messages, summaries, exports and backups retain their content, so the same information can still appear in the current chat context.
 

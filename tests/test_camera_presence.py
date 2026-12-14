@@ -151,14 +151,24 @@ class CameraPresenceTests(unittest.TestCase):
     def test_settings_validation(self):
         values = {
             "cameraEnabled": True,
+            "cameraHeadTracking": True,
+            "cameraHeadTurnStrength": 200,
             "cameraDevice": "",
             "cameraArrivalSeconds": 2,
             "cameraDepartureSeconds": 10,
             "cameraConfidence": 0.5,
         }
         self.assertEqual(validated_settings(values), values)
+        self.assertEqual(
+            validated_settings({"cameraHeadTurnStrength": 0})["cameraHeadTurnStrength"], 0
+        )
         for key, invalid in (
             ("cameraEnabled", 1),
+            ("cameraHeadTracking", "true"),
+            ("cameraHeadTurnStrength", True),
+            ("cameraHeadTurnStrength", 40.5),
+            ("cameraHeadTurnStrength", -1),
+            ("cameraHeadTurnStrength", 201),
             ("cameraDevice", None),
             ("cameraArrivalSeconds", True),
             ("cameraArrivalSeconds", 0),
@@ -177,6 +187,8 @@ class CameraPresenceTests(unittest.TestCase):
         self.assertEqual({item["event"] for item in events}, {"person-present", "person-absent"})
         validate_reactions(events)
         self.assertFalse(defaults["cameraEnabled"])
+        self.assertFalse(defaults["cameraHeadTracking"])
+        self.assertEqual(defaults["cameraHeadTurnStrength"], 50)
         output = Path(__file__).resolve().parents[1] / "test-output"
         output.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=output) as directory:
@@ -189,6 +201,8 @@ class CameraPresenceTests(unittest.TestCase):
                 {
                     "eventReactions": authored,
                     "cameraDevice": "",
+                    "cameraHeadTracking": True,
+                    "cameraHeadTurnStrength": 200,
                     "cameraCommands": commands,
                 }
             )
@@ -197,6 +211,8 @@ class CameraPresenceTests(unittest.TestCase):
             self.assertEqual(events.pop(authored[0]["event"]), authored[0])
             self.assertEqual(set(events), ADDED_SYSTEM_EVENTS)
             self.assertEqual(restored.effective_settings()["cameraDevice"], "")
+            self.assertTrue(restored.effective_settings()["cameraHeadTracking"])
+            self.assertEqual(restored.effective_settings()["cameraHeadTurnStrength"], 200)
             self.assertNotIn("cameraCommands", restored.settings()["values"])
             store.patch_settings({"eventReactions": []})
             self.assertEqual(Store(directory).resolved_events(), [])

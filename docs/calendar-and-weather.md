@@ -30,8 +30,8 @@ minute. Mika also fetches calendars when the backend starts and when the selecti
 Opening **Upcoming Google events** loads events from the selected calendars for the next 29 days.
 It shows the start and title of events, including all-day events and events without reminders. On refresh, the left panel and the list in Settings include events in progress until they end.
 For timed events, Mika uses event-specific reminder offsets or the calendar defaults. It delivers
-them like local reminders, as speech while the page is open or as Windows notifications, according
-to the existing settings. If fetching fails, Mika waits for the next successful fetch. If several
+them like local reminders. Mika uses speech when available and falls back to Windows notifications.
+If fetching fails, Mika waits for the next successful fetch. If several
 reminder times passed meanwhile, it delivers the most recent one as long as the event has yet to
 start. A zero-minute reminder is delivered at the event start with a one-minute tolerance.
 
@@ -42,7 +42,7 @@ also ask **“Mika, what are my open tasks?”**.
 **Remind me about Google Tasks due today or overdue** is off by default. When enabled, Mika sends
 one reminder per eligible task per day at the configured time, using the backend computer's time
 zone. If Mika is off or the data is unavailable at that time, the reminder can arrive later that
-day. Speech and Windows notifications use the same delivery settings as event reminders.
+day. The same delivery rules apply as for event reminders.
 
 In a typed or spoken conversation, ask about selected calendars with questions like **“Mika,
 what's on my calendar tomorrow?”** or **“What's on my calendar on December 3?”** ChatGPT and local
@@ -148,4 +148,8 @@ The bell in the conversation toolbar opens **Notifications**, a separate history
 
 In **Settings → Reminders**, enter the text and a future date and time, then click **Add reminder**. Reminders are stored locally; the server checks their due times while running. The application page must be open for spoken playback.
 
-Due reminders remain pending until the frontend confirms that their spoken text finished playing. Failed or interrupted playback is retried. Closing the frontend or restarting the server does not discard pending reminders. If playback finishes but its confirmation is lost, the reminder may be spoken again. Previously completed reminders are not automatically restored.
+When a reminder is due, Mika tries spoken playback first. Windows delivers a notification if
+the toolbar audio control is muted, speech is disabled, the page is closed, resource saving is
+active, or playback fails to finish. Mika marks the reminder complete after playback is confirmed
+or Windows accepts the notification. Failed delivery is retried. On other systems, a reminder
+waits for spoken playback. Previously completed reminders are not automatically restored.

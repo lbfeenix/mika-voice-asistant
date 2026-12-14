@@ -8,11 +8,7 @@
   let busy = false,
     working = false,
     sequence = 0,
-    dirty = false,
-    viewKey = '',
-    memoryOffset = 0,
-    moreMemories = false;
-  const drafts = new Map();
+    viewKey = '';
   let commands = {};
   const norm = (text) => text.toLocaleLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
   window.HlasMemory = {
@@ -50,8 +46,8 @@
     },
   };
   const note = (text, error = false) => {
-    el('memoryStatus').textContent = text;
-    el('memoryStatus').classList.toggle('error', error);
+    el('summaryStatus').textContent = t(text);
+    el('summaryStatus').classList.toggle('error', error);
   };
   function controls() {
     for (const button of el('conversationMemory').querySelectorAll('button'))
@@ -62,8 +58,6 @@
       !el('summaryEnabled').checked ||
       !(window.HlasLLM?.ready() ?? el('chatModel').value) ||
       !el('conversationPicker').value;
-    el('previousMemories').disabled = busy || working || memoryOffset === 0;
-    el('nextMemories').disabled = busy || working || !moreMemories;
   }
   async function api(path, body) {
     const response = await fetch(
@@ -83,28 +77,6 @@
     if (!response.ok) throw new Error(data.error || 'The request failed.');
     return data;
   }
-  async function action(path, body) {
-    working = true;
-    controls();
-    try {
-      await window.HlasSettings.beforeSend();
-      await api(path, body);
-      window.dispatchEvent(
-        new CustomEvent('hlas:knowledge-changed', { detail: { event: 'knowledge-changed' } }),
-      );
-      if (body.id) drafts.delete(body.id);
-      dirty = drafts.size > 0;
-      await refresh();
-      note('Memory changes saved.');
-      return true;
-    } catch (error) {
-      note(error.message, true);
-      return false;
-    } finally {
-      working = false;
-      controls();
-    }
-  }
   async function refresh() {
     if (window.HlasSettings?.outputVisible?.('conversationMemory') === false) return;
     const selected = el('conversationPicker').value,
@@ -112,17 +84,11 @@
     if (!selected) return;
     try {
       const data = await api(
-        '/api/chat/memory?id=' +
-          encodeURIComponent(selected) +
-          '&memory_offset=' +
-          memoryOffset +
-          '&q=' +
-          encodeURIComponent(el('memorySearch').value),
+        '/api/chat/memory?id=' + encodeURIComponent(selected) + '&summary_only=1',
       );
       if (request !== sequence || selected !== el('conversationPicker').value) return;
       if (window.HlasSettings?.outputVisible?.('conversationMemory') === false) return;
       const summary = data.summary;
-      moreMemories = !!data.more_memories;
       el('summaryContent').textContent =
         summary?.content ||
         t(
@@ -156,91 +122,13 @@
 
         sources.append(block);
       }
-      const list = el('memoryItems');
-      list.replaceChildren();
-      dirty = drafts.size > 0;
-      el('noMemories').hidden = data.memories.length > 0;
-      for (const memory of data.memories) {
-        const row = cloneTemplate('memoryEntryTemplate');
-        const input = row.querySelector('[data-memory-text]');
-        input.value = drafts.get(memory.id) ?? memory.content;
-
-        input.addEventListener('input', () => {
-          drafts.set(memory.id, input.value);
-          dirty = true;
-        });
-        input.setAttribute('aria-label', t('Memory text'));
-        const source = row.querySelector('[data-memory-source]');
-        const link = row.querySelector('[data-memory-link]');
-        source.textContent =
-          t('Updated') + ': ' + new Date(memory.updated_at).toLocaleString(window.HlasI18n?.locale);
-        if (memory.conversation_id && memory.message_id && !memory.source_deleted) {
-          link.onclick = async () => {
-            if (busy || working) return;
-            window.dispatchEvent(new CustomEvent('hlas:conversation-changing'));
-            if (await action('/api/chat/open', { id: memory.conversation_id })) {
-              window.dispatchEvent(new Event('focus'));
-            }
-          };
-          source.append(' · #' + memory.message_id + ' · ');
-        } else {
-          link.remove();
-          source.append(
-            ' · ' +
-              t(
-                memory.source_deleted
-                  ? 'Source message deleted'
-                  : 'Manual entry or source conversation deleted',
-              ),
-          );
-        }
-        const save = row.querySelector('[data-memory-save]');
-        save.onclick = () =>
-          action('/api/chat/memory/save', { id: memory.id, content: input.value });
-        const remove = row.querySelector('[data-memory-remove]');
-        remove.onclick = () => {
-          if (
-            confirm(
-              t(
-                'Delete this saved memory? Existing messages, summaries, exports and backups are retained.',
-              ),
-            )
-          )
-            action('/api/chat/memory/delete', { id: memory.id });
-        };
-        list.append(row);
-      }
-      note(
-        'Deleting a memory does not remove information from original messages, summaries, exports or backups.',
-      );
+      note('');
       controls();
     } catch (error) {
       note(error.message, true);
     }
   }
-  el('refreshMemory').onclick = () => {
-    if (!dirty || confirm(t('Discard unsaved memory edits and refresh?'))) {
-      drafts.clear();
-      dirty = false;
-      refresh();
-    }
-  };
-  el('searchMemories').onclick = () => {
-    memoryOffset = 0;
-    refresh();
-  };
-  el('previousMemories').onclick = () => {
-    memoryOffset = Math.max(0, memoryOffset - 100);
-    refresh();
-  };
-  el('nextMemories').onclick = () => {
-    memoryOffset += 100;
-    refresh();
-  };
-  el('addMemory').onclick = async () => {
-    if (await action('/api/chat/memory/save', { content: el('newMemory').value }))
-      el('newMemory').value = '';
-  };
+  el('refreshConversationSummary').onclick = refresh;
   el('rebuildSummary').onclick = async () => {
     if (window.HlasLLM?.cloudModel() && !window.HlasLLM.confirmCloud()) return;
     working = true;
@@ -264,7 +152,7 @@
     if (el('conversationMemory').open) refresh();
   });
   window.addEventListener('hlas:settings-visibility', () => {
-    if (el('conversationMemory').open && !working && !dirty) refresh();
+    if (el('conversationMemory').open && !working) refresh();
   });
   el('conversationPicker').addEventListener('change', () => {
     sequence++;
@@ -278,20 +166,19 @@
     const next = JSON.stringify(event.detail);
     if (next !== viewKey) {
       viewKey = next;
-      if (el('conversationMemory').open && !working && !dirty) refresh();
+      if (el('conversationMemory').open && !working) refresh();
     }
   });
   window.addEventListener('hlas:summary-updated', (event) => {
     if (
       event.detail.id === el('conversationPicker').value &&
       el('conversationMemory').open &&
-      !working &&
-      !dirty
+      !working
     )
       refresh();
   });
   window.addEventListener('hlas:ui-language', () => {
-    if (el('conversationMemory').open && !dirty) refresh();
+    if (el('conversationMemory').open && !working) refresh();
   });
   el('summaryEnabled').addEventListener('change', controls);
   controls();

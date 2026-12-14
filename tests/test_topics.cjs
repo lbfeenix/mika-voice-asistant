@@ -120,6 +120,8 @@ const settle = async () => {
       if (body.action === 'close') topic.state = 'closed';
       if (body.action === 'reopen') topic.state = 'open';
       if (body.action === 'rename') topic.title = body.title;
+      if (body.action === 'delete') topics.splice(topics.indexOf(topic), 1);
+      if (body.action === 'create') data = { id: 'new-topic' };
     } else if (path.endsWith('/assign')) data = { undo: 'undo-token' };
     else if (path.endsWith('/preview-delete'))
       data = {
@@ -176,7 +178,23 @@ const settle = async () => {
   await settle();
   assert.equal(el('knowledgeDialog').open, true);
   assert.equal(el('knowledgeHistoryPanel').hidden, false);
-  assert.equal(el('selectedMessageActions').hidden, true);
+  assert.equal(el('messageEditButton').disabled, true);
+  for (const [name, ids] of [
+    ['Selection', ['selectMessagePage', 'clearMessageSelection', 'invertMessageSelection']],
+    [
+      'Edit',
+      ['createTopic', 'excludeTopicMessages', 'allowExcludedMessages', 'deleteSelectedMessages'],
+    ],
+  ]) {
+    const trigger = el('message' + name + 'Button');
+    const options = el(trigger.getAttribute('popovertarget'));
+    assert.equal(options.getAttribute('popover'), 'auto');
+    assert.deepEqual(
+      [...options.querySelectorAll('button')].map((button) => button.id),
+      ids,
+    );
+  }
+  assert.equal(el('clearMessageSelection').disabled, true);
   assert.equal(el('historyTopicTargets').hidden, true);
   el('historyScope').value = 'conversation';
   el('historyScope').dispatchEvent(new w.Event('change'));
@@ -272,7 +290,27 @@ const settle = async () => {
   el('historyNewer').click();
   await settle();
   assert.equal(el('topicMessages').querySelector('[data-message-select]').checked, true);
+  let selectionMenuClosed = false;
+  el('messageSelectionOptions').hidePopover = () => (selectionMenuClosed = true);
+  el('invertMessageSelection').click();
+  assert.equal(selectionMenuClosed, true);
+  assert.deepEqual(
+    [...el('topicMessages').querySelectorAll('[data-message-select]')].map(
+      ({ checked }) => checked,
+    ),
+    [false, true, true],
+  );
+  assert.equal(el('selectedMessages').textContent, 'Selected messages: 3');
+  el('historyOlder').click();
+  await settle();
+  assert.equal(el('topicMessages').querySelector('[data-message-select]').checked, true);
+  el('historyNewer').click();
+  await settle();
+  el('selectMessagePage').click();
+  assert.equal(el('selectedMessages').textContent, 'Selected messages: 4');
   el('clearMessageSelection').click();
+  assert.equal(el('selectedMessages').textContent, 'Selected messages: 0');
+  assert.equal(el('messageEditButton').disabled, true);
   el('knowledgeTopicTab').click();
   await settle();
   el('manageTopics').click();
@@ -288,7 +326,7 @@ const settle = async () => {
   checks[0].click();
   checks[2].dispatchEvent(new w.MouseEvent('click', { bubbles: true, shiftKey: true }));
   assert.equal(el('selectedMessages').textContent, 'Selected messages: 3');
-  assert.equal(el('selectedMessageActions').hidden, false);
+  assert.equal(el('messageEditButton').disabled, false);
   assert.equal(el('historyTopicTargets').hidden, false);
   assert.equal(el('historyTopicTargets').open, false);
   const targetsOpened = new Promise((resolve) =>
@@ -312,6 +350,26 @@ const settle = async () => {
   el('undoTopicAssignment').click();
   await settle();
   assert.equal(calls.find((call) => call.path.endsWith('/undo')).body.undo, 'undo-token');
+  w.prompt = () => 'From selected';
+  el('createTopic').click();
+  await settle();
+  assert.deepEqual(calls.findLast((call) => call.path.endsWith('/change')).body, {
+    action: 'create',
+    title: 'From selected',
+  });
+  assert.deepEqual(calls.findLast((call) => call.path.endsWith('/assign')).body, {
+    action: 'add',
+    ids: [1, 2, 3],
+    topics: ['new-topic'],
+  });
+  for (const [button, action] of [
+    ['excludeTopicMessages', 'exclude'],
+    ['allowExcludedMessages', 'allow'],
+  ]) {
+    el(button).click();
+    await settle();
+    assert.equal(calls.findLast((call) => call.path.endsWith('/assign')).body.action, action);
+  }
   el('deleteSelectedMessages').click();
   await settle();
   assert.equal(el('messageDeleteConfirmation').open, true);
@@ -336,7 +394,7 @@ const settle = async () => {
   assert.deepEqual(deletion.body.ids, [1, 2, 3]);
   assert.equal(el('messageDeleteConfirmation').open, false);
   assert.equal(el('selectedMessages').textContent, 'Selected messages: 0');
-  assert.equal(el('selectedMessageActions').hidden, true);
+  assert.equal(el('messageEditButton').disabled, true);
   assert.equal(el('historyTopicTargets').open, false);
   assert.equal(el('purgeDeletedMessages').textContent, 'Permanently clean deleted messages (3)');
   el('purgeDeletedMessages').click();
@@ -388,8 +446,32 @@ const settle = async () => {
     topic: 'camera',
     target: 'voice',
   });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   const merged = el('knowledgeTopicPanel').querySelector('.list-disclosure[open]');
   assert.equal(merged.firstElementChild.textContent, 'Voice');
+  click('knowledgeTopicPanel', 'Show message history');
+  await settle();
+  assert.equal(el('historyScope').value, 'linked');
+  el('knowledgeTopicTab').click();
+  await settle();
+  await expand('knowledgeTopicPanel', 'Voice');
+  const changes = () => calls.filter(({ path }) => path.endsWith('/change'));
+  const changeCount = changes().length;
+  for (const approved of [false, true]) {
+    let question;
+    w.confirm = (message) => {
+      question = message;
+      return approved;
+    };
+    click('knowledgeTopicPanel', 'Delete this topic');
+    await settle();
+    assert.equal(question, 'Delete topic “Voice” and its links? Messages will be kept.');
+    assert.equal(changes().length, changeCount + Number(approved));
+  }
+  assert.deepEqual(changes().at(-1).body, { action: 'delete', topic: 'voice' });
+  assert.equal(el('historyScope').value, 'all');
+  assert.ok(!el('knowledgeTopicPanel').textContent.includes('Voice'));
   w.dispatchEvent(new w.Event('pagehide'));
   dom.window.close();
   console.log(

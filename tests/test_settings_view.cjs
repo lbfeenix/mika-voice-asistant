@@ -112,6 +112,29 @@ async function page(conversation = false, legacy = null) {
   assert.equal(el('question').value, '');
   assert.equal(el('autoStartListening').checked, false);
   assert.equal(el('autoStartConversation'), null, 'Automatic conversation control is removed');
+  const headTurnStrength = el('cameraHeadTurnStrength');
+  assert.ok(headTurnStrength.closest('#cameraSettings'));
+  assert.equal(headTurnStrength.value, '50');
+  assert.equal(headTurnStrength.max, '200');
+  headTurnStrength.value = '200';
+  headTurnStrength.dispatchEvent(new w.Event('input'));
+  assert.equal(w.HlasSettings.get('cameraHeadTurnStrength'), 200);
+  await w.HlasSettings.flush();
+  assert.equal(config.values.cameraHeadTurnStrength, 200);
+  assert.equal(el('cameraPixyZoom').value, '100');
+  el('cameraPixyZoom').value = '113';
+  el('cameraPixyZoom').dispatchEvent(new w.Event('change'));
+  el('cameraPixyTracking').checked = true;
+  el('cameraPixyTracking').dispatchEvent(new w.Event('change'));
+  el('cameraPixyInvertX').checked = true;
+  el('cameraPixyInvertX').dispatchEvent(new w.Event('change'));
+  el('cameraPixyInvertY').checked = true;
+  el('cameraPixyInvertY').dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.cameraPixyZoom, 113);
+  assert.equal(config.values.cameraPixyTracking, true);
+  assert.equal(config.values.cameraPixyInvertX, true);
+  assert.equal(config.values.cameraPixyInvertY, true);
 
   el('autoStartListening').checked = true;
   el('autoStartListening').dispatchEvent(new w.Event('change'));
@@ -710,12 +733,10 @@ async function page(conversation = false, legacy = null) {
   re('resourceMode').dispatchEvent(new rw.Event('change'));
   re('resourceGames').value = 'game.exe\nother.exe';
   re('resourceGames').dispatchEvent(new rw.Event('input'));
-  re('nativeReminders').checked = true;
-  re('nativeReminders').dispatchEvent(new rw.Event('change'));
+  assert.equal(re('nativeReminders'), null);
   await rw.HlasSettings.beforeSend();
   assert.equal(config.values.resourceGames, 'game.exe\nother.exe');
   assert.equal(config.values.resourceMode, 'automatic');
-  assert.equal(config.values.nativeReminders, true);
   const reopened = await page(true);
   const jarvisFields = ['jarvisMotionRepliesCs', 'jarvisMotionRepliesEn'];
   for (const id of jarvisFields) {

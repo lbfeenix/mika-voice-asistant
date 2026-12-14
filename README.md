@@ -5,12 +5,16 @@
 Mika is a personal AI assistant for Windows that runs in a browser or as a desktop app.
 You can talk or type in Czech or English, dictate text, and set reminders.
 Choose ChatGPT or a local [Ollama](https://github.com/ollama/ollama) model for conversation.
-Use Knowledge to browse saved conversations, topics, memory lists, and projects.
+Use Knowledge to browse saved conversations, topics, saved text in Memory, and projects.
+Mika can read a daily briefing with calendar events, tasks, and weather. If she cannot read a
+reminder aloud, she delivers it as a Windows notification.
 
 Mika can appear as an animated 3D VRM character that gestures and dances to music,
 or as Jarvis, a voice-responsive hologram inspired by *Iron Man*. Jarvis shows Earth and the solar system.
 From the conversation, you can play MP3s from a local library or control players that expose a Windows media session.
 You can enable voice and visual features independently. The project is in development and welcomes suggestions and bug reports.
+
+For a first installation, run `setup.cmd` followed by `start.cmd`. See [getting started](docs/getting-started.md#starting-the-app) for details.
 
 ## Documentation
 

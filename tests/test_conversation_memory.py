@@ -68,11 +68,13 @@ class ConversationMemory(unittest.TestCase):
         turn = self.store.begin_turn(self.identifier, "Remember this fact", "local-memory")
         self.store.finish_turn(turn, "Saved", [], memory_text="A fact")
         memory = self.store.memories()[0]
+        self.assertEqual(memory["author"], "assistant")
         self.assertEqual(memory["conversation_id"], self.identifier)
         self.assertEqual(memory["message_id"], self.store.messages(self.identifier)[0]["id"])
         self.assertEqual(Store(self.store.directory).memories(), [memory])
         self.store.save_memory(memory["id"], "Corrected fact")
         self.assertEqual(self.store.memories()[0]["content"], "Corrected fact")
+        self.assertEqual(self.store.memories()[0]["author"], "user")
         self.assertEqual(self.store.save_memory(None, "Corrected fact"), memory["id"])
         self.store.delete(self.identifier)
         self.assertTrue(self.store.memories()[0]["source_deleted"])
@@ -113,6 +115,76 @@ class ConversationMemory(unittest.TestCase):
         self.assertIn("20", [m["id"] for m in result])
         self.assertLessEqual(sum(len(m["content"]) for m in result), 8000)
         self.assertEqual(len(memory_context(items, "Unrelated")), 3)
+
+    def test_usage_modes_migrate_and_preserve_existing_behavior(self):
+        memory = self.store.save_memory(None, "Camera preference")
+        with self.store.connection() as db:
+            db.executescript("""
+                CREATE TABLE knowledge_lists (
+                    id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL,
+                    author TEXT NOT NULL, created_at TEXT, updated_at TEXT);
+                CREATE TABLE knowledge_entries (
+                    id TEXT PRIMARY KEY, list_id TEXT REFERENCES knowledge_lists(id),
+                    content TEXT NOT NULL, author TEXT NOT NULL, message_id INTEGER,
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, usage_mode TEXT NOT NULL);
+                INSERT INTO knowledge_lists VALUES ('old-list', 'Procedures', 'Old overview',
+                    'Mika', '2026-01-01', '2026-01-02');
+                INSERT INTO knowledge_entries VALUES ('old-entry', 'old-list', 'Camera setup',
+                    'User', NULL, '2026-01-01', '2026-01-02', 'on-demand');
+                INSERT INTO knowledge_pins VALUES ('memory', 'old-list');
+                INSERT INTO knowledge_projects VALUES ('project', 'Studio', '', '',
+                    '2026-01-01', '2026-01-02');
+                INSERT INTO knowledge_project_links VALUES ('project', 'memory', 'old-list');
+                INSERT INTO metadata VALUES ('knowledge_memory_summary', 'My saved texts');
+                PRAGMA user_version=5;
+            """)
+        reopened = Store(self.root / "data")
+        self.assertEqual(reopened.memories()[0]["usage_mode"], "automatic")
+        self.assertEqual(
+            reopened.knowledge_detail("memory", "old-entry")["usage_mode"], "on-demand"
+        )
+        overview = reopened.knowledge_detail("memory", "old-list")
+        self.assertTrue(overview["pinned"])
+        self.assertEqual(overview["content"], "Old overview")
+        self.assertEqual(overview["author"], "Mika")
+        self.assertEqual([link["id"] for link in overview["items"]], ["old-entry"])
+        self.assertEqual([link["id"] for link in overview["projects"]], ["project"])
+        self.assertEqual(reopened.browse_knowledge("memory")["summary"], "My saved texts")
+        with reopened.connection() as db:
+            self.assertIsNone(
+                db.execute("SELECT name FROM sqlite_master WHERE name='knowledge_lists'").fetchone()
+            )
+        self.assertEqual(
+            [item["id"] for item in reopened.candidate_memories("camera")],
+            [memory],
+        )
+        self.assertEqual(
+            [item["id"] for item in reopened.candidate_memories("camera", on_demand=True)],
+            ["old-entry"],
+        )
+        reopened.save_memory(memory, "Camera preference", usage_mode="on-demand")
+        reopened.save_memory(memory, "Camera note " + "x" * 1500)
+        reopened.change_knowledge(
+            {
+                "action": "save",
+                "kind": "memory",
+                "id": "old-entry",
+                "title": "Camera",
+                "content": "Setup",
+                "usage_mode": "automatic",
+            }
+        )
+        self.assertEqual(
+            [item["id"] for item in reopened.candidate_memories("camera")],
+            ["old-entry"],
+        )
+        self.assertEqual(reopened.candidate_memories("unrelated", on_demand=True), [])
+        self.assertCountEqual(
+            [item["id"] for item in reopened.browse_memories("camera")["memories"]],
+            [memory, "old-entry"],
+        )
+        with self.assertRaisesRegex(ValueError, "Invalid memory usage mode"):
+            reopened.save_memory(memory, "Camera note", usage_mode="unknown")
 
     def test_summary_sources_incremental_updates_and_failed_turns(self):
         self.exchanges(5)

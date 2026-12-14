@@ -223,7 +223,7 @@ document.getElementById('stop').onclick = () => players.forEach(player => player
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--spec", type=Path, default=ROOT / "data/vocal-reaction-local-repair.json")
+    parser.add_argument("--spec", type=Path, required=True)
     parser.add_argument(
         "--directory",
         type=Path,

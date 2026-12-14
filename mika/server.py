@@ -109,6 +109,7 @@ from mika.windows_resources import WindowsResources
 from mika.web_search import SearchSettings
 from mika.windows_notifications import WindowsNotifications, ReminderDelivery
 from mika.windows_media import MediaSessionError, WindowsMedia
+from mika.windows_pixy import PixyControlError, WindowsPixy
 from mika.recognition_backend import RecognitionBackend
 from mika.components import Components, ComponentBusy
 from mika.config_defaults import merge_defaults
@@ -153,6 +154,7 @@ MODELS = {"turbo", "large-v3"}
 APP_TOKEN = secrets.token_urlsafe(32)
 MUSIC_CAPTURE = MusicCapture()
 WINDOWS_MEDIA = WindowsMedia(ROOT)
+WINDOWS_PIXY = WindowsPixy(ROOT)
 SPEECH = Speech(
     ROOT / "models" / "piper",
     xtts=XttsBackend(ROOT),
@@ -338,12 +340,8 @@ def resume_resources():
         TOPICS.wake.set()
 
 
-def native_reminders_enabled():
-    return (
-        NATIVE_REMINDERS is not None
-        and os.name == "nt"
-        and (data_store().effective_settings()["nativeReminders"] or resources_active())
-    )
+def reminder_voice_enabled():
+    return not resources_active() and data_store().boolean_setting("speechEnabled")
 
 
 def start_resource_services(port):
@@ -361,11 +359,12 @@ def start_resource_services(port):
     )
     RESOURCES.tick()
     RESOURCES.start()
-    notifier = WindowsNotifications(ROOT, f"http://127.0.0.1:{port}/")
-    NATIVE_REMINDERS = ReminderDelivery(
-        reminder_scheduler(), native_reminders_enabled, notifier.send
-    )
-    NATIVE_REMINDERS.start()
+    if os.name == "nt":
+        notifier = WindowsNotifications(ROOT, f"http://127.0.0.1:{port}/")
+        NATIVE_REMINDERS = ReminderDelivery(
+            reminder_scheduler(), reminder_voice_enabled, notifier.send
+        )
+        NATIVE_REMINDERS.start()
 
 
 def topic_organizer():
@@ -414,8 +413,7 @@ def wait_reminder_events(scheduler, timeout=25):
     initial = scheduler.list()
     initial_notifications = scheduler.notifications.summary()
     while True:
-        native = native_reminders_enabled()
-        events = scheduler.drain_events(include_due=False) if native else scheduler.drain_events()
+        events = scheduler.drain_events(include_due=not resources_active())
         items = scheduler.list()
         notifications = scheduler.notifications.summary()
         remaining = deadline - time.monotonic()
@@ -424,7 +422,6 @@ def wait_reminder_events(scheduler, timeout=25):
                 "events": events,
                 "items": items,
                 "csrf": APP_TOKEN,
-                "nativeReminders": native,
                 "notifications": notifications,
             }
         time.sleep(min(1 if resources_active() else 0.15, remaining))
@@ -697,6 +694,7 @@ def answer(
     message_reference=None,
     idle_conversation=False,
     daily_command=None,
+    search_saved_memory=False,
 ):
     global AUTO_SUMMARY_CANCEL
     started = time.perf_counter()
@@ -786,7 +784,7 @@ def answer(
         llm_log = create_llm_logger(
             values["llmRequestLogging"], provider, model, identifier, db_turn
         )
-        allow_local_shortcut = not (attached or message_reference)
+        allow_local_shortcut = not (attached or message_reference or search_saved_memory)
         memory_text = remember_command(question, values) if allow_local_shortcut else None
         forget_id = (
             forget_command(question, values, data_store().memories())
@@ -881,9 +879,15 @@ def answer(
             ):
                 reference["summary"] = summary
             if values["memoryEnabled"]:
-                memories = memory_context(data_store().candidate_memories(question), question)
+                memories = memory_context(store.candidate_memories(question), question)
                 if memories:
                     reference["memories"] = memories
+            if search_saved_memory:
+                reference["on_demand_memories"] = memory_context(
+                    store.candidate_memories(question, on_demand=True),
+                    question,
+                    include_recent=False,
+                )
             if reference:
                 options["reference_context"] = reference
         if location is not None:
@@ -1553,6 +1557,22 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.reply(400, {"error": "Invalid Windows media command."})
 
+    def windows_pixy(self, control=False):
+        if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+            self.reply(403, {"error": "Reload the page and try again."})
+            return
+        try:
+            if control:
+                result = WINDOWS_PIXY.control(self.json_body(1024))
+            else:
+                query = parse_qs(urlparse(self.path).query)
+                result = WINDOWS_PIXY.status(mode=query.get("mode") == ["1"])
+            self.reply(200, result)
+        except PixyControlError as error:
+            self.reply(503, {"error": str(error)})
+        except ValueError:
+            self.reply(400, {"error": "Invalid EMEET PIXY command."})
+
     def music_library(self, route, refresh=False):
         query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
         if route == "/api/music/library/audio":
@@ -1647,6 +1667,9 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/music/windows-media":
             self.windows_media()
             return
+        if route == "/api/camera/pixy":
+            self.windows_pixy()
+            return
         if route in (
             "/api/music/library/folders",
             "/api/music/library/search",
@@ -1730,7 +1753,6 @@ class Handler(BaseHTTPRequestHandler):
                             "metrics": {},
                         }
                     ),
-                    "nativeReminders": native_reminders_enabled(),
                     "notificationError": NATIVE_REMINDERS.error
                     if NATIVE_REMINDERS is not None
                     else "",
@@ -1805,18 +1827,19 @@ class Handler(BaseHTTPRequestHandler):
                         if sources
                         else []
                     )
-                self.reply(
-                    200,
-                    {
-                        "conversation_id": identifier,
-                        "summary": summary,
-                        **data_store().browse_memories(
+                result = {
+                    "conversation_id": identifier,
+                    "summary": summary,
+                    "sources": messages,
+                    "sources_truncated": bool(summary and len(summary["message_ids"]) > 100),
+                }
+                if query.get("summary_only") != ["1"]:
+                    result.update(
+                        data_store().browse_memories(
                             query.get("q", [""])[0], int(query.get("memory_offset", ["0"])[0])
-                        ),
-                        "sources": messages,
-                        "sources_truncated": bool(summary and len(summary["message_ids"]) > 100),
-                    },
-                )
+                        )
+                    )
+                self.reply(200, result)
             except (ValueError, StorageError) as exc:
                 self.reply(400, {"error": str(exc)})
             return
@@ -1945,15 +1968,11 @@ class Handler(BaseHTTPRequestHandler):
                 query = parse_qs(urlparse(self.path).query)
                 voice = query.get("voice", [""])[0]
                 if route.endswith("/audio"):
-                    data, duration = library.read(
-                        voice,
-                        query.get("id", [""])[0],
-                        legacy_conversion=False,
-                    )
+                    data, duration = library.read(query.get("id", [""])[0])
                     self.reply(200, data, "audio/wav", {"X-Audio-Seconds": str(duration)})
                 else:
                     model = query.get("model", [""])[0]
-                    catalog = library.catalog(voice, model=model, legacy_conversion=False)
+                    catalog = library.catalog(voice, model=model)
                     self.reply(
                         200,
                         {
@@ -2024,9 +2043,9 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 query = parse_qs(urlparse(self.path).query)
                 voice = query.get("voice", [""])[0]
-                library = VocalReactions(ROOT, legacy_conversion=False)
+                library = VocalReactions(ROOT)
                 if route.endswith("/audio"):
-                    data, duration = library.read(voice, query.get("id", [""])[0])
+                    data, duration = library.read(query.get("id", [""])[0])
                     self.reply(200, data, "audio/wav", {"X-Audio-Seconds": str(duration)})
                 else:
                     self.reply(200, library.catalog(voice))
@@ -2150,9 +2169,7 @@ class Handler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 state = dict(STATE)
             self.reply(200, state)
-        elif route in ("/README.md", "/README.cs.md") or re.fullmatch(
-            r"/docs/[a-zA-Z0-9_-]+(?:\.cs)?\.md", route
-        ):
+        elif re.fullmatch(r"/(?:README|FUTURE_WORK|docs/[a-zA-Z0-9_-]+)(?:\.cs)?\.md", route):
             try:
                 self.reply(200, (ROOT / route[1:]).read_bytes(), "text/markdown; charset=utf-8")
             except OSError:
@@ -2164,6 +2181,7 @@ class Handler(BaseHTTPRequestHandler):
             "/vendor/camera/wasm/vision_wasm_module_internal.js",
             "/vendor/camera/wasm/vision_wasm_module_internal.wasm",
             "/vendor/camera/person.tflite",
+            "/vendor/camera/face.tflite",
         ):
             kind = {
                 ".js": "text/javascript; charset=utf-8",
@@ -2189,6 +2207,7 @@ class Handler(BaseHTTPRequestHandler):
             "/library-order.mjs",
             "/camera-presence.mjs",
             "/camera-stream.mjs",
+            "/camera-pixy.mjs",
             "/camera-photo.mjs",
             "/dictation.mjs",
             "/work-popup.mjs",
@@ -2434,6 +2453,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == "/api/music/windows-media":
             self.windows_media(control=True)
+            return
+        if route == "/api/camera/pixy":
+            self.windows_pixy(control=True)
             return
         if route == "/api/chat/knowledge":
             self.knowledge_request(change=True)
@@ -2868,14 +2890,10 @@ class Handler(BaseHTTPRequestHandler):
                 scheduler = reminder_scheduler()
                 if body.get("action") == "delete" and set(body) == {"action", "id"}:
                     self.reply(200, {"item": scheduler.delete(body["id"])})
-                elif body.get("action") == "acknowledge" and set(body) == {"action", "id"}:
-                    self.reply(200, {"item": scheduler.acknowledge(body["id"])})
-                elif body.get("action") == "claim-google" and set(body) == {"action", "id"}:
-                    claim = (
-                        None if native_reminders_enabled() else scheduler.claim_google(body["id"])
-                    )
+                elif body.get("action") == "claim-voice" and set(body) == {"action", "id"}:
+                    claim = scheduler.claim_voice(body["id"]) if reminder_voice_enabled() else None
                     self.reply(200, {"claim": claim})
-                elif body.get("action") == "finish-google" and set(body) == {
+                elif body.get("action") == "finish-voice" and set(body) == {
                     "action",
                     "id",
                     "token",
@@ -2886,8 +2904,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(
                         200,
                         {
-                            "item": scheduler.finish_google(
-                                body["id"], body["token"], body["played"]
+                            "item": scheduler.finish_voice(
+                                body["id"],
+                                body["token"],
+                                body["played"],
+                                native_fallback=NATIVE_REMINDERS is not None,
                             )
                         },
                     )
@@ -3530,7 +3551,10 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         if route.endswith("/save"):
                             identifier = data_store().save_memory(
-                                data.get("id"), data.get("content")
+                                data.get("id"),
+                                data.get("content"),
+                                usage_mode=data.get("usage_mode"),
+                                title=data.get("title"),
                             )
                             self.reply(200, {"id": identifier})
                         elif route.endswith("/delete"):
@@ -3580,6 +3604,7 @@ class Handler(BaseHTTPRequestHandler):
                     model = data.get("model", "")
                     provider = data.get("provider", values["llmProvider"])
                     web_search = data.get("web_search", False)
+                    search_saved_memory = data.get("search_saved_memory", False)
                     location = validate_location(data.get("location"))
                     client_clock = validate_clock(data.get("client_clock"))
                     source_id = data.get("reference_message_id")
@@ -3588,9 +3613,13 @@ class Handler(BaseHTTPRequestHandler):
                         question = "Describe or summarize the attached files."
                     if not isinstance(web_search, bool):
                         raise ValueError("Web search must be on or off.")
+                    if not isinstance(search_saved_memory, bool):
+                        raise ValueError("Saved memory search must be on or off.")
                     if not isinstance(question, str) or not 0 < len(question.strip()) <= 12000:
                         raise ValueError("The question must contain 1 to 12,000 characters.")
-                    allow_local_shortcut = not attachments and source_id is None
+                    allow_local_shortcut = (
+                        not attachments and source_id is None and not search_saved_memory
+                    )
                     memory_text = (
                         remember_command(question, values) if allow_local_shortcut else None
                     )
@@ -3755,6 +3784,7 @@ class Handler(BaseHTTPRequestHandler):
                             "message_reference": message_reference,
                             "idle_conversation": idle_conversation,
                             "daily_command": daily_command,
+                            "search_saved_memory": search_saved_memory,
                         },
                         daemon=True,
                     ).start()
@@ -3985,4 +4015,5 @@ if __name__ == "__main__":
         SPEECH.xtts.shutdown()
         MUSIC_CAPTURE.close()
         WINDOWS_MEDIA.close()
+        WINDOWS_PIXY.close()
         server.server_close()

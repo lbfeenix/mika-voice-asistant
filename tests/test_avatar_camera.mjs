@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 import { JSDOM } from 'jsdom';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { AvatarCamera, blockShiftLeftDrag } from '../web/avatar-camera.mjs';
+import { AvatarCamera, AvatarHeadView, blockShiftLeftDrag } from '../web/avatar-camera.mjs';
 import { fitAvatarPortrait, PORTRAIT_DISTANCE_SCALE } from '../web/avatar-portrait.mjs';
 
 function fixture(saved = null, initialView = 'portrait') {
@@ -482,6 +482,267 @@ assert.equal(resetIdle.state.lastView, 'body', 'Return delay is still active');
 await resetIdle.state.reset();
 close(distance(resetIdle), 3, 'Reset during rest ignores an old return delay');
 resetIdle.close();
+
+const headTracking = fixture();
+const headView = new AvatarHeadView();
+const baseView = headTracking.state.capture();
+const baseProjection = headTracking.camera.projectionMatrix.clone();
+const target = headTracking.controls.target;
+const updateHead = (now) => headView.update(headTracking.camera, target, now, 0.05, 50);
+headView.sample({ x: 0.005, y: 0 }, 0);
+assert.equal(updateHead(0), headTracking.camera, 'Small movements leave the view steady');
+headView.sample({ x: 0.075, y: 0 }, 10);
+const sideView = updateHead(10);
+assert.ok(sideView.position.x > headTracking.camera.position.x, 'Looking from the right');
+const fullStrength = new AvatarHeadView();
+fullStrength.sample({ x: 0.075, y: 0 }, 10);
+fullStrength.update(headTracking.camera, target, 10, 0.05, 100);
+assert.ok(fullStrength.angle > 0 && fullStrength.angle < Math.PI / 12, 'The view moves gradually');
+close(headView.angle * 2, fullStrength.angle, 'The same sample turns half as far at 50 percent');
+const doubleStrength = new AvatarHeadView();
+doubleStrength.sample({ x: 0.075, y: 0 }, 10);
+doubleStrength.update(headTracking.camera, target, 10, 0.05, 200);
+close(doubleStrength.angle, fullStrength.angle * 2, 'The view turns twice as far at 200 percent');
+fullStrength.update(headTracking.camera, target, 20, 0.05, 0);
+assert.ok(fullStrength.angle < headView.angle * 2, 'Setting zero reduces an active turn');
+close(
+  sideView.position.distanceTo(target),
+  headTracking.camera.position.distanceTo(target),
+  'Tracking keeps the viewing distance',
+);
+assert.ok(sideView.projectionMatrix.equals(baseProjection), 'Tracking keeps the projection');
+assert.deepEqual(
+  headTracking.state.capture(),
+  baseView,
+  'The offset does not move the base camera',
+);
+const trackedAngle = headView.angle;
+updateHead(360);
+assert.ok(headView.angle > trackedAngle, 'A short gap keeps the latest direction');
+const heldAngle = headView.angle;
+updateHead(410);
+assert.ok(headView.angle < heldAngle && headView.angle > 0, 'Stale samples ease back to center');
+headView.sample({ x: -0.2, y: 0 }, 450);
+updateHead(450);
+assert.ok(updateHead(500).position.x < headTracking.camera.position.x, 'Looking from the left');
+headView.sample(null, 510);
+for (let frame = 0; frame < 20; frame++) updateHead(510 + frame * 50);
+assert.equal(headView.view, headTracking.camera, 'Loss or disabling restores the original view');
+
+const verticalView = new AvatarHeadView();
+verticalView.sample({ x: 0, y: 0.1 }, 1000);
+const above = verticalView.update(headTracking.camera, target, 1000, 0.05, 100);
+assert.ok(above.position.y > headTracking.camera.position.y, 'A higher face raises the view');
+assert.equal(verticalView.angle, 0, 'Vertical movement does not introduce a horizontal turn');
+close(above.position.distanceTo(target), headTracking.camera.position.distanceTo(target));
+verticalView.sample({ x: 0, y: -0.1 }, 1050);
+const below = verticalView.update(headTracking.camera, target, 1050, 0.05, 100);
+assert.ok(below.position.y < headTracking.camera.position.y, 'A lower face lowers the view');
+
+for (const [invertX, invertY] of [
+  [true, false],
+  [false, true],
+  [true, true],
+]) {
+  const inverted = new AvatarHeadView();
+  inverted.sample({ x: 0.1, y: 0.1 }, 1100);
+  inverted.update(headTracking.camera, target, 1100, 0.05, 100, invertX, invertY);
+  assert.equal(Math.sign(inverted.angle), invertX ? -1 : 1);
+  assert.equal(Math.sign(inverted.pitch), invertY ? -1 : 1);
+
+  const invertedPixy = new AvatarHeadView();
+  invertedPixy.samplePixy({ pan: 6, tilt: 5, motorControlled: true }, 1100);
+  invertedPixy.update(headTracking.camera, target, 1100, 0.05, 100, invertX, invertY);
+  assert.equal(Math.sign(invertedPixy.angle), invertX ? -1 : 1);
+  assert.equal(Math.sign(invertedPixy.pitch), invertY ? -1 : 1);
+}
+
+const settledView = new AvatarHeadView();
+const settledUpdate = (now) =>
+  settledView.update(headTracking.camera, target, now, 0.05, 100, true, true);
+const radians = Math.PI / 180;
+settledView.samplePixy({ motorControlled: true }, 1200);
+settledView.sample({ x: -0.5, y: -0.2 }, 1200);
+assert.equal(settledUpdate(1200), headTracking.camera, 'Wait for the first settled pair');
+settledView.samplePixy(
+  { motorControlled: true, pan: 4, tilt: 2, faceYaw: 6 * radians, facePitch: 3 * radians },
+  1200,
+);
+for (let time = 1200; time <= 2800; time += 50) {
+  settledView.sample({ x: -0.5, y: -0.2 }, time);
+  settledView.sampleImageMotion({ yaw: -0.4, pitch: -0.1, faceYaw: 0, facePitch: 0 }, time);
+  settledUpdate(time);
+}
+close(
+  settledView.angle,
+  -9 * radians,
+  'The settled yaw survives a long gap and other observations',
+);
+close(
+  settledView.pitch,
+  -5 * radians,
+  'The settled pitch survives a long gap and other observations',
+);
+settledView.samplePixy(
+  { motorControlled: true, pan: 8, tilt: 4, faceYaw: 2 * radians, facePitch: radians },
+  2850,
+);
+settledUpdate(2850);
+close(settledView.angle, -9 * radians, 'Panning alone keeps the view pointed at a stationary face');
+close(settledView.pitch, -5 * radians, 'Tilting alone keeps the view pointed at a stationary face');
+settledView.samplePixy(null, 2900);
+settledView.sampleImageMotion(null, 2900);
+settledView.sample({ x: 0.1, y: 0.1 }, 2900);
+settledUpdate(2900);
+settledUpdate(2950);
+assert.ok(
+  settledView.angle < 0 && settledView.pitch < 0,
+  'Inversion persists when PIXY is released',
+);
+
+const doublePixy = new AvatarHeadView();
+doublePixy.samplePixy({ pan: 60, tilt: 20, motorControlled: true }, 3000);
+for (let time = 3000; time <= 7000; time += 50)
+  doublePixy.update(headTracking.camera, target, time, 0.05, 200);
+close(doublePixy.angle, Math.PI / 2, 'Motor tracking yaw can reach ninety degrees at 200 percent');
+close(
+  doublePixy.pitch,
+  Math.PI / 6,
+  'Motor tracking pitch can reach thirty degrees at 200 percent',
+);
+
+const pixyView = new AvatarHeadView();
+pixyView.sample({ x: -0.04, y: 0 }, 2000);
+pixyView.samplePixy({ pan: 10, tilt: 5 }, 2000);
+const motorView = pixyView.update(headTracking.camera, target, 2000, 0.05, 100);
+assert.ok(motorView.position.x > headTracking.camera.position.x, 'PIXY yaw adds to face position');
+assert.ok(motorView.position.y > headTracking.camera.position.y, 'PIXY tilt raises the view');
+pixyView.samplePixy(null, 2010);
+for (let frame = 0; frame < 5; frame++)
+  pixyView.update(headTracking.camera, target, 2010 + frame * 50, 0.05, 100);
+assert.ok(pixyView.angle < 0, 'Software tracking resumes when the hardware path is cleared');
+const pairedMotor = new AvatarHeadView();
+pairedMotor.sample({ x: -0.5, y: -0.2 }, 2400);
+pairedMotor.samplePixy({ pan: 10, tilt: 5, faceYaw: 0.02, facePitch: 0.03 }, 2400);
+const pairedMotorView = pairedMotor.update(headTracking.camera, target, 2400, 0.05, 100);
+assert.ok(
+  pairedMotorView.position.x > headTracking.camera.position.x &&
+    pairedMotorView.position.y > headTracking.camera.position.y,
+  'Motor-controlled views use the face sample paired with the reported motor position',
+);
+const stuckMotorView = new AvatarHeadView();
+stuckMotorView.samplePixy({ pan: 0, tilt: 0 }, 2500);
+stuckMotorView.sample({ x: 0.06, y: 0 }, 2500);
+stuckMotorView.update(headTracking.camera, target, 2500, 0.05, 100);
+assert.ok(stuckMotorView.angle > 0, 'A stationary driver reading does not block the face');
+const centeredFace = new AvatarHeadView();
+centeredFace.sample({ x: 0, y: 0 }, 2500);
+centeredFace.samplePixy({ pan: 0, tilt: 0 }, 2500);
+centeredFace.sampleImageMotion({ yaw: -0.2, pitch: 0.05, faceYaw: 0, facePitch: 0 }, 2500);
+centeredFace.update(headTracking.camera, target, 2500, 0.05, 100);
+assert.ok(centeredFace.angle < 0, 'A centered face still follows the moving camera');
+assert.ok(centeredFace.pitch > 0, 'Vertical image motion also moves the view');
+const firstAngle = centeredFace.angle;
+centeredFace.sampleImageMotion({ yaw: -0.5, pitch: 0.05, faceYaw: 0, facePitch: 0 }, 2550);
+centeredFace.update(headTracking.camera, target, 2550, 0.05, 100);
+assert.ok(Math.abs(centeredFace.angle - firstAngle) <= Math.PI / 60 + 1e-6);
+for (let frame = 1; frame <= 6; frame++)
+  centeredFace.update(headTracking.camera, target, 2550 + frame * 50, 0.05, 100);
+assert.ok(centeredFace.angle < -Math.PI / 12, 'Motor tracking can turn past the face-only limit');
+const pairedImage = new AvatarHeadView();
+pairedImage.sample({ x: 0.25, y: 0 }, 3000);
+pairedImage.sampleImageMotion({ yaw: 0.3, pitch: 0, faceYaw: -0.3, facePitch: 0 }, 3000);
+assert.equal(
+  pairedImage.update(headTracking.camera, target, 3000, 0.05, 100),
+  headTracking.camera,
+  'A visual pose uses its own face sample',
+);
+pairedImage.sample({ x: 0, y: -0.1 }, 3020);
+pairedImage.sampleImageMotion({ yaw: 0, pitch: 0.18, faceYaw: 0, facePitch: -0.18 }, 3020);
+assert.equal(
+  pairedImage.update(headTracking.camera, target, 3020, 0.05, 100),
+  headTracking.camera,
+  'Tilting the physical camera alone leaves a stationary person at the same viewing height',
+);
+pairedImage.sampleImageMotion({ yaw: 0, pitch: 0.18, faceYaw: 0, facePitch: 0.04 }, 3030);
+assert.ok(
+  pairedImage.update(headTracking.camera, target, 3030, 0.05, 100).position.y >
+    headTracking.camera.position.y,
+  'A higher person raises the view with motorized tracking too',
+);
+pairedImage.sampleImageMotion({ yaw: 0.5, pitch: 0.15, faceYaw: 0, facePitch: 0 }, 3050);
+for (let frame = 0; frame < 5; frame++)
+  pairedImage.update(headTracking.camera, target, 3050 + frame * 50, 0.05, 100);
+pairedImage.sample({ x: 0, y: 0 }, 3300);
+pairedImage.sampleImageMotion({ yaw: 0, pitch: 0, faceYaw: 0, facePitch: 0 }, 3300);
+for (let frame = 0; frame < 24; frame++)
+  pairedImage.update(headTracking.camera, target, 3300 + frame * 50, 0.05, 100);
+assert.equal(pairedImage.view, headTracking.camera, 'Absolute zero brings both axes to center');
+
+const sourceChange = new AvatarHeadView();
+sourceChange.sampleImageMotion({ yaw: 0.45, pitch: 0, faceYaw: 0, facePitch: 0 }, 4000);
+for (let frame = 0; frame < 20; frame++) {
+  const now = 4000 + frame * 50;
+  const before = sourceChange.angle;
+  sourceChange.samplePixy({ pan: -28, tilt: 0 }, now);
+  sourceChange.update(headTracking.camera, target, now, 0.05, 100);
+  assert.ok(Math.abs(sourceChange.angle - before) <= Math.PI / 60 + 1e-6);
+  if (frame === 7)
+    assert.ok(sourceChange.angle > before, 'A short frame gap keeps the video reference');
+}
+assert.ok(sourceChange.angle < 0, 'Lost image observations eventually yield to the motor reading');
+
+const intermittentImage = new AvatarHeadView();
+const updatePixyView = (now) =>
+  intermittentImage.update(headTracking.camera, target, now, 0.05, 100);
+for (let now = 5000; now < 5800; now += 50) {
+  intermittentImage.sample({ x: 0, y: 0 }, now);
+  intermittentImage.samplePixy({ pan: 0, tilt: 0 }, now);
+  intermittentImage.sampleImageMotion({ yaw: 0.4, pitch: 0.1, faceYaw: 0, facePitch: 0 }, now);
+  updatePixyView(now);
+}
+intermittentImage.samplePixy({ pan: -10, tilt: -6 }, 5775);
+updatePixyView(5775);
+assert.ok(
+  intermittentImage.angle > 0.38,
+  'A recent image match takes priority over motor movement',
+);
+assert.ok(intermittentImage.pitch > 0.099);
+const steadyAngle = intermittentImage.angle;
+const steadyPitch = intermittentImage.pitch;
+for (let now = 5800; now < 6100; now += 50) {
+  intermittentImage.sample({ x: 0, y: 0 }, now);
+  intermittentImage.samplePixy({ pan: 5, tilt: -2 }, now);
+  intermittentImage.sampleImageMotion({ faceYaw: -0.48, facePitch: 0 }, now);
+  updatePixyView(now);
+}
+assert.ok(
+  intermittentImage.angle >= steadyAngle && intermittentImage.pitch >= steadyPitch,
+  'A short gap preserves the last matched view despite disagreeing face and motor samples',
+);
+for (let now = 6100; now < 7100; now += 50) {
+  intermittentImage.samplePixy(null, now);
+  intermittentImage.sample({ x: 0.18, y: 0 }, now);
+  intermittentImage.sampleImageMotion({ faceYaw: -0.24, facePitch: 0 }, now);
+  updatePixyView(now);
+}
+const fallbackAngle = -0.24 + Math.PI / 180;
+assert.ok(
+  Math.abs(intermittentImage.angle - fallbackAngle) < 0.01,
+  'A long gap falls back to the current face direction even if the driver has no reading',
+);
+assert.ok(Math.abs(intermittentImage.pitch) < 0.001, 'An expired match also releases tilt');
+for (let now = 7100; now < 8100; now += 50) {
+  intermittentImage.sampleImageMotion({ yaw: 0.1, pitch: 0.04, faceYaw: 0.25, facePitch: 0 }, now);
+  updatePixyView(now);
+}
+assert.ok(intermittentImage.angle > 0.32, 'A new matching frame restores the paired view');
+intermittentImage.sample(null, 8100);
+intermittentImage.sampleImageMotion(null, 8100);
+for (let now = 8100; now < 9100; now += 50) updatePixyView(now);
+assert.equal(intermittentImage.view, headTracking.camera, 'An explicit stop clears the held pose');
+assert.deepEqual(headTracking.state.capture(), baseView);
+headTracking.close();
 
 const orbit = fixture(null, 'auto');
 const avatarSource = readFileSync(new URL('../web/avatar.js', import.meta.url), 'utf8');

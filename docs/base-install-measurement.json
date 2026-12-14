@@ -105,22 +105,7 @@
   "limitations": [
     "The virtual environment depends on host Python; no standalone Python runtime or desktop wrapper has been built.",
     "Disk allocation is measured per tree; cross-tree hard links are not deduplicated.",
-    "No optional STT, XTTS, CosyVoice, camera downloads, user settings, user audio or history were copied."
-  ],
-  "excludedExperimentalDataFiles": [
-    "vocal-reaction-breath-followup.json",
-    "vocal-reaction-downloaded-experiment.json",
-    "vocal-reaction-evaluations.json",
-    "vocal-reaction-expanded-experiment.json",
-    "vocal-reaction-jirka-local-repair.json",
-    "vocal-reaction-jirka-quarter-repair.json",
-    "vocal-reaction-jirka-texture-repair.json",
-    "vocal-reaction-laughter-seeds.json",
-    "vocal-reaction-level-followup.json",
-    "vocal-reaction-local-repair.json",
-    "vocal-reaction-male-female-experiment.json",
-    "vocal-reaction-pair-followup.json",
-    "vocal-reaction-tempo-variants.json"
+    "No optional STT, XTTS, camera downloads, user settings, user audio or history were copied."
   ],
   "verifiedAt": "2026-11-17T19:28:27.946800+00:00"
 }

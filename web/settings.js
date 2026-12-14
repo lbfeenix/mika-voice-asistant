@@ -28,7 +28,10 @@
     'waitingVocalEnabled',
     'monologueVocalEnabled',
     'cameraEnabled',
-    'nativeReminders',
+    'cameraHeadTracking',
+    'cameraPixyInvertX',
+    'cameraPixyInvertY',
+    'cameraPixyTracking',
     'chatVisible',
     'autoStartListening',
     'vad',
@@ -150,6 +153,8 @@
     cameraArrivalSeconds: [0.5, 3600, false],
     cameraDepartureSeconds: [0.5, 3600, false],
     cameraConfidence: [0.1, 1, false],
+    cameraHeadTurnStrength: [0, 200, true],
+    cameraPixyZoom: [100, 150, true],
     avatarColorContrast: [0, 2, false],
     avatarColorSaturation: [0, 2, false],
     avatarShadowContrast: [0, 1, false],
@@ -588,6 +593,7 @@
         'avatarLightingBrightness',
         'avatarColorContrast',
         'avatarColorSaturation',
+        'cameraHeadTurnStrength',
         'musicTempoHold',
         'musicTempoFade',
         'musicDanceAttack',
@@ -662,6 +668,18 @@
     },
     has: (id) => explicit.has(id),
     flush,
+    async savePixyCenter(center) {
+      await flush();
+      const operation = chain
+        .catch(() => {})
+        .then(async () => {
+          await request('/api/settings', { values: { cameraPixyCenter: center } }, false);
+          values.cameraPixyCenter = center;
+          explicit.add('cameraPixyCenter');
+        });
+      chain = operation.catch(() => {});
+      return operation;
+    },
     setVocalGroups(id, groups) {
       if (
         !loaded ||
@@ -1343,6 +1361,7 @@
     values.emojiMappings = Object.hasOwn(config.values || {}, 'emojiMappings')
       ? config.values.emojiMappings
       : defaults.emojiMappings;
+    values.cameraPixyCenter = config.values?.cameraPixyCenter ?? defaults.cameraPixyCenter;
     values.avatarGroundAppearance = {
       ...defaults.avatarGroundAppearance,
       ...config.values?.avatarGroundAppearance,

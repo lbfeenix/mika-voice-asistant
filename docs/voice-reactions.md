@@ -58,8 +58,7 @@ to Piper or XTTS, when the API key or credits are unavailable, or when synthesis
 
 Event reactions and conversation reaction settings still select the same library item. Playback
 works offline and never triggers generation. The catalog and WAV files default to
-`.local/vocal-reaction-library/`. CosyVoice is available as an optional component for standalone
-experiments. Vocal expressions in the app work independently of CosyVoice.
+`.local/vocal-reaction-library/`.
 
 ### Waiting vocals and recording limits
 

@@ -1,3 +1,8 @@
+import { CAMERA_HEAD_HOLD_MS, PIXY_IMAGE_PLANE_WIDTH } from './camera-state.mjs';
+
+const PIXY_SOURCE_FADE_MS = 200;
+const PIXY_MATCH_FADE_MS = 400;
+
 // OrbitControls treats Shift + left drag as pan internally. Disable that alias
 // without changing its standard left/middle/right mouse controls.
 export function blockShiftLeftDrag(element) {
@@ -9,6 +14,124 @@ export function blockShiftLeftDrag(element) {
   };
   element.addEventListener('pointerdown', block, true);
   return () => element.removeEventListener('pointerdown', block, true);
+}
+
+export class AvatarHeadView {
+  angle = 0;
+  pitch = 0;
+  offset = null;
+  receivedAt = -Infinity;
+  pixy = null;
+  pixyAt = -Infinity;
+  imageMotion = null;
+  imageMotionAt = -Infinity;
+  imageRotation = null;
+  imageRotationAt = -Infinity;
+  view = null;
+
+  sample(offset, now) {
+    this.offset = offset;
+    this.receivedAt = now;
+  }
+
+  samplePixy(position, now) {
+    this.pixy = position;
+    this.pixyAt = now;
+  }
+
+  sampleImageMotion(motion, now) {
+    this.imageMotion = motion;
+    this.imageMotionAt = now;
+    if (!motion) {
+      this.imageRotation = null;
+    } else if (Number.isFinite(motion.yaw) && Number.isFinite(motion.pitch)) {
+      this.imageRotation = motion;
+      this.imageRotationAt = now;
+    }
+  }
+
+  update(camera, target, now, dt, strength, invertX = false, invertY = false) {
+    const motorControlled = this.pixy?.motorControlled === true;
+    // Managed tracking retains its last view estimate until the controller releases the view.
+    const face =
+      !motorControlled && now - this.receivedAt < CAMERA_HEAD_HOLD_MS ? this.offset : null;
+    const pixy = motorControlled || now - this.pixyAt < CAMERA_HEAD_HOLD_MS ? this.pixy : null;
+    const motionAge = now - this.imageMotionAt;
+    const motionEnd = CAMERA_HEAD_HOLD_MS + PIXY_SOURCE_FADE_MS;
+    const motion = !motorControlled && motionAge < motionEnd ? this.imageMotion : null;
+    const motorized = !!(pixy || motion);
+    const limit = (angle, max) => Math.max(-max, Math.min(max, angle));
+    const mix = (original, observed, weight) => original + (observed - original) * weight;
+    // Let a gap in video observations fade into the fallback.
+    const videoWeight = motion ? Math.min(1, (motionEnd - motionAge) / PIXY_SOURCE_FADE_MS) : 0;
+    const degrees = Math.PI / 180;
+    const factor = strength / 100;
+    const faceTurn = (offset) => Math.sign(offset) * Math.max(0, Math.abs(offset) - 0.012) * 2.2;
+    const faceX = face?.x ?? 0;
+    const faceY = face?.y ?? 0;
+    const fallbackFaceYaw = Math.atan(faceX * PIXY_IMAGE_PLANE_WIDTH);
+    const fallbackFacePitch = Math.atan(faceY * PIXY_IMAGE_PLANE_WIDTH);
+    const nativeYaw = (pixy?.pan ?? 0) * degrees;
+    const nativePitch = (pixy?.tilt ?? 0) * degrees;
+    // Keep the face and rotation paired during brief matching gaps. If a match
+    // stays unavailable, let the current face and motor readings drive the view.
+    const rotation = this.imageRotation;
+    const matchAge = now - this.imageRotationAt;
+    const matchWeight = rotation
+      ? Math.min(
+          videoWeight,
+          Math.max(0, 1 - (matchAge - CAMERA_HEAD_HOLD_MS) / PIXY_MATCH_FADE_MS),
+        )
+      : 0;
+    const liveYaw =
+      nativeYaw +
+      (pixy?.faceYaw ?? mix(fallbackFaceYaw, motion?.faceYaw ?? fallbackFaceYaw, videoWeight));
+    const livePitch =
+      nativePitch +
+      (pixy?.facePitch ??
+        mix(fallbackFacePitch, motion?.facePitch ?? fallbackFacePitch, videoWeight));
+    const matchedYaw = rotation ? rotation.yaw + rotation.faceYaw : liveYaw;
+    const matchedPitch = rotation ? rotation.pitch + rotation.facePitch : livePitch;
+    const yaw = motorized ? mix(liveYaw, matchedYaw, matchWeight) : faceTurn(faceX);
+    const pitch = motorized ? mix(livePitch, matchedPitch, matchWeight) : faceTurn(faceY);
+    const stabilizedYaw = motorized ? Math.sign(yaw) * Math.max(0, Math.abs(yaw) - degrees) : yaw;
+    const desired =
+      factor * limit(stabilizedYaw, motorized ? Math.PI / 4 : Math.PI / 12) * (invertX ? -1 : 1);
+    const desiredPitch = factor * limit(pitch, Math.PI / 12) * (invertY ? -1 : 1);
+    const smoothing = 1 - Math.exp(-dt * (motorized ? 9 : 12));
+    const maxStep = motorized ? 60 * degrees * dt : Infinity;
+    this.angle += limit((desired - this.angle) * smoothing, maxStep);
+    this.pitch += limit((desiredPitch - this.pitch) * smoothing, maxStep);
+    if (
+      Math.abs(this.angle) < 0.0001 &&
+      Math.abs(this.pitch) < 0.0001 &&
+      !desired &&
+      !desiredPitch
+    ) {
+      this.angle = 0;
+      this.pitch = 0;
+      this.view = camera;
+      return this.view;
+    }
+
+    // Keep the offset on the rendered camera, away from OrbitControls and saved views.
+    const view = (this.adjusted ??= camera.clone()).copy(camera, false);
+    const direction = view.position.sub(target).applyAxisAngle(camera.up, this.angle);
+    if (this.pitch) {
+      const right = (this.right ??= camera.position.clone()).crossVectors(camera.up, direction);
+      if (right.lengthSq() > 0) {
+        const elevation = Math.atan2(direction.dot(camera.up), right.length());
+        const pole = Math.PI / 2 - 0.0001;
+        const pitch = Math.max(-pole, Math.min(pole, elevation + this.pitch)) - elevation;
+        direction.applyAxisAngle(right.normalize(), -pitch);
+      }
+    }
+    direction.add(target);
+    view.lookAt(target);
+    view.updateMatrixWorld();
+    this.view = view;
+    return this.view;
+  }
 }
 
 // All models share rotation and Free framing. Fixed modes keep temporary pan/zoom.

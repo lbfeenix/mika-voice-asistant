@@ -1,4 +1,4 @@
-"""Editable vocal reaction groups, source recordings and derived voice audio."""
+"""Editable vocal reaction groups, uploaded and generated recordings."""
 
 from array import array
 import hashlib
@@ -204,7 +204,6 @@ class VocalLibrary:
                 return
             self.directory.mkdir(parents=True, exist_ok=True)
             (self.directory / "sources").mkdir(exist_ok=True)
-            (self.directory / "cache").mkdir(exist_ok=True)
             defaults = self.defaults()
             groups = [{**group, "files": []} for group in defaults["groups"]]
             self._save({"version": 1, "revision": 1, "groups": groups})
@@ -315,8 +314,6 @@ class VocalLibrary:
         for identifier in identifiers:
             self._identifier(identifier)
             (self.directory / "sources" / (identifier + ".wav")).unlink(missing_ok=True)
-            for path in (self.directory / "cache").glob(identifier + "-*"):
-                path.unlink(missing_ok=True)
 
     def generate(self, group_id, prompt, voice, model, provider):
         require_custom(group_id)
@@ -412,56 +409,7 @@ class VocalLibrary:
             raise ValueError("Vocal recording checksum does not match.")
         return data
 
-    def _key(self, item, voice, speed):
-        defaults = json.loads((self.root / "config.defaults.json").read_text(encoding="utf-8"))
-        generator = dict(defaults.get("vocalReactionLab", {}))
-        user = self.root / ".local/config.json"
-        if user.exists():
-            generator.update(
-                json.loads(user.read_text(encoding="utf-8")).get("vocalReactionLab", {})
-            )
-        library_defaults = self.defaults()
-        texts = self.root / library_defaults.get(
-            "referenceTextsFile", "data/vocal-reaction-samples.json"
-        )
-        payload = [
-            item["id"],
-            item["sha256"],
-            voice,
-            self.validate_speed(speed),
-            generator.get("modelRevision"),
-            generator.get("sourceRevision"),
-            library_defaults.get("outputProcessing", {}),
-            hashlib.sha256(texts.read_bytes()).hexdigest() if texts.is_file() else "",
-        ]
-        return (
-            item["id"]
-            + "-"
-            + hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-        )
-
-    def _converted(self, item, voice, speed):
-        if not voice or item.get("generated"):
-            return None
-        key = self._key(item, voice, speed)
-        record = self.directory / "cache" / (key + ".json")
-        path = self.directory / "cache" / (key + ".wav")
-        if not record.is_file() or not path.is_file():
-            return None
-        try:
-            if record.stat().st_size > 8192 or path.stat().st_size > MAX_AUDIO_BYTES:
-                return None
-            meta = json.loads(record.read_text(encoding="utf-8"))
-            data = path.read_bytes()
-            details = audio_details(data)
-            if not isinstance(meta, dict) or details["sha256"] != meta.get("sha256"):
-                return None
-            return data, details
-        except (OSError, ValueError):
-            # An unusable derivative is missing; the valid original remains usable.
-            return None
-
-    def catalog(self, voice="", speed=None, *, model="", legacy_conversion=True):
+    def catalog(self, voice="", speed=None, *, model=""):
         if not isinstance(voice, str) or len(voice) > 256:
             raise ValueError("Invalid voice ID.")
         self.initialize()
@@ -483,37 +431,24 @@ class VocalLibrary:
                     try:
                         self._source(item)
                     except (OSError, ValueError):
-                        if generated or not legacy_conversion:
-                            continue
-                        raise
-                    converted = self._converted(item, voice, speed) if legacy_conversion else None
+                        continue
                     eligible = bool(generated) or not gender or item["gender"] == gender
                     files.append(
                         {
                             **item,
-                            "converted": converted is not None,
                             "eligible": eligible,
                             "outdated": bool(generated)
                             and (generated["voice"] != voice or generated["model"] != model),
-                            "convertedSeconds": converted[1]["audio_seconds"]
-                            if converted
-                            else None,
                         }
                     )
                     if eligible:
-                        details = (
-                            converted[1]
-                            if converted
-                            else {key: item[key] for key in ("sha256", "bytes", "audio_seconds")}
-                        )
                         clips.append(
                             {
-                                **details,
+                                **{key: item[key] for key in ("sha256", "bytes", "audio_seconds")},
                                 "id": item["id"],
                                 "kind": group["id"],
                                 "labels": labels,
-                                "original": converted is None and not generated,
-                                "unreviewed": bool(converted),
+                                "original": not generated,
                             }
                         )
                 groups.append(
@@ -533,19 +468,9 @@ class VocalLibrary:
                 "clips": clips,
             }
 
-    def read(
-        self,
-        voice,
-        file_id,
-        original=False,
-        speed=None,
-        require_converted=False,
-        *,
-        legacy_conversion=True,
-    ):
+    def read(self, file_id):
         self.initialize()
         self._identifier(file_id)
-        speed = self.speed() if speed is None else self.validate_speed(speed)
         with LOCK:
             doc = self._effective()
             item = next(
@@ -559,62 +484,5 @@ class VocalLibrary:
             )
             if item is None:
                 raise ValueError("Vocal recording not found.")
-            source = self._source(item)
-            converted = (
-                None if original or not legacy_conversion else self._converted(item, voice, speed)
-            )
-            if require_converted and converted is None:
-                raise ValueError("The converted recording is not ready.")
-            data = converted[0] if converted else source
+            data = self._source(item)
             return data, audio_details(data)["audio_seconds"]
-
-    def pending(self, voice, speed):
-        catalog = self.catalog(voice, speed)
-        clips = []
-        defaults = self.defaults()
-        for group in catalog["groups"]:
-            for item in group["files"]:
-                if not item.get("generated") and item["eligible"] and not item["converted"]:
-                    clips.append(
-                        {
-                            "id": item["id"],
-                            "kind": group["id"],
-                            "labels": group["labels"],
-                            "template": str(self._source_path(item)),
-                            "sha256": item["sha256"],
-                            "seed": defaults.get("seed", 41),
-                            "cacheKey": self._key(item, voice, speed),
-                        }
-                    )
-        return catalog["revision"], {
-            "referenceTextsFile": defaults.get(
-                "referenceTextsFile", "data/vocal-reaction-samples.json"
-            ),
-            "clips": clips,
-        }
-
-    def publish(self, voice, speed, revision, requested, pack):
-        """Publish only while all sources and the library revision still match."""
-        with LOCK:
-            doc = self._effective()
-            if doc["revision"] != revision:
-                raise InterruptedError("The vocal library changed during preparation.")
-            current = {item["id"]: item for group in doc["groups"] for item in group["files"]}
-            manifest = json.loads((pack / "manifest.json").read_text(encoding="utf-8"))
-            for clip in manifest["clips"]:
-                item = current.get(clip["id"])
-                source = next((entry for entry in requested if entry["id"] == clip["id"]), None)
-                if item is None or source is None or source["sha256"] != item["sha256"]:
-                    raise InterruptedError("A source recording changed during preparation.")
-                if source["cacheKey"] != self._key(item, voice, speed):
-                    raise InterruptedError("Conversion settings changed during preparation.")
-                data = (pack / clip["file"]).read_bytes()
-                details = audio_details(data)
-                if details["sha256"] != clip["sha256"]:
-                    raise ValueError("Invalid generated recording.")
-                key = self._key(item, voice, speed)
-                target = self.directory / "cache" / key
-                target.with_suffix(".wav").write_bytes(data)
-                temporary = target.with_suffix(".tmp")
-                temporary.write_text(json.dumps(details), encoding="utf-8")
-                temporary.replace(target.with_suffix(".json"))

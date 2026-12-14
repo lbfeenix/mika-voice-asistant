@@ -15,27 +15,8 @@
     "allowLegacyEnvironment": true
   },
   "vocalReactions": {
-    "automatic": true,
-    "selectionDelayMs": 1000,
-    "timeoutSeconds": 900,
     "libraryDirectory": ".local/vocal-reaction-library",
     "libraryDefaultsFile": "data/vocal-reaction-library.defaults.json"
-  },
-  "vocalReactionLab": {
-    "sourceDirectory": ".local/cosyvoice/source",
-    "sourceRevision": "074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc",
-    "pythonPath": ".local/cosyvoice/venv/Scripts/python.exe",
-    "modelDirectory": "models/cosyvoice2-0.5b",
-    "modelRepository": "FunAudioLLM/CosyVoice2-0.5B",
-    "modelRevision": "eec1ae6c79877dbd9379285cf8789c9e0879293d",
-    "samplesFile": "data/vocal-reaction-samples.json",
-    "outputDirectory": "test-output/vocal-reactions",
-    "seeds": [
-      41,
-      42,
-      43
-    ],
-    "device": "cpu"
   },
   "version": 1,
   "xtts": {
@@ -79,6 +60,13 @@
   },
   "settings": {
     "cameraEnabled": false,
+    "cameraHeadTracking": false,
+    "cameraHeadTurnStrength": 50,
+    "cameraPixyCenter": null,
+    "cameraPixyInvertX": false,
+    "cameraPixyInvertY": false,
+    "cameraPixyTracking": false,
+    "cameraPixyZoom": 100,
     "cameraDevice": "",
     "cameraDeviceLabel": "",
     "microphone": "",
@@ -93,7 +81,6 @@
     "resourceCpuPercent": 85,
     "resourceMinFreeVramMiB": 768,
     "resourceGames": "",
-    "nativeReminders": false,
     "vad": false,
     "autoTranscribe": false,
     "autoSendSTT": false,

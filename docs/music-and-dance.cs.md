@@ -73,6 +73,7 @@ otevři záložku **Mediální relace** a vyber přehrávač ze seznamu.
 Nabídka **Otevřít** vedle výběru přehrávače otevírá webové verze služeb v prohlížeči.
 U relace z prohlížeče pomůže rozlišit přehrávače název skladby nebo interpret. Mika zobrazuje
 jen relace, které přehrávače zpřístupní Windows, a povolí tlačítka podle možností vybrané relace.
+Pro Spotify se počítá pouze s ovládáním přes mediální relaci Windows.
 Ovládání v levém panelu funguje i pro vybranou relaci. Pozice skladby se mění v externím
 přehrávači. Hlasitost a ztlumení se nastavují v externím přehrávači nebo ve Windows.
 

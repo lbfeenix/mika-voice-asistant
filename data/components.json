@@ -15,14 +15,6 @@
       "downloadEstimateBytes": 5368709120,
       "installedEstimateBytes": 9663676416,
       "requiredFreeBytes": 15032385536
-    },
-    {
-      "id": "cosyvoice",
-      "name": "Vocal expressions - CosyVoice",
-      "description": "Local runtime and model for standalone voice conversion experiments.",
-      "downloadEstimateBytes": 6442450944,
-      "installedEstimateBytes": 10737418240,
-      "requiredFreeBytes": 17179869184
     }
   ]
 }

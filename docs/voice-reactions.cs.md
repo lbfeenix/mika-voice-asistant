@@ -34,7 +34,7 @@ V **Nastavení → Hlasové projevy** vytvoř pojmenovaný projev. Vyber hlas El
 
 **Vygenerovat projev** po úspěchu nahradí všechny dosavadní varianty. Každou si můžeš přehrát zvlášť. Při události Mika vybírá mezi uloženými variantami náhodně. **Přehrát projev** používá společnou hlasovou frontu, hlasitost hlasových reakcí a zvolený zvukový výstup. Změnu hlasu nebo modelu Mika označí u uloženého zvuku. Při přechodu na Piper či XTTS, bez klíče, při vyčerpaných kreditech nebo po neúspěšné syntéze či střihu dál funguje poslední uložený klip.
 
-V **Reakcích na události** a v nastavení konverzačních reakcí se nadále vybírá stejná položka knihovny. Přehrávání funguje i offline a nikdy nespouští generování. Katalog a WAVy jsou ve výchozím nastavení v `.local/vocal-reaction-library/`. CosyVoice zůstává mezi volitelnými komponentami pro samostatné experimenty. Hlasové projevy v aplikaci jej nepotřebují.
+V **Reakcích na události** a v nastavení konverzačních reakcí se nadále vybírá stejná položka knihovny. Přehrávání funguje i offline a nikdy nespouští generování. Katalog a WAVy jsou ve výchozím nastavení v `.local/vocal-reaction-library/`.
 
 ### Hlasové vyplnění čekání a limity nahrávání
 

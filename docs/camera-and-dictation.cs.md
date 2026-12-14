@@ -5,7 +5,7 @@
 ## Přítomnost před kamerou
 
 Jednorázově spusť `npm ci` a `npm run setup:camera`. Druhý příkaz připraví připnutý
-runtime [MediaPipe](https://github.com/google-ai-edge/mediapipe) a model [EfficientDet-Lite0](https://developers.google.com/edge/mediapipe/solutions/vision/object_detector#models) z oficiálního úložiště Google, ověří SHA-256
+runtime [MediaPipe](https://github.com/google-ai-edge/mediapipe) a modely [EfficientDet-Lite0](https://developers.google.com/edge/mediapipe/solutions/vision/object_detector#models) a [BlazeFace](https://developers.google.com/edge/mediapipe/solutions/vision/face_detector#models) z oficiálního úložiště Google, ověří SHA-256
 a uloží je do ignorovaného `web/vendor/camera/`. Za běhu se nic nestahuje z internetu.
 Detekce používá běžný obrazový vstup kamery, nikoli interní sledování nebo PTZ rozhraní PIXY.
 
@@ -34,6 +34,71 @@ Při zamítnutí oprávnění či odpojení kamery použij po nápravě **Zkusit
 Souběžný přístup jiné aplikace závisí na ovladači kamery. Uživatel 18. listopadu 2026
 potvrdil, že detekce příchodu i odchodu s kamerou EMEET PIXY fungovala i za zhoršených podmínek.
 Pozdrav můžeš nastavit jako reakci na událost **Člověk před kamerou**.
+
+## Pohled podle polohy hlavy
+
+V panelu **Kamera** zapni **Pohled podle polohy hlavy** a při spuštění se dívej na obrazovku
+ze své obvyklé polohy. První spolehlivě zachycený obličej určí střed. Když se potom nakloníš
+doleva nebo doprava, uvidíš 3D avatara trochu ze strany. Při zvednutí hlavy se pohled zvedne
+nad avatara a při snížení hlavy se na něj díváš více zespodu. Při krátkém výpadku detekce drží
+Mika poslední úhel až 400 ms. Při delším výpadku nebo vypnutí volby se pohled plynule
+vrátí k úhlu nastavenému myší. Tímto pohybem se uložený úhel nemění.
+Střed můžeš znovu nastavit tlačítkem **Zkusit kameru znovu**. Náhled má šířku až 480 px
+a tenkým zeleným rámečkem ukazuje polohu obličeje z posledního vyhodnocení. Při ztrátě
+detekce rámeček zmizí hned, i když avatar ještě krátce drží poslední úhel.
+Pod náhledem je odchylka obličeje od geometrického středu obrazu. Hodnota X je v
+procentech šířky obrazu a Y v procentech výšky. Kladné hodnoty znamenají pohyb doprava
+a nahoru z tvého pohledu. U živého náhledu PIXY je pod ní vodorovný úhel (Pan) a svislý
+úhel (Tilt) ve stupních přímo z ovladače. Další řádek ukazuje rozdíl vůči uložené nule.
+Při vestavěném sledování se na některých PIXY hodnoty ovladače nemění ani při viditelném
+pohybu motorů.
+
+Pole **Síla natočení (%)** mění velikost natočení při stejném posunu hlavy. Výchozích
+50 % odpovídá maximálně 7,5° na každou stranu. Při 100 % je maximum 15°, při 200 % je
+30° a při 0 % se pohled podle hlavy nenatáčí. Nastavení se uplatní hned.
+Volby **Invertovat osu X avatara** a **Invertovat osu Y avatara** obracejí vodorovný
+a svislý směr pohledu na avatara v obou režimech sledování.
+
+Volba je ve výchozím stavu vypnutá. Funguje samostatně i souběžně s detekcí přítomnosti.
+Obě funkce používají stejnou vybranou kameru a snímky zpracovávají místně. Při více tvářích
+se pohled vrací ke středu, dokud v záběru znovu nezůstane jeden obličej. V existující
+instalaci nejdřív znovu spusť `npm run setup:camera`, aby se doplnil model pro sledování obličeje.
+
+## Ovládání EMEET PIXY ve Windows
+
+U připojené kabelové EMEET PIXY (USB `328F:00C0`) se v panelu **Kamera** zobrazí část
+**EMEET PIXY**. Posuvník **Zoom kamery (%)** nastavuje 100–150 %. Hodnota 100 % dává
+nejširší záběr. Mika hodnotu uloží a obnovuje ji, dokud používá obraz z PIXY.
+
+Vyber fyzickou **EMEET PIXY** a posaď se do obvyklé polohy. Klikni na **Najdi mě**.
+Mika vypne průběžné sledování, převezme motory přes Windows UVC a až 12 sekund hledá
+jeden obličej. Pohybuje kamerou i tehdy, když v záběru zatím nikdo není a přicházejí
+čerstvé snímky. Jakmile obličej vystředí, zastaví a zobrazí **Obličej je uprostřed**.
+Pak můžeš kliknout na **Uložit aktuální natočení jako nulu**. Nastavení se uloží i pro
+další spuštění Miky. Pokud hledání skončí bez vystředění, uložená nula se nepřepíše.
+
+Průběžné sledování spustíš volbou **Sledovat hlavu motory PIXY**. Cílem obou os je vždy
+geometrický střed obrazu. Pro pohled na avatara Mika používá natočení vůči uložené nule.
+Úhel z ovladače kombinuje s polohou obličeje. I během otáčení může avatar zareagovat,
+pokud změnu polohy obličeje v obraze nelze vysvětlit pohybem kamery. Při ztrátě obličeje
+nebo dočasném výpadku čtení úhlu drží poslední pohled. Z jednoho čerstvého snímku
+po ustálení Mika vypočítá cílové natočení
+pro obě osy a pošle ho kameře najednou. Odchylku menší než 2° na dané ose nekoriguje.
+Pokud živý obraz zůstane po ztrátě obličeje 300 ms bez detekce, PIXY krátce zkusí
+poslední směr. Když směr nelze
+určit, prohlédne obě strany posledního záběru. Jakmile obličej najde, pokračuje ve
+sledování. Jinak se posune směrem k nastavenému středu a počká. Při zamrzlém obrazu
+nebo více tvářích se hledání nespustí.
+Při motorickém sledování má pohled na avatara při 100 % rozsah do 45° vodorovně a do
+15° svisle. Při 200 % je rozsah do 90° vodorovně a do 30° svisle. Směr motorů určuje
+odchylka obličeje od středu obrazu.
+Pro přímé řízení motorů vyber fyzický vstup. S virtuální kamerou EMEET Studio se používá vestavěné
+sledování PIXY a Mika odhaduje otočení z obrazu. Po aktualizaci restartuj server Miky
+a obnov stránku.
+
+Sledování motory funguje i při vypnutém **Pohledu podle polohy hlavy**. Při skryté stránce
+nebo úspoře prostředků Mika uvolní svůj přístup k videu. Režim se přepíná přes USB HID.
+[Popis protokolu emeet-pixyd](https://emeet-pixyd.lars.software/architecture/hid-protocol/)
 
 ## Doplnit: společné okno pro diktování a fotoaparát
 

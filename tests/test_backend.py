@@ -80,7 +80,12 @@ class HttpBoundary(unittest.TestCase):
             self.assertEqual(json.load(response)["phase"], "idle")
 
     def test_help_serves_documentation_markdown(self):
-        for path in ("/README.cs.md", "/docs/getting-started.cs.md"):
+        for path in (
+            "/README.cs.md",
+            "/FUTURE_WORK.cs.md",
+            "/FUTURE_WORK.md",
+            "/docs/getting-started.cs.md",
+        ):
             with self.subTest(path=path), urlopen(self.url + path) as response:
                 self.assertEqual(response.headers.get_content_type(), "text/markdown")
                 self.assertEqual(response.read(), (server.ROOT / path[1:]).read_bytes())
@@ -869,6 +874,37 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertNotIn("reference_context", self.fake.answer.call_args.kwargs)
         self.assertEqual(len(server.DATA.memories()), 1)
 
+    def test_on_demand_memory_is_sent_only_for_an_explicit_search(self):
+        self.post("/api/settings", {"values": {"localCommandsLLM": True}})
+        self.post(
+            "/api/chat/memory/save",
+            {"content": "Camera setup uses a narrow lens", "usage_mode": "on-demand"},
+        )
+        self.fake.answer.return_value = ("Answer", None)
+        request = {"question": "Camera setup", "model": "test-model"}
+        self.post("/api/chat/send", request)
+        self.assertEqual(self.wait()["phase"], "done")
+        options = self.fake.answer.call_args.kwargs
+        self.assertNotIn("reference_context", options)
+        self.assertNotIn("Camera setup uses a narrow lens", str(options["local_tools"].tools))
+
+        self.post("/api/settings", {"values": {"memoryEnabled": False}})
+        self.post("/api/chat/send", {**request, "search_saved_memory": True})
+        self.assertEqual(self.wait()["phase"], "done")
+        reference = self.fake.answer.call_args.kwargs["reference_context"]
+        self.assertNotIn("memories", reference)
+        self.assertEqual(
+            [item["content"] for item in reference["on_demand_memories"]],
+            ["Camera setup uses a narrow lens"],
+        )
+        self.post(
+            "/api/chat/send",
+            {**request, "question": "Astronomy", "search_saved_memory": True},
+        )
+        self.assertEqual(self.wait()["phase"], "done")
+        reference = self.fake.answer.call_args.kwargs["reference_context"]
+        self.assertEqual(reference["on_demand_memories"], [])
+
     def age_conversation(self, identifier, minutes):
         then = server.datetime.now(server.timezone.utc) - timedelta(minutes=minutes)
         with server.DATA.connection() as db:
@@ -1050,11 +1086,10 @@ class ChatHttpFlow(unittest.TestCase):
         state = self.wait()
         self.assertEqual(state["phase"], "done")
         self.assertEqual(state["reaction"]["text"], "Uložila jsem to do paměti.")
-        self.assertEqual(server.DATA.memories()[0]["content"], "Custom fact")
-        self.assertEqual(
-            server.DATA.knowledge_detail("memory", "memories")["items"][0]["content"],
-            "Custom fact",
-        )
+        memory = server.DATA.memories()[0]
+        detail = server.DATA.knowledge_detail("memory", memory["id"])
+        self.assertEqual(detail["content"], "Custom fact")
+        self.assertEqual(detail["author"], "assistant")
         self.fake.answer.assert_not_called()
         with patch.object(server.DATA, "_save_memory", side_effect=ValueError("Disk full")):
             self.post("/api/chat/send", {"question": "Zapamatuj si: Unsaved fact", "model": ""})
@@ -1137,23 +1172,31 @@ class ChatHttpFlow(unittest.TestCase):
         )
         self.assertEqual(store.knowledge_pins(), [])
 
+        memory = store.change_knowledge(
+            {
+                "action": "save",
+                "kind": "memory",
+                "title": "Postup pro kameru",
+                "content": "Nastavení",
+            }
+        )["id"]
         state = send(
-            "Připni Paměti.",
+            "Připni postup pro kameru.",
             "set_knowledge_bubble",
             kind="memory",
-            title="Paměti",
+            title="Postup pro kameru",
             pinned=True,
         )
-        self.assertIn("„Paměti“", state["saved_messages"][-1]["content"])
-        self.assertEqual(store.knowledge_pins()[0]["id"], "memories")
+        self.assertIn("„Postup pro kameru“", state["saved_messages"][-1]["content"])
+        self.assertEqual(store.knowledge_pins()[0]["id"], memory)
         state = send(
-            "Zruš bublinu Vzpomínky.",
+            "Zruš bublinu postupu pro kameru.",
             "set_knowledge_bubble",
             kind="memory",
-            title="Vzpomínky",
+            title="Postup pro kameru",
             pinned=False,
         )
-        self.assertIn("„Paměti“", state["saved_messages"][-1]["content"])
+        self.assertIn("„Postup pro kameru“", state["saved_messages"][-1]["content"])
         self.assertEqual(store.knowledge_pins(), [])
 
         store.change_knowledge({"action": "save", "kind": "project", "title": "MIKA"})
@@ -1200,6 +1243,7 @@ class ChatHttpFlow(unittest.TestCase):
         state = self.wait()
         self.assertEqual(state["phase"], "done", state["message"])
         self.assertEqual(server.DATA.memories()[0]["content"], "I prefer plain explanations.")
+        self.assertEqual(server.DATA.memories()[0]["author"], "assistant")
         self.assertEqual(self.fake.answer.call_count, 1)
         self.post(
             "/api/chat/send",
@@ -1374,6 +1418,7 @@ class ChatHttpFlow(unittest.TestCase):
         with urlopen(self.url + "/api/chat/memory?id=" + server.DATA.active()) as response:
             data = json.load(response)
         self.assertEqual(data["memories"][0]["content"], "Corrected")
+        self.assertEqual(data["memories"][0]["author"], "user")
         self.assertIsNone(data["summary"])
         self.post("/api/chat/memory/delete", created)
         self.assertEqual(server.DATA.memories(), [])
@@ -1401,8 +1446,12 @@ class ChatHttpFlow(unittest.TestCase):
         original = server.DATA.summary(server.DATA.active())
         self.assertEqual(len(original["message_ids"]), 8)
         self.assertEqual(self.wait()["summary_updated_at"], original["updated_at"])
-        with urlopen(self.url + "/api/chat/memory?id=" + server.DATA.active()) as response:
-            self.assertEqual(len(json.load(response)["sources"]), 8)
+        path = "/api/chat/memory?id=" + server.DATA.active() + "&summary_only=1"
+        with urlopen(self.url + path) as response:
+            data = json.load(response)
+        self.assertEqual(len(data["sources"]), 8)
+        self.assertEqual(data["summary"], original)
+        self.assertNotIn("memories", data)
 
         def failed_summary(model, history, delta, **options):
             if "task_instructions" in options:

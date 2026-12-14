@@ -42,9 +42,9 @@ class WindowsNotifications:
 
 
 class ReminderDelivery:
-    def __init__(self, scheduler, enabled, sender, clock=time.monotonic):
+    def __init__(self, scheduler, prefer_voice, sender, clock=time.monotonic):
         self.scheduler = scheduler
-        self.enabled = enabled
+        self.prefer_voice = prefer_voice
         self.sender = sender
         self.clock = clock
         self.closed = threading.Event()
@@ -63,14 +63,14 @@ class ReminderDelivery:
             self.thread.join(timeout=2)
 
     def tick(self):
-        if not self.enabled() or self.clock() < self.retry_at:
+        if self.clock() < self.retry_at:
             return
         # The scheduler owns the lock through delivery and acknowledgement. Browser
         # delivery cannot claim the same due reminder during native handoff.
         for item in self.scheduler.due_items():
             try:
-                self.scheduler.deliver(item["id"], self.sender)
-                self.error = ""
+                if self.scheduler.deliver(item["id"], self.sender, self.prefer_voice()):
+                    self.error = ""
             except Exception as error:
                 self.error = str(error)
                 self.retry_at = self.clock() + 60

@@ -11,6 +11,7 @@ import { MusicLegs } from '../web/avatar-music-legs.mjs';
 import { MusicAnimations } from '../web/music-animations.mjs';
 import { applyArmPose, applyGesturePose, AvatarPoseFrame } from '../web/avatar-pose.mjs';
 import { AvatarRenderLoop } from '../web/avatar-render-loop.mjs';
+import { AvatarHeadView } from '../web/avatar-camera.mjs';
 import { releaseAvatarRenderBuffers } from '../web/avatar-render-resources.mjs';
 import { AvatarGestures, gestureDuration } from '../web/avatar-gestures.mjs';
 import { AvatarTest } from '../web/avatar-test.mjs';
@@ -51,7 +52,7 @@ w.requestAnimationFrame = (callback) => {
 w.cancelAnimationFrame = (id) => callbacks.delete(id);
 const rig = sampleRig();
 rig.update = () => rig.humanoid.update();
-Object.assign(w, { AvatarPoseFrame, AvatarRenderLoop, releaseAvatarRenderBuffers });
+Object.assign(w, { AvatarHeadView, AvatarPoseFrame, AvatarRenderLoop, releaseAvatarRenderBuffers });
 const runtimeErrors = [];
 w.addEventListener('error', (event) => {
   runtimeErrors.push(event.error);

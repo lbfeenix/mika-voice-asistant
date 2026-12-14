@@ -8,7 +8,11 @@ V **Můj profil → Zobrazení odpovědí** lze zvolit:
 
 - **Prostý text**: zobrazí původní značky bez interpretace.
 - **Markdown · CommonMark**: tučné písmo, kurzíva, nadpisy, seznamy, citace, odkazy a bloky kódu.
-- **Rozšířený Markdown** (výchozí): navíc tabulky a přeškrtnutí. Není to kompletní implementace všech rozšíření GitHubu.
+- **Rozšířený Markdown** (výchozí): navíc tabulky, přeškrtnutí, seznamy úkolů a automatické webové odkazy podle GFM.
+
+Seznam úkolů vykreslí `- [ ] Čeká` jako prázdné políčko a `- [x] Hotovo` jako zaškrtnuté.
+Stav políčka se mění úpravou zdrojového textu. Adresy s `https://`, `http://` nebo `www.` se mohou
+vykreslit jako odkazy i bez zápisu `[text](adresa)`. E-mailové adresy zůstávají textem.
 
 Volba se ukládá na server jako `responseFormat`, platí pro obě obrazovky a překreslí i uložené odpovědi.
 Určuje pouze zobrazení; nemění instrukce LLM, historii ani text předaný hlasu. Uživatelovy zprávy zůstávají prostým textem.
@@ -122,7 +126,7 @@ Testy: `python -m unittest tests.test_storage tests.test_backend`; `node tests/t
 
 ### Souhrny a paměť
 
-Panel nastavení obsahuje bloky **Rozhovory**, **Souhrn vybraného uloženého rozhovoru**, **Organizace témat** a **Paměti**. Společné obnovení souhrnů a paměti je nad bloky. Zdrojové zprávy souhrnu lze rozbalit.
+Panel nastavení obsahuje bloky **Rozhovory**, **Souhrn vybraného uloženého rozhovoru**, **Organizace témat** a **Paměti**. Souhrn vybraného rozhovoru lze obnovit a jeho zdrojové zprávy rozbalit. Jednotlivé položky paměti se spravují v **Znalosti → Paměť**.
 
 V bloku **Rozhovory** lze nastavit pauzu pro automatické založení nového rozhovoru. Výchozí hodnota je 120 minut od poslední dokončené výměny. Nulou lze dělení vypnout. Po uplynutí pauzy vznikne nový rozhovor při dokončení další běžné odpovědi. Místní povely, nezodpovězené otázky a samotné čekání nový rozhovor nezakládají. Výběr uloženého rozhovoru podrží první běžnou otázku v něm. Také při výslovném navázání na zprávu nebo téma zůstane otázka v aktuálním rozhovoru. Nový rozhovor může dál využít relevantní témata a obsah paměti podle nastavení.
 
@@ -155,13 +159,22 @@ Používá aktuální oslovení a jazykové profily, ignoruje velikost písmen a
 Neřeší odkazy typu „zapamatuj si tohle“: uveď celý údaj. Otázky s přílohami se zpracují běžným modelem.
 Hlasový povel dál podléhá pravidlům oslovení a odesílání přepisu. Přehled **Povely** zobrazuje také ukládání do paměti podle aktuálního jazyka a nastavených prefixů. Paměť lze upravovat v přehledu. Mazat z paměti lze i povelem pro zapomenutí, viz níže.
 
-Přehled umožňuje ruční přidání, úpravu a smazání textů v paměti, každý o nejvýše 1 000 znacích, s hledáním a stránkováním po 100 položkách; shodný nový text nevytvoří duplicitu.
+V **Znalosti → Paměť** lze uložené texty hledat, přidávat, upravovat a mazat. U každého textu
+lze změnit **Použití paměti**. Povel „zapamatuj si“ ukládá až
+1 000 znaků v režimu **Automaticky, když je relevantní**. Ručně upravované texty mohou mít až 6 000
+znaků a nové ručně založené položky mají výchozí režim **Jen na vyžádání**.
 Zachovává datum vzniku a úpravy i odkaz na zdrojový rozhovor a číslo zprávy, pokud vznikla povelem.
-Měkké smazání zdrojového chatu údaj v paměti ponechá a označí jeho zdroj jako smazaný; vazby se fyzicky odstraní až při trvalém vyčištění. Rozepsané úpravy se při chybě zápisu zachovají.
-Pro otázku místní fulltextový index dohledá v paměti nejvýše 20 kandidátů a tři nejnovější položky. Z nich se vybírá podle společných slov bez diakritiky,
-nejvýše 12 položek a 8 000 znaků; jde o jednoduchý výběr bez embeddingů a rozpoznávání synonym.
-Při zapnutém používání dostává vybrané údaje model rozhovoru. Vypnutí paměti nefiltruje stejné údaje z původních zpráv ani souhrnu aktuálního rozhovoru. Model je dostává jako referenční data;
-aktuální otázka a profil mají přednost. Při zapnutých modelových povelech jsou navíc dostupné ověřované nástroje pro výslovné uložení a zapomenutí, viz níže.
+Měkké smazání zdrojového chatu údaj v paměti ponechá a zdrojová zpráva bude ve Znalostech nedostupná. Vazby se odstraní při trvalém vyčištění. Rozepsané úpravy se při chybě zápisu zachovají.
+Při zapnutém automatickém používání Mika místně vyhledá relevantní automatické položky
+a přidá až tři nejnovější automatické položky z Paměti.
+Záznamy **Jen na vyžádání** Mika prohledá, když u otázky zaškrtneš **Pro tuto otázku vyhledat v paměti
+na vyžádání** a ručně ji odešleš. Volba platí pro jedno odeslání a funguje i při vypnutém automatickém
+používání. Zadej konkrétní slova nebo názvy z hledaného textu. Výběr se opírá o společná slova bez
+diakritiky a každé načtení má rozpočet 8 000 znaků.
+Model dostává výsledek jako referenční data. Aktuální otázka a profil mají přednost. Pokud odpověď
+z nalezeného záznamu něco ocituje, může se tento text v dalších otázkách objevit jako součást historie
+rozhovoru. Při zapnutých modelových povelech jsou dostupné ověřované nástroje pro výslovné uložení
+a zapomenutí, viz níže.
 
 Paměť a souhrny se ukládají v SQLite a zahrnují do běžných záloh a obnovy.
 Smazání z paměti neodstraní údaj z původních zpráv, souhrnů, exportů ani starších záloh.
@@ -175,7 +188,7 @@ Ověření: `python -m unittest tests.test_conversation_memory tests.test_backen
 ### Mapa znalostí, Paměť a projekty
 
 Tlačítko **Znalosti** v hlavní liště otevírá záložku **Zprávy**. Další záložky obsahují
-uložené rozhovory, témata, seznamy v Paměti, projekty a bubliny. K vybranému rozhovoru lze přejít
+uložené rozhovory, témata, Paměť, projekty a bubliny. K vybranému rozhovoru lze přejít
 i tlačítkem **Podrobnosti**. Záložka **Mapa znalostí** v okně **Znalosti**
 ukazuje strukturu a aktuální počty. Každá zpráva patří k jednomu rozhovoru, může být
 zařazena do více témat a může sloužit jako zdroj záznamu v Paměti. Tlačítka v mapě
@@ -185,23 +198,32 @@ zůstávají při rozbalení i sbalení stejné. V každém seznamu je rozbalen�
 Detail tématu ukazuje rozhovory, ze kterých čerpá,
 a detail rozhovoru témata, do kterých patří jeho zprávy. Číslo u vazby je počet zpráv.
 
-V **Paměti** je systémový seznam **Paměti**. Stejný obsah spravuješ v **Nastavení → Souhrny a paměť → Paměti**. Do tohoto seznamu ukládá i povel „zapamatuj si“. Vlastní seznamy můžeš pojmenovat a samostatně upravovat. Souhrn
-celé Paměti, souhrny seznamů a jejich záznamy se upravují ručně. Výběr údajů z paměti pro odpověď se řídí nastavením paměti.
-Záznam vlastního seznamu může odkazovat na zprávu podle čísla uvedeného u zprávy
-v záložce **Zprávy**.
+V **Paměti** je jeden ručně upravovaný souhrn a seznam jednotlivých uložených textů. Každý text
+může mít vlastní název, režim použití, odkazy na další položky Znalostí a odkaz na zdrojovou
+zprávu podle jejího čísla v záložce **Zprávy**. Ve Znalostech se text zobrazuje jako rozšířený Markdown.
+Povel „zapamatuj si“ přidá položku přímo do Paměti. Název, text a režim jednotlivých položek můžeš
+změnit v jejich detailu.
 
-**Projekt** má vlastní souhrn a může odkazovat na libovolný počet rozhovorů, témat a seznamů
+Při aktualizaci starší databáze se záznamy z vlastních seznamů převedou na samostatné texty. Jejich režimy
+se zachovají. Z původních seznamů vzniknou samostatné texty s jejich souhrnem a odkazy na původní záznamy.
+Na tyto texty dál míří původní připnutí a vazby z projektů.
+
+**Projekt** má vlastní souhrn a může odkazovat na libovolný počet rozhovorů, témat a jednotlivých textů
 z Paměti. Stejnou položku lze připojit k více projektům. Odpojení položky nebo smazání projektu
 odstraní jen příslušné vazby. Otevření z mapy ani z projektu nemění aktivní rozhovor.
 
+V detailu projektu i jednotlivé položky Paměti se jako autor zobrazuje ten, kdo položku naposledy
+uložil. Při ručním uložení se zaznamenáš ty, při uložení povelem „zapamatuj si“ se zaznamená Mika.
+Smazání projektu nebo položky Paměti i odebrání jejich vazeb v editoru vyžaduje potvrzení.
+
 Akce **Připnout jako bublinu** zobrazí položku u Avatara i v Jarvisu. Tooltip bubliny
-uvádí typ a název, například **Paměť - Paměti**. V přehledu **Bubliny** jsou
+uvádí typ a název, například **Paměť - Nastavení kamery**. V přehledu **Bubliny** jsou
 připnuté položky dostupné i při skrytém 3D zobrazení. Výběrem typu zobrazíš všechny bubliny
 nebo jen připnutou Paměť, projekty, rozhovory či témata.
 Bublina u postavičky otevře detail v malém samostatném okně. V záložce **Bubliny** se
 detail rozbalí přímo ve filtrovaném seznamu. Obě cesty načítají aktuální souhrn, metadata
 a obsah z původní položky. Odepnutí upravuje pouze
-seznam připnutých položek. Nové seznamy, projekty, odkazy a připnutí se ukládají
+seznam připnutých položek. Uložené texty, projekty, odkazy a připnutí se ukládají
 v SQLite a jsou součástí běžných záloh.
 
 Při přechodu databáze z verze 3 na verzi 4 Mika odstraní starší tematické projektové
@@ -214,9 +236,18 @@ v přehledu Znalosti se zachovají. Záloha pořízená před aktualizací obsah
 
 U každé zprávy v historii je uveden název jejího původního rozhovoru. Procházení historie zachovává rozepsaný text i cíl odeslání.
 
+V detailu tématu volba **Smazat téma** po potvrzení odstraní téma, jeho souhrn, vazby a připnutou bublinu.
+Zprávy zůstanou v původních rozhovorech i v ostatních tématech. Ze zpráv můžeš vytvořit nové téma
+ručně. Automatická organizace může podobné téma vytvořit znovu při zpracování dalších zpráv nebo
+při přepočtu historie. Smazání tématu samo nepřidává dříve zpracované zprávy do fronty.
+
 Tlačítkem s ikonou rozbočené šipky **Navázat na tuto zprávu** vpravo v záhlaví dokončené zprávy přidáš její text jako zdroj k připravované otázce. Pod otázkou se zobrazí číslo zprávy, náhled a možnost odkaz odebrat. Otázku odešli ručně. Model dostane text vybrané zprávy i ze staršího rozhovoru mimo běžné okno kontextu. U zpráv nad 12 000 znaků dostane prvních a posledních 6 000 znaků s označením vynechaného středu. Výběr se týká jedné otázky a zahrnuje jen text zprávy. Při použití cloudového modelu se text odešle spolu s otázkou.
 
 Checkboxy vybírají nejvýše 500 zpráv i napříč stránkami, Shift-klik blok na aktuální stránce. Po výběru lze z těchto zpráv vytvořit téma nebo v části **Přiřadit vybrané zprávy k tématům** zaškrtnout cíle hromadných akcí. V detailu existujícího tématu je možné téma přejmenovat, uzavřít, znovu otevřít nebo sloučit do jiného tématu. **Navázat na toto téma** upřednostní jeho kontext bez vynucení zařazení odboček; návaznost lze zrušit v části **Organizace témat** v historii. Ruční přiřazení jsou označená a chráněná; odvolání vrací vazbu do automatické správy. Odebrání vytváří zákaz automatického návratu do tématu. **Znovu povolit automatické zařazení** tento zákaz ruší u zaškrtnutých témat a také ruší celkové vyloučení zpráv. Samotné vyloučení lze zrušit i bez výběru tématu. Poslední hromadnou úpravu lze vrátit, pokud organizace mezitím nezměnila data.
+
+Nabídka **Výběr** umožňuje vybrat celou aktuální stránku, invertovat výběr na této stránce nebo
+zrušit výběr ze všech stránek. Nabídka **Upravit** obsahuje vytvoření tématu, vyloučení z automatického
+zařazování, zrušení tohoto vyloučení a smazání vybraných zpráv.
 
 **Automaticky zařazovat zprávy do témat** je výchozí zapnuté, při zavedení pouze pro nové zprávy. Jeden občasný dotaz na stejný vybraný model jako rozhovor třídí zprávy a shrnuje témata bez akčních nástrojů. Výchozí hodnoty: dávka 12 zpráv, zveřejnění tématu po 4 souvisejících zprávách, nejvýše 8 pokusů za den UTC a odstup alespoň 600 sekund. Počítají se jednotlivé zprávy uživatele i asistenta. Nastavení je v **Organizaci témat**; nula denních dotazů zastaví organizační volání. Při použití ChatGPT se i pomocné dotazy započítávají do využití služby. Samostatná evidence počtů neposkytuje přesný údaj o kreditech.
 
@@ -261,7 +292,7 @@ Model může výslovně požadovaný údaj formulovat stručněji nástrojem pro
 
 V běžném hlasovém nebo textovém dotazu lze přiřadit jeden rozhovor k tématu nebo projektu a jedno téma k projektu. Například „Miko, k tématu Pohyb avatara přidej aktuální rozhovor“ a „Miko, přiřaď téma Pohyb avatara k projektu Mika“. Vazba celého rozhovoru a tématu se ukáže v obou detailech ve Znalostech, kde ji lze také odebrat. Přiřazení jednotlivých zpráv se při tom nemění.
 
-Povelem „Připni téma Pohyb avatara jako bublinu“ lze připnout existující rozhovor, seznam paměti, projekt nebo téma. Povel „Zruš bublinu tématu Pohyb avatara“ odstraní připnutí. U vyhledávání podle názvu Mika při nejednoznačnosti nebo chybějící shodě požádá o upřesnění. Opakování již provedené změny znovu nespustí reakci. Tyto volné povely vyžadují zapnuté místní povely přes model a model s podporou nástrojů.
+Povelem „Připni téma Pohyb avatara jako bublinu“ lze připnout existující rozhovor, jednotlivý text z Paměti, projekt nebo téma. Povel „Zruš bublinu tématu Pohyb avatara“ odstraní připnutí. U vyhledávání podle názvu Mika při nejednoznačnosti nebo chybějící shodě požádá o upřesnění. Opakování již provedené změny znovu nespustí reakci. Tyto volné povely vyžadují zapnuté místní povely přes model a model s podporou nástrojů.
 
 Pro výběr údaje k zapomenutí se při zapnutém používání paměti může modelu předat omezený výběr nejvýše 23 kandidátních a nedávných textů z paměti po 1 000 znacích. To je navíc k běžnému výběru relevantního obsahu paměti. Při vypnutém používání paměti se katalog nepředává a modelový nástroj pro zapomenutí není dostupný; přesné místní zapomenutí a ruční správa fungují dál. Zapomenutí nemaže původní zprávy, souhrny, exporty ani zálohy a stejné údaje mohou zůstat v kontextu aktuálního chatu.
 

@@ -10,7 +10,7 @@
       }
     },
     "set_knowledge_bubble": {
-      "description": "On an explicit current request, pin or unpin exactly one existing conversation, memory list, project or topic as a bubble. Creating a bubble means pinning its item. Removing a bubble means unpinning its item. Use current_conversation with an empty title only for the current conversation. Preserve the entity's title, or ask which entity is meant.",
+      "description": "On an explicit current request, pin or unpin exactly one existing conversation, saved memory, project or topic as a bubble. Creating a bubble means pinning its item. Removing a bubble means unpinning its item. Use current_conversation with an empty title only for the current conversation. Preserve the entity's title, or ask which entity is meant.",
       "properties": {
         "kind": {"type": "string", "enum": ["conversation", "current_conversation", "memory", "project", "topic"]},
         "title": {"type": "string"},

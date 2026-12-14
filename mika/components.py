@@ -24,20 +24,8 @@ from mika.component_config import component_enabled, component_preferences
 RUNTIMES = {
     "stt": ("recognitionRuntime", ".local/stt-venv", ".stt-install-incomplete", "faster_whisper"),
     "xtts": ("xtts", ".local/xtts-venv", ".voice-install-incomplete", "TTS"),
-    "cosyvoice": ("vocalReactionLab", ".local/cosyvoice/venv", ".component-incomplete", "torch"),
 }
-INSTALLER_CACHES = {
-    "cosyvoice": ".local/cosyvoice/cache",
-    "shared": ".local/component-cache/pip",
-}
-COSYVOICE_MODEL_FILES = (
-    "campplus.onnx",
-    "cosyvoice2.yaml",
-    "flow.pt",
-    "hift.pt",
-    "llm.pt",
-    "speech_tokenizer_v2.onnx",
-)
+SHARED_INSTALLER_CACHE = ".local/component-cache/pip"
 
 
 def is_link(path):
@@ -76,7 +64,9 @@ class Components:
         self.stopping = threading.Event()
         self.state_path = self.root / ".local/component-operation.json"
         if self.state_path.is_file():
-            self.operation = json.loads(self.state_path.read_text(encoding="utf-8"))
+            previous = json.loads(self.state_path.read_text(encoding="utf-8"))
+            if previous.get("component") in (*RUNTIMES, "piper", "shared"):
+                self.operation = previous
             if self.operation.get("phase") in ("queued", "running"):
                 self.operation.update(
                     phase="error",
@@ -89,10 +79,6 @@ class Components:
         process = self.process
         if process is not None and process.poll() is None:
             XttsBackend._terminate(process)
-
-    def marker(self, identifier, runtime):
-        parent = runtime.parent if identifier == "cosyvoice" else runtime
-        return parent / RUNTIMES[identifier][2]
 
     def _configure_enabled(self, identifier, enabled):
         path = self.root / ".local/config.json"
@@ -145,8 +131,6 @@ class Components:
         protected = [self.paths(identifier, config)[2]]
         for section, key in (
             ("vocalReactions", "libraryDirectory"),
-            ("vocalReactionLab", "sourceDirectory"),
-            ("vocalReactionLab", "outputDirectory"),
             ("xttsLab", "outputDirectory"),
         ):
             if config[section][key]:
@@ -172,8 +156,6 @@ class Components:
         protected = []
         for section, key in (
             ("vocalReactions", "libraryDirectory"),
-            ("vocalReactionLab", "sourceDirectory"),
-            ("vocalReactionLab", "outputDirectory"),
             ("xttsLab", "outputDirectory"),
         ):
             if config[section][key]:
@@ -239,21 +221,16 @@ class Components:
         self.managed_path(model)
         if identifier == "stt":
             targets = self.whisper_removal(model)
-        elif identifier == "xtts":
+        else:
             targets = removal_targets(self.root, model) + [
                 *sorted(model.glob(".download-*.part")),
                 model / ".cache/huggingface",
-            ]
-        else:
-            targets = [
-                model / name
-                for name in (*COSYVOICE_MODEL_FILES, "CosyVoice-BlankEN", ".cache/huggingface")
             ]
         self.protect_content(model, config, identifier)
         for path in targets:
             self.managed_path(path)
             if path.is_dir() and identifier != "stt":
-                if path not in (model / ".cache/huggingface", model / "CosyVoice-BlankEN"):
+                if path != model / ".cache/huggingface":
                     raise ValueError("A model file was replaced by a directory.")
                 self.require_link_free(path)
         return targets
@@ -263,14 +240,10 @@ class Components:
         if directory.is_dir() and any(is_link(path) for path in tree_entries(directory)):
             raise ValueError("The environment contains links; automatic removal is disabled.")
 
-    def clear_cache(self, identifier, config):
-        cache = self.managed_path(self.root / INSTALLER_CACHES[identifier])
+    def clear_cache(self, config):
+        cache = self.managed_path(self.root / SHARED_INSTALLER_CACHE)
         self.protect_content(cache, config, "")
         self.require_link_free(cache)
-        if identifier == "cosyvoice":
-            _, runtime, _ = self.paths(identifier, config)
-            self.managed_path(runtime)
-            self.require_link_free(runtime)
         if cache.exists():
             shutil.rmtree(cache)
 
@@ -281,13 +254,8 @@ class Components:
                 for repo in self.whisper_repositories(model / "hub")
                 for path in repo.glob("snapshots/*/model.bin")
             )
-        files = (
-            manifest(self.root)["files"]
-            if identifier == "xtts"
-            else (*COSYVOICE_MODEL_FILES, "CosyVoice-BlankEN/config.json")
-        )
         return (
-            all((model / name).is_file() for name in files)
+            all((model / name).is_file() for name in manifest(self.root)["files"])
             and not (model / ".voice-download-incomplete").exists()
         )
 
@@ -303,13 +271,6 @@ class Components:
                     except ValueError:
                         model_paths = [model]
                     sizes = {"runtime": tree_size(runtime), "models": tree_size(*model_paths)}
-                    if identifier == "cosyvoice":
-                        cache = self.root / INSTALLER_CACHES[identifier]
-                        base = self.root / ".local/cosyvoice"
-                        sizes["helpers"] = tree_size(
-                            base, exclude=(cache, base / "venv", runtime, model)
-                        )
-                        sizes["installerCache"] = tree_size(cache)
                     with self.state_lock:
                         if epoch == self.measurement_epoch:
                             self.measurements[identifier] = sizes
@@ -320,7 +281,7 @@ class Components:
                             "Could not measure this component. Refresh sizes to retry."
                         )
             if epoch == self.measurement_epoch:
-                cache = tree_size(self.root / INSTALLER_CACHES["shared"])
+                cache = tree_size(self.root / SHARED_INSTALLER_CACHE)
                 piper = tree_size(*managed_voice_files(self.root / "models/piper"))
                 with self.state_lock:
                     if epoch == self.measurement_epoch:
@@ -353,7 +314,7 @@ class Components:
                 ready = bool(
                     python
                     and python.is_file()
-                    and not self.marker(identifier, runtime).exists()
+                    and not (runtime / marker).exists()
                     and (runtime / "Lib/site-packages" / package / "__init__.py").is_file()
                 )
                 reason = ""
@@ -410,7 +371,7 @@ class Components:
             raise ComponentBusy("The server is shutting down. Restart Mika and retry.")
         if not isinstance(identifier, str) or not (
             action == "clear-cache"
-            and identifier in INSTALLER_CACHES
+            and identifier == "shared"
             or action == "remove-models"
             and (identifier in RUNTIMES or identifier == "piper")
             or action in ("install", "uninstall")
@@ -455,7 +416,7 @@ class Components:
             PYTHONUNBUFFERED="1",
             PIP_PROGRESS_BAR="off",
             PIP_NO_INPUT="1",
-            PIP_CACHE_DIR=str(self.root / INSTALLER_CACHES["shared"]),
+            PIP_CACHE_DIR=str(self.root / SHARED_INSTALLER_CACHE),
             PIP_DISABLE_PIP_VERSION_CHECK="1",
             PYTHONIOENCODING="utf-8",
             HF_HOME=str(self.root / "models/huggingface"),
@@ -492,7 +453,7 @@ class Components:
         try:
             if action == "clear-cache":
                 self._update(phase="running", message="Clearing installer cache…")
-                self.clear_cache(identifier, self.configuration())
+                self.clear_cache(self.configuration())
                 self._update(phase="done", message="Installer cache cleared.")
                 return
             with self.lease():
@@ -553,7 +514,7 @@ class Components:
                             ],
                             log,
                         )
-                    elif identifier == "xtts":
+                    else:
                         self._command(
                             [
                                 sys.executable,
@@ -576,12 +537,6 @@ class Components:
                             self.paths(identifier, config)[2],
                             progress,
                         )
-                    else:
-                        runtime.parent.mkdir(parents=True, exist_ok=True)
-                        marker = self.marker(identifier, runtime)
-                        marker.write_text("Pending component installation.\n", encoding="utf-8")
-                        self._command([sys.executable, "scripts/install_cosyvoice_runtime.py"], log)
-                        marker.unlink()
                     item = next(
                         item for item in self.catalog()["components"] if item["id"] == identifier
                     )

@@ -9,7 +9,7 @@ const dom = new JSDOM(readPageHtml(), {
 const w = dom.window,
   el = (id) => w.document.getElementById(id);
 const fixture =
-  '# Nadpis\n\n**Tučně** a *kurzíva*. ~~Přeškrtnuto~~\n\n- První\n- Druhá\n\n> Citace\n\n| Město | Počet |\n| --- | --- |\n| Brno | 3 |\n\n```js\nconst html = "<img src=x onerror=alert(1)>";\n```\n\n[Zdroj](https://example.com/path)';
+  '# Nadpis\n\n**Tučně** a *kurzíva*. ~~Přeškrtnuto~~\n\n- [ ] První\n- [x] Druhá\n\n> Citace\n\n| Město | Počet |\n| --- | --- |\n| Brno | 3 |\n\n```js\nconst html = "<img src=x onerror=alert(1)>";\n```\n\n[Zdroj](https://example.com/path) a www.example.org.';
 let state = {
   phase: 'done',
   turn: 1,
@@ -54,6 +54,16 @@ function mode(value) {
   assert.ok(content().querySelector('blockquote'));
   assert.ok(content().querySelector('table'));
   assert.ok(content().querySelector('s'));
+  const checkboxes = [...content().querySelectorAll('input[type="checkbox"]')];
+  assert.deepEqual(
+    checkboxes.map(({ checked }) => checked),
+    [false, true],
+  );
+  assert.ok(checkboxes.every(({ disabled }) => disabled));
+  assert.equal(
+    content().querySelector('a[href="http://www.example.org"]').textContent,
+    'www.example.org',
+  );
   assert.ok(content().querySelector('pre code').textContent.includes('<img'));
   assert.equal(content().querySelector('img'), null);
   assert.equal(
@@ -64,6 +74,8 @@ function mode(value) {
   mode('markdown');
   assert.equal(content().querySelector('table'), null);
   assert.equal(content().querySelector('s'), null);
+  assert.equal(content().querySelector('input'), null);
+  assert.equal(content().querySelectorAll('a').length, 1);
   assert.ok(content().querySelector('strong'));
   mode('plain');
   assert.equal(content().textContent, fixture);
@@ -72,10 +84,37 @@ function mode(value) {
   const target = w.document.createElement('div');
   w.HlasMarkdown.render(
     target,
+    '1. [X] **Parent**\n   - [ ] Child\n   - [x]No space\n\n' +
+      '2. [x] <em>Literal HTML</em>\n\n' +
+      '`- [x] code` and `www.example.com`\n\n' +
+      '(https://example.com/path), www.example.org. example.net and test@example.net',
+    'markdown-extended',
+  );
+  assert.equal(target.querySelectorAll('input').length, 3);
+  assert.ok(target.querySelector('ol > li > p input:checked + strong'));
+  assert.ok(target.querySelector('ol li ul input:not(:checked)'));
+  assert.match(target.textContent, /\[x\]No space/);
+  assert.match(target.textContent, /<em>Literal HTML<\/em>/);
+  assert.deepEqual(
+    [...target.querySelectorAll('a')].map((anchor) => anchor.getAttribute('href')),
+    ['https://example.com/path', 'http://www.example.org'],
+  );
+  w.HlasMarkdown.render(
+    target,
+    '- [X] Task\n\n[Topic](topic.md)\n\nwww.example.org',
+    'documentation',
+    'http://localhost/docs/readme.md',
+  );
+  assert.ok(target.querySelector('input:checked:disabled'));
+  assert.ok(target.querySelector('a[href="http://localhost/docs/topic.md"]'));
+  assert.ok(target.querySelector('a[href="http://www.example.org/"]'));
+  w.HlasMarkdown.render(
+    target,
     '<script>alert(1)</script>\n<img src=x onerror=alert(1)>\n\n' +
       '[js](javascript:alert(1)) [data](data:text/html,x) [local](file:///C:/test) ' +
       '[credentials](https://user:pass@example.com) [relative](/api/chat/delete) ' +
-      '[good](https://example.com) ![remote image](https://example.com/tracker.png)',
+      '[good](https://example.com) ![remote image](https://example.com/tracker.png)\n\n' +
+      'https://user:pass@example.com and ftp://example.com',
     'markdown-extended',
   );
   assert.equal(target.querySelectorAll('script,img,iframe,style,form,input').length, 0);
@@ -97,7 +136,7 @@ function mode(value) {
   assert.equal(stream, state.text);
   dom.window.close();
   console.log(
-    'OK: Markdown modes, live/history rendering, tables/lists/code, literal users and plain mode, raw TTS input, blocked HTML/images and unsafe URLs.',
+    'OK: Markdown modes, live/history rendering, task lists, automatic links, raw TTS input, blocked HTML/images and unsafe URLs.',
   );
 })().catch((error) => {
   dom.window.close();

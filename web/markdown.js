@@ -10,14 +10,53 @@ function safeLink(value, baseUrl) {
   }
 }
 
-function parser(preset, documentation = false) {
+function taskLists(md) {
+  md.core.ruler.before('inline', 'task_lists', (state) => {
+    const tokens = state.tokens;
+    for (let index = 2; index < tokens.length; index++) {
+      const inline = tokens[index];
+      const item = tokens[index - 2];
+      if (
+        inline.type !== 'inline' ||
+        tokens[index - 1].type !== 'paragraph_open' ||
+        item.type !== 'list_item_open'
+      )
+        continue;
+      const marker = /^ *\[([xX]|[^\S\r\n])\](?:\s+|$)/.exec(inline.content);
+      if (!marker) continue;
+
+      item.attrJoin('class', 'markdown-task-item');
+      inline.content = inline.content.slice(marker[0].length);
+      const checkbox = new state.Token('task_checkbox', 'input', 0);
+      checkbox.attrSet('type', 'checkbox');
+      checkbox.attrSet('disabled', '');
+      if (marker[1].trim()) checkbox.attrSet('checked', '');
+      inline.children.push(checkbox);
+    }
+  });
+  md.renderer.rules.task_checkbox = (tokens, index, options, env, renderer) =>
+    renderer.renderToken(tokens, index, options) + ' ';
+}
+
+function parser(preset, { documentation = false, extended = false } = {}) {
   const md = new MarkdownIt(preset, {
     html: false,
-    linkify: false,
+    linkify: extended,
     typographer: false,
     maxNesting: 32,
   });
   md.validateLink = (value) => safeLink(value, documentation ? 'http://localhost' : undefined);
+  if (extended) {
+    md.use(taskLists);
+    // Match credentials as part of the URL so validateLink rejects the complete link.
+    md.linkify.set({ fuzzyLink: true, urlAuth: true });
+    // Limit automatic links to explicit web URLs and bare www addresses.
+    const match = md.linkify.match.bind(md.linkify);
+    md.linkify.match = (text) =>
+      (match(text) ?? []).filter(({ schema, raw }) =>
+        schema ? /^https?:$/.test(schema) : /^www\./i.test(raw),
+      );
+  }
   const open =
     md.renderer.rules.link_open ||
     ((tokens, index, options, env, self) => self.renderToken(tokens, index, options));
@@ -37,9 +76,9 @@ function parser(preset, documentation = false) {
 }
 
 const parsers = {
-  documentation: parser('default', true),
+  documentation: parser('default', { documentation: true, extended: true }),
   markdown: parser('commonmark'),
-  'markdown-extended': parser('default'),
+  'markdown-extended': parser('default', { extended: true }),
 };
 window.HlasMarkdown = {
   render(container, text, mode, baseUrl) {

@@ -46,7 +46,7 @@ class VocalReactionTests(unittest.TestCase):
     def test_uploaded_original_is_available_for_any_voice(self):
         for voice in ("voice-a", "voice-b", ""):
             self.assertEqual(len(self.library.catalog(voice)["clips"]), 1)
-            data, seconds = self.library.read(voice, self.clip)
+            data, seconds = self.library.read(self.clip)
             self.assertEqual(data, self.data)
             self.assertEqual(seconds, 0.1)
 
@@ -57,7 +57,7 @@ class VocalReactionTests(unittest.TestCase):
         (self.root / "library/index.json").unlink()
         self.assertEqual(self.library.catalog("voice-a")["clips"], [])
         with self.assertRaises(ValueError):
-            self.library.read("voice-a", "fixture:laugh")
+            self.library.read("fixture:laugh")
 
     def test_event_sound_field_is_optional_and_preserves_an_explicit_clear(self):
         event = deepcopy(load_defaults()["settings"]["eventReactions"][0])
@@ -72,8 +72,9 @@ class VocalReactionTests(unittest.TestCase):
 
     def test_changed_uploaded_audio_is_rejected(self):
         (self.root / "library/sources" / (self.clip + ".wav")).write_bytes(self.data[:-1] + b"\x03")
+        self.assertEqual(self.library.catalog("voice-a")["clips"], [])
         with self.assertRaisesRegex(ValueError, "checksum"):
-            self.library.catalog("voice-a")
+            self.library.read(self.clip)
 
     def test_empty_directory_override_disables_library(self):
         (self.root / ".local").mkdir(exist_ok=True)

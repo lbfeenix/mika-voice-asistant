@@ -9,7 +9,7 @@ const { JSDOM } = require('jsdom');
     runScripts: 'outside-only',
   });
   const window = dom.window;
-  let backend = { active: false, nativeReminders: true },
+  let backend = { active: false },
     fail = false,
     id = 0;
   const timers = new Map(),
@@ -49,7 +49,6 @@ const { JSDOM } = require('jsdom');
   assert.ok(el('companionPhase').closest('.brand'));
   assert.equal(window.document.querySelector('.avatar-status-bubble, .companion-status'), null);
   assert.equal(window.HlasResources.active, false);
-  assert.equal(window.HlasResources.nativeReminders, true);
   assert.equal(window.document.getElementById('resourceBanner').hidden, true);
 
   const avatarStatus = el('avatarStatus');
@@ -68,7 +67,7 @@ const { JSDOM } = require('jsdom');
     timers.clear();
     await callback();
   }
-  backend = { active: true, released: false, nativeReminders: true };
+  backend = { active: true, released: false };
   await poll();
   assert.equal(window.HlasResources.active, true);
   assert.equal(window.document.getElementById('resourceBanner').hidden, false);
@@ -87,10 +86,9 @@ const { JSDOM } = require('jsdom');
   assert.match(el('resourceBanner').textContent, /unavailable/);
   assert.ok(el('resourceBanner').classList.contains('error'));
   fail = false;
-  backend = { active: false, nativeReminders: false };
+  backend = { active: false };
   await poll();
   assert.deepEqual(changes, [true, false]);
-  assert.equal(window.HlasResources.nativeReminders, false);
   assert.equal(el('resourceBanner').hidden, true);
   assert.equal(el('resourceBanner').classList.contains('error'), false);
 

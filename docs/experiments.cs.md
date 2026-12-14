@@ -128,65 +128,11 @@ Experiment se zpřístupní pouze při výslovném použití `--chatgpt-bridge-p
 Občasné sdílení informací lze řešit ručním vložením zkontrolovaného přehledu z ChatGPT do paměti Miky.
 V této variantě se automatická synchronizace ani převzetí historie neplánují.
 
-## Samostatné poslechové experimenty a diagnostika
+## Ruční úpravy zvukových nahrávek
 
-Níže je archiv samostatných experimentů. Běžné nastavení hlasových projevů převod CosyVoice nespouští.
-
-Samostatné poslechové pokusy a jejich hodnocení jsou v `test-output/vocal-reactions/` a `data/vocal-reaction-evaluations.json`. Smích Narelle se silnější lokální opravou a opravené „aaah“ byly poslechově přijaté; u Jirkova problémového smíchu je náhrada B pouze předběžně lepší. Ruční úprava jednoho zvuku není obecnou opravou celé knihovny. Dech byl z dalšího experimentování vyřazen.
-
-`setup_cosyvoice.cmd` připraví oddělený Python 3.11 a [CosyVoice 2](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B) v `.local/cosyvoice/`
-a model v `models/cosyvoice2-0.5b/`. Hlavní prostředí Miky se nemění. Vybrané váhy potřebují
-přibližně 4,1 GB; další místo zabere Python, [PyTorch](https://pytorch.org/), závislosti a instalační mezipaměť.
-Zdrojový kód i váhy mají připnuté revize. [CosyVoice](https://github.com/QwenAudio/CosyVoice) používá licenci
-[Apache 2.0](https://github.com/QwenAudio/CosyVoice/blob/main/LICENSE); pro referenci platí i podmínky hlasu TTS.
-
-Pro porovnávání a reprodukci pokusů jsou k dispozici následující pomocné skripty. Obsah vybírají datové specifikace; některé vyžadují stažené originály a výstupy předchozích kol, které nejsou součástí čisté instalace.
-
-| Nástroj | Použití |
-| --- | --- |
-| `scripts/downloaded_vocal_reaction_lab.py` | Převod stažených předloh do více hlasů; `--spec` vybírá datový experiment, `--directory` nový výstupní adresář. |
-| `scripts/repair_vocal_transients.py` | Lokální zeslabení nebo náhrada vybraného úseku podle `--spec`, včetně celých WAVů a krátkých srovnávacích výřezů. Jde o ruční pokusy, ne automatickou opravu aplikace. |
-| `scripts/vocal_reaction_variants.py` | Časové obměny existujícího zvuku podle datové specifikace; vyžaduje [FFmpeg](https://ffmpeg.org/). |
-
-Porovnání stažených předloh používá nejvýše polovinu dostupných logických jader; na ověřeném počítači tři ze šesti. Aplikační příprava, původní generovací experiment a lokální opravy zůstávají na jednom jádru. Referenční řeč a náročné modely nespouštěj zbytečně znovu, pokud lze použít uloženou referenci. Logy přípravy aplikace jsou v `logs/vocal-prepare-*.log` a pracovní reference se po úspěšném dokončení odstraní.
-
-`vocal_reactions.cmd` načte uložený hlas a rychlost, vytvoří jimi krátkou referenci a ukončí svůj
-proces XTTS před generováním reakcí. Referenci, devět pokusů se smíchem/dechem a poslechovou
-stránku `index.html` ukládá do nové složky `test-output/vocal-reactions/`, diagnostiku do `logs/`.
-Volba `--voice xtts:cs:narelle-moon` vybere nainstalovaný hlas bez změny nastavení aplikace.
-Prázdný hlas se nenahrazuje jiným a chybějící hlas se automaticky nestahuje.
-
-Původní generovací experiment má od startu nízkou prioritu, afinitu na jediné logické jádro
-a jedno výpočetní vlákno; omezení afinity dědí i podřízené procesy. Na tomto šestivláknovém
-CPU to omezuje tyto procesy přibližně na šestinu celkového CPU. Dohled každé dvě sekundy
-kontroluje dostupnou RAM a při poklesu pod 3 GB běh ukončí; nejde o pevný limit přidělené paměti.
-Spotřeba disku a GPU omezena není. Přerušení a časový limit hlavního skriptu ukončí jeho strom
-procesů ve Windows. Další náročný běh je potřeba předem oznámit.
-`vocal_reactions.cmd --resume --directory test-output/vocal-reactions/first-narelle` pokračuje
-s existující referencí a přeskočí úspěšné klipy; kontroluje přitom kontrolní součet reference.
-Při načítání se vynechávají nepotřebné trénovací objekty z konfigurace CosyVoice.
-
-Pro další poslechové kolo slouží `vocal_reactions.cmd --experiment data/vocal-reaction-pair-followup.json`.
-Soubor experimentu vybírá typy projevů, seedy, existující hlasovou referenci a srovnávací klipy.
-Zvolený hlas i rychlost musí odpovídat referenci; kontroluje se i její kontrolní součet.
-Na nové stránce jsou vybrané původní klipy vedle nových kandidátů. Nastavení experimentu se
-uloží do zprávy pro pozdější `--resume`; uložené nastavení aplikace se nepřepisuje.
-
-Lehké časové obměny vybraného klipu bez načítání modelu připraví
-`python scripts/vocal_reaction_variants.py --experiment data/vocal-reaction-tempo-variants.json --directory test-output/vocal-reactions/tempo-narelle`.
-Výstupní složka musí být prázdná. Vstupní klip a tempa jsou v datovém JSON; FFmpeg musí být v `PATH`.
-Filtr `atempo` mění tempo bez zamýšlené změny výšky hlasu, ale přirozenost výsledku je třeba poslechnout.
-Jde o odvozené varianty stejného projevu. Také tento skript používá nízkou prioritu, jediné jádro a dohled nad RAM.
-
-Výchozí generování běží na CPU. Jednotlivé volby `vocalReactionLab` v `config.defaults.json`
-lze přepsat ve stejnojmenné sekci `.local/config.json`, například `device` na `cuda`, pokud
-je dost volné VRAM. Vstupy a lokalizované reference jsou v `data/vocal-reaction-samples.json`;
-prázdné seznamy se nedoplňují. CosyVoice při syntéze vypíná přístup k Hugging Face.
-
-Samostatné značky `[laughter]` a `[breath]` jsou experiment: podobnost hlasu, přirozenost
-a případná nechtěná slova musí posoudit posluchač. Dech není zaručený povzdech, melodické
-pobrukování zatím není zahrnuto. Zpráva JSON obsahuje časy, velikosti a chyby jednotlivých
-pokusů. Výstupy samostatných experimentů se automaticky neimportují do aplikační knihovny; použitelné nahrávky přidej uploadem po poslechové kontrole.
+Pomocný skript `scripts/repair_vocal_transients.py` podle datové specifikace `--spec`
+zeslabí nebo nahradí vybraný úsek a uloží WAV i krátké srovnávací výřezy. Jde o samostatný
+nástroj pro ruční úpravy.
 
 ## Samostatný poslechový test XTTS-v2 na NVIDIA GPU
 

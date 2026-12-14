@@ -70,7 +70,8 @@ Start a track in Spotify, SoundCloud or YouTube Music. In **Music player**, open
 and select a player from the list. The **Open** menu beside the player selector opens the services’
 web versions. For browser sessions, the track title or artist helps tell players apart. Mika shows
 the sessions that players expose to Windows and enables buttons according to each selected session’s
-capabilities. The left panel controls also work with the selected session. Use the external player
+capabilities. Spotify control uses Windows media sessions exclusively. The left panel controls also
+work with the selected session. Use the external player
 to seek, and the external player or Windows to adjust volume and mute.
 
 Play, pause, stop and track navigation commands work with either the local player or the selected

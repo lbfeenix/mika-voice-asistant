@@ -36,9 +36,8 @@ def audio_details(data):
 
 
 class VocalReactions:
-    def __init__(self, root, *, legacy_conversion=True):
+    def __init__(self, root):
         self.root = Path(root)
-        self.legacy_conversion = legacy_conversion
 
     def options(self):
         defaults = json.loads((self.root / "config.defaults.json").read_text(encoding="utf-8"))
@@ -54,11 +53,9 @@ class VocalReactions:
         library = VocalLibrary(self.root)
         if library.directory is None:
             return {"voice": voice, "clips": []}
-        return library.catalog(voice, legacy_conversion=self.legacy_conversion)
+        return library.catalog(voice)
 
-    def read(self, voice, identifier):
+    def read(self, identifier):
         from mika.vocal_library import VocalLibrary
 
-        return VocalLibrary(self.root).read(
-            voice, identifier, legacy_conversion=self.legacy_conversion
-        )
+        return VocalLibrary(self.root).read(identifier)

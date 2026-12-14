@@ -13,6 +13,7 @@
   const targets = el('historyTopicTargets');
   const confirmation = el('messageDeleteConfirmation');
   const cleanup = el('messageCleanupConfirmation');
+  const messageMenus = [el('messageSelectionOptions'), el('messageEditOptions')];
   let working = false,
     busy = false,
     rows = [],
@@ -32,8 +33,8 @@
     deletedCount = 0,
     request = 0,
     topicRequest = 0;
-  const selected = new Set(),
-    checkedTopics = new Set();
+  let selected = new Set();
+  const checkedTopics = new Set();
   const note = (text, error = false) => {
     el('topicStatus').textContent = t(text);
     el('topicStatus').classList.toggle('error', error);
@@ -62,6 +63,7 @@
     ])
       el(id).disabled = blocked || !selected.size || !checkedTopics.size;
     for (const id of [
+      'messageEditButton',
       'createTopic',
       'allowExcludedMessages',
       'excludeTopicMessages',
@@ -70,8 +72,10 @@
       el(id).disabled = blocked || !selected.size;
     el('undoTopicAssignment').disabled = blocked || !undo;
     el('undoTopicAssignment').hidden = !undo;
+    el('messageSelectionButton').disabled = blocked || (!rows.length && !selected.size);
     el('selectMessagePage').disabled = blocked || !rows.length;
-    el('selectedMessageActions').hidden = !selected.size;
+    el('invertMessageSelection').disabled = blocked || !rows.length;
+    el('clearMessageSelection').disabled = blocked || !selected.size;
     el('selectedMessages').hidden = !selected.size;
     targets.hidden = !selected.size;
     if (targets.hidden) targets.open = false;
@@ -87,10 +91,27 @@
     el('selectedMessages').textContent = t('Selected messages') + ': ' + selected.size;
     for (const node of confirmation.querySelectorAll('button,input')) node.disabled = blocked;
     for (const node of cleanup.querySelectorAll('button')) node.disabled = blocked;
+    if (blocked) closeMessageMenus();
   }
   function isVisible() {
     return dialog.open && !panel.hidden;
   }
+  function closeMessageMenus() {
+    for (const menu of messageMenus) menu.hidePopover?.();
+  }
+  for (const menu of messageMenus) {
+    menu.addEventListener(
+      'click',
+      (event) => {
+        if (event.target.closest('button:enabled')) menu.hidePopover?.();
+      },
+      true,
+    );
+  }
+  new MutationObserver(() => {
+    if (!isVisible()) closeMessageMenus();
+  }).observe(panel, { attributeFilter: ['hidden'] });
+  dialog.addEventListener('close', closeMessageMenus);
   async function mutate(path, body, success = 'Changes saved.', feedback = note) {
     if (working || busy) {
       if (feedback !== note) feedback('Please wait for the current operation to finish.', true);
@@ -305,8 +326,9 @@
   async function change(body, success, feedback) {
     const data = await mutate('/api/chat/topics/change', body, success, feedback);
     if (!data) return data;
-    if (body.action === 'merge') {
+    if (body.action === 'merge' || body.action === 'delete') {
       checkedTopics.delete(body.topic);
+      if (body.action === 'delete') undo = null;
       if (linkedFilter?.kind === 'topic' && linkedFilter.id === body.topic) {
         linkedFilter = null;
         linkedScope.hidden = true;
@@ -316,6 +338,7 @@
           if (isVisible()) applyFilters().catch((error) => note(error.message, true));
         }
       }
+      controls();
     }
     if (
       body.action === 'rename' &&
@@ -376,19 +399,27 @@
       loadMessages().catch((error) => note(error.message, true));
     }
   };
-  el('selectMessagePage').onclick = () => {
-    for (const row of rows) selected.add(row.id);
-    if (selected.size > 500) {
-      selected.clear();
+  function setSelection(nextSelection) {
+    if (nextSelection.size > 500) {
       note('Select at most 500 messages at once.', true);
+      return;
     }
+    selected = nextSelection;
+    lastChecked = null;
     renderMessages();
     controls();
+  }
+  el('selectMessagePage').onclick = () => {
+    setSelection(new Set([...selected, ...rows.map(({ id }) => id)]));
   };
-  el('clearMessageSelection').onclick = () => {
-    selected.clear();
-    renderMessages();
-    controls();
+  el('clearMessageSelection').onclick = () => setSelection(new Set());
+  el('invertMessageSelection').onclick = () => {
+    const nextSelection = new Set(selected);
+    for (const { id } of rows) {
+      if (nextSelection.has(id)) nextSelection.delete(id);
+      else nextSelection.add(id);
+    }
+    setSelection(nextSelection);
   };
   for (const [id, action] of [
     ['addTopicMessages', 'add'],

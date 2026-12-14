@@ -41,21 +41,29 @@ for (const outcome of ['success', 'error', 'cancel', 'rejected', 'no-play', 'dis
 }
 console.log('Reminder playback acknowledgement tests passed.');
 
-for (const [google, success] of [
-  [false, true],
-  [false, false],
-  [true, true],
-  [true, false],
+for (const [source, outcome] of [
+  [undefined, 'success'],
+  [undefined, 'error'],
+  ['google-calendar', 'success'],
+  ['google-calendar', 'error'],
+  ['google-calendar', 'muted-before'],
+  ['google-calendar', 'muted-during'],
+  ['google-tasks', 'success'],
 ]) {
   const dom = new JSDOM(
-    '<div id="reminderItems"></div><div id="reminderStatus"></div><button id="addReminder"></button>',
+    '<div id="reminderItems"></div><div id="reminderStatus"></div><button id="addReminder"></button>' +
+      '<button id="toggleMikaSound"></button><audio id="speechPlayer"></audio><audio id="playback"></audio>',
     { runScripts: 'outside-only' },
   );
   const w = dom.window,
     requests = [];
   let complete;
   w.HlasSettings = { get: () => 'en' };
+  w.HlasSpeech = { enabled: true, stopRemark: () => complete(false) };
   w.setTimeout = () => {};
+  w.eval(fs.readFileSync('web/voice-readiness.js', 'utf8'));
+  const speaker = w.document.getElementById('toggleMikaSound');
+  if (outcome === 'muted-before') speaker.click();
   w.addEventListener('hlas:local-event-completed', (event) => {
     event.detail.processed = new Promise((resolve) => {
       complete = resolve;
@@ -64,11 +72,11 @@ for (const [google, success] of [
   w.fetch = async (url, options) => {
     const body = options?.body && JSON.parse(options.body);
     if (body) requests.push(body);
-    const reminder = { id: 'due', text: 'Reminder', ...(google && { source: 'google-calendar' }) };
+    const reminder = { id: 'due', text: 'Reminder', source };
     return {
       ok: true,
       json: async () =>
-        body?.action === 'claim-google'
+        body?.action === 'claim-voice'
           ? { claim: { token: 'claim-token', item: reminder } }
           : url.includes('/events?wait=1')
             ? {
@@ -82,16 +90,21 @@ for (const [google, success] of [
   w.confirmDeletion = confirmDeletion;
   w.eval(reminderSource);
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
-  const initial = google ? [{ action: 'claim-google', id: 'due' }] : [];
+  if (outcome === 'muted-before') {
+    assert.deepEqual(requests, []);
+    assert.equal(complete, undefined);
+    dom.window.close();
+    continue;
+  }
+  const initial = [{ action: 'claim-voice', id: 'due' }];
   assert.deepEqual(requests, initial, 'Receiving an event does not acknowledge playback');
-  complete(success);
+  if (outcome === 'muted-during') speaker.click();
+  else complete(outcome === 'success');
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
-  const final = google
-    ? [{ action: 'finish-google', id: 'due', token: 'claim-token', played: success }]
-    : success
-      ? [{ action: 'acknowledge', id: 'due' }]
-      : [];
-  assert.deepEqual(requests, [...initial, ...final]);
+  assert.deepEqual(requests, [
+    ...initial,
+    { action: 'finish-voice', id: 'due', token: 'claim-token', played: outcome === 'success' },
+  ]);
   dom.window.close();
 }
 console.log('Reminder frontend acknowledgement tests passed.');

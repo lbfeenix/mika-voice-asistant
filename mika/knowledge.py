@@ -8,15 +8,15 @@ import uuid
 from mika.name_order import name_sort_key
 from mika.topic_storage import search_terms, stamp
 
-MEMORIES = "memories"
 PAGE_SIZE = 30
 COMMAND_TEXT = Path(__file__).resolve().parents[1] / "data" / "knowledge_commands.json"
 
 CATALOG = {
     "conversation": """SELECT id, title, created_at, updated_at, NULL AS author,
         0 AS system FROM conversations WHERE deleted_at IS NULL""",
-    "memory": """SELECT id, title, created_at, updated_at, author,
-        id='memories' AS system FROM knowledge_lists""",
+    "memory": """SELECT id, coalesce(nullif(title, ''),
+        substr(substr(content || char(10), 1, instr(content || char(10), char(10)) - 1), 1, 120)) AS title,
+        created_at, updated_at, author, 0 AS system FROM memories WHERE deleted_at IS NULL""",
     "project": """SELECT id, title, created_at, updated_at, author,
         0 AS system FROM knowledge_projects""",
     "topic": """SELECT id, title, created_at, updated_at, NULL AS author,
@@ -30,16 +30,6 @@ TARGETS = " UNION ALL ".join(
 
 def initialize(db):
     db.executescript("""
-        CREATE TABLE IF NOT EXISTS knowledge_lists (
-            id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL,
-            author TEXT NOT NULL, created_at TEXT, updated_at TEXT);
-        INSERT OR IGNORE INTO knowledge_lists VALUES ('memories', '', '', '', NULL, NULL);
-        CREATE TABLE IF NOT EXISTS knowledge_entries (
-            id TEXT PRIMARY KEY, list_id TEXT NOT NULL REFERENCES knowledge_lists(id) ON DELETE CASCADE,
-            content TEXT NOT NULL, author TEXT NOT NULL, message_id INTEGER,
-            created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS knowledge_entries_list
-            ON knowledge_entries(list_id, created_at DESC, id);
         CREATE TABLE IF NOT EXISTS knowledge_projects (
             id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL,
             author TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
@@ -58,24 +48,17 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS knowledge_pins (
             kind TEXT NOT NULL CHECK(kind IN ('conversation', 'memory', 'project', 'topic')),
             target_id TEXT NOT NULL, PRIMARY KEY(kind, target_id));
-        CREATE TRIGGER IF NOT EXISTS knowledge_memories_insert AFTER INSERT ON memories BEGIN
-            UPDATE knowledge_lists SET updated_at=new.updated_at WHERE id='memories';
-        END;
-        CREATE TRIGGER IF NOT EXISTS knowledge_memories_update
-        AFTER UPDATE OF content, deleted_at ON memories
-        WHEN new.content IS NOT old.content OR new.deleted_at IS NOT old.deleted_at BEGIN
-            UPDATE knowledge_lists SET updated_at=coalesce(new.deleted_at, new.updated_at)
-                WHERE id='memories';
-        END;
-        CREATE TRIGGER IF NOT EXISTS knowledge_memories_delete AFTER DELETE ON memories
-        WHEN old.deleted_at IS NULL BEGIN
-            UPDATE knowledge_lists SET updated_at=strftime('%Y-%m-%dT%H:%M:%f+00:00','now')
-                WHERE id='memories';
-        END;
+        CREATE TABLE IF NOT EXISTS knowledge_memory_links (
+            memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK(kind IN ('conversation', 'memory', 'project', 'topic')),
+            target_id TEXT NOT NULL, PRIMARY KEY(memory_id, kind, target_id));
+        CREATE INDEX IF NOT EXISTS knowledge_memory_targets
+            ON knowledge_memory_links(kind, target_id);
     """)
+    _migrate_memory_lists(db)
     for kind, table in (
         ("conversation", "conversations"),
-        ("memory", "knowledge_lists"),
+        ("memory", "memories"),
         ("project", "knowledge_projects"),
         ("topic", "topics"),
     ):
@@ -84,6 +67,68 @@ def initialize(db):
                 DELETE FROM knowledge_pins WHERE kind='{kind}' AND target_id=old.id;
                 DELETE FROM knowledge_project_links WHERE kind='{kind}' AND target_id=old.id;
             END""")
+        db.execute(f"""CREATE TRIGGER IF NOT EXISTS knowledge_memory_unlink_{kind}
+            AFTER DELETE ON {table} BEGIN
+                DELETE FROM knowledge_memory_links WHERE kind='{kind}' AND target_id=old.id;
+            END""")
+
+
+def _migrate_memory_lists(db):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_lists'"
+        ).fetchone():
+            return
+        for trigger in (
+            "knowledge_memories_insert",
+            "knowledge_memories_update",
+            "knowledge_memories_delete",
+            "knowledge_delete_memory",
+        ):
+            db.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        mode = (
+            "e.usage_mode"
+            if any(
+                row["name"] == "usage_mode"
+                for row in db.execute("PRAGMA table_info(knowledge_entries)")
+            )
+            else "'on-demand'"
+        )
+        db.execute(f"""INSERT INTO memories
+            (id, content, created_at, updated_at, conversation_id, message_id, usage_mode, author)
+            SELECT e.id, e.content, e.created_at, e.updated_at, m.conversation_id, m.id, {mode}, e.author
+            FROM knowledge_entries e LEFT JOIN messages m ON m.id=e.message_id""")
+        db.execute("""INSERT OR IGNORE INTO deleted_memory_sources (memory_id)
+            SELECT e.id FROM knowledge_entries e LEFT JOIN messages m ON m.id=e.message_id
+            LEFT JOIN conversations c ON c.id=m.conversation_id
+            WHERE e.message_id IS NOT NULL AND (m.id IS NULL OR m.deleted_at IS NOT NULL
+                                               OR c.deleted_at IS NOT NULL)""")
+        db.execute(
+            """INSERT INTO memories
+            (id, title, content, author, created_at, updated_at, usage_mode)
+            SELECT l.id, coalesce(nullif(l.title, ''), 'Memories'), l.summary, l.author,
+                   coalesce(l.created_at, l.updated_at, ?), coalesce(l.updated_at, l.created_at, ?),
+                   'on-demand'
+            FROM knowledge_lists l
+            WHERE l.id!='memories' OR l.summary!='' OR l.author!=''
+                OR EXISTS (SELECT 1 FROM knowledge_pins p WHERE p.kind='memory' AND p.target_id=l.id)
+                OR EXISTS (SELECT 1 FROM knowledge_project_links p
+                           WHERE p.kind='memory' AND p.target_id=l.id)""",
+            (stamp(), stamp()),
+        )
+        db.execute("""INSERT INTO knowledge_memory_links (memory_id, kind, target_id)
+            SELECT list_id, 'memory', id FROM knowledge_entries
+            WHERE list_id IN (SELECT id FROM memories)""")
+        db.execute("""INSERT OR IGNORE INTO knowledge_memory_links (memory_id, kind, target_id)
+            SELECT 'memories', 'memory', m.id FROM memories m
+            WHERE m.id!='memories' AND m.deleted_at IS NULL
+                AND EXISTS (SELECT 1 FROM memories WHERE id='memories')
+                AND NOT EXISTS (SELECT 1 FROM knowledge_entries WHERE id=m.id)
+                AND NOT EXISTS (SELECT 1 FROM knowledge_lists WHERE id=m.id)""")
+        db.execute("DROP TABLE IF EXISTS knowledge_entries_search")
+        db.execute("DROP TABLE knowledge_entries")
+        db.execute("DROP TABLE knowledge_lists")
 
 
 def _catalog(kind):
@@ -310,6 +355,12 @@ class KnowledgeStorage:
                 SELECT kind, ? FROM knowledge_pins WHERE kind='topic' AND target_id=?""",
             (target, source),
         )
+        db.execute(
+            """INSERT OR IGNORE INTO knowledge_memory_links
+               SELECT memory_id, kind, ? FROM knowledge_memory_links
+               WHERE kind='topic' AND target_id=?""",
+            (target, source),
+        )
 
     def knowledge_counts(self):
         with self.lock, self.connection() as db:
@@ -335,6 +386,12 @@ class KnowledgeStorage:
                 "WHERE topics_search MATCH ?)"
             )
             args.append(terms)
+        if kind == "memory" and (terms := search_terms(query)):
+            conditions.append(
+                "id IN (SELECT m.id FROM memories m JOIN memories_search s ON s.rowid=m.rowid "
+                "WHERE memories_search MATCH ?)"
+            )
+            args.append(terms)
         with self.lock, self.connection() as db:
             _enable_name_sort(db)
             rows = db.execute(
@@ -358,8 +415,6 @@ class KnowledgeStorage:
                 dict(row)
                 for row in db.execute(f"""SELECT t.*,
                     CASE
-                        WHEN t.system=1 THEN max(coalesce(t.updated_at, ''), coalesce(
-                            (SELECT max(updated_at) FROM memories WHERE deleted_at IS NULL), ''))
                         WHEN t.kind='topic' THEN max(t.updated_at, coalesce(
                             (SELECT max(created_at) FROM topic_links WHERE topic_id=t.id), ''))
                         ELSE t.updated_at
@@ -412,18 +467,17 @@ class KnowledgeStorage:
                 return {**item, **_page(_relationships(db, kind, identifier, offset), offset)}
             item["projects"] = [dict(row) for row in _relationships(db, kind, identifier, 0)]
             if kind == "memory":
-                item["summary"] = db.execute(
-                    "SELECT summary FROM knowledge_lists WHERE id=?", (identifier,)
-                ).fetchone()[0]
-                source = (
-                    "SELECT id, content, created_at, updated_at, NULL AS author, message_id "
-                    "FROM memories WHERE deleted_at IS NULL AND ?='memories'"
-                    if identifier == MEMORIES
-                    else "SELECT id, content, created_at, updated_at, author, message_id "
-                    "FROM knowledge_entries WHERE list_id=?"
+                item.update(
+                    db.execute(
+                        """SELECT title AS name, content, message_id, usage_mode
+                       FROM memories WHERE id=?""",
+                        (identifier,),
+                    ).fetchone()
                 )
                 rows = db.execute(
-                    f"{source} ORDER BY created_at DESC, id LIMIT ? OFFSET ?",
+                    f"""SELECT t.* FROM ({TARGETS}) t JOIN knowledge_memory_links l
+                        ON l.kind=t.kind AND l.target_id=t.id WHERE l.memory_id=?
+                        ORDER BY name_sort_key(t.title), t.id LIMIT ? OFFSET ?""",
                     (identifier, PAGE_SIZE + 1, offset),
                 ).fetchall()
                 return {**item, **_page(rows, offset)}
@@ -461,17 +515,10 @@ class KnowledgeStorage:
         with self.lock, self.connection() as db:
             if action == "save-overview" and kind == "memory":
                 summary = _field(data, "summary", 6000)
-                previous = db.execute(
-                    "SELECT value FROM metadata WHERE key='knowledge_memory_summary'"
-                ).fetchone()
                 db.execute(
                     "INSERT OR REPLACE INTO metadata VALUES ('knowledge_memory_summary', ?)",
                     (summary,),
                 )
-                if summary != (previous["value"] if previous else ""):
-                    db.execute(
-                        "UPDATE knowledge_lists SET updated_at=? WHERE id=?", (stamp(), MEMORIES)
-                    )
                 return {}
             if action in ("pin", "unpin"):
                 _target(db, kind, identifier)
@@ -505,86 +552,80 @@ class KnowledgeStorage:
                             (stamp(), identifier),
                         )
                 return {"id": identifier, "changed": bool(changed)}
-            if action in ("save-entry", "delete-entry"):
+            if action in ("link-memory", "unlink-memory"):
                 _target(db, "memory", identifier)
-                entry = data.get("entry")
-                if entry is not None and (not isinstance(entry, str) or len(entry) > 120):
-                    raise ValueError("Invalid memory entry.")
-                if identifier == MEMORIES:
-                    if action == "save-entry":
-                        entry = self._save_memory(db, entry, _field(data, "content", 1000, True))
-                    elif not db.execute(
-                        "DELETE FROM memories WHERE id=? AND deleted_at IS NULL", (entry,)
-                    ).rowcount:
-                        raise ValueError("Memory not found.")
+                target = _field(data, "target", 120, required=True)
+                _catalog(kind)
+                if action == "link-memory":
+                    _target(db, kind, target)
+                    if kind == "memory" and target == identifier:
+                        raise ValueError("A memory cannot link to itself.")
+                    changed = db.execute(
+                        "INSERT OR IGNORE INTO knowledge_memory_links VALUES (?, ?, ?)",
+                        (identifier, kind, target),
+                    ).rowcount
                 else:
-                    entry = self._change_list_entry(db, identifier, entry, action, data)
-                db.execute(
-                    "UPDATE knowledge_lists SET updated_at=? WHERE id=?", (stamp(), identifier)
-                )
-                return {"id": identifier, "entry": entry}
+                    changed = db.execute(
+                        "DELETE FROM knowledge_memory_links WHERE memory_id=? AND kind=? AND target_id=?",
+                        (identifier, kind, target),
+                    ).rowcount
+                return {"id": identifier, "changed": bool(changed)}
             if kind == "memory":
-                table = "knowledge_lists"
-            elif kind == "project":
-                table = "knowledge_projects"
-            else:
+                if action == "save":
+                    return {"id": self._save_knowledge_memory(db, identifier, data)}
+                if action == "delete":
+                    _target(db, kind, identifier)
+                    db.execute("DELETE FROM memories WHERE id=?", (identifier,))
+                    return {"id": identifier}
+                raise ValueError("Invalid knowledge action.")
+            if kind != "project":
                 raise ValueError("Invalid editable knowledge type.")
             if action == "delete":
                 _target(db, kind, identifier)
-                if identifier == MEMORIES:
-                    raise ValueError("The system memory list cannot be deleted.")
-                db.execute(f"DELETE FROM {table} WHERE id=?", (identifier,))
+                db.execute("DELETE FROM knowledge_projects WHERE id=?", (identifier,))
             elif action == "save":
-                title = "" if identifier == MEMORIES else _field(data, "title", 120, True)
+                title = _field(data, "title", 120, True)
                 summary = _field(data, "summary", 6000)
-                author = _field(data, "author", 120)
+                author = "user"
                 now = stamp()
                 if identifier is None:
                     identifier = uuid.uuid4().hex
                     db.execute(
-                        f"INSERT INTO {table} VALUES (?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO knowledge_projects VALUES (?, ?, ?, ?, ?, ?)",
                         (identifier, title, summary, author, now, now),
                     )
                 else:
                     _target(db, kind, identifier)
                     db.execute(
-                        f"UPDATE {table} SET title=?, summary=?, author=?, updated_at=? WHERE id=?",
+                        "UPDATE knowledge_projects SET title=?, summary=?, author=?, updated_at=? WHERE id=?",
                         (title, summary, author, now, identifier),
                     )
             else:
                 raise ValueError("Invalid knowledge action.")
             return {"id": identifier}
 
-    @staticmethod
-    def _change_list_entry(db, identifier, entry, action, data):
-        if action == "delete-entry":
-            changed = db.execute(
-                "DELETE FROM knowledge_entries WHERE id=? AND list_id=?", (entry, identifier)
-            ).rowcount
-        else:
-            content, author = _field(data, "content", 6000, True), _field(data, "author", 120)
-            source = _field(data, "source", 19)
-            message_id = _source_id(source) if source else None
-            if message_id is not None and not _visible_message(db, message_id):
-                previous = db.execute(
-                    "SELECT message_id FROM knowledge_entries WHERE id=? AND list_id=?",
-                    (entry, identifier),
-                ).fetchone()
-                if previous is None or previous["message_id"] != message_id:
-                    raise ValueError("Source message not found.")
-            now = stamp()
-            if entry is None:
-                entry = uuid.uuid4().hex
-                db.execute(
-                    "INSERT INTO knowledge_entries VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (entry, identifier, content, author, message_id, now, now),
-                )
-                return entry
-            changed = db.execute(
-                """UPDATE knowledge_entries SET content=?, author=?, message_id=?, updated_at=?
-                    WHERE id=? AND list_id=?""",
-                (content, author, message_id, now, entry, identifier),
-            ).rowcount
-        if not changed:
-            raise ValueError("Memory entry not found.")
-        return entry
+    def _save_knowledge_memory(self, db, identifier, data):
+        source = _field(data, "source", 19)
+        message_id = _source_id(source) if source else None
+        previous = None
+        if identifier is not None:
+            _target(db, "memory", identifier)
+            previous = db.execute(
+                "SELECT message_id FROM memories WHERE id=?", (identifier,)
+            ).fetchone()["message_id"]
+        set_source = "source" in data and previous != message_id
+        message = (
+            _visible_message(db, message_id) if set_source and message_id is not None else None
+        )
+        if set_source and message_id is not None and message is None:
+            raise ValueError("Source message not found.")
+        return self._save_memory(
+            db,
+            identifier,
+            data.get("content"),
+            message["conversation_id"] if message else None,
+            message_id,
+            usage_mode=data.get("usage_mode", "on-demand" if identifier is None else None),
+            title=_field(data, "title", 120) if "title" in data else None,
+            set_source=set_source,
+        )

@@ -85,8 +85,11 @@ def initialize(db):
     ]:
         if table in ("messages", "memories"):
             view = table + "_search_content"
+            prefix = "title || ' ' || " if table == "memories" else ""
+            old_content = "old.title || ' ' || old.content" if prefix else "old.content"
+            new_content = "new.title || ' ' || new.content" if prefix else "new.content"
             db.execute(
-                f"CREATE VIEW IF NOT EXISTS {view} AS SELECT rowid AS rowid,content FROM {table} WHERE deleted_at IS NULL"
+                f"CREATE VIEW IF NOT EXISTS {view} AS SELECT rowid AS rowid,{prefix}content AS content FROM {table} WHERE deleted_at IS NULL"
             )
             fresh = not db.execute(
                 "SELECT 1 FROM sqlite_master WHERE name=?", (table + "_search",)
@@ -96,29 +99,33 @@ def initialize(db):
             )
             db.executescript(f"""
                 CREATE TRIGGER IF NOT EXISTS {table}_search_insert AFTER INSERT ON {table} WHEN new.deleted_at IS NULL BEGIN
-                    INSERT INTO {table}_search(rowid,content) VALUES (new.rowid,new.content); END;
+                    INSERT INTO {table}_search(rowid,content) VALUES (new.rowid,{new_content}); END;
                 CREATE TRIGGER IF NOT EXISTS {table}_search_delete AFTER DELETE ON {table} WHEN old.deleted_at IS NULL BEGIN
-                    INSERT INTO {table}_search({table}_search,rowid,content) VALUES ('delete',old.rowid,old.content); END;
+                    INSERT INTO {table}_search({table}_search,rowid,content) VALUES ('delete',old.rowid,{old_content}); END;
                 CREATE TRIGGER IF NOT EXISTS {table}_search_update AFTER UPDATE ON {table} BEGIN
                     INSERT INTO {table}_search({table}_search,rowid,content)
-                        SELECT 'delete',old.rowid,old.content WHERE old.deleted_at IS NULL;
+                        SELECT 'delete',old.rowid,{old_content} WHERE old.deleted_at IS NULL;
                     INSERT INTO {table}_search(rowid,content)
-                        SELECT new.rowid,new.content WHERE new.deleted_at IS NULL; END;
+                        SELECT new.rowid,{new_content} WHERE new.deleted_at IS NULL; END;
             """)
             if fresh:
                 db.execute(f"INSERT INTO {table}_search({table}_search) VALUES ('rebuild')")
             continue
-        fresh = not db.execute(
-            "SELECT 1 FROM sqlite_master WHERE name=?", (table + "_search",)
-        ).fetchone()
-        db.execute(
-            f"CREATE VIRTUAL TABLE IF NOT EXISTS {table}_search USING fts5({fields}, content='{table}', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2')"
-        )
-        columns = fields.split(",")
-        names = ",".join(columns)
-        new = ",".join("new." + field for field in columns)
-        old = ",".join("old." + field for field in columns)
-        db.executescript(f"""
+        initialize_search(db, table, fields)
+
+
+def initialize_search(db, table, fields):
+    fresh = not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name=?", (table + "_search",)
+    ).fetchone()
+    db.execute(
+        f"CREATE VIRTUAL TABLE IF NOT EXISTS {table}_search USING fts5({fields}, content='{table}', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2')"
+    )
+    columns = fields.split(",")
+    names = ",".join(columns)
+    new = ",".join("new." + field for field in columns)
+    old = ",".join("old." + field for field in columns)
+    db.executescript(f"""
             CREATE TRIGGER IF NOT EXISTS {table}_search_insert AFTER INSERT ON {table} BEGIN
                 INSERT INTO {table}_search(rowid,{names}) VALUES (new.rowid,{new}); END;
             CREATE TRIGGER IF NOT EXISTS {table}_search_delete AFTER DELETE ON {table} BEGIN
@@ -127,8 +134,8 @@ def initialize(db):
                 INSERT INTO {table}_search({table}_search,rowid,{names}) VALUES ('delete',old.rowid,{old});
                 INSERT INTO {table}_search(rowid,{names}) VALUES (new.rowid,{new}); END;
         """)
-        if fresh:
-            db.execute(f"INSERT INTO {table}_search({table}_search) VALUES ('rebuild')")
+    if fresh:
+        db.execute(f"INSERT INTO {table}_search({table}_search) VALUES ('rebuild')")
 
 
 class TopicStorage:
@@ -302,6 +309,11 @@ class TopicStorage:
                 elif action == "resume":
                     db.execute(
                         "INSERT OR REPLACE INTO metadata VALUES ('topics_resume',?)", (topic,)
+                    )
+                elif action == "delete":
+                    db.execute("DELETE FROM topics WHERE id=?", (topic,))
+                    db.execute(
+                        "DELETE FROM metadata WHERE key='topics_resume' AND value=?", (topic,)
                     )
                 elif action == "merge":
                     if (
@@ -713,25 +725,28 @@ class TopicStorage:
                 )
             return result
 
-    def candidate_memories(self, question):
+    def candidate_memories(self, question, *, on_demand=False):
         terms = search_terms(question)
+        mode = "on-demand" if on_demand else "automatic"
         with self.lock, self.connection() as db:
-            recent = list(
-                db.execute(
-                    "SELECT * FROM memories WHERE deleted_at IS NULL ORDER BY updated_at DESC,id LIMIT 3"
-                )
-            )
-            relevant = (
-                list(
+            recent = []
+            if not on_demand:
+                recent = list(
                     db.execute(
-                        """SELECT m.* FROM memories_search s JOIN memories m ON m.rowid=s.rowid
-                WHERE memories_search MATCH ? AND m.deleted_at IS NULL ORDER BY rank LIMIT 20""",
-                        (terms,),
+                        """SELECT * FROM memories WHERE deleted_at IS NULL AND usage_mode='automatic'
+                           ORDER BY updated_at DESC,id LIMIT 3"""
                     )
                 )
-                if terms
-                else []
-            )
+            relevant = []
+            if terms:
+                relevant.extend(
+                    db.execute(
+                        """SELECT m.* FROM memories_search s JOIN memories m ON m.rowid=s.rowid
+                           WHERE memories_search MATCH ? AND m.deleted_at IS NULL AND m.usage_mode=?
+                           ORDER BY rank, m.id LIMIT 20""",
+                        (terms, mode),
+                    )
+                )
             return list({row["id"]: dict(row) for row in recent + relevant}.values())
 
     def browse_memories(self, query="", offset=0):

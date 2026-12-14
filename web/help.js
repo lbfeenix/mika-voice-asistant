@@ -2,35 +2,60 @@
   'use strict';
   const button = document.getElementById('openHelp');
   const dialog = document.getElementById('helpDialog');
-  const header = dialog.querySelector('.popup-heading'),
-    content = dialog.querySelector('#helpContent'),
-    status = dialog.querySelector('#helpStatus'),
-    sections = dialog.querySelector('.help-sections');
+  const header = dialog.querySelector('.popup-heading');
+  const scrollTopButton = document.getElementById('helpScrollTop');
+  const tablist = dialog.querySelector('[role="tablist"]');
+  const readmeTab = document.getElementById('helpReadmeTab');
+  const plansTab = document.getElementById('helpPlansTab');
+  const chapterTemplate = document.getElementById('helpChapterTemplate');
+  const documents = new Map();
+
   function tabChanged() {
     dialog.scrollTop = 0;
     dialog.dispatchEvent(new Event('help-tab-changed'));
   }
-  const selectTab = window.HlasDialogs.tabs(dialog.querySelector('[role="tablist"]'), tabChanged);
+
+  const selectTab = window.HlasDialogs.tabs(tablist, (tab) => {
+    tabChanged();
+    loadTab(tab);
+  });
   if (window.ResizeObserver) {
     new ResizeObserver(() => {
       dialog.style.scrollPaddingBlockStart = header.offsetHeight + 'px';
     }).observe(header);
   }
-  let revision = 0;
   const t = (text) => window.HlasI18n?.t(text) || text;
-  const documentPath = /^\/(?:README|docs\/[a-z\d_-]+)(?:\.cs)?\.md$/i;
+  const documentPath = /^\/(?:README|FUTURE_WORK|docs\/[a-zA-Z\d_-]+)(?:\.cs)?\.md$/;
+  const plansPath = /^\/FUTURE_WORK(?:\.cs)?\.md$/;
+
+  function loadTab(tab, destination) {
+    const panel = document.getElementById(tab.getAttribute('aria-controls'));
+    if (!panel.dataset.helpDocument || (!destination && documents.has(panel))) return;
+    load(panel, destination);
+  }
+
   function focusHeading(heading) {
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: 'start' });
   }
-  async function load(destination) {
-    const current = ++revision,
-      language = window.HlasI18n?.language === 'en' ? 'en' : 'cs',
-      url =
-        destination ?? new URL(language === 'en' ? '/README.md' : '/README.cs.md', location.href);
+  async function load(panel, destination) {
+    const suffix = window.HlasI18n?.language === 'en' ? '.md' : '.cs.md';
+    const url = destination ?? new URL('/' + panel.dataset.helpDocument + suffix, location.href);
+    const content = panel.querySelector('article');
+    const status = panel.querySelector('[role="status"]');
+    const navigation = panel.querySelector(':scope > nav');
+    const chapterLists = new Map(
+      [...navigation.querySelectorAll('[data-help-sections]')].map((list) => [
+        list.dataset.helpSections,
+        list,
+      ]),
+    );
+    const isPlans = plansPath.test(url.pathname);
+    documents.set(panel, url);
     content.replaceChildren();
-    sections.replaceChildren();
+    for (const list of chapterLists.values()) list.replaceChildren();
+    navigation.hidden = true;
     dialog.scrollTop = 0;
     status.hidden = false;
     status.textContent = t('Loading help…');
@@ -40,9 +65,10 @@
       });
       if (!response.ok) throw new Error('Help request failed.');
       const text = await response.text();
-      if (current !== revision || !dialog.open) return;
+      if (documents.get(panel) !== url || !dialog.open) return;
       window.HlasMarkdown.render(content, text, 'documentation', url.href);
       content.lang = url.pathname.endsWith('.cs.md') ? 'cs' : 'en';
+      for (const list of chapterLists.values()) list.lang = content.lang;
       const headings = [...content.querySelectorAll('h1,h2,h3,h4,h5,h6')];
       for (const heading of headings) {
         heading.id = heading.textContent
@@ -51,12 +77,22 @@
           .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
           .replace(/ /g, '-');
         if (heading.tagName !== 'H2') continue;
-        const jump = document
-          .getElementById('helpJumpTemplate')
-          .content.firstElementChild.cloneNode(true);
-        jump.textContent = heading.textContent;
-        jump.onclick = () => focusHeading(heading);
-        sections.append(jump);
+        const title = heading.textContent.trim();
+        const marker = isPlans ? title.split(/\s/, 1)[0] : '';
+        const list = chapterLists.get(marker);
+        if (!list) continue;
+
+        const item = chapterTemplate.content.firstElementChild.cloneNode(true);
+        const jump = item.querySelector('a');
+        jump.href = new URL('#' + heading.id, url).href;
+        jump.textContent = title.slice(marker.length).trimStart();
+        jump.onclick = (event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          focusHeading(heading);
+        };
+        list.append(item);
+        navigation.hidden = false;
       }
       for (const link of content.querySelectorAll('a[href]')) {
         const target = new URL(link.href);
@@ -69,34 +105,53 @@
         link.onclick = (event) => {
           if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
-          load(target);
+          const tab = plansPath.test(target.pathname) ? plansTab : readmeTab;
+          if (tab.getAttribute('aria-selected') !== 'true') {
+            selectTab(tab);
+            tabChanged();
+          }
+          loadTab(tab, target);
         };
       }
       status.hidden = true;
-      if (destination) {
+      if (destination && !panel.hidden) {
         const heading =
           headings.find((item) => new URL(`#${item.id}`, url).hash === url.hash) ?? headings[0];
         if (heading) focusHeading(heading);
         else content.querySelector('a')?.focus();
       }
     } catch {
-      if (current === revision && dialog.open)
+      if (documents.get(panel) === url && dialog.open)
         status.textContent = t('Help could not be loaded. Close this window and try again.');
     }
   }
   button.onclick = () => {
     if (window.HlasDialogs.closeFrom(dialog, button)) return;
+    documents.clear();
     window.HlasDialogs.show(dialog, button);
-    selectTab(document.getElementById('helpReadmeTab'));
+    selectTab(readmeTab);
     tabChanged();
-    load();
+    loadTab(readmeTab);
   };
   dialog.querySelector('#closeHelp').onclick = () => dialog.close();
+  function updateScrollTopButton() {
+    const scrollTop = dialog.scrollTop;
+    scrollTopButton.hidden = scrollTop < window.innerWidth * 0.005;
+    scrollTopButton.style.translate = `0 ${scrollTop}px`;
+  }
+  dialog.addEventListener('scroll', updateScrollTopButton);
+  window.addEventListener('resize', updateScrollTopButton);
+  scrollTopButton.onclick = () => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    tablist.querySelector('[aria-selected="true"]').focus({ preventScroll: true });
+    dialog.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
+  };
   dialog.addEventListener('close', () => {
-    if (!dialog.open) revision++;
+    if (!dialog.open) documents.clear();
   });
   window.addEventListener('hlas:ui-language', () => {
-    if (dialog.open) load();
+    documents.clear();
+    if (dialog.open) loadTab(tablist.querySelector('[aria-selected="true"]'));
   });
 })();
 

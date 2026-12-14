@@ -13,7 +13,7 @@ On first use, the local recognizer downloads the selected model weights from Hug
 
 Only one server instance can listen on a port. Stop the old server with Ctrl+C before starting an updated version; otherwise the browser can receive new page files alongside settings cached by the old process. Startup rejects an occupied port before loading storage.
 
-1. For the first installation, run `setup.cmd` ([Python 3.13](https://www.python.org/downloads/) and internet access required). The base installs [Piper](https://github.com/OHF-Voice/piper1-gpl) with the Czech female Kasandra voice and the English female Amy voice (both medium); it does not install STT, XTTS or CosyVoice.
+1. For the first installation, run `setup.cmd` ([Python 3.13](https://www.python.org/downloads/) and internet access required). The base installs [Piper](https://github.com/OHF-Voice/piper1-gpl) with the Czech female Kasandra voice and the English female Amy voice (both medium); it does not install Whisper STT or XTTS.
 2. Run `start.cmd`. It opens http://127.0.0.1:8765/.
 3. For voice input, install STT in **Settings → Voice components**. On first installation, you can alternatively run `setup_stt.cmd` and restart Mika. Allow microphone access in Edge / Chrome, select your headset and click **Connect microphone**. Typed conversations and Piper speech work without STT.
 
@@ -29,15 +29,14 @@ preserved. Updating `requirements.txt` does not uninstall old STT packages or re
 
 ### Optional voice component management
 
-**Settings → Voice components** has separate cards for Whisper STT, XTTS and CosyVoice sound conversion. They show runtime/model presence, approximate download and installed sizes, required free space, and measured disk space used by environments and retained models. Estimates are planning reserves, not independently measured complete installations of every optional engine; the catalog is in `data/components.json`. Disk allocation counts hard links once within each folder. Sharing with another cache can reduce the space actually reclaimed by uninstallation. Sizes are measured in the background on first opening, after an operation and after manual refresh. CosyVoice shows helper files and installation cache sizes separately.
+**Settings → Voice components** has separate cards for Whisper STT and XTTS. They show runtime/model presence, approximate download and installed sizes, required free space, and measured disk space used by environments and retained models. Estimates are planning reserves, not independently measured complete installations of every optional engine; the catalog is in `data/components.json`. Disk allocation counts hard links once within each folder. Sharing with another cache can reduce the space actually reclaimed by uninstallation. Sizes are measured in the background on first opening, after an operation and after manual refresh.
 
-**Install component** or **Repair or retry installation** starts one background operation. The interface streams installer stages and output; verified XTTS model downloads also report downloaded bytes. When an installer does not report exact bytes, the indicator remains indeterminate. Full logs are in `logs/component-*.log`; the latest operation state in `.local/component-operation.json` lets a restarted server report an interruption and offer retry. In-app STT installation includes the selected local Whisper model. If online transcription is selected, Mika downloads the default Whisper model and keeps the online selection. Standalone `setup_stt.cmd` still installs only the environment. Free space is checked before installation. Concurrent voice processing, sound preparation or model downloads prevent environment changes; typed conversation remains available.
+**Install component** or **Repair or retry installation** starts one background operation. The interface streams installer stages and output; verified XTTS model downloads also report downloaded bytes. When an installer does not report exact bytes, the indicator remains indeterminate. Full logs are in `logs/component-*.log`; the latest operation state in `.local/component-operation.json` lets a restarted server report an interruption and offer retry. In-app STT installation includes the selected local Whisper model. If online transcription is selected, Mika downloads the default Whisper model and keeps the online selection. Standalone `setup_stt.cmd` still installs only the environment. Free space is checked before installation. Concurrent voice processing or model downloads prevent environment changes; typed conversation remains available.
 
-**Uninstall** removes only the default managed `.local/stt-venv`, `.local/xtts-venv` or `.local/cosyvoice/venv`. It retains models, CosyVoice source/cache, uploaded originals, completed sound variants and custom voice selections. It also disables the component through `componentManagement.disabled` in `.local/config.json`; successful installation enables it again. This prevents immediate automatic XTTS reinstallation or falling back to legacy STT in `.venv`. The default empty list lives in `config.defaults.json`; an explicit empty value is preserved. The main `.venv`, custom paths, shared environments and directory links are not removed through these controls. CosyVoice remains available for standalone experiments. The app uses it neither for vocal expressions nor for ordinary TTS.
+**Uninstall** removes only the default managed `.local/stt-venv` or `.local/xtts-venv`. It retains models, uploaded originals, completed sound variants and custom voice selections. It also disables the component through `componentManagement.disabled` in `.local/config.json`; successful installation enables it again. This prevents immediate automatic XTTS reinstallation or falling back to legacy STT in `.venv`. The default empty list lives in `config.defaults.json`; an explicit empty value is preserved. The main `.venv`, custom paths, shared environments and directory links are not removed through these controls.
 
-**Clear cache** for CosyVoice removes downloaded `uv` installation packages from `.local/cosyvoice/cache`.
 **Clear shared installer cache** removes `pip` installation packages from `.local/component-cache/pip`, shared by
-Whisper, XTTS and the CosyVoice helper installer. You can run either action with the environment still
+Whisper and XTTS. You can clear the cache with the environment still
 installed or after uninstalling it. Later installations and repairs download the packages again as needed.
 Finish any installation started outside Mika before clearing a cache.
 
@@ -50,7 +49,7 @@ Ollama manages its own models.
 
 ### Clean base installation size
 
-On November 17, 2026, a separate clean installation was built on Windows with Python 3.13.7, without STT/XTTS/CosyVoice, downloaded camera components, experimental data, personal settings or history. Server import and actual synthesis with both voices passed without optional engines.
+On November 17, 2026, a separate clean installation was built on Windows with Python 3.13.7, without Whisper STT or XTTS, downloaded camera components, experimental data, personal settings or history. Server import and actual synthesis with both voices passed without optional engines.
 
 | Part | File size | Disk allocation |
 |---|---:|---:|
@@ -81,13 +80,17 @@ Allow autoplay for Mika's local address in your browser to hear audio as soon as
 
 ## In-app help
 
-The **Help** button in the conversation top bar opens a scrollable window with **Readme** and
-**Commands** tabs. Readme lists documentation topics in the interface language. Commands shows the
-current spoken and typed commands for the conversation language and settings. System events without
-a trigger phrase in that language still appear, with a dash in the command column. Click the action
-name to open its reaction settings. Close the window with **Close** or Escape. The index comes from
-`README.md` or `README.cs.md` and the topics come from `docs/`. Documentation updates also update
-the in-app help.
+The **Help** button in the conversation top bar opens a scrollable window with **Readme**,
+**Future plans** and **Commands** tabs. Readme gives an introduction and documentation topics in
+the interface language. The contents links at the top jump to headings on the open page.
+Future plans shows Future Work with links to open tasks on the left and deferred ideas on the right.
+On narrow screens the two lists stack. Readme and Future plans load the matching language versions
+of the `README`, `FUTURE_WORK` and topic files in `docs/`.
+
+Commands shows current spoken and typed commands for the conversation language and settings.
+System events without a trigger phrase in that language appear with a dash in the command column.
+Click an action name to open its reaction settings. Close the window with **Close** or Escape.
+After scrolling, **Back to top** appears at the bottom center and returns the open tab to the top.
 
 ## Core requirement: independent optional components
 

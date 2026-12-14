@@ -31,8 +31,8 @@ kalendářů na následujících 29 dní. Ukazuje začátek a název i u celoden
 bez upozornění. Levý panel i seznam v nastavení při načtení zahrnují probíhající události
 až do jejich konce.
 Pro časované události převezme předstihy události nebo výchozí předstihy kalendáře. Upozornění
-doručuje stejně jako místní připomínky, hlasem při otevřené stránce nebo jako oznámení Windows
-podle stávajícího nastavení. Při výpadku čtení počká na další úspěšné načtení kalendáře.
+doručuje stejně jako místní připomínky. Přednost má hlas, pokud je dostupný. Jinak Mika použije
+oznámení Windows. Při výpadku čtení počká na další úspěšné načtení kalendáře.
 Pokud mezitím uplynulo několik předstihů, připomene poslední z nich, dokud událost nezačala.
 Předstih nula se doručuje při začátku události s tolerancí jedné minuty.
 
@@ -43,8 +43,7 @@ zeptat i přímo povelem **„Miko, jaké mám nedokončené úkoly?“**.
 Volba **Připomínat úkoly Google na dnešek a po termínu** je ve výchozím stavu vypnutá.
 Po zapnutí Mika připomene každý takový úkol jednou denně v nastavený čas podle časového pásma počítače,
 na kterém běží backend. Pokud je Mika v danou dobu vypnutá nebo jsou data nedostupná, připomínku
-může doručit později téhož dne. Hlasové přehrání a oznámení Windows používají stejné nastavení
-doručení jako připomínky událostí.
+může doručit později téhož dne. Při doručení platí stejná pravidla jako u připomínek událostí.
 
 Na vybrané kalendáře se můžeš zeptat i v psaném nebo hlasovém rozhovoru, například
 **„Miko, co mám zítra v kalendáři?“** nebo **„Co mám v kalendáři 3. prosince?“**. ChatGPT a místní
@@ -151,4 +150,8 @@ Zvoneček v liště konverzace otevírá **Upozornění**, samostatnou historii 
 
 V **Nastavení → Připomínky** zadej text a budoucí datum a čas a klikni na **Přidat připomínku**. Připomínky se ukládají místně; server kontroluje jejich čas, dokud běží. K hlasovému přehrání musí být otevřená stránka aplikace.
 
-Připomínky po dosažení času zůstávají čekající, dokud frontend nepotvrdí dokončení přehrání jejich textu. Neúspěšné nebo přerušené přehrání se opakuje. Zavření frontendu ani restart serveru čekající připomínky nezahodí. Pokud přehrání skončí, ale potvrzení se ztratí, připomínka může zaznít znovu. Dříve dokončené připomínky se automaticky neobnovují.
+Po dosažení času dostane přednost hlasové přehrání. Pokud je zvuk ztlumený tlačítkem v hlavičce,
+hlas je vypnutý, stránka je zavřená, běží úspora prostředků nebo se hlasové přehrání nepodaří
+dokončit, převezme doručení oznámení Windows. Připomínka se označí jako dokončená po potvrzení
+přehrání nebo po přijetí oznámení systémem. Neúspěšné doručení se opakuje. Na ostatních systémech
+čeká připomínka na hlasové přehrání. Dříve dokončené připomínky se automaticky neobnovují.

@@ -5,7 +5,7 @@ import ctypes
 from mika.location_context import validate_location
 from mika.profile_context import profile_instructions
 from mika.assistant_context import assistant_instructions
-from mika.conversation_memory import FOLLOW_UP_INSTRUCTIONS
+from mika.conversation_memory import FOLLOW_UP_INSTRUCTIONS, MEMORY_SEARCH_INSTRUCTIONS
 from mika.time_context import clock_instructions
 from mika.generated_files import INSTRUCTIONS as FILE_INSTRUCTIONS
 from mika.local_tools import resources as local_tool_resources
@@ -505,6 +505,8 @@ class ChatGPT:
             )
             if "selected_message" in reference_context:
                 body["instructions"] += FOLLOW_UP_INSTRUCTIONS
+            if "on_demand_memories" in reference_context:
+                body["instructions"] += MEMORY_SEARCH_INSTRUCTIONS
             body["input"] = [
                 {
                     "role": "user",

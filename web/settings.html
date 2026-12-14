@@ -196,14 +196,9 @@
       games trigger saving immediately and keep it active until they exit. GPU detection also keeps
       saving active until the detected application exits.
     </p>
-    <label class="checkbox">
-      <input id="nativeReminders" type="checkbox" />
-      Deliver reminders through Windows notifications
-    </label>
     <p class="hint">
-      Windows notifications are always used while saving resources. Allow Mika in Windows priority
-      notifications to see banners during Do Not Disturb. Failed deliveries stay pending and are
-      retried.
+      Mika uses Windows notifications when it cannot read a reminder aloud. Allow Mika in Windows
+      priority notifications to see banners during Do Not Disturb.
     </p>
     <button id="testNativeNotification" class="secondary" type="button">
       Test Windows notification
@@ -245,7 +240,6 @@
       <fieldset class="component-item form-fieldset">
         <legend data-component-part="name"></legend>
         <p class="hint" data-component-part="description"></p>
-        <p class="hint component-unused" data-component-part="unused"></p>
         <p data-component-part="status"></p>
         <p class="hint component-unused" data-component-part="disabled"></p>
         <p class="hint" data-component-part="legacy"></p>
@@ -263,12 +257,6 @@
           <dt>Retained models disk allocation</dt>
           <dd data-component-part="models"></dd>
         </dl>
-        <dl class="component-measured-sizes" data-component-part="storage">
-          <dt>Helper files – disk space used</dt>
-          <dd data-component-part="helpers"></dd>
-          <dt>CosyVoice installer cache</dt>
-          <dd data-component-part="cache"></dd>
-        </dl>
         <p class="hint" data-component-part="disk"></p>
         <p class="hint" data-component-part="reason"></p>
         <p class="hint" data-component-part="measurement"></p>
@@ -276,7 +264,6 @@
           <button class="secondary" type="button" data-component-part="install"></button>
           <button class="secondary" type="button" data-component-part="uninstall"></button>
           <button class="secondary" type="button" data-component-part="remove-models"></button>
-          <button class="secondary" type="button" data-component-part="clear-cache"></button>
         </div>
       </fieldset>
     </template>
@@ -294,6 +281,20 @@
       <input id="cameraEnabled" type="checkbox" />
       Detect people locally
     </label>
+    <label class="checkbox">
+      <input id="cameraHeadTracking" type="checkbox" />
+      View follows head position
+    </label>
+    <label for="cameraHeadTurnStrength">Head tracking rotation strength (%)</label>
+    <input id="cameraHeadTurnStrength" type="number" min="0" max="200" step="1" />
+    <label class="checkbox">
+      <input id="cameraPixyInvertX" type="checkbox" />
+      Invert avatar X axis
+    </label>
+    <label class="checkbox">
+      <input id="cameraPixyInvertY" type="checkbox" />
+      Invert avatar Y axis
+    </label>
     <p class="hint">
       The camera image stays on this computer and is not recorded. Detection does not identify
       people. Camera access stops while the page is hidden or saving resources.
@@ -302,6 +303,21 @@
     <select id="cameraDevice">
       <option value="">Default camera</option>
     </select>
+    <fieldset id="cameraPixyControls" class="form-fieldset" hidden>
+      <legend>EMEET PIXY</legend>
+      <label for="cameraPixyZoom">Camera zoom (%)</label>
+      <input id="cameraPixyZoom" type="range" min="100" max="150" step="1" />
+      <output id="cameraPixyZoomValue" for="cameraPixyZoom"></output>
+      <label class="checkbox">
+        <input id="cameraPixyTracking" type="checkbox" />
+        Follow head with PIXY motors
+      </label>
+      <button id="cameraPixyFind" type="button" class="secondary" disabled>Find me</button>
+      <button id="cameraPixyCenter" type="button" class="secondary" disabled>
+        Save current rotation as zero
+      </button>
+      <p id="cameraPixyStatus" class="hint" role="status" aria-live="polite" hidden></p>
+    </fieldset>
     <div class="camera-thresholds">
       <div>
         <label for="cameraArrivalSeconds">Presence confirmation (seconds)</label>
@@ -316,15 +332,38 @@
         <input id="cameraConfidence" type="number" min="0.1" max="1" step="0.05" />
       </div>
     </div>
-    <video
-      id="cameraPreview"
-      autoplay
-      muted
-      playsinline
-      width="320"
-      aria-label="Local camera preview"
-    ></video>
+    <div class="camera-preview">
+      <video
+        id="cameraPreview"
+        autoplay
+        muted
+        playsinline
+        aria-label="Local camera preview"
+      ></video>
+      <video
+        id="cameraHeadPreview"
+        autoplay
+        muted
+        playsinline
+        aria-label="Local camera preview"
+        hidden
+      ></video>
+      <div id="cameraFaceFrame" aria-hidden="true" hidden></div>
+    </div>
+    <p class="hint camera-reading">
+      <span>Face offset from center</span>
+      <span id="cameraFaceOffset" data-i18n-ignore>—</span>
+    </p>
+    <p class="hint camera-reading">
+      <span>Rotation reported by PIXY</span>
+      <span id="cameraPixyRotation" data-i18n-ignore>—</span>
+    </p>
+    <p class="hint camera-reading">
+      <span>Rotation from saved zero</span>
+      <span id="cameraPixyRelativeRotation" data-i18n-ignore>—</span>
+    </p>
     <p id="cameraStatus" class="hint" role="status" aria-live="polite">Camera detection is off.</p>
+    <p id="cameraHeadStatus" class="hint" role="status" aria-live="polite" hidden></p>
     <button id="cameraRetry" type="button" class="secondary">Retry camera</button>
     <p class="hint">
       Assign reactions in Events using Person in front of camera and No person in front of camera.
@@ -1412,9 +1451,6 @@ přestaň tančit</textarea>
   </details>
   <details id="conversationMemory" class="settings-panel settings-disclosure">
     <summary>Summaries and memories</summary>
-    <button id="refreshMemory" type="button" class="secondary">
-      Refresh summaries and memories
-    </button>
     <fieldset
       id="conversationSummaryBox"
       class="form-fieldset"
@@ -1431,9 +1467,15 @@ přestaň tančit</textarea>
       </p>
       <p id="summaryMetadata" class="hint" data-i18n-ignore></p>
       <pre id="summaryContent" class="memory-content" data-i18n-ignore></pre>
-      <button id="rebuildSummary" type="button" class="secondary">
-        Rebuild summary with selected model
-      </button>
+      <div class="button-row">
+        <button id="refreshConversationSummary" type="button" class="secondary">
+          Refresh summary
+        </button>
+        <button id="rebuildSummary" type="button" class="secondary">
+          Rebuild summary with selected model
+        </button>
+      </div>
+      <p id="summaryStatus" class="hint" role="status" aria-live="polite"></p>
       <details class="settings-disclosure">
         <summary>Original summary messages</summary>
         <div id="summarySources" data-i18n-ignore></div>
@@ -1466,12 +1508,11 @@ přestaň tančit</textarea>
       <legend id="savedMemoriesHeading">Saved memories</legend>
       <label class="checkbox">
         <input id="memoryEnabled" type="checkbox" checked />
-        Use saved memories across conversations
+        Use automatic memories across conversations
       </label>
       <p class="hint">
-        Memories are saved only by an explicit remember command or in this editor. Relevant entries
-        and recent memories are sent to the selected model when enabled. Disabling use retains saved
-        entries.
+        Automatic memories can be sent to the selected model when enabled. On-demand memories are
+        searched only when you select the option for a question.
       </p>
       <p class="hint">
         Say “Mika, remember that I prefer short answers”. Only the text after the command is saved;
@@ -1482,19 +1523,6 @@ přestaň tančit</textarea>
         flexible wording can be resolved by the conversation model when enabled. Original messages
         and summaries are retained.
       </p>
-      <label for="memorySearch">Search saved memories</label>
-      <input id="memorySearch" maxlength="300" />
-      <div class="button-row">
-        <button id="searchMemories" type="button" class="secondary">Search memories</button>
-        <button id="previousMemories" type="button" class="secondary">Previous memories</button>
-        <button id="nextMemories" type="button" class="secondary">More memories</button>
-      </div>
-      <label for="newMemory">New memory (up to 1,000 characters)</label>
-      <textarea id="newMemory" rows="2" maxlength="1000"></textarea>
-      <button id="addMemory" type="button" class="secondary">Save new memory</button>
-      <p id="noMemories" hidden>No saved memories.</p>
-      <div id="memoryItems"></div>
-      <p id="memoryStatus" class="hint" role="status" aria-live="polite"></p>
     </fieldset>
   </details>
   <details id="reminderSettings" class="card settings-panel" aria-label="Reminders">

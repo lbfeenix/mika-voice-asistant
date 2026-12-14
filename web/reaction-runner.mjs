@@ -250,6 +250,7 @@ export class ReactionRunner {
           ...(localSpeech ? { localSpeech } : {}),
           reaction: true,
           duringCapture,
+          failOnBlocked: requireSpeech,
           canPlay: alive,
           onPlay: () => started(true),
           onEnd: complete,
@@ -285,6 +286,7 @@ export class ReactionRunner {
       ...(localSpeech ? { localSpeech } : {}),
       reaction: true,
       duringCapture,
+      failOnBlocked: requireSpeech,
       canPlay: alive,
       onPlay: () => {
         if (!alive() || played) return;

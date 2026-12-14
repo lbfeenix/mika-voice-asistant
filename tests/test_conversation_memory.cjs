@@ -15,42 +15,20 @@ const settle = async () => {
     }),
     w = dom.window,
     d = w.document;
-  let memories = [
-      {
-        id: 'first',
-        content: 'Original fact',
-        conversation_id: 'one',
-        message_id: 1,
-        created_at: '2026-11-10T10:00:00Z',
-        updated_at: '2026-11-10T10:00:00Z',
-      },
-    ],
-    fail = false,
+  let fail = false,
     summaryContent = 'Decision [1] <img src=x onerror=alert(1)>';
   const calls = [];
   w.HlasSettings = { csrf: 'synthetic', get: (key) => defaults[key], beforeSend: async () => {} };
   w.HlasI18n = { t: (text) => text, locale: 'en-US' };
-  w.confirm = () => true;
   w.fetch = async (path, options = {}) => {
     const body = options.body ? JSON.parse(options.body) : null;
     calls.push({ path, options, body });
     if (fail) return { ok: false, json: async () => ({ error: 'Disk full' }) };
-    if (path.endsWith('/save')) {
-      if (body.id)
-        memories = memories.map((m) => (m.id === body.id ? { ...m, content: body.content } : m));
-      else
-        memories.push({
-          id: 'new',
-          content: body.content,
-          conversation_id: null,
-          updated_at: '2026-11-10T10:00:00Z',
-        });
-    }
-    if (path.endsWith('/delete')) memories = memories.filter((m) => m.id !== body.id);
+    if (path === '/api/chat/summary/rebuild') return { ok: true, json: async () => ({}) };
+    assert.equal(path, '/api/chat/memory?id=one&summary_only=1');
     return {
       ok: true,
       json: async () => ({
-        memories,
         summary: {
           content: summaryContent,
           model: 'test',
@@ -84,42 +62,26 @@ const settle = async () => {
   defaults.communicationLanguage = 'cs';
   assert(!w.HlasMemory.isCommand('Explain remember that'));
   assert(!w.HlasMemory.isCommand('Miko nezapamatuj si text'));
-  d.getElementById('refreshMemory').click();
+  const savedMemorySettings = d.getElementById('savedMemoriesBox');
+  assert.ok(savedMemorySettings.querySelector('#memoryEnabled'));
+  assert.equal(
+    savedMemorySettings.querySelectorAll('button, textarea, input:not([type="checkbox"])').length,
+    0,
+  );
+  const refresh = d.getElementById('refreshConversationSummary');
+  refresh.click();
   await settle();
   assert.match(d.getElementById('summaryContent').textContent, /Decision/);
   assert.equal(d.getElementById('summaryContent').querySelector('img'), null);
   assert.equal(d.getElementById('summarySources').querySelector('script'), null);
-  let input = d.querySelector('#memoryItems textarea');
-  input.value = 'Unsaved correction';
-  input.dispatchEvent(new w.Event('input'));
-  w.dispatchEvent(new w.CustomEvent('hlas:chat-view', { detail: { id: 'one', phase: 'done' } }));
-  await settle();
-  assert.equal(d.querySelector('#memoryItems textarea').value, 'Unsaved correction');
   fail = true;
-  d.querySelector('#memoryItems button.secondary').click();
+  refresh.click();
   await settle();
-  assert.equal(d.querySelector('#memoryItems textarea').value, 'Unsaved correction');
-  assert.equal(d.getElementById('memoryStatus').textContent, 'Disk full');
+  assert.equal(d.getElementById('summaryStatus').textContent, 'Disk full');
+  assert.match(d.getElementById('summaryContent').textContent, /Decision/);
   fail = false;
-  d.querySelector('#memoryItems button.secondary').click();
-  await settle();
-  assert.equal(memories[0].content, 'Unsaved correction');
-  assert.equal(
-    calls.find((c) => c.path.endsWith('/save')).options.headers['X-Local-Token'],
-    'synthetic',
-  );
-  d.getElementById('newMemory').value = 'New fact';
-  d.getElementById('addMemory').click();
-  await settle();
-  assert.equal(memories.length, 2);
-  assert.equal(d.getElementById('newMemory').value, '');
-  [...d.querySelectorAll('#memoryItems button')]
-    .find((b) => b.textContent === 'Delete memory')
-    .click();
-  await settle();
-  assert.equal(memories.length, 1);
   w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: true } }));
-  assert(d.getElementById('addMemory').disabled);
+  assert(refresh.disabled);
   assert(d.getElementById('rebuildSummary').disabled);
   w.dispatchEvent(new w.CustomEvent('hlas:chat-state', { detail: { busy: false } }));
   d.getElementById('rebuildSummary').click();
@@ -127,6 +89,8 @@ const settle = async () => {
   const rebuild = calls.find((c) => c.path.endsWith('/rebuild'));
   assert.equal(rebuild.body.id, 'one');
   assert.equal(rebuild.body.model, 'test');
+  assert.equal(rebuild.options.headers['X-Local-Token'], 'synthetic');
+  assert.equal(d.getElementById('summaryStatus').textContent, '');
   let settingsVisible = false;
   w.HlasSettings.outputVisible = () => settingsVisible;
   d.getElementById('conversationMemory').open = true;
@@ -144,7 +108,7 @@ const settle = async () => {
   assert.equal(d.getElementById('summaryContent').textContent, summaryContent);
   dom.window.close();
   console.log(
-    'OK: memory command recognition, safe source rendering, retained drafts, CRUD, CSRF and summary rebuilding.',
+    'OK: memory command recognition, summary-only settings, safe source rendering and summary rebuilding.',
   );
 })().catch((error) => {
   console.error(error);

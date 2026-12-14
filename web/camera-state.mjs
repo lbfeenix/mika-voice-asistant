@@ -1,3 +1,7 @@
+export const CAMERA_HEAD_HOLD_MS = 400;
+// Approximate image-plane width divided by focal length at the PIXY's widest setting.
+export const PIXY_IMAGE_PLANE_WIDTH = 1.32;
+
 // Confirm only continuous observations; unavailable video never means departure.
 export class CameraPresenceState {
   constructor({ arrivalSeconds, departureSeconds, onChange = () => {}, onEvent = () => {} }) {

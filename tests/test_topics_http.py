@@ -94,18 +94,23 @@ class TopicHttp(unittest.TestCase):
         topic = self.post(topic_path, {"action": "create", "title": "Camera"})["id"]
         second = self.post(topic_path, {"action": "create", "title": "Tripod"})["id"]
         self.post("/api/chat/topics/assign", {"ids": self.ids, "topics": [topic], "action": "add"})
-        memory = change("save", "memory", title="Equipment", author="Tester")["id"]
+        memory = change(
+            "save",
+            "memory",
+            title="Equipment",
+            author="Tester",
+            content="Tripod",
+            source=str(self.ids[0]),
+        )["id"]
         project = change("save", "project", title="Studio", summary="Plan the installation")["id"]
-        entry = change(
-            "save-entry", "memory", id=memory, content="Tripod", source=str(self.ids[0])
-        )["entry"]
         change("save-overview", "memory", summary="Equipment and saved memories")
-        change("save-entry", "memory", id="memories", content="I like photography")
+        general = change("save", "memory", content="I like photography")["id"]
         catalog = self.get(path + "?kind=memory", headers)
-        self.assertEqual([item["id"] for item in catalog["items"]], ["memories", memory])
+        self.assertEqual([item["id"] for item in catalog["items"]], [memory, general])
         self.assertEqual(catalog["summary"], "Equipment and saved memories")
         self.assertEqual(self.store.memories()[0]["content"], "I like photography")
-        self.assertEqual(detail("memory", memory)["items"][0]["message_id"], self.ids[0])
+        self.assertEqual(detail("memory", memory)["message_id"], self.ids[0])
+        self.assertEqual(detail("memory", memory)["author"], "user")
         source = self.get(f"{path}?message={self.ids[0]}", headers)["source"]
         self.assertEqual(source["content"], "A camera question")
         self.assertEqual(detail("topic", topic)["related"][0]["id"], self.conversation)
@@ -123,10 +128,21 @@ class TopicHttp(unittest.TestCase):
             change("pin", kind, id=identifier)
             change("link", kind, id=project, target=identifier)
         change("pin", "project", id=project)
+        change("link-memory", "topic", id=memory, target=topic)
+        change("link-memory", "memory", id=memory, target=general)
         with self.assertRaises(HTTPError):
             change("link", "topic", id=project, target="missing")
         self.assertEqual(len(self.get(path, headers)["pins"]), 4)
         self.assertEqual(detail("project", project)["summary"], "Plan the installation")
+        change(
+            "save",
+            "project",
+            id=project,
+            title="Studio",
+            summary="Plan the installation",
+            author="Tester",
+        )
+        self.assertEqual(detail("project", project)["author"], "user")
         self.assertCountEqual(
             [(item["kind"], item["id"]) for item in detail("project", project)["items"]],
             targets.items(),
@@ -136,29 +152,83 @@ class TopicHttp(unittest.TestCase):
         self.post(topic_path, {"action": "merge", "topic": topic, "target": second})
         self.assertTrue(detail("topic", second)["pinned"])
         self.assertIn(second, [item["id"] for item in detail("project", project)["items"]])
+        self.assertCountEqual(
+            [item["id"] for item in detail("memory", memory)["items"]], [second, general]
+        )
+        change("unlink-memory", "topic", id=memory, target=second)
         change("unpin", "memory", id=memory)
-        self.assertEqual(detail("memory", memory)["items"][0]["id"], entry)
+        self.assertEqual(detail("memory", memory)["items"][0]["id"], general)
         change("unlink", "memory", id=project, target=memory)
         self.assertFalse(detail("memory", memory)["projects"])
         change("delete", "project", id=project)
-        self.assertEqual(detail("memory", memory)["items"][0]["content"], "Tripod")
+        self.assertEqual(detail("memory", memory)["content"], "Tripod")
         self.assertEqual(len(detail("conversation", self.conversation)["items"]), 2)
         reopened = server.Store(self.store.directory)
-        self.assertEqual(reopened.knowledge_detail("memory", memory)["items"][0]["id"], entry)
+        self.assertEqual(reopened.knowledge_detail("memory", memory)["items"][0]["id"], general)
         self.store.delete(self.conversation)
         self.assertIsNone(self.get(f"{path}?message={self.ids[0]}", headers)["source"])
-        self.assertEqual(detail("memory", memory)["items"][0]["content"], "Tripod")
+        self.assertEqual(detail("memory", memory)["content"], "Tripod")
 
     def test_knowledge_catalog_sorts_symbols_before_digits_and_letters(self):
         names = ["Ab", "A10", "A2", "A_1", "A__0", "10", "2", "™", "_Mix"]
         for title in names:
-            self.store.change_knowledge({"action": "save", "kind": "memory", "title": title})
+            self.store.change_knowledge(
+                {"action": "save", "kind": "memory", "title": title, "content": "Saved text"}
+            )
         catalog = self.get("/api/chat/knowledge?kind=memory", {"X-Local-Token": server.APP_TOKEN})
-        self.assertEqual(catalog["items"][0]["id"], "memories")
         self.assertEqual(
-            [item["title"] for item in catalog["items"][1:]],
+            [item["title"] for item in catalog["items"]],
             ["_Mix", "™", "2", "10", "A__0", "A_1", "A2", "A10", "Ab"],
         )
+
+    def test_deleting_a_topic_keeps_messages_and_removes_only_its_links(self):
+        store = self.store
+        path = "/api/chat/topics/change"
+        topic = self.post(path, {"action": "create", "title": "Camera"})["id"]
+        other = self.post(path, {"action": "create", "title": "Equipment"})["id"]
+        store.assign_topics(self.ids, [topic, other], "add")
+        store.change_topic("resume", topic=topic)
+        project = store.change_knowledge({"action": "save", "kind": "project", "title": "Studio"})[
+            "id"
+        ]
+        memory = store.save_memory(None, "Camera preference")
+        store.change_knowledge({"action": "pin", "kind": "topic", "id": topic})
+        store.change_knowledge({"action": "link", "id": project, "kind": "topic", "target": topic})
+        store.change_knowledge(
+            {"action": "link-memory", "id": memory, "kind": "topic", "target": topic}
+        )
+        with store.connection() as db:
+            db.execute(
+                "INSERT INTO knowledge_conversation_topics VALUES (?, ?)",
+                (self.conversation, topic),
+            )
+        snapshot = store.topic_snapshot(store.effective_settings())
+        delete = {"action": "delete", "topic": topic}
+        with self.assertRaises(HTTPError) as error:
+            self.post(path, delete, token=False)
+        self.assertEqual(error.exception.code, 403)
+        self.assertEqual(self.post(path, delete)["id"], topic)
+
+        self.assertEqual([item["id"] for item in store.browse_knowledge("topic")["items"]], [other])
+        messages = self.get("/api/chat/messages")["messages"]
+        self.assertCountEqual([message["id"] for message in messages], self.ids)
+        for message in messages:
+            self.assertEqual([item["id"] for item in message["topics"]], [other])
+        self.assertEqual(store.knowledge_pins(), [])
+        self.assertEqual(store.knowledge_detail("project", project)["items"], [])
+        self.assertEqual(store.knowledge_detail("memory", memory)["items"], [])
+        related = store.knowledge_detail("conversation", self.conversation)["related"]
+        self.assertEqual([item["id"] for item in related], [other])
+        self.assertFalse(store.topic_context("", explicit_only=True))
+        self.assertFalse(store.apply_topic_result(snapshot, {"topics": []}, 2))
+        self.assertEqual(
+            store.topic_snapshot(store.effective_settings())["messages"], snapshot["messages"]
+        )
+
+        replacement = self.post(path, {"action": "create", "title": "Camera"})["id"]
+        self.assertNotEqual(replacement, topic)
+        store.assign_topics(self.ids, [replacement], "add")
+        self.assertEqual(len(self.get("/api/chat/messages?topic=" + replacement)["messages"]), 2)
 
     def test_knowledge_overview_counts_visible_messages(self):
         headers = {"X-Local-Token": server.APP_TOKEN}
@@ -171,9 +241,10 @@ class TopicHttp(unittest.TestCase):
         knowledge_path = "/api/chat/knowledge"
         headers = {"X-Local-Token": server.APP_TOKEN}
         later = "2026-01-02T12:00:00+00:00"
-        self.post(knowledge_path, {"action": "pin", "kind": "memory", "id": "memories"})
+        memory = self.store.save_memory(None, "Use a tripod.")
+        self.post(knowledge_path, {"action": "pin", "kind": "memory", "id": memory})
         with patch("mika.storage.now", return_value=later):
-            self.store.save_memory(None, "Use a tripod.")
+            self.store.save_memory(memory, "Use a tripod outdoors.")
         pins = self.get(knowledge_path, headers)["pins"]
         self.assertEqual(pins[0]["activity_at"], later)
 
@@ -208,7 +279,7 @@ class TopicHttp(unittest.TestCase):
         self.assertEqual([item["id"] for item in reopened.knowledge_pins()], [project])
         self.assertEqual(reopened.change_topic("merge", topic=source, target=target), target)
         with reopened.connection() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
             self.assertIsNone(
                 db.execute("SELECT name FROM sqlite_master WHERE name='project_bubble'").fetchone()
             )

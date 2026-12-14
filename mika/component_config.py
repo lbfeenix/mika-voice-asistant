@@ -5,16 +5,19 @@ import json
 from pathlib import Path
 
 
+MANAGED_COMPONENTS = ("stt", "xtts")
+
+
 def disabled_components(defaults, config):
     values = config.get("componentManagement", defaults.get("componentManagement", {}))
     if not isinstance(values, dict):
         raise ValueError("Invalid component management configuration.")
     disabled = values.get("disabled", defaults.get("componentManagement", {}).get("disabled", []))
     if not isinstance(disabled, list) or any(
-        item not in ("stt", "xtts", "cosyvoice") for item in disabled
+        not isinstance(item, str) or not item for item in disabled
     ):
         raise ValueError("Invalid disabled voice components.")
-    return disabled
+    return [item for item in disabled if item in MANAGED_COMPONENTS]
 
 
 def component_enabled(root, identifier):

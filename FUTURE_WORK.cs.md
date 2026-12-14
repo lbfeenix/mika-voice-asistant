@@ -2,8 +2,8 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 11. prosince 2026.
-Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md). Poslechovou historii hlasových experimentů uchovává `data/vocal-reaction-evaluations.json`.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 14. prosince 2026.
+Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md).
 Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
 ## 💡 Automatická organizace nepřetržité komunikace
@@ -48,11 +48,8 @@ záznamu má být dostupná oběma klientům bez ručního přenosu mezi dvěma 
 
 ## 💡 Další rozvoj hlasových reakcí
 
-- Zvážit pomocnou diagnostiku nově vzniklých impulsů či praskání při porovnání originálu a převodu. Případné podezřelé úseky označovat k poslechu; výrazná špička sama nedokazuje chybu a nesmí být důvodem k automatickému vyřezání nebo ztišení.
-- Doplnit mužskou předlohu povzdechu, případně delší povzdech a další užitečné typy smíchu. Dech se podle rozhodnutí uživatele dál neřeší. Melodické pobrukování posoudit jako samostatný experiment.
 - Navrhnout případné automatické vkládání hlasových projevů do běžných odpovědí včetně četnosti, časování a přerušování. Nezavádět trvalé ukládání generovaných odpovědí ani audiohistorii.
 - Vyhodnotit přínos dalších vstupních formátů a komprese uložených variant; porovnat místo na disku, kvalitu a podporu přehrávání při zachování originálů a vazeb na hlas.
-- Při přetrvávajících vadách zvážit porovnání jiných udržovaných převodníků na stejných předlohách a hlasových referencích. Rozhodovat podle poslechu a naměřených nároků, s prioritou věrnosti zvolenému hlasu.
 
 ## 💡 Distribuovatelná Windows aplikace a postavička na ploše
 
@@ -64,7 +61,7 @@ Cílem je připravit instalační balíček a aktualizace pro další uživatele
 - Rozlišit jednu aplikaci či instalátor od doslova jediného souboru EXE. Posoudit instalovanou i přenosnou distribuci a volitelné spuštění po přihlášení. V zabalené aplikaci prověřit životní cyklus backendu a hlasových procesů, ikonu u hodin a návrat do hlavního okna.
 - Pro distribuční balíček dokončit měření stažení, celé instalace a provozních nároků včetně Python runtime a desktopového obalu. Ověřit aktualizace a zachování již stažených modelů.
 - Stanovit podporované verze Windows a hardwarové profily; ověřit běh bez NVIDIA GPU, CPU variantu a případné jiné GPU backendy místo předpokládané univerzální kompatibility. Měřit RAM/VRAM, místo na disku, latenci a kvalitu, zjistit dostupné prostředky a nabídnout odpovídající modely či srozumitelné omezení funkcí. Podporu dalších operačních systémů posoudit samostatně; balení pro Windows ji samo nezajišťuje.
-- Před distribucí připravit a ověřit výchozí sadu avatarů, zvukových reakcí, událostí včetně jejich přiřazení, pozadí a rámů. Nyní tuto sadu neimplementovat: zvukové reakce mají být výhradně uživatelem nahrané soubory a jejich převody, bez systémového smíchu, dechu, povzdechu či automaticky vytvářených skupin. Distribuční sadu vést v samostatných datových katalozích, odděleně od osobního obsahu; její instalace ani aktualizace nesmí přepsat uživatelské úpravy nebo obnovit explicitně odstraněné položky. Před zařazením každého prostředku vyřešit licence, redistribuci, úpravy a případné požadavky na uvedení autorství podle následující inventury.
+- Před distribucí připravit a ověřit výchozí sadu avatarů, zvukových reakcí, událostí včetně jejich přiřazení, pozadí a rámů. Nyní tuto sadu neimplementovat: zvukové reakce mají být výhradně uživatelem nahrané nebo vygenerované soubory, bez systémového smíchu, dechu, povzdechu či automaticky vytvářených skupin. Distribuční sadu vést v samostatných datových katalozích, odděleně od osobního obsahu; její instalace ani aktualizace nesmí přepsat uživatelské úpravy nebo obnovit explicitně odstraněné položky. Před zařazením každého prostředku vyřešit licence, redistribuci, úpravy a případné požadavky na uvedení autorství podle následující inventury.
 - Před veřejnou distribucí provést inventuru licencí kódu, přibalených knihoven a runtime komponent, STT/TTS vah, hlasových referencí a přednastavených postav, animací, zvuků, textur a dalších prostředků. U každé položky evidovat původ, autora, konkrétní licenci, oprávnění k redistribuci a úpravám, případná komerční omezení a požadované uvedení autorství; chybějící nebo nejasná oprávnění vyřešit náhradou či vyřazením z distribučního balíčku. Soukromé použití ani možnost soubor stáhnout nejsou potvrzením práva jej přibalit.
 - Připravit čistou instalaci pro jiného uživatele: oddělit aplikační soubory od zapisovatelných nastavení, modelů a historie, zachovat vlastní obsah a explicitní prázdné hodnoty při aktualizacích a nepřibalovat osobní data ani přihlášení. Ověřit instalaci, aktualizaci, odinstalaci a první spuštění na čistém počítači; před vydáním prověřit také distribuční podmínky používaného přihlašování a externích služeb.
 
@@ -73,8 +70,9 @@ Cílem je připravit instalační balíček a aktualizace pro další uživatele
 Námět potvrzený uživatelem 15. listopadu 2026.
 
 - Vytváření a úpravy událostí či úkolů hlasem ponechat jako další samostatně dohodnuté rozšíření.
-- Pro distribuovatelnou aplikaci pro Windows zajistit synchronizaci a doručování upozornění i při
-  minimalizovaném nebo skrytém okně. Zohlednit hlasové přehrávání, ikonu u hodin a oznámení Windows.
+- V distribuovatelném balíčku zajistit, aby běžící backend dál synchronizoval zdroje, když je okno
+  minimalizované nebo skryté v oznamovací oblasti. Navázat na stávající hlasové přehrávání
+  a [automatické doručení přes Windows](docs/calendar-and-weather.cs.md#připomínky).
   Upozornění při vypnutém počítači jsou mimo rozsah návrhu.
 
 ## 💡 Hlasové ovládání nastavení Miky
@@ -125,15 +123,16 @@ Náměty potvrzené uživatelem 13. listopadu 2026. Uživatel má EMEET PIXY Dua
 
 - Přítomnost později využít k vhodnému načasování běžných připomínek a vlastní iniciativy Miky. Pravidla pro časově důležité připomínky řešit zvlášť; umožnit nastavit, zda Mika smí sama oslovovat.
 - Případně doplnit krátké video. Před návrhem ověřit podporu zvolené služby nebo modelu, limity a případný výběr snímků.
-- Prozkoumat dostupnost rozhraní pro PTZ, stav sledování a polohu člověka; nepředpokládat přístup k interním detekcím ani dva samostatné obrazové vstupy jen podle označení Dual-Camera.
+- Samostatně ověřit, zda PIXY zpřístupňuje polohu sledované osoby nebo druhý obrazový vstup.
+- Získat skutečné úhly motorů PIXY při vestavěném sledování i před bílou zdí. DirectShow a
+  Windows Kernel Streaming vracely stejné pevné hodnoty i při viditelném pohybu kamery.
+  Dotaz výrobce `CMD_GET_MOTOR_POS` s hlavičkou `09 63 01 02` na připojené kabelové PIXY
+  v režimu sledování vrací pro jednotlivé osy dvoubajtové odpovědi bez úhlů. EMEET STUDIO
+  přitom počítá s daty pro dva úhly. Prověřit podporu podle modelu a verze firmwaru pro
+  použití vestavěného sledování. Pro fyzickou kabelovou PIXY už Mika umí řídit obě osy
+  přes UVC podle polohy obličeje.
+  [Tabulka příkazů EMEET HID](https://raw.githubusercontent.com/LarsArtmann/emeet-pixyd/master/tools/emhid/cmdtable.json)
 - Při případném sledování uživatele očima a hlavou avatara zohlednit natočení PTZ kamery.
-
-## 💡 Malý základ aplikace a volitelné hlasové komponenty
-
-- **Přesné nároky volitelných komponent.** Čistými instalacemi zpřesnit odhady stažení, výsledné instalace a dočasného volného místa v `data/components.json`, včetně pomocných prostředí, zdrojů a cache. Rozlišovat velikost souborů, obsazené místo a pevné odkazy sdílené i mezi různými složkami. Staré orientační součty XTTS/CosyVoice nepovažovat za ověřené velikosti současných instalačních balíčků. CPU/GPU varianty, kompatibilní sdílení závislostí a případné zmenšení prostředí ověřit samostatně; volitelné stažení samo nezmenší instalaci se všemi zapnutými funkcemi.
-- **Úklid zdrojů CosyVoice.** Spravované modely a instalační cache už lze odstranit samostatně. Případné mazání pomocných zdrojů CosyVoice navrhnout s kontrolou, zda je nepoužívají jiné funkce. Zachovat vlastní cesty, sdílená prostředí, uživatelské zvuky a nastavení.
-- **CosyVoice pro běžné TTS.** Oddělit převod uploadovaných zvukových šablon od rozšíření pro plné TTS a prověřit využití již staženého [CosyVoice2-0.5B](https://huggingface.co/FunAudioLLM/CosyVoice2-0.5B). Čeština není deklarovaným podporovaným jazykem; před její nabídkou ověřit výslovnost, spolehlivost, kvalitu a latenci. Instalace obou enginů sama nezaručuje nejlepší kvalitu pro každý hlas či jazyk.
-- **Samostatná distribuce a čistý počítač.** Dokončit sestavení včetně vlastního Python runtime a desktopového obalu, ověřit jeho skutečnou velikost a první instalaci, aktualizaci a odinstalaci na čistém počítači. Nepřibalovat pracovní zálohy, testovací data ani osobní prostředky. Licence a podmínky distribuce řešit podle souvisejícího úkolu „Distribuovatelná Windows aplikace a postavička na ploše“.
 
 ## 💡 Místní model OpenEuroLLM pro češtinu
 
@@ -188,10 +187,8 @@ Námět uživatele z 20. listopadu 2026; nyní pouze zaznamenat k pozdějšímu 
 
 ## 💡 Rozšíření relevantní dlouhodobé paměti
 
-Automatické návrhy pro dlouhodobou paměť zůstávají odložené; nejprve navrhnout pravidla souhlasu a řešení rozporů.
-
 - Vyhodnotit sémantické vyhledávání, synonyma a případné embeddingy pro lepší výběr relevantních údajů z paměti.
-- Navrhnout případné automatické návrhy pro paměť, pravidla souhlasu a řešení rozporů; nyní se ukládá pouze výslovně.
+- Automatické návrhy odložit do doby, než vzniknou pravidla souhlasu a řešení rozporů. Nyní se ukládá pouze výslovně.
 - Při rozšíření dál rozlišovat původní zprávy, souhrny a odvozené informace, jejich zdroj a stáří.
 - Paměť Miky budovat z jejích vlastních rozhovorů a výslovně převzatých údajů; historii běžného ChatGPT nepoužívat jako společnou historii ani jako automatický zdroj témat. Uživatel s oběma asistenty komunikuje jinak a o jiných věcech.
 
@@ -256,37 +253,12 @@ Navazující rozšíření původního záměru z 20. listopadu 2026.
 
 ## 💡 Znalostní bubliny
 
-- **Poznámky a vazby.** Navrhnout samostatné bubliny pro poznámky Markdown s vazbami mezi hesly.
-  Doplnit cílené hledání a čtení jednotlivých poznámek.
-- **Skládané panely.** Navrhnout datový formát pro přehledy sestavené z podporovaných prvků,
-  například ze seznamu zdrojů, kroků a typovaných akcí.
-
-## 💡 Živý obraz: kompozice, kamera a video
-
-- Doplnit režim živého obrazu se zamknutou kamerou: zablokovat otáčení, zoom, posun i automatické změny záběru; zachovat řeč, mimiku, gesta a případné dvojklikové interakce.
-- U živého obrazu zachovat společný poměr stran a kompozici pozadí, postavy i rámu při změně velikosti okna. Záběr navrhnout podle dosahu animací; případné ořezávání rukou rámem má být vědomé rozhodnutí.
-- Jako další volitelné vylepšení umožnit nahrát video na pozadí vedle současných obrázků; námět zaznamenaný 15. listopadu 2026, implementaci odložit. Pro první verzi zvážit krátká videa v podporovaných formátech (například MP4/WebM), přehrávaná automaticky ve smyčce bez zvuku, s animovanou Mikou před videem a volitelným statickým rámem. Zachovat výběr obrázkových pozadí a společnou kompozici při změně velikosti okna. Rozšířit knihovnu, kontrolu uploadu, ukládání a zálohy; navrhnout velikostní limity a poskytování videa po částech bez načítání celého souboru do paměti. Ošetřit nepodporované video, chyby přehrávání a pozastavení mimo viditelné zobrazení; ověřit dopad na výkon a velikost záloh. Automatický převod a kompresi libovolných formátů posoudit samostatně. Jde o možnost živého obrazu v aplikaci, nikoli o změnu preferovaného směru postavičky na ploše.
-
-## ✔️ Denní přehled a připomínky úkolů Google
-
-- [Denní přehled](docs/calendar-and-weather.cs.md#denní-přehled) čte vybrané části při prvním zaznamenání přítomnosti kamerou nebo na vyžádání.
-- [Google Tasks](docs/calendar-and-weather.cs.md#google-kalendář-a-úkoly-přes-google-personal-mode) jsou dostupné v levém panelu, v nastavení a na vyžádání. Úkoly na dnešek a po termínu lze připomínat ve zvolený čas.
-
-## ✔️ Hlasové zadávání vývojových úloh v projektech VS Code
-
-Mika přijímá zadání hlasem i textem a spouští zvoleného agenta nad vybranou složkou projektu.
-Panel zobrazuje průběh, schválení, výstupy příkazů, hlášené změny a umožňuje zastavení. Projekt
-a změněné soubory se dají otevřít ve VS Code. Codex používá App Server, Claude Code a GitHub
-Copilot používají ACP. Přímý hlasový povel obchází konverzační model Miky. Volný pokyn může přes
-místní nástroj modelu vložit původní přepis do konceptu. Fráze a odpovědi mají vlastní reakce na
-události. [Použití](docs/development-tasks.cs.md#hlasové-zadávání-vývojových-úloh-v-projektech-vs-code)
-
-## ✔️ Místní MP3 přehrávač a mediální relace Windows
-
-Místní knihovna má index metadat, výběr složek, upravitelnou frontu, zvukové efekty a povely pro
-přehrávání i výběr interpreta. Přehrávač poskytuje samostatný zdroj zvuku pro tanec avatara.
-Externí přehrávače lze ovládat podle možností jejich relace Windows. Přímá integrace Spotify API
-se neplánuje. [Hudba a tanec avatara](docs/music-and-dance.cs.md#místní-mp3-přehrávač)
+- **Poznámky v chatu.** Doplnit odkaz z odpovědi na konkrétní položku nalezenou při hledání
+  v Paměti na vyžádání.
+- **Přehledy v chatu.** Podle dotazu hledat podklady v nápovědě (README, témata v `docs/` a
+  záložka Další plány) a případně v uložených pamětech. Přehled zobrazit jako běžnou odpověď
+  modelu v Markdownu s odkazy na skutečně použité zdroje. Podobu tlačítek řešit, až bude jasné,
+  které akce mají v přehledech smysl.
 
 ## ❌ 3D prostředí avatara
 
@@ -344,6 +316,18 @@ Odloženo po dohodě s uživatelem 6. listopadu 2026; nyní neimplementovat.
 - Zvážit podporu čistě výrazových VRMA, které současný import odmítá bez rotací humanoidních kostí.
 - Zachovat přednost artikulace, mrkání a vlastní mimiky aplikace při případném přehrávání výrazů ze souboru.
 
+## ❌ Malý základ aplikace a volitelné hlasové komponenty
+
+Další práce odložena po dohodě 14. prosince 2026. Malý základ s Piperem a samostatná správa
+Whisperu a XTTS už fungují. Pro běžnou syntézu řeči se nyní používá ElevenLabs.
+
+- Měření stažených dat, výsledné velikosti a dočasného místa při instalaci má smysl při
+  konkrétních potížích s místem nebo při přípravě distribuce. Při měření zohlednit cache
+  a pevné odkazy sdílené mezi složkami.
+
+Samostatný instalační balíček a ověření na čistém počítači pokrývá úkol
+[Distribuovatelná Windows aplikace a postavička na ploše](#-distribuovatelná-windows-aplikace-a-postavička-na-ploše).
+
 ## ❌ Nastavitelné délky přechodů animací a póz
 
 Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimplementovat.
@@ -389,7 +373,7 @@ zobrazení zdrojů a hlášení chyb. Bude možné zvolit jednoho poskytovatele 
 
 ## ❌ Třetí lokální hlasový model vedle Piperu a XTTS
 
-Obecný výběr dalšího modelu vedle [Piperu](https://github.com/OHF-Voice/piper1-gpl) a [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) zůstává odložený. Konkrétní prověření již nainstalovaného [CosyVoice](https://github.com/QwenAudio/CosyVoice) a jeho volitelná distribuce jsou nově evidovány v sekci „Malý základ aplikace a volitelné hlasové komponenty“; nejde o potvrzení jeho použitelnosti pro české TTS.
+Výběr dalšího modelu vedle [Piperu](https://github.com/OHF-Voice/piper1-gpl) a [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) zůstává odložený.
 
 Námět z 9. listopadu 2026 zůstává odložený. Od 9. prosince 2026 je preferovaným kandidátem pro pozdější test [OmniVoice GGUF ve VoiceStudiu](https://github.com/debpalash/VoiceStudio/blob/main/docs/engines/omnivoice-gguf.md). Cílem je vícejazyčný lokální TTS s použitelnými českými hlasy, malým nárokem na VRAM a krátkou odezvou pro rozhovor. Syntéza má běžet na RTX 3070 s 8 GB přes Vulkan. Pro současný provoz slouží [ElevenLabs](https://elevenlabs.io/).
 
@@ -408,3 +392,20 @@ Námět zaznamenaný s uživatelem 19. listopadu 2026; nyní pouze uchovat jako 
 - Později prověřit místní mapu poloh a rozměrů ostatních oken, aktivního okna a ikon na ploše; zohlednit překrytí, minimalizaci, více monitorů a různá DPI. Samotná geometrie nevyžaduje rozbor screenshotů.
 - Zvážit prostorové chování postavičky: sledování pohledu, vyhýbání se oknům a ikonám, ukázání na položku nebo usazení na hraně okna. Každé chování vyžaduje vlastní pravidla polohy a odpovídající animace; detekce sama nezajišťuje kolize ani sezení.
 - Otevírání položek a přesouvání oken jako součást interakcí postavičky ponechat odložené společně s detekcí jejich polohy. Hlasové povely pro práci s programy popisuje samostatný námět [Ovládání prohlížeče a aplikací ve Windows](#-ovládání-prohlížeče-a-aplikací-ve-windows).
+
+## ❌ Živý obraz: kompozice, kamera a video
+
+Po dohodě 14. prosince 2026 odloženo bez plánovaného termínu.
+
+- Doplnit režim živého obrazu se zamknutou kamerou. Zámek má blokovat otáčení, zoom, posun
+  a automatické změny záběru. Umožnit pozdější úpravu uloženého záběru a jeho nastavení zvlášť
+  pro každé pozadí. Při zamčené kameře zachovat řeč, mimiku, gesta a případné dvojklikové
+  interakce.
+- Umožnit nahrát video na pozadí vedle současných obrázků. Námět byl zaznamenán 15. listopadu
+  2026. Pro první verzi zvážit krátká videa v podporovaných formátech (například MP4/WebM),
+  přehrávaná automaticky ve smyčce bez zvuku, s animovanou Mikou před videem a volitelným
+  statickým rámem. Rozšířit knihovnu, kontrolu nahrávaných souborů, ukládání a zálohy. Navrhnout
+  velikostní limity a poskytování videa po částech bez načítání celého souboru do paměti. Ošetřit
+  nepodporované video, chyby přehrávání a pozastavení mimo viditelné zobrazení. Ověřit dopad
+  na výkon a velikost záloh. Automatický převod a kompresi libovolných formátů posoudit
+  samostatně. Námět se týká živého obrazu v aplikaci.

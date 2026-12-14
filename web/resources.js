@@ -3,7 +3,6 @@
   const el = (id) => document.getElementById(id);
   let state = {
     active: window.HlasSettings.get('resourceMode') === 'paused',
-    nativeReminders: false,
   };
   let timer,
     revision = 0,
@@ -60,9 +59,6 @@
   window.HlasResources = {
     get active() {
       return state.active;
-    },
-    get nativeReminders() {
-      return state.nativeReminders;
     },
     ready: poll(),
   };

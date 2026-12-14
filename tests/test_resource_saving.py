@@ -30,27 +30,36 @@ class ResourceSettingsTests(unittest.TestCase):
         with temporary_directory() as directory:
             store = Store(directory)
             self.assertEqual(store.effective_settings()["resourceMode"], "off")
-            self.assertFalse(store.effective_settings()["nativeReminders"])
             store.patch_settings(
                 {
                     "resourceMode": "automatic",
                     "resourceGames": "game.exe\nother.exe",
-                    "nativeReminders": True,
                 }
             )
             self.assertEqual(
                 Store(directory).effective_settings()["resourceGames"], "game.exe\nother.exe"
             )
-            store.patch_settings({"resourceGames": "", "nativeReminders": False})
+            store.patch_settings({"resourceGames": ""})
             self.assertEqual(Store(directory).effective_settings()["resourceGames"], "")
-            self.assertFalse(Store(directory).effective_settings()["nativeReminders"])
             for values in (
                 {"resourceMode": "invalid"},
-                {"nativeReminders": 1},
+                {"nativeReminders": True},
                 {"resourceGames": "x" * 4001},
             ):
                 with self.subTest(values=values), self.assertRaises(ValueError):
                     store.patch_settings(values)
+
+    def test_removes_obsolete_windows_reminder_setting_from_existing_config(self):
+        with temporary_directory() as directory:
+            store = Store(directory)
+            store.patch_settings({"resourceMode": "automatic", "resourceGames": ""})
+            config = store.settings()
+            config["values"]["nativeReminders"] = True
+            store.config_path.write_text(json.dumps(config), encoding="utf-8")
+            values = Store(directory).settings()["values"]
+            self.assertNotIn("nativeReminders", values)
+            self.assertEqual(values["resourceMode"], "automatic")
+            self.assertEqual(values["resourceGames"], "")
 
     def test_thresholds_persist_and_reject_invalid_values(self):
         with temporary_directory() as directory:
@@ -373,12 +382,12 @@ class NativeReminderTests(unittest.TestCase):
         Path(self.directory.name, "reminders.json").write_text(
             json.dumps([self.item]), encoding="utf-8"
         )
-        self.scheduler = ReminderScheduler(self.directory.name)
-        self.sender = Mock()
-        self.enabled = True
         self.now = 0
+        self.scheduler = ReminderScheduler(self.directory.name, clock=lambda: self.now)
+        self.sender = Mock()
+        self.prefer_voice = False
         self.delivery = ReminderDelivery(
-            self.scheduler, lambda: self.enabled, self.sender, clock=lambda: self.now
+            self.scheduler, lambda: self.prefer_voice, self.sender, clock=lambda: self.now
         )
 
     def test_delivers_without_browser_and_does_not_repeat_after_restart(self):
@@ -401,12 +410,56 @@ class NativeReminderTests(unittest.TestCase):
         self.assertEqual(self.scheduler.list()[0]["status"], "completed")
         self.assertEqual(self.delivery.error, "")
 
-    def test_disabled_native_delivery_leaves_browser_delivery_intact(self):
-        self.enabled = False
+    def test_gives_voice_priority_and_does_not_send_a_second_notification(self):
+        self.prefer_voice = True
+        self.delivery.tick()
+        (event,) = self.scheduler.drain_events()
+        self.assertEqual(event["event"], "reminder-fired")
+        claim = self.scheduler.claim_voice(self.item["id"])
+        self.assertIsNone(self.scheduler.claim_voice(self.item["id"]))
+        self.now = 10
         self.delivery.tick()
         self.sender.assert_not_called()
-        self.assertEqual(self.scheduler.drain_events()[0]["event"], "reminder-fired")
-        self.assertEqual(self.scheduler.drain_events(include_due=False), [])
+        self.scheduler.finish_voice(self.item["id"], claim["token"], True)
+        self.delivery.tick()
+        self.sender.assert_not_called()
+        self.assertEqual(self.scheduler.drain_events(), [])
+
+    def test_falls_back_when_no_frontend_claims_playback(self):
+        self.prefer_voice = True
+        self.delivery.tick()
+        self.sender.assert_not_called()
+        self.now = 5
+        self.delivery.tick()
+        self.sender.assert_called_once_with(self.item)
+        self.assertIsNone(self.scheduler.claim_voice(self.item["id"]))
+
+    def test_failed_playback_falls_back_without_waiting(self):
+        self.prefer_voice = True
+        claim = self.scheduler.claim_voice(self.item["id"])
+        self.scheduler.finish_voice(self.item["id"], claim["token"], False, native_fallback=True)
+        self.assertIsNone(self.scheduler.claim_voice(self.item["id"]))
+        self.delivery.tick()
+        self.sender.assert_called_once_with(self.item)
+
+    def test_second_due_reminder_waits_for_current_playback(self):
+        queued = {**self.item, "id": "queued"}
+        with temporary_directory() as directory:
+            Path(directory, "reminders.json").write_text(
+                json.dumps([self.item, queued]), encoding="utf-8"
+            )
+            scheduler = ReminderScheduler(directory, clock=lambda: self.now)
+            delivery = ReminderDelivery(scheduler, lambda: True, self.sender)
+            claim = scheduler.claim_voice(self.item["id"])
+            delivery.tick()
+            self.now = 10
+            delivery.tick()
+            self.sender.assert_not_called()
+            self.assertIsNone(scheduler.claim_voice(queued["id"]))
+            scheduler.finish_voice(self.item["id"], claim["token"], True)
+            delivery.tick()
+            self.sender.assert_not_called()
+            self.assertIsNotNone(scheduler.claim_voice(queued["id"]))
 
 
 class ResourceHttpTests(unittest.TestCase):

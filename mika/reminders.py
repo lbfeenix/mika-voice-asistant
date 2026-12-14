@@ -11,6 +11,8 @@ from mika.notifications import NotificationHistory
 
 
 MAX_REMINDERS = 500
+VOICE_PRIORITY_SECONDS = 5
+VOICE_CLAIM_SECONDS = 180
 
 
 def validate(items):
@@ -56,12 +58,15 @@ def validate(items):
 
 
 class ReminderScheduler:
-    def __init__(self, directory):
+    def __init__(self, directory, clock=time.monotonic):
         self.lock = threading.RLock()
+        self.clock = clock
         self.events = []
         self.notifications = NotificationHistory(directory)
         self.google = CalendarReminderQueue(self.notifications)
-        self.google_claims = {}
+        self.voice_claim = None
+        self.voice_priority = {}
+        self.voice_failed = set()
         with self.notifications.connection() as db:
             self.items = [
                 dict(row)
@@ -123,6 +128,8 @@ class ReminderScheduler:
             if item is None:
                 raise ValueError("The reminder was not found.")
             self._save([entry for entry in self.items if entry["id"] != identifier])
+            if self.voice_claim is not None and self.voice_claim[2]["id"] == identifier:
+                self.voice_claim = None
             if notify and item["status"] == "pending":
                 self.events.append({"event": "reminder-cancelled", "reminder": dict(item)})
         return dict(item)
@@ -145,9 +152,13 @@ class ReminderScheduler:
     def drain_events(self, include_due=True):
         with self.lock:
             events, self.events = self.events, []
+            due = self.due_items() if include_due else []
+            if self.voice_claim is not None:
+                return events
             return events + [
                 {"event": "reminder-fired", "reminder": dict(item)}
-                for item in (self.due_items() if include_due else [])
+                for item in due
+                if item["id"] not in self.voice_failed
             ]
 
     def due_items(self):
@@ -159,53 +170,66 @@ class ReminderScheduler:
                 if item["status"] == "pending"
                 and datetime.fromisoformat(item["dueAt"].replace("Z", "+00:00")) <= now
             ]
-            now_monotonic = time.monotonic()
-            self.google_claims = {
-                identifier: claim
-                for identifier, claim in self.google_claims.items()
-                if claim[1] > now_monotonic
-            }
-            items.extend(
-                item for item in self.google.due(now) if item["id"] not in self.google_claims
-            )
+            items.extend(self.google.due(now))
             self.notifications.record(items)
+            identifiers = {item["id"] for item in items}
+            self.voice_failed.intersection_update(identifiers)
+            self.voice_priority = {
+                identifier: deadline
+                for identifier, deadline in self.voice_priority.items()
+                if identifier in identifiers
+            }
+            if self.voice_claim is not None:
+                _, deadline, claimed = self.voice_claim
+                if deadline > self.clock():
+                    return [item for item in items if item["id"] != claimed["id"]]
+                self.voice_claim = None
             return items
 
-    def claim_google(self, identifier):
+    def claim_voice(self, identifier):
         with self.lock:
-            item = next(
-                (
-                    item
-                    for item in self.due_items()
-                    if item["id"] == identifier and item.get("source") in GOOGLE_REMINDER_SOURCES
-                ),
-                None,
-            )
+            items = self.due_items()
+            if self.voice_claim is not None or identifier in self.voice_failed:
+                return None
+            item = next((item for item in items if item["id"] == identifier), None)
             if item is None:
                 return None
             token = secrets.token_urlsafe(24)
-            self.google_claims[identifier] = (token, time.monotonic() + 180, item)
+            self.voice_claim = (token, self.clock() + VOICE_CLAIM_SECONDS, item)
             return {"token": token, "item": item}
 
-    def finish_google(self, identifier, token, played):
+    def finish_voice(self, identifier, token, played, native_fallback=False):
         with self.lock:
-            claim = self.google_claims.get(identifier)
-            if claim is None or token != claim[0]:
-                raise ValueError("The Google reminder claim has expired.")
-            completed = self.google.acknowledge(claim[2]) if played else None
-            del self.google_claims[identifier]
+            claim = self.voice_claim
+            if claim is None or token != claim[0] or identifier != claim[2]["id"]:
+                raise ValueError("The reminder playback claim has expired.")
+            completed = self._complete(claim[2]) if played else None
+            if not played and native_fallback:
+                self.voice_failed.add(identifier)
+            self.voice_claim = None
             return completed
 
-    def deliver(self, identifier, sender):
+    def _complete(self, item):
+        if item.get("source") in GOOGLE_REMINDER_SOURCES:
+            return self.google.acknowledge(item)
+        return self.acknowledge(item["id"])
+
+    def deliver(self, identifier, sender, prefer_voice=False):
         with self.lock:
             item = next((item for item in self.due_items() if item["id"] == identifier), None)
             if item is None:
                 return False
+            if prefer_voice and identifier not in self.voice_failed:
+                # Give an open page time to claim playback, including between queued reminders.
+                now = self.clock()
+                if self.voice_claim is not None:
+                    self.voice_priority[identifier] = now + VOICE_PRIORITY_SECONDS
+                    return False
+                deadline = self.voice_priority.setdefault(identifier, now + VOICE_PRIORITY_SECONDS)
+                if now < deadline:
+                    return False
             sender(item)
-            if item.get("source") in GOOGLE_REMINDER_SOURCES:
-                self.google.acknowledge(item)
-            else:
-                self.acknowledge(identifier)
+            self._complete(item)
             return True
 
     def close(self):

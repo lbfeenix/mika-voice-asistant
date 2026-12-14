@@ -41,7 +41,6 @@ const { JSDOM } = require('jsdom');
       sizes: {
         runtime: { fileBytes: 0, allocatedBytes: 0 },
         models: { fileBytes: 100 },
-        installerCache: { fileBytes: 100 },
       },
     }),
   );
@@ -88,7 +87,6 @@ const { JSDOM } = require('jsdom');
   assert.deepEqual(componentLabels(), [
     'Přepis řeči na text (STT) - Whisper',
     'Hlas odpovědi (TTS) - XTTS',
-    'Hlasové projevy - CosyVoice',
   ]);
   const actionLabels = () =>
     [
@@ -101,7 +99,6 @@ const { JSDOM } = require('jsdom');
     'Odinstalovat',
     'Odstranit modely',
     'Přeinstalovat',
-    'Smazat cache',
   ]);
   for (const [buttonId, hintId] of [
     ['componentPiperClean', 'componentPiperModels'],
@@ -164,11 +161,7 @@ const { JSDOM } = require('jsdom');
     component: 'shared',
     action: 'clear-cache',
   });
-  const englishLabels = [
-    'Speech-to-text (STT) - Whisper',
-    'Response voice (TTS) - XTTS',
-    'Vocal expressions - CosyVoice',
-  ];
+  const englishLabels = ['Speech-to-text (STT) - Whisper', 'Response voice (TTS) - XTTS'];
   assert.deepEqual(
     components.map((component) => component.name),
     englishLabels,
@@ -176,13 +169,7 @@ const { JSDOM } = require('jsdom');
   translations = JSON.parse(fs.readFileSync('web/locales/en.json', 'utf8'));
   w.dispatchEvent(new w.Event('hlas:ui-language'));
   assert.deepEqual(componentLabels(), englishLabels);
-  assert.deepEqual(actionLabels(), [
-    'Clear cache',
-    'Install',
-    'Reinstall',
-    'Remove models',
-    'Uninstall',
-  ]);
+  assert.deepEqual(actionLabels(), ['Install', 'Reinstall', 'Remove models', 'Uninstall']);
   w.dispatchEvent(new w.Event('pagehide'));
   dom.window.close();
   console.log(

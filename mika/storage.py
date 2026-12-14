@@ -48,7 +48,10 @@ CHECKS = {
     "waitingVocalEnabled",
     "monologueVocalEnabled",
     "cameraEnabled",
-    "nativeReminders",
+    "cameraHeadTracking",
+    "cameraPixyInvertX",
+    "cameraPixyInvertY",
+    "cameraPixyTracking",
     "chatVisible",
     "autoStartListening",
     "vad",
@@ -496,6 +499,19 @@ def validated_settings(values):
         elif key in ("cameraArrivalSeconds", "cameraDepartureSeconds", "cameraConfidence"):
             lower, upper = (0.1, 1) if key == "cameraConfidence" else (0.5, 3600)
             valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
+        elif key == "cameraHeadTurnStrength":
+            valid = type(value) is int and 0 <= value <= 200
+        elif key == "cameraPixyCenter":
+            valid = value is None or (
+                isinstance(value, dict)
+                and value.keys() == {"pan", "tilt"}
+                and type(value["pan"]) is int
+                and -150 <= value["pan"] <= 150
+                and type(value["tilt"]) is int
+                and -90 <= value["tilt"] <= 90
+            )
+        elif key == "cameraPixyZoom":
+            valid = type(value) is int and 100 <= value <= 150
         elif key == "musicBpmTolerance":
             valid = type(value) is int and 0 <= value <= 50
         elif key == "ollamaNumGpu":
@@ -530,6 +546,9 @@ class Store(TopicStorage, KnowledgeStorage):
                     "cameraArrivalSeconds",
                     "cameraDepartureSeconds",
                     "cameraConfidence",
+                    "cameraHeadTurnStrength",
+                    "cameraPixyCenter",
+                    "cameraPixyZoom",
                     "systemAnimationRules",
                     "languageProfiles",
                     "avatarCamera",
@@ -665,6 +684,8 @@ class Store(TopicStorage, KnowledgeStorage):
                 self.config["values"].pop("autoStartConversation", None)
                 removed_jarvis_idle = "jarvisIdle" in self.config["values"]
                 self.config["values"].pop("jarvisIdle", None)
+                removed_native_reminders = "nativeReminders" in self.config["values"]
+                self.config["values"].pop("nativeReminders", None)
                 migrated_jarvis_layers = migrate_jarvis_layers(self.config["values"])
                 migrated_jarvis = self.config["values"].get("avatarDisplayMode") == "jarvis"
                 migrated_question_event = self._migrate_question_input_event()
@@ -695,6 +716,7 @@ class Store(TopicStorage, KnowledgeStorage):
                 or migrated_jarvis
                 or migrated_jarvis_layers
                 or removed_jarvis_idle
+                or removed_native_reminders
                 or migrated_question_event
                 or migrated_knowledge_event
                 or migrated_genders
@@ -721,7 +743,7 @@ class Store(TopicStorage, KnowledgeStorage):
         with self.connection() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if (
-                version not in (0, 3, 4)
+                version not in (0, 3, 4, 5, 6)
                 or version == 0
                 and db.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversations'"
@@ -770,6 +792,20 @@ class Store(TopicStorage, KnowledgeStorage):
             db.execute("""CREATE TABLE IF NOT EXISTS avatar_animations (
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL, size INTEGER NOT NULL,
                 sha256 TEXT NOT NULL, meta TEXT NOT NULL, created_at TEXT NOT NULL)""")
+            memory_columns = {row["name"] for row in db.execute("PRAGMA table_info(memories)")}
+            if "usage_mode" not in memory_columns:
+                db.execute(
+                    """ALTER TABLE memories ADD COLUMN usage_mode TEXT NOT NULL DEFAULT 'automatic'
+                       CHECK (usage_mode IN ('automatic', 'on-demand'))"""
+                )
+            for column in ("title", "author"):
+                if column not in memory_columns:
+                    db.execute(f"ALTER TABLE memories ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            if version in (3, 4, 5):
+                for event in ("insert", "update", "delete"):
+                    db.execute(f"DROP TRIGGER IF EXISTS memories_search_{event}")
+                db.execute("DROP TABLE IF EXISTS memories_search")
+                db.execute("DROP VIEW IF EXISTS memories_search_content")
             initialize_topics(db)
             initialize_knowledge(db)
             if version == 3:
@@ -790,7 +826,7 @@ class Store(TopicStorage, KnowledgeStorage):
                           AND m.model NOT LIKE 'local-%'
                     )"""
                 )
-            db.execute("PRAGMA user_version=4")
+            db.execute("PRAGMA user_version=6")
         NotificationHistory(self.directory)
         with self.connection() as db:
             referenced = {
@@ -1218,36 +1254,93 @@ class Store(TopicStorage, KnowledgeStorage):
                 )
             ]
 
-    def _save_memory(self, db, identifier, content, conversation_id=None, message_id=None):
+    def _save_memory(
+        self,
+        db,
+        identifier,
+        content,
+        conversation_id=None,
+        message_id=None,
+        *,
+        usage_mode=None,
+        title=None,
+        author="user",
+        set_source=False,
+    ):
+        if usage_mode is not None and usage_mode not in ("automatic", "on-demand"):
+            raise ValueError("Invalid memory usage mode.")
+        if title is not None and (not isinstance(title, str) or len(title) > 120):
+            raise ValueError("Invalid memory title.")
+        if title is not None:
+            title = title.strip()
+        limit = 6000 if identifier is not None or usage_mode is not None else 1000
+        minimum = 0 if title else 1
         if (
             not isinstance(content, str)
-            or not 0 < len(content.strip()) <= 1000
+            or not minimum <= len(content.strip()) <= limit
             or any(ord(c) < 32 and c not in "\n\r\t" for c in content)
         ):
-            raise ValueError("A memory must contain 1 to 1,000 characters.")
+            raise ValueError(f"A memory must contain {minimum} to {limit:,} characters.")
         stamp = now()
         if identifier is not None:
             if not db.execute(
-                "UPDATE memories SET content=?,updated_at=? WHERE id=? AND deleted_at IS NULL",
-                (content.strip(), stamp, identifier),
+                """UPDATE memories SET content=?, updated_at=?, usage_mode=coalesce(?, usage_mode),
+                          title=coalesce(?, title), author=?,
+                          conversation_id=CASE WHEN ? THEN ? ELSE conversation_id END,
+                          message_id=CASE WHEN ? THEN ? ELSE message_id END
+                   WHERE id=? AND deleted_at IS NULL""",
+                (
+                    content.strip(),
+                    stamp,
+                    usage_mode,
+                    title,
+                    author,
+                    set_source,
+                    conversation_id,
+                    set_source,
+                    message_id,
+                    identifier,
+                ),
             ).rowcount:
                 raise ValueError("Memory not found.")
+            if set_source:
+                db.execute("DELETE FROM deleted_memory_sources WHERE memory_id=?", (identifier,))
             return identifier
         existing = db.execute(
-            "SELECT id FROM memories WHERE content=? AND deleted_at IS NULL", (content.strip(),)
+            """SELECT id,usage_mode FROM memories
+               WHERE content=? AND title=? AND deleted_at IS NULL ORDER BY id LIMIT 1""",
+            (content.strip(), title or ""),
         ).fetchone()
         if existing:
+            if usage_mode is not None and usage_mode != existing["usage_mode"]:
+                raise ValueError(
+                    "This memory already exists. Edit its usage mode in the saved entry."
+                )
             return existing[0]
         identifier = uuid.uuid4().hex
         db.execute(
-            "INSERT INTO memories(id,content,created_at,updated_at,conversation_id,message_id) VALUES (?,?,?,?,?,?)",
-            (identifier, content.strip(), stamp, stamp, conversation_id, message_id),
+            """INSERT INTO memories
+               (id,content,created_at,updated_at,conversation_id,message_id,usage_mode,title,author)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (
+                identifier,
+                content.strip(),
+                stamp,
+                stamp,
+                conversation_id,
+                message_id,
+                usage_mode or "automatic",
+                title or "",
+                author,
+            ),
         )
         return identifier
 
-    def save_memory(self, identifier, content):
+    def save_memory(self, identifier, content, *, usage_mode=None, title=None):
         with self.lock, self.connection() as db:
-            identifier = self._save_memory(db, identifier, content)
+            identifier = self._save_memory(
+                db, identifier, content, usage_mode=usage_mode, title=title
+            )
         self.backup_safe()
         return identifier
 
@@ -1454,7 +1547,9 @@ class Store(TopicStorage, KnowledgeStorage):
                 ).fetchone()
                 if row is None:
                     raise ValueError("Memory source message was not found.")
-                memory_id = self._save_memory(db, None, memory_text, row[0], row[1])
+                memory_id = self._save_memory(
+                    db, None, memory_text, row[0], row[1], author="assistant"
+                )
                 knowledge_changed = bool(
                     db.execute(
                         "SELECT 1 FROM memories WHERE id=? AND message_id=?",

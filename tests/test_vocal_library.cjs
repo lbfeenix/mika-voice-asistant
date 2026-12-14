@@ -249,7 +249,6 @@ w.HTMLDialogElement.prototype.close = function (value) {
         name: 'Sample',
         gender: 'feminine',
         eligible: true,
-        converted: false,
         builtin: true,
       },
     ],

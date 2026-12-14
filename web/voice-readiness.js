@@ -124,6 +124,7 @@
         }
       }
       render();
+      window.dispatchEvent(new CustomEvent('hlas:speaker-mute', { detail: { muted } }));
     });
     window.addEventListener('hlas:ui-language', render);
     // The browser's default output is usable even when it hides output devices.

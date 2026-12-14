@@ -13,7 +13,7 @@ stahuje váhy vybraného modelu z Hugging Face.
 
 Na jednom portu může běžet pouze jedna instance serveru. Před spuštěním nové verze ukonči starý server pomocí Ctrl+C; jinak může prohlížeč načíst nové soubory stránky, ale staré nastavení z paměti běžícího procesu. Obsazený port se při startu odmítne ještě před načtením úložiště.
 
-1. Při první instalaci spusť `setup.cmd` ([Python 3.13](https://www.python.org/downloads/) a internet). Základ instaluje [Piper](https://github.com/OHF-Voice/piper1-gpl) s českým ženským hlasem Kasandra a anglickým ženským hlasem Amy (oba medium); neinstaluje STT, XTTS ani CosyVoice.
+1. Při první instalaci spusť `setup.cmd` ([Python 3.13](https://www.python.org/downloads/) a internet). Základ instaluje [Piper](https://github.com/OHF-Voice/piper1-gpl) s českým ženským hlasem Kasandra a anglickým ženským hlasem Amy (oba medium); neinstaluje Whisper STT ani XTTS.
 2. Spusť `start.cmd`. Otevře se http://127.0.0.1:8765/.
 3. Pro hlasový vstup nainstaluj STT v **Nastavení → Hlasové komponenty**. Při první instalaci lze alternativně spustit `setup_stt.cmd` a restartovat Miku. Povol mikrofon v Edge / Chrome, vyber headset a klikni **Připojit mikrofon**. Psaný rozhovor a řeč Piperu fungují bez STT.
 
@@ -29,13 +29,13 @@ zachované. Aktualizace `requirements.txt` neodinstaluje staré balíčky STT an
 
 ### Správa volitelných hlasových komponent
 
-V **Nastavení → Hlasové komponenty** jsou samostatné karty pro Whisper STT, XTTS a převod zvuků CosyVoice. Zobrazují přítomnost prostředí a modelů, orientační velikost stažení a instalace, požadované volné místo a skutečně obsazené místo prostředí a zachovaných modelů. Odhady jsou rezervy pro plánování, nikoli přesně změřené kompletní instalace všech volitelných enginů; katalog je v `data/components.json`. Pevné odkazy se při měření obsazeného místa počítají jednou v každé složce. Sdílení s další mezipamětí může snížit prostor skutečně uvolněný odinstalací. Velikosti se měří na pozadí při prvním otevření, po operaci a po ručním obnovení. CosyVoice zobrazuje velikost pomocných souborů a instalační cache samostatně.
+V **Nastavení → Hlasové komponenty** jsou samostatné karty pro Whisper STT a XTTS. Zobrazují přítomnost prostředí a modelů, orientační velikost stažení a instalace, požadované volné místo a skutečně obsazené místo prostředí a zachovaných modelů. Odhady jsou rezervy pro plánování, nikoli přesně změřené kompletní instalace všech volitelných enginů; katalog je v `data/components.json`. Pevné odkazy se při měření obsazeného místa počítají jednou v každé složce. Sdílení s další mezipamětí může snížit prostor skutečně uvolněný odinstalací. Velikosti se měří na pozadí při prvním otevření, po operaci a po ručním obnovení.
 
-**Nainstalovat komponentu** nebo **Opravit nebo opakovat instalaci** spustí jednu operaci na pozadí. Rozhraní průběžně zobrazuje kroky a výstup instalátoru, u ověřovaného stahování modelu XTTS také počet stažených bajtů. Pokud instalátor přesné bajty nehlásí, indikátor zůstává neurčitý. Úplný protokol je v `logs/component-*.log`; stav poslední operace v `.local/component-operation.json` umožní po restartu upozornit na přerušení a nabídnout opakování. Instalace STT z aplikace zahrnuje vybraný lokální model Whisper. Při zvoleném online přepisu stáhne výchozí model Whisper a zachová výběr online přepisu; samostatný `setup_stt.cmd` dál instaluje pouze prostředí. Před instalací se kontroluje volné místo. Souběžné hlasové zpracování, příprava zvuků nebo stahování modelů zabrání změně prostředí; psaný rozhovor zůstává dostupný.
+**Nainstalovat komponentu** nebo **Opravit nebo opakovat instalaci** spustí jednu operaci na pozadí. Rozhraní průběžně zobrazuje kroky a výstup instalátoru, u ověřovaného stahování modelu XTTS také počet stažených bajtů. Pokud instalátor přesné bajty nehlásí, indikátor zůstává neurčitý. Úplný protokol je v `logs/component-*.log`; stav poslední operace v `.local/component-operation.json` umožní po restartu upozornit na přerušení a nabídnout opakování. Instalace STT z aplikace zahrnuje vybraný lokální model Whisper. Při zvoleném online přepisu stáhne výchozí model Whisper a zachová výběr online přepisu; samostatný `setup_stt.cmd` dál instaluje pouze prostředí. Před instalací se kontroluje volné místo. Souběžné hlasové zpracování nebo stahování modelů zabrání změně prostředí; psaný rozhovor zůstává dostupný.
 
-**Odinstalovat prostředí** odstraňuje pouze výchozí spravované `.local/stt-venv`, `.local/xtts-venv` nebo `.local/cosyvoice/venv`. Zachová modely, zdroje a cache CosyVoice, nahrané originály i hotové zvukové varianty a vlastní výběr hlasu. Komponentu současně vypne přes `componentManagement.disabled` v `.local/config.json`; úspěšná instalace ji opět zapne. Tím se zabrání okamžitému automatickému stažení odstraněného XTTS nebo návratu k původnímu STT v `.venv`. Výchozí prázdný seznam je v `config.defaults.json`; explicitní prázdná hodnota se nepřepisuje. Hlavní `.venv`, vlastní cesty, sdílená prostředí a adresářové odkazy se tímto ovládáním nemažou. CosyVoice zůstává dostupný pro samostatné experimenty; aplikace jej pro hlasové projevy ani běžné TTS nepoužívá.
+**Odinstalovat prostředí** odstraňuje pouze výchozí spravované `.local/stt-venv` nebo `.local/xtts-venv`. Zachová modely, nahrané originály i hotové zvukové varianty a vlastní výběr hlasu. Komponentu současně vypne přes `componentManagement.disabled` v `.local/config.json`; úspěšná instalace ji opět zapne. Tím se zabrání okamžitému automatickému stažení odstraněného XTTS nebo návratu k původnímu STT v `.venv`. Výchozí prázdný seznam je v `config.defaults.json`; explicitní prázdná hodnota se nepřepisuje. Hlavní `.venv`, vlastní cesty, sdílená prostředí a adresářové odkazy se tímto ovládáním nemažou.
 
-**Promazat cache** u CosyVoice odstraní stažené instalační balíčky `uv` z `.local/cosyvoice/cache`. **Promazat sdílenou cache** vymaže instalační balíčky `pip` v `.local/component-cache/pip`, které používají Whisper a XTTS i pomocný instalátor CosyVoice. Obě akce lze spustit se zachovaným prostředím i po jeho odinstalaci. Další instalace nebo oprava podle potřeby balíčky stáhne znovu. Před čištěním dokonči případnou instalaci spuštěnou mimo Miku.
+**Promazat sdílenou cache** vymaže instalační balíčky `pip` v `.local/component-cache/pip`, které používají Whisper a XTTS. Tuto akci lze spustit se zachovaným prostředím i po jeho odinstalaci. Další instalace nebo oprava podle potřeby balíčky stáhne znovu. Před čištěním dokonči případnou instalaci spuštěnou mimo Miku.
 
 **Odstranit stažené modely** odstraní modely vybrané komponenty ve výchozím spravovaném umístění a vypne ji do další instalace. **Odstranit modely Piperu** odstraní stažené hlasy Piperu. Při dalším použití Piper stáhne vybraný hlas znovu. Změna poskytovatele STT, LLM nebo TTS soubory nemaže. Modely Ollamy spravuje samotná Ollama.
 
@@ -43,7 +43,7 @@ V **Nastavení → Hlasové komponenty** jsou samostatné karty pro Whisper STT,
 
 ### Velikost čistého základu
 
-Dne 17. listopadu 2026 byla vytvořena oddělená čistá instalace na Windows s Pythonem 3.13.7, bez STT/XTTS/CosyVoice, stažených kamerových komponent, experimentálních dat a osobních nastavení či historie. Import serveru a skutečná syntéza oběma hlasy prošly bez volitelných enginů.
+Dne 17. listopadu 2026 byla vytvořena oddělená čistá instalace na Windows s Pythonem 3.13.7, bez Whisperu a XTTS, stažených kamerových komponent, experimentálních dat a osobních nastavení či historie. Import serveru a skutečná syntéza oběma hlasy prošly bez volitelných enginů.
 
 | Část | Velikost souborů | Obsazené místo |
 |---|---:|---:|
@@ -75,7 +75,19 @@ v prohlížeči pro místní adresu Miky povolené automatické přehrávání z
 
 ## Nápověda v aplikaci
 
-Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno se záložkami **Readme** a **Povely**. Readme nabízí témata dokumentace v jazyce rozhraní. Povely zobrazují aktuální hlasové a psané příkazy podle jazyka rozhovoru a nastavení. Zobrazují také systémové události bez spouštěcí fráze v aktuálním jazyce. U těchto událostí je ve sloupci s povelem pomlčka. Kliknutím na název akce otevřeš nastavení její reakce. Okno zavřeš tlačítkem **Zavřít** nebo klávesou Escape. Přehled se načítá z `README.md` nebo `README.cs.md` a jednotlivá témata z adresáře `docs/`, takže aktualizace dokumentace zároveň aktualizuje nápovědu v aplikaci.
+Tlačítko **Nápověda** je dostupné v horní liště rozhovoru. Otevře posuvné okno se záložkami
+**Readme**, **Další plány** a **Povely**. Readme nabízí úvod a témata dokumentace v jazyce rozhraní.
+Odkazy v seznamu kapitol nahoře přejdou na příslušný nadpis otevřené stránky.
+Další plány zobrazují Future Work s odkazy na otevřené úkoly vlevo a odložené vpravo. Na úzké
+obrazovce jsou oba seznamy pod sebou. Readme a Další plány se načítají přímo ze souborů
+`README`, `FUTURE_WORK` a témat v adresáři `docs/` v odpovídající jazykové verzi.
+
+Povely zobrazují aktuální hlasové a psané příkazy podle jazyka rozhovoru a nastavení. Zobrazují
+také systémové události bez spouštěcí fráze v aktuálním jazyce. U těchto událostí je ve sloupci s
+povelem pomlčka. Kliknutím na název akce otevřeš nastavení její reakce. Okno zavřeš tlačítkem
+**Zavřít** nebo klávesou Escape.
+Po posunutí obsahu se dole uprostřed zobrazí tlačítko **Nahoru**, které vrátí otevřenou záložku
+na začátek.
 
 ## Zásadní požadavek: nezávislé volitelné komponenty
 

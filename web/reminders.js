@@ -10,10 +10,17 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     items = [],
     polling = false,
     disposed = false,
+    playingReminder = false,
     timer,
     controller;
   const t = (value) => window.HlasI18n?.t(value) || value;
-  const api = async (body) => {
+  const canSpeak = () =>
+    !disposed &&
+    window.HlasSpeech?.enabled &&
+    !window.HlasResources?.active &&
+    el('toggleMikaSound')?.dataset.state !== 'muted' &&
+    el('reactionVolume')?.value !== '0';
+  const api = async (body, keepalive = false) => {
     const response = await fetch(
       '/api/reminders',
       body
@@ -21,6 +28,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Local-Token': csrf },
             body: JSON.stringify(body),
+            keepalive,
           }
         : {},
     );
@@ -96,51 +104,44 @@ import { confirmDeletion } from './confirm-deletion.mjs';
       csrf = result.csrf;
       for (const item of result.events || []) {
         if (item.event === 'reminder-fired') {
-          const googleReminder = ['google-calendar', 'google-tasks'].includes(item.reminder.source);
-          if (!googleReminder) status.textContent = `Reminder: ${item.reminder.text}`;
-          if (
-            result.nativeReminders ||
-            window.HlasResources?.nativeReminders ||
-            window.HlasResources?.active
-          )
-            continue;
-          let reminder = item.reminder;
-          let claim;
-          if (googleReminder) {
-            ({ claim } = await api({ action: 'claim-google', id: reminder.id }));
-            if (!claim) continue;
-            reminder = claim.item;
-          }
-          if (claim) status.textContent = `Reminder: ${reminder.text}`;
+          if (!canSpeak()) continue;
+          const { claim } = await api({ action: 'claim-voice', id: item.reminder.id });
+          if (!claim) continue;
+          const reminder = claim.item;
           let played = false;
           try {
+            if (!canSpeak()) continue;
+            playingReminder = true;
+            status.textContent = `Reminder: ${reminder.text}`;
             const detail = { event: item.event, text: reminder.text };
             window.dispatchEvent(new CustomEvent('hlas:local-event-completed', { detail }));
             window.dispatchEvent(new CustomEvent('hlas:reminder-fired', { detail: reminder }));
-            played = Boolean(
-              await (detail.processed ||
-                new Promise((resolve) => {
-                  let started = false;
-                  const accepted = window.HlasSpeech?.previewRemark({
-                    text: reminder.text,
-                    reaction: true,
-                    onPlay: () => {
-                      started = true;
-                    },
-                    onEnd: (error) => resolve(started && !error),
-                  });
-                  if (!accepted) resolve(false);
-                })),
-            );
+            const completed = await (detail.processed ||
+              new Promise((resolve) => {
+                let started = false;
+                const accepted = window.HlasSpeech.previewRemark({
+                  text: reminder.text,
+                  reaction: true,
+                  failOnBlocked: true,
+                  onPlay: () => {
+                    started = true;
+                  },
+                  onEnd: (error) => resolve(started && !error),
+                });
+                if (!accepted) resolve(false);
+              }));
+            played = Boolean(completed && canSpeak());
           } finally {
-            if (claim)
-              await api({ action: 'finish-google', id: reminder.id, token: claim.token, played });
-          }
-          if (played && !claim) {
-            const acknowledged = await api({ action: 'acknowledge', id: reminder.id });
-            result.items = result.items.map((entry) =>
-              entry.id === reminder.id ? acknowledged.item : entry,
+            playingReminder = false;
+            const { item: completed } = await api(
+              { action: 'finish-voice', id: reminder.id, token: claim.token, played },
+              true,
             );
+            if (completed) {
+              result.items = result.items.map((entry) =>
+                entry.id === reminder.id ? completed : entry,
+              );
+            }
           }
         } else window.HlasReactions?.request(item.event);
       }
@@ -165,8 +166,14 @@ import { confirmDeletion } from './confirm-deletion.mjs';
     }
   })();
   window.addEventListener('hlas:ui-language', render);
+  const stopIfUnavailable = () => {
+    if (playingReminder && !canSpeak()) window.HlasSpeech.stopRemark();
+  };
+  window.addEventListener('hlas:speaker-mute', stopIfUnavailable);
+  el('reactionVolume')?.addEventListener('input', stopIfUnavailable);
   window.addEventListener('pagehide', () => {
     disposed = true;
+    stopIfUnavailable();
     clearTimeout(timer);
     controller?.abort();
   });

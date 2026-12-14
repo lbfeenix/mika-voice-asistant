@@ -21,7 +21,7 @@ from pathlib import Path
 from mika import server
 
 assert server.MODEL is None and server.RECOGNITION.process is None
-for package in ('faster_whisper', 'torch', 'TTS', 'cosyvoice'):
+for package in ('faster_whisper', 'torch', 'TTS'):
     assert importlib.util.find_spec(package) is None, package
 for language, voice in [('cs', 'cs_CZ-kasandra-medium'), ('en', 'en_US-amy-medium')]:
     samples = json.loads(Path(f'data/tts-listening-samples.{language}.json').read_text(encoding='utf-8'))
@@ -59,17 +59,11 @@ def measure(directory):
             "setup.cmd",
             "setup_stt.cmd",
             "setup_xtts.cmd",
-            "setup_cosyvoice.cmd",
         ],
         cwd=ROOT,
         text=True,
     ).splitlines()
-    excluded = json.loads((ROOT / "data/base-installation.json").read_text(encoding="utf-8"))[
-        "excludedDataFiles"
-    ]
     for name in files:
-        if name.startswith("data/") and Path(name).name in excluded:
-            continue
         source = ROOT / name
         if source.is_file():
             destination = directory / name
@@ -132,7 +126,7 @@ def measure(directory):
         "limitations": [
             "The virtual environment depends on host Python; no standalone Python runtime or desktop wrapper has been built.",
             "Disk allocation is measured per tree; cross-tree hard links are not deduplicated.",
-            "No optional STT, XTTS, CosyVoice, camera downloads, experimental evaluation data, user settings, user audio or history were copied.",
+            "No optional STT, XTTS, camera downloads, user settings, user audio or history were copied.",
         ],
         "logFile": str(log_path),
     }

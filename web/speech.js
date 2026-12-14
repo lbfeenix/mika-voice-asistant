@@ -433,6 +433,10 @@
         },
         () => {
           if (valid(s) && s.current === item) {
+            if (s.failOnBlocked) {
+              fail(s, new Error('Playback was blocked. Try the remark again.'));
+              return;
+            }
             playbackBlocked = true;
             status('The browser blocked audio. Click Enable audio to play the queued speech.');
             buttons();
@@ -1091,6 +1095,7 @@
       cacheAudio = false,
       segment = false,
       waitForAudio = false,
+      failOnBlocked = false,
     }) {
       if (!available()) return false;
       if (duringCapture && !window.HlasListener?.capturePlaybackAllowed) return false;
@@ -1112,6 +1117,7 @@
       s.canPlay = canPlay;
       s.segmented = segment;
       s.waitForAudio = waitForAudio;
+      s.failOnBlocked = failOnBlocked;
       s.text.push(...(segment ? s.parser.push(text, true) : [text]));
       pump();
       return true;

@@ -320,12 +320,16 @@
     el('chatMessageReferencePreview').textContent = messageReference?.preview || '';
     el('chatMessageReferenceCloud').hidden = !llmEnabled() || !cloudModel();
     el('clearChatMessageReference').disabled = sending;
-    const local = !messageReference && !!localCommand(el('question').value.trim(), true);
+    const searchMemory = el('searchSavedMemory');
+    const searchingMemory = llmEnabled() && searchMemory.checked;
+    const local =
+      !searchingMemory && !messageReference && !!localCommand(el('question').value.trim(), true);
     const remember =
+      !searchingMemory &&
       !messageReference &&
       window.HlasMemory?.isCommand(el('question').value) &&
       !window.HlasAttachments?.hasFiles();
-    const briefing = !messageReference && isBriefing(el('question').value);
+    const briefing = !searchingMemory && !messageReference && isBriefing(el('question').value);
     const localOnly =
       !messageReference &&
       !llmEnabled() &&
@@ -341,6 +345,7 @@
     el('useTranscript').disabled = !latestTranscript || pending;
     el('question').disabled = sending || changingAccount;
     el('webSearch').disabled = !llmEnabled() || pending;
+    searchMemory.disabled = !llmEnabled() || pending;
     el('browserLocation').disabled = pending;
     el('staticLocation').disabled = pending;
     window.HlasAttachments?.setBusy(pending);
@@ -1130,11 +1135,17 @@
     renderKey = '';
     const question = el('question').value.trim();
     const reference = messageReference;
+    const searchMemory = el('searchSavedMemory');
+    const searchingMemory = llmEnabled() && searchMemory.checked;
+    if (automatic && searchingMemory) {
+      message('Review and send the memory search manually.');
+      return;
+    }
     if (reference && automatic) {
       message('Review and send the follow-up manually.');
       return;
     }
-    const local = !reference && localCommand(question);
+    const local = !searchingMemory && !reference && localCommand(question);
     if (local) {
       el('question').value = '';
       message(local.status || 'Local command executed.');
@@ -1142,8 +1153,11 @@
       return;
     }
     const remember =
-      !reference && window.HlasMemory?.isCommand(question) && !window.HlasAttachments?.hasFiles();
-    const briefing = !reference && isBriefing(question);
+      !searchingMemory &&
+      !reference &&
+      window.HlasMemory?.isCommand(question) &&
+      !window.HlasAttachments?.hasFiles();
+    const briefing = !searchingMemory && !reference && isBriefing(question);
     const localOnly = briefing || !llmEnabled();
     if (!localOnly && !remember && needsCloudConfirmation()) {
       if (automatic) {
@@ -1176,6 +1190,7 @@
         question,
         ...(localOnly ? { local_only: true } : requestModel()),
         web_search: !localOnly && provider() === 'chatgpt' && el('webSearch').checked,
+        ...(searchingMemory ? { search_saved_memory: true } : {}),
         location,
         conversation_id: reference?.conversation ?? chat.conversation_id,
         ...(reference ? { reference_message_id: reference.id } : {}),
@@ -1190,6 +1205,7 @@
       lastQuestionSource = source;
       lastMessageReference = reference;
       if (messageReference === reference) messageReference = null;
+      if (searchingMemory) searchMemory.checked = false;
       el('question').value = '';
       window.HlasAttachments?.clear();
       chat = await api('/api/chat/status');
@@ -1203,6 +1219,7 @@
     }
   }
   el('sendQuestion').onclick = () => submitQuestion();
+  el('searchSavedMemory').onchange = controls;
   window.addEventListener('hlas:attachments-change', controls);
   window.addEventListener('hlas:local-commands-changed', controls);
   function interruptCurrent() {
@@ -1310,7 +1327,10 @@
   });
   el('clearVoiceQueue').onclick = clearVoiceQueue;
   window.addEventListener('hlas:voice-queue-clear', clearVoiceQueue);
-  window.addEventListener('hlas:conversation-changing', clearVoiceQueue);
+  window.addEventListener('hlas:conversation-changing', () => {
+    el('searchSavedMemory').checked = false;
+    clearVoiceQueue();
+  });
   window.addEventListener('hlas:listener-stop', clearVoiceQueue);
   window.addEventListener('hlas:speech-state', (event) => {
     speechBusy = event.detail.busy;

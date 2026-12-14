@@ -30,7 +30,7 @@ import { MusicDance, applyMusicPose, bindMusicDance } from './avatar-music.mjs';
 import { MusicLegs } from './avatar-music-legs.mjs';
 import { MusicAnimations } from './music-animations.mjs';
 
-import { AvatarCamera, blockShiftLeftDrag } from './avatar-camera.mjs';
+import { AvatarCamera, AvatarHeadView, blockShiftLeftDrag } from './avatar-camera.mjs';
 import { AvatarRenderLoop } from './avatar-render-loop.mjs';
 import { releaseAvatarRenderBuffers } from './avatar-render-resources.mjs';
 import { AvatarLighting } from './avatar-lighting.mjs';
@@ -103,6 +103,16 @@ let visible = true,
 let viewWidth = 0,
   viewHeight = 0;
 let cameraState = null;
+const headView = new AvatarHeadView();
+window.addEventListener('hlas:camera-head-offset', ({ detail }) => {
+  headView.sample(detail, performance.now());
+});
+window.addEventListener('hlas:camera-pixy-offset', ({ detail }) => {
+  headView.samplePixy(detail, performance.now());
+});
+window.addEventListener('hlas:camera-image-motion', ({ detail }) => {
+  headView.sampleImageMotion(detail, performance.now());
+});
 const orbitAnchor = new THREE.Vector3();
 const orbitVertex = new THREE.Vector3();
 const orbitCamera = new THREE.Matrix4();
@@ -395,34 +405,34 @@ function resize() {
   if (cameraState) cameraState.resize();
   else frameCamera();
 }
-function updateOrbitFraming() {
+function updateOrbitFraming(view = camera) {
   const portraitDistance = cameraFrame(
     'portrait',
-    orbitVertex.setFromMatrixColumn(camera.matrixWorld, 2),
-    camera.aspect,
+    orbitVertex.setFromMatrixColumn(view.matrixWorld, 2),
+    view.aspect,
   ).distance;
   const cameraDistance = camera.position.distanceTo(controls.target);
   const zoomRange = Math.max(0, orbitBodyDistance - portraitDistance);
   const zoomWithinRange = THREE.MathUtils.clamp(cameraDistance - portraitDistance, 0, zoomRange);
   // Cancel changes in depth within the preset range, keeping each bubble's relative depth.
-  const anchorDepth = -orbitVertex.copy(orbitAnchor).applyMatrix4(camera.matrixWorldInverse).z;
+  const anchorDepth = -orbitVertex.copy(orbitAnchor).applyMatrix4(view.matrixWorldInverse).z;
   const depthOffset = zoomRange > 0 ? cameraDistance - zoomWithinRange - anchorDepth : 0;
-  if (!orbitCamera.equals(camera.matrixWorld) || depthOffset !== orbitDepthOffset) {
-    orbitCamera.copy(camera.matrixWorld);
+  if (!orbitCamera.equals(view.matrixWorld) || depthOffset !== orbitDepthOffset) {
+    orbitCamera.copy(view.matrixWorld);
     orbitDepthOffset = depthOffset;
     orbitRevision++;
   }
 }
-function projectOrbitVertex([x, y, z]) {
+function projectOrbitVertex([x, y, z], view = camera) {
   orbitVertex
     .set(x * orbitUnit, -y * orbitUnit, z * orbitUnit)
     .add(orbitAnchor)
-    .applyMatrix4(camera.matrixWorldInverse);
+    .applyMatrix4(view.matrixWorldInverse);
   const distance = -orbitVertex.z;
-  if (distance <= camera.near || distance >= camera.far) return null;
-  const projectionScale = (camera.projectionMatrix.elements[5] * viewHeight * orbitUnit) / 2;
-  const bubbleDistance = Math.max(camera.near, distance + orbitDepthOffset);
-  orbitVertex.applyMatrix4(camera.projectionMatrix);
+  if (distance <= view.near || distance >= view.far) return null;
+  const projectionScale = (view.projectionMatrix.elements[5] * viewHeight * orbitUnit) / 2;
+  const bubbleDistance = Math.max(view.near, distance + orbitDepthOffset);
+  orbitVertex.applyMatrix4(view.projectionMatrix);
   return {
     x: ((1 + orbitVertex.x) * viewWidth) / 2,
     y: ((1 - orbitVertex.y) * viewHeight) / 2,
@@ -709,7 +719,17 @@ function animate(now, dt) {
       (!!window.HlasListener?.conversationActive && !commandActivity),
   });
   vrm.update(dt);
-  shadows?.updateDirection(camera);
+  const settings = window.HlasSettings;
+  const viewCamera = headView.update(
+    camera,
+    controls.target,
+    now,
+    dt,
+    settings?.get?.('cameraHeadTurnStrength') ?? 0,
+    settings?.get?.('cameraPixyInvertX'),
+    settings?.get?.('cameraPixyInvertY'),
+  );
+  shadows?.updateDirection(viewCamera);
   const desktopSurfaces = window.HlasDesktop?.companion
     ? [ground?.floor, ground?.pedestal, ground?.custom, shadows?.floor]
         .filter(Boolean)
@@ -717,18 +737,25 @@ function animate(now, dt) {
     : [];
   for (const [object] of desktopSurfaces) object.visible = false;
   try {
-    renderer.render(scene, camera);
+    renderer.render(scene, viewCamera);
   } finally {
     for (const [object, wasVisible] of desktopSurfaces) object.visible = wasVisible;
   }
   const orbit = window.HlasProjectOrbit;
   if (orbit?.active) {
-    updateOrbitFraming();
+    updateOrbitFraming(viewCamera);
     orbitHeadBone.localToWorld(orbitHeadWorld.copy(orbitHeadLocal)).sub(orbitHeadRest);
     orbitHead.offset[0] = orbitHeadWorld.x / orbitUnit;
     orbitHead.offset[1] = -orbitHeadWorld.y / orbitUnit;
     orbitHead.offset[2] = orbitHeadWorld.z / orbitUnit;
-    orbit.paint('avatar', viewWidth, viewHeight, orbitRevision, projectOrbitVertex, orbitHead);
+    orbit.paint(
+      'avatar',
+      viewWidth,
+      viewHeight,
+      orbitRevision,
+      (point) => projectOrbitVertex(point, viewCamera),
+      orbitHead,
+    );
   }
   const state = playing
     ? 'I am speaking'
@@ -1009,12 +1036,14 @@ async function init() {
   window.HlasAvatarDesktopHit = (x, y) =>
     systemAvatar
       ? window.HlasJarvis.hitTest(x, y)
-      : active() && vrm && picker.pick(x, y, el('avatarCanvas'), vrm, camera)?.part !== 'outside';
+      : active() &&
+        vrm &&
+        picker.pick(x, y, el('avatarCanvas'), vrm, headView.view ?? camera)?.part !== 'outside';
   const disposePicking = bindAvatarDoubleClick(el('avatarCanvas'), {
     window,
     pick: (x, y) =>
       vrm && el('avatarEnabled').checked
-        ? picker.pick(x, y, el('avatarCanvas'), vrm, camera)
+        ? picker.pick(x, y, el('avatarCanvas'), vrm, headView.view ?? camera)
         : null,
     show: (result) => {
       if (result) {
