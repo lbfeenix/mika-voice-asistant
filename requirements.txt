@@ -1,6 +1,6 @@
 PyJWT[crypto]==2.15.1
 ddgs==9.16.1
-piper-tts==1.8.0
+piper-tts==1.9.1
 jsonschema==4.25.1
 tinytag==2.3.2
 tzdata==2026.6; sys_platform == "win32"
