@@ -34,6 +34,7 @@ class Segmenter extends AudioWorkletProcessor {
     this.enabled = false;
     this.threshold = -42;
     this.silenceMs = 2000;
+    this.startSilenceMs = 0;
     this.preRollMs = 500;
     this.startMs = 160;
     this.continuationMs = 120;
@@ -51,19 +52,22 @@ class Segmenter extends AudioWorkletProcessor {
         this.enabled = !!data.value;
         this.reset();
       }
+      if (data.type === 'start-silence' && Number.isFinite(data.value)) {
+        this.startSilenceMs = data.value;
+      }
       if (data.type === 'finalize') {
         this.finalizing = data.id;
         this.finalize();
       }
     };
   }
-  reset() {
+  reset(quiet = 0) {
     this.pre = [];
     this.preFrames = 0;
     this.blocks = [];
     this.active = false;
     this.voiced = 0;
-    this.quiet = 0;
+    this.quiet = quiet;
     this.total = 0;
     this.candidate = 0;
     this.snapshot = null;
@@ -79,7 +83,7 @@ class Segmenter extends AudioWorkletProcessor {
     // A short click may pass; sustained speech invalidates the old snapshot.
     if (valid && this.candidate > 0 && !this.frozen) return;
     this.finalizing = null;
-    if (valid) this.reset();
+    if (valid) this.reset(this.quiet);
     this.port.postMessage({ type: 'finalized', id, valid });
   }
   process(inputs) {
@@ -106,7 +110,14 @@ class Segmenter extends AudioWorkletProcessor {
       this.preFrames += mono.length;
       while (this.preFrames > (sampleRate * this.preRollMs) / 1000 && this.pre.length > 1)
         this.preFrames -= this.pre.shift().length;
-      this.candidate = audible ? this.candidate + mono.length : 0;
+      if (audible) {
+        if (this.candidate > 0 || this.quiet >= (sampleRate * this.startSilenceMs) / 1000)
+          this.candidate += mono.length;
+        this.quiet = 0;
+      } else {
+        this.candidate = 0;
+        this.quiet += mono.length;
+      }
       if (this.candidate >= (sampleRate * this.startMs) / 1000) {
         this.active = true;
         this.blocks = this.pre;

@@ -4,6 +4,7 @@
     player = el('speechPlayer');
   const preference = (key, fallback) => window.HlasSettings?.get?.(key) ?? fallback;
   const speechEnabled = () => el('speechEnabled')?.checked !== false;
+  const wholeResponse = () => el('speechWholeResponse')?.checked === true;
   const available = () => speechEnabled() && !window.HlasResources?.active;
   const speechDisabled = 'Voice playback is disabled.';
   let lastAnswer = '',
@@ -69,8 +70,10 @@
       busy || !(el('speechVoice').options || el('speechVoice').childNodes || []).length;
     el('speechSpeed').disabled = busy;
     if (el('elevenLabsTtsModel')) el('elevenLabsTtsModel').disabled = busy;
-    el('streamSpeech').disabled = busy;
-    el('splitSpeechClauses').disabled = busy;
+    if (el('geminiTtsModel')) el('geminiTtsModel').disabled = busy;
+    el('speechWholeResponse').disabled = busy;
+    el('streamSpeech').disabled = busy || wholeResponse();
+    el('splitSpeechClauses').disabled = busy || wholeResponse();
     el('xttsAudioStreaming').disabled = busy || !el('speechVoice').value.startsWith('xtts:');
     el('stopSpeech').disabled = !busy && player.paused;
     window.dispatchEvent(
@@ -245,7 +248,7 @@
     if (!valid(s)) return null;
     const cues = s.cues || window.AvatarExpressions?.parse(SpeechChunks.clean(text)).cues || [];
     const signal = s.controller.signal;
-    if (!s.voice.startsWith('elevenlabs:'))
+    if (!/^(elevenlabs|gemini):/.test(s.voice))
       await window.HlasVoiceCache?.ensureReady(s.voice, signal);
     const preparation = voicePreparations.get(s.voice);
     if (preparation) {
@@ -569,7 +572,7 @@
     if (!automatic) stop(false);
     const s = begin('single', turn, messageKey);
     s.automatic = automatic;
-    s.text.push(...(segment ? s.parser.push(text, true) : [text]));
+    s.text.push(...(segment && !wholeResponse() ? s.parser.push(text, true) : [text]));
     s.segmented = s.text.length > 1;
     pump();
   }
@@ -644,7 +647,7 @@
         );
     } catch (error) {
       report('error');
-      if (current() && /^(xtts|elevenlabs):/.test(voice) && !session)
+      if (current() && /^(xtts|elevenlabs|gemini):/.test(voice) && !session)
         status(error.message || 'Unable to prepare the selected voice.', true);
       return { error };
     }
@@ -656,11 +659,13 @@
     catalogStatus.hidden = true;
     try {
       await window.HlasSettings?.ready;
-      const online = window.HlasSettings?.speechSelection?.().engine === 'elevenlabs',
+      const engine = window.HlasSettings?.speechSelection?.().engine,
         language = el('communicationLanguage')?.value || 'cs';
       let data;
-      if (online) {
+      if (engine === 'elevenlabs') {
         data = await window.HlasElevenLabs.request('voices', { language });
+      } else if (engine === 'gemini') {
+        data = await window.HlasGemini.request('voices', { language });
       } else {
         const response = await fetch('/api/speech/voices');
         if (!response.ok) throw new Error('Unable to load voices. Restart the updated server.');
@@ -668,6 +673,11 @@
       }
       if (revision !== voiceCatalogRevision) return;
       voiceCatalog = data.voices;
+      if (engine === 'gemini' && !window.HlasSettings?.has?.('geminiTtsModel')) {
+        const saved = window.HlasSettings?.speechSelection?.().voice;
+        const model = voiceCatalog.find((voice) => voice.id === saved)?.model;
+        el('geminiTtsModel').value = model || preference('geminiTtsModel', 'gemini-3.8-flash-tts');
+      }
       renderVoiceOptions();
       const selection = window.HlasSettings?.speechSelection?.();
       if (!selection) {
@@ -717,18 +727,27 @@
         (voice) =>
           (voice.selectable !== false || voice.unavailability) &&
           (!selection || voice.engine === selection.engine) &&
-          (!voice.language || voice.language === language),
+          (!voice.language || voice.language === language) &&
+          (voice.engine !== 'gemini' || voice.model === el('geminiTtsModel').value),
       )
       .sort(
         (a, b) => Number(b.system === true) - Number(a.system === true) || compare(a.name, b.name),
       );
     const selectable = choices.filter((voice) => voice.selectable !== false);
     const saved = selection ? selection.voice : window.HlasSettings?.get?.('speechVoice');
+    const preferredSpeaker = voiceCatalog.find(
+      (voice) => voice.id === (saved || selected),
+    )?.speaker;
+    const equivalentGemini =
+      selection?.engine === 'gemini' && preferredSpeaker
+        ? selectable.find((voice) => voice.speaker === preferredSpeaker)?.id
+        : undefined;
     const explicitEmpty = saved === '' && (selection || window.HlasSettings?.has?.('speechVoice'));
     const defaultVoice = window.HlasSettings?.defaults?.languageProfiles?.[language]?.speechVoice;
     const desired = explicitEmpty
       ? ''
       : selectable.find((voice) => voice.id === saved)?.id ||
+        equivalentGemini ||
         selectable.find((voice) => voice.id === selected)?.id ||
         selectable.find((voice) => voice.id === defaultVoice && voice.installed)?.id ||
         selectable.find((voice) => voice.installed)?.id ||
@@ -746,7 +765,7 @@
       const option = new Option(
         voice.unavailability
           ? voice.name + ' · ' + t(voice.unavailability)
-          : voice.engine === 'elevenlabs'
+          : ['elevenlabs', 'gemini'].includes(voice.engine)
             ? voice.name
             : voice.name + ' · ' + availability,
         voice.id,
@@ -776,6 +795,16 @@
   el('speechEngine')?.addEventListener('change', () => {
     window.HlasSettings.setSpeechEngine(el('speechEngine').value);
     reloadSelectedEngine();
+  });
+  el('geminiTtsModel')?.addEventListener('change', () => {
+    if (window.HlasSettings?.speechSelection?.().engine !== 'gemini') return;
+    const previous = el('speechVoice').value;
+    renderVoiceOptions();
+    if (previous !== el('speechVoice').value) el('speechVoice').dispatchEvent(new Event('change'));
+    buttons();
+  });
+  window.addEventListener('hlas:gemini-key', () => {
+    if (window.HlasSettings?.speechSelection?.().engine === 'gemini') reloadSelectedEngine();
   });
   window.addEventListener('hlas:elevenlabs-key', () => {
     if (window.HlasSettings?.speechSelection?.().engine === 'elevenlabs') reloadSelectedEngine();
@@ -836,6 +865,7 @@
     if (
       !own ||
       !el('autoSpeak').checked ||
+      wholeResponse() ||
       !el('streamSpeech').checked ||
       !el('speechVoice').value ||
       suppressedTurns.has(turn)
@@ -892,6 +922,8 @@
     speak(event.detail.text, null, false, event.detail.messageKey);
   });
   el('stopSpeech').onclick = () => stop();
+  el('speechWholeResponse').addEventListener('change', buttons);
+  window.HlasSettings?.ready?.then(buttons);
   el('autoSpeak').onchange = () => {
     if (el('autoSpeak').checked) return;
     if (activeAnswerTurn !== null) suppressedTurns.add(activeAnswerTurn);
@@ -1101,7 +1133,7 @@
       if (duringCapture && !window.HlasListener?.capturePlaybackAllowed) return false;
       if (reaction && session?.kind === 'remark' && !session.reaction) stop(false);
       let voice = el('speechVoice').value;
-      if (localSpeech && (!voice || voice.startsWith('elevenlabs:'))) {
+      if (localSpeech && (!voice || /^(elevenlabs|gemini):/.test(voice))) {
         const language = el('communicationLanguage')?.value || 'cs';
         voice =
           preference('languageProfiles', {})[language]?.speechVoices?.piper ||

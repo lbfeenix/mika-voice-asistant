@@ -33,6 +33,7 @@ from mika.elevenlabs import (
 )
 from mika.speech import SPEECH_DISABLED, Speech, SpeechBusy
 from mika.xtts_backend import XttsBackend
+from mika.gemini import Gemini, is_gemini_voice
 from mika.voice_library import VoiceLibraryBusy
 from mika.vocal_reactions import VocalReactions
 from mika.vocal_generation import generation_error, reaction_model
@@ -126,6 +127,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SATELLITE_CATALOG = SatelliteCatalog(ROOT / ".local" / "jarvis-satellites.json.gz")
 BREAKPOINTS = json.loads((ROOT / "web/styles/breakpoints.json").read_text(encoding="utf-8"))
 ELEVENLABS = ElevenLabs(ROOT / ".local")
+GEMINI = Gemini(ROOT / ".local")
 HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
 GOOGLE_CONNECTION = GoogleConnection(ROOT / ".local")
 GOOGLE_SYNC = None
@@ -160,6 +162,7 @@ SPEECH = Speech(
     xtts=XttsBackend(ROOT),
     enabled=lambda: data_store().boolean_setting("speechEnabled"),
     elevenlabs=ELEVENLABS,
+    gemini=GEMINI,
     audio_cache=ROOT / ".local",
 )
 AUTH = None
@@ -2312,6 +2315,7 @@ class Handler(BaseHTTPRequestHandler):
             "/chat.js",
             "/conversation-vocals.js",
             "/elevenlabs.js",
+            "/gemini.js",
             "/speech.js",
             "/voice-readiness.js",
             "/vocal-library.js",
@@ -2459,6 +2463,33 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == "/api/chat/knowledge":
             self.knowledge_request(change=True)
+            return
+        if route == "/api/gemini":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                discard_small_request_body(self)
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                body = self.json_body(4096)
+                action = body.get("action")
+                if action == "voices":
+                    result = {"voices": GEMINI.voices(body.get("language"))}
+                elif action in ("status", "key"):
+                    if action == "key":
+                        key = body.get("key")
+                        if key and body.get("freeTier") is not True:
+                            raise ValueError(
+                                "Confirm that billing is disabled for this Gemini project."
+                            )
+                        GEMINI.save_key(key)
+                    result = {"configured": bool(GEMINI.key())}
+                else:
+                    raise ValueError("Invalid Gemini settings request.")
+                self.reply(200, result)
+            except ValueError as exc:
+                self.reply(400, {"error": str(exc)})
+            except OSError:
+                self.reply(500, {"error": "Could not save the Gemini API key."})
             return
         if route == "/api/elevenlabs":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
@@ -3138,6 +3169,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 body = self.json_body()
                 if route.endswith("/ensure"):
+                    if is_gemini_voice(body.get("id")):
+                        raise ValueError("Gemini voices do not require a local model.")
                     if is_elevenlabs_voice(body.get("id")):
                         raise ValueError("ElevenLabs voices do not require a local model.")
                     self.reply(202, SPEECH.cache.ensure(body.get("id")))
@@ -3152,7 +3185,7 @@ class Handler(BaseHTTPRequestHandler):
                         voice
                         for profile in values.get("languageProfiles", {}).values()
                         for voice in profile.get("speechVoices", {}).values()
-                        if not is_elevenlabs_voice(voice)
+                        if not is_elevenlabs_voice(voice) and not is_gemini_voice(voice)
                     )
                     if body.get("id"):
                         SPEECH._item(body["id"])

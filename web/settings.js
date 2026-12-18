@@ -44,6 +44,7 @@
     'autoSpeak',
     'speechEnabled',
     'recognitionEnabled',
+    'speechWholeResponse',
     'streamSpeech',
     'splitSpeechClauses',
     'xttsAudioStreaming',
@@ -83,6 +84,7 @@
   const selects = [
     'developmentAgent',
     'elevenLabsTtsModel',
+    'geminiTtsModel',
     'recordingPlaybackMode',
     'cameraDevice',
     'resourceMode',
@@ -97,6 +99,7 @@
     'device',
     'listenTimeout',
     'listenSilence',
+    'listenStartSilence',
     'speechVoice',
     'speechSpeed',
     'chatModel',
@@ -238,6 +241,7 @@
   const fixedSelects = new Set([
     'developmentAgent',
     'elevenLabsTtsModel',
+    'geminiTtsModel',
     'weatherProvider',
     'weatherRefreshMinutes',
     'ollamaKeepAliveSeconds',
@@ -250,6 +254,7 @@
     'device',
     'listenTimeout',
     'listenSilence',
+    'listenStartSilence',
     'speechSpeed',
     'avatarShadows',
     'avatarGround',
@@ -434,7 +439,13 @@
       .filter((line) => line.trim().length > 0)
       .join('\n');
   const voiceEngine = (voice) =>
-    voice?.startsWith('elevenlabs:') ? 'elevenlabs' : voice?.startsWith('xtts:') ? 'xtts' : 'piper';
+    voice?.startsWith('elevenlabs:')
+      ? 'elevenlabs'
+      : voice?.startsWith('gemini:')
+        ? 'gemini'
+        : voice?.startsWith('xtts:')
+          ? 'xtts'
+          : 'piper';
   function speechSelection() {
     const language = values.communicationLanguage,
       profile = values.languageProfiles?.[language] || {},
@@ -631,7 +642,7 @@
       if (
         !loaded ||
         previous.engine === engine ||
-        !['elevenlabs', 'piper', 'xtts'].includes(engine)
+        !['elevenlabs', 'gemini', 'piper', 'xtts'].includes(engine)
       )
         return;
       const language = values.communicationLanguage,

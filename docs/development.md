@@ -64,7 +64,7 @@ For ordinary edits, format only the changed files with `npx prettier --write <fi
 ## Backing up source code with Git
 
 The repository contains source files, tests, documentation and prepared web bundles, including the fallback avatar.
-Local sign-in data, settings, conversations, attachments and custom avatars in `.local/` are excluded from [Git](https://git-scm.com/).
+Local sign-in data, settings, conversations, attachments in `files/` and custom avatars in `.local/` are excluded from [Git](https://git-scm.com/).
 So are `.venv/`, `node_modules/`, downloaded `models/`, temporary output and `.env` files.
 Use the [separate data backups](conversation.md#storage-backups-and-conversation-management) for settings and conversations. For an off-computer backup,
 copy both the daily ZIP and `backups/objects/` to another storage device. Sign-in credentials are not included.
@@ -78,7 +78,7 @@ git commit -m "Describe the changes"
 git push
 ```
 
-`git status` shows changes, `commit` saves a local revision, and `push` uploads it to the configured private repository.
+`git status` shows changes, `commit` saves a local revision, and `push` uploads it to the configured remote repository.
 Earlier commits remain in history. On another computer, first use `git clone` into a new directory,
 then follow the [installation steps](getting-started.md#starting-the-app). Prepared web bundles are included in the repository;
 [Node.js](https://nodejs.org/en) is only needed to rebuild them or run JavaScript tests.

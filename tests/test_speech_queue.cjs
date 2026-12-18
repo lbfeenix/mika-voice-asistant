@@ -157,6 +157,49 @@ async function fetch(path, options = {}) {
         ],
       }),
     };
+  if (path === '/api/gemini') {
+    const request = JSON.parse(options.body);
+    if (request.action === 'status') return { ok: true, json: async () => ({ configured: true }) };
+    assert.equal(request.action, 'voices');
+    assert.equal(request.language, 'cs');
+    return {
+      ok: true,
+      json: async () => ({
+        voices: [
+          {
+            id: 'gemini:cs:lite:Sulafat',
+            name: 'Sulafat',
+            model: 'gemini-3.8-flash-lite-tts',
+            speaker: 'Sulafat',
+            engine: 'gemini',
+            language: 'cs',
+            installed: true,
+            system: true,
+          },
+          {
+            id: 'gemini:cs:flash31:Sulafat',
+            name: 'Sulafat',
+            model: 'gemini-3.1-flash-tts-preview',
+            speaker: 'Sulafat',
+            engine: 'gemini',
+            language: 'cs',
+            installed: true,
+            system: true,
+          },
+          {
+            id: 'gemini:cs:flash31:Achernar',
+            name: 'Achernar',
+            model: 'gemini-3.1-flash-tts-preview',
+            speaker: 'Achernar',
+            engine: 'gemini',
+            language: 'cs',
+            installed: true,
+            system: true,
+          },
+        ],
+      }),
+    };
+  }
   if (path === '/api/app') return { ok: true, json: async () => ({ csrf: 'test-csrf' }) };
   if (path === '/api/speech/prepare') {
     assert.equal(options.headers['X-Local-Token'], 'test-csrf');
@@ -258,6 +301,7 @@ const settle = async () => {
 const stream = (turn, text, phase = 'answering') =>
   fire('hlas:answer-stream', { turn, messageKey: 'message-' + turn, text, phase, own: true });
 (async () => {
+  vm.runInContext(fs.readFileSync('web/gemini.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync('web/speech.js', 'utf8'), context);
   await settle();
   assert.deepEqual(prepared, [], 'Wait for saved settings before selecting and preloading a voice');
@@ -401,6 +445,37 @@ const stream = (turn, text, phase = 'answering') =>
   el('speechPlayer').end();
   await settle();
   el('streamSpeech').checked = true;
+  el('splitSpeechClauses').checked = true;
+  el('speechWholeResponse').checked = true;
+  el('speechWholeResponse').emit('change');
+  assert.equal(el('streamSpeech').disabled, true);
+  assert.equal(el('splitSpeechClauses').disabled, true);
+  const wholeBefore = calls.length;
+  stream(130, 'First sentence. Second sentence, another clause.');
+  await settle();
+  assert.equal(calls.length, wholeBefore);
+  const fullResponse =
+    'First sentence. Second sentence, another clause. Third sentence. ' + 'Long text. '.repeat(40);
+  stream(130, fullResponse, 'done');
+  await settle();
+  assert.equal(calls.length, wholeBefore);
+  fire('hlas:answer', { turn: 130, text: fullResponse, auto: true });
+  await settle();
+  assert.deepEqual(calls.slice(wholeBefore), [fullResponse]);
+  el('speechPlayer').end();
+  await settle();
+  fire('hlas:read-answer', { text: fullResponse, messageKey: 'whole-replay' });
+  await settle();
+  assert.deepEqual(calls.slice(wholeBefore), [fullResponse, fullResponse]);
+  el('speechPlayer').end();
+  await settle();
+  el('speechWholeResponse').checked = false;
+  el('speechWholeResponse').emit('change');
+  assert.equal(el('streamSpeech').disabled, false);
+  assert.equal(el('splitSpeechClauses').disabled, false);
+  assert.equal(el('streamSpeech').checked, true);
+  assert.equal(el('splitSpeechClauses').checked, true);
+  el('splitSpeechClauses').checked = false;
   stream(13, 'Hraje třináctá.', 'done');
   stream(14, 'Čeká čtrnáctá.', 'done');
   await settle();
@@ -928,7 +1003,15 @@ const stream = (turn, text, phase = 'answering') =>
     paid = false,
     deliverVoices;
   context.window.HlasSettings = {
-    speechSelection: () => ({ engine, voice: engine === 'piper' ? 'test-voice' : undefined }),
+    speechSelection: () => ({
+      engine,
+      voice:
+        engine === 'piper'
+          ? 'test-voice'
+          : engine === 'gemini'
+            ? 'gemini:cs:lite:Sulafat'
+            : undefined,
+    }),
     defaults: { languageProfiles: { cs: { speechVoice: 'test-voice' } } },
     setSpeechEngine(value) {
       engine = value;
@@ -1040,6 +1123,25 @@ const stream = (turn, text, phase = 'answering') =>
   await settle();
   assert.equal(synthesisModels.at(-1), undefined);
   assert.deepEqual(cacheChecks, ['test-voice']);
+  fire('hlas:speech-stop');
+  cacheChecks.length = 0;
+  await chooseEngine('gemini');
+  assert.equal(el('speechVoice').value, 'gemini:cs:lite:Sulafat');
+  assert.equal(prepared.at(-1), 'gemini:cs:lite:Sulafat');
+  assert.equal(el('geminiTtsModel').value, 'gemini-3.8-flash-lite-tts');
+  assert.equal(el('speechVoice').childNodes.length, 1);
+  el('geminiTtsModel').value = 'gemini-3.1-flash-tts-preview';
+  el('geminiTtsModel').emit('change');
+  await settle();
+  assert.equal(el('speechVoice').value, 'gemini:cs:flash31:Sulafat');
+  assert.equal(prepared.at(-1), 'gemini:cs:flash31:Sulafat');
+  assert.equal(el('speechVoice').childNodes.length, 2);
+  fire('hlas:read-answer', { text: 'Gemini WAV.', messageKey: 'gemini-wav' });
+  await settle();
+  assert.equal(calls.at(-1), 'Gemini WAV.');
+  assert.equal(synthesisModels.at(-1), undefined);
+  assert.deepEqual(cacheChecks, [], 'Gemini voices skip local downloads');
+  fire('hlas:speech-stop');
   xttsInstalled = false;
   const preparationsBeforeXtts = prepared.length;
   await chooseEngine('xtts');

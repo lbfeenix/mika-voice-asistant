@@ -8,6 +8,7 @@ from mika.config_defaults import (
     validate_remark_schedule,
 )
 from mika.elevenlabs import TTS_MODELS
+from mika.gemini import MODELS as GEMINI_MODELS
 from mika.resource_policy import RESOURCE_THRESHOLDS
 from mika.message_translation import phrase_conflicts
 from mika.reaction_config import phrase_forms, phrase_key, validate_reactions
@@ -64,6 +65,7 @@ CHECKS = {
     "autoSpeak",
     "speechEnabled",
     "recognitionEnabled",
+    "speechWholeResponse",
     "streamSpeech",
     "splitSpeechClauses",
     "xttsAudioStreaming",
@@ -102,6 +104,7 @@ CHECKS = {
 CHOICES = {
     "developmentAgent": {"claude-code", "codex", "github-copilot"},
     "elevenLabsTtsModel": TTS_MODELS,
+    "geminiTtsModel": set(GEMINI_MODELS.values()),
     "llmProvider": {"chatgpt", "ollama"},
     "ollamaKeepAliveSeconds": {"", "0", "30", "60", "120", "300", "600", "1800", "3600"},
     "localWebSearchProvider": {"ddgs", "none", "ollama"},
@@ -138,6 +141,7 @@ CHOICES = {
         "1800",
     },
     "listenSilence": {"500", "1000", "1500", "2000", "2500", "3000"},
+    "listenStartSilence": {"0", "500", "1000", "1500", "2000", "2500", "3000", "4000", "5000"},
     "speechSpeed": {"0.5", "0.7", "0.85", "1", "1.15", "1.3", "1.5"},
     "avatarView": {"portrait", "body", "free", "auto"},
     "profileAddress": {"auto", "informal", "formal"},
@@ -416,7 +420,7 @@ def validated_settings(values):
                     if not valid:
                         break
                     for field, text in profile.items():
-                        engines = {"elevenlabs", "piper", "xtts"}
+                        engines = {"elevenlabs", "gemini", "piper", "xtts"}
                         if field == "speechEngine":
                             valid = isinstance(text, str) and text in engines
                             if not valid:

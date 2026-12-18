@@ -22,6 +22,7 @@
     chatBusy = false,
     speechBusy = false,
     lastGate = null,
+    lastStartSilence = null,
     capturing = false;
   let controller = null,
     run = 0,
@@ -139,6 +140,7 @@
     'stopPhrase',
     'listenTimeout',
     'listenSilence',
+    'listenStartSilence',
     'listenThreshold',
   ];
   const duplex = () => el('listenWhileSpeaking').checked;
@@ -241,6 +243,15 @@
     if (localPending || chatBusy || speechBusy || Date.now() < cooldownUntil || capturing)
       router.pause(Date.now());
     else router.resume(Date.now());
+    const conversationActive = router.deadline > (router.pausedAt ?? Date.now());
+    const startSilence =
+      conversationActive || window.HlasWorkPopup?.active
+        ? 0
+        : Number(el('listenStartSilence').value);
+    if (startSilence !== lastStartSilence) {
+      node.port.postMessage({ type: 'start-silence', value: startSilence });
+      lastStartSilence = startSilence;
+    }
     const value = !blocked;
     if (value !== lastGate) {
       node.port.postMessage({ type: 'enable', value });
@@ -294,6 +305,7 @@
     if (context && context.state !== 'closed') await context.close();
     context = node = sink = null;
     lastGate = null;
+    lastStartSilence = null;
     router?.reset();
     el('continuousListen').checked = false;
     settings.forEach((id) => (el(id).disabled = false));
@@ -949,6 +961,7 @@
         event.detail.status = 'Conversation ended.';
       }
       status(event.detail.status);
+      gate();
       return;
     }
     const commandText = wake !== null ? wake : VoiceRouting.afterPrefix(text, routing.address);
@@ -1014,6 +1027,7 @@
         window.dispatchEvent(new CustomEvent('hlas:voice-queue-clear'));
         status('Conversation ended.');
       }
+      gate();
     } catch (error) {
       event.preventDefault();
       status(error.message, true);

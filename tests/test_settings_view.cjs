@@ -362,6 +362,10 @@ async function page(conversation = false, legacy = null) {
       );
     assert.equal(
       document.getElementById('autoSpeak').closest('label').nextElementSibling,
+      document.getElementById('speechWholeResponse').closest('label'),
+    );
+    assert.equal(
+      document.getElementById('speechWholeResponse').closest('label').nextElementSibling,
       document.getElementById('streamSpeech').closest('label'),
     );
     assert.equal(

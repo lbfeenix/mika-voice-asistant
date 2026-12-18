@@ -64,7 +64,7 @@ ukládání; `.editorconfig` poskytuje základní odsazení a konce řádků. P�
 ## Záloha zdrojového kódu v Gitu
 
 Repozitář obsahuje zdrojové soubory, testy, dokumentaci a připravené webové balíčky včetně záložní postavy.
-Místní přihlášení, nastavení, rozhovory, přílohy a vlastní avatary v `.local/` se do [Gitu](https://git-scm.com/) nepřidávají.
+Místní přihlášení, nastavení, rozhovory, přílohy v `files/` a vlastní avatary v `.local/` se do [Gitu](https://git-scm.com/) nepřidávají.
 Vynechané jsou také `.venv/`, `node_modules/`, stažené `models/`, dočasné výstupy a soubory `.env`.
 Pro nastavení a rozhovory používej [samostatné datové zálohy](conversation.cs.md#úložiště-zálohy-a-správa-rozhovorů); pro zálohu mimo počítač
 zkopíruj denní ZIP i složku `backups/objects/` na jiné úložiště. Přihlášení v nich není zahrnuté.
@@ -78,7 +78,7 @@ git commit -m "Popis provedených změn"
 git push
 ```
 
-`git status` ukáže změny, `commit` uloží místní verzi a `push` ji odešle do nastaveného soukromého repozitáře.
+`git status` ukáže změny, `commit` uloží místní verzi a `push` ji odešle do nastaveného vzdáleného repozitáře.
 Předchozí commity zůstávají v historii. Na jiném počítači nejprve repozitář stáhni přes `git clone`
 do nového adresáře a pokračuj [instalací](getting-started.cs.md#spuštění). Hotové webové balíčky jsou součástí repozitáře;
 [Node.js](https://nodejs.org/en) je potřeba jen pro jejich změny a JavaScriptové testy.

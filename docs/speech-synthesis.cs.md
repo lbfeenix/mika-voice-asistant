@@ -12,7 +12,7 @@ Audio odpovědí se záměrně automaticky neukládá do souborů, SQLite ani z�
 Všechny tři hodnoty se ukládají na serveru, fungují i během přehrávání a mají rozsah 0–100 %; nula ztlumí zvuk. Systémovou hlasitost nemění.
 
 Pod rozhovorem je **Hlas odpovědi**. V nastavení vyber **Syntéza řeči** a potom hlas vybraného modulu.
-[Piper](https://github.com/OHF-Voice/piper1-gpl) používá CPU, volitelné [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) kartu NVIDIA a volitelné [ElevenLabs](https://elevenlabs.io/) připojení k internetu.
+[Piper](https://github.com/OHF-Voice/piper1-gpl) používá CPU, volitelné [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) kartu NVIDIA a volitelné [ElevenLabs](https://elevenlabs.io/) a [Gemini TTS](https://ai.google.dev/gemini-api/docs/speech-generation) připojení k internetu.
 Pro každý jazyk komunikace se pamatuje zvolený modul i poslední hlas jednotlivých modulů.
 
 ### ElevenLabs pro přepis a syntézu
@@ -47,6 +47,21 @@ Pro každý jazyk komunikace se pamatuje zvolený modul i poslední hlas jednotl
   po vyčerpání kreditů. Text lze upravit v sekci ElevenLabs nebo v editoru událostí.
   Když se služba odpojí nebo dojdou kredity, přepni v nastavení zpět na Piper, XTTS nebo Whisper.
 
+### Gemini TTS
+
+- V **Nastavení → Integrace → Gemini** ulož API klíč projektu s vypnutou fakturací z [Google AI Studio](https://aistudio.google.com/apikey)
+  a potvrď bezplatný režim. V **Nastavení → Hlas odpovědi (TTS)** vyber **Gemini TTS - online**. Mika klíč ukládá
+  šifrovaně pomocí Windows DPAPI. Fakturační stav projektu nelze z klíče ověřit, proto ho musí uživatel udržovat vypnutý.
+- V **Hlasu odpovědi (TTS)** vyber samostatně model Gemini 2.5 Flash TTS (Preview), 3.1 Flash TTS (Preview),
+  3.8 Flash TTS (výrazný projev) nebo 3.8 Flash-Lite TTS (rychlost). 2.5 Pro TTS vyžaduje placený tarif a je nevolitelný.
+  Google plánuje vypnutí obou modelů 2.5 TTS na 18. prosince 2026. Model se ukládá společně s nastavením TTS
+  a v nabídce zůstane 30 vestavěných mluvčích pro češtinu i angličtinu.
+  Při přepnutí modelu se zachová zvolený mluvčí; výběr hlasu se pamatuje v jazykovém profilu. Ukázky, odpovědi a průpovídky používají společné přehrávání WAV.
+  Rychlost je instrukcí pro model, skutečné tempo se může lišit. Samostatný stream zvuku zatím není implementován.
+- Bezplatný limit závisí na projektu a lze ho zkontrolovat v [Google AI Studio](https://aistudio.google.com/rate-limit).
+  Při překročení limitu se zobrazí chyba; místní hlas lze vybrat ručně. Text se odesílá Googlu, který může data
+  z bezplatného API využít ke zlepšování produktů. Vlastní hlasy navržené přes Google AI Studio zatím v Mice vybírat nelze.
+
 ### Přehrávání a předčítání
 
 Piper a XTTS běží místně bez čerpání kreditů za syntézu. Piper nepotřebuje VRAM.
@@ -57,7 +72,11 @@ Standardní instalace stahuje ženské hlasy **Kasandra** (čeština, medium) a 
 3. Po odpovědi modelu klikni **Přečíst poslední odpověď**.
 4. Volitelně zapni **Automaticky číst nové odpovědi odeslané z této karty**.
    S výchozí volbou **Začít číst průběžně po větách** se čtení spustí už po první dokončené větě a přípravě jejího zvuku.
-   Bez této volby se čeká na celou odpověď. Historie po obnovení stránky se automaticky nepřehrává.
+   Bez této volby se čeká na celou odpověď, která se stále dělí na textové úseky.
+   Volba **Počkat na celou odpověď a nerozdělovat text** (výchozí vypnuto) má přednost před oběma přepínači
+   dělení a zablokuje je bez změny uložených hodnot. Automatické i ruční čtení celé odpovědi pak používá jeden
+   požadavek na TTS. To šetří zejména denní kvótu Gemini. Nadále platí délkový limit zvoleného modulu.
+   Historie po obnovení stránky se automaticky nepřehrává.
 5. **Zastavit hlas** zastaví přehrávání nebo zruší čekání na připravovaný zvuk.
    Před novým nahráváním, odesláním další otázky a založením nového rozhovoru se hlas zastaví.
 6. Zvuk můžeš přehrát znovu ovladačem přehrávače nebo ručně uložit jako WAV.

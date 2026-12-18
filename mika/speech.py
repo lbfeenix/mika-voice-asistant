@@ -17,6 +17,7 @@ from mika.elevenlabs import (
     effective_tts_speed,
 )
 from mika.elevenlabs import is_elevenlabs_voice
+from mika.gemini import KEY_REQUIRED as GEMINI_KEY_REQUIRED, is_gemini_voice
 from mika.voice_library import VoiceLibrary
 from mika.voice_cache import VoiceCache
 from mika.speech_audio_cache import MAX_AUDIO_BYTES, SpeechAudioCache, join_wav_chunks
@@ -185,7 +186,14 @@ def spoken_text(text, language="cs"):
 
 class Speech:
     def __init__(
-        self, directory, xtts=None, *, enabled=lambda: True, elevenlabs=None, audio_cache=None
+        self,
+        directory,
+        xtts=None,
+        *,
+        enabled=lambda: True,
+        elevenlabs=None,
+        gemini=None,
+        audio_cache=None,
     ):
         self.directory = Path(directory)
         self.library = VoiceLibrary(self.directory)
@@ -194,6 +202,7 @@ class Speech:
         self.voice_id = None
         self.xtts = xtts
         self.elevenlabs = elevenlabs
+        self.gemini = gemini
         self.cache = VoiceCache(self)
         self.audio_cache = SpeechAudioCache(audio_cache) if audio_cache is not None else None
         self.suspended = False
@@ -227,6 +236,8 @@ class Speech:
             self.voice_id = None
 
     def _item(self, voice_id):
+        if self.gemini is not None and is_gemini_voice(voice_id):
+            return self.gemini.item(voice_id)
         if self.elevenlabs is not None and is_elevenlabs_voice(voice_id):
             match = ELEVENLABS_VOICE.fullmatch(voice_id)
             if not match:
@@ -274,6 +285,12 @@ class Speech:
             return result
         if self.xtts is not None:
             self.xtts.close()
+        if engine == "gemini":
+            self.voice = None
+            self.voice_id = None
+            if not self.gemini.key():
+                raise ValueError(GEMINI_KEY_REQUIRED)
+            return None
         if engine == ELEVENLABS:
             self.voice = None
             self.voice_id = None
@@ -338,6 +355,8 @@ class Speech:
             if engine == ELEVENLABS:
                 speed = effective_tts_speed(model, speed)
                 settings.update(model=model, speed=float(speed) if speed is not None else None)
+            elif engine == "gemini":
+                settings.update(model=item["model"], speaker=item["speaker"])
             elif engine == "xtts":
                 settings.update(self.xtts.audio_model_identity(), speaker=item["speaker"])
                 settings["streaming"] = streaming
@@ -421,6 +440,8 @@ class Speech:
             started = time.perf_counter()
             if item["engine"] == "xtts":
                 raw_audio = self.xtts.synthesize(text, voice_id, speed)
+            elif item["engine"] == "gemini":
+                raw_audio = self.gemini.synthesize(text, voice_id, speed)
             elif item["engine"] == ELEVENLABS:
                 raw_audio = self.elevenlabs.synthesize(
                     text, voice_id, speed, model=elevenlabs_model

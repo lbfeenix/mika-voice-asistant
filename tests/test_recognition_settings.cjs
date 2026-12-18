@@ -308,6 +308,57 @@ async function change(w, path, value) {
   assert.match(el('elevenLabsPlan').textContent, /Starter/);
   assert.equal(planChanges, 3, 'A paid plan refreshes the voice list without changing the key');
 
+  const geminiActions = [];
+  let geminiConfigured = true;
+  const fetchWithElevenLabs = w.fetch;
+  w.fetch = async (path, options) => {
+    if (path !== '/api/gemini') return fetchWithElevenLabs(path, options);
+    assert.equal(options.headers['X-Local-Token'], 'test');
+    const request = JSON.parse(options.body);
+    geminiActions.push(request);
+    if (request.action === 'key') {
+      if (request.key) assert.equal(request.freeTier, true);
+      geminiConfigured = Boolean(request.key);
+    }
+    return { ok: true, json: async () => ({ configured: geminiConfigured }) };
+  };
+  w.eval(fs.readFileSync('web/gemini.js', 'utf8'));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(el('geminiSettings').parentElement, el('integrationsSettings'));
+  assert.equal(el('geminiKey').placeholder, '••••••••');
+  assert.equal(el('geminiKey').value, '');
+  assert.equal(el('geminiRemoveKey').disabled, false);
+  open('speechSettings');
+  w.HlasSettings.setSpeechEngine('gemini');
+  await changeSelect('speechEngine', 'gemini');
+  assert.equal(el('geminiSettingsOpen').closest('[data-gemini-tts]').hidden, false);
+  assert.equal(el('geminiTtsModel').value, 'gemini-3.8-flash-tts');
+  assert.equal(
+    el('geminiTtsModel').querySelector('[value="gemini-2.5-pro-preview-tts"]').disabled,
+    true,
+  );
+  await changeSelect('geminiTtsModel', 'gemini-3.1-flash-tts-preview');
+  assert.equal(config.values.geminiTtsModel, 'gemini-3.1-flash-tts-preview');
+  assert.equal(el('geminiKey').closest('#speechSettings'), null);
+  el('geminiSettingsOpen').click();
+  assert.equal(el('integrationsSettings').hidden, false);
+  assert.equal(el('geminiSettings').open, true);
+  assert.equal(w.document.activeElement, el('geminiKey'));
+  el('geminiKey').value = 'synthetic-key';
+  el('geminiFreeTier').checked = true;
+  el('geminiSaveKey').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(el('geminiKey').value, '');
+  assert.equal(el('geminiKey').placeholder, '••••••••');
+  el('geminiRemoveKey').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(el('geminiKey').placeholder, '');
+  assert.equal(el('geminiRemoveKey').disabled, true);
+  assert.deepEqual(
+    geminiActions.map(({ action }) => action),
+    ['status', 'key', 'key'],
+  );
+
   for (const dom of [lab, companion, reloaded, early]) dom.window.close();
   console.log(
     'OK: shared STT controls, sparse persistence, nested profiles, validation, capture locks, retry and reload.',

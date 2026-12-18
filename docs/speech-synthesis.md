@@ -12,7 +12,7 @@ Response audio is intentionally not automatically persisted in files, SQLite or 
 All three values are saved on the server, work during playback and range from 0–100%; zero mutes audio. They do not change system volume.
 
 **Response voice** is below the conversation. In Settings, choose a **Speech synthesis** engine and then one of its voices.
-[Piper](https://github.com/OHF-Voice/piper1-gpl) uses the CPU, optional [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) uses an NVIDIA GPU, and optional [ElevenLabs](https://elevenlabs.io/) requires an internet connection.
+[Piper](https://github.com/OHF-Voice/piper1-gpl) uses the CPU, optional [XTTS-v2](https://huggingface.co/coqui/XTTS-v2) uses an NVIDIA GPU, and optional [ElevenLabs](https://elevenlabs.io/) and [Gemini TTS](https://ai.google.dev/gemini-api/docs/speech-generation) require an internet connection.
 Mika remembers the selected engine and each engine’s last voice for each conversation language.
 
 ### ElevenLabs for transcription and speech synthesis
@@ -44,6 +44,23 @@ Mika remembers the selected engine and each engine’s last voice for each conve
   after credits run out. Edit the wording in the ElevenLabs settings or the event editor.
   If service is unavailable or credits run out, switch to Piper, XTTS or Whisper in Settings.
 
+### Gemini TTS
+
+- In **Settings → Integrations → Gemini**, save an API key from [Google AI Studio](https://aistudio.google.com/apikey)
+  for a project with billing disabled and confirm free mode. In **Settings → Response voice (TTS)**, select
+  **Gemini TTS - online**. Mika encrypts the key using Windows DPAPI. The project's billing status cannot be
+  verified from the key, so the user must keep billing disabled.
+- In **Response voice (TTS)**, independently select the Gemini 2.5 Flash TTS (Preview), 3.1 Flash TTS (Preview),
+  3.8 Flash TTS (expressive), or 3.8 Flash-Lite TTS (speed) model. 2.5 Pro TTS requires a paid plan and cannot be selected.
+  Google plans to shut down both 2.5 TTS models on December 18, 2026. The model is saved with the TTS settings,
+  and the menu offers 30 built-in speakers for both Czech and English.
+  Switching models preserves the selected speaker, and the language profile remembers the voice selection. Samples,
+  responses and remarks use shared WAV playback. Speech speed is an instruction to the model, so actual tempo may vary.
+  Separate audio streaming is not implemented yet.
+- The free quota depends on the project and can be checked in [Google AI Studio](https://aistudio.google.com/rate-limit).
+  An error appears when the quota is exceeded. A local voice can be selected manually. Text is sent to Google,
+  which may use free API data to improve its products. Custom voices designed in Google AI Studio cannot yet be selected in Mika.
+
 ### Playback and reading aloud
 
 Piper and XTTS run locally without cloud credits. Piper uses no VRAM.
@@ -54,7 +71,11 @@ The standard installation downloads female **Kasandra** (Czech, medium) and **Am
 3. After the model answers, click **Read latest response**.
 4. Optionally enable automatic reading of new answers sent from this tab.
    With sentence streaming enabled by default, speech starts after the first complete sentence and its audio are ready.
-   Otherwise, it waits for the full answer. Reloading history does not automatically play it.
+   Otherwise, it waits for the full answer, which is still divided into text segments.
+   **Wait for the complete response without splitting text** (off by default) takes precedence over both splitting
+   switches and disables them without changing their saved values. Automatic and manual reading of a complete response
+   then uses a single TTS request. This saves Gemini's daily quota in particular. The selected engine's length limit still applies.
+   Reloading history does not automatically play it.
 5. **Stop speech** stops playback or cancels waiting for generated audio.
    Speech also stops before a new recording, another question or a new conversation.
 6. Replay using the player or save the audio manually as WAV.

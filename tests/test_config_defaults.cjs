@@ -73,6 +73,7 @@ async function page(device = null) {
   hiddenPage.window.close();
   delete config.values.chatVisible;
   assert.equal(el('listenTimeout').value, '90');
+  assert.equal(el('listenStartSilence').value, '2000');
   assert.equal(el('autoSpeak').checked, true);
   assert.equal(el('musicTempoHold').value, '22');
   assert.equal(el('musicSource').value, 'shared');

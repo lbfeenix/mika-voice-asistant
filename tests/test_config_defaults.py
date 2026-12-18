@@ -142,12 +142,16 @@ class DistributionDefaults(unittest.TestCase):
         store = self.store()
         self.assertTrue(store.effective_settings()["splitSpeechClauses"])
         self.assertFalse(store.effective_settings()["xttsAudioStreaming"])
-        store.patch_settings({"splitSpeechClauses": False, "xttsAudioStreaming": True})
+        self.assertFalse(store.effective_settings()["speechWholeResponse"])
+        store.patch_settings(
+            {"splitSpeechClauses": False, "xttsAudioStreaming": True, "speechWholeResponse": True}
+        )
+        self.assertTrue(self.store().effective_settings()["speechWholeResponse"])
         self.assertFalse(self.store().effective_settings()["splitSpeechClauses"])
         self.assertTrue(self.store().effective_settings()["xttsAudioStreaming"])
         store.patch_settings({"xttsAudioStreaming": False})
         self.assertFalse(self.store().effective_settings()["xttsAudioStreaming"])
-        for key in ("splitSpeechClauses", "xttsAudioStreaming"):
+        for key in ("splitSpeechClauses", "xttsAudioStreaming", "speechWholeResponse"):
             with self.assertRaises(ValueError):
                 store.patch_settings({key: "true"})
 

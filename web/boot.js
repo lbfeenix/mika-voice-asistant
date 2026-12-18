@@ -51,6 +51,7 @@
       'speech-stream',
       'voice-readiness',
       'elevenlabs',
+      'gemini',
       'app',
       'listen',
       'speech',

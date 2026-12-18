@@ -432,6 +432,19 @@
           <option value="900">15 minutes</option>
           <option value="1800">30 minutes</option>
         </select>
+        <label for="listenStartSilence">Pause before starting a question</label>
+        <select id="listenStartSilence">
+          <option value="0">Off</option>
+          <option value="500">0.5 seconds</option>
+          <option value="1000">1 second</option>
+          <option value="1500">1.5 seconds</option>
+          <option value="2000" selected>2 seconds</option>
+          <option value="2500">2.5 seconds</option>
+          <option value="3000">3 seconds</option>
+          <option value="4000">4 seconds</option>
+          <option value="5000">5 seconds</option>
+        </select>
+        <p class="hint">Required while waiting for an address, before the next speech begins.</p>
         <label for="listenSilence">Pause that ends a question</label>
         <select id="listenSilence">
           <option value="500">0.5 seconds</option>
@@ -1037,6 +1050,7 @@ přestaň tančit</textarea>
     <label for="speechEngine">Speech synthesis engine</label>
     <select id="speechEngine">
       <option value="elevenlabs">ElevenLabs - online</option>
+      <option value="gemini">Gemini TTS - online</option>
       <option value="piper" selected>Piper</option>
       <option value="xtts">XTTS</option>
     </select>
@@ -1075,6 +1089,21 @@ přestaň tančit</textarea>
       <a href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noopener noreferrer">
         Open ElevenLabs Voice Library
       </a>
+    </div>
+    <div data-gemini-tts hidden>
+      <label for="geminiTtsModel">Gemini speech model</label>
+      <select id="geminiTtsModel" aria-describedby="geminiModelHint">
+        <option value="gemini-2.5-flash-preview-tts">Gemini 2.5 Flash TTS (Preview)</option>
+        <option value="gemini-2.5-pro-preview-tts" disabled>Gemini 2.5 Pro TTS (Paid only)</option>
+        <option value="gemini-3.1-flash-tts-preview">Gemini 3.1 Flash TTS (Preview)</option>
+        <option value="gemini-3.8-flash-tts" selected>Gemini 3.8 Flash TTS</option>
+        <option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS</option>
+      </select>
+      <p id="geminiModelHint" class="hint">
+        Gemini 2.5 TTS models are scheduled for shutdown on December 18, 2026. Flash-Lite 3.8 is
+        optimized for quick conversations. Each model has its own usage limits.
+      </p>
+      <button id="geminiSettingsOpen" type="button" class="secondary">Gemini settings</button>
     </div>
     <div class="speech-settings">
       <div>
@@ -1126,6 +1155,10 @@ přestaň tančit</textarea>
     <label class="checkbox">
       <input id="autoSpeak" type="checkbox" />
       Automatically read response text aloud
+    </label>
+    <label class="checkbox">
+      <input id="speechWholeResponse" type="checkbox" />
+      Wait for the complete response without splitting text
     </label>
     <label class="checkbox">
       <input id="streamSpeech" type="checkbox" checked />
@@ -1286,6 +1319,32 @@ přestaň tančit</textarea>
         Use a Google calendar for name days, select calendar and task sources, and set a weather
         location to make those parts available.
       </p>
+    </details>
+    <details id="geminiSettings" class="settings-panel settings-disclosure">
+      <summary>Gemini</summary>
+      <p class="hint">
+        Use only a Gemini API project with billing disabled. Text is sent to Google.
+      </p>
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
+        Get a Gemini API key
+      </a>
+      <label for="geminiKey">Gemini API key</label>
+      <input id="geminiKey" type="password" maxlength="512" autocomplete="off" />
+      <p class="hint">The key is stored encrypted on this computer.</p>
+      <label class="checkbox">
+        <input id="geminiFreeTier" type="checkbox" />
+        Billing is disabled for this project
+      </label>
+      <div class="button-row">
+        <button id="geminiSaveKey" type="button" class="secondary">Save API key</button>
+        <button id="geminiRemoveKey" type="button" class="secondary" disabled>
+          Remove API key
+        </button>
+      </div>
+      <p id="geminiKeyStatus" class="hint" role="status"></p>
+      <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">
+        Check Gemini usage limits
+      </a>
     </details>
     <details id="googleAgendaSettings" class="settings-panel settings-disclosure">
       <summary>Google Calendar and Tasks</summary>

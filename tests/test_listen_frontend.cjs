@@ -29,6 +29,7 @@ for (const [id, value] of Object.entries({
   listenTimeout: '20',
   listenThreshold: '-42',
   listenSilence: '2000',
+  listenStartSilence: '2000',
   model: 'turbo',
   device: 'cuda',
 }))
@@ -285,6 +286,7 @@ async function clip(text) {
   await el('continuousListen').onchange();
   assert.equal(preparations, 1, 'Start loading recognition while connecting the microphone');
   assert.equal(worklet.commands.at(-1).value, true);
+  assert.equal(worklet.commands.find((m) => m.type === 'start-silence').value, 2000);
   const micState = () => events.filter((e) => e.type === 'hlas:microphone-state').at(-1).detail;
   assert.equal(micState().state, 'standby');
   assert.equal(
@@ -388,6 +390,7 @@ async function clip(text) {
   archiveOnly = false;
   assert.equal(diagnosticReports.at(-1).id, String(job));
   assert.equal(diagnosticReports.at(-1).reason, 'wake_phrase');
+  assert.equal(worklet.commands.filter((m) => m.type === 'start-silence').at(-1).value, 0);
   assert.equal(
     micState().state,
     'listening',
@@ -411,6 +414,7 @@ async function clip(text) {
     ['wake', 'question-input-completed'],
   );
   await clip('Konec Miko');
+  assert.equal(worklet.commands.filter((m) => m.type === 'start-silence').at(-1).value, 2000);
   assert.equal(
     micState().state,
     'standby',

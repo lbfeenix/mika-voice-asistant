@@ -170,7 +170,8 @@
     for (const [selector, show] of [
       ['[data-local-stt]', !onlineStt],
       ['[data-online-stt]', onlineStt],
-      ['[data-local-tts]', !onlineTts],
+      ['[data-local-tts]', !onlineTts && engine !== 'gemini'],
+      ['[data-gemini-tts]', engine === 'gemini'],
       ['[data-online-tts]', onlineTts],
       ['[data-piper-tts]', engine === 'piper'],
       ['[data-speech-speed-settings]', !fixedSpeed],

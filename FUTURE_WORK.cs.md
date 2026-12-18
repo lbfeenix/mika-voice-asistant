@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 14. prosince 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 18. prosince 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md).
 Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -64,6 +64,15 @@ Cílem je připravit instalační balíček a aktualizace pro další uživatele
 - Před distribucí připravit a ověřit výchozí sadu avatarů, zvukových reakcí, událostí včetně jejich přiřazení, pozadí a rámů. Nyní tuto sadu neimplementovat: zvukové reakce mají být výhradně uživatelem nahrané nebo vygenerované soubory, bez systémového smíchu, dechu, povzdechu či automaticky vytvářených skupin. Distribuční sadu vést v samostatných datových katalozích, odděleně od osobního obsahu; její instalace ani aktualizace nesmí přepsat uživatelské úpravy nebo obnovit explicitně odstraněné položky. Před zařazením každého prostředku vyřešit licence, redistribuci, úpravy a případné požadavky na uvedení autorství podle následující inventury.
 - Před veřejnou distribucí provést inventuru licencí kódu, přibalených knihoven a runtime komponent, STT/TTS vah, hlasových referencí a přednastavených postav, animací, zvuků, textur a dalších prostředků. U každé položky evidovat původ, autora, konkrétní licenci, oprávnění k redistribuci a úpravám, případná komerční omezení a požadované uvedení autorství; chybějící nebo nejasná oprávnění vyřešit náhradou či vyřazením z distribučního balíčku. Soukromé použití ani možnost soubor stáhnout nejsou potvrzením práva jej přibalit.
 - Připravit čistou instalaci pro jiného uživatele: oddělit aplikační soubory od zapisovatelných nastavení, modelů a historie, zachovat vlastní obsah a explicitní prázdné hodnoty při aktualizacích a nepřibalovat osobní data ani přihlášení. Ověřit instalaci, aktualizaci, odinstalaci a první spuštění na čistém počítači; před vydáním prověřit také distribuční podmínky používaného přihlašování a externích služeb.
+- Po vyřešení licencí obrázků a zvuků založit nový veřejný repozitář na GitHubu s čistou historií commitů a neutrální identitou autora.
+
+## 💡 Falešné rozpoznání oslovení
+
+17. prosince 2026 byl při trvalém naslouchání automaticky odeslán neoslovený rozhovor.
+Whisper Turbo s nápovědou hlasových povelů (`hotwords`) při opakovaném lokálním přepisu
+doplnil oslovení „Miko“ dvakrát, zatímco přepis stejné nahrávky bez nápovědy je neobsahoval.
+Upravit rozpoznávání tak, aby nápověda nemohla sama způsobit přijetí neoslovené řeči.
+Ověřit zachování spolehlivého rozpoznávání skutečného oslovení a hlasových povelů.
 
 ## 💡 Google Kalendář a Úkoly: hlasová upozornění
 

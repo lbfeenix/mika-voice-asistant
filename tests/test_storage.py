@@ -89,6 +89,14 @@ class Persistence(unittest.TestCase):
         with self.assertRaises(ValueError):
             validated_settings({"avatarLimitFps": "false"})
 
+    def test_listening_start_pause_persistence(self):
+        self.assertEqual(self.store.effective_settings()["listenStartSilence"], "2000")
+        for value in ("5000", "0"):
+            self.store.patch_settings({"listenStartSilence": value})
+            self.assertEqual(Store(self.root).settings()["values"]["listenStartSilence"], value)
+        with self.assertRaises(ValueError):
+            validated_settings({"listenStartSilence": "6000"})
+
     def test_retired_event_settings_are_rejected(self):
         for values in (
             {"wakePhrase": "Hello"},

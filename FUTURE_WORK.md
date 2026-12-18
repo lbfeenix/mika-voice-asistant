@@ -2,7 +2,7 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated December 14, 2026.
+Open tasks and deferred ideas. Updated December 18, 2026.
 Completed features and controls are documented in [README.md](README.md).
 Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
@@ -60,6 +60,15 @@ The goal is to prepare an installer and updates for other users.
 - Before distribution, prepare and verify a default set of avatars, vocal reactions, events and assignments, backgrounds and frames. Defer that set for now. Current vocal reactions use only files the user uploads or generates, without built-in laughter, breathing, sighs or automatically created groups. Store future distribution content in separate data catalogs, apart from personal content. Installation and updates must preserve customizations and explicit removals. Resolve licensing, redistribution, modifications and attribution for each asset under the following inventory.
 - Before public distribution, inventory licenses for code, bundled libraries and runtimes, STT/TTS weights, voice references, preset characters, animations, sounds, textures and other assets. Record origin, author, specific license, redistribution/modification permission, commercial restrictions and attribution; replace or exclude items with missing or unclear rights. Private use or download availability does not establish redistribution rights.
 - Prepare clean installation for another user: separate application files from writable settings, models and history, preserve custom content and explicit empty values during updates, and exclude personal data and credentials. Verify installation, update, removal and first launch on a clean computer; review applicable sign-in and external service distribution terms before release.
+- After resolving image and sound licensing, create a new public GitHub repository with a clean commit history and a neutral author identity.
+
+## 💡 False recognition of the wake word
+
+On December 17, 2026, an unaddressed conversation was automatically submitted during continuous listening.
+When retranscribing locally, Whisper Turbo with voice command hints (`hotwords`) inserted the wake word
+“Miko” twice, whereas transcription of the same recording without hints did not contain it.
+Adjust recognition so that hints alone cannot cause unaddressed speech to be accepted.
+Verify that genuine wake words and voice commands remain reliably recognized.
 
 ## 💡 Google Calendar and Tasks: spoken reminders
 
