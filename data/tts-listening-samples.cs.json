@@ -1,0 +1,17 @@
+{
+  "language": "cs",
+  "samples": [
+    {
+      "id": "conversation",
+      "text": "Ahoj, jsem Mika. Jak ses dnes měl? Jestli chceš, na chvíli se zastavíme a v klidu si popovídáme."
+    },
+    {
+      "id": "playful",
+      "text": "Tak tohle se ti povedlo! Mám z toho radost. Hmm, co kdybychom příště zkusili něco trochu odvážnějšího?"
+    },
+    {
+      "id": "pronunciation",
+      "text": "Ve čtvrtek přijde Kateřina. Připomeň mi prosím v půl šesté, že mám koupit čerstvý chléb, tři jablka a minerálku."
+    }
+  ]
+}

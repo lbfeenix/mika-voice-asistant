@@ -1,0 +1,33 @@
+{
+  "frames": [
+    {
+      "id": "01",
+      "name": "Futuristic Frame",
+      "corner": "/assets/frames/01/corner.png",
+      "side": "/assets/frames/01/side.png",
+      "cornerSize": 260,
+      "sourceUnit": 260,
+      "sideSize": [
+        50,
+        260
+      ]
+    },
+    {
+      "id": "02",
+      "name": "Gothic Wood Frame",
+      "corner": "/assets/frames/02/corner.png",
+      "side": "/assets/frames/02/side.png",
+      "center": "/assets/frames/02/center.png",
+      "cornerSize": 260,
+      "sourceUnit": 260,
+      "sideSize": [
+        46,
+        260
+      ],
+      "centerSize": [
+        369,
+        260
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1701 @@
+{
+  "source": {
+    "name": "Natural Earth 1:50m Admin 0 countries",
+    "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_0_countries.geojson",
+    "license": "Public domain",
+    "sourceSha256": "3e458fc036ad0a66411f2c1e6cac49c5d7bfb81cb1123bc513b22511a2b7fdeb"
+  },
+  "countries": [
+    {
+      "name": "Afghanistan",
+      "region": "AF",
+      "longitude": 66.49659,
+      "latitude": 34.16426,
+      "rank": 3
+    },
+    {
+      "name": "Åland",
+      "region": "AX",
+      "longitude": 19.86967,
+      "latitude": 60.15647,
+      "rank": 6
+    },
+    {
+      "name": "Albania",
+      "region": "AL",
+      "longitude": 20.11384,
+      "latitude": 40.65485,
+      "rank": 6
+    },
+    {
+      "name": "Algeria",
+      "region": "DZ",
+      "longitude": 2.80824,
+      "latitude": 27.39741,
+      "rank": 3
+    },
+    {
+      "name": "American Samoa",
+      "region": "AS",
+      "longitude": -170.74715,
+      "latitude": -14.32671,
+      "rank": 4
+    },
+    {
+      "name": "Andorra",
+      "region": "AD",
+      "longitude": 1.53941,
+      "latitude": 42.54764,
+      "rank": 6
+    },
+    {
+      "name": "Angola",
+      "region": "AO",
+      "longitude": 17.98425,
+      "latitude": -12.18276,
+      "rank": 3
+    },
+    {
+      "name": "Anguilla",
+      "region": "AI",
+      "longitude": -63.02636,
+      "latitude": 18.24298,
+      "rank": 6
+    },
+    {
+      "name": "Antarctica",
+      "region": "AQ",
+      "longitude": 35.88546,
+      "latitude": -79.84322,
+      "rank": 4
+    },
+    {
+      "name": "Antigua and Barb.",
+      "region": "AG",
+      "longitude": -61.79061,
+      "latitude": 17.35225,
+      "rank": 6
+    },
+    {
+      "name": "Argentina",
+      "region": "AR",
+      "longitude": -64.17333,
+      "latitude": -33.50116,
+      "rank": 2
+    },
+    {
+      "name": "Armenia",
+      "region": "AM",
+      "longitude": 44.80056,
+      "latitude": 40.45908,
+      "rank": 6
+    },
+    {
+      "name": "Aruba",
+      "region": "AW",
+      "longitude": -69.9728,
+      "latitude": 12.5174,
+      "rank": 5
+    },
+    {
+      "name": "Ashmore and Cartier Is.",
+      "region": "AU",
+      "longitude": 123.58637,
+      "latitude": -12.43257,
+      "rank": 5
+    },
+    {
+      "name": "Australia",
+      "region": "AU",
+      "longitude": 134.04972,
+      "latitude": -24.12952,
+      "rank": 2
+    },
+    {
+      "name": "Austria",
+      "region": "AT",
+      "longitude": 14.13052,
+      "latitude": 47.51886,
+      "rank": 4
+    },
+    {
+      "name": "Azerbaijan",
+      "region": "AZ",
+      "longitude": 47.21099,
+      "latitude": 40.40239,
+      "rank": 5
+    },
+    {
+      "name": "Bahamas",
+      "region": "BS",
+      "longitude": -77.14669,
+      "latitude": 26.40179,
+      "rank": 4
+    },
+    {
+      "name": "Bahrain",
+      "region": "BH",
+      "longitude": 50.55482,
+      "latitude": 26.05597,
+      "rank": 4
+    },
+    {
+      "name": "Bangladesh",
+      "region": "BD",
+      "longitude": 89.68496,
+      "latitude": 24.21496,
+      "rank": 3
+    },
+    {
+      "name": "Barbados",
+      "region": "BB",
+      "longitude": -59.56897,
+      "latitude": 13.16371,
+      "rank": 5
+    },
+    {
+      "name": "Belarus",
+      "region": "BY",
+      "longitude": 28.4177,
+      "latitude": 53.82189,
+      "rank": 4
+    },
+    {
+      "name": "Belgium",
+      "region": "BE",
+      "longitude": 4.80045,
+      "latitude": 50.78539,
+      "rank": 2
+    },
+    {
+      "name": "Belize",
+      "region": "BZ",
+      "longitude": -88.71296,
+      "latitude": 17.20207,
+      "rank": 6
+    },
+    {
+      "name": "Benin",
+      "region": "BJ",
+      "longitude": 2.35202,
+      "latitude": 10.32478,
+      "rank": 5
+    },
+    {
+      "name": "Bermuda",
+      "region": "BM",
+      "longitude": -64.76357,
+      "latitude": 32.29659,
+      "rank": 6
+    },
+    {
+      "name": "Bhutan",
+      "region": "BT",
+      "longitude": 90.04029,
+      "latitude": 27.53668,
+      "rank": 5
+    },
+    {
+      "name": "Bolivia",
+      "region": "BO",
+      "longitude": -64.59343,
+      "latitude": -16.66602,
+      "rank": 3
+    },
+    {
+      "name": "Bosnia and Herz.",
+      "region": "BA",
+      "longitude": 18.06841,
+      "latitude": 44.09105,
+      "rank": 5
+    },
+    {
+      "name": "Botswana",
+      "region": "BW",
+      "longitude": 24.17922,
+      "latitude": -22.10263,
+      "rank": 4
+    },
+    {
+      "name": "Brazil",
+      "region": "BR",
+      "longitude": -49.55945,
+      "latitude": -12.09869,
+      "rank": 2
+    },
+    {
+      "name": "Br. Indian Ocean Ter.",
+      "region": "IO",
+      "longitude": 71.34835,
+      "latitude": -6.19083,
+      "rank": 5
+    },
+    {
+      "name": "British Virgin Is.",
+      "region": "VG",
+      "longitude": -64.63661,
+      "latitude": 18.42661,
+      "rank": 6
+    },
+    {
+      "name": "Brunei",
+      "region": "BN",
+      "longitude": 114.55194,
+      "latitude": 4.4483,
+      "rank": 6
+    },
+    {
+      "name": "Bulgaria",
+      "region": "BG",
+      "longitude": 25.15709,
+      "latitude": 42.50879,
+      "rank": 4
+    },
+    {
+      "name": "Burkina Faso",
+      "region": "BF",
+      "longitude": -1.36388,
+      "latitude": 12.67305,
+      "rank": 3
+    },
+    {
+      "name": "Burundi",
+      "region": "BI",
+      "longitude": 29.91709,
+      "latitude": -3.33284,
+      "rank": 6
+    },
+    {
+      "name": "Cabo Verde",
+      "region": "CV",
+      "longitude": -23.63943,
+      "latitude": 15.07476,
+      "rank": 4
+    },
+    {
+      "name": "Cambodia",
+      "region": "KH",
+      "longitude": 104.50487,
+      "latitude": 12.64758,
+      "rank": 3
+    },
+    {
+      "name": "Cameroon",
+      "region": "CM",
+      "longitude": 12.47349,
+      "latitude": 4.58504,
+      "rank": 3
+    },
+    {
+      "name": "Canada",
+      "region": "CA",
+      "longitude": -101.9107,
+      "latitude": 60.32429,
+      "rank": 2
+    },
+    {
+      "name": "Cayman Is.",
+      "region": "KY",
+      "longitude": -81.24055,
+      "latitude": 19.31986,
+      "rank": 5
+    },
+    {
+      "name": "Central African Rep.",
+      "region": "CF",
+      "longitude": 20.9069,
+      "latitude": 6.98968,
+      "rank": 4
+    },
+    {
+      "name": "Chad",
+      "region": "TD",
+      "longitude": 18.64504,
+      "latitude": 15.14296,
+      "rank": 3
+    },
+    {
+      "name": "Chile",
+      "region": "CL",
+      "longitude": -72.31887,
+      "latitude": -38.15177,
+      "rank": 2
+    },
+    {
+      "name": "China",
+      "region": "CN",
+      "longitude": 106.33729,
+      "latitude": 32.49818,
+      "rank": 2
+    },
+    {
+      "name": "Colombia",
+      "region": "CO",
+      "longitude": -73.17435,
+      "latitude": 3.37311,
+      "rank": 2
+    },
+    {
+      "name": "Comoros",
+      "region": "KM",
+      "longitude": 43.31809,
+      "latitude": -11.72768,
+      "rank": 6
+    },
+    {
+      "name": "Congo",
+      "region": "CG",
+      "longitude": 15.9005,
+      "latitude": 0.14233,
+      "rank": 4
+    },
+    {
+      "name": "Cook Is.",
+      "region": "CK",
+      "longitude": -159.78567,
+      "latitude": -21.21599,
+      "rank": 4
+    },
+    {
+      "name": "Costa Rica",
+      "region": "CR",
+      "longitude": -84.07792,
+      "latitude": 10.0651,
+      "rank": 5
+    },
+    {
+      "name": "Côte d'Ivoire",
+      "region": "CI",
+      "longitude": -5.56862,
+      "latitude": 7.49139,
+      "rank": 3
+    },
+    {
+      "name": "Croatia",
+      "region": "HR",
+      "longitude": 16.37241,
+      "latitude": 45.8058,
+      "rank": 6
+    },
+    {
+      "name": "Cuba",
+      "region": "CU",
+      "longitude": -77.97585,
+      "latitude": 21.33402,
+      "rank": 3
+    },
+    {
+      "name": "Curaçao",
+      "region": "CW",
+      "longitude": -68.92058,
+      "latitude": 12.14504,
+      "rank": 5
+    },
+    {
+      "name": "Cyprus",
+      "region": "CY",
+      "longitude": 33.08418,
+      "latitude": 34.91333,
+      "rank": 5
+    },
+    {
+      "name": "Czechia",
+      "region": "CZ",
+      "longitude": 15.37755,
+      "latitude": 49.88236,
+      "rank": 5
+    },
+    {
+      "name": "Dem. Rep. Congo",
+      "region": "CD",
+      "longitude": 23.45883,
+      "latitude": -1.85817,
+      "rank": 2
+    },
+    {
+      "name": "Denmark",
+      "region": "DK",
+      "longitude": 9.01816,
+      "latitude": 55.96697,
+      "rank": 4
+    },
+    {
+      "name": "Djibouti",
+      "region": "DJ",
+      "longitude": 42.49882,
+      "latitude": 11.97634,
+      "rank": 5
+    },
+    {
+      "name": "Dominica",
+      "region": "DM",
+      "longitude": -61.34496,
+      "latitude": 15.45883,
+      "rank": 6
+    },
+    {
+      "name": "Dominican Rep.",
+      "region": "DO",
+      "longitude": -70.654,
+      "latitude": 19.10414,
+      "rank": 5
+    },
+    {
+      "name": "Ecuador",
+      "region": "EC",
+      "longitude": -78.18837,
+      "latitude": -1.25908,
+      "rank": 3
+    },
+    {
+      "name": "Egypt",
+      "region": "EG",
+      "longitude": 29.44584,
+      "latitude": 26.18617,
+      "rank": 2
+    },
+    {
+      "name": "El Salvador",
+      "region": "SV",
+      "longitude": -88.89012,
+      "latitude": 13.68537,
+      "rank": 6
+    },
+    {
+      "name": "Eq. Guinea",
+      "region": "GQ",
+      "longitude": 8.9902,
+      "latitude": 2.333,
+      "rank": 4
+    },
+    {
+      "name": "Eritrea",
+      "region": "ER",
+      "longitude": 38.28557,
+      "latitude": 15.7874,
+      "rank": 4
+    },
+    {
+      "name": "Estonia",
+      "region": "EE",
+      "longitude": 25.86713,
+      "latitude": 58.72487,
+      "rank": 6
+    },
+    {
+      "name": "eSwatini",
+      "region": "SZ",
+      "longitude": 31.46726,
+      "latitude": -26.53368,
+      "rank": 4
+    },
+    {
+      "name": "Ethiopia",
+      "region": "ET",
+      "longitude": 39.0886,
+      "latitude": 8.0328,
+      "rank": 2
+    },
+    {
+      "name": "Faeroe Is.",
+      "region": "FO",
+      "longitude": -7.05843,
+      "latitude": 62.1856,
+      "rank": 6
+    },
+    {
+      "name": "Falkland Is.",
+      "region": "FK",
+      "longitude": -58.7386,
+      "latitude": -51.60891,
+      "rank": 5
+    },
+    {
+      "name": "Fiji",
+      "region": "FJ",
+      "longitude": 177.97543,
+      "latitude": -17.8261,
+      "rank": 6
+    },
+    {
+      "name": "Finland",
+      "region": "FI",
+      "longitude": 27.27645,
+      "latitude": 63.25236,
+      "rank": 3
+    },
+    {
+      "name": "France",
+      "region": "FR",
+      "longitude": 2.55227,
+      "latitude": 46.69611,
+      "rank": 2
+    },
+    {
+      "name": "Fr. Polynesia",
+      "region": "PF",
+      "longitude": -149.46157,
+      "latitude": -17.62808,
+      "rank": 4
+    },
+    {
+      "name": "Fr. S. Antarctic Lands",
+      "region": "TF",
+      "longitude": 69.12214,
+      "latitude": -49.30372,
+      "rank": 6
+    },
+    {
+      "name": "Gabon",
+      "region": "GA",
+      "longitude": 11.83594,
+      "latitude": -0.43774,
+      "rank": 4
+    },
+    {
+      "name": "Gambia",
+      "region": "GM",
+      "longitude": -14.99832,
+      "latitude": 13.64172,
+      "rank": 6
+    },
+    {
+      "name": "Georgia",
+      "region": "GE",
+      "longitude": 43.73572,
+      "latitude": 41.87009,
+      "rank": 5
+    },
+    {
+      "name": "Germany",
+      "region": "DE",
+      "longitude": 9.67835,
+      "latitude": 50.96173,
+      "rank": 2
+    },
+    {
+      "name": "Ghana",
+      "region": "GH",
+      "longitude": -1.03694,
+      "latitude": 7.71764,
+      "rank": 3
+    },
+    {
+      "name": "Greece",
+      "region": "GR",
+      "longitude": 21.72568,
+      "latitude": 39.49276,
+      "rank": 3
+    },
+    {
+      "name": "Greenland",
+      "region": "GL",
+      "longitude": -39.33525,
+      "latitude": 74.31939,
+      "rank": 3
+    },
+    {
+      "name": "Grenada",
+      "region": "GD",
+      "longitude": -61.68046,
+      "latitude": 12.11316,
+      "rank": 6
+    },
+    {
+      "name": "Guam",
+      "region": "GU",
+      "longitude": 144.70361,
+      "latitude": 13.35417,
+      "rank": 6
+    },
+    {
+      "name": "Guatemala",
+      "region": "GT",
+      "longitude": -90.49713,
+      "latitude": 14.98213,
+      "rank": 3
+    },
+    {
+      "name": "Guernsey",
+      "region": "GG",
+      "longitude": -2.56174,
+      "latitude": 49.46353,
+      "rank": 6
+    },
+    {
+      "name": "Guinea",
+      "region": "GN",
+      "longitude": -10.0164,
+      "latitude": 10.61852,
+      "rank": 3
+    },
+    {
+      "name": "Guinea-Bissau",
+      "region": "GW",
+      "longitude": -14.52413,
+      "latitude": 12.16371,
+      "rank": 6
+    },
+    {
+      "name": "Guyana",
+      "region": "GY",
+      "longitude": -58.94264,
+      "latitude": 5.12432,
+      "rank": 4
+    },
+    {
+      "name": "Haiti",
+      "region": "HT",
+      "longitude": -72.22405,
+      "latitude": 19.26378,
+      "rank": 5
+    },
+    {
+      "name": "Heard I. and McDonald Is.",
+      "region": "HM",
+      "longitude": 73.50521,
+      "latitude": -53.10346,
+      "rank": 5
+    },
+    {
+      "name": "Honduras",
+      "region": "HN",
+      "longitude": -86.8876,
+      "latitude": 14.7948,
+      "rank": 5
+    },
+    {
+      "name": "Hong Kong",
+      "region": "HK",
+      "longitude": 114.09777,
+      "latitude": 22.44883,
+      "rank": 4
+    },
+    {
+      "name": "Hungary",
+      "region": "HU",
+      "longitude": 19.44787,
+      "latitude": 47.08684,
+      "rank": 5
+    },
+    {
+      "name": "Iceland",
+      "region": "IS",
+      "longitude": -18.67371,
+      "latitude": 64.77929,
+      "rank": 3
+    },
+    {
+      "name": "India",
+      "region": "IN",
+      "longitude": 79.3581,
+      "latitude": 22.68685,
+      "rank": 2
+    },
+    {
+      "name": "Indian Ocean Ter.",
+      "region": "AU",
+      "longitude": 105.67259,
+      "latitude": -10.49079,
+      "rank": 5
+    },
+    {
+      "name": "Indonesia",
+      "region": "ID",
+      "longitude": 101.89295,
+      "latitude": -0.9544,
+      "rank": 2
+    },
+    {
+      "name": "Iran",
+      "region": "IR",
+      "longitude": 54.93149,
+      "latitude": 32.16622,
+      "rank": 2
+    },
+    {
+      "name": "Iraq",
+      "region": "IQ",
+      "longitude": 43.26181,
+      "latitude": 33.09403,
+      "rank": 3
+    },
+    {
+      "name": "Ireland",
+      "region": "IE",
+      "longitude": -7.79859,
+      "latitude": 53.07873,
+      "rank": 3
+    },
+    {
+      "name": "Isle of Man",
+      "region": "IM",
+      "longitude": -4.53007,
+      "latitude": 54.22083,
+      "rank": 6
+    },
+    {
+      "name": "Israel",
+      "region": "IL",
+      "longitude": 34.84792,
+      "latitude": 30.91115,
+      "rank": 4
+    },
+    {
+      "name": "Italy",
+      "region": "IT",
+      "longitude": 11.07691,
+      "latitude": 44.73248,
+      "rank": 2
+    },
+    {
+      "name": "Jamaica",
+      "region": "JM",
+      "longitude": -77.31877,
+      "latitude": 18.13712,
+      "rank": 4
+    },
+    {
+      "name": "Japan",
+      "region": "JP",
+      "longitude": 138.44217,
+      "latitude": 36.14254,
+      "rank": 2
+    },
+    {
+      "name": "Jersey",
+      "region": "JE",
+      "longitude": -2.09015,
+      "latitude": 49.22081,
+      "rank": 6
+    },
+    {
+      "name": "Jordan",
+      "region": "JO",
+      "longitude": 36.37599,
+      "latitude": 30.80503,
+      "rank": 4
+    },
+    {
+      "name": "Kazakhstan",
+      "region": "KZ",
+      "longitude": 68.68555,
+      "latitude": 49.05415,
+      "rank": 3
+    },
+    {
+      "name": "Kenya",
+      "region": "KE",
+      "longitude": 37.90763,
+      "latitude": 0.54904,
+      "rank": 2
+    },
+    {
+      "name": "Kiribati",
+      "region": "KI",
+      "longitude": -157.38458,
+      "latitude": 1.82044,
+      "rank": 6
+    },
+    {
+      "name": "Kosovo",
+      "region": "XK",
+      "longitude": 20.86072,
+      "latitude": 42.59359,
+      "rank": 6
+    },
+    {
+      "name": "Kuwait",
+      "region": "KW",
+      "longitude": 47.314,
+      "latitude": 29.41363,
+      "rank": 6
+    },
+    {
+      "name": "Kyrgyzstan",
+      "region": "KG",
+      "longitude": 74.53264,
+      "latitude": 41.66854,
+      "rank": 4
+    },
+    {
+      "name": "Laos",
+      "region": "LA",
+      "longitude": 102.53391,
+      "latitude": 19.43182,
+      "rank": 4
+    },
+    {
+      "name": "Latvia",
+      "region": "LV",
+      "longitude": 25.45872,
+      "latitude": 57.06687,
+      "rank": 5
+    },
+    {
+      "name": "Lebanon",
+      "region": "LB",
+      "longitude": 35.99289,
+      "latitude": 34.13337,
+      "rank": 5
+    },
+    {
+      "name": "Lesotho",
+      "region": "LS",
+      "longitude": 28.24664,
+      "latitude": -29.48016,
+      "rank": 6
+    },
+    {
+      "name": "Liberia",
+      "region": "LR",
+      "longitude": -9.46038,
+      "latitude": 6.44718,
+      "rank": 4
+    },
+    {
+      "name": "Libya",
+      "region": "LY",
+      "longitude": 18.01102,
+      "latitude": 26.63894,
+      "rank": 3
+    },
+    {
+      "name": "Liechtenstein",
+      "region": "LI",
+      "longitude": 9.55944,
+      "latitude": 47.1114,
+      "rank": 6
+    },
+    {
+      "name": "Lithuania",
+      "region": "LT",
+      "longitude": 24.08993,
+      "latitude": 55.1037,
+      "rank": 5
+    },
+    {
+      "name": "Luxembourg",
+      "region": "LU",
+      "longitude": 6.07762,
+      "latitude": 49.73373,
+      "rank": 6
+    },
+    {
+      "name": "Macao",
+      "region": "MO",
+      "longitude": 113.55604,
+      "latitude": 22.12974,
+      "rank": 4
+    },
+    {
+      "name": "Madagascar",
+      "region": "MG",
+      "longitude": 46.70424,
+      "latitude": -18.62829,
+      "rank": 3
+    },
+    {
+      "name": "Malawi",
+      "region": "MW",
+      "longitude": 33.60808,
+      "latitude": -13.38674,
+      "rank": 6
+    },
+    {
+      "name": "Malaysia",
+      "region": "MY",
+      "longitude": 113.83708,
+      "latitude": 2.52867,
+      "rank": 3
+    },
+    {
+      "name": "Maldives",
+      "region": "MV",
+      "longitude": 73.50755,
+      "latitude": 4.17444,
+      "rank": 5
+    },
+    {
+      "name": "Mali",
+      "region": "ML",
+      "longitude": -2.03845,
+      "latitude": 18.69271,
+      "rank": 3
+    },
+    {
+      "name": "Malta",
+      "region": "MT",
+      "longitude": 14.433,
+      "latitude": 35.89289,
+      "rank": 5
+    },
+    {
+      "name": "Marshall Is.",
+      "region": "MH",
+      "longitude": 171.19361,
+      "latitude": 7.08257,
+      "rank": 6
+    },
+    {
+      "name": "Mauritania",
+      "region": "MR",
+      "longitude": -9.7403,
+      "latitude": 19.58706,
+      "rank": 3
+    },
+    {
+      "name": "Mauritius",
+      "region": "MU",
+      "longitude": 57.56585,
+      "latitude": -20.29951,
+      "rank": 5
+    },
+    {
+      "name": "Mexico",
+      "region": "MX",
+      "longitude": -102.28945,
+      "latitude": 23.91999,
+      "rank": 2
+    },
+    {
+      "name": "Micronesia",
+      "region": "FM",
+      "longitude": 158.23402,
+      "latitude": 6.88755,
+      "rank": 6
+    },
+    {
+      "name": "Moldova",
+      "region": "MD",
+      "longitude": 28.4879,
+      "latitude": 47.435,
+      "rank": 6
+    },
+    {
+      "name": "Monaco",
+      "region": "MC",
+      "longitude": 7.39829,
+      "latitude": 43.73965,
+      "rank": 6
+    },
+    {
+      "name": "Mongolia",
+      "region": "MN",
+      "longitude": 104.15041,
+      "latitude": 45.99749,
+      "rank": 3
+    },
+    {
+      "name": "Montenegro",
+      "region": "ME",
+      "longitude": 19.14373,
+      "latitude": 42.8031,
+      "rank": 6
+    },
+    {
+      "name": "Montserrat",
+      "region": "MS",
+      "longitude": -62.18825,
+      "latitude": 16.73717,
+      "rank": 6
+    },
+    {
+      "name": "Morocco",
+      "region": "MA",
+      "longitude": -7.1873,
+      "latitude": 31.65072,
+      "rank": 3
+    },
+    {
+      "name": "Mozambique",
+      "region": "MZ",
+      "longitude": 37.83789,
+      "latitude": -13.94323,
+      "rank": 3
+    },
+    {
+      "name": "Myanmar",
+      "region": "MM",
+      "longitude": 95.8045,
+      "latitude": 21.57385,
+      "rank": 3
+    },
+    {
+      "name": "Namibia",
+      "region": "NA",
+      "longitude": 17.10817,
+      "latitude": -20.5753,
+      "rank": 3
+    },
+    {
+      "name": "Nauru",
+      "region": "NR",
+      "longitude": 166.93264,
+      "latitude": -0.52026,
+      "rank": 6
+    },
+    {
+      "name": "N. Cyprus",
+      "longitude": 33.69243,
+      "latitude": 35.21607,
+      "rank": 6
+    },
+    {
+      "name": "Nepal",
+      "region": "NP",
+      "longitude": 83.63991,
+      "latitude": 28.29792,
+      "rank": 3
+    },
+    {
+      "name": "Netherlands",
+      "region": "NL",
+      "longitude": 5.61144,
+      "latitude": 52.42221,
+      "rank": 5
+    },
+    {
+      "name": "New Caledonia",
+      "region": "NC",
+      "longitude": 165.084,
+      "latitude": -21.0647,
+      "rank": 3
+    },
+    {
+      "name": "New Zealand",
+      "region": "NZ",
+      "longitude": 172.787,
+      "latitude": -39.759,
+      "rank": 2
+    },
+    {
+      "name": "Nicaragua",
+      "region": "NI",
+      "longitude": -85.06935,
+      "latitude": 12.6707,
+      "rank": 5
+    },
+    {
+      "name": "Niger",
+      "region": "NE",
+      "longitude": 9.50436,
+      "latitude": 17.44619,
+      "rank": 3
+    },
+    {
+      "name": "Nigeria",
+      "region": "NG",
+      "longitude": 7.50322,
+      "latitude": 9.4398,
+      "rank": 2
+    },
+    {
+      "name": "Niue",
+      "region": "NU",
+      "longitude": -169.86256,
+      "latitude": -19.04596,
+      "rank": 4
+    },
+    {
+      "name": "N. Mariana Is.",
+      "region": "MP",
+      "longitude": 145.7344,
+      "latitude": 15.18819,
+      "rank": 6
+    },
+    {
+      "name": "Norfolk Island",
+      "region": "NF",
+      "longitude": 167.95453,
+      "latitude": -29.03304,
+      "rank": 5
+    },
+    {
+      "name": "North Korea",
+      "region": "KP",
+      "longitude": 126.44452,
+      "latitude": 39.88525,
+      "rank": 3
+    },
+    {
+      "name": "North Macedonia",
+      "region": "MK",
+      "longitude": 21.55584,
+      "latitude": 41.55822,
+      "rank": 6
+    },
+    {
+      "name": "Norway",
+      "region": "NO",
+      "longitude": 9.67998,
+      "latitude": 61.35709,
+      "rank": 3
+    },
+    {
+      "name": "Oman",
+      "region": "OM",
+      "longitude": 57.33655,
+      "latitude": 22.12043,
+      "rank": 4
+    },
+    {
+      "name": "Pakistan",
+      "region": "PK",
+      "longitude": 68.54563,
+      "latitude": 29.32839,
+      "rank": 2
+    },
+    {
+      "name": "Palau",
+      "region": "PW",
+      "longitude": 134.58016,
+      "latitude": 7.51825,
+      "rank": 6
+    },
+    {
+      "name": "Palestine",
+      "region": "PS",
+      "longitude": 35.29134,
+      "latitude": 32.04743,
+      "rank": 5
+    },
+    {
+      "name": "Panama",
+      "region": "PA",
+      "longitude": -80.35211,
+      "latitude": 8.72198,
+      "rank": 4
+    },
+    {
+      "name": "Papua New Guinea",
+      "region": "PG",
+      "longitude": 143.91022,
+      "latitude": -5.69529,
+      "rank": 2
+    },
+    {
+      "name": "Paraguay",
+      "region": "PY",
+      "longitude": -60.14639,
+      "latitude": -21.67451,
+      "rank": 4
+    },
+    {
+      "name": "Peru",
+      "region": "PE",
+      "longitude": -72.90016,
+      "latitude": -12.97668,
+      "rank": 2
+    },
+    {
+      "name": "Philippines",
+      "region": "PH",
+      "longitude": 122.465,
+      "latitude": 11.198,
+      "rank": 2
+    },
+    {
+      "name": "Pitcairn Is.",
+      "region": "PN",
+      "longitude": -128.31754,
+      "latitude": -24.36458,
+      "rank": 4
+    },
+    {
+      "name": "Poland",
+      "region": "PL",
+      "longitude": 19.49047,
+      "latitude": 51.99032,
+      "rank": 3
+    },
+    {
+      "name": "Portugal",
+      "region": "PT",
+      "longitude": -8.27175,
+      "latitude": 39.60668,
+      "rank": 2
+    },
+    {
+      "name": "Puerto Rico",
+      "region": "PR",
+      "longitude": -66.48107,
+      "latitude": 18.23467,
+      "rank": 5
+    },
+    {
+      "name": "Qatar",
+      "region": "QA",
+      "longitude": 51.14351,
+      "latitude": 25.23738,
+      "rank": 5
+    },
+    {
+      "name": "Romania",
+      "region": "RO",
+      "longitude": 24.97262,
+      "latitude": 45.73324,
+      "rank": 3
+    },
+    {
+      "name": "Russia",
+      "region": "RU",
+      "longitude": 44.68647,
+      "latitude": 58.24936,
+      "rank": 2
+    },
+    {
+      "name": "Rwanda",
+      "region": "RW",
+      "longitude": 30.10389,
+      "latitude": -1.8972,
+      "rank": 3
+    },
+    {
+      "name": "Saint Helena",
+      "region": "SH",
+      "longitude": -5.71262,
+      "latitude": -15.95049,
+      "rank": 6
+    },
+    {
+      "name": "Saint Lucia",
+      "region": "LC",
+      "longitude": -60.98009,
+      "latitude": 13.89237,
+      "rank": 6
+    },
+    {
+      "name": "Samoa",
+      "region": "WS",
+      "longitude": -172.43824,
+      "latitude": -13.63914,
+      "rank": 4
+    },
+    {
+      "name": "San Marino",
+      "region": "SM",
+      "longitude": 12.44121,
+      "latitude": 43.93392,
+      "rank": 6
+    },
+    {
+      "name": "São Tomé and Principe",
+      "region": "ST",
+      "longitude": 7.021,
+      "latitude": 0.9709,
+      "rank": 6
+    },
+    {
+      "name": "Saudi Arabia",
+      "region": "SA",
+      "longitude": 44.6996,
+      "latitude": 23.80691,
+      "rank": 2
+    },
+    {
+      "name": "Senegal",
+      "region": "SN",
+      "longitude": -14.77859,
+      "latitude": 15.13813,
+      "rank": 3
+    },
+    {
+      "name": "Serbia",
+      "region": "RS",
+      "longitude": 20.78799,
+      "latitude": 44.18992,
+      "rank": 5
+    },
+    {
+      "name": "Seychelles",
+      "region": "SC",
+      "longitude": 55.48018,
+      "latitude": -4.67666,
+      "rank": 6
+    },
+    {
+      "name": "S. Geo. and the Is.",
+      "region": "GS",
+      "longitude": -31.06318,
+      "latitude": -55.6834,
+      "rank": 4
+    },
+    {
+      "name": "Siachen Glacier",
+      "longitude": 77.12955,
+      "latitude": 35.34061,
+      "rank": 5
+    },
+    {
+      "name": "Sierra Leone",
+      "region": "SL",
+      "longitude": -11.76368,
+      "latitude": 8.61745,
+      "rank": 4
+    },
+    {
+      "name": "Singapore",
+      "region": "SG",
+      "longitude": 103.81692,
+      "latitude": 1.36659,
+      "rank": 6
+    },
+    {
+      "name": "Sint Maarten",
+      "region": "SX",
+      "longitude": -63.07013,
+      "latitude": 18.04088,
+      "rank": 6
+    },
+    {
+      "name": "Slovakia",
+      "region": "SK",
+      "longitude": 19.04987,
+      "latitude": 48.73404,
+      "rank": 6
+    },
+    {
+      "name": "Slovenia",
+      "region": "SI",
+      "longitude": 14.91531,
+      "latitude": 46.06076,
+      "rank": 6
+    },
+    {
+      "name": "Solomon Is.",
+      "region": "SB",
+      "longitude": 159.17047,
+      "latitude": -8.02955,
+      "rank": 3
+    },
+    {
+      "name": "Somalia",
+      "region": "SO",
+      "longitude": 45.19238,
+      "latitude": 3.56893,
+      "rank": 6
+    },
+    {
+      "name": "Somaliland",
+      "longitude": 46.73159,
+      "latitude": 9.44389,
+      "rank": 5
+    },
+    {
+      "name": "South Africa",
+      "region": "ZA",
+      "longitude": 23.66573,
+      "latitude": -29.70878,
+      "rank": 2
+    },
+    {
+      "name": "South Korea",
+      "region": "KR",
+      "longitude": 128.1295,
+      "latitude": 36.38492,
+      "rank": 2
+    },
+    {
+      "name": "Spain",
+      "region": "ES",
+      "longitude": -3.46472,
+      "latitude": 40.09095,
+      "rank": 2
+    },
+    {
+      "name": "Sri Lanka",
+      "region": "LK",
+      "longitude": 80.70482,
+      "latitude": 7.5811,
+      "rank": 3
+    },
+    {
+      "name": "S. Sudan",
+      "region": "SS",
+      "longitude": 30.39015,
+      "latitude": 7.23048,
+      "rank": 3
+    },
+    {
+      "name": "St-Barthélemy",
+      "region": "BL",
+      "longitude": -62.83319,
+      "latitude": 17.90199,
+      "rank": 6
+    },
+    {
+      "name": "St. Kitts and Nevis",
+      "region": "KN",
+      "longitude": -62.75798,
+      "latitude": 17.33656,
+      "rank": 6
+    },
+    {
+      "name": "St-Martin",
+      "region": "MF",
+      "longitude": -63.0494,
+      "latitude": 18.0813,
+      "rank": 6
+    },
+    {
+      "name": "St. Pierre and Miquelon",
+      "region": "PM",
+      "longitude": -56.33235,
+      "latitude": 47.04034,
+      "rank": 4
+    },
+    {
+      "name": "St. Vin. and Gren.",
+      "region": "VC",
+      "longitude": -61.3359,
+      "latitude": 13.0879,
+      "rank": 6
+    },
+    {
+      "name": "Sudan",
+      "region": "SD",
+      "longitude": 29.26066,
+      "latitude": 16.33075,
+      "rank": 3
+    },
+    {
+      "name": "Suriname",
+      "region": "SR",
+      "longitude": -55.91094,
+      "latitude": 4.14399,
+      "rank": 4
+    },
+    {
+      "name": "Sweden",
+      "region": "SE",
+      "longitude": 19.01705,
+      "latitude": 65.85918,
+      "rank": 3
+    },
+    {
+      "name": "Switzerland",
+      "region": "CH",
+      "longitude": 7.46396,
+      "latitude": 46.71911,
+      "rank": 4
+    },
+    {
+      "name": "Syria",
+      "region": "SY",
+      "longitude": 38.27778,
+      "latitude": 35.00664,
+      "rank": 3
+    },
+    {
+      "name": "Taiwan",
+      "region": "TW",
+      "longitude": 120.8682,
+      "latitude": 23.65241,
+      "rank": 3
+    },
+    {
+      "name": "Tajikistan",
+      "region": "TJ",
+      "longitude": 72.58728,
+      "latitude": 38.19984,
+      "rank": 4
+    },
+    {
+      "name": "Tanzania",
+      "region": "TZ",
+      "longitude": 34.95918,
+      "latitude": -6.05187,
+      "rank": 3
+    },
+    {
+      "name": "Thailand",
+      "region": "TH",
+      "longitude": 101.0732,
+      "latitude": 15.45974,
+      "rank": 3
+    },
+    {
+      "name": "Timor-Leste",
+      "region": "TL",
+      "longitude": 125.85468,
+      "latitude": -8.80371,
+      "rank": 5
+    },
+    {
+      "name": "Togo",
+      "region": "TG",
+      "longitude": 1.05811,
+      "latitude": 8.80722,
+      "rank": 6
+    },
+    {
+      "name": "Tonga",
+      "region": "TO",
+      "longitude": -175.16301,
+      "latitude": -21.21003,
+      "rank": 4
+    },
+    {
+      "name": "Trinidad and Tobago",
+      "region": "TT",
+      "longitude": -60.9184,
+      "latitude": 10.9989,
+      "rank": 5
+    },
+    {
+      "name": "Tunisia",
+      "region": "TN",
+      "longitude": 9.00788,
+      "latitude": 33.68726,
+      "rank": 3
+    },
+    {
+      "name": "Turkey",
+      "region": "TR",
+      "longitude": 34.50827,
+      "latitude": 39.34539,
+      "rank": 2
+    },
+    {
+      "name": "Turkmenistan",
+      "region": "TM",
+      "longitude": 58.67665,
+      "latitude": 39.85525,
+      "rank": 4
+    },
+    {
+      "name": "Turks and Caicos Is.",
+      "region": "TC",
+      "longitude": -71.7527,
+      "latitude": 21.81663,
+      "rank": 6
+    },
+    {
+      "name": "Tuvalu",
+      "region": "TV",
+      "longitude": 179.20959,
+      "latitude": -8.51372,
+      "rank": 6
+    },
+    {
+      "name": "Uganda",
+      "region": "UG",
+      "longitude": 32.94855,
+      "latitude": 1.97259,
+      "rank": 3
+    },
+    {
+      "name": "Ukraine",
+      "region": "UA",
+      "longitude": 32.14086,
+      "latitude": 49.72474,
+      "rank": 3
+    },
+    {
+      "name": "United Arab Emirates",
+      "region": "AE",
+      "longitude": 54.54726,
+      "latitude": 23.46628,
+      "rank": 4
+    },
+    {
+      "name": "United Kingdom",
+      "region": "GB",
+      "longitude": -2.11635,
+      "latitude": 54.40274,
+      "rank": 2
+    },
+    {
+      "name": "United States of America",
+      "region": "US",
+      "longitude": -97.4826,
+      "latitude": 39.53848,
+      "rank": 2
+    },
+    {
+      "name": "Uruguay",
+      "region": "UY",
+      "longitude": -55.96694,
+      "latitude": -32.96113,
+      "rank": 4
+    },
+    {
+      "name": "U.S. Virgin Is.",
+      "region": "VI",
+      "longitude": -64.77917,
+      "latitude": 17.74671,
+      "rank": 6
+    },
+    {
+      "name": "Uzbekistan",
+      "region": "UZ",
+      "longitude": 64.00543,
+      "latitude": 41.6936,
+      "rank": 3
+    },
+    {
+      "name": "Vanuatu",
+      "region": "VU",
+      "longitude": 166.90876,
+      "latitude": -15.37153,
+      "rank": 4
+    },
+    {
+      "name": "Vatican",
+      "region": "VA",
+      "longitude": 12.45342,
+      "latitude": 41.90332,
+      "rank": 6
+    },
+    {
+      "name": "Venezuela",
+      "region": "VE",
+      "longitude": -64.59938,
+      "latitude": 7.18248,
+      "rank": 3
+    },
+    {
+      "name": "Vietnam",
+      "region": "VN",
+      "longitude": 105.38729,
+      "latitude": 21.71542,
+      "rank": 2
+    },
+    {
+      "name": "Wallis and Futuna Is.",
+      "region": "WF",
+      "longitude": -178.13744,
+      "latitude": -14.28641,
+      "rank": 4
+    },
+    {
+      "name": "W. Sahara",
+      "region": "EH",
+      "longitude": -12.6303,
+      "latitude": 23.96759,
+      "rank": 7
+    },
+    {
+      "name": "Yemen",
+      "region": "YE",
+      "longitude": 45.87438,
+      "latitude": 15.32823,
+      "rank": 3
+    },
+    {
+      "name": "Zambia",
+      "region": "ZM",
+      "longitude": 26.3953,
+      "latitude": -14.6608,
+      "rank": 3
+    },
+    {
+      "name": "Zimbabwe",
+      "region": "ZW",
+      "longitude": 29.92544,
+      "latitude": -18.91164,
+      "rank": 3
+    }
+  ]
+}

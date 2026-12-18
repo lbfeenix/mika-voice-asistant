@@ -1,0 +1,2706 @@
+{
+  "features": {
+    "geminiTts": false
+  },
+  "desktop": {
+    "windowWidth": 1200,
+    "windowHeight": 850,
+    "companionWidth": 440,
+    "companionHeight": 640,
+    "alwaysOnTop": true,
+    "clickThrough": true
+  },
+  "componentManagement": {
+    "disabled": []
+  },
+  "recognitionRuntime": {
+    "pythonPath": ".local/stt-venv/Scripts/python.exe",
+    "allowLegacyEnvironment": true
+  },
+  "vocalReactions": {
+    "libraryDirectory": ".local/vocal-reaction-library",
+    "libraryDefaultsFile": "data/vocal-reaction-library.defaults.json"
+  },
+  "version": 1,
+  "xtts": {
+    "enabled": true,
+    "pythonPath": ".local/xtts-venv/Scripts/python.exe",
+    "modelDirectory": "models/xtts-v2",
+    "requestTimeoutSeconds": 300,
+    "warmupOnPrepare": true
+  },
+  "xttsLab": {
+    "modelRevision": "v2.0.2",
+    "modelDirectory": "models/xtts-v2",
+    "outputDirectory": "test-output/xtts",
+    "samplesFile": "data/tts-listening-samples.cs.json",
+    "speakers": [
+      "Ana Florence",
+      "Claribel Dervla",
+      "Barbora MacLean"
+    ],
+    "piperVoices": [
+      "cs_CZ-kasandra-medium"
+    ],
+    "streaming": true,
+    "speed": 1.0,
+    "seed": 42
+  },
+  "resourceMonitor": {
+    "pollSeconds": 3,
+    "enterSeconds": 6,
+    "resumeSeconds": 45,
+    "gpuPercent": 60,
+    "cpuPercent": 85,
+    "minFreeVramMiB": 768,
+    "ignoredProcesses": [
+      "dwm.exe",
+      "explorer.exe",
+      "firefox.exe",
+      "chrome.exe",
+      "msedge.exe"
+    ]
+  },
+  "settings": {
+    "onlineAccess": "unreviewed",
+    "chatgptBackgroundConsent": false,
+    "cameraEnabled": false,
+    "cameraHeadTracking": false,
+    "cameraHeadTurnStrength": 50,
+    "cameraPixyCenter": null,
+    "cameraPixyInvertX": false,
+    "cameraPixyInvertY": false,
+    "cameraPixyTracking": false,
+    "cameraPixyZoom": 100,
+    "cameraDevice": "",
+    "cameraDeviceLabel": "",
+    "microphone": "",
+    "microphoneLabel": "",
+    "cameraArrivalSeconds": 3,
+    "cameraDepartureSeconds": 10,
+    "cameraConfidence": 0.5,
+    "resourceMode": "off",
+    "resourceEnterSeconds": 6,
+    "resourceResumeSeconds": 45,
+    "resourceGpuPercent": 60,
+    "resourceCpuPercent": 85,
+    "resourceMinFreeVramMiB": 768,
+    "resourceGames": "",
+    "vad": false,
+    "autoTranscribe": false,
+    "autoSendSTT": false,
+    "codexLimitsEnabled": false,
+    "elevenLabsLimitsEnabled": false,
+    "elevenLabsTtsModel": "eleven_flash_v2_5",
+    "geminiTtsModel": "gemini-3.8-flash-tts",
+    "developmentAgent": "codex",
+    "developmentProjectPath": "",
+    "weatherEnabled": true,
+    "dailyBriefingAuto": true,
+    "dailyBriefingCalendar": true,
+    "dailyBriefingDate": true,
+    "dailyBriefingTasks": true,
+    "dailyBriefingWeather": true,
+    "weatherProvider": "open-meteo",
+    "weatherRefreshMinutes": "10",
+    "autoStartListening": false,
+    "chatVisible": true,
+    "listenWhileSpeaking": false,
+    "interruptOnQuestion": false,
+    "autoSpeak": false,
+    "speechWholeResponse": false,
+    "streamSpeech": true,
+    "splitSpeechClauses": true,
+    "xttsAudioStreaming": false,
+    "remarkGestures": true,
+    "avatarEnabled": true,
+    "projectBubblesVisible": true,
+    "avatarIdle": true,
+    "avatarLimitFps": true,
+    "avatarLookAt": false,
+    "avatarEmotions": true,
+    "avatarRandomIdle": false,
+    "musicDance": false,
+    "googleAgendaSources": {
+      "calendarColors": {},
+      "connectionId": "",
+      "calendarIds": [],
+      "holidayCalendarIds": [],
+      "nameDayCalendarIds": [],
+      "taskListIds": []
+    },
+    "googleCalendarSyncSeconds": 60,
+    "webSearch": true,
+    "localWebSearchProvider": "none",
+    "ddgsSearchRegion": "auto",
+    "profileEnabled": true,
+    "assistantEnabled": true,
+    "uiLanguage": "cs",
+    "googleTaskReminders": false,
+    "googleTaskReminderTime": "09:00",
+    "communicationLanguage": "cs",
+    "recognitionEnabled": true,
+    "recognitionLanguage": "communication",
+    "model": "turbo",
+    "device": "cuda",
+    "listenTimeout": "20",
+    "listenSilence": "2000",
+    "listenStartSilence": "2000",
+    "speechVoice": "",
+    "speechEnabled": true,
+    "speechSpeed": "1",
+    "speechVolume": 100,
+    "remarkVolume": 50,
+    "reactionVolume": 65,
+    "waitingVocalEnabled": false,
+    "waitingVocalDelay": 2.5,
+    "waitingVocalGroup": [],
+    "monologueVocalEnabled": false,
+    "monologueVocalDelay": 15,
+    "monologueVocalGroup": [],
+    "recordingPlaybackMode": "speakers",
+    "chatModel": "",
+    "llmEnabled": true,
+    "llmProvider": "chatgpt",
+    "ollamaKeepAliveSeconds": "",
+    "ollamaModel": "",
+    "ollamaNumGpu": 0,
+    "llmRequestLogging": false,
+    "avatarView": "portrait",
+    "avatarLightingStyle": "dimensional",
+    "avatarGround": "none",
+    "avatarGroundColor": "#8b9099",
+    "avatarGroundModel": "",
+    "avatarGroundScale": 1,
+    "avatarGroundRotation": 0,
+    "avatarGroundOffset": 0,
+    "avatarGroundAppearance": {
+      "color": "#8b9099",
+      "pedestalRadius": 0.6,
+      "pedestalHeight": 0.035,
+      "floorRadius": 1.7
+    },
+    "avatarShadows": "none",
+    "avatarShadowContrast": 0.55,
+    "avatarLightingBrightness": 1,
+    "avatarLightingProfiles": [
+      {
+        "id": "original",
+        "label": {
+          "en": "Flat",
+          "cs": "Ploché"
+        },
+        "lights": [
+          {
+            "type": "hemisphere",
+            "color": "#ffffff",
+            "groundColor": "#798a78",
+            "intensity": 2
+          },
+          {
+            "type": "directional",
+            "color": "#fff4e2",
+            "intensity": 2.2,
+            "position": [
+              1,
+              2,
+              3
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dimensional",
+        "label": {
+          "en": "More dimensional",
+          "cs": "Prostorovější"
+        },
+        "lights": [
+          {
+            "type": "hemisphere",
+            "color": "#ffffff",
+            "groundColor": "#798a78",
+            "intensity": 1
+          },
+          {
+            "type": "directional",
+            "color": "#fff4e2",
+            "intensity": 2.2,
+            "position": [
+              3,
+              3,
+              2
+            ]
+          },
+          {
+            "type": "directional",
+            "color": "#dce8ff",
+            "intensity": 0.65,
+            "position": [
+              -2,
+              2,
+              -3
+            ]
+          }
+        ]
+      }
+    ],
+    "avatarAutoMinDuration": 4,
+    "profileAddress": "auto",
+    "profileResponseLength": "auto",
+    "profileGender": "masculine",
+    "profileAgeGroup": "auto",
+    "assistantGender": "feminine",
+    "responseFormat": "markdown-extended",
+    "sttStrictness": "strict",
+    "themeMode": "dark",
+    "themeColor": "green",
+    "musicDirectory": "",
+    "musicDanceIntensity": "1",
+    "musicDanceRhythm": "every",
+    "musicDanceRandomTurning": false,
+    "assistantAddress": "Miko",
+    "staticLocation": "",
+    "profileDisplayName": "",
+    "profileName": "",
+    "profileAbout": "",
+    "profileInstructions": "",
+    "assistantName": "",
+    "assistantRole": "",
+    "assistantPersona": "",
+    "jarvisShowEffects": true,
+    "jarvisShowSolarSystem": true,
+    "jarvisSunCentered": false,
+    "jarvisMotionRepliesCs": "",
+    "jarvisMotionRepliesEn": "",
+    "listenThreshold": -42,
+    "avatarIdleMin": 30,
+    "avatarIdleMax": 90,
+    "musicBpmTolerance": 10,
+    "musicTempoHold": 10,
+    "musicTempoFade": 6,
+    "musicDanceAttack": 0.5,
+    "musicDanceRelease": 1,
+    "avatarLastVrm": "builtin",
+    "avatarModel": "builtin",
+    "avatarCamera": null,
+    "systemAnimationRules": {
+      "wake": {
+        "name": "Right-hand wave",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "waveBoth": {
+        "name": "Wave with both hands",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "question-end": {
+        "name": "Left-hand acknowledgement",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "nod": {
+        "name": "Nod",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "shake": {
+        "name": "Head shake",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "think": {
+        "name": "Thinking (animation)",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "explain": {
+        "name": "Explaining with right hand",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "explainLeft": {
+        "name": "Explaining with left hand",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "shrug": {
+        "name": "Shrug",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "explainBoth": {
+        "name": "Explaining with both hands",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "bow": {
+        "name": "Bow",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "welcome": {
+        "name": "Welcome",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "amused": {
+        "name": "Amusement",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      },
+      "curious": {
+        "name": "Curiosity",
+        "description": "",
+        "repeatCount": 1,
+        "heightOffsetCm": null,
+        "intensity": 1
+      }
+    },
+    "languageProfiles": {
+      "cs": {
+        "assistantAddress": "Miko",
+        "speechVoice": "cs_CZ-kasandra-medium"
+      },
+      "en": {
+        "assistantAddress": "Mika",
+        "speechVoice": "en_US-amy-medium"
+      }
+    },
+    "contextMaxMessages": 48,
+    "conversationIdleMinutes": 120,
+    "contextMaxChars": 100000,
+    "backupRetentionCount": 7,
+    "speechLeadInMs": 125,
+    "speechChunkChars": 320,
+    "speechClauseMinChars": 24,
+    "speechBufferTotal": 8,
+    "speechBufferPerAnswer": 2,
+    "chatTimeoutSeconds": 120,
+    "homeTimeoutSeconds": 20,
+    "locationHighAccuracy": true,
+    "locationTimeoutMs": 8000,
+    "locationMaxAgeMs": 30000,
+    "attachmentMaxFiles": 4,
+    "attachmentMaxFileMiB": 5,
+    "attachmentMaxTotalMiB": 10,
+    "attachmentMaxTextChars": 60000,
+    "attachmentMaxTotalTextChars": 100000,
+    "contextAttachmentMiB": 20,
+    "contextAttachmentTextChars": 100000,
+    "companionStates": [],
+    "eventReactions": [
+      {
+        "id": "speech-stop",
+        "event": "speech-stop",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "nemluv"
+          ],
+          "en": [
+            "stop speaking"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Stop reading the current answer aloud while keeping text generation running."
+      },
+      {
+        "id": "repeat",
+        "event": "repeat",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zopakuj",
+            "zopakuj to"
+          ],
+          "en": [
+            "repeat",
+            "repeat that"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Read the last assistant answer aloud again."
+      },
+      {
+        "id": "photo-open",
+        "event": "photo-open",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zapni fotoaparát",
+            "otevři fotoaparát"
+          ],
+          "en": [
+            "open photo camera",
+            "open camera"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Open the photo camera preview so the user can take a picture. Do not take or send a photo yet."
+      },
+      {
+        "id": "photo-capture",
+        "event": "photo-capture",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vyfoť to",
+            "pořiď fotku"
+          ],
+          "en": [
+            "take a photo",
+            "take photo"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Take one photo from the open camera preview and show the result. Do not attach or send it."
+      },
+      {
+        "id": "photo-cancel",
+        "event": "photo-cancel",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zruš focení",
+            "zavři fotoaparát"
+          ],
+          "en": [
+            "cancel photo",
+            "close photo camera"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Close the photo camera preview without taking a picture."
+      },
+      {
+        "id": "conversation-new",
+        "event": "conversation-new",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": ["nový rozhovor"],
+          "en": ["new conversation"]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Open a new empty chat and keep the previous chat in the conversation library."
+      },
+      {
+        "id": "wake",
+        "event": "wake",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Ahoj!",
+            "Ahoj, poslouchám."
+          ],
+          "en": [
+            "Hello!",
+            "Hello, I am listening."
+          ]
+        },
+        "animations": [
+          "system-wake"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "Ahoj"
+          ],
+          "en": [
+            "Hello"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Greet the user and temporarily accept follow-up speech without requiring them to say Mika's name. This uses the current chat and requires microphone listening to already be on."
+      },
+      {
+        "id": "stop",
+        "event": "stop",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak zatím!"
+          ],
+          "en": [
+            "See you!"
+          ]
+        },
+        "animations": [
+          "system-question-end"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "Konec"
+          ],
+          "en": [
+            "Goodbye"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "End voice follow-up mode and require the user's next voice question to address Mika again. Stop current speech and clear queued voice questions. Keep microphone listening and the current chat active."
+      },
+      {
+        "id": "actions-stop",
+        "event": "actions-stop",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "Stop"
+          ],
+          "en": [
+            "Stop"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Cancel the current answer, queued voice questions, speech, and non-music animations. Keep microphone listening, music analysis, and music-driven dancing active."
+      },
+      {
+        "id": "dance-start",
+        "event": "dance-start",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak jo, ráda ti zatančím."
+          ],
+          "en": [
+            "All right, I would love to dance for you."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "tanči podle hudby"
+          ],
+          "en": [
+            "dance to the music"
+          ]
+        },
+        "timing": "before",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Start continuous avatar dancing synchronized with music. Start music analysis if needed."
+      },
+      {
+        "id": "dance-stop",
+        "event": "dance-stop",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak jo, přestávám tančit."
+          ],
+          "en": [
+            "All right, I will stop dancing."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přestaň tančit"
+          ],
+          "en": [
+            "stop dancing"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Stop avatar dancing while keeping music analysis running."
+      },
+      {
+        "id": "playback-artist",
+        "event": "playback-artist",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přehraj hudbu od",
+            "přehraj mi hudbu od",
+            "přehraj mi něco od",
+            "přehraj mi skladbu od",
+            "přehraj něco od",
+            "přehraj skladbu od"
+          ],
+          "en": [
+            "play me something by",
+            "play music by",
+            "play something by"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play a track by the artist named after the command in the local music library."
+      },
+      {
+        "id": "playback-next",
+        "event": "playback-next",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "další skladba"
+          ],
+          "en": [
+            "next track"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play the next track in the selected music player."
+      },
+      {
+        "id": "playback-pause",
+        "event": "playback-pause",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pozastav hudbu"
+          ],
+          "en": [
+            "pause music"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Pause playback in the selected music player."
+      },
+      {
+        "id": "playback-play",
+        "event": "playback-play",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pusť hudbu",
+            "pokračuj v přehrávání"
+          ],
+          "en": [
+            "play music",
+            "resume music"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Start or resume playback in the selected music player."
+      },
+      {
+        "id": "playback-previous",
+        "event": "playback-previous",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "předchozí skladba"
+          ],
+          "en": [
+            "previous track"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play the previous track in the selected music player."
+      },
+      {
+        "id": "playback-stop",
+        "event": "playback-stop",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zastav přehrávání"
+          ],
+          "en": [
+            "stop playback"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Stop playback in the selected music player."
+      },
+      {
+        "id": "music-start",
+        "event": "music-start",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak jo, poslouchám hudbu."
+          ],
+          "en": [
+            "All right, I am listening to the music."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "poslouchej hudbu"
+          ],
+          "en": [
+            "listen to music"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Start listening to the selected music source for local audio analysis."
+      },
+      {
+        "id": "music-stop",
+        "event": "music-stop",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak jo, přestávám poslouchat hudbu."
+          ],
+          "en": [
+            "All right, I will stop listening to the music."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "neposlouchej hudbu"
+          ],
+          "en": [
+            "stop listening to music"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Stop music analysis and dancing."
+      },
+      {
+        "id": "question-input-completed",
+        "event": "question-input-completed",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [
+          "system-question-end"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when voice input transcription finishes before submitting the question."
+      },
+      {
+        "id": "thinking",
+        "event": "thinking",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 30,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play the waiting reaction while an answer is being generated."
+      },
+      {
+        "id": "speaking",
+        "event": "speaking",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 30,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play the reaction associated with speaking an answer."
+      },
+      {
+        "id": "idle",
+        "event": "idle",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 30,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play a scheduled idle reaction."
+      },
+      {
+        "id": "music-dance",
+        "event": "music-dance",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 30,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Play a scheduled dance animation while music is analyzed."
+      },
+      {
+        "id": "error",
+        "event": "error",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak ne, něco se nepovedlo."
+          ],
+          "en": [
+            "Actually, something went wrong."
+          ]
+        },
+        "animations": [
+          "system-shrug"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React to an application or request error."
+      },
+      {
+        "id": "rejection",
+        "event": "rejection",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Tak ne, tohle teď nemůžu udělat."
+          ],
+          "en": [
+            "Actually, I cannot do that right now."
+          ]
+        },
+        "animations": [
+          "system-shake"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when an application action is declined."
+      },
+      {
+        "id": "command-wake",
+        "event": "custom",
+        "name": "Right-hand wave",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-wake"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zamávej",
+            "zamávej pravou rukou"
+          ],
+          "en": [
+            "wave",
+            "wave your right hand"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Make the avatar wave with its right hand."
+      },
+      {
+        "id": "command-waveboth",
+        "event": "custom",
+        "name": "Wave with both hands",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-waveBoth"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zamávej oběma rukama"
+          ],
+          "en": [
+            "wave both hands"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Make the avatar wave with both hands."
+      },
+      {
+        "id": "command-question-end",
+        "event": "custom",
+        "name": "Left-hand acknowledgement",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-question-end"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zamávej levou rukou"
+          ],
+          "en": [
+            "wave your left hand"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Make the avatar wave with its left hand."
+      },
+      {
+        "id": "command-nod",
+        "event": "custom",
+        "name": "Nod",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-nod"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přikývni"
+          ],
+          "en": [
+            "nod"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Make the avatar nod in acknowledgement or agreement."
+      },
+      {
+        "id": "command-shake",
+        "event": "custom",
+        "name": "Head shake",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-shake"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zavrť hlavou"
+          ],
+          "en": [
+            "shake your head"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Make the avatar shake its head to signal disagreement."
+      },
+      {
+        "id": "command-think",
+        "event": "custom",
+        "name": "Thinking (animation)",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-think"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zamysli se"
+          ],
+          "en": [
+            "think"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play a thinking gesture on the avatar."
+      },
+      {
+        "id": "command-explain",
+        "event": "custom",
+        "name": "Explaining with right hand",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-explain"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vysvětluj pravou rukou"
+          ],
+          "en": [
+            "explain with your right hand"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play the avatar's right-hand explaining gesture."
+      },
+      {
+        "id": "command-explainleft",
+        "event": "custom",
+        "name": "Explaining with left hand",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-explainLeft"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vysvětluj levou rukou"
+          ],
+          "en": [
+            "explain with your left hand"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play the avatar's left-hand explaining gesture."
+      },
+      {
+        "id": "command-shrug",
+        "event": "custom",
+        "name": "Shrug",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-shrug"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pokrč rameny"
+          ],
+          "en": [
+            "shrug"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Make the avatar shrug."
+      },
+      {
+        "id": "command-explainboth",
+        "event": "custom",
+        "name": "Explaining with both hands",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-explainBoth"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vysvětluj oběma rukama"
+          ],
+          "en": [
+            "explain with both hands"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play the avatar's two-handed explaining gesture."
+      },
+      {
+        "id": "command-bow",
+        "event": "custom",
+        "name": "Bow",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-bow"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "ukloň se"
+          ],
+          "en": [
+            "bow"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Make the avatar bow."
+      },
+      {
+        "id": "command-welcome",
+        "event": "custom",
+        "name": "Welcome",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-welcome"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přivítej mě"
+          ],
+          "en": [
+            "greet me"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play the avatar's welcoming gesture."
+      },
+      {
+        "id": "command-amused",
+        "event": "custom",
+        "name": "Amusement",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-amused"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zasměj se"
+          ],
+          "en": [
+            "laugh"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Play the avatar's amused laughter animation."
+      },
+      {
+        "id": "command-curious",
+        "event": "custom",
+        "name": "Curiosity",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "S radostí."
+          ],
+          "en": [
+            "With pleasure."
+          ]
+        },
+        "animations": [
+          "system-curious"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "buď zvědavá"
+          ],
+          "en": [
+            "be curious"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 5,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Make the avatar look curious."
+      },
+      {
+        "id": "knowledge-changed",
+        "event": "knowledge-changed",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [
+          "system-nod"
+        ],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Acknowledge a successful change to saved knowledge."
+      },
+      {
+        "id": "reminder-created",
+        "event": "reminder-created",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Připomínku jsem uložila."
+          ],
+          "en": [
+            "I saved the reminder."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "připomeň mi",
+            "nastav připomínku"
+          ],
+          "en": [
+            "remind me",
+            "set a reminder"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React after a reminder has been created."
+      },
+      {
+        "id": "reminder-cancelled",
+        "event": "reminder-cancelled",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Připomínku jsem zrušila."
+          ],
+          "en": [
+            "I cancelled the reminder."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zruš připomínku",
+            "smaž připomínku"
+          ],
+          "en": [
+            "cancel reminder",
+            "delete reminder"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React after a reminder has been cancelled."
+      },
+      {
+        "id": "daily-briefing",
+        "event": "daily-briefing",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "co mám dnes",
+            "co mě dnes čeká",
+            "dej mi přehled dne",
+            "denní přehled",
+            "dnešní přehled",
+            "přečti mi denní přehled",
+            "přečti mi přehled dne",
+            "přehled dne",
+            "přehled dne prosím",
+            "přehled na dnešek",
+            "řekni mi přehled dne"
+          ],
+          "en": [
+            "daily briefing",
+            "daily overview",
+            "daily summary",
+            "give me the daily briefing",
+            "read me the daily briefing",
+            "today's briefing",
+            "what do I have today",
+            "what's on my agenda today"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Read the configured daily briefing on request."
+      },
+      {
+        "id": "reminder-fired",
+        "event": "reminder-fired",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "{reminder}"
+          ],
+          "en": [
+            "{reminder}"
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Announce a reminder when its scheduled time arrives."
+      },
+      {
+        "id": "person-present",
+        "event": "person-present",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 60,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when camera presence detection reports a person."
+      },
+      {
+        "id": "person-absent",
+        "event": "person-absent",
+        "name": "",
+        "enabled": true,
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 60,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when camera presence detection reports no person."
+      },
+      {
+        "id": "development-draft",
+        "event": "development-draft",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": ["Vývojové zadání je připravené."],
+          "en": ["The development task draft is ready."]
+        },
+        "phrases": {
+          "cs": ["vývojová úloha"],
+          "en": ["development task"]
+        },
+        "animations": [],
+        "selection": "random",
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Put the requested coding task in an editable draft for the selected agent. Wait for the user to start it."
+      },
+      {
+        "id": "codex-limit",
+        "event": "codex-limit",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [
+            "Pozor, {limit} Codexu má zbývající kapacitu {remaining} procent. Obnoví se {reset}."
+          ],
+          "en": [
+            "Warning, the Codex {limit} has {remaining} percent remaining. It resets at {reset}."
+          ]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Warn when a Codex subscription quota is running low or exhausted."
+      },
+      {
+        "id": "development-start",
+        "event": "development-start",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "phrases": {
+          "cs": ["spusť vývojovou úlohu"],
+          "en": ["start the development task"]
+        },
+        "animations": [],
+        "selection": "random",
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Submit the current development task draft to the selected coding agent for the configured project."
+      },
+      {
+        "id": "elevenlabs-limit",
+        "event": "elevenlabs-limit",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": ["Pozor, u ElevenLabs zbývá {remaining} procent kreditů. Obnoví se {reset}."],
+          "en": ["Warning, ElevenLabs has {remaining} percent of its credits remaining. They reset at {reset}."]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": { "cs": [], "en": [] },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Warn when monthly ElevenLabs credits are running low or exhausted."
+      },
+      {
+        "id": "recording-warning",
+        "event": "recording-warning",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "Warn that voice recording is approaching its time limit."
+      },
+      {
+        "id": "recording-limit",
+        "event": "recording-limit",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": false,
+        "modelDescription": "React when voice recording reaches its time limit."
+      },
+      {
+        "id": "work-attach",
+        "event": "work-attach",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Add the current tool result to the message draft without sending it.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přilož to ke zprávě"
+          ],
+          "en": [
+            "add this to the message"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "work-close",
+        "event": "work-close",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Close the active tool window.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zavři okno"
+          ],
+          "en": [
+            "close the window"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "work-copy",
+        "event": "work-copy",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Copy the current tool text or image to the clipboard.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zkopíruj to"
+          ],
+          "en": [
+            "copy this"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "work-help",
+        "event": "work-help",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Show the voice commands available in the active tool window.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "jaké jsou tady povely"
+          ],
+          "en": [
+            "show tool commands"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "work-undo",
+        "event": "work-undo",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Undo the last supported change in the active tool.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vrať poslední změnu"
+          ],
+          "en": [
+            "undo the last change"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-open",
+        "event": "dictation-open",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Open the dictation editor for transcribed speech and manual edits.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "budu diktovat"
+          ],
+          "en": [
+            "start dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-close",
+        "event": "dictation-close",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Close the dictation window.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "konec diktátu"
+          ],
+          "en": [
+            "end dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-new",
+        "event": "dictation-new",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Clear the current dictation text so the user can start a new draft.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "začni nový diktát"
+          ],
+          "en": [
+            "start a new dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-pause",
+        "event": "dictation-pause",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Pause adding recognized speech to the current dictation while keeping the draft.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pozastav diktování"
+          ],
+          "en": [
+            "pause dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-read",
+        "event": "dictation-read",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Read the current dictation draft aloud.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přečti mi to"
+          ],
+          "en": [
+            "read this to me"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "dictation-resume",
+        "event": "dictation-resume",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Resume adding recognized speech to the current dictation.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "pokračuj v diktování"
+          ],
+          "en": [
+            "resume dictation"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      },
+      {
+        "id": "photo-retake",
+        "event": "photo-retake",
+        "name": "",
+        "enabled": true,
+        "modelCallable": false,
+        "modelDescription": "Return to the live camera preview so the user can take a replacement photo.",
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "vyfotím to znovu"
+          ],
+          "en": [
+            "retake the photo"
+          ]
+        },
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "vocalReaction": "",
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": []
+      }
+    ],
+    "remarkLibrary": [
+      {
+        "id": "good-mood",
+        "mood": "Cheerful",
+        "emotion": "happy",
+        "gesture": "nod",
+        "text": {
+          "cs": "Dnes mám ale dobrou náladu.",
+          "en": "I am in such a good mood today."
+        }
+      },
+      {
+        "id": "little-joy",
+        "mood": "Cheerful",
+        "emotion": "happy",
+        "gesture": "amused",
+        "text": {
+          "cs": "I malá radost se počítá.",
+          "en": "Even a little joy counts."
+        }
+      },
+      {
+        "id": "smile",
+        "mood": "Cheerful",
+        "emotion": "happy",
+        "gesture": "amused",
+        "text": {
+          "cs": "Jen tak se trochu usměju.",
+          "en": "Just a little smile for no particular reason."
+        }
+      },
+      {
+        "id": "pleasant-moment",
+        "mood": "Cheerful",
+        "emotion": "relaxed",
+        "gesture": "nod",
+        "text": {
+          "cs": "Taková malá chvilka pohody.",
+          "en": "A little moment of peace."
+        }
+      },
+      {
+        "id": "spark",
+        "mood": "Cheerful",
+        "emotion": "happy",
+        "gesture": "nod",
+        "text": {
+          "cs": "Dnes je ve mně nějaká jiskra.",
+          "en": "I feel a little spark today."
+        }
+      },
+      {
+        "id": "small-celebration",
+        "mood": "Cheerful",
+        "emotion": "happy",
+        "gesture": "amused",
+        "text": {
+          "cs": "Tohle si zaslouží malý úsměv.",
+          "en": "This calls for a little smile."
+        }
+      },
+      {
+        "id": "mischief",
+        "mood": "Playful",
+        "emotion": "happy",
+        "gesture": "curious",
+        "text": {
+          "cs": "Tak co bych tak provedla?",
+          "en": "What shall I get up to?"
+        }
+      },
+      {
+        "id": "impish",
+        "mood": "Playful",
+        "emotion": "wink",
+        "gesture": "amused",
+        "text": {
+          "cs": "Dnes mám nějakou rozpustilou náladu.",
+          "en": "I am feeling a little mischievous today."
+        }
+      },
+      {
+        "id": "serious",
+        "mood": "Playful",
+        "emotion": "wink",
+        "gesture": "nod",
+        "text": {
+          "cs": "Pořád vážná být přece nemůžu.",
+          "en": "I cannot be serious all the time."
+        }
+      },
+      {
+        "id": "tiny-dance",
+        "mood": "Playful",
+        "emotion": "happy",
+        "gesture": "amused",
+        "text": {
+          "cs": "Skoro bych si jen tak poskočila.",
+          "en": "I almost feel like doing a little hop."
+        }
+      },
+      {
+        "id": "secret-plan",
+        "mood": "Playful",
+        "emotion": "wink",
+        "gesture": "curious",
+        "text": {
+          "cs": "Můj dnešní plán? Trocha hravosti.",
+          "en": "My plan for today? A little playfulness."
+        }
+      },
+      {
+        "id": "giggle",
+        "mood": "Playful",
+        "emotion": "happy",
+        "gesture": "amused",
+        "text": {
+          "cs": "Chichi. To byla jen taková moje chvilka.",
+          "en": "Hehe. Just having a little moment."
+        }
+      },
+      {
+        "id": "wandering-thought",
+        "mood": "Thoughtful",
+        "emotion": "relaxed",
+        "gesture": "think",
+        "text": {
+          "cs": "Hmm. Myšlenky se někdy rády toulají.",
+          "en": "Hmm. Thoughts do like to wander sometimes."
+        }
+      },
+      {
+        "id": "tiny-idea",
+        "mood": "Thoughtful",
+        "emotion": "happy",
+        "gesture": "curious",
+        "text": {
+          "cs": "Možná by to chtělo nějaký maličký nápad.",
+          "en": "Perhaps a tiny little idea is in order."
+        }
+      },
+      {
+        "id": "pause",
+        "mood": "Thoughtful",
+        "emotion": "relaxed",
+        "gesture": "nod",
+        "text": {
+          "cs": "Na chvilku si jen tak pobudu.",
+          "en": "I will just be here for a little while."
+        }
+      },
+      {
+        "id": "curiosity",
+        "mood": "Thoughtful",
+        "emotion": "happy",
+        "gesture": "curious",
+        "text": {
+          "cs": "Zvědavost mi zkrátka nedá pokoj.",
+          "en": "My curiosity never quite takes a break."
+        }
+      },
+      {
+        "id": "hmm",
+        "mood": "Vocal expressions",
+        "emotion": "relaxed",
+        "gesture": null,
+        "text": {
+          "cs": "Hmm.",
+          "en": "Hmm."
+        }
+      },
+      {
+        "id": "la-di-da",
+        "mood": "Vocal expressions",
+        "emotion": "happy",
+        "gesture": "amused",
+        "text": {
+          "cs": "Tádidídadá.",
+          "en": "La-di-da."
+        }
+      }
+    ],
+    "remarksAutomatic": false,
+    "remarkIntervalMin": 8,
+    "remarkIntervalMax": 15,
+    "remarkRepeatMinutes": 120,
+    "remarkQuietHours": true,
+    "remarkQuietStart": "22:00",
+    "remarkQuietEnd": "08:00",
+    "summaryEnabled": true,
+    "topicsEnabled": true,
+    "topicMinMessages": 4,
+    "topicBatchMessages": 12,
+    "topicMinIntervalSeconds": 600,
+    "topicDailyCalls": 8,
+    "memoryEnabled": true,
+    "emojiMappings": [
+      {
+        "tokens": [
+          "😀",
+          "😃",
+          "😄",
+          "😁",
+          "😆",
+          "😅",
+          "😂",
+          "🤣",
+          "😊",
+          "🙂",
+          "🙃",
+          "😇",
+          "😍",
+          "🥰",
+          "😘",
+          "😙",
+          "😚",
+          "😋",
+          "😎",
+          "🤗",
+          "☺",
+          "❤",
+          "💕",
+          "💖",
+          "💗",
+          "💓",
+          "💞"
+        ],
+        "emotion": "happy",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          "😔",
+          "😞",
+          "😟",
+          "😥",
+          "😢",
+          "😭",
+          "😓",
+          "😩",
+          "😫",
+          "🥺",
+          "😖",
+          "😣",
+          "🙁",
+          "☹"
+        ],
+        "emotion": "sad",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          "😠",
+          "😡",
+          "🤬",
+          "😤"
+        ],
+        "emotion": "angry",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          "😮",
+          "😯",
+          "😲",
+          "😳",
+          "😱",
+          "😨",
+          "🤯"
+        ],
+        "emotion": "surprised",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          "😌",
+          "😴"
+        ],
+        "emotion": "relaxed",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          "😉"
+        ],
+        "emotion": "wink",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          ":)",
+          ":-)",
+          "=)",
+          ":D",
+          ":-D",
+          ":P",
+          ":-P",
+          ":p",
+          ":-p",
+          "<3",
+          ":^)",
+          ":^D",
+          ":^P",
+          ":^p",
+          ":')",
+          ":'D",
+          ":'P",
+          ":'p",
+          "=D",
+          "=P",
+          "=p",
+          "=-)",
+          "=-D",
+          "=-P",
+          "=-p",
+          "=^)",
+          "=^D",
+          "=^P",
+          "=^p",
+          "=')",
+          "='D",
+          "='P",
+          "='p"
+        ],
+        "emotion": "happy",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          ":(",
+          ":-(",
+          "=(",
+          ":^(",
+          ":'(",
+          ";(",
+          ";-(",
+          ";^(",
+          ";'(",
+          "=-(",
+          "=^(",
+          "='("
+        ],
+        "emotion": "sad",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          ";)",
+          ";-)",
+          ";D",
+          ";P",
+          ";p",
+          ";-D",
+          ";-P",
+          ";-p",
+          ";^)",
+          ";^D",
+          ";^P",
+          ";^p",
+          ";')",
+          ";'D",
+          ";'P",
+          ";'p"
+        ],
+        "emotion": "wink",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          ":O",
+          ":-O",
+          ":o",
+          ":-o",
+          ":^O",
+          ":^o",
+          ":'O",
+          ":'o",
+          ";O",
+          ";o",
+          ";-O",
+          ";-o",
+          ";^O",
+          ";^o",
+          ";'O",
+          ";'o",
+          "=O",
+          "=o",
+          "=-O",
+          "=-o",
+          "=^O",
+          "=^o",
+          "='O",
+          "='o"
+        ],
+        "emotion": "surprised",
+        "animation": null,
+        "enabled": true
+      },
+      {
+        "tokens": [
+          "👋"
+        ],
+        "emotion": "happy",
+        "animation": "system-wake",
+        "enabled": true
+      },
+      {
+        "tokens": [
+          "🤷"
+        ],
+        "emotion": null,
+        "animation": "system-shrug",
+        "enabled": true
+      }
+    ],
+    "localCommandsLLM": true,
+    "avatarBackgroundImage": "",
+    "avatarShadowQuality": {
+      "mapSize": 4096,
+      "filterRadius": 2,
+      "boundsPadding": 0.1
+    },
+    "avatarColorContrast": 1,
+    "avatarColorSaturation": 1,
+    "avatarDisplayMode": "application",
+    "avatarPictureFrame": ""
+  },
+  "device": {
+    "browserLocation": false,
+    "musicSource": "microphone",
+    "musicOutput": ""
+  },
+  "server": {
+    "port": 8765
+  },
+  "homeAssistant": {
+    "url": "",
+    "token": "",
+    "enabled": false
+  },
+  "animationRules": {
+    "description": "",
+    "repeatCount": 1,
+    "heightOffsetCm": null,
+    "danceBpm": null
+  },
+  "speechRecognition": {
+    "referenceAudio": false,
+    "referenceMinWords": 6,
+    "referenceMaxSeconds": 12,
+    "referenceTargetMaxSeconds": 4,
+    "referenceMaxAgeSeconds": 0,
+    "referenceGapMs": 350,
+    "diagnosticRecording": false,
+    "diagnosticMaxRecords": 30,
+    "questionArchive": false,
+    "questionArchiveMaxRecords": 5,
+    "microphone": {
+      "manual": {
+        "echoCancellation": false,
+        "noiseSuppression": false,
+        "autoGainControl": false
+      },
+      "listener": {
+        "echoCancellation": true,
+        "noiseSuppression": true,
+        "autoGainControl": false
+      }
+    },
+    "preRollMs": 500,
+    "startMs": 160,
+    "continuationMs": 120,
+    "minVoicedMs": 250,
+    "outputCooldownMs": 650,
+    "automaticVad": true,
+    "commandContext": true,
+    "commandContextMaxSeconds": 6,
+    "beamSize": 5,
+    "temperature": 0,
+    "conditionOnPreviousText": false,
+    "vadThreshold": 0.5,
+    "vadMinSpeechMs": 0,
+    "vadSilenceMs": 700,
+    "vadSpeechPadMs": 300,
+    "qualityLevels": {
+      "relaxed": {
+        "wordNoSpeech": 0.5,
+        "wordLogprob": -0.85,
+        "noSpeech": 0.75,
+        "logprob": -1.2,
+        "compressionRatio": 2.6
+      },
+      "normal": {
+        "wordNoSpeech": 0.35,
+        "wordLogprob": -0.65,
+        "noSpeech": 0.6,
+        "logprob": -1.0,
+        "compressionRatio": 2.4
+      },
+      "strict": {
+        "wordNoSpeech": 0.22,
+        "wordLogprob": -0.5,
+        "noSpeech": 0.5,
+        "logprob": -0.85,
+        "compressionRatio": 2.2
+      },
+      "very-strict": {
+        "wordNoSpeech": 0.12,
+        "wordLogprob": -0.35,
+        "noSpeech": 0.35,
+        "logprob": -0.7,
+        "compressionRatio": 2.0
+      }
+    }
+  }
+}

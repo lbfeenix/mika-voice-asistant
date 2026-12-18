@@ -1,0 +1,32 @@
+.venv/
+models/
+__pycache__/
+*.log
+logs/
+test-output/
+.local/
+node_modules/
+web/vendor/camera/
+downloaded/
+
+# Local credentials, configuration, backups and downloaded tools.
+config.json
+conversations.sqlite3
+conversations.sqlite3-*
+backups/
+/files/
+.env
+.env.*
+!.env.example
+*.dpapi
+.tools/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.py[cod]
+Thumbs.db
+.DS_Store
+
+# Local editor snapshots.
+.history/

@@ -1,0 +1,221 @@
+.desktop-toolbar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 11000;
+  height: 44px;
+  display: flex;
+  overflow: clip;
+  background: var(--card, #1b2119);
+  border: 1px solid var(--line, #394033);
+  border-radius: var(--border-radius-standard) var(--border-radius-standard) 0 0;
+}
+.desktop-drag {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-inline: 14px 8px;
+  user-select: none;
+  app-region: drag;
+}
+.desktop-drag img {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  object-fit: contain;
+}
+.desktop-drag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html:has(#avatarStage[data-avatar-renderer='jarvis']) [data-desktop-icon='avatar'],
+html:not(:has(#avatarStage[data-avatar-renderer='jarvis'])) [data-desktop-icon='jarvis'],
+html[data-desktop='window'] [data-desktop-mode-icon='companion'],
+html[data-desktop='companion'] [data-desktop-mode-icon='window'] {
+  display: none;
+}
+.desktop-actions,
+.desktop-caption-buttons {
+  display: flex;
+  flex: none;
+}
+.desktop-actions {
+  margin-inline-end: 8px;
+}
+/* Caption controls use full-height backplates and a system-style close state. */
+.desktop-toolbar button {
+  width: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-size-standard);
+  line-height: 1;
+  app-region: no-drag;
+}
+.desktop-caption-buttons button {
+  width: 46px;
+}
+.desktop-toolbar button:not([hidden]) {
+  display: grid;
+  place-items: center;
+}
+.desktop-toolbar button:disabled {
+  cursor: default;
+}
+.desktop-toolbar button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.desktop-toolbar button:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  filter: none;
+}
+.desktop-toolbar button:active:not(:disabled) {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+.desktop-toolbar button:focus-visible {
+  outline-offset: -3px;
+}
+.desktop-toolbar #desktopQuit:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.desktop-toolbar #desktopQuit:active {
+  background: #a5271b;
+}
+.desktop-resize-edge {
+  position: fixed;
+  z-index: 12000;
+  touch-action: none;
+  app-region: no-drag;
+}
+.desktop-resize-edge[data-edge='n'],
+.desktop-resize-edge[data-edge='s'] {
+  left: 14px;
+  right: 14px;
+  height: 8px;
+  cursor: ns-resize;
+}
+.desktop-resize-edge[data-edge='n'] {
+  top: 0;
+}
+.desktop-resize-edge[data-edge='s'] {
+  bottom: 0;
+}
+.desktop-resize-edge[data-edge='w'],
+.desktop-resize-edge[data-edge='e'] {
+  top: 14px;
+  bottom: 14px;
+  width: 8px;
+  cursor: ew-resize;
+}
+.desktop-resize-edge[data-edge='w'] {
+  left: 0;
+}
+.desktop-resize-edge[data-edge='e'] {
+  right: 0;
+}
+.desktop-resize-edge[data-edge='nw'],
+.desktop-resize-edge[data-edge='ne'],
+.desktop-resize-edge[data-edge='sw'],
+.desktop-resize-edge[data-edge='se'] {
+  width: 14px;
+  height: 14px;
+}
+.desktop-resize-edge[data-edge='nw'] {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+.desktop-resize-edge[data-edge='ne'] {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+.desktop-resize-edge[data-edge='sw'] {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+.desktop-resize-edge[data-edge='se'] {
+  bottom: 0;
+  right: 0;
+  cursor: nwse-resize;
+}
+/* Keep the native scrollbar track from painting over transparent corners. */
+html[data-desktop='window']::-webkit-scrollbar {
+  width: 10px;
+  background: transparent;
+}
+html[data-desktop='window']::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--border-radius-standard);
+  background: var(--line) padding-box;
+}
+html[data-desktop='window'] body {
+  background: transparent;
+  isolation: isolate;
+  padding-top: 44px;
+}
+/* Keep the rounded background aligned with the toolbar when the page scrolls. */
+html[data-desktop='window'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--bg);
+  border-radius: var(--border-radius-standard);
+}
+html[data-desktop='window'] body > main {
+  border-block-end: 1px solid var(--line, #394033);
+  border-radius: 0 0 var(--border-radius-standard) var(--border-radius-standard);
+}
+html[data-desktop='companion'],
+html[data-desktop='companion'] body {
+  background: transparent !important;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+html[data-desktop='companion'] body > main {
+  margin: 0;
+  padding: 0;
+  max-width: none;
+}
+html[data-desktop='companion'] main > :not(.companion-shell),
+html[data-desktop='companion'] .companion-shell > :not(.companion-grid),
+html[data-desktop='companion'] .companion-side,
+html[data-desktop='companion'] #toggleChat,
+html[data-desktop='companion'] .avatar-picture-frame {
+  display: none !important;
+}
+html[data-desktop='companion'] .companion-grid {
+  display: block;
+  margin: 0;
+}
+html[data-desktop='companion'] .companion-visual {
+  position: fixed;
+  inset: 44px 0 0;
+  min-height: 0;
+}
+html[data-desktop='companion'] .avatar-stage {
+  background: transparent !important;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-desktop='companion'] .avatar-status-bubble {
+  font-size: var(--font-size-note);
+  max-width: calc(100% - 20px);
+  bottom: 6px;
+  left: 10px;
+}

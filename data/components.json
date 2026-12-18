@@ -1,0 +1,20 @@
+{
+  "components": [
+    {
+      "id": "stt",
+      "name": "Speech-to-text (STT) - Whisper",
+      "description": "Optional local voice input. Installs the GPU runtime and the default Whisper model; CPU inference is also available.",
+      "downloadEstimateBytes": 3221225472,
+      "installedEstimateBytes": 5368709120,
+      "requiredFreeBytes": 8589934592
+    },
+    {
+      "id": "xtts",
+      "name": "Response voice (TTS) - XTTS",
+      "description": "Optional local speech synthesis and voice cloning. All XTTS speakers share one model.",
+      "downloadEstimateBytes": 5368709120,
+      "installedEstimateBytes": 9663676416,
+      "requiredFreeBytes": 15032385536
+    }
+  ]
+}

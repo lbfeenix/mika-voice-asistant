@@ -1,0 +1,113 @@
+{
+  "pairsPerMotif": 4,
+  "styles": {
+    "intervalSeconds": 180,
+    "pauseSeconds": 6,
+    "transitionSeconds": 6,
+    "profiles": [
+      { "id": "balanced", "arms": 1, "shoulders": 1, "torso": 1 },
+      { "id": "arm-led", "arms": 1.35, "shoulders": 0.7, "torso": 0.85 },
+      { "id": "shoulder-led", "arms": 0.7, "shoulders": 1.4, "torso": 1.1 },
+      { "id": "relaxed", "arms": 0.7, "shoulders": 0.75, "torso": 0.6 }
+    ]
+  },
+  "phrasing": {
+    "response": {
+      "everyPairs": 8,
+      "afterPairs": 4,
+      "amplitude": 0.07,
+      "answerGain": 1.15
+    },
+    "hold": {
+      "everyPairs": 16,
+      "afterPairs": 10,
+      "beats": 1
+    }
+  },
+  "expression": {
+    "armAsymmetry": 0.22,
+    "handLook": 0.7,
+    "forwardLook": 1,
+    "pairsPerSide": 2,
+    "torsoCounterTurn": 0.14,
+    "torsoLag": 0.2,
+    "mood": {
+      "gaze": {
+        "holdSeconds": [4, 12],
+        "transitionSeconds": [1.4, 2.6],
+        "targets": [
+          { "hand": 0, "forward": 0 },
+          { "hand": 0, "forward": 1 },
+          { "hand": 1, "forward": 0, "holdSeconds": [2, 6] },
+          { "hand": -1, "forward": 0, "holdSeconds": [2, 6] }
+        ]
+      },
+      "face": {
+        "intervalSeconds": [9, 22],
+        "durationSeconds": [4, 12],
+        "smile": [0.18, 0.38],
+        "eyes": [0.12, 0.3]
+      },
+      "closedEyes": {
+        "intervalSeconds": [18, 38],
+        "holdSeconds": [2, 6],
+        "transitionSeconds": [0.8, 1.2]
+      }
+    }
+  },
+  "passages": {
+    "quietRatio": 0.55,
+    "livelyRatio": 0.9,
+    "referenceAttack": 3,
+    "referenceRelease": 45,
+    "response": 1,
+    "quietSteps": 0.08,
+    "quietArms": 0.55,
+    "quietSquat": 0.4
+  },
+  "accents": {
+    "pairs": 4,
+    "amplitude": 0.045,
+    "width": 0.12,
+    "minimumStrength": 0.35
+  },
+  "motifs": [
+    {
+      "id": "groove",
+      "patterns": [[0]],
+      "lateral": 0,
+      "forward": 0,
+      "lift": 0,
+      "arms": 0.04,
+      "shoulders": 0.02
+    },
+    {
+      "id": "arm-swing",
+      "patterns": [[1, 0, 1, 0], [1, 1, 0, 1]],
+      "lateral": 0,
+      "forward": 0,
+      "lift": 0,
+      "arms": 0.14,
+      "shoulders": 0.04
+    },
+    {
+      "id": "shoulder-groove",
+      "patterns": [[1, 1, 0, 1], [1, 0, 1, 0]],
+      "lateral": 0,
+      "forward": 0,
+      "lift": 0,
+      "arms": 0.09,
+      "shoulders": 0.07
+    },
+    {
+      "id": "heel-raise",
+      "patterns": [[1, 0, 1, 1], [1, 1, 0, 1]],
+      "lateral": 0,
+      "forward": 0,
+      "lift": 0,
+      "heel": 0.22,
+      "arms": 0.06,
+      "shoulders": 0.03
+    }
+  ]
+}

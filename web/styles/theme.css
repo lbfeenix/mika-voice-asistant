@@ -1,0 +1,165 @@
+/* Shared semantic colors: every component, including dialogs and native media
+   controls, follows the same palette. No third-party theme/CDN is required. */
+:root {
+  color-scheme: dark;
+  --hue: 100;
+  --saturation: 60%;
+  --palette-saturation-factor: 1;
+  --bg: hsl(var(--hue) calc(12% * var(--palette-saturation-factor)) 7%);
+  --card: hsl(var(--hue) calc(12% * var(--palette-saturation-factor)) 12%);
+  --surface: hsl(var(--hue) calc(14% * var(--palette-saturation-factor)) 9%);
+  --line: hsl(var(--hue) calc(12% * var(--palette-saturation-factor)) 25%);
+  --text: hsl(var(--hue) calc(15% * var(--palette-saturation-factor)) 94%);
+  --muted: hsl(var(--hue) calc(10% * var(--palette-saturation-factor)) 70%);
+  --accent: hsl(var(--hue) var(--saturation) 76%);
+  --accent-ink: hsl(var(--hue) calc(35% * var(--palette-saturation-factor)) 10%);
+  --accent-border: hsl(var(--hue) calc(20% * var(--palette-saturation-factor)) 40%);
+  --field-border: hsl(var(--hue) calc(12% * var(--palette-saturation-factor)) 36%);
+  --button-border: hsl(var(--hue) calc(12% * var(--palette-saturation-factor)) 40%);
+  --disabled-bg: #242424;
+  --disabled-border: #555;
+  --disabled-text: #909090;
+  --meter-bg: hsl(var(--hue) calc(14% * var(--palette-saturation-factor)) 5%);
+  --sample-bg: hsl(var(--hue) calc(18% * var(--palette-saturation-factor)) 15%);
+  --user-bg: hsl(var(--hue) calc(25% * var(--palette-saturation-factor)) 18%);
+  --user-border: hsl(var(--hue) calc(25% * var(--palette-saturation-factor)) 38%);
+  --status-bg: hsl(var(--hue) calc(20% * var(--palette-saturation-factor)) 12%);
+  --code-bg: hsl(var(--hue) calc(14% * var(--palette-saturation-factor)) 6%);
+  --table-head: hsl(var(--hue) calc(20% * var(--palette-saturation-factor)) 17%);
+  --stage-center: hsl(var(--hue) calc(18% * var(--palette-saturation-factor)) 30%);
+  --stage-mid: hsl(var(--hue) calc(18% * var(--palette-saturation-factor)) 17%);
+  --stage-edge: hsl(var(--hue) calc(18% * var(--palette-saturation-factor)) 8%);
+  --orb-glint: hsl(var(--hue) calc(68% * var(--palette-saturation-factor)) 58%);
+  --orb-glass: hsl(var(--hue) calc(48% * var(--palette-saturation-factor)) 16%);
+  --orb-shadow: hsl(var(--hue) calc(42% * var(--palette-saturation-factor)) 12% / 0.57);
+  --orb-rim: hsl(var(--hue) calc(70% * var(--palette-saturation-factor)) 53%);
+  --orb-outline: #fff;
+  --overlay: hsl(var(--hue) calc(18% * var(--palette-saturation-factor)) 9% / 0.9);
+  --error: #ffb6a7;
+  --error-bg: #30221f;
+  --record-bg: #eb9d8a;
+  --shadow: #0007;
+  --backdrop: #000b;
+}
+:root[data-color='green'] {
+  --hue: 100;
+  --saturation: 60%;
+}
+:root[data-color='blue'] {
+  --hue: 210;
+  --saturation: 75%;
+}
+:root[data-color='violet'] {
+  --hue: 265;
+  --saturation: 65%;
+}
+:root[data-color='rose'] {
+  --hue: 340;
+  --saturation: 65%;
+}
+:root[data-color='amber'] {
+  --hue: 38;
+  --saturation: 80%;
+}
+:root[data-color='gray'] {
+  --saturation: 0%;
+  --palette-saturation-factor: 0;
+}
+:root[data-color='turquoise'] {
+  --hue: 189;
+  --saturation: 81%;
+}
+:root[data-color='turquoise']:not([data-theme='light']) {
+  --bg: hsl(var(--hue) calc(45% * var(--palette-saturation-factor)) 3%);
+  --card: hsl(var(--hue) calc(25% * var(--palette-saturation-factor)) 8%);
+  --surface: hsl(var(--hue) calc(30% * var(--palette-saturation-factor)) 5%);
+  --accent: #18c8e6;
+  --stage-center: hsl(var(--hue) calc(55% * var(--palette-saturation-factor)) 15%);
+  --stage-mid: hsl(var(--hue) calc(50% * var(--palette-saturation-factor)) 7%);
+  --stage-edge: hsl(var(--hue) calc(45% * var(--palette-saturation-factor)) 2%);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: hsl(var(--hue) calc(20% * var(--palette-saturation-factor)) 97%);
+  --card: #fff;
+  --surface: hsl(var(--hue) calc(18% * var(--palette-saturation-factor)) 96%);
+  --line: hsl(var(--hue) calc(14% * var(--palette-saturation-factor)) 80%);
+  --text: hsl(var(--hue) calc(20% * var(--palette-saturation-factor)) 13%);
+  --muted: hsl(var(--hue) calc(12% * var(--palette-saturation-factor)) 35%);
+  --accent: hsl(var(--hue) var(--saturation) 29%);
+  --accent-ink: #fff;
+  --accent-border: hsl(var(--hue) calc(30% * var(--palette-saturation-factor)) 60%);
+  --field-border: hsl(var(--hue) calc(14% * var(--palette-saturation-factor)) 62%);
+  --button-border: hsl(var(--hue) calc(14% * var(--palette-saturation-factor)) 55%);
+  --disabled-bg: #eee;
+  --disabled-border: #b8b8b8;
+  --disabled-text: #777;
+  --meter-bg: hsl(var(--hue) calc(14% * var(--palette-saturation-factor)) 87%);
+  --sample-bg: hsl(var(--hue) calc(35% * var(--palette-saturation-factor)) 94%);
+  --user-bg: hsl(var(--hue) calc(40% * var(--palette-saturation-factor)) 92%);
+  --user-border: hsl(var(--hue) calc(30% * var(--palette-saturation-factor)) 64%);
+  --status-bg: hsl(var(--hue) calc(30% * var(--palette-saturation-factor)) 95%);
+  --code-bg: hsl(var(--hue) calc(20% * var(--palette-saturation-factor)) 93%);
+  --table-head: hsl(var(--hue) calc(30% * var(--palette-saturation-factor)) 90%);
+  --stage-center: hsl(var(--hue) calc(30% * var(--palette-saturation-factor)) 96%);
+  --stage-mid: hsl(var(--hue) calc(25% * var(--palette-saturation-factor)) 88%);
+  --stage-edge: hsl(var(--hue) calc(20% * var(--palette-saturation-factor)) 78%);
+  --orb-glint: hsl(var(--hue) calc(42% * var(--palette-saturation-factor)) 96%);
+  --orb-glass: hsl(var(--hue) calc(38% * var(--palette-saturation-factor)) 88%);
+  --orb-shadow: hsl(var(--hue) calc(34% * var(--palette-saturation-factor)) 81% / 0.7);
+  --orb-rim: hsl(var(--hue) calc(52% * var(--palette-saturation-factor)) 72%);
+  --orb-outline: var(--accent-border);
+  --overlay: hsl(var(--hue) calc(20% * var(--palette-saturation-factor)) 99% / 0.94);
+  --error: #9c2b24;
+  --error-bg: #fff0ed;
+  --record-bg: #a6322a;
+  --shadow: #0002;
+  --backdrop: #0006;
+}
+/* Disabled controls share neutral colors in every palette and settings panel. */
+:root :is(button, input, select, textarea):disabled {
+  background-color: var(--disabled-bg);
+  border-color: var(--disabled-border);
+  color: var(--disabled-text);
+  -webkit-text-fill-color: var(--disabled-text);
+  accent-color: var(--disabled-text);
+  cursor: not-allowed;
+  filter: grayscale(1);
+  opacity: 1;
+}
+:root input[type='file']:disabled {
+  background-color: initial;
+}
+:root :is(input, textarea):disabled::placeholder {
+  color: var(--disabled-text);
+  opacity: 1;
+}
+:root label:has(> input:disabled) {
+  color: var(--disabled-text);
+}
+#appearanceSettings {
+  margin-top: 20px;
+}
+.appearance-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+#appearanceSettings .section-title {
+  margin-bottom: 8px;
+}
+#appearanceSettings .hint {
+  margin-top: 12px;
+}
+.chatgpt-login {
+  border-color: var(--field-border);
+}
+.animation-timing {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (width <= --breakpoint-mobile) {
+  .appearance-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

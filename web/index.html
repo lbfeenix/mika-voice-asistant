@@ -1,0 +1,2249 @@
+<!doctype html>
+<html lang="en" data-app-state="loading">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mika - conversation</title>
+    <link
+      id="appFavicon"
+      rel="icon"
+      type="image/vnd.microsoft.icon"
+      href="/assets/favicon/favicon-avatar.ico"
+    />
+    <style>
+      html:not([data-app-state='ready']) body > main {
+        visibility: hidden;
+      }
+      .app-startup {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 1rem;
+        padding: 2rem;
+        background: var(--bg, #111410);
+        color: var(--text, #eff2ed);
+        font:
+          var(--font-size-standard, 14px) system-ui,
+          sans-serif;
+        text-align: center;
+      }
+      .app-startup[hidden] {
+        display: none;
+      }
+      .app-startup-spinner {
+        width: 2rem;
+        height: 2rem;
+        border: 3px solid var(--line, #394033);
+        border-top-color: var(--accent, #c6e99d);
+        border-radius: 50%;
+        animation: app-startup-spin 0.9s linear infinite;
+      }
+      html[data-app-state='error'] .app-startup-spinner {
+        display: none;
+      }
+      @keyframes app-startup-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .app-startup-spinner {
+          animation: none;
+        }
+      }
+    </style>
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/vendor/phosphor/light/style.css" />
+    <link rel="stylesheet" href="/styles/style.css" />
+    <link rel="stylesheet" href="/styles/theme.css" />
+    <link rel="stylesheet" href="/styles/components.css" />
+    <link rel="stylesheet" href="/styles/desktop.css" />
+  </head>
+  <body class="conversation-page">
+    <div id="appStartup" class="app-startup">
+      <div class="app-startup-spinner" aria-hidden="true"></div>
+      <p id="appStartupMessage" role="status" aria-live="polite">Loading application…</p>
+      <button id="appStartupReload" type="button" hidden>Reload application</button>
+      <noscript>JavaScript is required to start the application.</noscript>
+    </div>
+    <div
+      id="settingsToast"
+      class="settings-toast"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      hidden
+    ></div>
+    <main inert>
+      <div class="companion-shell">
+        <header class="companion-header">
+          <a class="brand" href="/" aria-describedby="companionTooltip">
+            <h1 class="brand-name">Test</h1>
+            <span aria-hidden="true">/</span>
+            <span id="companionPhase" role="status" aria-live="polite" data-i18n-ignore></span>
+            <span
+              id="companionTooltip"
+              class="header-status-tooltip"
+              role="tooltip"
+              data-i18n-ignore
+            ></span>
+          </a>
+          <nav class="page-nav companion-actions" aria-label="Conversation controls">
+            <button id="enableSpeechAudio" type="button" class="secondary" hidden></button>
+            <button
+              id="startConversation"
+              type="button"
+              class="header-icon microphone-indicator"
+              aria-label="Turn listening on"
+              aria-describedby="microphoneTooltip"
+              data-i18n-ignore
+            >
+              <span class="ph-light ph-microphone" aria-hidden="true"></span>
+              <span class="ph-light ph-microphone-slash" aria-hidden="true"></span>
+              <span class="microphone-warning" aria-hidden="true">!</span>
+              <span
+                id="microphoneCountdown"
+                class="microphone-countdown"
+                aria-hidden="true"
+                hidden
+              ></span>
+              <span id="microphoneTooltip" class="microphone-tooltip" role="tooltip"></span>
+            </button>
+            <button
+              id="toggleMikaSound"
+              type="button"
+              class="secondary header-icon"
+              data-state="preparing"
+              data-i18n-ignore
+              aria-label="Preparing the voice"
+              aria-pressed="false"
+            >
+              <span class="ph-light ph-speaker-high" aria-hidden="true"></span>
+              <span class="ph-light ph-speaker-slash" aria-hidden="true"></span>
+            </button>
+            <button
+              id="stopConversation"
+              type="button"
+              class="secondary header-icon"
+              title="Stop all"
+              aria-label="Stop all"
+            >
+              <span class="ph-light ph-x-circle" aria-hidden="true"></span>
+            </button>
+            <button
+              id="openNotifications"
+              aria-expanded="false"
+              data-popup-toggle
+              type="button"
+              class="secondary header-icon notification-bell"
+              title="Notifications"
+              aria-label="Notifications"
+              aria-haspopup="dialog"
+              aria-controls="notificationCenter"
+            >
+              <span class="ph-light ph-bell" aria-hidden="true"></span>
+              <span class="notification-count" hidden></span>
+            </button>
+            <button
+              id="openMusicPlayer"
+              type="button"
+              class="secondary header-icon"
+              title="Music player"
+              aria-label="Music player"
+              aria-haspopup="dialog"
+              aria-controls="musicPlayerDialog"
+              aria-expanded="false"
+              data-popup-toggle
+            >
+              <span class="ph-light ph-music-notes" aria-hidden="true"></span>
+            </button>
+            <button
+              id="openKnowledge"
+              aria-expanded="false"
+              data-popup-toggle
+              type="button"
+              class="secondary header-icon"
+              title="Knowledge"
+              aria-label="Knowledge"
+              aria-haspopup="dialog"
+              aria-controls="knowledgeDialog"
+            >
+              <span class="ph-light ph-books" aria-hidden="true"></span>
+            </button>
+            <button
+              id="openSettings"
+              aria-expanded="false"
+              data-popup-toggle
+              aria-haspopup="dialog"
+              aria-controls="conversationSettings"
+              type="button"
+              class="secondary header-icon"
+              title="Settings"
+              aria-label="Settings"
+            >
+              <span class="ph-light ph-gear" aria-hidden="true"></span>
+            </button>
+            <button
+              id="openHelp"
+              aria-expanded="false"
+              data-popup-toggle
+              type="button"
+              class="secondary header-icon"
+              title="Help"
+              aria-label="Help"
+              aria-haspopup="dialog"
+              aria-controls="helpDialog"
+            >
+              <span class="ph-light ph-question" aria-hidden="true"></span>
+            </button>
+            <button
+              id="toggleChat"
+              type="button"
+              class="header-icon"
+              aria-controls="companionTools companionChat"
+            >
+              <span class="ph-light ph-chat-circle-dots" aria-hidden="true"></span>
+            </button>
+          </nav>
+        </header>
+
+        <div class="companion-grid">
+          <div id="companionVisual" class="companion-visual">
+            <section class="card avatar-panel" aria-label="3D avatar">
+              <div class="avatar-layout">
+                <div class="avatar-stage" id="avatarStage">
+                  <canvas
+                    id="avatarCanvas"
+                    aria-label="Animated 3D character. Drag with the mouse to orbit the view."
+                  ></canvas>
+                  <div id="projectOrbit" hidden>
+                    <canvas id="projectOrbitCanvas" aria-hidden="true"></canvas>
+                    <div id="projectOrbitControls"></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div id="companionTools" class="companion-side companion-tools">
+            <div class="card companion-side-card">
+              <section class="today-panel" aria-label="Today">
+                <div class="today-summary">
+                  <div id="todayWeather" class="today-weather" hidden>
+                    <span id="todayWeatherIcon" class="weather-icon" aria-hidden="true"></span>
+                    <span id="todayTemperature" data-i18n-ignore></span>
+                    <div id="todayWeatherDetails" class="today-weather-details" hidden>
+                      <span id="todayWeatherCondition"></span>
+                      <span id="todayWeatherPlace" data-i18n-ignore></span>
+                      <a
+                        id="todayWeatherSource"
+                        class="today-weather-source"
+                        href="https://open-meteo.com/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Weather data by Open-Meteo"
+                        title="Weather data by Open-Meteo"
+                        hidden
+                      >
+                        <span class="ph-light ph-info" aria-hidden="true"></span>
+                      </a>
+                    </div>
+                    <p
+                      id="todayWeatherStatus"
+                      class="today-weather-details"
+                      role="status"
+                      hidden
+                    ></p>
+                  </div>
+                  <div class="today-clock" data-i18n-ignore>
+                    <time id="todayTime"></time>
+                    <time id="todayDate"></time>
+                  </div>
+                </div>
+              </section>
+              <p
+                id="musicPlayerCompactTrack"
+                class="music-player-compact-track"
+                data-i18n-ignore
+                hidden
+              ></p>
+              <div
+                id="musicPlayerCompact"
+                class="music-player-controls music-player-compact"
+                role="group"
+                aria-label="Music player"
+                hidden
+              >
+                <button
+                  type="button"
+                  class="secondary"
+                  data-music-control="Mute"
+                  aria-label="Mute music"
+                  title="Mute music"
+                  aria-pressed="false"
+                >
+                  <span class="ph-light ph-speaker-high" aria-hidden="true"></span>
+                </button>
+                <input
+                  type="range"
+                  data-music-control="Volume"
+                  min="0"
+                  max="100"
+                  value="75"
+                  aria-label="Music volume"
+                  title="Music volume"
+                />
+                <button
+                  type="button"
+                  class="secondary"
+                  data-music-control="Previous"
+                  aria-label="Previous track"
+                  title="Previous track"
+                >
+                  <span class="ph-light ph-skip-back" aria-hidden="true"></span>
+                </button>
+                <button
+                  type="button"
+                  data-music-control="Toggle"
+                  aria-label="Play music"
+                  title="Play music"
+                >
+                  <span class="ph-light ph-play" aria-hidden="true"></span>
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  data-music-control="Stop"
+                  aria-label="Stop playback"
+                  title="Stop playback"
+                >
+                  <span class="ph-light ph-stop" aria-hidden="true"></span>
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  data-music-control="Next"
+                  aria-label="Next track"
+                  title="Next track"
+                >
+                  <span class="ph-light ph-skip-forward" aria-hidden="true"></span>
+                </button>
+                <input
+                  type="range"
+                  data-music-control="Seek"
+                  min="0"
+                  max="0"
+                  step="any"
+                  value="0"
+                  aria-label="Playback position"
+                  title="Playback position"
+                  disabled
+                />
+              </div>
+              <section id="sidebarAgenda" class="sidebar-agenda" hidden>
+                <section id="sidebarUpcoming" hidden>
+                  <h3>Upcoming events</h3>
+                  <ul id="sidebarEvents" class="agenda-items"></ul>
+                  <p id="sidebarEventsEmpty" class="hint" hidden>No upcoming Google events.</p>
+                </section>
+                <section id="sidebarOpenTasks" hidden>
+                  <h3>Open tasks</h3>
+                  <ul id="sidebarOpenTaskItems" class="agenda-items"></ul>
+                  <p id="sidebarOpenTaskStatus" class="hint" role="status" hidden></p>
+                </section>
+                <div class="sidebar-calendar-days" id="sidebarCalendarDays" hidden>
+                  <div id="sidebarNameDays" hidden>
+                    <span>Name day today:</span>
+                    <span data-i18n-ignore></span>
+                  </div>
+                  <div id="sidebarHolidays" hidden>
+                    <span>Public holiday today:</span>
+                    <span data-i18n-ignore></span>
+                  </div>
+                </div>
+                <p id="sidebarCalendarStatus" class="hint" role="status" hidden></p>
+              </section>
+            </div>
+          </div>
+          <div id="companionChat" class="companion-side companion-chat">
+            <div class="card companion-side-card">
+              <div class="button-tabs" role="tablist" aria-label="Conversation and development">
+                <button
+                  id="conversationTab"
+                  type="button"
+                  class="secondary"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="conversationPanel"
+                >
+                  Conversation
+                </button>
+                <button
+                  id="developmentTab"
+                  type="button"
+                  class="secondary"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="developmentTasks"
+                  tabindex="-1"
+                >
+                  Development
+                </button>
+              </div>
+              <section
+                id="conversationPanel"
+                class="companion-tab-panel"
+                role="tabpanel"
+                aria-labelledby="conversationTab"
+                tabindex="0"
+              >
+                <details class="chat-library settings-disclosure">
+                  <summary>Saved conversations</summary>
+                  <label for="conversationPicker">Conversation on this server</label>
+                  <select id="conversationPicker">
+                    <option value="">Loading conversations…</option>
+                  </select>
+                  <div class="button-row" id="libraryActions">
+                    <button
+                      id="viewConversationKnowledge"
+                      aria-expanded="false"
+                      aria-haspopup="dialog"
+                      aria-controls="knowledgeDialog"
+                      type="button"
+                      class="secondary"
+                    >
+                      Details
+                    </button>
+                    <button id="deleteConversation" class="secondary" disabled>Delete</button>
+                  </div>
+                  <label for="conversationTitle">Selected conversation title</label>
+                  <div class="library-rename">
+                    <input id="conversationTitle" type="text" maxlength="120" />
+                    <button id="renameConversation" class="secondary" disabled>Rename</button>
+                  </div>
+                  <div class="library-exports">
+                    <a id="exportConversationJson" hidden>Export JSON</a>
+                    <a id="exportConversationMd" hidden>Export Markdown</a>
+                    <button id="backupData" class="text-button">Back up now</button>
+                  </div>
+                  <p id="libraryStatus" class="hint" role="status">
+                    Conversations are saved on this computer.
+                  </p>
+                </details>
+
+                <div id="chatMessages" class="chat-messages" aria-label="Conversation history">
+                  <p class="empty">
+                    Select a model and send your first question by typing or speaking.
+                  </p>
+                </div>
+
+                <p id="cloudChatNotice" class="hint" hidden>
+                  Cloud models receive your question and relevant context from this conversation,
+                  including messages written with a local model.
+                </p>
+                <p id="chatgptUsageNotice" class="hint" hidden>
+                  Using ChatGPT plan
+                  <a
+                    href="https://chatgpt.com/#settings/Usage"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Manage usage ↗
+                  </a>
+                </p>
+                <label for="question">Your question</label>
+                <textarea
+                  id="question"
+                  rows="3"
+                  maxlength="12000"
+                  placeholder="Type a question or insert the latest voice transcript."
+                ></textarea>
+                <label class="checkbox">
+                  <input id="searchSavedMemory" type="checkbox" autocomplete="off" />
+                  Search on-demand memory for this question
+                </label>
+                <div id="chatMessageReference" hidden>
+                  <div class="attachment-actions">
+                    <span>Following up on message</span>
+                    <span id="chatMessageReferenceNumber" data-i18n-ignore></span>
+                    <button id="clearChatMessageReference" class="text-button" type="button">
+                      Remove reference
+                    </button>
+                  </div>
+                  <p id="chatMessageReferencePreview" class="hint" data-i18n-ignore></p>
+                  <p id="chatMessageReferenceCloud" class="hint" hidden>
+                    The selected message text will be sent to the cloud model.
+                  </p>
+                </div>
+                <div class="attachment-compose">
+                  <label
+                    for="attachFiles"
+                    title="DOCX is read as text; use PDF for embedded images. Attachments are saved with the conversation and sent to the model."
+                  >
+                    <span id="attachFilesLabel">Attach an image or document</span>
+                    <span id="attachmentLimits" class="hint"></span>
+                  </label>
+                  <div class="attachment-actions">
+                    <input
+                      id="attachFiles"
+                      type="file"
+                      multiple
+                      accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.txt,.md,.csv,.json"
+                    />
+                  </div>
+                  <p id="attachmentStatus" class="hint" role="status"></p>
+                  <div id="attachmentList"></div>
+                </div>
+                <div class="chat-compose-actions">
+                  <details id="supplementMenu" class="supplement-menu">
+                    <summary class="secondary">
+                      <span>Supplement</span>
+                      <span aria-hidden="true">▾</span>
+                    </summary>
+                    <div class="pulldown-options supplement-options" popover="manual">
+                      <button
+                        id="openDictation"
+                        type="button"
+                        data-work-open="dictation"
+                        aria-controls="cameraPhotoDialog"
+                        aria-expanded="false"
+                        aria-haspopup="dialog"
+                      >
+                        Dictation
+                      </button>
+                      <button
+                        id="openPhotoCamera"
+                        type="button"
+                        data-work-open="photo"
+                        aria-controls="cameraPhotoDialog"
+                        aria-expanded="false"
+                        aria-haspopup="dialog"
+                      >
+                        Photo camera
+                      </button>
+                    </div>
+                  </details>
+                  <button id="useTranscript" class="text-button" disabled>
+                    Use latest transcript ↑
+                  </button>
+                  <button id="sendQuestion" disabled>Send question ↗</button>
+                </div>
+                <a
+                  id="chatgptUsageLimit"
+                  class="text-button"
+                  href="https://chatgpt.com/#settings/Usage"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  hidden
+                >
+                  Manage usage ↗
+                </a>
+                <div id="chatStatus" role="status" aria-live="polite" hidden>
+                  Select an AI provider and model.
+                </div>
+                <p id="summaryWarning" class="hint error" role="status" hidden></p>
+                <p id="voiceQueueStatus" class="hint" role="status" aria-live="polite"></p>
+                <button id="clearVoiceQueue" class="text-button" hidden>
+                  Cancel queued voice questions
+                </button>
+              </section>
+              <section
+                id="developmentTasks"
+                class="companion-tab-panel"
+                role="tabpanel"
+                aria-labelledby="developmentTab"
+                tabindex="0"
+                hidden
+              >
+                <div class="development-basic-data">
+                  <div>
+                    <label for="developmentAgent">Development agent</label>
+                    <select id="developmentAgent">
+                      <option value="claude-code">Claude Code</option>
+                      <option value="codex">Codex</option>
+                      <option value="github-copilot">GitHub Copilot</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="developmentProjectPath">Project folder</label>
+                    <input
+                      id="developmentProjectPath"
+                      type="text"
+                      maxlength="1024"
+                      spellcheck="false"
+                    />
+                  </div>
+                </div>
+                <form id="developmentTaskForm">
+                  <textarea
+                    id="developmentTaskPrompt"
+                    placeholder="Task description"
+                    rows="4"
+                    maxlength="12000"
+                    required
+                  ></textarea>
+                  <p id="developmentVoiceHint" class="hint" data-i18n-ignore></p>
+                  <div class="button-row">
+                    <button id="developmentOpenProject" type="button" class="secondary">
+                      Open project in VS Code
+                    </button>
+                    <button id="developmentStartTask" type="submit">Start task</button>
+                    <button id="developmentStopTask" type="button" class="danger" hidden>
+                      Stop task
+                    </button>
+                  </div>
+                </form>
+                <section id="developmentTaskResult" hidden>
+                  <p id="developmentTaskStatus" role="status"></p>
+                  <p id="developmentTaskError" class="hint error" role="alert"></p>
+                  <p id="developmentRunningTask" class="hint" data-i18n-ignore></p>
+                  <div id="developmentApprovals"></div>
+                  <pre id="developmentAgentMessage" class="development-output" hidden></pre>
+                  <details id="developmentCommandDetails" class="settings-disclosure" hidden>
+                    <summary>Commands and test output</summary>
+                    <div id="developmentCommands"></div>
+                  </details>
+                  <details id="developmentFileDetails" class="settings-disclosure" hidden>
+                    <summary>Changed files reported by the agent</summary>
+                    <ul id="developmentFiles"></ul>
+                    <pre id="developmentDiff" class="development-output" hidden></pre>
+                    <p id="developmentDiffTruncated" class="hint" hidden>
+                      The diff is truncated. See Source Control in VS Code for the full diff.
+                    </p>
+                  </details>
+                </section>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <div id="conversationStatusSources" hidden>
+          <span id="avatarState" class="avatar-state">Loading avatar…</span>
+          <p id="resourceBanner" class="hint" role="status" hidden></p>
+          <p
+            id="conversationMusicStatus"
+            class="hint music-toolbar-status"
+            role="status"
+            aria-live="polite"
+            data-i18n-ignore
+            hidden
+          ></p>
+          <div id="voiceReadiness" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Templates for dynamic interface elements. -->
+
+    <template id="answerReplayTemplate">
+      <button
+        type="button"
+        class="text-button answer-replay"
+        title="Play response"
+        aria-label="Play response"
+      >
+        <span class="ph-light ph-play" aria-hidden="true"></span>
+      </button>
+    </template>
+
+    <template id="attachmentRowTemplate">
+      <div>
+        <img class="attachment-preview" data-attachment-preview />
+        <span data-attachment-name></span>
+        <button class="text-button" data-attachment-remove>Remove</button>
+      </div>
+    </template>
+
+    <template id="bridgeProbeTemplate">
+      <section
+        style="
+          position: fixed;
+          bottom: 12px;
+          left: 12px;
+          z-index: 10000;
+          background: #18212f;
+          color: white;
+          padding: 12px;
+          max-width: 420px;
+          border: 2px solid #ffa938;
+        "
+      >
+        <strong>Experimental ChatGPT bridge</strong>
+        <p>
+          Requires a Mika plugin connected in ChatGPT through an MCP tunnel. Open its panel and
+          select Arm forwarding. Enabling this local bridge does not connect the plugin.
+        </p>
+        <button data-bridge="toggle">Enable bridge</button>
+        <textarea
+          data-bridge="input"
+          placeholder="Test question for the open ChatGPT conversation"
+          maxlength="4000"
+        ></textarea>
+        <button data-bridge="send">Send test question</button>
+        <button data-bridge="cancel">Cancel pending turn</button>
+        <p data-bridge="status">Disabled. Normal Mika conversation is active.</p>
+        <p data-bridge="question"></p>
+        <p data-bridge="answer"></p>
+        <p data-bridge="provenance"></p>
+      </section>
+    </template>
+
+    <template id="chatAttachmentLinkTemplate">
+      <a></a>
+    </template>
+
+    <template id="chatEmptyTemplate">
+      <p class="empty">Select a model and send your first question by typing or speaking.</p>
+    </template>
+
+    <template id="chatExternalLinkTemplate">
+      <a target="_blank" rel="noopener noreferrer"></a>
+    </template>
+
+    <template id="chatMessageTemplate">
+      <article class="chat-message">
+        <div class="eyebrow chat-message-meta">
+          <div class="chat-message-details" data-chat-header>
+            <span>
+              <span class="chat-sender" data-chat-sender></span>
+              <span data-chat-stamp hidden>
+                —
+                <time class="chat-message-time"></time>
+              </span>
+              <span data-chat-status></span>
+            </span>
+            <span class="chat-message-timing" data-chat-timing hidden></span>
+          </div>
+          <div class="chat-message-actions">
+            <button
+              type="button"
+              class="text-button message-copy"
+              data-chat-copy
+              title="Copy message"
+              aria-label="Copy message"
+            >
+              <span class="ph-light ph-copy" data-copy-icon aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+        <div class="chat-content" data-chat-content></div>
+        <div class="message-attachments" data-chat-attachments></div>
+        <div class="source-links" data-chat-sources><span>Sources:</span></div>
+        <div class="reply-failure" data-chat-failure></div>
+      </article>
+    </template>
+
+    <template id="chatProgressTemplate">
+      <article class="chat-message ollama-progress">
+        <div class="eyebrow" data-progress-part="label"></div>
+        <div data-progress-part="status"></div>
+        <div class="chat-content" data-progress-part="thinking"></div>
+        <details class="settings-disclosure" data-progress-part="tools">
+          <summary data-progress-part="summary"></summary>
+          <div data-progress-part="sent"></div>
+          <div data-progress-part="selected"></div>
+        </details>
+      </article>
+    </template>
+
+    <template id="commandHelpRowTemplate">
+      <tr>
+        <td data-column="phrase"></td>
+        <td data-column="action">
+          <button type="button" class="text-button" data-open-reaction></button>
+        </td>
+        <td data-column="animations"></td>
+      </tr>
+    </template>
+
+    <template id="conversationSettingsTabHeadingTemplate">
+      <h3 class="settings-tab-heading"></h3>
+    </template>
+
+    <template id="conversationTabTemplate">
+      <button type="button" class="secondary settings-tab"></button>
+    </template>
+
+    <template id="conversationVocalsCheckboxTemplate">
+      <label class="checkbox">
+        <input type="checkbox" />
+        <span></span>
+      </label>
+    </template>
+
+    <template id="conversationVocalsHintTemplate">
+      <p class="hint"></p>
+    </template>
+
+    <template id="deleteConfirmationTemplate">
+      <dialog class="delete-confirmation">
+        <header class="popup-heading">
+          <h2></h2>
+        </header>
+        <p data-i18n-ignore></p>
+        <div class="button-row">
+          <button type="button" class="secondary" value="no" autofocus>No</button>
+          <button type="button" value="yes">Yes</button>
+        </div>
+      </dialog>
+    </template>
+
+    <template id="desktopResizeHandleTemplate">
+      <div class="desktop-resize-edge" aria-hidden="true"></div>
+    </template>
+
+    <template id="desktopToolbarTemplate">
+      <nav class="desktop-toolbar" aria-label="Desktop controls">
+        <div class="desktop-drag">
+          <img src="/assets/favicon/favicon-avatar.png" data-desktop-icon="avatar" alt="" />
+          <img src="/assets/favicon/favicon-jarvis.png" data-desktop-icon="jarvis" alt="" />
+          <span>Mika</span>
+        </div>
+        <div class="desktop-actions">
+          <button
+            id="desktopMode"
+            type="button"
+            aria-label="Desktop companion"
+            title="Desktop companion"
+          >
+            <span
+              class="ph-light ph-user"
+              data-desktop-mode-icon="window"
+              aria-hidden="true"
+            ></span>
+            <span
+              class="ph-light ph-app-window"
+              data-desktop-mode-icon="companion"
+              aria-hidden="true"
+            ></span>
+          </button>
+          <button
+            id="desktopTop"
+            type="button"
+            aria-label="Always on top"
+            title="Always on top"
+            hidden
+          >
+            <span class="ph-light ph-push-pin" aria-hidden="true"></span>
+          </button>
+          <button
+            id="desktopClicks"
+            type="button"
+            aria-label="Pass clicks outside the character"
+            title="Pass clicks outside the character"
+            hidden
+          >
+            <span class="ph-light ph-cursor-click" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="desktop-caption-buttons">
+          <button id="desktopMinimize" type="button" aria-label="Minimize" title="Minimize">
+            <span class="ph-light ph-minus" aria-hidden="true"></span>
+          </button>
+          <button
+            id="desktopMaximize"
+            type="button"
+            aria-label="Maximize"
+            title="Maximize"
+            disabled
+          >
+            <span class="ph-light ph-square" aria-hidden="true"></span>
+          </button>
+          <button id="desktopQuit" type="button" aria-label="Quit Mika" title="Quit Mika">
+            <span class="ph-light ph-x" aria-hidden="true"></span>
+          </button>
+        </div>
+      </nav>
+    </template>
+
+    <template id="developmentApprovalTemplate">
+      <section class="form-group development-approval">
+        <h4 data-approval-title></h4>
+        <pre class="development-output" data-approval-output></pre>
+        <div class="button-row">
+          <button type="button" class="secondary" data-approval-allow>Allow once</button>
+          <button type="button" class="secondary" data-approval-decline>Decline</button>
+        </div>
+      </section>
+    </template>
+
+    <template id="developmentCommandTemplate">
+      <section>
+        <pre class="development-output" data-command></pre>
+        <p class="hint">
+          <span data-command-status></span>
+          <span data-command-exit>
+            ·
+            <span>Exit code</span>
+            <span data-exit-code></span>
+          </span>
+        </p>
+        <pre class="development-output" data-command-output></pre>
+      </section>
+    </template>
+
+    <template id="developmentFileTemplate">
+      <li><button type="button" class="text-button" data-i18n-ignore></button></li>
+    </template>
+
+    <template id="displayAvatarPictureFrameTemplate">
+      <div id="avatarFrameLayer" class="avatar-picture-frame" aria-hidden="true" hidden>
+        <span class="picture-frame-side" data-frame-edge="top"></span>
+        <span class="picture-frame-side" data-frame-edge="right"></span>
+        <span class="picture-frame-side" data-frame-edge="bottom"></span>
+        <span class="picture-frame-side" data-frame-edge="left"></span>
+        <span class="picture-frame-center" data-frame-center="top" hidden></span>
+        <span class="picture-frame-center" data-frame-center="right" hidden></span>
+        <span class="picture-frame-center" data-frame-center="bottom" hidden></span>
+        <span class="picture-frame-center" data-frame-center="left" hidden></span>
+        <span class="picture-frame-corner" data-frame-corner="top-left"></span>
+        <span class="picture-frame-corner" data-frame-corner="top-right"></span>
+        <span class="picture-frame-corner" data-frame-corner="bottom-right"></span>
+        <span class="picture-frame-corner" data-frame-corner="bottom-left"></span>
+      </div>
+    </template>
+
+    <template id="googleAgendaItemTemplate">
+      <li>
+        <label class="checkbox">
+          <input type="checkbox" data-source-select />
+          <span data-source-name data-i18n-ignore></span>
+        </label>
+        <select data-calendar-role>
+          <option value="calendarIds">Events</option>
+          <option value="nameDayCalendarIds">Name days</option>
+          <option value="holidayCalendarIds">Public holidays</option>
+        </select>
+        <input type="color" data-calendar-color />
+      </li>
+    </template>
+
+    <template id="googleAgendaSidebarCalendarDotTemplate">
+      <span class="sidebar-calendar-dot"></span>
+    </template>
+
+    <template id="googleSidebarEventTemplate">
+      <li data-i18n-ignore>
+        <span data-event-calendars></span>
+        <span data-event-name></span>
+        <span class="agenda-item-meta"><time></time></span>
+      </li>
+    </template>
+
+    <template id="googleUpcomingEventTemplate">
+      <li>
+        <time></time>
+        –
+        <span data-event-name></span>
+      </li>
+    </template>
+
+    <template id="openTaskRowTemplate">
+      <li data-i18n-ignore>
+        <span data-task-title></span>
+        <time class="agenda-item-meta"></time>
+      </li>
+    </template>
+
+    <template id="helpChapterTemplate">
+      <li><a data-i18n-ignore></a></li>
+    </template>
+
+    <template id="jarvisDisplayTemplate">
+      <canvas
+        id="jarvisAvatar"
+        role="img"
+        aria-label="Jarvis. Drag to rotate, right-drag to pan, scroll to zoom."
+        tabindex="0"
+        hidden
+      ></canvas>
+      <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+        <filter id="jarvisColorFilter" color-interpolation-filters="sRGB">
+          <feColorMatrix></feColorMatrix>
+        </filter>
+      </svg>
+      <div id="jarvisAstronomyLabels" hidden></div>
+      <span id="jarvisAstronomyError" class="hint" role="status" hidden>
+        Could not load the solar system view.
+      </span>
+      <span id="jarvisSatelliteStatus" class="hint" role="status" data-i18n-ignore hidden></span>
+      <div id="jarvisMapLabels" hidden>
+        <div id="jarvisCountries" role="group" aria-label="Countries" hidden></div>
+        <div id="jarvisCapitals" role="group" aria-label="Capital cities" hidden></div>
+        <span id="jarvisProfileLocation" role="img" aria-label="I'm here" hidden>
+          <span hidden>I'm here</span>
+        </span>
+      </div>
+    </template>
+
+    <template id="jarvisCapitalMarkerTemplate">
+      <span class="jarvis-capital-marker" data-i18n-ignore><span></span></span>
+    </template>
+
+    <template id="jarvisCountryLabelTemplate">
+      <button type="button" class="jarvis-country-label" data-i18n-ignore></button>
+    </template>
+
+    <template id="knowledgeBubbleTypeTemplate">
+      <select id="knowledgeBubbleType" aria-label="Bubble type">
+        <option value="">All bubbles</option>
+      </select>
+    </template>
+
+    <template id="knowledgeControlTemplate">
+      <button type="button" class="secondary"></button>
+    </template>
+
+    <template id="knowledgeDetailTemplate">
+      <div>
+        <div data-item-meta></div>
+        <div class="button-row" data-actions></div>
+        <div data-item-content></div>
+      </div>
+    </template>
+
+    <template id="knowledgeEditorTemplate">
+      <details class="settings-disclosure knowledge-editor">
+        <summary></summary>
+        <form>
+          <div data-fields></div>
+          <button type="submit" class="secondary">Save</button>
+        </form>
+      </details>
+    </template>
+
+    <template id="knowledgeLinkPickerTemplate">
+      <details class="settings-disclosure knowledge-editor">
+        <summary>Link knowledge</summary>
+        <select aria-label="Knowledge areas"></select>
+        <div data-search></div>
+        <ul class="knowledge-list" data-results></ul>
+        <div data-pages></div>
+      </details>
+    </template>
+
+    <template id="knowledgeLinksTemplate">
+      <details class="settings-disclosure knowledge-links">
+        <summary></summary>
+        <ul class="knowledge-list" data-items></ul>
+      </details>
+    </template>
+
+    <template id="knowledgeListTemplate">
+      <ul class="disclosure-list knowledge-list"></ul>
+    </template>
+
+    <template id="knowledgeDisclosureRowTemplate">
+      <li class="disclosure-row">
+        <details class="list-disclosure" name="knowledge-items">
+          <summary data-i18n-ignore></summary>
+          <div class="knowledge-detail" data-detail></div>
+        </details>
+      </li>
+    </template>
+
+    <template id="knowledgeMapAreaTemplate">
+      <div>
+        <button type="button" class="secondary"></button>
+        <span data-count data-i18n-ignore></span>
+        <p></p>
+      </div>
+    </template>
+
+    <template id="knowledgeMapBranchesTemplate">
+      <div class="knowledge-map-branches"></div>
+    </template>
+
+    <template id="knowledgeMemoryContentTemplate">
+      <div class="knowledge-entry">
+        <p class="hint" data-usage></p>
+        <div data-content data-i18n-ignore></div>
+        <div data-source></div>
+      </div>
+    </template>
+
+    <template id="knowledgeMessageTemplate">
+      <article class="knowledge-entry">
+        <strong>
+          <span data-role></span>
+          <span data-number class="knowledge-source-number" data-i18n-ignore></span>
+        </strong>
+        <div data-meta></div>
+        <p data-content data-i18n-ignore></p>
+        <div data-attachments></div>
+      </article>
+    </template>
+
+    <template id="knowledgeMetaTemplate">
+      <dl class="knowledge-meta">
+        <dt data-term="author">Author</dt>
+        <dd data-meta="author" data-i18n-ignore></dd>
+        <dt data-term="created">Created</dt>
+        <dd data-meta="created" data-i18n-ignore></dd>
+        <dt data-term="updated">Updated</dt>
+        <dd data-meta="updated" data-i18n-ignore></dd>
+      </dl>
+    </template>
+
+    <template id="knowledgeMultilineFieldTemplate">
+      <label>
+        <span></span>
+        <textarea rows="3" data-value></textarea>
+      </label>
+    </template>
+
+    <template id="knowledgePagerTemplate">
+      <div class="button-row">
+        <button type="button" class="secondary" data-previous>Previous page</button>
+        <button type="button" class="secondary" data-next>Next page</button>
+      </div>
+    </template>
+
+    <template id="knowledgeRowTemplate">
+      <li class="knowledge-row"></li>
+    </template>
+
+    <template id="knowledgeSearchFormTemplate">
+      <form class="knowledge-search">
+        <input type="search" aria-label="Search" />
+        <button type="submit" class="secondary">Search</button>
+      </form>
+    </template>
+
+    <template id="knowledgeSingleLineFieldTemplate">
+      <label>
+        <span></span>
+        <input data-value />
+      </label>
+    </template>
+
+    <template id="knowledgeSourceTemplate">
+      <details>
+        <summary>
+          Source message
+          <span data-reference data-i18n-ignore></span>
+        </summary>
+        <div data-content></div>
+      </details>
+    </template>
+
+    <template id="knowledgeSummaryTemplate">
+      <section class="knowledge-summary">
+        <h4>Summary</h4>
+        <p data-summary>No summary yet.</p>
+      </section>
+    </template>
+
+    <template id="memoryUsageTemplate">
+      <label>
+        <span>Memory use</span>
+        <select data-value>
+          <option value="automatic">Automatic when relevant</option>
+          <option value="on-demand">On demand only</option>
+        </select>
+      </label>
+    </template>
+
+    <template id="memorySourceTemplate">
+      <article class="memory-source">
+        <p class="hint" data-memory-meta></p>
+        <p data-memory-content class="memory-content"></p>
+      </article>
+    </template>
+
+    <template id="messageFormatPreviewTemplate">
+      <p class="hint" aria-live="polite"></p>
+    </template>
+
+    <template id="notificationRowTemplate">
+      <button type="button" class="notification-item secondary">
+        <span data-notification-text data-i18n-ignore></span>
+        <span class="hint">
+          <time></time>
+          <span data-notification-state></span>
+        </span>
+      </button>
+    </template>
+
+    <template id="projectOrbTemplate">
+      <button
+        type="button"
+        class="project-orb"
+        hidden
+        data-i18n-ignore
+        aria-controls="knowledgeBubbleDialog"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+      >
+        <span aria-hidden="true"></span>
+        <span class="project-orb-label" data-i18n-ignore></span>
+      </button>
+    </template>
+
+    <template id="recordAttachmentLinkTemplate">
+      <a></a>
+    </template>
+
+    <template id="reminderRowTemplate">
+      <div class="reminder-item">
+        <div>
+          <strong data-reminder-title></strong>
+          <p class="hint" data-reminder-time></p>
+        </div>
+        <button type="button" class="vrma-icon reminder-remove" data-reminder-remove>
+          <span class="ph-light ph-trash" aria-hidden="true"></span>
+        </button>
+      </div>
+    </template>
+
+    <template id="topicAssignmentBadgeTemplate">
+      <span data-i18n-ignore=""></span>
+    </template>
+
+    <template id="topicListEntryTemplate">
+      <div class="topic-list-entry">
+        <label class="checkbox">
+          <input type="checkbox" data-topic-select />
+          <span data-topic-title data-i18n-ignore></span>
+        </label>
+      </div>
+    </template>
+
+    <template id="topicMessageAttachmentTemplate">
+      <a data-i18n-ignore=""></a>
+    </template>
+
+    <template id="topicMessageTemplate">
+      <article class="topic-message">
+        <div class="topic-message-header">
+          <label class="checkbox">
+            <input type="checkbox" data-message-select />
+            <span data-message-heading data-i18n-ignore></span>
+          </label>
+          <button
+            class="secondary"
+            type="button"
+            data-message-follow-up
+            title="Follow up on this message"
+            aria-label="Follow up on this message"
+            hidden
+          >
+            <span class="ph-light ph-arrows-split" aria-hidden="true"></span>
+          </button>
+        </div>
+        <p class="hint" data-message-conversation data-i18n-ignore hidden></p>
+        <p class="memory-content" data-message-content data-i18n-ignore></p>
+        <div class="topic-badges" data-topic-badges hidden>
+          <span data-topic-excluded hidden>Automatic assignment excluded</span>
+        </div>
+        <div data-message-attachments></div>
+      </article>
+    </template>
+
+    <template id="workToolButtonTemplate">
+      <button
+        aria-haspopup="dialog"
+        aria-controls="cameraPhotoDialog"
+        aria-expanded="false"
+        type="button"
+      ></button>
+    </template>
+
+    <!-- Popup dialogs interface elements. -->
+
+    <dialog
+      id="musicPlayerDialog"
+      class="music-player-dialog"
+      data-popup
+      aria-labelledby="musicPlayerHeading"
+    >
+      <header class="popup-heading popup-heading-sticky music-player-heading" data-dialog-handle>
+        <h2 id="musicPlayerHeading">Music player</h2>
+        <div
+          id="musicPlayerSourceTabs"
+          class="button-tabs music-player-source-tabs"
+          role="tablist"
+          aria-label="Playback source"
+        >
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerLocalTab"
+            role="tab"
+            aria-selected="true"
+            aria-controls="musicPlayerLocalPanel"
+          >
+            Local player
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerWindowsTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="windowsMediaPanel"
+            tabindex="-1"
+          >
+            Media sessions
+          </button>
+        </div>
+        <button type="button" class="secondary popup-close" id="closeMusicPlayer">Close</button>
+      </header>
+      <div class="music-player-track">
+        <p id="musicPlayerTrack" data-i18n-ignore></p>
+        <p class="hint" id="musicPlayerMetadata" data-i18n-ignore hidden></p>
+      </div>
+      <div class="music-player-transport">
+        <div class="music-player-controls music-player-volume-controls" data-music-local>
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerMute"
+            aria-label="Mute music"
+            title="Mute music"
+            aria-pressed="false"
+          >
+            <span class="ph-light ph-speaker-high" aria-hidden="true"></span>
+          </button>
+          <label class="music-player-volume">
+            Music volume
+            <input id="musicPlayerVolume" type="range" min="0" max="100" value="75" />
+          </label>
+        </div>
+        <div class="music-player-controls">
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerPrevious"
+            aria-label="Previous track"
+            title="Previous track"
+          >
+            <span class="ph-light ph-skip-back" aria-hidden="true"></span>
+          </button>
+          <button type="button" id="musicPlayerToggle" aria-label="Play music" title="Play music">
+            <span class="ph-light ph-play" aria-hidden="true"></span>
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerStop"
+            aria-label="Stop playback"
+            title="Stop playback"
+          >
+            <span class="ph-light ph-stop" aria-hidden="true"></span>
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="musicPlayerNext"
+            aria-label="Next track"
+            title="Next track"
+          >
+            <span class="ph-light ph-skip-forward" aria-hidden="true"></span>
+          </button>
+          <label class="music-player-position" data-music-local>
+            <span id="musicPlayerTime" class="hint" data-i18n-ignore>0:00 / 0:00</span>
+            <input
+              id="musicPlayerSeek"
+              type="range"
+              min="0"
+              max="0"
+              step="any"
+              value="0"
+              aria-label="Playback position"
+              disabled
+            />
+          </label>
+        </div>
+      </div>
+      <div
+        id="musicPlayerLocalPanel"
+        class="music-player-columns"
+        role="tabpanel"
+        aria-labelledby="musicPlayerLocalTab"
+      >
+        <div class="music-player-source-panel">
+          <div>
+            <h3 id="musicPlayerFolderHeading">Music folder</h3>
+            <label for="musicPlayerFolderSearch">Filter by folder or file name</label>
+            <input id="musicPlayerFolderSearch" type="search" />
+            <ul
+              id="musicPlayerFolder"
+              class="disclosure-list music-folders"
+              aria-labelledby="musicPlayerFolderHeading"
+            ></ul>
+            <ul
+              id="musicPlayerFolderResults"
+              class="disclosure-list music-folders"
+              aria-label="Matching music folders"
+              hidden
+            ></ul>
+            <p class="hint" id="musicPlayerFolderSearchStatus" role="status" data-i18n-ignore></p>
+            <p class="hint" id="musicPlayerStatus" role="status" data-i18n-ignore></p>
+          </div>
+          <fieldset class="form-fieldset">
+            <legend>Audio effect</legend>
+            <select id="musicPlayerEffect" aria-label="Audio effect" data-i18n-sort>
+              <option value="ambient">Ambient</option>
+              <option value="bilateral">Bilateral</option>
+              <option value="focus">Focus</option>
+              <option value="none" selected>No effect</option>
+            </select>
+            <div id="musicPlayerEffectSettings" hidden>
+              <label for="musicPlayerIntensity">Effect intensity</label>
+              <input id="musicPlayerIntensity" type="range" min="0" max="100" value="30" />
+              <div id="musicPlayerAmbientSettings" hidden>
+                <label for="musicPlayerBackground">Background sound</label>
+                <select id="musicPlayerBackground" data-i18n-sort>
+                  <option value="rain">Rain</option>
+                  <option value="noise">Soft noise</option>
+                </select>
+              </div>
+              <div id="musicPlayerBilateralSettings" hidden>
+                <label for="musicPlayerRate">Panning rate (cycles per second)</label>
+                <input id="musicPlayerRate" type="range" min="0.1" max="2" step="0.1" value="0.4" />
+              </div>
+            </div>
+          </fieldset>
+        </div>
+        <div class="music-player-queue-panel">
+          <h3>Play queue</h3>
+          <label for="musicPlayerSearch">Search by title or artist</label>
+          <input id="musicPlayerSearch" type="search" />
+          <div id="musicPlayerMetadataProgress" role="status" hidden>
+            <label for="musicPlayerMetadataBar" data-i18n-ignore></label>
+            <progress id="musicPlayerMetadataBar"></progress>
+          </div>
+          <div class="music-player-queue-options">
+            <div class="music-player-sort">
+              <button
+                type="button"
+                class="secondary"
+                id="musicPlayerRefresh"
+                aria-label="Reload"
+                title="Reload"
+              >
+                <span class="ph-light ph-arrow-clockwise" aria-hidden="true"></span>
+              </button>
+              <label>
+                Sort by
+                <select id="musicPlayerSort" data-i18n-sort>
+                  <option value="album">Album</option>
+                  <option value="artist">Artist</option>
+                  <option value="file" selected>File name</option>
+                  <option value="title">Track title</option>
+                  <option value="year">Year</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                class="secondary"
+                id="musicPlayerDirection"
+                aria-label="Descending sort order"
+                title="Ascending"
+                aria-pressed="false"
+              >
+                <span class="ph-light ph-sort-ascending" aria-hidden="true"></span>
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                id="musicPlayerShuffle"
+                aria-label="Shuffle playback"
+                title="Shuffle playback"
+                aria-pressed="false"
+              >
+                <span class="ph-light ph-shuffle" aria-hidden="true"></span>
+              </button>
+            </div>
+            <label>
+              Repeat
+              <select id="musicPlayerRepeat" data-i18n-sort>
+                <option value="none">No repeat</option>
+                <option value="queue">Repeat queue</option>
+                <option value="track">Repeat track</option>
+              </select>
+            </label>
+          </div>
+          <ul
+            id="musicPlayerQueue"
+            class="disclosure-list music-player-queue"
+            aria-label="Play queue"
+          ></ul>
+          <p class="hint" id="musicPlayerQueueStatus" role="status" data-i18n-ignore hidden></p>
+        </div>
+      </div>
+      <div id="windowsMediaPanel" role="tabpanel" aria-labelledby="musicPlayerWindowsTab" hidden>
+        <div class="windows-media-picker">
+          <label>
+            Windows player
+            <select id="windowsMediaSession" data-i18n-ignore disabled></select>
+          </label>
+          <button
+            type="button"
+            class="secondary"
+            id="openWindowsMusicService"
+            popovertarget="windowsMusicServices"
+          >
+            Open
+            <span class="ph-light ph-caret-down" aria-hidden="true"></span>
+          </button>
+          <ul id="windowsMusicServices" class="pulldown-options" popover="auto" data-i18n-ignore>
+            <li>
+              <a href="https://music.apple.com/" target="_blank" rel="noopener noreferrer">
+                Apple Music
+              </a>
+            </li>
+            <li>
+              <a href="https://soundcloud.com/" target="_blank" rel="noopener noreferrer">
+                SoundCloud
+              </a>
+            </li>
+            <li>
+              <a href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">
+                Spotify
+              </a>
+            </li>
+            <li>
+              <a href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">
+                YouTube
+              </a>
+            </li>
+            <li>
+              <a href="https://music.youtube.com/" target="_blank" rel="noopener noreferrer">
+                YouTube Music
+              </a>
+            </li>
+          </ul>
+        </div>
+        <p class="hint" id="windowsMediaStatus" role="status" data-i18n-ignore hidden></p>
+      </div>
+      <template id="musicPlayerFolderItem">
+        <li class="disclosure-row">
+          <div class="music-folder-row">
+            <button
+              type="button"
+              class="text-button"
+              data-expand-folder
+              aria-expanded="false"
+              aria-label="Expand subfolders"
+              title="Expand subfolders"
+            >
+              <span class="ph-light ph-caret-right" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="text-button" data-select-folder>
+              <span data-folder-name data-i18n-ignore></span>
+            </button>
+          </div>
+          <div data-subfolders hidden>
+            <p class="hint" data-folder-status data-i18n-ignore hidden></p>
+            <ul class="disclosure-list" data-folder-children></ul>
+          </div>
+        </li>
+      </template>
+      <template id="musicPlayerQueueItem">
+        <li class="disclosure-row">
+          <details class="list-disclosure music-queue-rules">
+            <summary>
+              <span data-name data-i18n-ignore></span>
+              <small data-track-summary data-i18n-ignore hidden></small>
+            </summary>
+            <dl data-track-tags hidden>
+              <div data-tag="album" hidden>
+                <dt>Album</dt>
+                <dd data-i18n-ignore></dd>
+              </div>
+              <div data-tag="artist" hidden>
+                <dt>Artist</dt>
+                <dd data-i18n-ignore></dd>
+              </div>
+              <div data-tag="title" hidden>
+                <dt>Track title</dt>
+                <dd data-i18n-ignore></dd>
+              </div>
+              <div data-tag="year" hidden>
+                <dt>Year</dt>
+                <dd data-i18n-ignore></dd>
+              </div>
+            </dl>
+            <p class="hint" data-track-note data-i18n-ignore></p>
+          </details>
+          <div class="vrma-item-heading">
+            <button
+              type="button"
+              class="vrma-icon"
+              data-track
+              aria-label="Play track"
+              title="Play track"
+            >
+              <span class="ph-light ph-play" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              class="vrma-icon"
+              data-move="-1"
+              aria-label="Move track up"
+              title="Move track up"
+            >
+              <span class="ph-light ph-arrow-up" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              class="vrma-icon"
+              data-move="1"
+              aria-label="Move track down"
+              title="Move track down"
+            >
+              <span class="ph-light ph-arrow-down" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              class="vrma-icon"
+              data-remove
+              aria-label="Remove track from queue"
+              title="Remove track from queue"
+            >
+              <span class="ph-light ph-trash" aria-hidden="true"></span>
+            </button>
+          </div>
+        </li>
+      </template>
+      <audio id="musicPlayerAudio" preload="metadata"></audio>
+    </dialog>
+
+    <dialog id="jarvisCountryDialog" data-popup aria-labelledby="jarvisCountryHeading">
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="jarvisCountryHeading" data-i18n-ignore></h2>
+        <button type="button" class="secondary popup-close" autofocus>Close</button>
+      </header>
+      <dl hidden>
+        <dt>Country population</dt>
+        <dd data-country-field="countryPopulation" data-i18n-ignore></dd>
+        <dt>City population</dt>
+        <dd data-country-field="cityPopulation" data-i18n-ignore></dd>
+        <dt>Time zone</dt>
+        <dd data-country-field="timeZone" data-i18n-ignore></dd>
+        <dt>Local time</dt>
+        <dd data-country-field="localTime" data-i18n-ignore></dd>
+        <dt>Area</dt>
+        <dd data-country-field="area" data-i18n-ignore></dd>
+        <dt>Currency</dt>
+        <dd data-country-field="currency" data-i18n-ignore></dd>
+      </dl>
+      <p class="hint">
+        <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>
+        ·
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">
+          CC BY 4.0
+        </a>
+      </p>
+    </dialog>
+
+    <dialog
+      id="cameraPhotoDialog"
+      data-popup
+      class="camera-photo-dialog"
+      aria-labelledby="cameraPhotoHeading"
+    >
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="cameraPhotoHeading">Supplement</h2>
+        <button id="work-close" type="button" class="secondary popup-close">Close</button>
+      </header>
+      <label for="workTool">Tool</label>
+      <select id="workTool"></select>
+      <p id="workState" class="hint" role="status" data-i18n-ignore></p>
+      <section id="cameraPhotoPanel" hidden>
+        <video
+          id="cameraPhotoVideo"
+          autoplay
+          muted
+          playsinline
+          aria-label="Live photo preview"
+        ></video>
+        <img id="cameraPhotoResult" alt="Captured photo" hidden />
+        <div class="button-row">
+          <button id="retakeCameraPhoto" type="button" class="secondary" hidden>
+            Retake photo
+          </button>
+          <button id="takeCameraPhoto" type="button" disabled>Take photo</button>
+        </div>
+      </section>
+      <section id="dictationPanel" hidden>
+        <p id="dictationListeningHint" class="hint" data-i18n-ignore></p>
+        <label for="dictationText">Dictated text</label>
+        <textarea id="dictationText" rows="10" data-i18n-ignore></textarea>
+        <div class="button-row">
+          <button id="dictationNew" type="button" class="secondary">New dictation</button>
+          <button id="dictationPause" type="button" class="secondary">Pause dictation</button>
+          <button id="dictationRead" type="button" class="secondary">Read text</button>
+          <button id="dictationResume" type="button" class="secondary" hidden>
+            Resume dictation
+          </button>
+        </div>
+      </section>
+      <p id="cameraPhotoStatus" class="hint" role="status" aria-live="polite" data-i18n-ignore></p>
+      <div class="button-row">
+        <button id="work-attach" type="button" class="secondary">Add to message</button>
+        <button id="work-copy" type="button" class="secondary">Copy</button>
+        <button id="work-help" type="button" class="secondary">Commands</button>
+        <button id="work-undo" type="button" class="secondary">Undo last change</button>
+      </div>
+      <p id="workHint" class="hint" data-i18n-ignore>
+        Tool commands require a separate utterance with the assistant address. Copying and adding to
+        a message keep this window open. Nothing is sent automatically.
+      </p>
+      <p id="cameraPhotoCommands" class="hint" data-i18n-ignore></p>
+    </dialog>
+
+    <dialog
+      id="conversationSettings"
+      data-popup
+      aria-labelledby="conversationSettingsHeading"
+      class="conversation-settings"
+    >
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="conversationSettingsHeading">Settings</h2>
+        <button id="closeSettings" type="button" class="secondary popup-close">Close</button>
+      </header>
+      <div id="sharedSettings"></div>
+    </dialog>
+
+    <dialog id="helpDialog" data-popup class="help-dialog" aria-labelledby="helpHeading">
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="helpHeading">Help</h2>
+        <div class="button-tabs" role="tablist" aria-label="Help sections">
+          <button
+            type="button"
+            class="secondary"
+            id="helpReadmeTab"
+            role="tab"
+            aria-selected="true"
+            aria-controls="helpReadmePanel"
+          >
+            Readme
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="helpPlansTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="helpPlansPanel"
+            tabindex="-1"
+          >
+            Future plans
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="helpCommandsTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="helpCommandsPanel"
+            tabindex="-1"
+          >
+            Commands
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="helpPrivacyTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="helpPrivacyPanel"
+            tabindex="-1"
+          >
+            Privacy and online services
+          </button>
+        </div>
+        <button type="button" class="secondary popup-close" id="closeHelp" autofocus>Close</button>
+      </header>
+      <section
+        id="helpReadmePanel"
+        role="tabpanel"
+        aria-labelledby="helpReadmeTab"
+        data-help-document="README"
+      >
+        <nav class="markdown-content" aria-label="Help sections" hidden>
+          <ul data-help-sections=""></ul>
+        </nav>
+        <p class="hint" role="status" id="helpStatus"></p>
+        <article id="helpContent" class="markdown-content" data-i18n-ignore></article>
+      </section>
+      <section
+        id="helpPlansPanel"
+        role="tabpanel"
+        aria-labelledby="helpPlansTab"
+        data-help-document="FUTURE_WORK"
+        hidden
+      >
+        <nav class="markdown-content help-plan-columns" aria-label="Help sections" hidden>
+          <section aria-labelledby="helpOpenPlansHeading">
+            <h2 id="helpOpenPlansHeading">Open plans</h2>
+            <ul data-help-sections="💡"></ul>
+          </section>
+          <section aria-labelledby="helpDeferredPlansHeading">
+            <h2 id="helpDeferredPlansHeading">Deferred plans</h2>
+            <ul data-help-sections="❌"></ul>
+          </section>
+        </nav>
+        <p class="hint" role="status"></p>
+        <article class="markdown-content" data-i18n-ignore></article>
+      </section>
+      <section id="helpCommandsPanel" role="tabpanel" aria-labelledby="helpCommandsTab" hidden>
+        <p class="hint">
+          Available commands follow the current conversation language and settings. Enable listening
+          and say the full phrase shown below. Shared animation commands choose one animation at
+          random, avoiding the previous one when possible. Music commands take priority over
+          animation commands.
+        </p>
+        <p class="hint">
+          Automatic start and stop animations depend on automatic animation settings, cooldowns and
+          avatar activity. Dance animations depend on the detected tempo; otherwise the avatar uses
+          rhythmic movement.
+        </p>
+        <div class="commands-table-scroll">
+          <table class="commands-table">
+            <thead>
+              <tr>
+                <th scope="col" data-command-column="phrase">Voice command</th>
+                <th scope="col" data-command-column="action">Action</th>
+                <th scope="col" data-command-column="animations">Assigned animations</th>
+              </tr>
+            </thead>
+            <tbody id="commandsRows" data-i18n-ignore></tbody>
+          </table>
+        </div>
+        <p id="commandsStatus" class="hint" role="status" data-i18n-ignore></p>
+      </section>
+      <section
+        id="helpPrivacyPanel"
+        role="tabpanel"
+        aria-labelledby="helpPrivacyTab"
+        data-help-document="docs/privacy"
+        hidden
+      >
+        <nav class="markdown-content" aria-label="Help sections" hidden>
+          <ul data-help-sections=""></ul>
+        </nav>
+        <p class="hint" role="status"></p>
+        <article class="markdown-content" data-i18n-ignore></article>
+        <fieldset class="form-fieldset">
+          <legend>Online services preference</legend>
+          <label for="onlineAccessChoice">Choose how to use Mika</label>
+          <select id="onlineAccessChoice">
+            <option value="" disabled>Choose an option</option>
+            <option value="local">Use local AI only</option>
+            <option value="adult">I am an adult and agree to use online services</option>
+          </select>
+          <label class="checkbox">
+            <input id="chatgptBackgroundChoice" type="checkbox" disabled />
+            Allow automatic background requests using my ChatGPT plan
+          </label>
+          <p class="hint">You can change these preferences at any time.</p>
+          <button id="saveOnlineAccess" type="button" class="secondary" disabled>
+            Save privacy preferences
+          </button>
+          <p id="onlineAccessStatus" class="hint" role="status" aria-live="polite"></p>
+        </fieldset>
+      </section>
+      <button type="button" class="secondary help-scroll-top" id="helpScrollTop" hidden>
+        Back to top
+      </button>
+    </dialog>
+
+    <dialog
+      id="knowledgeDialog"
+      data-popup
+      class="knowledge-dialog"
+      aria-labelledby="knowledgeHeading"
+    >
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="knowledgeHeading">Knowledge</h2>
+        <div
+          id="knowledgeNavigation"
+          class="button-tabs"
+          role="tablist"
+          aria-label="Knowledge areas"
+        >
+          <button
+            id="knowledgeHistoryTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="history"
+            aria-controls="knowledgeHistoryPanel"
+            aria-selected="true"
+          >
+            Messages
+          </button>
+          <button
+            id="knowledgeConversationTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="conversation"
+            aria-controls="knowledgeConversationPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Conversations
+          </button>
+          <button
+            id="knowledgeTopicTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="topic"
+            aria-controls="knowledgeTopicPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Topics
+          </button>
+          <button
+            id="knowledgeMemoryTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="memory"
+            aria-controls="knowledgeMemoryPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Memory
+          </button>
+          <button
+            id="knowledgeProjectTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="project"
+            aria-controls="knowledgeProjectPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Projects
+          </button>
+          <button
+            id="knowledgePinsTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="pins"
+            aria-controls="knowledgePinsPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Bubbles
+          </button>
+          <button
+            id="knowledgeMapTab"
+            type="button"
+            class="secondary"
+            role="tab"
+            data-kind="map"
+            aria-controls="knowledgeMapPanel"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Knowledge map
+          </button>
+        </div>
+        <button id="closeKnowledge" type="button" class="secondary popup-close" autofocus>
+          Close
+        </button>
+      </header>
+      <p id="knowledgeStatus" class="hint" role="status"></p>
+      <div id="knowledgeContent">
+        <section
+          id="knowledgeHistoryPanel"
+          class="knowledge-history"
+          role="tabpanel"
+          aria-labelledby="knowledgeHistoryTab"
+        >
+          <form id="historySearchForm" class="knowledge-search">
+            <select id="historyScope" aria-label="History scope">
+              <option value="all">All messages</option>
+              <option value="conversation">Current conversation</option>
+              <option value="linked" data-i18n-ignore hidden disabled></option>
+            </select>
+            <input
+              id="historySearch"
+              type="search"
+              maxlength="300"
+              placeholder="Search messages"
+              aria-label="Search messages"
+            />
+            <button type="submit" class="secondary">Search</button>
+          </form>
+          <details class="settings-disclosure">
+            <summary>Topic organization</summary>
+            <button id="clearTopicResume" type="button" class="secondary">
+              Clear topic continuation
+            </button>
+            <div class="button-row">
+              <button id="recomputeUnassigned" class="secondary">Recompute unassigned</button>
+              <button id="recomputeAll" class="secondary">Recompute all</button>
+              <button id="stopTopics" class="secondary">Stop organization</button>
+            </div>
+            <button id="purgeDeletedMessages" class="danger" type="button" disabled>
+              Permanently clean deleted messages (0)
+            </button>
+            <p class="hint">
+              Messages and attachments remain stored after deletion. Permanent cleanup removes them
+              from the current database and disk. Existing exports and backups are retained.
+            </p>
+            <p class="hint">
+              Recomputation uses additional AI requests and respects manual assignments, exclusions
+              and request limits. Full recomputation includes old history. Completed batches remain
+              saved if stopped.
+            </p>
+            <p id="topicJobStatus" class="hint" role="status" data-i18n-ignore></p>
+          </details>
+          <div class="topic-bulk">
+            <span id="selectedMessages" role="status" data-i18n-ignore hidden></span>
+            <button
+              id="messageSelectionButton"
+              type="button"
+              class="secondary"
+              popovertarget="messageSelectionOptions"
+            >
+              Selection
+              <span class="ph-light ph-caret-down" aria-hidden="true"></span>
+            </button>
+            <div id="messageSelectionOptions" class="pulldown-options" popover="auto">
+              <button id="selectMessagePage" type="button">Select this page</button>
+              <button id="clearMessageSelection" type="button">Clear selection</button>
+              <button id="invertMessageSelection" type="button">Invert selection</button>
+            </div>
+            <button
+              id="messageEditButton"
+              type="button"
+              class="secondary"
+              popovertarget="messageEditOptions"
+              disabled
+            >
+              Edit
+              <span class="ph-light ph-caret-down" aria-hidden="true"></span>
+            </button>
+            <div id="messageEditOptions" class="pulldown-options" popover="auto">
+              <button id="createTopic" type="button">Create topic from selection</button>
+              <button id="excludeTopicMessages" type="button">Keep without automatic topics</button>
+              <button id="allowExcludedMessages" type="button">
+                Remove automatic assignment exclusion
+              </button>
+              <button id="deleteSelectedMessages" type="button" class="danger">
+                Delete selected messages
+              </button>
+            </div>
+            <button id="undoTopicAssignment" type="button" class="secondary" hidden>
+              Undo assignment change
+            </button>
+          </div>
+          <details id="historyTopicTargets" class="settings-disclosure" hidden>
+            <summary>Assign selected messages to topics</summary>
+            <p class="hint">Checked topics are the targets of bulk actions.</p>
+            <form id="topicSearchForm" class="knowledge-search">
+              <input
+                id="topicSearch"
+                type="search"
+                maxlength="300"
+                placeholder="Search topics"
+                aria-label="Search topics"
+              />
+              <button type="submit" class="secondary">Search</button>
+            </form>
+            <p id="noTopics" hidden>No topics yet.</p>
+            <div id="topicList"></div>
+            <div class="button-row">
+              <button id="topicPrevious" class="secondary">Previous topics</button>
+              <button id="topicNext" class="secondary">More topics</button>
+            </div>
+            <div class="button-row">
+              <button id="addTopicMessages" type="button">Add to checked topics</button>
+              <button id="removeTopicMessages" type="button" class="secondary">
+                Remove from checked topics
+              </button>
+              <button id="releaseTopicMessages" type="button" class="secondary">
+                Release manual assignments
+              </button>
+              <button id="allowTopicMessages" type="button" class="secondary">
+                Allow automatic assignment again
+              </button>
+            </div>
+          </details>
+          <p id="topicStatus" class="hint" role="status" data-i18n-ignore></p>
+          <p id="noTopicMessages" hidden>No messages on this page.</p>
+          <div id="topicMessages"></div>
+          <div class="button-row">
+            <button id="historyNewer" class="secondary">Newer messages</button>
+            <button id="historyOlder" class="secondary">Older messages</button>
+          </div>
+        </section>
+        <section
+          id="knowledgeConversationPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgeConversationTab"
+          hidden
+        ></section>
+        <section
+          id="knowledgeTopicPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgeTopicTab"
+          hidden
+        ></section>
+        <section
+          id="knowledgeMemoryPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgeMemoryTab"
+          hidden
+        ></section>
+        <section
+          id="knowledgeProjectPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgeProjectTab"
+          hidden
+        ></section>
+        <section
+          id="knowledgePinsPanel"
+          role="tabpanel"
+          aria-labelledby="knowledgePinsTab"
+          hidden
+        ></section>
+        <section
+          id="knowledgeMapPanel"
+          class="knowledge-map"
+          role="tabpanel"
+          aria-labelledby="knowledgeMapTab"
+          hidden
+        ></section>
+      </div>
+    </dialog>
+
+    <dialog
+      id="knowledgeBubbleDialog"
+      data-popup
+      class="knowledge-bubble-dialog"
+      aria-labelledby="knowledgeBubbleHeading"
+    >
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="knowledgeBubbleHeading" data-i18n-ignore></h2>
+        <button id="closeKnowledgeBubble" type="button" class="secondary popup-close" autofocus>
+          Close
+        </button>
+      </header>
+      <p id="knowledgeBubbleStatus" class="hint" role="status" hidden></p>
+      <div id="knowledgeBubbleContent" class="knowledge-detail"></div>
+    </dialog>
+
+    <dialog
+      id="notificationCenter"
+      data-popup
+      class="notification-center"
+      aria-labelledby="notificationHeading"
+    >
+      <header
+        class="popup-heading popup-heading-sticky"
+        data-dialog-handle
+        title="Drag the header to move this window"
+      >
+        <h2 id="notificationHeading">Notifications</h2>
+        <button type="button" class="secondary popup-close notification-close">Close</button>
+      </header>
+      <p class="hint">Select a notification to mark it as read.</p>
+      <div class="notification-items"></div>
+      <p class="hint notification-status" role="status" aria-live="polite"></p>
+      <button type="button" class="secondary notification-more" hidden>Load more</button>
+    </dialog>
+
+    <dialog id="planWelcome" data-popup aria-labelledby="planWelcomeHeading">
+      <header class="popup-heading" data-dialog-handle title="Drag the header to move this window">
+        <h2 id="planWelcomeHeading">Uses your ChatGPT plan</h2>
+        <button id="welcomeOk" type="button" class="secondary popup-close">Close</button>
+      </header>
+      <p>
+        Supported requests in this app share your subscription limits. Manage usage and app access
+        in ChatGPT settings.
+      </p>
+    </dialog>
+
+    <dialog
+      id="messageDeleteConfirmation"
+      class="message-delete-confirmation"
+      aria-labelledby="messageDeleteHeading"
+    >
+      <header class="popup-heading">
+        <h2 id="messageDeleteHeading">Mark selected messages as deleted?</h2>
+      </header>
+      <p id="deleteMessageCount" data-i18n-ignore></p>
+      <p>
+        Messages will be hidden from history, search, topics and AI context. Their original rows and
+        attachments remain stored until permanent cleanup. Affected summaries will be invalidated.
+      </p>
+      <h3>Attachments retained until cleanup</h3>
+      <ul id="deleteAttachmentList" data-i18n-ignore></ul>
+      <label class="checkbox">
+        <input id="deleteMessageMemories" type="checkbox" />
+        Also mark saved memories sourced from these messages as deleted
+      </label>
+      <div id="deleteMemoryList" data-i18n-ignore></div>
+      <div class="button-row">
+        <button id="confirmMessageDelete" class="danger">Yes, mark messages as deleted</button>
+        <button id="cancelMessageDelete" class="secondary">No, keep messages</button>
+      </div>
+    </dialog>
+
+    <dialog
+      id="messageCleanupConfirmation"
+      class="message-delete-confirmation"
+      aria-labelledby="messageCleanupHeading"
+    >
+      <header class="popup-heading">
+        <h2 id="messageCleanupHeading">Permanently clean deleted messages?</h2>
+      </header>
+      <p>
+        This permanently removes all messages marked as deleted, their attachments and memories
+        marked with them. It cannot be undone in the app or by restoring the deleted rows in the
+        current database. Existing exports and backups are retained.
+      </p>
+      <p id="cleanupMessageCount" data-i18n-ignore></p>
+      <p id="cleanupAttachmentCount" data-i18n-ignore></p>
+      <p id="cleanupMemoryCount" data-i18n-ignore></p>
+      <div class="button-row">
+        <button id="confirmMessageCleanup" class="danger">
+          Yes, permanently clean deleted messages
+        </button>
+        <button id="cancelMessageCleanup" class="secondary">No, keep stored data</button>
+      </div>
+    </dialog>
+
+    <script src="/boot.js"></script>
+  </body>
+</html>

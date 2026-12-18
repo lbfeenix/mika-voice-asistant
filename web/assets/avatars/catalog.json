@@ -1,0 +1,21 @@
+{
+  "avatars": [
+    {
+      "id": "builtin",
+      "name": "Sample avatar · pixiv",
+      "author": "pixiv Inc.",
+      "version": "1.0",
+      "file": "avatar.vrm",
+      "license": "https://vrm.dev/licenses/1.0/"
+    },
+    {
+      "id": "builtin-jarvis",
+      "name": "Jarvis",
+      "title": "Jarvis",
+      "author": "Mika project",
+      "version": "system",
+      "renderer": "jarvis",
+      "license": "Application renderer; Natural Earth coastline data: public domain"
+    }
+  ]
+}

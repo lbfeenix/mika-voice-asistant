@@ -1,0 +1,20 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic Ollama key used in tests"
+condition = "AND"
+paths = ['''^tests/test_(backend|ollama)\.py$''']
+regexes = ['''^test-ollama-key-123$''']
+
+[[allowlists]]
+description = "Browser storage identifier for recent remarks"
+condition = "AND"
+paths = ['''^web/remarks\.js$''']
+regexes = ['''^hlas\.remarks\.recent\.v1$''']
+
+[[allowlists]]
+description = "Public Piper voice catalog identifier"
+condition = "AND"
+paths = ['''^data/piper-voices\.json$''']
+regexes = ['''^en_US-l2arctic-medium$''']

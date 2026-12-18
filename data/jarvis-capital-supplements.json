@@ -1,0 +1,10 @@
+{
+  "LK": {
+    "cityIds": ["1238992"],
+    "source": "https://www.gov.lk/sri-lanka/country-overview"
+  },
+  "ZA": {
+    "cityIds": ["1018725", "3369157"],
+    "source": "https://www.gov.za/about-sa/south-africas-provinces"
+  }
+}

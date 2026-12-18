@@ -1,0 +1,32 @@
+{
+  "name": "hlas-local-avatar",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "desktop": "node scripts/start_desktop.cjs",
+    "setup:desktop": "install-electron",
+    "setup:camera": "node scripts/setup_camera.mjs",
+    "test:js": "node tests/run-js.cjs",
+    "build:avatar": "esbuild web/avatar.js --bundle --format=esm --minify --legal-comments=linked --outfile=web/vendor/avatar.bundle.js",
+    "build:markdown": "node scripts/build_markdown.cjs",
+    "format": "npm run format:web && npm run format:python",
+    "format:check": "npm run format:web:check && npm run format:python:check",
+    "format:web": "prettier --write \"web/**/*.{js,mjs,html,css}\" \"scripts/**/*.{js,mjs,cjs}\" \"tests/**/*.{js,mjs,cjs}\" package.json .prettierrc.json",
+    "format:web:check": "prettier --check \"web/**/*.{js,mjs,html,css}\" \"scripts/**/*.{js,mjs,cjs}\" \"tests/**/*.{js,mjs,cjs}\" package.json .prettierrc.json",
+    "format:python": ".venv\\Scripts\\python.exe -m ruff format mika scripts tests",
+    "format:python:check": ".venv\\Scripts\\python.exe -m ruff format --check mika scripts tests"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3",
+    "@pixiv/three-vrm": "3.5.5",
+    "@pixiv/three-vrm-animation": "3.5.5",
+    "markdown-it": "15.0.3",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "esbuild": "0.28.2",
+    "jsdom": "29.1.1",
+    "prettier": "3.10.1"
+  }
+}
