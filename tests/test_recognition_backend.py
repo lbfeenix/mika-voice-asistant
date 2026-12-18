@@ -27,7 +27,10 @@ for line in sys.stdin:
         def spawn(*args, **kwargs):
             return original_popen([sys.executable, "-u", "-c", script], **kwargs)
 
-        with patch("mika.recognition_backend.subprocess.Popen", side_effect=spawn):
+        with (
+            patch.object(backend, "python_path", return_value=sys.executable),
+            patch("mika.recognition_backend.subprocess.Popen", side_effect=spawn),
+        ):
             self.assertTrue(backend.prepare("turbo", "cpu", True))
             process = backend.process
             errors = []
