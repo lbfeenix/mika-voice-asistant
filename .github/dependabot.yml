@@ -9,6 +9,13 @@ updates:
     schedule:
       interval: monthly
     groups:
+      vrm:
+        patterns:
+          - "@pixiv/three-vrm"
+          - "@pixiv/three-vrm-animation"
+        update-types:
+          - minor
+          - patch
       development-tools:
         dependency-type: development
         exclude-patterns:
@@ -20,3 +27,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # This release has Linux wheels only. Keep the Windows-compatible pin.
+      - dependency-name: nvidia-cublas-cu12
+        versions:
+          - "12.9.3.13"

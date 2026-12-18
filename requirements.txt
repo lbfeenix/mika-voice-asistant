@@ -1,7 +1,7 @@
 PyJWT[crypto]==2.15.1
 ddgs==9.16.1
-piper-tts==1.9.1
-jsonschema==4.25.1
+piper-tts==1.9.2
+jsonschema==4.26.0
 tinytag==2.3.3
 tzdata==2026.6; sys_platform == "win32"
 PyAudioWPatch==0.2.12.9; sys_platform == "win32"
