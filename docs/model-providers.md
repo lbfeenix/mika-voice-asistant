@@ -9,6 +9,8 @@ For [Ollama](https://github.com/ollama/ollama), Mika loads conversation models f
 Click **Refresh models** after installing or removing a model. A cloud icon identifies any cloud
 models offered by Ollama. Each provider remembers its model selection. ChatGPT is the default provider.
 
+ChatGPT and Ollama cloud models are available after adult confirmation in [Privacy and online services](privacy.md). Automatic background requests using the ChatGPT plan require separate consent. Local Ollama models do not require this consent.
+
 Mika sends `think: false` with every Ollama request. Set **Ollama GPU layers** under **AI model and chat (LLM)**.
 The default `0` runs local models on the CPU, `-1` lets Ollama choose, and positive values limit the
 number of GPU layers. Mika requests thinking off for translations, summaries and rounds after tool calls
@@ -48,7 +50,7 @@ The log can contain sensitive data and survives turning the option off.
 
 1. If an old server is running, stop it with Ctrl+C. Run `start.cmd` again and reload the page (Ctrl+F5 if needed).
 2. In **ChatGPT response**, click **Continue with ChatGPT**.
-3. Sign in yourself in the OpenAI window with your Plus account and review permissions for **Hlas Local**.
+3. Sign in yourself in the OpenAI window with your Plus account and review permissions for **Mika**.
    Besides sign-in, **ChatGPT subscription usage** must be allowed. No API key or credit purchase is required.
 4. After redirecting back, the app loads models available to your account. Select one.
 5. Type in **Your question** and click **Send question** or Ctrl+Enter.

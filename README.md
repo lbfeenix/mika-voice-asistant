@@ -34,6 +34,7 @@ For a first installation, run `setup.cmd` followed by `start.cmd`. See [getting 
 - [Languages and translations](docs/localization.md)
 - [Model and voice experiments](docs/experiments.md)
 - [Music and avatar dance](docs/music-and-dance.md)
+- [Privacy and online services](docs/privacy.md)
 - [Recording diagnostics and response latency](docs/recording-diagnostics.md)
 - [Settings, profiles and privacy](docs/settings.md)
 - [Speech recognition and listening](docs/speech-recognition.md)

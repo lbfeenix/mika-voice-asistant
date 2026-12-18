@@ -120,20 +120,46 @@ from mika.codex_limits import CodexLimitMonitor
 from mika.elevenlabs_limits import ElevenLabsLimitMonitor
 from mika.development_tasks import DevelopmentTasks, TaskConflict
 from mika.weather import WeatherUnavailable, current_weather, resolve_static_place
+from mika.online_policy import (
+    ONLINE_DISABLED,
+    background_allowed,
+    local_network_url,
+    online_allowed,
+)
 from mika.http_requests import discard_small_request_body
 from mika.jarvis_satellites import SatelliteCatalog, SatelliteCatalogUnavailable
 
 ROOT = Path(__file__).resolve().parents[1]
 SATELLITE_CATALOG = SatelliteCatalog(ROOT / ".local" / "jarvis-satellites.json.gz")
 BREAKPOINTS = json.loads((ROOT / "web/styles/breakpoints.json").read_text(encoding="utf-8"))
-ELEVENLABS = ElevenLabs(ROOT / ".local")
-GEMINI = Gemini(ROOT / ".local")
+
+
+def online_access_allowed():
+    return online_allowed(data_store().effective_settings())
+
+
+def briefing_settings():
+    values = data_store().effective_settings()
+    if not online_allowed(values):
+        values = {**values, "dailyBriefingWeather": False}
+    return values
+
+
+ELEVENLABS = ElevenLabs(ROOT / ".local", online_allowed=online_access_allowed)
+GEMINI = Gemini(
+    ROOT / ".local",
+    online_allowed=online_access_allowed,
+    enabled=lambda: data_store().defaults.get("features", {}).get("geminiTts", False),
+)
 HOME_SETTINGS = ConnectionSettings(ROOT / ".local")
-GOOGLE_CONNECTION = GoogleConnection(ROOT / ".local")
+GOOGLE_CONNECTION = GoogleConnection(ROOT / ".local", online_allowed=online_access_allowed)
 GOOGLE_SYNC = None
 WEB_SEARCH_SETTINGS = SearchSettings(ROOT / ".local")
 HOME_CONNECTION = AssistConnectionCache()
-OLLAMA = Ollama(keep_alive=lambda: data_store().effective_settings()["ollamaKeepAliveSeconds"])
+OLLAMA = Ollama(
+    keep_alive=lambda: data_store().effective_settings()["ollamaKeepAliveSeconds"],
+    online_allowed=online_access_allowed,
+)
 os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 DLL_HANDLES = []
@@ -378,7 +404,11 @@ def topic_organizer():
             if TOPICS is not None:
                 TOPICS.stop()
             TOPICS = TopicOrganizer(
-                store, auth, lambda: CHAT_LOCK.locked() or resources_active(), ollama=OLLAMA
+                store,
+                auth,
+                lambda: CHAT_LOCK.locked() or resources_active(),
+                ollama=OLLAMA,
+                background_allowed=background_allowed,
             )
         return TOPICS
 
@@ -529,7 +559,7 @@ def auth():
     global AUTH
     with AUTH_INIT_LOCK:
         if AUTH is None:
-            AUTH = ChatGPT(ROOT / ".local")
+            AUTH = ChatGPT(ROOT / ".local", online_allowed=online_access_allowed)
     return AUTH
 
 
@@ -593,9 +623,15 @@ def message_translation():
 
 def prepare_home_connection(force=False):
     values = data_store().effective_settings()
-    HOME_CONNECTION.prepare(
-        {**HOME_SETTINGS.snapshot(), "timeoutSeconds": values["homeTimeoutSeconds"]}, force=force
-    )
+    settings = home_connection_settings(values)
+    HOME_CONNECTION.prepare(settings, force=force)
+
+
+def home_connection_settings(values):
+    settings = {**HOME_SETTINGS.snapshot(), "timeoutSeconds": values["homeTimeoutSeconds"]}
+    if not online_allowed(values) and not local_network_url(settings["url"]):
+        settings["enabled"] = False
+    return settings
 
 
 def wait_browser_action(action, identifier, timeout, *, draft=None):
@@ -652,6 +688,8 @@ def refresh_conversation_summary(store, identifier, db_turn, model, client, canc
             return
         values = store.effective_settings()
         if not values["llmEnabled"] or not values["summaryEnabled"] or values["topicsEnabled"]:
+            return
+        if not background_allowed(values, values["llmProvider"]):
             return
         summary = update_summary(
             store,
@@ -899,7 +937,7 @@ def answer(
             options["network_timeout"] = values["chatTimeoutSeconds"]
         if uses_model and (provider == "chatgpt" or client.supports_home_tools(model)):
             try:
-                home = {**HOME_SETTINGS.snapshot(), "timeoutSeconds": values["homeTimeoutSeconds"]}
+                home = home_connection_settings(values)
             except ChatGPTError:
                 options["home_unavailable"] = True
             else:
@@ -926,7 +964,7 @@ def answer(
         if daily_command:
             text = compose_briefing(
                 GOOGLE_CONNECTION,
-                store.effective_settings,
+                briefing_settings,
                 client_clock,
                 location,
                 kind=daily_command,
@@ -1147,6 +1185,7 @@ def answer(
                 and not transient_command
                 and values["summaryEnabled"]
                 and not values["topicsEnabled"]
+                and background_allowed(values, provider)
             ):
                 summary_cancel = AUTO_SUMMARY_CANCEL = threading.Event()
     except Exception as exc:
@@ -2471,6 +2510,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 body = self.json_body(4096)
+                GEMINI.require_enabled()
                 action = body.get("action")
                 if action == "voices":
                     result = {"voices": GEMINI.voices(body.get("language"))}
@@ -2534,6 +2574,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = self.json_body()
                 action = route.rsplit("/", 1)[1]
                 if action == "start":
+                    if not online_access_allowed():
+                        raise ValueError(ONLINE_DISABLED)
                     result = DEVELOPMENT_TASKS.start(
                         body.get("project"), body.get("prompt"), body.get("agent", "codex")
                     )
@@ -2553,6 +2595,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 body = self.json_body(maximum=4096)
+                if not online_access_allowed():
+                    raise ValueError(ONLINE_DISABLED)
                 location = validate_location(body.get("location"))
                 if location and location["mode"] != "static":
                     raise ValueError("A static location is required.")
@@ -2590,9 +2634,7 @@ class Handler(BaseHTTPRequestHandler):
                 if state != "available" or not store.effective_settings()["dailyBriefingAuto"]:
                     self.reply(200, {"date": day, "played": state == "played"})
                     return
-                briefing = compose_briefing(
-                    GOOGLE_CONNECTION, store.effective_settings, clock, location
-                )
+                briefing = compose_briefing(GOOGLE_CONNECTION, briefing_settings, clock, location)
                 claim = (
                     claim_automatic_briefing(store, briefing["date"])
                     if briefing["hasContent"]
@@ -2609,7 +2651,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
             settings = data_store().effective_settings()
-            if not settings["weatherEnabled"]:
+            if not settings["weatherEnabled"] or not online_allowed(settings):
                 self.reply(200, {"enabled": False})
                 return
             try:
@@ -3015,14 +3057,10 @@ class Handler(BaseHTTPRequestHandler):
                     prepare_home_connection(force=True)
                     self.reply(200, status)
                 elif route == "/api/home-assistant/test":
-                    client = AssistClient(
-                        {
-                            **HOME_SETTINGS.snapshot(),
-                            "timeoutSeconds": data_store().effective_settings()[
-                                "homeTimeoutSeconds"
-                            ],
-                        }
-                    )
+                    settings = home_connection_settings(data_store().effective_settings())
+                    if not online_access_allowed() and not local_network_url(settings["url"]):
+                        raise ValueError(ONLINE_DISABLED)
+                    client = AssistClient(settings)
                     try:
                         tools = client.discover()
                     finally:
@@ -3375,12 +3413,30 @@ class Handler(BaseHTTPRequestHandler):
                             "contextMaxChars",
                             "contextMaxMessages",
                             "llmEnabled",
+                            "llmProvider",
                             "summaryEnabled",
                             "topicsEnabled",
+                            "onlineAccess",
+                            "profileAgeGroup",
+                            "chatgptBackgroundConsent",
                         } & changed.keys():
                             with CHAT_STATE_LOCK:
                                 if AUTO_SUMMARY_CANCEL is not None:
                                     AUTO_SUMMARY_CANCEL.set()
+                        if {
+                            "onlineAccess",
+                            "profileAgeGroup",
+                        } & changed.keys() and not online_access_allowed():
+                            with CHAT_STATE_LOCK:
+                                SUMMARY_CANCEL.set()
+                                if CHAT["phase"] == "answering" and (
+                                    values["llmProvider"] == "chatgpt"
+                                    or str(CHAT.get("model", "")).startswith("ollama-cloud:")
+                                ):
+                                    CHAT_CANCEL.set()
+                            if MESSAGE_TRANSLATION is not None:
+                                MESSAGE_TRANSLATION.cancel()
+                            HOME_CONNECTION.close()
                         if changed.get("llmEnabled") is False:
                             with CHAT_STATE_LOCK:
                                 SUMMARY_CANCEL.set()
@@ -3400,6 +3456,12 @@ class Handler(BaseHTTPRequestHandler):
                         if changed.get("speechEnabled") is False:
                             SPEECH.unload_voice()
                         if TOPICS is not None:
+                            if {
+                                "onlineAccess",
+                                "profileAgeGroup",
+                                "chatgptBackgroundConsent",
+                            } & changed.keys():
+                                TOPICS.cancel.set()
                             topic_organizer().settings_changed()
                     google_sources = {
                         "googleAgendaSources",
@@ -3408,7 +3470,11 @@ class Handler(BaseHTTPRequestHandler):
                     }
                     if (
                         GOOGLE_SYNC is not None
-                        and (google_sources | {"googleCalendarSyncSeconds"}) & changed.keys()
+                        and (
+                            google_sources
+                            | {"googleCalendarSyncSeconds", "onlineAccess", "profileAgeGroup"}
+                        )
+                        & changed.keys()
                     ):
                         GOOGLE_SYNC.refresh(invalidate=bool(google_sources & changed.keys()))
                     if "codexLimitsEnabled" in data.get("values", {}):

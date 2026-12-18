@@ -10,6 +10,8 @@ Po instalaci nebo odebrání modelu klikni na **Obnovit modely**. Pokud Ollama n
 modely, seznam je označí ikonou cloudu. Volby pro každého poskytovatele se pamatují samostatně.
 ChatGPT je výchozí poskytovatel.
 
+ChatGPT a cloudové modely Ollamy jsou dostupné po potvrzení dospělé osoby v [Ochrana soukromí a online služby](privacy.cs.md). Automatické požadavky na pozadí s využitím předplatného ChatGPT vyžadují samostatný souhlas. Místní modely Ollamy tento souhlas nepotřebují.
+
 Mika posílá Ollamě u každého požadavku `think: false`. Počet vrstev GPU nastavíš v **Nastavení → AI model a chat (LLM)**; výchozí hodnota `0` vynutí CPU, `-1` nechá výběr na Ollamě a kladná hodnota omezí počet vrstev na GPU.
 Výchozí nastavení spouští místní modely na CPU. O vypnutí přemýšlení Mika žádá i u
 překladů, souhrnů a navazujících kol po volání nástroje. U modelů bez možnosti vypnutí použije
@@ -50,7 +52,7 @@ a výsledky nástrojů i odpovědi. Protokol může obsahovat citlivé údaje a 
 
 1. Pokud běží stará verze serveru, ukonči ji Ctrl+C. Znovu spusť `start.cmd` a obnov stránku (případně Ctrl+F5).
 2. V části **Odpověď od ChatGPT** klikni **Continue with ChatGPT**.
-3. V okně OpenAI se sám přihlas svým účtem Plus a zkontroluj povolení pro aplikaci **Hlas Local**.
+3. V okně OpenAI se sám přihlas svým účtem Plus a zkontroluj povolení pro aplikaci **Mika**.
    Kromě přihlášení musí být povoleno **čerpání předplatného ChatGPT**. Není potřeba vkládat API klíč ani kupovat kredity.
 4. Po přesměrování zpět do aplikace se načtou modely dostupné pro tvůj účet. Vyber model.
 5. Napiš otázku do pole **Tvoje otázka** a klikni **Odeslat otázku** (nebo Ctrl+Enter).

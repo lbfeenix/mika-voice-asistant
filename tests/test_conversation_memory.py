@@ -316,6 +316,7 @@ class ConversationMemory(unittest.TestCase):
 
     def test_model_request_labels_reference_as_data_and_keeps_home_context(self):
         client = ChatGPT.__new__(ChatGPT)
+        client.online_allowed = lambda: True
         client.catalog = [{"id": "test"}]
         client.token = lambda: "synthetic-token"
         events = [

@@ -31,6 +31,7 @@ async function page(conversation = false, earlyView = false) {
       json: async () => ({
         ...config,
         defaults: distribution.settings,
+        features: { ...distribution.features, geminiTts: true },
         deviceDefaults: distribution.device,
         speechRecognition: merge(
           distribution.speechRecognition,

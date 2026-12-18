@@ -46,6 +46,7 @@ class StorageError(RuntimeError):
 
 
 CHECKS = {
+    "chatgptBackgroundConsent",
     "waitingVocalEnabled",
     "monologueVocalEnabled",
     "cameraEnabled",
@@ -106,6 +107,7 @@ CHOICES = {
     "elevenLabsTtsModel": TTS_MODELS,
     "geminiTtsModel": set(GEMINI_MODELS.values()),
     "llmProvider": {"chatgpt", "ollama"},
+    "onlineAccess": {"unreviewed", "local", "adult"},
     "ollamaKeepAliveSeconds": {"", "0", "30", "60", "120", "300", "600", "1800", "3600"},
     "localWebSearchProvider": {"ddgs", "none", "ollama"},
     "ddgsSearchRegion": {"auto", "cz-cs", "wt-wt"},
@@ -1079,6 +1081,7 @@ class Store(TopicStorage, KnowledgeStorage):
             "eventDefinitions": self.resolved_events(),
             "stateDefinitions": self.resolved_states(),
             "defaults": self.shared_defaults(),
+            "features": {"geminiTts": self.defaults.get("features", {}).get("geminiTts", False)},
             "deviceDefaults": self.defaults["device"],
             "speechRecognition": self.recognition_settings(),
             "runtimeOptions": public_runtime_options(),

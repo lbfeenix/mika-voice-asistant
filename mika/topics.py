@@ -8,11 +8,20 @@ from mika.config_defaults import LLM_DISABLED
 
 
 class TopicOrganizer:
-    def __init__(self, store, client, foreground_busy=lambda: False, ollama=None):
+    def __init__(
+        self,
+        store,
+        client,
+        foreground_busy=lambda: False,
+        ollama=None,
+        *,
+        background_allowed=lambda values, provider: True,
+    ):
         self.store = store
         self.client = client
         self.ollama = ollama
         self.foreground_busy = foreground_busy
+        self.background_allowed = background_allowed
         self.lock = threading.RLock()
         self.cancel = threading.Event()
         self.wake = threading.Event()
@@ -58,7 +67,13 @@ class TopicOrganizer:
     def settings_changed(self):
         with self.lock:
             values = self.store.effective_settings()
-            if not values["llmEnabled"] or (not values["topicsEnabled"] and not self.job):
+            if not values["llmEnabled"] or (
+                not self.job
+                and (
+                    not values["topicsEnabled"]
+                    or not self.background_allowed(values, values["llmProvider"])
+                )
+            ):
                 self.cancel.set()
         self.wake.set()
 
@@ -92,6 +107,9 @@ class TopicOrganizer:
                 self.message = LLM_DISABLED
                 return False
             job = self.job
+            if not job and not self.background_allowed(values, values["llmProvider"]):
+                self.message = "Automatic online requests require permission in Help."
+                return False
             if not values["topicsEnabled"] and not job:
                 self.message = "Automatic topic assignment is off."
                 return False

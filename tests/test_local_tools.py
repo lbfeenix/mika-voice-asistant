@@ -20,6 +20,7 @@ class LocalToolTests(unittest.TestCase):
         self.memories = [{"id": "astronomy", "content": "I like astronomy"}]
         self.tools = LocalTools(self.values, self.memories, self.ids)
         self.client = ChatGPT.__new__(ChatGPT)
+        self.client.online_allowed = lambda: True
         self.client.catalog = [{"id": "test"}]
         self.client.token = lambda: "synthetic-token"
 

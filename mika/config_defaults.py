@@ -226,6 +226,9 @@ def load_defaults(path=None):
         document = json.loads(source.read_text(encoding="utf-8"))
         if type(document["version"]) is not int or document["version"] != 1:
             raise ValueError("Unsupported defaults version.")
+        features = document.get("features", {})
+        if not isinstance(features, dict) or type(features.get("geminiTts", False)) is not bool:
+            raise ValueError("Invalid Gemini feature availability.")
         for section in ("settings", "device", "server", "homeAssistant", "animationRules"):
             if not isinstance(document[section], dict):
                 raise ValueError("Invalid section: " + section)

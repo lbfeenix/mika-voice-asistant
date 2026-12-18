@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from mika import server
-from mika.gemini import Gemini
+from mika.gemini import GEMINI_DISABLED, Gemini
 from mika.speech import Speech
 from mika.storage import validated_settings
 
@@ -208,3 +208,32 @@ class GeminiSpeechTest(unittest.TestCase):
             with request({"action": "key", "key": "test-key", "freeTier": True}) as response:
                 self.assertEqual(response.status, 200)
             save.assert_called_once_with("test-key")
+        with patch.object(self.gemini, "enabled", return_value=False):
+            for body in (
+                {"action": "status"},
+                {"action": "voices", "language": "cs"},
+                {"action": "key", "key": "test-key", "freeTier": True},
+                {"action": "key", "key": ""},
+            ):
+                with self.assertRaises(HTTPError) as error:
+                    request(body)
+                self.assertEqual(error.exception.code, 400)
+                self.assertEqual(json.load(error.exception)["error"], GEMINI_DISABLED)
+                error.exception.close()
+
+    def test_disabled_provider_preserves_key_and_blocks_cached_or_new_speech(self):
+        self.gemini.path.write_bytes(b"existing-protected-key")
+        with (
+            patch.object(self.gemini, "enabled", return_value=False),
+            patch("mika.gemini.HTTPSConnection") as network,
+        ):
+            for action in (
+                lambda: self.gemini.save_key(""),
+                lambda: self.gemini.voices("cs"),
+                lambda: self.gemini.synthesize("Hello", self.voice, 1),
+                lambda: self.speech.synthesize("Hello", self.voice, cache_audio=True),
+            ):
+                with self.assertRaisesRegex(ValueError, "temporarily disabled"):
+                    action()
+            network.assert_not_called()
+        self.assertEqual(self.gemini.path.read_bytes(), b"existing-protected-key")

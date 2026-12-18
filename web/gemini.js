@@ -12,6 +12,8 @@
 
   async function request(action, fields = {}) {
     await window.HlasSettings.ready;
+    if (!window.HlasSettings.featureEnabled?.('geminiTts'))
+      throw new Error(t('Gemini is temporarily disabled for legal reasons.'));
     const response = await fetch('/api/gemini', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Local-Token': window.HlasSettings.csrf },
@@ -59,6 +61,7 @@
   }
 
   window.HlasGemini = { request };
+  if (!window.HlasSettings.featureEnabled?.('geminiTts')) return;
   el('geminiSettingsOpen').addEventListener('click', () => {
     el(integrations.getAttribute('aria-labelledby'))?.click();
     panel.open = true;

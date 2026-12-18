@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 
 from mika.chatgpt import ConnectionError as StorageError, protect, write_atomic
 from mika.name_order import name_sort_key
+from mika.online_policy import ONLINE_DISABLED
 
 PROVIDER = "elevenlabs"
 VOICE_PREFIX = PROVIDER + ":"
@@ -63,7 +64,8 @@ def _validate_key(key):
 
 
 class ElevenLabs:
-    def __init__(self, directory):
+    def __init__(self, directory, *, online_allowed=lambda: True):
+        self.online_allowed = online_allowed
         self.path = Path(directory) / "elevenlabs.dpapi"
         self.lock = threading.RLock()
         self._plan = None
@@ -95,6 +97,9 @@ class ElevenLabs:
         return bool(self.key())
 
     def _request(self, method, path, body=None, content_type=None, *, key=None):
+
+        if not self.online_allowed():
+            raise ElevenLabsError(ONLINE_DISABLED)
         key = self.key() if key is None else key
         if not key:
             raise ElevenLabsError(KEY_REQUIRED)

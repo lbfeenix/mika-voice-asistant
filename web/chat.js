@@ -21,6 +21,11 @@
   const cloudWarning =
     'Cloud models receive your question and relevant context from this conversation, including messages written with a local model.';
   const localOnlyMessage = 'The language model is disabled. Only local commands are available.';
+  const onlineAllowed = () => {
+    const access = window.HlasSettings?.get?.('onlineAccess');
+    const age = window.HlasSettings?.get?.('profileAgeGroup');
+    return (!access || access === 'adult') && (!age || ['auto', '18plus'].includes(age));
+  };
   const llmEnabled = () => el('llmEnabled')?.checked !== false;
   const provider = () => (el('llmProvider')?.value === 'ollama' ? 'ollama' : 'chatgpt');
   const modelPicker = () => el(provider() === 'ollama' ? 'ollamaModel' : 'chatModel');
@@ -64,13 +69,13 @@
   const canLoadModels = () =>
     llmEnabled() &&
     (provider() === 'ollama' ||
-      (connection.connected && connection.plan_enabled && !connection.pending));
+      (onlineAllowed() && connection.connected && connection.plan_enabled && !connection.pending));
   const modelReady = () =>
     canLoadModels() &&
     !loadingModels &&
     !changingAccount &&
     !!modelPicker().value &&
-    (provider() === 'chatgpt' || !!ollamaModel());
+    (provider() === 'chatgpt' || (!!ollamaModel() && (!ollamaModel().cloud || onlineAllowed())));
   window.HlasLLM = {
     provider,
     requestModel,
@@ -231,6 +236,9 @@
   function message(text, error = false) {
     el('chatStatus').textContent = text;
     el('chatStatus').className = error ? 'error' : '';
+    const usage = el('chatgptUsageLimit');
+    if (usage)
+      usage.hidden = !(provider() === 'chatgpt' && /subscription limit reached/i.test(text));
   }
   function updateOllamaModelInfo() {
     const info = el('ollamaModelInfo');
@@ -284,6 +292,10 @@
     for (const [id, hidden] of [
       ['chatgptSettings', ollama],
       ['chatgptModelPicker', ollama],
+      [
+        'chatgptUsageNotice',
+        ollama || !llmEnabled() || !connection.plan_enabled || !onlineAllowed(),
+      ],
       ['ollamaModelPicker', !ollama],
       ['ollamaGpuSettings', !ollama],
       ['ollamaSettings', !ollama],
@@ -462,6 +474,7 @@
     if (
       llmEnabled() &&
       provider() === 'chatgpt' &&
+      onlineAllowed() &&
       connection.needs_welcome &&
       !el('planWelcome').open
     )
@@ -977,6 +990,10 @@
     }
   }
   el('chatLogin').onclick = async () => {
+    if (!onlineAllowed()) {
+      window.HlasHelp?.openPrivacy();
+      return;
+    }
     clearVoiceQueue();
     // Open immediately from the click so popup blockers do not hide the login.
     const popup = window.open('about:blank', 'hlas-chatgpt-signin');
@@ -1371,6 +1388,12 @@
     updateOllamaModelInfo();
   });
   window.addEventListener('focus', refresh);
+  el('openOnlinePrivacy')?.addEventListener('click', () => window.HlasHelp?.openPrivacy());
+  window.addEventListener('hlas:online-policy', () => {
+    loadedFor = null;
+    controls();
+    refresh();
+  });
   window.addEventListener('pagehide', () => {
     disposed = true;
     clearTimeout(pollTimer);

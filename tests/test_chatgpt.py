@@ -88,6 +88,7 @@ class ConnectionTests(unittest.TestCase):
         )
         self.assertEqual(query["code_challenge"], [challenge])
         self.assertEqual(query["client_id"], ["dynamic_agent_client"])
+        self.assertEqual(query["agent_name_hint"], ["Mika"])
         self.assertEqual(query["resource"], [RESOURCE])
         self.assertIn(PLAN_SCOPE, query["scope"][0])
         self.assertEqual(ChatGPT(self.directory.name).store["host_id"], self.auth.store["host_id"])

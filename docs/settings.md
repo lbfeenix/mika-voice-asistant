@@ -253,6 +253,8 @@ Resource-saving diagnostics are automatically saved to `logs/resource-saving.jso
 
 ## Privacy and configuration
 
+When the app first starts after this feature is introduced, it opens [Privacy and online services](privacy.md). Online AI sends no data until the user saves a choice. Local mode is also intended for children. Online mode requires adult confirmation and must not send children's personal data. Selecting a child age profile blocks online mode. Automatic ChatGPT requests require separate consent. The choice can be changed at any time in Help. Disabling online mode preserves saved provider settings and history.
+
 The selected provider receives the question and available context according to your settings.
 Context can include history, summaries, memory entries, profile data, attachments and data from enabled
 tools. ChatGPT processes this data at OpenAI, local Ollama models process it on the computer, and

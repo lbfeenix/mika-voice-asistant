@@ -10,6 +10,7 @@ from mika.time_context import clock_instructions
 from mika.generated_files import INSTRUCTIONS as FILE_INSTRUCTIONS
 from mika.local_tools import resources as local_tool_resources
 from mika.web_citations import citation_url, web_answer_text, web_stream_prefix
+from mika.online_policy import ONLINE_DISABLED
 from ctypes import wintypes
 import hashlib
 import json
@@ -162,7 +163,8 @@ def sse_events(response):
 
 
 class ChatGPT:
-    def __init__(self, directory):
+    def __init__(self, directory, *, online_allowed=lambda: True):
+        self.online_allowed = online_allowed
         self.directory = Path(directory)
         self.lock = threading.RLock()
         self.pending = None
@@ -227,6 +229,7 @@ class ChatGPT:
             }
 
     def begin(self, redirect_uri, account_id=None):
+        self.require_online()
         with self.lock:
             if account_id and account_id not in self.store["accounts"]:
                 raise ConnectionError("The selected account is not saved.")
@@ -259,7 +262,7 @@ class ChatGPT:
                 if account.get("email"):
                     parameters["login_hint"] = account["email"]
             else:
-                parameters["agent_name_hint"] = "Hlas Local"
+                parameters["agent_name_hint"] = "Mika"
             self.pending = {
                 "state": state,
                 "nonce": nonce,
@@ -277,6 +280,7 @@ class ChatGPT:
             return "/auth/launch?ticket=" + ticket
 
     def launch(self, ticket):
+        self.require_online()
         with self.lock:
             if not self.pending or self.pending["expires"] < time.time():
                 raise ConnectionError("Sign-in expired. Start it again.")
@@ -317,6 +321,7 @@ class ChatGPT:
         return claims
 
     def callback(self, query):
+        self.require_online()
         with self.lock:
             pending = self.pending
             state = query.get("state", [""])[0]
@@ -397,6 +402,7 @@ class ChatGPT:
         record["expires_at"] = time.time() + float(tokens.get("expires_in", 3600))
 
     def token(self):
+        self.require_online()
         with self.lock:
             record = self.account()
             if not record or not record.get("access_token"):
@@ -468,6 +474,7 @@ class ChatGPT:
         text_format=None,
         on_llm_log=None,
     ):
+        self.require_online()
         if cancel_event is not None and cancel_event.is_set():
             raise RequestCancelled("The response was interrupted.")
         if model not in [item["id"] for item in self.catalog]:
@@ -853,6 +860,11 @@ class ChatGPT:
         if not text.strip():
             raise ConnectionError("The model completed the request without a text response.")
         return text, usage
+
+    def require_online(self):
+
+        if not self.online_allowed():
+            raise ConnectionError(ONLINE_DISABLED)
 
     def acknowledge(self):
         with self.lock:

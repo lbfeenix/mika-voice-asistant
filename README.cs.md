@@ -30,6 +30,7 @@ Při první instalaci spusť `setup.cmd` a potom `start.cmd`. Podrobnosti jsou v
 - [Kalendář, počasí a připomínky](docs/calendar-and-weather.cs.md)
 - [Kamera, přítomnost a diktování](docs/camera-and-dictation.cs.md)
 - [Nastavení, profily a soukromí](docs/settings.cs.md)
+- [Ochrana soukromí a online služby](docs/privacy.cs.md)
 - [Reakce na události a průpovídky](docs/voice-reactions.cs.md)
 - [Rozhovory, paměť, projekty a přílohy](docs/conversation.cs.md)
 - [Rozpoznávání řeči a naslouchání](docs/speech-recognition.cs.md)

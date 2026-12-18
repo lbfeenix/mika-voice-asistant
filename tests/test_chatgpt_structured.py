@@ -11,6 +11,7 @@ from mika.chatgpt import ChatGPT
 class StructuredResponses(unittest.TestCase):
     def setUp(self):
         self.client = ChatGPT.__new__(ChatGPT)
+        self.client.online_allowed = lambda: True
         self.client.catalog = [{"id": "test-model"}]
         self.client.token = lambda: "synthetic-token"
 

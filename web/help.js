@@ -7,6 +7,12 @@
   const tablist = dialog.querySelector('[role="tablist"]');
   const readmeTab = document.getElementById('helpReadmeTab');
   const plansTab = document.getElementById('helpPlansTab');
+  const privacyTab = document.getElementById('helpPrivacyTab');
+  const privacyChoice = document.getElementById('onlineAccessChoice');
+  const backgroundChoice = document.getElementById('chatgptBackgroundChoice');
+  const privacySave = document.getElementById('saveOnlineAccess');
+  const privacyStatus = document.getElementById('onlineAccessStatus');
+  let privacyLoaded = false;
   const chapterTemplate = document.getElementById('helpChapterTemplate');
   const documents = new Map();
 
@@ -16,6 +22,7 @@
   }
 
   const selectTab = window.HlasDialogs.tabs(tablist, (tab) => {
+    if (tab === privacyTab) restorePrivacy();
     tabChanged();
     loadTab(tab);
   });
@@ -27,6 +34,39 @@
   const t = (text) => window.HlasI18n?.t(text) || text;
   const documentPath = /^\/(?:README|FUTURE_WORK|docs\/[a-zA-Z\d_-]+)(?:\.cs)?\.md$/;
   const plansPath = /^\/FUTURE_WORK(?:\.cs)?\.md$/;
+  const privacyPath = /^\/docs\/privacy(?:\.cs)?\.md$/;
+
+  function updatePrivacyChoices() {
+    backgroundChoice.disabled = privacyChoice.value !== 'adult';
+    if (backgroundChoice.disabled) backgroundChoice.checked = false;
+    privacySave.disabled =
+      !privacyLoaded || !privacyChoice.value || !window.HlasSettings?.saveOnlinePolicy;
+  }
+
+  function restorePrivacy() {
+    const access = window.HlasSettings?.get?.('onlineAccess');
+    privacyChoice.value = ['adult', 'local'].includes(access) ? access : '';
+    backgroundChoice.checked = window.HlasSettings?.get?.('chatgptBackgroundConsent') === true;
+    privacyStatus.textContent = '';
+    updatePrivacyChoices();
+  }
+
+  privacyChoice.addEventListener('change', updatePrivacyChoices);
+  privacySave.addEventListener('click', async () => {
+    privacySave.disabled = true;
+    privacyChoice.disabled = true;
+    backgroundChoice.disabled = true;
+    try {
+      await window.HlasSettings.saveOnlinePolicy(privacyChoice.value, backgroundChoice.checked);
+      restorePrivacy();
+      privacyStatus.textContent = t('Privacy preferences saved.');
+    } catch (error) {
+      privacyStatus.textContent = t(error.message);
+      updatePrivacyChoices();
+    } finally {
+      privacyChoice.disabled = false;
+    }
+  });
 
   function loadTab(tab, destination) {
     const panel = document.getElementById(tab.getAttribute('aria-controls'));
@@ -53,6 +93,10 @@
     );
     const isPlans = plansPath.test(url.pathname);
     documents.set(panel, url);
+    if (panel.id === 'helpPrivacyPanel') {
+      privacyLoaded = false;
+      updatePrivacyChoices();
+    }
     content.replaceChildren();
     for (const list of chapterLists.values()) list.replaceChildren();
     navigation.hidden = true;
@@ -67,6 +111,10 @@
       const text = await response.text();
       if (documents.get(panel) !== url || !dialog.open) return;
       window.HlasMarkdown.render(content, text, 'documentation', url.href);
+      if (panel.id === 'helpPrivacyPanel') {
+        privacyLoaded = true;
+        updatePrivacyChoices();
+      }
       content.lang = url.pathname.endsWith('.cs.md') ? 'cs' : 'en';
       for (const list of chapterLists.values()) list.lang = content.lang;
       const headings = [...content.querySelectorAll('h1,h2,h3,h4,h5,h6')];
@@ -105,9 +153,14 @@
         link.onclick = (event) => {
           if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
-          const tab = plansPath.test(target.pathname) ? plansTab : readmeTab;
+          const tab = plansPath.test(target.pathname)
+            ? plansTab
+            : privacyPath.test(target.pathname)
+              ? privacyTab
+              : readmeTab;
           if (tab.getAttribute('aria-selected') !== 'true') {
             selectTab(tab);
+            if (tab === privacyTab) restorePrivacy();
             tabChanged();
           }
           loadTab(tab, target);
@@ -133,6 +186,18 @@
     tabChanged();
     loadTab(readmeTab);
   };
+  function openPrivacy() {
+    documents.clear();
+    window.HlasDialogs.show(dialog, button);
+    selectTab(privacyTab);
+    restorePrivacy();
+    tabChanged();
+    loadTab(privacyTab);
+  }
+  window.HlasHelp = { openPrivacy };
+  window.addEventListener('hlas:ready', () => {
+    if (window.HlasSettings?.get?.('onlineAccess') === 'unreviewed') openPrivacy();
+  });
   dialog.querySelector('#closeHelp').onclick = () => dialog.close();
   function updateScrollTopButton() {
     const scrollTop = dialog.scrollTop;

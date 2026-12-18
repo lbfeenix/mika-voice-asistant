@@ -269,7 +269,7 @@ const context = vm.createContext({
   window: {
     HlasI18n: { t: (text) => text, forLanguage: (key, language) => catalogs[language][key] },
     HlasVoiceReadiness: { set: (kind, phase) => readinessStates.push([kind, phase]) },
-    HlasSettings: { ready: settingsReady, restoreSelect() {} },
+    HlasSettings: { ready: settingsReady, restoreSelect() {}, featureEnabled: () => true },
     AvatarExpressions,
     addEventListener: (name, fn) => handlers.set(name, fn),
     dispatchEvent(event) {
@@ -1001,8 +1001,10 @@ const stream = (turn, text, phase = 'answering') =>
 
   let engine = 'piper',
     paid = false,
+    geminiAvailable = true,
     deliverVoices;
   context.window.HlasSettings = {
+    featureEnabled: () => geminiAvailable,
     speechSelection: () => ({
       engine,
       voice:
@@ -1142,6 +1144,14 @@ const stream = (turn, text, phase = 'answering') =>
   assert.equal(synthesisModels.at(-1), undefined);
   assert.deepEqual(cacheChecks, [], 'Gemini voices skip local downloads');
   fire('hlas:speech-stop');
+  geminiAvailable = false;
+  const preparationsBeforeDisabledGemini = prepared.length;
+  await chooseEngine('gemini');
+  assert.equal(el('speechVoice').value, '');
+  assert.equal(el('speechVoice').disabled, true);
+  assert.match(el('speechVoiceCatalogStatus').textContent, /temporarily disabled/);
+  assert.equal(prepared.length, preparationsBeforeDisabledGemini);
+  geminiAvailable = true;
   xttsInstalled = false;
   const preparationsBeforeXtts = prepared.length;
   await chooseEngine('xtts');

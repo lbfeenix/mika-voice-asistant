@@ -46,6 +46,8 @@ Mika remembers the selected engine and each engine’s last voice for each conve
 
 ### Gemini TTS
 
+Gemini is temporarily disabled for legal reasons. The engine remains visible but cannot be selected; existing saved keys and voices are preserved. If Gemini was previously selected, choose another engine. The following description preserves the instructions for possible later reactivation.
+
 - In **Settings → Integrations → Gemini**, save an API key from [Google AI Studio](https://aistudio.google.com/apikey)
   for a project with billing disabled and confirm free mode. In **Settings → Response voice (TTS)**, select
   **Gemini TTS - online**. Mika encrypts the key using Windows DPAPI. The project's billing status cannot be
@@ -59,7 +61,7 @@ Mika remembers the selected engine and each engine’s last voice for each conve
   Separate audio streaming is not implemented yet.
 - The free quota depends on the project and can be checked in [Google AI Studio](https://aistudio.google.com/rate-limit).
   An error appears when the quota is exceeded. A local voice can be selected manually. Text is sent to Google,
-  which may use free API data to improve its products. Custom voices designed in Google AI Studio cannot yet be selected in Mika.
+  which may use free API data to improve its products. For users in the EEA, Switzerland and the United Kingdom, paid-service data processing rules also apply to free quotas. The user supplies their own key and must comply with [Gemini API terms](https://ai.google.dev/gemini-api/terms), including age, use-purpose and regional restrictions. Rules for making the API client available to other users and data processing rules are separate. Custom voices designed in Google AI Studio cannot yet be selected in Mika.
 
 ### Playback and reading aloud
 

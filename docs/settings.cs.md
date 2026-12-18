@@ -247,6 +247,8 @@ Diagnostika úsporného režimu se automaticky ukládá do `logs/resource-saving
 
 ## Soukromí a nastavení
 
+Při prvním spuštění po zavedení této funkce se otevře [Ochrana soukromí a online služby](privacy.cs.md). Dokud uživatel neuloží volbu, online AI neposílá data. Místní režim je určený i pro děti; online režim vyžaduje potvrzení dospělé osoby a nesmí odesílat osobní údaje dětí. Zvolený dětský věkový profil online režim zablokuje. Automatické požadavky ChatGPT vyžadují zvláštní souhlas. Volbu lze kdykoliv změnit v Nápovědě; při vypnutí se uložená nastavení poskytovatelů a historie zachovají.
+
 Vybraný poskytovatel dostává text otázky a dostupný kontext podle nastavení. Kontext může
 obsahovat historii, souhrn, obsah paměti, profil, přílohy a data zapnutých nástrojů. ChatGPT tato
 data zpracovává u OpenAI, místní modely Ollamy na počítači a cloudové modely ve službě Ollama Cloud.

@@ -50,6 +50,7 @@ const settle = async () => {
     const readmeTab = d.getElementById('helpReadmeTab'),
       plansTab = d.getElementById('helpPlansTab'),
       commandsTab = d.getElementById('helpCommandsTab'),
+      privacyTab = d.getElementById('helpPrivacyTab'),
       readmePanel = d.getElementById('helpReadmePanel'),
       plansPanel = d.getElementById('helpPlansPanel'),
       plansContent = plansPanel.querySelector('article'),
@@ -99,9 +100,9 @@ const settle = async () => {
     assert.equal(commandsTab.getAttribute('aria-selected'), 'true');
     assert.deepEqual(
       [...dialog.querySelectorAll('[role="tab"]')],
-      [readmeTab, plansTab, commandsTab],
+      [readmeTab, plansTab, commandsTab, privacyTab],
     );
-    commandsTab.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    commandsTab.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Home' }));
     assert.equal(d.activeElement, readmeTab);
     assert.equal(readmeTab.tabIndex, 0);
     assert.equal(commandsTab.tabIndex, -1);
@@ -223,6 +224,45 @@ const settle = async () => {
     requests.at(-1).resolve({ ok: false });
     await settle();
     assert.match(d.getElementById('helpStatus').textContent, /could not be loaded/);
+    dialog.close();
+    let access = 'unreviewed',
+      background = false;
+    w.HlasSettings = {
+      get: (name) => (name === 'onlineAccess' ? access : background),
+      saveOnlinePolicy: async (mode, consent) => {
+        access = mode;
+        background = consent;
+      },
+    };
+    w.dispatchEvent(new w.Event('hlas:ready'));
+    assert.equal(dialog.open, true);
+    assert.equal(privacyTab.getAttribute('aria-selected'), 'true');
+    assert.equal(requests.at(-1).path, '/docs/privacy.md');
+    const choice = d.getElementById('onlineAccessChoice'),
+      save = d.getElementById('saveOnlineAccess');
+    choice.value = 'local';
+    choice.dispatchEvent(new w.Event('change'));
+    assert.equal(save.disabled, true, 'Notice must load before a choice can be saved');
+    requests.at(-1).resolve({ ok: true, text: async () => '# Privacy\n\n## Online services' });
+    await settle();
+    assert.equal(save.disabled, false);
+    save.click();
+    await settle();
+    assert.equal(access, 'local');
+    assert.equal(background, false);
+    dialog.close();
+    w.dispatchEvent(new w.Event('hlas:ready'));
+    assert.equal(dialog.open, false, 'A saved choice must not reopen the notice on startup');
+    w.HlasHelp.openPrivacy();
+    requests.at(-1).resolve({ ok: true, text: async () => '# Privacy' });
+    await settle();
+    choice.value = 'adult';
+    choice.dispatchEvent(new w.Event('change'));
+    d.getElementById('chatgptBackgroundChoice').checked = true;
+    save.click();
+    await settle();
+    assert.equal(access, 'adult');
+    assert.equal(background, true);
     dom.window.close();
   }
   console.log(

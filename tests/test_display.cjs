@@ -3,7 +3,8 @@ const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
 const defaults = JSON.parse(fs.readFileSync('config.defaults.json', 'utf8'));
-const frame = JSON.parse(fs.readFileSync('web/assets/frames/catalog.json', 'utf8')).frames[0];
+const catalog = JSON.parse(fs.readFileSync('web/assets/frames/catalog.json', 'utf8'));
+const frame = catalog.frames.find((item) => item.id === '01');
 async function page(saved, desktopBridge) {
   const dom = new JSDOM(readPageHtml(), {
       url: 'http://localhost/',
@@ -143,7 +144,12 @@ async function page(saved, desktopBridge) {
   }
   assert.deepEqual(
     [...el('avatarPictureFrame').options].map((option) => option.value),
-    ['', '01'],
+    [
+      '',
+      ...[...catalog.frames]
+        .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }))
+        .map((item) => item.id),
+    ],
   );
   assert.equal(
     el('avatarPictureFrame').value,
@@ -153,11 +159,33 @@ async function page(saved, desktopBridge) {
   assert.equal(el('avatarPictureFrame').disabled, false);
   const layer = el('avatarFrameLayer');
   assert.equal(layer.hidden, false);
-  assert.equal(layer.children.length, 8);
+  assert.equal(layer.children.length, 12);
+  const centers = [...layer.querySelectorAll('[data-frame-center]')];
+  assert.ok(
+    centers.every((center) => center.hidden),
+    'Frame 01 has no center image',
+  );
   assert.equal(layer.getAttribute('aria-hidden'), 'true');
+  function checkFrameOverlap(width, height) {
+    const cornerSize = Math.min(frame.cornerSize, width / 2, height / 2);
+    const tileWidth = frame.sideSize[0] * (cornerSize / frame.sourceUnit);
+    const start = cornerSize - Math.min(tileWidth, cornerSize);
+    const horizontalLength = width - 2 * start;
+    const verticalLength = height - 2 * start;
+    for (const [index, left, top, length] of [
+      [0, start, 0, horizontalLength],
+      [1, width, start, verticalLength],
+      [2, width - start, height, horizontalLength],
+      [3, 0, height - start, verticalLength],
+    ]) {
+      const { style } = layer.children[index];
+      assert.equal(style.left, left + 'px');
+      assert.equal(style.top, top + 'px');
+      assert.equal(style.width, length + 'px');
+    }
+  }
   const cornerSize = Math.min(frame.cornerSize, 664 / 2, 848 / 2);
-  assert.equal(layer.children[0].style.width, 664 - 2 * cornerSize + 'px');
-  assert.equal(layer.children[1].style.width, 848 - 2 * cornerSize + 'px');
+  checkFrameOverlap(664, 848);
   assert.equal(layer.style.inset, '-24px -32px -24px -32px');
   assert.equal(el('avatarStage').dataset.frameVisible, 'true');
   assert.equal(
@@ -167,13 +195,17 @@ async function page(saved, desktopBridge) {
   );
   assert.equal(el('avatarCanvas').style.width, '');
   assert.equal(layer.children[1].style.transform, 'rotate(90deg)');
-  assert.equal(layer.children[6].style.transform, 'rotate(180deg)');
+  assert.equal(
+    layer.querySelector('[data-frame-corner="bottom-right"]').style.transform,
+    'rotate(180deg)',
+  );
   assert.equal(layer.children[0].style.height, cornerSize + 'px');
   Object.defineProperties(el('avatarStage'), {
     clientWidth: { value: 140, configurable: true },
     clientHeight: { value: 180, configurable: true },
   });
   w.dispatchEvent(new w.Event('resize'));
+  checkFrameOverlap(204, 228);
   assert.equal(
     layer.children[0].style.height,
     Math.min(frame.cornerSize, 204 / 2, 228 / 2) + 'px',
@@ -194,6 +226,43 @@ async function page(saved, desktopBridge) {
     Math.min(frame.cornerSize, 70, 90) + 'px',
     'An unpadded page has no extra expansion',
   );
+  choose('avatarPictureFrame', '02');
+  assert.ok(
+    centers.every((center) => center.hidden),
+    'Centers are hidden in a small view',
+  );
+  Object.defineProperties(el('avatarStage'), {
+    clientWidth: { value: 1000, configurable: true },
+    clientHeight: { value: 1000, configurable: true },
+  });
+  w.dispatchEvent(new w.Event('resize'));
+  const decoratedFrame = catalog.frames.find((item) => item.id === '02');
+  const decoratedScale = decoratedFrame.cornerSize / decoratedFrame.sourceUnit;
+  const centerWidth = decoratedFrame.centerSize[0] * decoratedScale;
+  const centerHeight = decoratedFrame.centerSize[1] * decoratedScale;
+  const decoratedOverlap = Math.min(
+    decoratedFrame.sideSize[0] * decoratedScale,
+    decoratedFrame.cornerSize,
+  );
+  const decoratedEdgeLength = 1000 - 2 * (decoratedFrame.cornerSize - decoratedOverlap);
+  for (const [index, center] of centers.entries()) {
+    assert.equal(center.hidden, false);
+    assert.ok(center.style.backgroundImage.includes('/assets/frames/02/center.png'));
+    assert.equal(center.style.width, centerWidth + 'px');
+    assert.equal(center.style.height, centerHeight + 'px');
+    assert.equal(
+      center.style.transform,
+      `rotate(${index * 90}deg) translateX(${(decoratedEdgeLength - centerWidth) / 2}px)`,
+    );
+  }
+  Object.defineProperty(el('avatarStage'), 'clientWidth', { value: 800, configurable: true });
+  w.dispatchEvent(new w.Event('resize'));
+  assert.deepEqual(
+    centers.map((center) => center.hidden),
+    [true, false, true, false],
+  );
+  choose('avatarPictureFrame', '01');
+  assert.ok(centers.every((center) => center.hidden && !center.style.backgroundImage));
   choose('avatarPictureFrame', '');
   await w.HlasSettings.flush();
   assert.equal(layer.hidden, true);

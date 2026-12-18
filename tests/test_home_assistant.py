@@ -383,6 +383,7 @@ def stream(output, text=""):
 class ModelLoopTests(unittest.TestCase):
     def setUp(self):
         self.auth = ChatGPT.__new__(ChatGPT)
+        self.auth.online_allowed = lambda: True
         self.auth.catalog = [{"id": "test-model"}]
         self.auth.token = Mock(return_value="synthetic-openai-token")
         self.home = Mock()

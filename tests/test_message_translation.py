@@ -482,6 +482,7 @@ class MessageTranslationTests(unittest.TestCase):
         from urllib.error import HTTPError
         from urllib.request import Request, urlopen
 
+        self.store.patch_settings({"onlineAccess": "adult"})
         with (
             patch.object(server, "DATA", self.store),
             patch.object(server, "MESSAGE_TRANSLATION", self.service),

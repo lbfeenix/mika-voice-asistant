@@ -1,4 +1,7 @@
 {
+  "features": {
+    "geminiTts": false
+  },
   "desktop": {
     "windowWidth": 1200,
     "windowHeight": 850,
@@ -59,6 +62,8 @@
     ]
   },
   "settings": {
+    "onlineAccess": "unreviewed",
+    "chatgptBackgroundConsent": false,
     "cameraEnabled": false,
     "cameraHeadTracking": false,
     "cameraHeadTurnStrength": 50,

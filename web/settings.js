@@ -191,6 +191,7 @@
   }
   const explicit = new Set();
   let defaults = {},
+    features = {},
     values = {},
     recognition = {},
     csrf = '',
@@ -636,9 +637,33 @@
       window.dispatchEvent(new CustomEvent('hlas:texts-updated'));
     },
     get: (id) => (mediaIds.has(id) ? (resolvedMedia.get(id) ?? '') : values[id]),
+    featureEnabled: (name) => features[name] === true,
+    async saveOnlinePolicy(access, background) {
+      if (!loaded || !['local', 'adult'].includes(access) || typeof background !== 'boolean')
+        throw new Error('Invalid online services preference.');
+      await flush();
+      const patch = {
+        onlineAccess: access,
+        chatgptBackgroundConsent: access === 'adult' && background,
+      };
+      const operation = chain
+        .catch(() => {})
+        .then(async () => {
+          await request('/api/settings', { values: patch }, false);
+          Object.assign(values, patch);
+          Object.keys(patch).forEach((id) => explicit.add(id));
+          window.dispatchEvent(new CustomEvent('hlas:online-policy'));
+        });
+      chain = operation.catch(() => {});
+      return operation;
+    },
     speechSelection,
     setSpeechEngine(engine) {
       const previous = speechSelection();
+      if (engine === 'gemini' && !api.featureEnabled('geminiTts')) {
+        el('speechEngine').value = previous.engine;
+        return;
+      }
       if (
         !loaded ||
         previous.engine === engine ||
@@ -1343,10 +1368,26 @@
     csrf = config.csrf;
     const runtimeSchema = config.runtimeOptions;
     defaults = config.defaults;
+    features = config.features || {};
+    const geminiEnabled = api.featureEnabled('geminiTts');
+    const geminiOption = el('speechEngine')?.querySelector('option[value="gemini"]');
+    if (geminiOption) {
+      geminiOption.disabled = !geminiEnabled;
+      geminiOption.textContent = geminiEnabled
+        ? 'Gemini TTS - online'
+        : 'Gemini TTS - online (temporarily disabled)';
+    }
+    el('geminiDisabledNotice').hidden = geminiEnabled;
+    el('geminiSettingsFields').hidden = !geminiEnabled;
+    el('geminiSettingsFields').inert = !geminiEnabled;
     recognition = config.speechRecognition || {};
     if (!defaults || !config.deviceDefaults) throw new Error('Distribution defaults are missing.');
     const deviceOverrides = { ...values };
     values = { ...defaults, ...config.deviceDefaults, ...deviceOverrides };
+    if (['unreviewed', 'local', 'adult'].includes(config.values?.onlineAccess))
+      values.onlineAccess = config.values.onlineAccess;
+    if (typeof config.values?.chatgptBackgroundConsent === 'boolean')
+      values.chatgptBackgroundConsent = config.values.chatgptBackgroundConsent;
     for (const id of ids)
       if (!(id in values) || !valid(id, values[id]))
         throw new Error('Invalid distribution default: ' + id);

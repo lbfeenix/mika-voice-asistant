@@ -168,6 +168,7 @@
 
   el('browserLocation').addEventListener('change', locationChanged);
   el('staticLocation').addEventListener('change', locationChanged);
+  window.addEventListener('hlas:online-policy', locationChanged);
   for (const id of ['weatherEnabled', 'weatherProvider', 'weatherRefreshMinutes'])
     el(id).addEventListener('change', async () => {
       pendingSettings++;

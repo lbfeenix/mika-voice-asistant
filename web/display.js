@@ -42,23 +42,43 @@
       height = stage.clientHeight + topPadding + bottomPadding;
     const size = Math.min(renderedFrame.cornerSize, width / 2, height / 2);
     const scale = size / renderedFrame.sourceUnit;
-    const edge = (name) => frameLayer.querySelector('[data-frame-edge="' + name + '"]');
+    const tileWidth = renderedFrame.sideSize[0] * scale;
+    const overlap = Math.min(tileWidth, size);
+    const start = size - overlap;
+    const horizontalLength = width - 2 * start;
+    const verticalLength = height - 2 * start;
+    const centerWidth = (renderedFrame.centerSize?.[0] ?? 0) * scale;
+    const centerHeight = (renderedFrame.centerSize?.[1] ?? 0) * scale;
     const corners = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
     const edges = [
-      [edge('top'), size, 0, Math.max(0, width - 2 * size), 0],
-      [edge('right'), width, size, Math.max(0, height - 2 * size), 90],
-      [edge('bottom'), width - size, height, Math.max(0, width - 2 * size), 180],
-      [edge('left'), 0, height - size, Math.max(0, height - 2 * size), 270],
+      ['top', start, 0, horizontalLength, 0],
+      ['right', width, start, verticalLength, 90],
+      ['bottom', width - start, height, horizontalLength, 180],
+      ['left', 0, height - start, verticalLength, 270],
     ];
-    for (const [node, x, y, length, angle] of edges) {
+    for (const [name, x, y, length, angle] of edges) {
+      const node = frameLayer.querySelector(`[data-frame-edge="${name}"]`);
       Object.assign(node.style, {
         left: x + 'px',
         top: y + 'px',
         width: length + 'px',
         height: size + 'px',
         transform: `rotate(${angle}deg)`,
-        backgroundSize: `${renderedFrame.sideSize[0] * scale}px ${renderedFrame.sideSize[1] * scale}px`,
+        backgroundSize: `${tileWidth}px ${renderedFrame.sideSize[1] * scale}px`,
+        // Keep the original repeat alignment even when the overlap is shorter than one tile.
+        backgroundPosition: `${overlap - tileWidth}px 0`,
       });
+      const center = frameLayer.querySelector(`[data-frame-center="${name}"]`);
+      center.hidden = !renderedFrame.center || centerWidth > length - 2 * overlap;
+      if (!center.hidden) {
+        Object.assign(center.style, {
+          left: x + 'px',
+          top: y + 'px',
+          width: centerWidth + 'px',
+          height: centerHeight + 'px',
+          transform: `rotate(${angle}deg) translateX(${(length - centerWidth) / 2}px)`,
+        });
+      }
     }
     for (const [index, name] of corners.entries()) {
       const node = frameLayer.querySelector('[data-frame-corner="' + name + '"]');
@@ -81,6 +101,8 @@
       renderedFrame = frame;
       for (const part of frameLayer.querySelectorAll('[data-frame-edge], [data-frame-corner]'))
         part.style.backgroundImage = `url("${part.hasAttribute('data-frame-edge') ? frame.side : frame.corner}")`;
+      for (const part of frameLayer.querySelectorAll('[data-frame-center]'))
+        part.style.backgroundImage = frame.center ? `url("${frame.center}")` : '';
     }
     layoutFrame();
   }
@@ -90,6 +112,10 @@
     const catalog = await request('/assets/frames/catalog.json');
     const asset = (value) =>
       typeof value === 'string' && /^\/assets\/frames\/[a-zA-Z0-9_/-]+\.png$/.test(value);
+    const dimensions = (value) =>
+      Array.isArray(value) &&
+      value.length === 2 &&
+      value.every((size) => Number.isFinite(size) && size > 0);
     if (
       !Array.isArray(catalog.frames) ||
       catalog.frames.some(
@@ -104,9 +130,9 @@
           frame.cornerSize <= 0 ||
           !Number.isFinite(frame.sourceUnit) ||
           frame.sourceUnit <= 0 ||
-          !Array.isArray(frame.sideSize) ||
-          frame.sideSize.length !== 2 ||
-          frame.sideSize.some((value) => !Number.isFinite(value) || value <= 0),
+          !dimensions(frame.sideSize) ||
+          ((frame.center !== undefined || frame.centerSize !== undefined) &&
+            (!asset(frame.center) || !dimensions(frame.centerSize))),
       ) ||
       new Set(catalog.frames.map((frame) => frame.id)).size !== catalog.frames.length
     )

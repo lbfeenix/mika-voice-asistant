@@ -3474,14 +3474,23 @@ button.project-orb > span {
   display: block;
   pointer-events: none;
 }
+.avatar-picture-frame > span[hidden] {
+  display: none;
+}
 .picture-frame-side {
   background-repeat: repeat-x;
   background-position: 0 0;
   transform-origin: 0 0;
 }
+.picture-frame-center,
 .picture-frame-corner {
   background-repeat: no-repeat;
   background-size: 100% 100%;
+}
+.picture-frame-center {
+  transform-origin: 0 0;
+}
+.picture-frame-corner {
   transform-origin: 50% 50%;
 }
 /* Bounded history browser and bulk topic controls. */

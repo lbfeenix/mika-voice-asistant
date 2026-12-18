@@ -49,6 +49,8 @@ Pro každý jazyk komunikace se pamatuje zvolený modul i poslední hlas jednotl
 
 ### Gemini TTS
 
+Gemini je dočasně deaktivované z právních důvodů. Volba modulu zůstává viditelná, ale nelze ji zvolit; původní uložené klíče a hlasy se zachovávají. Pokud byl Gemini dříve vybrán, zvol jiný modul. Následující popis zachovává postup pro případné pozdější zapnutí.
+
 - V **Nastavení → Integrace → Gemini** ulož API klíč projektu s vypnutou fakturací z [Google AI Studio](https://aistudio.google.com/apikey)
   a potvrď bezplatný režim. V **Nastavení → Hlas odpovědi (TTS)** vyber **Gemini TTS - online**. Mika klíč ukládá
   šifrovaně pomocí Windows DPAPI. Fakturační stav projektu nelze z klíče ověřit, proto ho musí uživatel udržovat vypnutý.
@@ -60,7 +62,7 @@ Pro každý jazyk komunikace se pamatuje zvolený modul i poslední hlas jednotl
   Rychlost je instrukcí pro model, skutečné tempo se může lišit. Samostatný stream zvuku zatím není implementován.
 - Bezplatný limit závisí na projektu a lze ho zkontrolovat v [Google AI Studio](https://aistudio.google.com/rate-limit).
   Při překročení limitu se zobrazí chyba; místní hlas lze vybrat ručně. Text se odesílá Googlu, který může data
-  z bezplatného API využít ke zlepšování produktů. Vlastní hlasy navržené přes Google AI Studio zatím v Mice vybírat nelze.
+  z bezplatného API využít ke zlepšování produktů. Pro uživatele v EHP, Švýcarsku a Spojeném království platí pravidla zpracování dat placených služeb i pro bezplatné kvóty. Uživatel používá vlastní klíč a musí dodržovat [podmínky Gemini API](https://ai.google.dev/gemini-api/terms), včetně věkových, účelových a regionálních omezení. Pravidla pro zpřístupnění klientské aplikace dalším uživatelům a pravidla zpracování dat jsou samostatná. Vlastní hlasy navržené přes Google AI Studio zatím v Mice vybírat nelze.
 
 ### Přehrávání a předčítání
 

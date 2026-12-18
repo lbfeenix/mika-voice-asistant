@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 from mika.chatgpt import protect, write_atomic
 from mika.google_agenda import GoogleAgenda, GoogleAgendaError, READ_SCOPES
+from mika.online_policy import ONLINE_DISABLED
 
 
 AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -107,7 +108,8 @@ class OAuthCallback(BaseHTTPRequestHandler):
 
 
 class GoogleConnection:
-    def __init__(self, directory):
+    def __init__(self, directory, *, online_allowed=lambda: True):
+        self.online_allowed = online_allowed
         self.path = directory / "google-oauth.dpapi"
         self.lock = threading.RLock()
         self.pending = None
@@ -148,6 +150,8 @@ class GoogleConnection:
             return self.status()
 
     def start(self):
+        if not self.online_allowed():
+            raise GoogleAgendaError(ONLINE_DISABLED)
         with self.lock:
             value = self._read()
             client = value.get("client")
@@ -203,6 +207,8 @@ class GoogleConnection:
             if self.pending is not server:
                 return False
             try:
+                if not self.online_allowed():
+                    raise GoogleAgendaError(ONLINE_DISABLED)
                 if not code:
                     raise GoogleAgendaError("Google sign-in was cancelled.")
                 value = _post(
@@ -259,6 +265,8 @@ class GoogleConnection:
             return identifier
 
     def agenda(self):
+        if not self.online_allowed():
+            raise GoogleAgendaError(ONLINE_DISABLED)
         with self.lock:
             value = self._read()
             if not value.get("refresh"):

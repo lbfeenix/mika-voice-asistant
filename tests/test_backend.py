@@ -324,10 +324,17 @@ class HttpBoundary(unittest.TestCase):
             geocode(body)
         self.assertEqual(error.exception.code, 403)
         with patch("mika.weather._find_place", return_value=(50.08, 14.42, "Prague")) as lookup:
-            with geocode(body, server.APP_TOKEN) as response:
-                self.assertEqual(
-                    json.load(response), {"location": {"latitude": 50.08, "longitude": 14.42}}
-                )
+            with patch.object(server, "online_access_allowed", return_value=False):
+                with self.assertRaises(HTTPError) as error:
+                    geocode(body, server.APP_TOKEN)
+                self.assertEqual(error.exception.code, 400)
+                error.exception.close()
+                lookup.assert_not_called()
+            with patch.object(server, "online_access_allowed", return_value=True):
+                with geocode(body, server.APP_TOKEN) as response:
+                    self.assertEqual(
+                        json.load(response), {"location": {"latitude": 50.08, "longitude": 14.42}}
+                    )
         self.assertEqual(lookup.call_args.args[:2], ("Praha, CZ", "en"))
         with self.assertRaises(HTTPError) as error:
             geocode(
@@ -751,6 +758,7 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(len(server.DATA.history(server.DATA.active())), 4)
 
     def test_home_discovery_cannot_delay_a_general_answer(self):
+        server.DATA.patch_settings({"onlineAccess": "adult"})
         entered, finish = threading.Event(), threading.Event()
         client = Mock()
 
@@ -1424,7 +1432,14 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertEqual(server.DATA.memories(), [])
 
     def test_summary_is_separate_from_question_and_failure_does_not_fail_answer(self):
-        server.DATA.patch_settings({"contextMaxMessages": 2, "topicsEnabled": False})
+        server.DATA.patch_settings(
+            {
+                "contextMaxMessages": 2,
+                "topicsEnabled": False,
+                "onlineAccess": "adult",
+                "chatgptBackgroundConsent": True,
+            }
+        )
         for index in range(4):
             turn = server.DATA.begin_turn(
                 server.DATA.active(), "Question " + str(index), "test-model"
@@ -1469,9 +1484,32 @@ class ChatHttpFlow(unittest.TestCase):
         self.assertTrue(server.CHAT["summary_warning"])
         self.assertEqual(server.DATA.summary(server.DATA.active()), original)
 
+    def test_chatgpt_automatic_summary_requires_separate_consent(self):
+        store = server.DATA
+        store.patch_settings(
+            {"contextMaxMessages": 2, "topicsEnabled": False, "onlineAccess": "adult"}
+        )
+        for index in range(4):
+            turn = store.begin_turn(store.active(), f"Question {index}", "test-model")
+            store.finish_turn(turn, f"Answer {index}", [])
+        server.load_conversation(store.active())
+        self.fake.answer.return_value = ("Current answer", None)
+        self.post("/api/chat/send", {"question": "Continue", "model": "test-model"})
+        self.assertEqual(self.wait()["phase"], "done")
+        self.wait_for_summary()
+        self.fake.answer.assert_called_once()
+        self.assertIsNone(store.summary(store.active()))
+
     def test_follow_up_finishes_while_the_previous_summary_is_running(self):
         store = server.DATA
-        store.patch_settings({"contextMaxMessages": 2, "topicsEnabled": False})
+        store.patch_settings(
+            {
+                "contextMaxMessages": 2,
+                "topicsEnabled": False,
+                "onlineAccess": "adult",
+                "chatgptBackgroundConsent": True,
+            }
+        )
         identifier = store.active()
         for index in range(4):
             turn = store.begin_turn(identifier, f"Question {index}", "test-model")

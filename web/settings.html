@@ -951,6 +951,9 @@ přestaň tančit</textarea>
         time and optional location. Audio is not sent. This connection does not import your ChatGPT
         conversations or memories.
       </p>
+      <button id="openOnlinePrivacy" type="button" class="text-button">
+        Privacy and online services
+      </button>
       <label class="checkbox">
         <input id="webSearch" type="checkbox" checked />
         Allow web search for current information
@@ -1050,7 +1053,7 @@ přestaň tančit</textarea>
     <label for="speechEngine">Speech synthesis engine</label>
     <select id="speechEngine">
       <option value="elevenlabs">ElevenLabs - online</option>
-      <option value="gemini">Gemini TTS - online</option>
+      <option value="gemini" disabled>Gemini TTS - online (temporarily disabled)</option>
       <option value="piper" selected>Piper</option>
       <option value="xtts">XTTS</option>
     </select>
@@ -1322,29 +1325,34 @@ přestaň tančit</textarea>
     </details>
     <details id="geminiSettings" class="settings-panel settings-disclosure">
       <summary>Gemini</summary>
-      <p class="hint">
-        Use only a Gemini API project with billing disabled. Text is sent to Google.
+      <p id="geminiDisabledNotice" class="hint">
+        Gemini is temporarily disabled for legal reasons.
       </p>
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
-        Get a Gemini API key
-      </a>
-      <label for="geminiKey">Gemini API key</label>
-      <input id="geminiKey" type="password" maxlength="512" autocomplete="off" />
-      <p class="hint">The key is stored encrypted on this computer.</p>
-      <label class="checkbox">
-        <input id="geminiFreeTier" type="checkbox" />
-        Billing is disabled for this project
-      </label>
-      <div class="button-row">
-        <button id="geminiSaveKey" type="button" class="secondary">Save API key</button>
-        <button id="geminiRemoveKey" type="button" class="secondary" disabled>
-          Remove API key
-        </button>
+      <div id="geminiSettingsFields" hidden inert>
+        <p class="hint">
+          Use only a Gemini API project with billing disabled. Text is sent to Google.
+        </p>
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
+          Get a Gemini API key
+        </a>
+        <label for="geminiKey">Gemini API key</label>
+        <input id="geminiKey" type="password" maxlength="512" autocomplete="off" />
+        <p class="hint">The key is stored encrypted on this computer.</p>
+        <label class="checkbox">
+          <input id="geminiFreeTier" type="checkbox" />
+          Billing is disabled for this project
+        </label>
+        <div class="button-row">
+          <button id="geminiSaveKey" type="button" class="secondary">Save API key</button>
+          <button id="geminiRemoveKey" type="button" class="secondary" disabled>
+            Remove API key
+          </button>
+        </div>
+        <p id="geminiKeyStatus" class="hint" role="status"></p>
+        <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">
+          Check Gemini usage limits
+        </a>
       </div>
-      <p id="geminiKeyStatus" class="hint" role="status"></p>
-      <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">
-        Check Gemini usage limits
-      </a>
     </details>
     <details id="googleAgendaSettings" class="settings-panel settings-disclosure">
       <summary>Google Calendar and Tasks</summary>
@@ -1524,6 +1532,9 @@ přestaň tančit</textarea>
         Older completed messages in this conversation are summarized with the selected model. This
         uses additional requests and may delay a response. Original messages are retained.
       </p>
+      <p class="hint">
+        Automatic ChatGPT requests require separate consent in Help → Privacy and online services.
+      </p>
       <p id="summaryMetadata" class="hint" data-i18n-ignore></p>
       <pre id="summaryContent" class="memory-content" data-i18n-ignore></pre>
       <div class="button-row">
@@ -1550,6 +1561,9 @@ přestaň tančit</textarea>
         Topic assignment and topic summaries use occasional background requests with the
         conversation model. While enabled, they replace automatic conversation-summary requests.
         Manual topic controls remain available when disabled.
+      </p>
+      <p class="hint">
+        Automatic ChatGPT requests require separate consent in Help → Privacy and online services.
       </p>
       <button
         id="manageTopics"

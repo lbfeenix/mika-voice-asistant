@@ -70,7 +70,8 @@
       busy || !(el('speechVoice').options || el('speechVoice').childNodes || []).length;
     el('speechSpeed').disabled = busy;
     if (el('elevenLabsTtsModel')) el('elevenLabsTtsModel').disabled = busy;
-    if (el('geminiTtsModel')) el('geminiTtsModel').disabled = busy;
+    if (el('geminiTtsModel'))
+      el('geminiTtsModel').disabled = busy || !window.HlasSettings?.featureEnabled?.('geminiTts');
     el('speechWholeResponse').disabled = busy;
     el('streamSpeech').disabled = busy || wholeResponse();
     el('splitSpeechClauses').disabled = busy || wholeResponse();
@@ -665,6 +666,16 @@
       if (engine === 'elevenlabs') {
         data = await window.HlasElevenLabs.request('voices', { language });
       } else if (engine === 'gemini') {
+        if (!window.HlasSettings?.featureEnabled?.('geminiTts')) {
+          voiceCatalog = [];
+          el('speechVoice').replaceChildren();
+          const warning =
+            'Gemini is temporarily disabled for legal reasons. Choose another speech synthesis engine.';
+          catalogStatus.textContent = window.HlasI18n?.t(warning) ?? warning;
+          catalogStatus.hidden = false;
+          window.HlasVoiceReadiness?.set('speech', 'unavailable');
+          return;
+        }
         data = await window.HlasGemini.request('voices', { language });
       } else {
         const response = await fetch('/api/speech/voices');

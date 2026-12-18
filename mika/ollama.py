@@ -15,6 +15,7 @@ from mika.profile_context import profile_instructions
 from mika.time_context import clock_instructions
 from mika.web_citations import citation_url, web_answer_text
 from mika.web_search import INSTRUCTIONS as WEB_INSTRUCTIONS, TOOL as WEB_TOOL, search
+from mika.online_policy import ONLINE_DISABLED
 
 
 MAX_HOME_ROUNDS = 6
@@ -111,7 +112,8 @@ def input_messages(history, vision):
 
 
 class Ollama:
-    def __init__(self, *, keep_alive=lambda: ""):
+    def __init__(self, *, keep_alive=lambda: "", online_allowed=lambda: True):
+        self.online_allowed = online_allowed
         self.catalog = []
         self.keep_alive = keep_alive
 
@@ -187,6 +189,8 @@ class Ollama:
         selected = next((item for item in self.catalog if item["id"] == model), None)
         if selected is None:
             raise ConnectionError("Select an available model, or refresh the model list.")
+        if selected["cloud"] and not self.online_allowed():
+            raise ConnectionError(ONLINE_DISABLED)
         if on_progress:
             on_progress("Checking the Ollama model…")
         details = self.show(selected["name"], cancel_event)
@@ -206,6 +210,7 @@ class Ollama:
             definitions.update({tool["name"]: tool for tool in mcp_tools.definitions})
         web_enabled = (
             web_search
+            and self.online_allowed()
             and "tools" in capabilities
             and not selected["cloud"]
             and task_instructions is None
@@ -318,6 +323,8 @@ class Ollama:
             )
             usage["total_tokens"] += selection_usage
         for round_index in range(MAX_HOME_ROUNDS):
+            if selected["cloud"] and not self.online_allowed():
+                raise ConnectionError(ONLINE_DISABLED)
             if round_index == 0 and first_call:
                 assistant = {"role": "assistant", "content": "", "tool_calls": [first_call]}
                 final = {}
@@ -357,6 +364,8 @@ class Ollama:
                 if on_web:
                     on_web({"state": "searching"})
                 try:
+                    if not self.online_allowed():
+                        raise ConnectionError(ONLINE_DISABLED)
                     results = search(
                         web_search,
                         json.loads(functions[0]["arguments"]),

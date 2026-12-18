@@ -443,6 +443,16 @@
                   Cloud models receive your question and relevant context from this conversation,
                   including messages written with a local model.
                 </p>
+                <p id="chatgptUsageNotice" class="hint" hidden>
+                  Using ChatGPT plan
+                  <a
+                    href="https://chatgpt.com/#settings/Usage"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Manage usage ↗
+                  </a>
+                </p>
                 <label for="question">Your question</label>
                 <textarea
                   id="question"
@@ -520,6 +530,16 @@
                   </button>
                   <button id="sendQuestion" disabled>Send question ↗</button>
                 </div>
+                <a
+                  id="chatgptUsageLimit"
+                  class="text-button"
+                  href="https://chatgpt.com/#settings/Usage"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  hidden
+                >
+                  Manage usage ↗
+                </a>
                 <div id="chatStatus" role="status" aria-live="polite" hidden>
                   Select an AI provider and model.
                 </div>
@@ -874,6 +894,10 @@
         <span class="picture-frame-side" data-frame-edge="right"></span>
         <span class="picture-frame-side" data-frame-edge="bottom"></span>
         <span class="picture-frame-side" data-frame-edge="left"></span>
+        <span class="picture-frame-center" data-frame-center="top" hidden></span>
+        <span class="picture-frame-center" data-frame-center="right" hidden></span>
+        <span class="picture-frame-center" data-frame-center="bottom" hidden></span>
+        <span class="picture-frame-center" data-frame-center="left" hidden></span>
         <span class="picture-frame-corner" data-frame-corner="top-left"></span>
         <span class="picture-frame-corner" data-frame-corner="top-right"></span>
         <span class="picture-frame-corner" data-frame-corner="bottom-right"></span>
@@ -1738,6 +1762,17 @@
           >
             Commands
           </button>
+          <button
+            type="button"
+            class="secondary"
+            id="helpPrivacyTab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="helpPrivacyPanel"
+            tabindex="-1"
+          >
+            Privacy and online services
+          </button>
         </div>
         <button type="button" class="secondary popup-close" id="closeHelp" autofocus>Close</button>
       </header>
@@ -1798,6 +1833,37 @@
           </table>
         </div>
         <p id="commandsStatus" class="hint" role="status" data-i18n-ignore></p>
+      </section>
+      <section
+        id="helpPrivacyPanel"
+        role="tabpanel"
+        aria-labelledby="helpPrivacyTab"
+        data-help-document="docs/privacy"
+        hidden
+      >
+        <nav class="markdown-content" aria-label="Help sections" hidden>
+          <ul data-help-sections=""></ul>
+        </nav>
+        <p class="hint" role="status"></p>
+        <article class="markdown-content" data-i18n-ignore></article>
+        <fieldset class="form-fieldset">
+          <legend>Online services preference</legend>
+          <label for="onlineAccessChoice">Choose how to use Mika</label>
+          <select id="onlineAccessChoice">
+            <option value="" disabled>Choose an option</option>
+            <option value="local">Use local AI only</option>
+            <option value="adult">I am an adult and agree to use online services</option>
+          </select>
+          <label class="checkbox">
+            <input id="chatgptBackgroundChoice" type="checkbox" disabled />
+            Allow automatic background requests using my ChatGPT plan
+          </label>
+          <p class="hint">You can change these preferences at any time.</p>
+          <button id="saveOnlineAccess" type="button" class="secondary" disabled>
+            Save privacy preferences
+          </button>
+          <p id="onlineAccessStatus" class="hint" role="status" aria-live="polite"></p>
+        </fieldset>
       </section>
       <button type="button" class="secondary help-scroll-top" id="helpScrollTop" hidden>
         Back to top

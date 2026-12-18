@@ -10,6 +10,7 @@ from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
 
 from mika.chatgpt import ConnectionError as StorageError, protect, write_atomic
+from mika.online_policy import ONLINE_DISABLED
 
 MODELS = {
     "flash25": "gemini-2.5-flash-preview-tts",
@@ -21,6 +22,7 @@ LEGACY_MODELS = {MODELS["flash25"], MODELS["flash31"]}
 VOICE = re.compile(r"gemini:(cs|en):([a-z0-9]+):([A-Za-z0-9_-]{1,80})")
 MAX_RESPONSE = 64 * 1024 * 1024
 KEY_REQUIRED = "Save a Gemini API key from a free-tier project first."
+GEMINI_DISABLED = "Gemini is temporarily disabled for legal reasons."
 
 
 def rate_limit_message(response, model):
@@ -47,7 +49,9 @@ def is_gemini_voice(voice):
 
 
 class Gemini:
-    def __init__(self, directory):
+    def __init__(self, directory, *, online_allowed=lambda: True, enabled=lambda: True):
+        self.online_allowed = online_allowed
+        self.enabled = enabled
         self.path = Path(directory) / "gemini.dpapi"
         self.lock = threading.RLock()
         self.catalog = json.loads(
@@ -55,6 +59,10 @@ class Gemini:
                 encoding="utf-8"
             )
         )
+
+    def require_enabled(self):
+        if not self.enabled():
+            raise ValueError(GEMINI_DISABLED)
 
     def key(self):
         with self.lock:
@@ -66,6 +74,7 @@ class Gemini:
                 raise ValueError("Could not read the saved Gemini API key.") from exc
 
     def save_key(self, key):
+        self.require_enabled()
         if not isinstance(key, str) or len(key) > 512 or any(not 33 <= ord(c) <= 126 for c in key):
             raise ValueError("Invalid Gemini API key.")
         with self.lock:
@@ -78,6 +87,7 @@ class Gemini:
                 self.path.unlink(missing_ok=True)
 
     def item(self, identifier):
+        self.require_enabled()
         match = VOICE.fullmatch(identifier)
         if not match or match[2] not in MODELS or match[3] not in self.catalog:
             raise ValueError("Invalid Gemini voice.")
@@ -89,6 +99,7 @@ class Gemini:
         }
 
     def voices(self, language):
+        self.require_enabled()
         if language not in ("cs", "en"):
             raise ValueError("Invalid voice language.")
         return [
@@ -107,6 +118,10 @@ class Gemini:
         ]
 
     def synthesize(self, text, voice, speed):
+        self.require_enabled()
+
+        if not self.online_allowed():
+            raise ValueError(ONLINE_DISABLED)
         item = self.item(voice)
         key = self.key()
         if not key:

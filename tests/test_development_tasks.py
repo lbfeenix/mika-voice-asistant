@@ -152,11 +152,17 @@ class CodexTaskTests(unittest.TestCase):
                     failure.exception.close()
                 with urlopen(Request(root, headers=authorized)) as response:
                     self.assertEqual(json.load(response), {"task": None})
-                with urlopen(
-                    Request(root + "/start", data=payload.encode(), headers=authorized)
-                ) as response:
-                    self.assertEqual(response.status, 202)
-                    self.assertEqual(json.load(response)["task"]["project"], str(self.project))
+                with patch.object(server, "online_access_allowed", return_value=False):
+                    with self.assertRaises(HTTPError) as failure:
+                        urlopen(Request(root + "/start", data=payload.encode(), headers=authorized))
+                    self.assertEqual(failure.exception.code, 400)
+                    failure.exception.close()
+                with patch.object(server, "online_access_allowed", return_value=True):
+                    with urlopen(
+                        Request(root + "/start", data=payload.encode(), headers=authorized)
+                    ) as response:
+                        self.assertEqual(response.status, 202)
+                        self.assertEqual(json.load(response)["task"]["project"], str(self.project))
             finally:
                 http.shutdown()
                 worker.join()

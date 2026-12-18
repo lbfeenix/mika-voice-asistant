@@ -32,6 +32,7 @@ async function page(device = null) {
       json: async () => ({
         ...config,
         defaults,
+        features: distribution.features,
         deviceDefaults,
         speechRecognition: distribution.speechRecognition,
         csrf: 'test',
@@ -50,6 +51,12 @@ async function page(device = null) {
   let dom = await page(),
     w = dom.window,
     el = (id) => w.document.getElementById(id);
+  assert.equal(w.HlasSettings.featureEnabled('geminiTts'), false);
+  assert.equal(el('speechEngine').querySelector('option[value="gemini"]').disabled, true);
+  assert.equal(el('geminiDisabledNotice').hidden, false);
+  assert.equal(el('geminiSettingsFields').hidden, true);
+  w.HlasSettings.setSpeechEngine('gemini');
+  assert.equal(w.HlasSettings.speechSelection().engine, 'piper');
   w.eval(fs.readFileSync('web/conversation.js', 'utf8'));
   assert.equal(el('companionChat').hidden, false);
   assert.equal(el('companionTools').hidden, false);
@@ -268,6 +275,56 @@ async function page(device = null) {
     'User camera phrases, including empty lists, override the distribution phrases',
   );
   contrastPage.window.close();
+  config = { values: {} };
+  const firstPrivacyPage = await page();
+  assert.equal(firstPrivacyPage.window.HlasSettings.get('onlineAccess'), 'unreviewed');
+  assert.equal(firstPrivacyPage.window.HlasSettings.get('chatgptBackgroundConsent'), false);
+  await firstPrivacyPage.window.HlasSettings.saveOnlinePolicy('adult', true);
+  assert.equal(config.values.onlineAccess, 'adult');
+  assert.equal(config.values.chatgptBackgroundConsent, true);
+  firstPrivacyPage.window.close();
+  const restoredPrivacyPage = await page();
+  assert.equal(restoredPrivacyPage.window.HlasSettings.get('onlineAccess'), 'adult');
+  assert.equal(restoredPrivacyPage.window.HlasSettings.get('chatgptBackgroundConsent'), true);
+  await restoredPrivacyPage.window.HlasSettings.saveOnlinePolicy('local', true);
+  assert.equal(config.values.onlineAccess, 'local');
+  assert.equal(config.values.chatgptBackgroundConsent, false);
+  restoredPrivacyPage.window.close();
+  const geminiVoice = 'gemini:cs:lite:Sulafat';
+  config = {
+    values: {
+      speechVoice: geminiVoice,
+      languageProfiles: {
+        cs: {
+          speechEngine: 'gemini',
+          speechVoice: geminiVoice,
+          speechVoices: { gemini: geminiVoice, piper: 'cs_CZ-kasandra-medium' },
+        },
+      },
+    },
+  };
+  const disabledGeminiPage = await page();
+  assert.equal(disabledGeminiPage.window.HlasSettings.speechSelection().voice, geminiVoice);
+  assert.equal(
+    disabledGeminiPage.window.document.querySelector('#speechEngine option[value="gemini"]')
+      .disabled,
+    true,
+  );
+  disabledGeminiPage.window.close();
+  distribution.features.geminiTts = true;
+  const restoredGeminiPage = await page();
+  assert.equal(
+    restoredGeminiPage.window.document.querySelector('#speechEngine option[value="gemini"]')
+      .disabled,
+    false,
+  );
+  assert.equal(
+    restoredGeminiPage.window.document.getElementById('geminiSettingsFields').hidden,
+    false,
+  );
+  assert.equal(restoredGeminiPage.window.HlasSettings.speechSelection().voice, geminiVoice);
+  restoredGeminiPage.window.close();
+  distribution.features.geminiTts = false;
   console.log(
     'OK: editable distribution defaults, sparse settings, device precedence and explicit empty/false/zero overrides.',
   );
