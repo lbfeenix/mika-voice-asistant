@@ -41,7 +41,7 @@ class SpeechInput(unittest.TestCase):
                 audio.setframerate(16000)
                 audio.writeframes(b"\0\0" * 1600)
 
-            with patch("piper.PiperVoice.load") as load:
+            with patch("piper_tts.PiperVoice.load") as load:
                 load.return_value.synthesize_wav.side_effect = write_audio
                 speech.prepare(identifier)
                 speech.prepare(identifier)
@@ -85,7 +85,7 @@ class SpeechInput(unittest.TestCase):
                 audio.writeframes(b"\0\0" * 1600)
 
             with (
-                patch("piper.PiperVoice.load") as load,
+                patch("piper_tts.PiperVoice.load") as load,
                 patch("mika.speech_audio_cache.MAX_ENTRIES", 2),
             ):
                 synthesize = load.return_value.synthesize_wav

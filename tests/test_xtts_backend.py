@@ -198,7 +198,7 @@ class XttsIntegration(unittest.TestCase):
         self.speech.directory.mkdir()
         for suffix in (".onnx", ".onnx.json"):
             (self.speech.directory / ("cs_CZ-jirka-medium" + suffix)).touch()
-        with patch("piper.PiperVoice.load"):
+        with patch("piper_tts.PiperVoice.load"):
             self.speech.prepare("cs_CZ-jirka-medium")
         self.assertIsNone(self.backend.process)
         self.assertIsNotNone(process.poll())

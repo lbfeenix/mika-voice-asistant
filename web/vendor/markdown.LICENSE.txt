@@ -1,4 +1,4 @@
-markdown-it 15.0.3
+markdown-it 15.1.0
 
 Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.
 
@@ -96,7 +96,7 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ========================================================================
 
-linkify-it 6.1.0
+linkify-it 6.1.2
 
 Copyright (c) 2015 Vitaly Puzrin.
 

@@ -88,7 +88,7 @@ def measure(directory):
         [
             python,
             "-m",
-            "piper.download_voices",
+            "piper_tts.download_voices",
             "--download-dir",
             directory / "models/piper",
             "cs_CZ-kasandra-medium",

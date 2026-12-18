@@ -17,6 +17,8 @@ Na jednom portu může běžet pouze jedna instance serveru. Před spuštěním 
 2. Spusť `start.cmd`. Otevře se http://127.0.0.1:8765/.
 3. Pro hlasový vstup nainstaluj STT v **Nastavení → Hlasové komponenty**. Při první instalaci lze alternativně spustit `setup_stt.cmd` a restartovat Miku. Povol mikrofon v Edge / Chrome, vyber headset a klikni **Připojit mikrofon**. Psaný rozhovor a řeč Piperu fungují bez STT.
 
+Po aktualizaci projektu, která mění `requirements.txt`, spusť znovu `setup.cmd`, aby se nainstalovaly odpovídající verze knihoven. Pokud používáš desktopovou aplikaci nebo funkce kamery, při změně `package-lock.json` obnov závislosti pomocí `npm ci` a podle používané funkce spusť `npm run setup:desktop` nebo `npm run setup:camera`.
+
 Knihovny STT se instalují samostatně do `.local/stt-venv` ze `scripts/stt-requirements.txt`.
 První přepis stáhne zvolený model Whisper do stávající cache `models/huggingface`;
 offline použití vyžaduje toto úvodní stažení. Po neúspěšné instalaci lze `setup_stt.cmd` spustit znovu.

@@ -17,16 +17,16 @@
     "format:python:check": ".venv\\Scripts\\python.exe -m ruff format --check mika scripts tests"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "1.2.3",
+    "@mediapipe/tasks-vision": "1.4.0",
     "@pixiv/three-vrm": "3.5.5",
     "@pixiv/three-vrm-animation": "3.5.5",
-    "markdown-it": "15.0.3",
+    "markdown-it": "15.1.0",
     "three": "0.187.0"
   },
   "devDependencies": {
-    "electron": "45.4.1",
+    "electron": "45.7.0",
     "esbuild": "0.28.2",
     "jsdom": "29.1.1",
-    "prettier": "3.10.1"
+    "prettier": "3.10.3"
   }
 }

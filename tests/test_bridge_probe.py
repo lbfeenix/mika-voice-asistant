@@ -197,8 +197,11 @@ class TransportTests(unittest.TestCase):
             ("/probe/mcp", {"Origin": "https://untrusted.example"}),
             ("/probe/mcp", {"Host": "untrusted.example"}),
         ):
+            # Authorization is checked before reading the body. An empty POST
+            # also avoids a Windows TCP reset when the server rejects headers.
+            rejected = Request(self.url + path, data=b"", headers=headers, method="POST")
             with self.assertRaises(HTTPError) as error:
-                self.post(path, request("ping"), **headers)
+                urlopen(rejected, timeout=3)
             self.assertEqual(error.exception.code, 403)
             error.exception.close()
 

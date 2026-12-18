@@ -17,6 +17,8 @@ Only one server instance can listen on a port. Stop the old server with Ctrl+C b
 2. Run `start.cmd`. It opens http://127.0.0.1:8765/.
 3. For voice input, install STT in **Settings → Voice components**. On first installation, you can alternatively run `setup_stt.cmd` and restart Mika. Allow microphone access in Edge / Chrome, select your headset and click **Connect microphone**. Typed conversations and Piper speech work without STT.
 
+After a project update that changes `requirements.txt`, run `setup.cmd` again to install the corresponding library versions. If you use the desktop application or camera features, refresh dependencies with `npm ci` when `package-lock.json` changes and run `npm run setup:desktop` or `npm run setup:camera`, depending on the feature you use.
+
 STT libraries are installed separately in `.local/stt-venv` from `scripts/stt-requirements.txt`.
 The first transcription downloads the selected Whisper model into the existing `models/huggingface` cache;
 offline use requires this initial download. `setup_stt.cmd` can be rerun after a failed installation.

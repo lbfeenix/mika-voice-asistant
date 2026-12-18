@@ -297,7 +297,7 @@ class Speech:
             if not self.elevenlabs.configured():
                 raise ValueError(KEY_REQUIRED)
             return None
-        from piper import PiperVoice
+        from piper_tts import PiperVoice
 
         path = self.directory / (voice_id + ".onnx")
         if not path.is_file() or not path.with_suffix(".onnx.json").is_file():
@@ -447,7 +447,7 @@ class Speech:
                     text, voice_id, speed, model=elevenlabs_model
                 )
             else:
-                from piper import SynthesisConfig
+                from piper_tts import SynthesisConfig
 
                 output = io.BytesIO()
                 with wave.open(output, "wb") as audio:
