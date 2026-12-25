@@ -406,3 +406,34 @@ class ElevenLabsTests(unittest.TestCase):
             with post("/api/speech/synthesize", {**payload, "model": "eleven_v3"}):
                 pass
             self.assertEqual(api.call_count, 3)
+
+            api.reset_mock()
+            opening = {**payload, "text": "Good morning."}
+            with post(
+                "/api/speech/synthesize", {**opening, "cacheAudio": False, "pendingAnswer": "first"}
+            ) as response:
+                pending_audio = response.read()
+            self.assertNotIn("Good morning.", index.read_text(encoding="utf-8"))
+            with post(
+                "/api/speech/synthesize",
+                {
+                    **opening,
+                    "text": "Long opening.",
+                    "cacheAudio": False,
+                    "pendingAnswer": "second",
+                },
+            ):
+                pass
+            with post(
+                "/api/speech/finish-answer", {"pendingAnswer": "second", "cacheAudio": False}
+            ):
+                pass
+            with post("/api/speech/finish-answer", {"pendingAnswer": "second", "cacheAudio": True}):
+                pass
+            self.assertNotIn("Long opening.", index.read_text(encoding="utf-8"))
+            self.assertNotIn("Good morning.", index.read_text(encoding="utf-8"))
+            with post("/api/speech/finish-answer", {"pendingAnswer": "first", "cacheAudio": True}):
+                pass
+            with post("/api/speech/synthesize", opening) as response:
+                self.assertEqual(response.read(), pending_audio)
+            self.assertEqual(api.call_count, 2)

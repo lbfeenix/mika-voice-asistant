@@ -136,29 +136,8 @@
         Show visualization
       </label>
       <p id="visualizationStatus" class="hint" role="status"></p>
-      <label class="checkbox">
-        <input type="checkbox" id="projectBubblesVisible" checked />
-        Show pinned bubbles
-      </label>
       <div id="jarvisSettingsFields" class="form-group" hidden>
-        <label class="checkbox">
-          <input type="checkbox" id="jarvisShowEffects" checked />
-          Show effects
-        </label>
-        <label class="checkbox">
-          <input type="checkbox" id="jarvisShowSolarSystem" checked />
-          Show Earth and the solar system
-        </label>
-        <label class="checkbox">
-          <input type="checkbox" id="jarvisSunCentered" />
-          Sun at the center
-        </label>
-        <button id="jarvisResetPosition" type="button" class="secondary">Reset position</button>
-        <p class="hint">
-          Drag to rotate the hologram; Shift-drag to roll, scroll to zoom. Use arrow keys, +/- and
-          Home when focused. Reset restores the view. Jarvis uses sound-reactive waves instead of
-          skeletal animations. View adjustments last for this session.
-        </p>
+        <p class="hint">Jarvis responds to the assistant and microphone audio independently.</p>
         <p class="hint">
           <span>Custom events with animations use these replies while Jarvis is selected.</span>
           <span>One reply per line, randomly selected in the communication language.</span>
@@ -444,7 +423,7 @@
           <option value="4000">4 seconds</option>
           <option value="5000">5 seconds</option>
         </select>
-        <p class="hint">Required while waiting for an address, before the next speech begins.</p>
+        <p class="hint">Only detected speech restarts this pause when Silero VAD is active.</p>
         <label for="listenSilence">Pause that ends a question</label>
         <select id="listenSilence">
           <option value="500">0.5 seconds</option>
@@ -479,6 +458,9 @@
         </p>
       </div>
       <p id="listenStatus" role="status" aria-live="polite">Listening is off.</p>
+      <p id="listenVadWarning" class="hint" role="status" hidden>
+        Speech detection is using sound levels only. Run npm ci and restart Mika to restore Silero.
+      </p>
       <p id="listenLevel" class="hint">Voice-mode microphone is off.</p>
       <p class="hint">
         Speech segments are transcribed locally. Addressed questions and all speech in an open
@@ -958,6 +940,7 @@ přestaň tančit</textarea>
         <input id="webSearch" type="checkbox" checked />
         Allow web search for current information
       </label>
+
       <a
         href="https://chatgpt.com/#settings/Usage"
         target="_blank"
@@ -1021,6 +1004,34 @@ přestaň tančit</textarea>
         support.
       </p>
       <p id="ollamaWebStatus" class="hint" role="status"></p>
+    </fieldset>
+    <label class="checkbox">
+      <input id="last30daysEnabled" type="checkbox" />
+      Enable Last30days research
+    </label>
+    <fieldset id="last30daysBluesky" class="form-fieldset">
+      <legend>Bluesky (optional)</legend>
+      <label for="last30daysHandle">Bluesky handle</label>
+      <input id="last30daysHandle" type="text" autocomplete="off" maxlength="253" disabled />
+      <label for="last30daysPassword">Bluesky app password</label>
+      <input
+        id="last30daysPassword"
+        type="password"
+        autocomplete="new-password"
+        maxlength="19"
+        disabled
+      />
+      <p class="hint">
+        Use an app password created in Bluesky instead of your account password.
+        <a href="https://bsky.app/settings/app-passwords" target="_blank" rel="noopener noreferrer">
+          Create an app password
+        </a>
+      </p>
+      <button id="last30daysSave" type="button" class="secondary" disabled>Save connection</button>
+      <button id="last30daysRemove" type="button" class="text-button" disabled hidden>
+        Remove connection
+      </button>
+      <p id="last30daysStatus" class="hint" role="status"></p>
     </fieldset>
     <label class="checkbox">
       <input id="autoSendSTT" type="checkbox" />
@@ -1294,34 +1305,6 @@ přestaň tančit</textarea>
       </p>
       <p id="elevenLabsLimitStatus" class="hint" role="status">Monitoring is disabled.</p>
       <p id="elevenLabsLimitSaveStatus" class="hint" role="status"></p>
-    </details>
-    <details id="dailyBriefingSettings" class="settings-panel settings-disclosure">
-      <summary>Daily briefing</summary>
-      <label class="checkbox">
-        <input id="dailyBriefingAuto" type="checkbox" />
-        Speak the briefing on the first camera detection of the day
-      </label>
-      <p class="hint">You can also ask Mika for the daily briefing at any time.</p>
-      <label class="checkbox">
-        <input id="dailyBriefingDate" type="checkbox" />
-        Date and name days
-      </label>
-      <label class="checkbox">
-        <input id="dailyBriefingTasks" type="checkbox" disabled />
-        Open tasks
-      </label>
-      <label class="checkbox">
-        <input id="dailyBriefingCalendar" type="checkbox" disabled />
-        Today's calendar events
-      </label>
-      <label class="checkbox">
-        <input id="dailyBriefingWeather" type="checkbox" disabled />
-        Today's weather forecast
-      </label>
-      <p class="hint">
-        Use a Google calendar for name days, select calendar and task sources, and set a weather
-        location to make those parts available.
-      </p>
     </details>
     <details id="geminiSettings" class="settings-panel settings-disclosure">
       <summary>Gemini</summary>
@@ -1598,25 +1581,87 @@ přestaň tančit</textarea>
       </p>
     </fieldset>
   </details>
-  <details id="reminderSettings" class="card settings-panel" aria-label="Reminders">
-    <summary>Reminders</summary>
+  <details id="reminderSettings" class="card settings-panel" aria-label="Calendar and reminders">
+    <summary>Calendar and reminders</summary>
+    <details id="dailyBriefingSettings" class="settings-panel settings-disclosure">
+      <summary>Daily briefing</summary>
+      <label class="checkbox">
+        <input id="dailyBriefingAuto" type="checkbox" />
+        Enable daily briefing
+      </label>
+      <label for="dailyBriefingTime">Daily briefing time</label>
+      <input id="dailyBriefingTime" type="time" />
+      <p class="hint">The briefing is spoken at or after this time when you are present.</p>
+      <p class="hint">You can also ask Mika for the daily briefing at any time.</p>
+      <label class="checkbox">
+        <input id="dailyBriefingDate" type="checkbox" />
+        Date and name days
+      </label>
+      <label class="checkbox">
+        <input id="dailyBriefingTasks" type="checkbox" disabled />
+        Open tasks
+      </label>
+      <label class="checkbox">
+        <input id="dailyBriefingCalendar" type="checkbox" disabled />
+        Today's calendar events
+      </label>
+      <label class="checkbox">
+        <input id="dailyBriefingWeather" type="checkbox" disabled />
+        Today's weather forecast
+      </label>
+      <p class="hint">
+        Use a Google calendar for name days, select calendar and task sources, and set a weather
+        location to make those parts available.
+      </p>
+    </details>
+    <h3>Scheduled tasks</h3>
     <p class="hint">
-      Mika stores reminders locally and checks due times while its backend is running. A due
-      reminder is spoken while this page is open.
+      Run one-time or recurring reminders and AI instructions while Mika is running.
     </p>
     <div class="form-grid">
       <div>
-        <label for="reminderText">Reminder</label>
-        <input id="reminderText" type="text" maxlength="1000" />
+        <label for="scheduleTitle">Name</label>
+        <input id="scheduleTitle" maxlength="120" />
       </div>
       <div>
-        <label for="reminderDueAt">Due date and time</label>
-        <input id="reminderDueAt" type="datetime-local" />
+        <label for="scheduleKind">Type</label>
+        <select id="scheduleKind">
+          <option value="reminder">Reminder</option>
+          <option value="ai">AI task</option>
+        </select>
+      </div>
+      <div>
+        <label for="scheduleAnchor">First date and time</label>
+        <input id="scheduleAnchor" type="datetime-local" />
+      </div>
+      <div>
+        <label for="scheduleRepeat">Repeat</label>
+        <select id="scheduleRepeat">
+          <option value="once">Once</option>
+          <option value="daily">Daily</option>
+          <option value="weekly">Weekly</option>
+          <option value="monthly">Monthly</option>
+        </select>
       </div>
     </div>
-    <button id="addReminder" type="button">Add reminder</button>
-    <div id="reminderItems" class="event-list"></div>
-    <p id="reminderStatus" class="hint" role="status" aria-live="polite"></p>
+    <label for="schedulePrompt">Instruction or reminder text</label>
+    <textarea id="schedulePrompt" rows="3" maxlength="12000"></textarea>
+    <div id="scheduleAiOptions" hidden>
+      <label for="scheduleHistoryDays">Include conversation history (days)</label>
+      <input id="scheduleHistoryDays" type="number" min="0" max="31" value="0" />
+      <label class="checkbox">
+        <input id="scheduleWebSearch" type="checkbox" />
+        Use web search
+      </label>
+      <p class="hint">
+        AI tasks use the selected model and may consume subscription limits. Included conversation
+        history is sent to that model.
+      </p>
+    </div>
+    <button id="saveSchedule" type="button">Save schedule</button>
+    <button id="cancelScheduleEdit" type="button" hidden>Cancel</button>
+    <div id="scheduleItems" class="event-list"></div>
+    <p id="scheduleStatus" class="hint" role="status" aria-live="polite"></p>
   </details>
   <details id="profileSettings" class="settings-disclosure">
     <summary>My profile</summary>

@@ -197,7 +197,7 @@ Validation: `python -m unittest tests.test_conversation_memory tests.test_backen
 ### Knowledge map, memory and projects
 
 **Knowledge** in the main toolbar opens the **Messages** tab. Other tabs contain saved
-conversations, topics, Memory, projects and bubbles. You can also reach the selected
+conversations, topics, Memory, projects and favorites. You can also reach the selected
 conversation through **Details**. **Knowledge map** in the **Knowledge** window shows the
 structure and current counts. Each message belongs to one conversation, can be assigned to
 several topics, and can be the source of a memory entry. The map buttons switch to the
@@ -227,16 +227,26 @@ Project and Memory details show the last person or assistant to save the item as
 Manual saves record you, and saves through “remember that” record Mika. Deleting a project or
 Memory entry and removing its links in the editor require confirmation.
 
-**Pin as bubble** displays an item in Avatar and Jarvis. The bubble's tooltip shows its type
-and name, for example **Memory - Camera settings**. The **Bubbles** tab remains available when the 3D
-display is hidden. Filter by type to show all bubbles or only pinned Memory entries, projects,
-conversations or topics. A bubble near the character opens details in a small standalone
-window. In **Bubbles**, the detail expands inline in the filtered list. Both load the current
-summary, metadata and content from the original item. Unpinning updates the pinned list. Saved
-texts, projects, links and pins are stored in SQLite and included in normal backups.
+Click **Knowledge map** in the main toolbar to open a 3D map with Mika in the corner.
+The **Knowledge** root branches into Memory, Projects and Topics with live counts. Mika creates
+a bubble for each saved item directly from storage. The root, branches and items are visible
+together. Children spread over spheres around their parent.
 
+Click once to highlight a bubble and make it the rotation center. Left-drag to orbit, right-drag
+to pan and scroll to zoom around the pointer. The **+/-** keys and zoom commands hold the
+selected branch or item in place. Selecting the root anchors the center of the view.
+Distant bubbles look smaller and more transparent. Text scales from 0.5 to 1 rem.
+Click the selected bubble again to open the current item, its category or the Knowledge overview.
+Conversations remain accessible under Knowledge.
+
+The [example at 1:42–1:52](https://www.youtube.com/watch?v=5EUALUloac0&t=102s)
+inspired the navigation and bubble controls.
+
+**Add to favorites** creates a shortcut in **Favorites**. Previously pinned items appear there
+automatically. Removing a favorite preserves both the original and its map bubble.
+SQLite stores knowledge, links and favorites. Regular backups include all three.
 When upgrading the database from version 3 to version 4, Mika removes legacy topic-based project
-records, including their MCP sharing settings. Existing Knowledge projects and pins are preserved.
+records, including their MCP sharing settings. Existing Knowledge projects and pinned items are preserved.
 A backup made before the upgrade contains the original database.
 
 ### Topics and bulk message management
@@ -245,7 +255,7 @@ A backup made before the upgrade contains the original database.
 
 Each message in history shows the name of its source conversation. Browsing history preserves your draft and where it will be sent.
 
-In a topic's details, **Delete topic** removes the topic, its summary, links and pinned bubble after
+In a topic's details, **Delete topic** removes the topic, its summary, links and corresponding map bubble after
 confirmation. Messages stay in their original conversations and other topics. You can create a
 topic from those messages manually. Automatic organization can create a similar topic while
 processing new messages or recomputing history. Deleting the topic alone does not queue previously
@@ -283,7 +293,7 @@ As of December 11, 2026, topics, bulk controls and soft deletion with permanent 
 | Connecting the active conversation to Knowledge history | Messages show their source conversation. Filter history to the active conversation and return to the draft when following up on a message. |
 | Following up on a specific older message | Available in the **Messages** tab in Knowledge for one manually submitted question. |
 | Separate temporary mode without long-term memory | Remains to be implemented. |
-| Voice and text commands in Knowledge | Link conversations, topics and projects and pin or unpin bubbles. Merge topics manually. |
+| Voice and text commands in Knowledge | Link conversations, topics and projects, add or remove favorites and display the knowledge map. Merge topics manually. |
 | Structured decisions, open questions, per-claim provenance and validity | Currently one text summary and model instructions; a separate data design remains outstanding. |
 | Semantic search, synonyms and targeted retrieval of longer original passages | Currently local full-text search and bounded excerpts; the need and design of an extension require evaluation. |
 | Actual classification/summary quality, ChatGPT consumption and visual interface review | Requires real-world validation. Automated tests did not call a real model and appearance was not checked in a browser. |
@@ -302,7 +312,10 @@ The model can express an explicitly requested fact more concisely with the memor
 
 In a regular spoken or typed request, link one conversation to a topic or project, or one topic to a project. For example, say “Mika, link the current conversation to the Avatar motion topic” or “Mika, add the Avatar motion topic to the Mika project.” When you link a whole conversation to a topic, the link appears in both Knowledge details and can be removed from either. Individual message assignments are independent of that link.
 
-Use “Pin the Avatar motion topic as a bubble” to pin an existing conversation, individual Memory entry, project or topic. “Unpin the Avatar motion topic bubble” removes the pin. Mika asks for clarification when a title is ambiguous or missing. Repeating an already completed change triggers no additional reaction. Flexible requests require local model commands to be enabled and a model that supports tools.
+Say “Add the Avatar motion topic to favorites” to save an existing conversation, Memory entry,
+project or topic as a favorite. “Show the Avatar motion topic” focuses its bubble in the knowledge
+map. Mika asks for clarification if there are several matches or none. These requests require
+local model commands and a model that supports tools.
 
 With memory enabled, Mika can send the model up to 23 candidate and recent memory entries of up to 1,000 characters each when deciding which entry to forget. This is in addition to the usual relevant entries. With memory use disabled, the catalog and model forgetting tool are unavailable. Exact local forgetting and manual management still work. Original messages, summaries, exports and backups retain their content, so the same information can still appear in the current chat context.
 

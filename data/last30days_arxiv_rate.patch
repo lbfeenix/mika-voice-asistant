@@ -1,0 +1,52 @@
+--- a/skills/last30days/scripts/lib/arxiv.py
++++ b/skills/last30days/scripts/lib/arxiv.py
+@@ -23,7 +23,10 @@
+ from __future__ import annotations
+ 
+ import json
++import os
+ import shutil
++import threading
++import time as time_module
+ from datetime import date, datetime, time, timedelta, timezone
+ from typing import Any, Dict, List, Optional
+ 
+@@ -42,6 +45,7 @@
+ RECENCY_DAYS = 365
+ 
+ SEARCH_TIMEOUT = 30
++_MIKA_REQUEST_LOCK = threading.Lock()
+ 
+ 
+ def _log(msg: str) -> None:
+@@ -112,6 +116,8 @@
+         "--max-results",
+         str(limit),
+         "--agent",
++        "--rate-limit",
++        "0.3",
+     ]
+ 
+ 
+@@ -125,7 +131,20 @@
+     if not _is_available():
+         return {"results": [], "error": f"{CLI_BIN} not on PATH"}
+     try:
+-        result = subproc.run_with_timeout(cmd, timeout=timeout)
++        lock_path = os.environ.get("MIKA_ARXIV_LOCK_FILE")
++        if lock_path and os.name == "nt":
++            import msvcrt
++
++            with _MIKA_REQUEST_LOCK, open(lock_path, "a+b") as lock_file:
++                lock_file.seek(0)
++                msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
++                # Wait after acquiring the cross-process lock, including after cancellations.
++                time_module.sleep(3)
++                result = subproc.run_with_timeout(cmd, timeout=timeout)
++        else:
++            with _MIKA_REQUEST_LOCK:
++                time_module.sleep(3)
++                result = subproc.run_with_timeout(cmd, timeout=timeout)
+     except subproc.SubprocTimeout as exc:
+         _log(f"Timeout: {exc}")
+         return {"results": [], "error": str(exc)}

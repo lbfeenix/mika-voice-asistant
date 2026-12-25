@@ -35,6 +35,9 @@ Při vývojové zkoušce se načetlo 8 mikrofonních vstupů, 2 kamery a 10 zvuk
 
 - Ikona **Postavička na ploše** v titulkové liště přepne stejné okno na průhlednou postavičku.
   Ikona **Otevřít hlavní okno** vrátí celé rozhraní. Stránka, rozhovor ani hlasové úlohy se při přepnutí nespouštějí znovu.
+- Hlasový nebo textový povel k otevření vizualizace z postavičky přepne stejné okno do
+  hlavního interaktivního prostoru s malým avatarem nebo Jarvisem. Uzavřením poslední
+  vizualizace se obnoví desktopový režim a jeho poloha. Hlas a rozhovor zůstávají společné.
 - Okno přesouvej za levou část titulkové lišty s ikonou aktivního avataru a názvem Mika. V režimu
   postavičky připíná ikona připínáčku okno nad ostatní okna. Ikona kurzoru přepíná propouštění
   kliknutí mimo geometrii postavy a ovládací prvky. Průhledné části
@@ -58,7 +61,12 @@ V hlavním okně zůstávají zaoblené rohy průhledné i při posouvání obsa
 Velikost obou režimů lze měnit tažením za kteroukoli hranu nebo roh okna. Vlastní úchyty
 zachovávají průhlednost a zůstávají aktivní i při zapnutých Proklicích. Nejmenší velikost je
 360 × 240 bodů (nebo dostupná menší pracovní plocha); roztahování se omezuje na pracovní plochu
-monitoru, na kterém začalo. Maximalizace zatím není zapnutá. Výchozí rozměry a volby jsou
+monitoru, na kterém začalo. Tlačítko **Maximalizovat** vedle minimalizace roztáhne okno
+na pracovní plochu aktuálního monitoru. Hlavní panel Windows zůstane viditelný u kteréhokoli
+okraje. Dalším kliknutím obnovíš velikost a polohu okna před maximalizací.
+Přepnutím mezi hlavním oknem a postavičkou maximalizaci ukončíš.
+
+Výchozí rozměry a volby jsou
 v `config.defaults.json` pod `desktop`;
 vlastní hodnoty patří do stejnojmenné sekce `.local/config.json`. Přepínače Navrch/Prokliky
 platí do ukončení aplikace a nepřepisují uloženou konfiguraci. Zapnuté funkce zvýrazňuje podtržení

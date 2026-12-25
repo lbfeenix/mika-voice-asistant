@@ -87,9 +87,10 @@ const resize = require('../scripts/desktop/resize.cjs');
   }
   const screen = new EventEmitter();
   const area = { x: 0, y: 0, width: 1920, height: 1080 };
+  let workArea = area;
   Object.assign(screen, {
     getPrimaryDisplay: () => ({ workArea: area }),
-    getDisplayMatching: () => ({ workArea: area }),
+    getDisplayMatching: () => ({ workArea }),
     getCursorScreenPoint: () => ({ ...cursor }),
   });
   const backend = new EventEmitter();
@@ -172,8 +173,34 @@ const resize = require('../scripts/desktop/resize.cjs');
   assert.deepEqual(windowIcons, [avatarIcon, jarvisIcon, avatarIcon]);
   assert.deepEqual(trayIcons, windowIcons);
   const command = (name) => handlers.get('mika:desktop-command')(event, name);
+  const initial = desktop.getBounds();
+  desktop.setBounds({ x: 120, y: 80, width: 820, height: 610 });
   const normal = desktop.getBounds();
-  command('companion');
+  assert.equal(command('maximize').maximized, true);
+  assert.deepEqual(desktop.getBounds(), area);
+  ipcMain.emit('mika:desktop-resize', event, 'se');
+  cursor = { x: 50, y: 50 };
+  tick();
+  assert.deepEqual(desktop.getBounds(), area);
+  for (const available of [
+    { x: 0, y: 40, width: 1920, height: 1080 },
+    { x: 60, y: 0, width: 1860, height: 1120 },
+    { x: 0, y: 0, width: 1860, height: 1120 },
+    area,
+  ]) {
+    workArea = available;
+    screen.emit('display-metrics-changed');
+    assert.deepEqual(desktop.getBounds(), available, 'Keep the taskbar clear on every edge.');
+  }
+  assert.equal(command('maximize').maximized, false);
+  assert.deepEqual(desktop.getBounds(), normal);
+  desktop.setBounds(initial);
+  command('maximize');
+  command('maximize');
+  assert.deepEqual(desktop.getBounds(), initial, 'Each toggle saves the latest window bounds.');
+  desktop.setBounds(normal);
+  command('maximize');
+  assert.equal(command('companion').maximized, false);
   const original = desktop.getBounds();
   const corner = { x: original.x + original.width - 1, y: original.y + original.height - 1 };
   cursor = corner;
@@ -188,7 +215,10 @@ const resize = require('../scripts/desktop/resize.cjs');
   cursor = corner;
   tick();
   assert.deepEqual(desktop.getBounds(), resized, 'Releasing the pointer ends resizing.');
+  command('maximize');
   command('top');
+  assert.deepEqual(desktop.getBounds(), area);
+  command('maximize');
   assert.deepEqual(
     desktop.getBounds(),
     resized,

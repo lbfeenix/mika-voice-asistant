@@ -3,17 +3,25 @@
   const { defaultPlanetMatrix, multiplyMatrices, perspectiveScale, rotationMatrix, transform } =
     window.JarvisMath;
   const defaultView = rotationMatrix(0, 0, 0);
-  const stage = document.getElementById('avatarStage'),
+  const avatarStage = document.getElementById('avatarStage'),
     player = document.getElementById('speechPlayer');
+  let stage = avatarStage;
+  let standalone = false;
+  let workspaceSun = false;
+  let workspaceMagnetic = true;
+  let workspaceSatellites = true;
+  let workspaceSolarSystem = true;
   const display = document.getElementById('jarvisDisplayTemplate').content.cloneNode(true);
   const canvas = display.querySelector('canvas');
   const colorMatrix = display.querySelector('feColorMatrix');
+  const displayNodes = [...display.children];
   stage.prepend(display);
   const effectsSetting = document.getElementById('jarvisShowEffects');
   const solarSystemSetting = document.getElementById('jarvisShowSolarSystem');
-  const showSolarSystem = () => solarSystemSetting?.checked !== false;
-  const showGlobe = () => showSolarSystem() && !sunViewSelected;
-  const showEffects = () => effectsSetting?.checked !== false;
+  const showSolarSystem = () =>
+    standalone ? workspaceSolarSystem : solarSystemSetting?.checked !== false;
+  const showGlobe = () => (standalone || showSolarSystem()) && !sunViewSelected;
+  const showEffects = () => !standalone && effectsSetting?.checked !== false;
   const sunSetting = document.getElementById('jarvisSunCentered');
   const astronomyLabels = document.getElementById('jarvisAstronomyLabels');
   const astronomyError = document.getElementById('jarvisAstronomyError');
@@ -420,7 +428,8 @@
     if (show && window.JarvisAstronomy) loadAstronomy();
     const timestamp = Date.now();
     const astronomy = show ? astronomyModel?.at(timestamp, sunViewSelected) : null;
-    const selected = showEarth ? (satellites?.bands ?? []) : [];
+    const selected =
+      showEarth && (!standalone || workspaceSatellites) ? (satellites?.bands ?? []) : [];
     const satelliteFrame = satelliteLayer?.at(timestamp, selected);
     if (satelliteStatus) {
       const message = selected.length ? satelliteLayer.status(timestamp, satelliteFrame) : '';
@@ -451,23 +460,6 @@
     if (!astronomy?.sunCentered || effects || astronomyChanged) {
       paintScene(width, height, ratio, size, sky, timestamp, satelliteFrame);
     }
-    const orbit = window.HlasProjectOrbit;
-    if (orbit?.active) {
-      const centerX = width / 2 + pan.x;
-      const centerY = height / 2 + pan.y;
-      const revision = `${zoom}/${pan.x}/${pan.y}/${viewMatrix.join('/')}`;
-      orbit.paint('jarvis', width, height, revision, (point) => {
-        const [x, y, depth] = transform(viewMatrix, point);
-        const scale = size * perspectiveScale(depth);
-        return {
-          x: centerX + x * scale,
-          y: centerY + y * scale,
-          scale,
-          maxBubbleScale: defaultSize * perspectiveScale(point[2]),
-          depth,
-        };
-      });
-    }
     const state =
       !player.paused && !player.ended
         ? 'I am speaking'
@@ -477,7 +469,7 @@
             ? 'Listening is on'
             : 'I am here';
     const label = document.getElementById('avatarState');
-    if (label) {
+    if (label && !standalone) {
       const text = window.HlasI18n?.t(state) || state;
       if (label.textContent !== text) label.textContent = text;
     }
@@ -486,7 +478,8 @@
     const showEarth = showGlobe();
     const effects = showEffects();
     const showBorders = showEarth && zoom >= 2;
-    const magneticOpacity = showEarth ? clamp((2 - zoom) / 0.8) : 0;
+    const magneticOpacity =
+      showEarth && (!standalone || workspaceMagnetic) ? clamp((2 - zoom) / 0.8) : 0;
     const planetMatrix = showEarth ? planetMatrixAt(timestamp) : defaultPlanetMatrix;
     loadBorders(showBorders);
     if (magneticOpacity > 0) loadMagneticLines();
@@ -583,7 +576,7 @@
       !disposed &&
       !contextLost &&
       !document.hidden &&
-      document.getElementById('avatarEnabled')?.checked !== false &&
+      (standalone || document.getElementById('avatarEnabled')?.checked !== false) &&
       !window.HlasResources?.active
     );
   }
@@ -700,11 +693,46 @@
     wake();
   });
   window.HlasJarvis = {
+    mount(container, mode, layers) {
+      standalone = true;
+      if (stage !== container) {
+        stage = container;
+        stage.append(...displayNodes);
+      }
+      visible = true;
+      this.setMode(mode, layers);
+      this.setActive(true);
+    },
+    zoomBy(factor) {
+      zoom = clampZoom(zoom * factor);
+      wake();
+    },
+    setMode(mode, layers = {}) {
+      workspaceSun = mode === 'solar';
+      workspaceMagnetic = layers.magnetic ?? mode === 'magnetic';
+      workspaceSatellites = layers.satellites ?? mode === 'satellites';
+      workspaceSolarSystem = layers.solarSystem ?? true;
+      if (!workspaceSatellites || workspaceSun) satelliteLayer?.dispose();
+      updateSolarSystemSettings();
+    },
+    snapshot() {
+      return structuredClone({ viewMatrix, pan, zoom, alternateView, sunViewSelected });
+    },
+    restore(snapshot) {
+      ({ viewMatrix, pan, zoom, alternateView } = structuredClone(snapshot));
+      if (snapshot.sunViewSelected !== sunViewSelected) {
+        const previous = { viewMatrix, pan, zoom };
+        ({ viewMatrix, pan, zoom } = alternateView);
+        alternateView = previous;
+      }
+      wake();
+    },
     setActive(value) {
       if (enabled === value) return;
       enabled = value;
       if (value && !earthEngine) earthEngineRequest = null;
-      canvas.hidden = !value || document.getElementById('avatarEnabled')?.checked === false;
+      canvas.hidden =
+        !value || (!standalone && document.getElementById('avatarEnabled')?.checked === false);
       void refreshProfileLocation();
       if (!value) release({});
       inputLevel = outputLevel = 0;
@@ -789,7 +817,7 @@
   });
   let globeVisible = showGlobe();
   function updateSolarSystemSettings() {
-    const sun = Boolean(sunSetting?.checked);
+    const sun = standalone ? workspaceSun : Boolean(sunSetting?.checked);
     if (sun !== sunViewSelected) {
       sunViewSelected = sun;
       release({});
@@ -900,7 +928,7 @@
       if (event.key === 'ArrowDown') pan.y += 16;
       return;
     }
-    if (event.key === 'Home') window.HlasJarvis.reset();
+    if (event.key === 'Home') (window.HlasAstronomy ?? window.HlasJarvis).reset();
     else if (event.key === 'ArrowLeft') rotateView(0, -0.1, 0);
     else if (event.key === 'ArrowRight') rotateView(0, 0.1, 0);
     else if (event.key === 'ArrowUp') rotateView(-0.1, 0, 0);
@@ -908,7 +936,7 @@
     else zoom = clampZoom(zoom * (event.key === '-' ? 0.9 : 1.1));
   });
   document.getElementById('avatarEnabled')?.addEventListener('change', () => {
-    canvas.hidden = !enabled || !document.getElementById('avatarEnabled').checked;
+    canvas.hidden = !enabled || (!standalone && !document.getElementById('avatarEnabled').checked);
     void refreshProfileLocation();
     if (canvas.hidden) release({});
     wake();
@@ -940,6 +968,7 @@
   });
   if (window.IntersectionObserver)
     new IntersectionObserver(([entry]) => {
+      if (standalone) return;
       visible = entry.isIntersecting;
       wake();
     }).observe(stage);

@@ -4,12 +4,12 @@
     "en": "More than one item of that type is named “{title}”. Which one do you mean? Please give them distinct titles."
   },
   "bubble_pinned": {
-    "cs": "Bublina pro „{title}“ je připnutá.",
-    "en": "The bubble for “{title}” is pinned."
+    "cs": "Položka „{title}“ je přidaná do oblíbených.",
+    "en": "“{title}” was added to favorites."
   },
   "bubble_unpinned": {
-    "cs": "Bublina pro „{title}“ je odebraná.",
-    "en": "The bubble for “{title}” has been removed."
+    "cs": "Položka „{title}“ je odebraná z oblíbených.",
+    "en": "“{title}” was removed from favorites."
   },
   "legacy_system_memory_title": {
     "cs": "Vzpomínky"

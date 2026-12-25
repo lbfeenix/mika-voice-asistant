@@ -86,6 +86,10 @@ to calculate the view of the avatar. The view can react during camera rotation w
 movement cannot explain the face shift in the image. If the face disappears or the angle reading
 briefly fails, Mika holds the last view. Once the camera settles, Mika uses one fresh frame to
 calculate both target angles and sends them together. It skips corrections below 2° on each axis.
+When idle, Mika checks the camera mode, position and zoom once a minute. Changes made in
+another app can take a minute to appear. With camera controls visible, Mika checks roughly
+every two seconds. She reads the position again before moving after a long pause or saving
+zero. Each command response provides the current angles.
 
 If live video continues for 300 ms after the face disappears, PIXY briefly searches in the last
 known direction. When that direction is unclear, it checks both sides of the last view. If it finds

@@ -170,11 +170,13 @@ export class AvatarCamera {
     this.previous = {};
     this.bodyUntil = -Infinity;
     this.lastTime = null;
+    this.workspace = null;
     controls.addEventListener('start', () => {
-      this.interacting = !!this.id;
+      this.interacting = !!this.id && !this.workspace;
     });
     controls.addEventListener('change', () => {
-      if (this.programmatic || !this.id || (!this.interacting && !this.tracking)) return;
+      if (this.workspace || this.programmatic || !this.id || (!this.interacting && !this.tracking))
+        return;
       const pose = this.capture();
       if (this.samePose(pose, this.lastObserved)) return;
       const old = this.lastObserved;
@@ -390,6 +392,7 @@ export class AvatarCamera {
   }
   prepareSwitch() {
     if (!this.id) return;
+    if (this.workspace) this.setWorkspace(false);
     this.settle(() => {});
     this.flush();
     this.switchPrepared = true;
@@ -440,12 +443,15 @@ export class AvatarCamera {
   }
   changeView() {
     if (!this.id) return this.chain;
+    const workspace = this.workspace;
+    if (workspace) this.setWorkspace(false);
     // Capture a pending Free edit before switching to the new mode.
     this.settle(() => {});
     this.flush();
     this.mode = this.view();
     this.transition = null;
     this.reframe();
+    if (workspace) this.setWorkspace(true, workspace.fullBody);
     return this.chain;
   }
   requestReframe() {
@@ -477,7 +483,7 @@ export class AvatarCamera {
     else if (full) this.bodyUntil = now + 2;
     this.activity = { now, conversation, full };
     if (action) this.pending = true;
-    if (!this.id || this.interacting) return;
+    if (!this.id || this.interacting || this.workspace) return;
     if (this.mode !== this.view()) this.changeView();
     if (this.mode === 'free') {
       this.pending = false;
@@ -496,7 +502,44 @@ export class AvatarCamera {
     this.apply(pose);
     if (progress === 1) this.transition = null;
   }
+  setWorkspace(active, fullBody = false) {
+    if (!this.id) return;
+    if (!active) {
+      const saved = this.workspace;
+      if (!saved) return;
+      this.workspace = null;
+      this.transition = saved.transition;
+      this.temporary = saved.temporary;
+      this.pending = saved.pending;
+      this.lastView = saved.pose.view;
+      this.apply(saved.pose);
+      return;
+    }
+    if (!this.workspace) {
+      this.settle(() => {});
+      this.flush();
+      this.workspace = {
+        pose: this.capture(),
+        transition: this.transition,
+        temporary: this.temporary,
+        pending: this.pending,
+        fullBody,
+      };
+      this.transition = null;
+    }
+    this.workspace.fullBody = fullBody;
+    this.resizeWorkspace();
+  }
+  resizeWorkspace() {
+    const saved = this.workspace;
+    if (this.mode === 'free' && !saved.fullBody) this.apply(saved.pose);
+    else this.apply(this.preset(saved.fullBody ? 'body' : saved.pose.view));
+  }
   resize() {
+    if (this.workspace) {
+      this.resizeWorkspace();
+      return;
+    }
     if (!this.id || this.interacting || this.temporary || this.mode === 'free') return;
     this.reframe();
   }

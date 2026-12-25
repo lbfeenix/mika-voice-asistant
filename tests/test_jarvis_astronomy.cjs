@@ -217,6 +217,19 @@ async function checkController(useWebGL) {
   const requests = [];
   let sky,
     glowPaints = 0;
+  let selectedBands = [];
+  window.JarvisSatellites = {
+    bands: ['LEO'],
+    Layer: class {
+      at(_timestamp, selected) {
+        selectedBands = selected;
+      }
+      status() {
+        return '';
+      }
+      dispose() {}
+    },
+  };
   window.requestAnimationFrame = (callback) => {
     frame = callback;
     return 1;
@@ -383,6 +396,26 @@ async function checkController(useWebGL) {
   tick(2100);
   assert.equal(renders.at(-1).astronomy.sunCentered, true);
   assert.equal(renders.at(-1).size, 47, 'The Sun-centered view can zoom out to 10%');
+  window.HlasJarvis.mount(stage, 'earth', { magnetic: true, satellites: true, solarSystem: false });
+  window.HlasJarvis.reset();
+  tick(2200);
+  assert.equal(renders.at(-1).showEarth, true);
+  assert.equal(renders.at(-1).astronomy, undefined);
+  assert.equal(renders.at(-1).magneticOpacity, 1);
+  assert.deepEqual(selectedBands, ['LEO']);
+  assert.equal(labels.hidden, true);
+  window.HlasJarvis.setMode('solar', { magnetic: true, satellites: true, solarSystem: false });
+  tick(2300);
+  assert.equal(renders.at(-1).astronomy.sunCentered, true);
+  assert.equal(renders.at(-1).showEarth, false);
+  assert.equal(renders.at(-1).magneticOpacity, 0);
+  assert.equal(selectedBands.length, 0);
+  window.HlasJarvis.setMode('earth', { magnetic: false, satellites: true, solarSystem: true });
+  tick(2400);
+  assert.equal(renders.at(-1).showEarth, true);
+  assert.equal(renders.at(-1).astronomy.sunCentered, false);
+  assert.equal(renders.at(-1).magneticOpacity, 0);
+  assert.deepEqual(selectedBands, ['LEO']);
   window.HlasJarvis.setActive(false);
   assert.equal(labels.hidden, true);
   assert.equal(frame, null);

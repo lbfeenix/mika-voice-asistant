@@ -127,11 +127,17 @@ async function page(saved, desktopBridge) {
     await w.HlasSettings.flush();
     assert.equal(el('avatarStage').dataset.border, border);
     assert.equal(el('avatarStage').dataset.background, background);
+    assert.equal(el('visualWorkspace').dataset.border, border);
+    assert.equal(el('visualWorkspace').dataset.background, background);
     assert.equal(w.document.body.classList.contains('display-fullscreen'), mode === 'fullscreen');
     assert.equal(pictureFields.hidden, mode !== 'image');
     assert.equal(el('displayFrameFields').hidden, mode !== 'image');
     assert.equal(el('displayImageFields').hidden, mode !== 'image');
     assert.equal(!!el('avatarStage').style.backgroundImage, mode === 'image');
+    assert.equal(
+      el('visualWorkspace').style.backgroundImage,
+      el('avatarStage').style.backgroundImage,
+    );
     assert.equal(
       el('avatarBackgroundImage').value,
       'a'.repeat(32),
@@ -166,6 +172,12 @@ async function page(saved, desktopBridge) {
     'Frame 01 has no center image',
   );
   assert.equal(layer.getAttribute('aria-hidden'), 'true');
+  w.dispatchEvent(new w.CustomEvent('hlas:workspace-layout', { detail: { active: true } }));
+  assert.equal(layer.parentElement, el('visualWorkspace'));
+  assert.equal(el('avatarStage').dataset.frameVisible, 'false');
+  assert.equal(el('visualWorkspace').dataset.frameVisible, 'true');
+  w.dispatchEvent(new w.CustomEvent('hlas:workspace-layout', { detail: { active: false } }));
+  assert.equal(layer.parentElement, el('avatarStage'));
   function checkFrameOverlap(width, height) {
     const cornerSize = Math.min(frame.cornerSize, width / 2, height / 2);
     const tileWidth = frame.sideSize[0] * (cornerSize / frame.sourceUnit);

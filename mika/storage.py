@@ -85,6 +85,7 @@ CHECKS = {
     "musicDance",
     "musicDanceRandomTurning",
     "webSearch",
+    "last30daysEnabled",
     "llmEnabled",
     "llmRequestLogging",
     "profileEnabled",
@@ -281,7 +282,7 @@ def validated_settings(values):
             valid = valid_sources(value)
         elif key == "googleCalendarSyncSeconds":
             valid = type(value) is int and value in SYNC_INTERVALS
-        elif key == "googleTaskReminderTime":
+        elif key in {"googleTaskReminderTime", "dailyBriefingTime"}:
             valid = isinstance(value, str) and re.fullmatch(
                 r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value
             )
@@ -507,6 +508,22 @@ def validated_settings(values):
             valid = type(value) in (int, float) and math.isfinite(value) and lower <= value <= upper
         elif key == "cameraHeadTurnStrength":
             valid = type(value) is int and 0 <= value <= 200
+        elif key == "workspaceAstronomy":
+            valid = (
+                isinstance(value, dict)
+                and value.keys() == {"mode", "magnetic", "satellites", "solarSystem"}
+                and value["mode"] in ("earth", "solar")
+                and all(
+                    type(value[layer]) is bool
+                    for layer in ("magnetic", "satellites", "solarSystem")
+                )
+            )
+        elif key == "workspaceAvatarPosition":
+            valid = (
+                isinstance(value, dict)
+                and value.keys() == {"x", "y"}
+                and all(type(v) in (int, float) and 0 <= v <= 1 for v in value.values())
+            )
         elif key == "cameraPixyCenter":
             valid = value is None or (
                 isinstance(value, dict)
@@ -554,6 +571,8 @@ class Store(TopicStorage, KnowledgeStorage):
                     "cameraConfidence",
                     "cameraHeadTurnStrength",
                     "cameraPixyCenter",
+                    "workspaceAvatarPosition",
+                    "workspaceAstronomy",
                     "cameraPixyZoom",
                     "systemAnimationRules",
                     "languageProfiles",
@@ -597,6 +616,7 @@ class Store(TopicStorage, KnowledgeStorage):
                     "googleAgendaSources",
                     "googleCalendarSyncSeconds",
                     "googleTaskReminderTime",
+                    "dailyBriefingTime",
                     "remarkLibrary",
                     "speechVolume",
                     "remarkVolume",
@@ -696,6 +716,7 @@ class Store(TopicStorage, KnowledgeStorage):
                 migrated_jarvis = self.config["values"].get("avatarDisplayMode") == "jarvis"
                 migrated_question_event = self._migrate_question_input_event()
                 migrated_knowledge_event = self._migrate_knowledge_event()
+                migrated_visual_events = self._migrate_manual_visual_events()
                 normalized = validated_settings(self.config["values"])
                 migrated_vocal_groups = False
                 for key in ("waitingVocalGroup", "monologueVocalGroup"):
@@ -725,6 +746,7 @@ class Store(TopicStorage, KnowledgeStorage):
                 or removed_native_reminders
                 or migrated_question_event
                 or migrated_knowledge_event
+                or migrated_visual_events
                 or migrated_genders
                 or migrated_vocal_groups
             ):
@@ -976,12 +998,44 @@ class Store(TopicStorage, KnowledgeStorage):
                 template["id"] += "-system"
             remaining.append(template)
         values["eventReactions"] = remaining
+        self._remove_event_state_references(values, retired)
+        return True
+
+    @staticmethod
+    def _remove_event_state_references(values, retired):
         states = values.get("companionStates")
         for state in states if isinstance(states, list) else []:
             if isinstance(state, dict):
                 for key in ("startEvents", "endEvents"):
                     if isinstance(state.get(key), list):
                         state[key] = [event for event in state[key] if event not in retired]
+
+    def _migrate_manual_visual_events(self):
+        values = self.config["values"]
+        events = values.get("eventReactions")
+        if not isinstance(events, list):
+            return False
+        retired = {
+            item.get("id")
+            for item in events
+            if isinstance(item, dict)
+            and item.get("event")
+            in (
+                "visual-earth",
+                "visual-magnetic-field",
+                "visual-satellites",
+                "visual-solar-system",
+                "visual-layer-flights",
+                "visual-layer-earthquakes",
+                "visual-layer-satellites",
+            )
+        }
+        if not retired:
+            return False
+        values["eventReactions"] = [
+            item for item in events if not isinstance(item, dict) or item.get("id") not in retired
+        ]
+        self._remove_event_state_references(values, retired)
         return True
 
     def resolved_events(self):
@@ -1018,7 +1072,7 @@ class Store(TopicStorage, KnowledgeStorage):
                     "recording-limit",
                     "recording-warning",
                 }
-                or default["event"].startswith(("work-", "dictation-", "playback-"))
+                or default["event"].startswith(("work-", "dictation-", "playback-", "visual-"))
             ) and default["event"] not in existing:
                 item = deepcopy(default)
                 while item["id"] in identifiers:
@@ -1030,7 +1084,9 @@ class Store(TopicStorage, KnowledgeStorage):
                             for conflict in phrase_conflicts([*items, item], language)
                         ):
                             item["phrases"][language] = []
-                elif item["event"] == "daily-briefing" or item["event"].startswith("playback-"):
+                elif item["event"] == "daily-briefing" or item["event"].startswith(
+                    ("playback-", "visual-")
+                ):
                     for language, phrases in item["phrases"].items():
                         conflicts = {
                             conflict["phrase"]

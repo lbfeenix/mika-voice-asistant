@@ -132,7 +132,8 @@ včetně rozpracované syntézy. Rozpoznávání řeči se pozastaví i při sou
 po krátké ochraně před dozvukem reproduktoru. Průpovídka neaktivuje rozhovor ani nevyžaduje odpověď.
 
 Nevolá se LLM a průpovídka se nezapisuje do historie chatu. Průpovídky a textové repliky událostí,
-včetně ručních náhledů, sdílejí lokální cache syntetizovaného zvuku. Čitelný index
+včetně ručních náhledů, sdílejí lokální cache syntetizovaného zvuku s
+[odpověďmi do pěti slov](speech-synthesis.cs.md). Čitelný index
 `.local/speech-audio-cache.json` uvádí text, jazyk, engine, model, hlas a použité nastavení.
 Klíč položky odpovídá názvu WAV souboru v `.local/speech-audio-cache/`.
 Při shodě se použije uložený zvuk bez další syntézy a čerpání kreditů ElevenLabs.

@@ -52,6 +52,16 @@ export const SYSTEM_EVENTS = {
   'playback-previous': 'Playback - previous track',
   'playback-stop': 'Playback - stop',
   'knowledge-changed': 'Knowledge - changed',
+  'visual-knowledge': 'Visualization - knowledge',
+  'visual-world-next': 'Visualization - next place',
+  'visual-world-context': 'Visualization - current place',
+  'visual-zoom-in': 'Visualization - zoom in',
+  'visual-zoom-out': 'Visualization - zoom out',
+  'visual-world': 'Visualization - world map',
+  'visual-topics': 'Visualization - topics',
+  'visual-memory': 'Visualization - memories',
+  'visual-projects': 'Visualization - projects',
+  'visual-close': 'Visualization - close',
   'reminder-created': 'Reminder - created',
   'reminder-cancelled': 'Reminder - cancelled',
   'reminder-fired': 'Reminder - due',
@@ -122,6 +132,8 @@ export function mountReactions(document, window) {
         .filter(
           (item) =>
             item.enabled &&
+            (!item.event.startsWith('visual-') || operations.has(item.event)) &&
+            window.HlasWorkspace?.commandAvailable?.(item.event) !== false &&
             window.HlasWorkPopup?.commandAvailable(item.event) !== false &&
             ![
               'daily-briefing',
@@ -270,12 +282,13 @@ export function mountReactions(document, window) {
           (item) =>
             item.enabled &&
             window.HlasWorkPopup?.commandAvailable(item.event) !== false &&
+            window.HlasWorkspace?.commandAvailable?.(item.event) !== false &&
             (item.modelCallable ?? item.event === 'custom') &&
             item.phrases[language()].length &&
             (item.event === 'custom' || operations.has(item.event)),
         )
         .map((item) => item.id),
-    async execute(id, valid) {
+    async execute(id, valid, parameters = {}) {
       const item = library.find((item) => item.id === id && item.enabled);
       if (!item || !api.availableIds().includes(id))
         throw Error('The requested local event is no longer available.');
@@ -285,7 +298,13 @@ export function mountReactions(document, window) {
       const operation = operations.get(item.event);
       const completed = Promise.resolve(true);
       const result = operation
-        ? await operation({ valid, done: completed, spoken: completed, modelAction: true })
+        ? await operation({
+            valid,
+            done: completed,
+            spoken: completed,
+            modelAction: true,
+            ...parameters,
+          })
         : true;
       if (!valid())
         throw Object.assign(Error('The local action was interrupted.'), { kind: 'rejection' });
@@ -429,11 +448,6 @@ export function mountReactions(document, window) {
   };
   window.addEventListener('hlas:knowledge-changed', completed);
   window.addEventListener('hlas:local-event-completed', completed);
-  window.addEventListener('hlas:ui-language', () => {
-    const list = el('reminderItems');
-    if (list)
-      for (const button of list.querySelectorAll('button')) button.textContent = t('Remove');
-  });
   for (const name of [
     'hlas:interrupt',
     'hlas:stop-all',

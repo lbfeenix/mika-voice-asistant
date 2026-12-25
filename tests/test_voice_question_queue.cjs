@@ -217,14 +217,13 @@ function question(text, id) {
   };
   el('question').value = '';
   let confirmations = 0;
-  let allowCloud = false;
   w.confirm = () => {
     confirmations++;
-    return allowCloud;
+    return false;
   };
   await refresh();
   const beforeCloud = sends().length;
-  assert.equal(el('cloudChatNotice').hidden, true);
+  assert.equal(el('cloudChatNotice').hidden, false);
   question('Voice question in a previously shared chat', 'shared');
   await wait();
   assert.equal(sends().length, beforeCloud + 1);
@@ -244,28 +243,37 @@ function question(text, id) {
   };
   await refresh();
   assert.equal(el('cloudChatNotice').hidden, false);
-  question('Voice question after new local context', 'new-local');
+  question('Show Charles Bridge on the map', 'new-local');
   await wait();
-  assert.equal(sends().length, beforeCloud + 1);
-  assert.equal(confirmations, 0, 'Automatic sending never opens a confirmation dialog');
-  assert.equal(el('question').value, 'Voice question after new local context');
-  await el('sendQuestion').onclick();
-  assert.equal(confirmations, 1);
-  assert.equal(sends().length, beforeCloud + 1);
-  assert.equal(el('question').value, 'Voice question after new local context');
-  allowCloud = true;
-  await el('sendQuestion').onclick();
-  await wait();
-  assert.equal(confirmations, 2);
   assert.equal(sends().length, beforeCloud + 2);
+  assert.equal(sends().at(-1).body.conversation_id, chat.conversation_id);
+  assert.equal(sends().at(-1).body.question, 'Show Charles Bridge on the map');
   assert.equal(el('question').value, '');
+
   chat = { ...chat, phase: 'idle' };
   await refresh();
-  el('chatModel').dispatchEvent(new w.Event('change'));
-  question('Voice question after confirmation', 'confirmed');
+  el('question').value = 'Manual follow-up';
+  el('question').dispatchEvent(new w.Event('input'));
+  await el('sendQuestion').onclick();
   await wait();
   assert.equal(sends().length, beforeCloud + 3);
-  assert.equal(confirmations, 2, 'Changing the ChatGPT model preserves the confirmation');
+  assert.equal(sends().at(-1).body.conversation_id, chat.conversation_id);
+  assert.equal(el('question').value, '');
+
+  chat = {
+    ...chat,
+    phase: 'idle',
+    conversation_id: 'reopened-after-failure',
+    saved_messages: [reply(7, 'ollama:local'), reply(8, 'gpt-test', 'error')],
+  };
+  await refresh();
+  el('chatModel').dispatchEvent(new w.Event('change'));
+  question('Show the bridge on the map', 'reopened');
+  await wait();
+  assert.equal(sends().length, beforeCloud + 4);
+  assert.equal(sends().at(-1).body.conversation_id, 'reopened-after-failure');
+  assert.equal(el('question').value, '');
+  assert.equal(confirmations, 0, 'The selected model accepts both voice and typed questions');
 
   dom.window.close();
   console.log(

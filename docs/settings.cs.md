@@ -91,7 +91,7 @@ Měňte vždy jednu hodnotu a v diagnostice porovnávejte stejnou nahrávku. Nep
 | --- | --- | --- |
 | `microphone.manual` / `microphone.listener` | `echoCancellation`, `noiseSuppression`, `autoGainControl`: booleany | Ruční nahrávání má vše vypnuté; naslouchání zapíná potlačení echa a šumu, automatické zesílení je vypnuté. Pokud mizí tiché slabiky, zkuste vypnout potlačení šumu; pro kolísavou hlasitost zapnout zesílení. Skutečné zpracování závisí na podpoře prohlížeče. Po změně znovu připojte mikrofon ručního nahrávání. |
 | `preRollMs` | 500 ms; 0–3000, alespoň `startMs` | Zvuk uchovaný před potvrzením řeči. Zvyšte, pokud mizí začátky slov. |
-| `startMs` | 160 ms; 10–1000 | Souvislý zvuk nutný pro zahájení řeči. Zvyšte proti nárazům; snižte pro krátké, tiché povely. |
+| `startMs` | 160 ms; 10–1000 | Doba zvuku nad prahem nutná pro zahájení řeči. Krátké poklesy mohou v součtu trvat až polovinu této doby a do hlasu se nezapočítají. Zvyšte proti nárazům; snižte pro krátké, tiché povely. |
 | `continuationMs` | 120 ms; 10–1000 | Souvislý zvuk nutný pro obnovení koncové pauzy. Zvyšte proti kliknutí; snižte, pokud systém přehlíží krátká pokračování. |
 | `minVoicedMs` | 250 ms; 0–3000 | Minimum hlasu nad prahem před automatickým STT. Zvyšte proti ruchům; snižte, pokud krátké odpovědi vůbec nedojdou do STT. |
 | `outputCooldownMs` | 650 ms; 0–5000 | Čekání po přehrávání před obnovením mikrofonu, pokud je naslouchání během odpovědi vypnuté. Zvyšte, pokud mikrofon zachytává konec hlasu asistenta. |
@@ -132,9 +132,9 @@ Textové rozhovory, souhrny a výslovně uložené údaje v paměti se ukládaj�
 Na stránce rozhovoru otevři **Nastavení → Nastavení aplikace → Vzhled**.
 Vyber **Tmavý / Světlý** motiv a barevnou variantu **Fialová, Jantarová, Modrá, Růžová, Šedá, Tyrkysová nebo Zelená**.
 Varianta **Šedá** používá odstíny šedé pro plochy, text, ovládací prvky i hologram. Významové barvy stavů, například chyb a nahrávání, zůstávají barevné.
-Varianta **Tyrkysová** používá odstíny režimu zobrazení Jarvis. V tmavém motivu má téměř černý základ a akcent ve stejné barvě jako vnější vlny. Funguje i ve světlém motivu a lze ji vybrat nezávisle na pozadí avatara.
+Varianta **Tyrkysová** používá odstíny režimu zobrazení Jarvis. V tmavém motivu má téměř černý základ a akcent v tyrkysové barvě. Funguje i ve světlém motivu a lze ji vybrat nezávisle na pozadí avatara.
 Změna se projeví hned v celé aplikaci včetně formulářů, chatu, Markdownu, stavů, notifikací a pozadí avatara.
-Hologram Jarvise včetně záře přebírá odstín z vybrané barevné varianty. Varianta **Tyrkysová** zachovává jeho původní odstín.
+Kruhová podoba Jarvise včetně záře přebírá odstín z vybrané barevné varianty. Varianta **Tyrkysová** zachovává jeho původní odstín.
 Nemění osvětlení ani materiály samotného VRM modelu.
 
 Volby `themeMode` a `themeColor` jsou uložené ve společném serverovém `config.json` a zálohách.

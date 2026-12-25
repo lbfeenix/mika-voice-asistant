@@ -2,10 +2,12 @@
 
 import argparse
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 import gc
 import hashlib
 import io
+import math
 import json
 import os
 import re
@@ -51,6 +53,14 @@ from mika.conversation_memory import (
     update_summary,
 )
 from mika.local_tools import LocalAction, LocalTools, development_draft_available
+from mika.world_map import WorldMap
+from mika.world_map_settings import (
+    PLACE_TYPES,
+    validate_world_layers,
+    world_layer_description,
+    world_layer_ids,
+)
+from mika.recent_research import RecentResearch
 from mika.profile_context import profile_from_settings
 from mika.assistant_context import assistant_from_settings
 from mika.time_context import validate_clock
@@ -130,6 +140,10 @@ from mika.http_requests import discard_small_request_body
 from mika.jarvis_satellites import SatelliteCatalog, SatelliteCatalogUnavailable
 
 ROOT = Path(__file__).resolve().parents[1]
+WORLD_MAP = WorldMap(ROOT)
+RECENT_RESEARCH = RecentResearch(ROOT)
+WORLD_CONTEXT_JOBS = {}
+WORLD_CONTEXT_LOCK = threading.Lock()
 SATELLITE_CATALOG = SatelliteCatalog(ROOT / ".local" / "jarvis-satellites.json.gz")
 BREAKPOINTS = json.loads((ROOT / "web/styles/breakpoints.json").read_text(encoding="utf-8"))
 
@@ -440,22 +454,62 @@ def wait_chat_updates(revision, timeout=25):
         time.sleep(min(1 if resources_active() else 0.15, remaining))
 
 
+def resource_status():
+    status = (
+        RESOURCES.status()
+        if RESOURCES is not None
+        else {
+            "active": False,
+            "released": False,
+            "reason": "",
+            "error": "",
+            "supported": os.name == "nt",
+            "metrics": {},
+        }
+    )
+    return {
+        **status,
+        "notificationError": NATIVE_REMINDERS.error if NATIVE_REMINDERS is not None else "",
+    }
+
+
+def resource_summary():
+    # Changing performance counters must not wake idle clients.
+    status = resource_status()
+    return {
+        key: status.get(key, "") for key in ("active", "released", "error", "notificationError")
+    }
+
+
 def wait_reminder_events(scheduler, timeout=25):
     """Preserve unacknowledged delivery while waiting through idle periods."""
     deadline = time.monotonic() + timeout
     initial = scheduler.list()
+    initial_schedules = scheduler.schedules.list()
     initial_notifications = scheduler.notifications.summary()
+    initial_resources = resource_summary()
     while True:
         events = scheduler.drain_events(include_due=not resources_active())
         items = scheduler.list()
+        schedules = scheduler.schedules.list()
         notifications = scheduler.notifications.summary()
+        resources = resource_summary()
         remaining = deadline - time.monotonic()
-        if events or items != initial or notifications != initial_notifications or remaining <= 0:
+        if (
+            events
+            or items != initial
+            or schedules != initial_schedules
+            or notifications != initial_notifications
+            or resources != initial_resources
+            or remaining <= 0
+        ):
             return {
                 "events": events,
                 "items": items,
+                "schedules": schedules,
                 "csrf": APP_TOKEN,
                 "notifications": notifications,
+                "resources": resources,
             }
         time.sleep(min(1 if resources_active() else 0.15, remaining))
 
@@ -497,20 +551,328 @@ def reminder_scheduler():
     return REMINDERS
 
 
+def scheduled_answer(item, stop):
+    if item["kind"] == "reminder":
+        return item["prompt"] or item["title"]
+    store = data_store()
+    values = store.effective_settings()
+    provider = values["llmProvider"]
+    if not values["llmEnabled"]:
+        raise ValueError(LLM_DISABLED)
+    if not background_allowed(values, provider):
+        raise ValueError("Background AI requests are disabled in settings.")
+    client = model_provider(provider)
+    model = values["chatModel" if provider == "chatgpt" else "ollamaModel"]
+    if not model:
+        raise ValueError("Load and select a model first.")
+    if not any(entry["id"] == model for entry in client.catalog):
+        client.models()
+    reference = {}
+    if item["historyDays"]:
+        upper = datetime.fromisoformat(item["next_due"]).astimezone(ZoneInfo(item["zone"]))
+        upper = upper.replace(hour=0, minute=0, second=0, microsecond=0)
+        lower = upper - timedelta(days=item["historyDays"])
+        lower = lower.astimezone(timezone.utc)
+        upper = upper.astimezone(timezone.utc)
+        with store.connection() as db:
+            projects = db.execute(
+                """SELECT p.title, p.summary, p.updated_at FROM knowledge_projects p
+                WHERE (p.updated_at>=? AND p.updated_at<?) OR EXISTS (
+                    SELECT 1 FROM knowledge_project_links l JOIN messages m
+                    ON l.kind='conversation' AND l.target_id=m.conversation_id
+                    JOIN conversations c ON c.id=m.conversation_id
+                    WHERE l.project_id=p.id AND m.created_at>=? AND m.created_at<?
+                    AND m.deleted_at IS NULL AND c.deleted_at IS NULL AND m.status='complete')
+                ORDER BY p.updated_at DESC LIMIT 100""",
+                (lower.isoformat(), upper.isoformat(), lower.isoformat(), upper.isoformat()),
+            ).fetchall()
+            rows = db.execute(
+                """SELECT c.title, m.role, m.content, m.created_at
+                FROM messages m JOIN conversations c ON c.id=m.conversation_id
+                WHERE m.created_at>=? AND m.created_at<? AND m.deleted_at IS NULL
+                AND c.deleted_at IS NULL AND m.status='complete'
+                ORDER BY m.created_at DESC, m.id DESC LIMIT 1000""",
+                (lower.isoformat(), upper.isoformat()),
+            ).fetchall()
+        reference["scheduled_projects"] = [
+            {**dict(project), "summary": project["summary"][:1000]} for project in projects
+        ]
+        messages = []
+        budget = 100000
+        for row in rows:
+            if budget <= 0:
+                break
+            message = dict(row)
+            message["content"] = message["content"][:budget]
+            budget -= len(message["content"])
+            messages.append(message)
+        reference["scheduled_history"] = {
+            "from": lower.isoformat(),
+            "until": upper.isoformat(),
+            "messages": list(reversed(messages)),
+            "possibly_truncated": len(rows) == 1000 or budget <= 0,
+        }
+    options = {
+        "profile": profile_from_settings(values),
+        "persona": assistant_from_settings(values),
+        "network_timeout": values["chatTimeoutSeconds"],
+        "reference_context": reference,
+    }
+    sources = {}
+
+    def web_update(event):
+        for annotation in event.get("annotations", []):
+            citation = annotation.get("url_citation", annotation)
+            url = citation.get("url")
+            if not isinstance(url, str) or len(url) > 4096:
+                continue
+            try:
+                parsed = urlparse(url)
+            except ValueError:
+                continue
+            if (
+                parsed.scheme in ("http", "https")
+                and parsed.hostname
+                and not parsed.username
+                and not parsed.password
+            ):
+                sources[url] = citation.get("title") or parsed.hostname
+
+    if item["webSearch"]:
+        options["on_web"] = web_update
+        if not online_allowed(values):
+            raise ValueError(ONLINE_DISABLED)
+        if provider == "chatgpt":
+            options["web_search"] = True
+        else:
+            if not client.supports_home_tools(model):
+                raise ValueError("The selected Ollama model does not support web search tools.")
+            search = web_search_preferences(store)
+            if search["provider"] == "none":
+                raise ValueError("Configure web search for Ollama first.")
+            if search["provider"] == "ollama":
+                search["key"] = WEB_SEARCH_SETTINGS.snapshot()["key"]
+            if search["region"] == "auto":
+                search["region"] = "cz-cs" if values["communicationLanguage"] == "cs" else "wt-wt"
+            options["web_search"] = search
+    if provider == "ollama":
+        options["num_gpu"] = values["ollamaNumGpu"]
+    question = (
+        item["prompt"]
+        + "\n\nAnswer concisely in the following language: "
+        + values["communicationLanguage"]
+        + ". State when information is missing."
+    )
+    text, _ = client.answer(
+        model, [{"role": "user", "content": question}], lambda _: None, cancel_event=stop, **options
+    )
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("The scheduled task did not return a text response.")
+    if sources:
+        text += "\n\n" + "\n".join(f"- {url}" for url in list(sources)[:15])
+    return text
+
+
+def watch_schedules(stop):
+    schedules = reminder_scheduler().schedules
+    schedules.recover()
+    while not stop.is_set():
+        if CHAT_LOCK.acquire(blocking=False):
+            try:
+                item = schedules.claim(
+                    datetime.now(timezone.utc), allow_ai=not resources_active(), kind="ai"
+                )
+                if item:
+                    try:
+                        result = scheduled_answer(item, stop)
+                    except Exception as error:
+                        schedules.finish(item, f"{item['title']}: {error}", failed=True)
+                    else:
+                        schedules.finish(item, result)
+            except (OSError, ValueError) as error:
+                print(f"Scheduled task processing failed: {error}", file=sys.stderr)
+            finally:
+                CHAT_LOCK.release()
+        stop.wait(1)
+
+
 def mika_mcp(cancel_event=None, clock=None):
     query = CalendarQuery(
         GOOGLE_CONNECTION, lambda: data_store().effective_settings(), cancel_event
     )
-    return McpToolServer(
+    tools = [
+        (CALENDAR_TOOL, query),
+        (CALENDAR_RANGE_TOOL, query),
         (
-            (CALENDAR_TOOL, query),
-            (CALENDAR_RANGE_TOOL, query),
+            RELATIVE_CALENDAR_TOOL,
+            lambda arguments: relative_calendar_events(arguments, query, clock),
+        ),
+    ]
+    values = data_store().effective_settings()
+    if values.get("last30daysEnabled") and online_allowed(values) and RECENT_RESEARCH.available():
+        tools.append(
             (
-                RELATIVE_CALENDAR_TOOL,
-                lambda arguments: relative_calendar_events(arguments, query, clock),
-            ),
+                RECENT_RESEARCH.definition(),
+                lambda arguments: RECENT_RESEARCH.run(arguments, cancel_event),
+            )
         )
-    )
+    return McpToolServer(tools)
+
+
+def validate_visual_context(value):
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("Invalid visual context.")
+    kind = value.get("type")
+    if kind == "world":
+        place = value.get("place", "")
+        lat, lon = value.get("latitude"), value.get("longitude")
+        if not isinstance(place, str) or len(place) > 300:
+            raise ValueError("Invalid visual place.")
+        for coordinate, limit in ((lat, 90), (lon, 180)):
+            if coordinate is not None and (
+                type(coordinate) not in (int, float)
+                or not math.isfinite(coordinate)
+                or abs(coordinate) > limit
+            ):
+                raise ValueError("Invalid visual coordinates.")
+        layers = value.get("layers", [])
+        layers = validate_world_layers(layers)
+        return {"type": kind, "place": place, "latitude": lat, "longitude": lon, "layers": layers}
+    if kind == "knowledge":
+        branch, item = value.get("branch", ""), value.get("item", "")
+        if (
+            branch not in ("", "topic", "memory", "project")
+            or not isinstance(item, str)
+            or len(item) > 120
+        ):
+            raise ValueError("Invalid knowledge map context.")
+        result = {"type": kind, "branch": branch, "item": item}
+        if branch and item:
+            try:
+                result["title"] = data_store().knowledge_detail(branch, item)["title"]
+            except ValueError:
+                result["item"] = ""
+        return result
+    if kind == "astronomy" and value.get("mode") in ("earth", "magnetic", "satellites", "solar"):
+        result = {"type": kind, "mode": value["mode"]}
+        if value["mode"] == "earth":
+            for layer in ("magnetic", "satellites", "solarSystem"):
+                if layer in value:
+                    if type(value[layer]) is not bool:
+                        raise ValueError("Invalid astronomy layer.")
+                    result[layer] = value[layer]
+        return result
+    raise ValueError("Invalid visualization type.")
+
+
+def resolve_world_context(data, port):
+    identifier = data.get("requestId")
+    segment = data.get("segment")
+    context = data.get("context", "")
+    current_place = data.get("currentPlace", "")
+    next_place = data.get("next", False)
+    if (
+        not isinstance(current_place, str)
+        or len(current_place) > 300
+        or type(next_place) is not bool
+    ):
+        raise ValueError("Invalid map navigation context.")
+    if (
+        not isinstance(identifier, str)
+        or not re.fullmatch(r"[a-f0-9-]{36}", identifier)
+        or not isinstance(segment, str)
+        or len(segment) > 4000
+        or not isinstance(context, str)
+        or len(context) > 4000
+    ):
+        raise ValueError("Invalid visual context request.")
+    if not segment.strip():
+        raise ValueError("No current answer is available. Enter a place name.")
+    cancel = threading.Event()
+    with WORLD_CONTEXT_LOCK:
+        for previous in WORLD_CONTEXT_JOBS.values():
+            previous.set()
+        WORLD_CONTEXT_JOBS[identifier] = cancel
+    try:
+        values = data_store().effective_settings()
+        if not values["llmEnabled"]:
+            raise ValueError(LLM_DISABLED)
+        provider = values["llmProvider"]
+        model = values["chatModel" if provider == "chatgpt" else "ollamaModel"]
+        if not model:
+            raise ValueError("Select a model first.")
+        client = model_provider(provider)
+        if not any(item["id"] == model for item in client.catalog):
+            client.models()
+        instructions = json.loads(
+            (ROOT / "data/visual_workspace.json").read_text(encoding="utf-8-sig")
+        )["context_instructions"]
+        text, _usage = client.answer(
+            model,
+            [
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {
+                            "segment": segment,
+                            "context": context,
+                            "current_place": current_place,
+                            "next_place": next_place,
+                        },
+                        ensure_ascii=False,
+                    ),
+                }
+            ],
+            lambda _text: None,
+            cancel_event=cancel,
+            task_instructions=instructions + world_layer_description(),
+            text_format={
+                "type": "json_schema",
+                "name": "map_place",
+                "strict": True,
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "place": {"type": "string"},
+                        "placeType": {"type": "string", "enum": list(PLACE_TYPES)},
+                        "layers": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": world_layer_ids()},
+                        },
+                    },
+                    "required": ["place", "placeType", "layers"],
+                    "additionalProperties": False,
+                },
+            },
+            max_output_tokens=1500,
+            network_timeout=values["chatTimeoutSeconds"],
+            **({"num_gpu": values["ollamaNumGpu"]} if provider == "ollama" else {}),
+        )
+        if cancel.is_set():
+            raise RequestCancelled("The map request was interrupted.")
+        try:
+            resolved = json.loads(text)
+            place = resolved["place"]
+            layers = validate_world_layers(resolved.get("layers", []))
+        except (ValueError, KeyError, TypeError) as error:
+            raise ValueError("The answer's location could not be determined.") from error
+        if not isinstance(place, str) or not place.strip():
+            raise ValueError("No single location is clear. Enter a place name.")
+        if (
+            not next_place
+            and current_place
+            and place.casefold().strip() == current_place.casefold().strip()
+        ):
+            return {"unchanged": True, "place": current_place, "layers": layers}
+        result = WORLD_MAP.locate(place, port, kind=resolved.get("placeType", "auto"))
+        if cancel.is_set():
+            raise RequestCancelled("The map request was interrupted.")
+        return {**result, "layers": layers}
+    finally:
+        with WORLD_CONTEXT_LOCK:
+            WORLD_CONTEXT_JOBS.pop(identifier, None)
 
 
 def load_conversation(identifier, *, explicit_resume=False):
@@ -637,6 +999,11 @@ def home_connection_settings(values):
 def wait_browser_action(action, identifier, timeout, *, draft=None):
     token = secrets.token_urlsafe(24)
     state = {"done": threading.Event(), "claimed": False, "result": None}
+    knowledge_id = (
+        data_store().find_knowledge_map_item(action.visual_kind, action.visual_title)
+        if action.visual_kind is not None
+        else None
+    )
     with CHAT_STATE_LOCK:
         public = {
             "token": token,
@@ -645,6 +1012,14 @@ def wait_browser_action(action, identifier, timeout, *, draft=None):
             "conversation_id": identifier,
             "turn": CHAT["turn"],
         }
+        if action.visual_place is not None:
+            public["place"] = action.visual_place
+            public["placeType"] = action.place_type
+            public["nearView"] = action.near_view
+            public["layers"] = list(action.visual_layers)
+        if action.visual_kind is not None:
+            public["knowledgeKind"] = action.visual_kind
+            public["knowledgeId"] = knowledge_id
         if draft is not None:
             state["draft"] = draft
             state["agent"] = action.development_agent
@@ -736,6 +1111,7 @@ def answer(
     idle_conversation=False,
     daily_command=None,
     search_saved_memory=False,
+    visual_context=None,
 ):
     global AUTO_SUMMARY_CANCEL
     started = time.perf_counter()
@@ -885,10 +1261,21 @@ def answer(
 
         reference = {}
         if uses_model:
+            if visual_context:
+                reference["visual_context"] = visual_context
             if message_reference:
                 reference["selected_message"] = message_reference
             calendar_enabled = bool(values["googleAgendaSources"]["calendarIds"])
-            if calendar_enabled and (provider == "chatgpt" or client.supports_home_tools(model)):
+            research_enabled = (
+                values.get("last30daysEnabled")
+                and online_allowed(values)
+                and RECENT_RESEARCH.available()
+            )
+            if research_enabled:
+                options["on_web"] = web_update
+            if (calendar_enabled or research_enabled) and (
+                provider == "chatgpt" or client.supports_home_tools(model)
+            ):
 
                 def mcp_update(message):
                     with CHAT_STATE_LOCK:
@@ -1577,7 +1964,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob:; frame-src http://127.0.0.1:4173; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         )
         self.end_headers()
         try:
@@ -1706,6 +2093,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local_request():
             return
         route = urlparse(self.path).path
+        if route == "/api/visual/world":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            self.reply(200, {"available": WORLD_MAP.available() and online_access_allowed()})
+            return
         if route == "/api/music/windows-media":
             self.windows_media()
             return
@@ -1780,26 +2173,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(500, {"error": "Could not load the saved recognition reference."})
             return
         if route == "/api/resources":
-            self.reply(
-                200,
-                {
-                    **(
-                        RESOURCES.status()
-                        if RESOURCES is not None
-                        else {
-                            "active": False,
-                            "released": False,
-                            "reason": "",
-                            "error": "",
-                            "supported": os.name == "nt",
-                            "metrics": {},
-                        }
-                    ),
-                    "notificationError": NATIVE_REMINDERS.error
-                    if NATIVE_REMINDERS is not None
-                    else "",
-                },
-            )
+            self.reply(200, resource_status())
             return
         if route in ("/api/chat/topics", "/api/chat/messages", "/api/chat/topics/status"):
             try:
@@ -1837,7 +2211,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == "/api/reminders":
             try:
-                self.reply(200, {"items": reminder_scheduler().list(), "csrf": APP_TOKEN})
+                scheduler = reminder_scheduler()
+                self.reply(
+                    200,
+                    {
+                        "items": scheduler.list(),
+                        "schedules": scheduler.schedules.list(),
+                        "csrf": APP_TOKEN,
+                    },
+                )
             except (OSError, ValueError):
                 self.reply(500, {"error": "Could not load reminders."})
             return
@@ -1908,6 +2290,12 @@ class Handler(BaseHTTPRequestHandler):
                     500,
                     {"error": "Native music capture failed. Stop and start the analysis again."},
                 )
+            return
+        if route == "/api/last30days":
+            try:
+                self.reply(200, RECENT_RESEARCH.status())
+            except (ChatGPTError, OSError, ValueError):
+                self.reply(400, {"error": "Could not open the Last30days connection."})
             return
         if route == "/api/ollama/web-search":
             try:
@@ -2217,6 +2605,25 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self.reply(404, {"error": "Help could not be loaded."})
         elif route in (
+            "/vendor/vad/ort.wasm.min.mjs",
+            "/vendor/vad/ort-wasm-simd-threaded.mjs",
+            "/vendor/vad/ort-wasm-simd-threaded.wasm",
+            "/vendor/vad/silero_vad_v5.onnx",
+        ):
+            name = Path(route).name
+            package = "@ricky0123/vad-web" if name.endswith(".onnx") else "onnxruntime-web"
+            kind = {
+                ".mjs": "text/javascript; charset=utf-8",
+                ".wasm": "application/wasm",
+                ".onnx": "application/octet-stream",
+            }[Path(name).suffix]
+            try:
+                content = (ROOT / "node_modules" / package / "dist" / name).read_bytes()
+            except OSError:
+                self.reply(404, {"error": "Speech detection is unavailable. Run npm ci."})
+                return
+            self.reply(200, content, kind)
+        elif route in (
             "/vendor/camera/camera.worker.js",
             "/vendor/camera/wasm/vision_wasm_internal.js",
             "/vendor/camera/wasm/vision_wasm_internal.wasm",
@@ -2274,6 +2681,10 @@ class Handler(BaseHTTPRequestHandler):
             "/music-continuous-tempo.mjs",
             "/music-timing.mjs",
             "/avatar-commands.mjs",
+            "/visual-workspace.mjs",
+            "/knowledge-map.mjs",
+            "/world-map.mjs",
+            "/astronomy-workspace.mjs",
         ):
             self.reply(
                 200, (ROOT / "web" / route[1:]).read_bytes(), "text/javascript; charset=utf-8"
@@ -2364,6 +2775,7 @@ class Handler(BaseHTTPRequestHandler):
             "/voice-library.js",
             "/speech-chunks.js",
             "/listen.js",
+            "/speech-detector.js",
             "/message-format.js",
             "/message-translation.js",
             "/microphone-indicator.js",
@@ -2391,6 +2803,7 @@ class Handler(BaseHTTPRequestHandler):
             "/jarvis-scene.js",
             "/jarvis-webgl.js",
             "/jarvis.js",
+            "/jarvis-assistant.js",
             "/assets/jarvis/bright-stars.json",
             "/assets/jarvis/earth-borders.json",
             "/assets/jarvis/earth-capitals.json",
@@ -2415,7 +2828,6 @@ class Handler(BaseHTTPRequestHandler):
             "/library.js",
             "/topics.js",
             "/knowledge.js",
-            "/project-orbit.js",
             "/memory.js",
             "/reminders.js",
             "/notifications.js",
@@ -2466,6 +2878,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = store.knowledge_detail(kind, identifier, offset)
                 elif kind:
                     result = store.browse_knowledge(kind, query.get("query", [""])[0], offset)
+                elif query.get("map") == ["1"]:
+                    result = {"branches": store.knowledge_map()}
                 elif query.get("overview") == ["1"]:
                     result = {"counts": store.knowledge_counts()}
                 else:
@@ -2488,6 +2902,51 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route == "/api/visual/world":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                data = self.json_body(40000)
+                if data.get("action") != "cancel" and not online_allowed(
+                    data_store().effective_settings()
+                ):
+                    raise ValueError(ONLINE_DISABLED)
+                if data.get("action") == "cancel":
+                    request_id = data.get("requestId")
+                    if not isinstance(request_id, str) or not re.fullmatch(
+                        r"[a-f0-9-]{36}", request_id
+                    ):
+                        raise ValueError("Invalid map request identifier.")
+                    with WORLD_CONTEXT_LOCK:
+                        cancel = WORLD_CONTEXT_JOBS.get(request_id)
+                        if cancel:
+                            cancel.set()
+                    result = {"cancelled": bool(cancel)}
+                elif data.get("action") == "settings":
+                    result = WORLD_MAP.key_settings(self.server.server_port)
+                elif data.get("action") == "keys":
+                    result = WORLD_MAP.save_keys(data.get("keys"), self.server.server_port)
+                elif data.get("action") == "context":
+                    result = resolve_world_context(data, self.server.server_port)
+                elif "selection" in data:
+                    result = WORLD_MAP.select(data["selection"], self.server.server_port)
+                elif "place" in data:
+                    result = WORLD_MAP.locate(
+                        data["place"],
+                        self.server.server_port,
+                        near=data.get("near"),
+                        kind=data.get("placeType", "auto"),
+                    )
+                else:
+                    result = {
+                        "origin": WORLD_MAP.start(self.server.server_port),
+                        "settings": WORLD_MAP.key_settings(self.server.server_port),
+                    }
+                self.reply(200, result)
+            except (OSError, ValueError, ChatGPTError, RequestCancelled) as error:
+                self.reply(503, {"error": str(error)})
+            return
         if route == "/api/music/library/metadata":
             self.music_library(route)
             return
@@ -2631,7 +3090,12 @@ class Handler(BaseHTTPRequestHandler):
                 clock = validate_clock(body.get("client_clock"))
                 day = briefing_now(clock).date().isoformat()
                 state = automatic_briefing_state(store, day)
-                if state != "available" or not store.effective_settings()["dailyBriefingAuto"]:
+                values = store.effective_settings()
+                if (
+                    state != "available"
+                    or not values["dailyBriefingAuto"]
+                    or briefing_now(clock).strftime("%H:%M") < values["dailyBriefingTime"]
+                ):
                     self.reply(200, {"date": day, "played": state == "played"})
                     return
                 briefing = compose_briefing(GOOGLE_CONNECTION, briefing_settings, clock, location)
@@ -2801,6 +3265,17 @@ class Handler(BaseHTTPRequestHandler):
             except (ChatGPTError, OSError, StorageError):
                 self.reply(400, {"error": "Could not update the Google connection."})
             return
+        if route == "/api/last30days":
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                self.reply(200, RECENT_RESEARCH.save_credentials(self.json_body()))
+            except ValueError as error:
+                self.reply(400, {"error": str(error)})
+            except (ChatGPTError, OSError):
+                self.reply(400, {"error": "Could not save the Last30days connection."})
+            return
         if route == "/api/ollama/web-search":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -2894,6 +3369,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/transcribe",
             "/api/recognition/prepare",
             "/api/speech/prepare",
+            "/api/speech/finish-answer",
             "/api/speech/synthesize",
             "/api/speech/stream",
             "/api/speech/ensure",
@@ -2959,9 +3435,20 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
-                body = self.json_body(4096)
+                body = self.json_body(65536)
                 scheduler = reminder_scheduler()
-                if body.get("action") == "delete" and set(body) == {"action", "id"}:
+                if body.get("action") == "schedule-save":
+                    scheduler.save_schedule(body, datetime.now(timezone.utc))
+                    self.reply(200, {"schedules": scheduler.schedules.list()})
+                elif body.get("action") == "schedule-enable":
+                    scheduler.schedules.enable(
+                        body.get("id"), body.get("enabled"), datetime.now(timezone.utc)
+                    )
+                    self.reply(200, {"schedules": scheduler.schedules.list()})
+                elif body.get("action") == "schedule-delete":
+                    scheduler.delete_schedule(body.get("id"))
+                    self.reply(200, {"schedules": scheduler.schedules.list()})
+                elif body.get("action") == "delete" and set(body) == {"action", "id"}:
                     self.reply(200, {"item": scheduler.delete(body["id"])})
                 elif body.get("action") == "claim-voice" and set(body) == {"action", "id"}:
                     claim = scheduler.claim_voice(body["id"]) if reminder_voice_enabled() else None
@@ -3265,7 +3752,12 @@ class Handler(BaseHTTPRequestHandler):
                     },
                 )
             return
-        if route in ("/api/speech/synthesize", "/api/speech/prepare", "/api/speech/stream"):
+        if route in (
+            "/api/speech/synthesize",
+            "/api/speech/prepare",
+            "/api/speech/stream",
+            "/api/speech/finish-answer",
+        ):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
@@ -3275,8 +3767,22 @@ class Handler(BaseHTTPRequestHandler):
                 if route == "/api/speech/prepare":
                     self.reply(200, SPEECH.prepare(body.get("voice")))
                     return
+                pending = body.get("pendingAnswer")
+                if pending is not None and (
+                    not isinstance(pending, str) or not 1 <= len(pending) <= 64
+                ):
+                    raise ValueError("Invalid pending answer identifier.")
+                persist = body.get("cacheAudio") is True
+                if route == "/api/speech/finish-answer":
+                    if not pending:
+                        raise ValueError("Missing pending answer identifier.")
+                    if SPEECH.audio_cache is not None:
+                        with SPEECH.lock:
+                            SPEECH.audio_cache.finish_answer(pending, persist)
+                    self.reply(200, {"ok": True})
+                    return
                 values = data_store().effective_settings()
-                cache_audio = body.get("cacheAudio") is True
+                cache_audio = pending or persist
                 if route == "/api/speech/stream":
                     if not values["xttsAudioStreaming"]:
                         raise ValueError("XTTS audio streaming is disabled in settings.")
@@ -3706,6 +4212,7 @@ class Handler(BaseHTTPRequestHandler):
                     search_saved_memory = data.get("search_saved_memory", False)
                     location = validate_location(data.get("location"))
                     client_clock = validate_clock(data.get("client_clock"))
+                    visual_context = validate_visual_context(data.get("visual_context"))
                     source_id = data.get("reference_message_id")
                     attachments = decode_attachments(data.get("attachments"), limits=values)
                     if isinstance(question, str) and not question.strip() and attachments:
@@ -3884,6 +4391,7 @@ class Handler(BaseHTTPRequestHandler):
                             "idle_conversation": idle_conversation,
                             "daily_command": daily_command,
                             "search_saved_memory": search_saved_memory,
+                            "visual_context": visual_context,
                         },
                         daemon=True,
                     ).start()
@@ -4050,6 +4558,7 @@ if __name__ == "__main__":
     server.daemon_threads = True
     args.port = server.server_port
     music_index_stop = threading.Event()
+    schedules_stop = threading.Event()
     threading.Thread(target=watch_music_index, args=(music_index_stop,), daemon=True).start()
     try:
         GOOGLE_SYNC = GoogleCalendarSync(
@@ -4060,6 +4569,7 @@ if __name__ == "__main__":
         elevenlabs_limit_monitor()
         start_resource_services(args.port)
         ensure_chat()
+        threading.Thread(target=watch_schedules, args=(schedules_stop,), daemon=True).start()
         topic_organizer().start()
         try:
             prepare_home_connection()
@@ -4088,6 +4598,7 @@ if __name__ == "__main__":
         pass
     finally:
         music_index_stop.set()
+        schedules_stop.set()
         with CHAT_STATE_LOCK:
             if AUTO_SUMMARY_CANCEL is not None:
                 AUTO_SUMMARY_CANCEL.set()
@@ -4095,6 +4606,7 @@ if __name__ == "__main__":
             CODEX_LIMITS.close()
         if ELEVENLABS_LIMITS is not None:
             ELEVENLABS_LIMITS.close()
+        WORLD_MAP.close()
         DEVELOPMENT_TASKS.close()
         if COMPONENTS is not None:
             COMPONENTS.close()

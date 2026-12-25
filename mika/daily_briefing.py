@@ -268,7 +268,7 @@ def compose_briefing(
                 location,
                 language,
                 settings["weatherProvider"],
-                settings["weatherRefreshMinutes"],
+                int(settings["weatherRefreshMinutes"]),
                 start,
                 end,
             )

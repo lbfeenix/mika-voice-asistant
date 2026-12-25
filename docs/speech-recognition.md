@@ -70,6 +70,9 @@ voice-model preparation overlay or long status block above the chat.
 The microphone button in the header toggles listening and shows its current state.
 It remains available when the chat is hidden. Enabled listening is distinguished from
 actual speech capture and temporary pauses during a reply.
+When you return to the page, Mika resumes the microphone’s audio context if suspended.
+If samples stop arriving, Mika tries to recover with the same microphone and preserves the
+voice conversation. If audio fails to resume, she reports a listening error.
 
 | Microphone state | Button appearance | Meaning |
 | --- | --- | --- |
@@ -131,9 +134,23 @@ It is not a cough detector or a ban on the word “konec”; confidently recogni
 The API returns the selected mode as `quality_level`. Manual comparison transcription remains unfiltered.
 
 - No cloud recognizer or separate neural wake-word detector is used. Local Whisper transcribes short segments
-  even while waiting for the address. Unaddressed speech outside an open conversation is not passed to the model.
-- The browser detects speech by signal level and splits it after a pause.
-  **Pause before starting a question** requires continuous silence before speech begins while waiting to be addressed (2 s by default, can be disabled or set to up to 5 s). This condition does not apply during an open conversation or dictation.
+  even while Mika waits for her name. Outside an open conversation, Mika sends only questions addressed to her to the model.
+- **Pause before starting a question** defaults to 2 s. While Mika waits to be addressed, it
+  starts at the end of the last speech, even after transcription. Disable it or choose 0.5 to 5 s.
+  Open conversations and dictation skip this requirement.
+  With **Use Silero VAD for automatic listening** enabled, Mika processes each 32 ms audio frame
+  locally in a browser worker. Only detected speech reaching the volume threshold restarts the
+  pause. The header shows **Waiting for quiet**. Typing and chair squeaks count toward quiet
+  time when classified as noise. Other voices and some coughs can restart the wait.
+
+  Mika retains the original audio until classification. With Silero disabled she uses volume
+  alone. If loading fails or processing falls three seconds behind, Mika shows a warning in
+  microphone settings and falls back to volume detection. For missing libraries, run `npm ci`
+  from the project root and restart Mika.
+
+  By default Mika needs 160 ms of speech at onset. With Silero, only the beginning needs to
+  cross the volume threshold. Mika preserves softer syllables classified as speech and tolerates
+  dips totaling up to 80 ms, retaining audio from the start of the wake phrase.
   **Pause that ends a question** remains a separate setting that determines when transcription of a captured segment begins.
   Up to 0.5 s before detected onset is retained. Subsequent transcription uses [Silero VAD](https://github.com/snakers4/silero-vad) from [faster-whisper](https://github.com/SYSTRAN/faster-whisper).
 - Lower the threshold (e.g. -48 dBFS) if quiet speech is missed; raise it if noise triggers too often.

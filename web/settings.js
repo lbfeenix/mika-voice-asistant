@@ -52,18 +52,15 @@
     'remarkQuietHours',
     'remarkGestures',
     'avatarEnabled',
-    'projectBubblesVisible',
     'avatarLimitFps',
     'avatarIdle',
-    'jarvisShowEffects',
-    'jarvisShowSolarSystem',
-    'jarvisSunCentered',
     'avatarLookAt',
     'avatarEmotions',
     'avatarRandomIdle',
     'musicDance',
     'musicDanceRandomTurning',
     'webSearch',
+    'last30daysEnabled',
     'llmEnabled',
     'llmRequestLogging',
     'browserLocation',
@@ -137,6 +134,7 @@
     'remarkQuietStart',
     'remarkQuietEnd',
     'googleTaskReminderTime',
+    'dailyBriefingTime',
     'assistantAddress',
     'staticLocation',
     'profileDisplayName',
@@ -298,7 +296,12 @@
           : typeof value === 'string' &&
             value.length <= (limits[id] || (selects.includes(id) ? 256 : 80)) &&
             (!fixedSelects.has(id) || Array.from(el(id).options).some((o) => o.value === value)) &&
-            (!['googleTaskReminderTime', 'remarkQuietStart', 'remarkQuietEnd'].includes(id) ||
+            (![
+              'googleTaskReminderTime',
+              'dailyBriefingTime',
+              'remarkQuietStart',
+              'remarkQuietEnd',
+            ].includes(id) ||
               /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) &&
             (id !== 'avatarGroundColor' || /^#[0-9a-fA-F]{6}$/.test(value)) &&
             (id !== 'assistantAddress' || !!value.trim());
@@ -704,6 +707,24 @@
     },
     has: (id) => explicit.has(id),
     flush,
+    saveWorkspaceAstronomy(preference) {
+      values.workspaceAstronomy = preference;
+      explicit.add('workspaceAstronomy');
+      outbox.workspaceAstronomy = preference;
+      return flush();
+    },
+    async saveWorkspaceAvatarPosition(position) {
+      await flush();
+      const operation = chain
+        .catch(() => {})
+        .then(async () => {
+          await request('/api/settings', { values: { workspaceAvatarPosition: position } }, false);
+          values.workspaceAvatarPosition = position;
+          explicit.add('workspaceAvatarPosition');
+        });
+      chain = operation.catch(() => {});
+      return operation;
+    },
     async savePixyCenter(center) {
       await flush();
       const operation = chain
@@ -1414,6 +1435,9 @@
       ? config.values.emojiMappings
       : defaults.emojiMappings;
     values.cameraPixyCenter = config.values?.cameraPixyCenter ?? defaults.cameraPixyCenter;
+    values.workspaceAvatarPosition =
+      config.values?.workspaceAvatarPosition ?? defaults.workspaceAvatarPosition;
+    values.workspaceAstronomy = config.values?.workspaceAstronomy ?? defaults.workspaceAstronomy;
     values.avatarGroundAppearance = {
       ...defaults.avatarGroundAppearance,
       ...config.values?.avatarGroundAppearance,

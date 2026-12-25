@@ -33,6 +33,7 @@ let window, backend, tray, pointerTimer, options, appURL;
 let quitting = false;
 let stopped = false;
 let mode = 'window';
+let maximized = false;
 let normalBounds, companionBounds;
 let ignoring = false;
 let resizing = null;
@@ -45,7 +46,16 @@ else {
 }
 
 function state() {
-  return { mode, alwaysOnTop: options.alwaysOnTop, clickThrough: options.clickThrough };
+  return {
+    mode,
+    maximized,
+    alwaysOnTop: options.alwaysOnTop,
+    clickThrough: options.clickThrough,
+  };
+}
+
+function publishState() {
+  window.webContents.send('mika:desktop-state', state());
 }
 
 function showWindow() {
@@ -61,24 +71,40 @@ function ignore(value) {
   window.setIgnoreMouseEvents(value, { forward: true });
 }
 
-function setMode(next) {
-  resizing = null;
+function rememberBounds() {
   if (mode === 'window') normalBounds = window.getBounds();
   else companionBounds = window.getBounds();
+}
+
+function applyBounds() {
+  const saved = mode === 'window' ? normalBounds : companionBounds;
+  const bounds = maximized ? window.getBounds() : saved;
+  const { workArea } = screen.getDisplayMatching(bounds);
+  window.setBounds(maximized ? workArea : fitBounds(saved, workArea));
+}
+
+function setMode(next) {
+  resizing = null;
+  if (!maximized) rememberBounds();
   if (next !== mode) {
     mode = next;
+    maximized = false;
     ignore(false);
   }
-  const bounds = mode === 'window' ? normalBounds : companionBounds;
-  window.setBounds(fitBounds(bounds, screen.getDisplayMatching(bounds).workArea));
+  applyBounds();
   window.setAlwaysOnTop(mode === 'companion' && options.alwaysOnTop);
-  window.webContents.send('mika:desktop-state', state());
+  publishState();
   showWindow();
 }
 
 function command(name) {
   if (name === 'window' || name === 'companion') setMode(name);
-  else if (name === 'top') {
+  else if (name === 'maximize') {
+    resizing = null;
+    if (!maximized) rememberBounds();
+    maximized = !maximized;
+    applyBounds();
+  } else if (name === 'top') {
     options.alwaysOnTop = !options.alwaysOnTop;
     setMode(mode);
   } else if (name === 'click-through') {
@@ -224,7 +250,7 @@ async function start() {
       resizing = null;
       return;
     }
-    if (!EDGES.has(edge) || window.isMinimized()) return;
+    if (!EDGES.has(edge) || window.isMinimized() || maximized) return;
     const bounds = window.getBounds();
     resizing = {
       edge,

@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 18. prosince 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 25. prosince 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md).
 Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -114,18 +114,6 @@ V nabídce **Otevřít** v hudebním přehrávači umožnit ukládat a otevírat
 playlisty YouTube Music a později i na skladby nebo playlisty SoundCloudu. Odkazy otevírat
 v přihlášeném prohlížeči a pro ovládání přehrávání využít dostupnou mediální relaci Windows.
 
-## 💡 Jarvis: další rozvoj holografického zobrazení
-
-Záměr potvrzený uživatelem 20. listopadu 2026.
-
-Dále jej postupně rozšiřovat a dolaďovat podle zkušeností z používání a domluvy s uživatelem, zejména jeho vizuální podobu, reakce na zvuk a interakce. Konkrétní nové funkce, jejich rozsah a prioritu určit průběžně; současný zápis nestanovuje pevný seznam rozšíření. Při rozvoji zachovat přehlednost, možnost přepínat mezi režimy Jarvis a Avatar a ověřovat výkon při běžném hlasovém provozu.
-
-Navrhnout další vrstvy Země pro zajímavá místa, města mimo současný výběr hlavních měst a nadmořské výšky. Zohlednit přehlednost, zdroje dat a výkon. Současné vrstvy popisuje [dokumentace Jarvise](docs/avatar.cs.md#režim-zobrazení-jarvis).
-
-Námět uživatele z 20. listopadu 2026: při povelu k tanci podle hudby u Jarvise zapnout hudební vizualizaci jeho vln. Vlnění řídit skutečnou amplitudou a frekvenčním spektrem snímané hudby; hlasitost ovlivní velikost vln a frekvenční složky jejich tvar. Využít hudební vstup aplikace, aby vizualizace fungovala také při snímání systémového zvuku, nejen mikrofonu. Zatím pouze zaznamenat do budoucích úkolů, neimplementovat. Další náměty z této diskuse, například vlastní úklonu hologramu, do seznamu nepřidávat.
-
-Další náměty pro Jarvise jsou v místních poznámkách `.local/jarvis-inspirace.md`.
-
 ## 💡 Kamera: přítomnost, pozdravy a rozbor obrazu
 
 Náměty potvrzené uživatelem 13. listopadu 2026. Uživatel má EMEET PIXY Dual-Camera PTZ 4K Webcam.
@@ -194,6 +182,17 @@ Námět uživatele z 20. listopadu 2026; nyní pouze zaznamenat k pozdějšímu 
 - **Přepínání a uložení:** domyslet jednoduché ovládání, chování při přepnutí během rozhovoru a rozsah společných oproti profilovým nastavením. Upravitelná data profilů držet mimo aplikační kód; navázat na `.local/config.json` a `config.defaults.json` se zachováním uživatelských úprav a explicitně prázdných hodnot.
 - **Sady hlášek:** dohoda z 21. listopadu 2026: profil odkazuje na samostatně uloženou sadu originálů a připravených jazykových a rodových variant. Různé osobnosti mohou mít jiné formulace i tón. Umožnit společný základ s vlastními odlišnostmi; běžná úprava jednoho profilu nesmí nechtěně změnit druhý. Přepnutí profilu pouze vybere uloženou odpovídající variantu, bez automatického převodu či stahování; chybějící varianty označí jako nesoulad. Nabídnout ruční přípravu pro všechny existující profily během jednoho načtení modelu. Rozsah společného či profilového nastavení jazyka a údajů uživatele zůstává k domyšlení.
 
+## 💡 Rozšíření interaktivního vizuálního prostoru
+
+- Doplnit volitelný pohled avatara a ukázání rukou na objekt. Směr gesta přizpůsobit poloze
+  objektu, poloze malé Miky a záběru kamery.
+- Nabídnout volitelné automatické otevření vizualizace podle tématu rozhovoru.
+- Podle potřeby přidat zobrazení dokumentů, grafů, hudby, obrázků a přehledů počasí.
+- Rozhodnout o dalším využití ručně ovládané astronomické scény, například pro komentovanou
+  prohlídku sluneční soustavy nebo výklad o magnetickém poli Země.
+- Zvážit využití jednotlivých kruhů Jarvise pro zobrazení vytížení CPU, GPU a využití paměti.
+  Inspirací je [prostorové uspořádání kruhů v čase 0:21](https://www.youtube.com/watch?v=mSBn5UU6Y38&t=21s).
+
 ## 💡 Rozšíření relevantní dlouhodobé paměti
 
 - Vyhodnotit sémantické vyhledávání, synonyma a případné embeddingy pro lepší výběr relevantních údajů z paměti.
@@ -260,7 +259,7 @@ Navazující rozšíření původního záměru z 20. listopadu 2026.
   konkrétní úlohy a předvyplnění zadání v panelu zvoleného agenta.
   [Claude Code ve VS Code](https://code.claude.com/docs/en/vs-code)
 
-## 💡 Znalostní bubliny
+## 💡 Znalosti: přehledy a odkazy v chatu
 
 - **Poznámky v chatu.** Doplnit odkaz z odpovědi na konkrétní položku nalezenou při hledání
   v Paměti na vyžádání.
@@ -268,6 +267,14 @@ Navazující rozšíření původního záměru z 20. listopadu 2026.
   záložka Další plány) a případně v uložených pamětech. Přehled zobrazit jako běžnou odpověď
   modelu v Markdownu s odkazy na skutečně použité zdroje. Podobu tlačítek řešit, až bude jasné,
   které akce mají v přehledech smysl.
+
+## ✔️ Interaktivní vizuální prostor Miky
+
+Schváleno 22. prosince 2026. Všech osm etap je dokončeno. Další náměty jsou v části
+[Rozšíření interaktivního vizuálního prostoru](#-rozšíření-interaktivního-vizuálního-prostoru).
+Ovládání, příklady a instalaci volitelné mapy popisuje
+[Interaktivní vizuální prostor](docs/avatar.cs.md#interaktivní-vizuální-prostor).
+Samostatné rešerše a jejich zdroje popisuje [Last30days](docs/model-providers.cs.md#last30days-aktuální-veřejná-diskuse).
 
 ## ❌ 3D prostředí avatara
 

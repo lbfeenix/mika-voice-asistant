@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 import wave
 
 from mika.file_storage import atomic_bytes, digest
@@ -13,6 +14,8 @@ VERSION = 1
 MAX_AUDIO_BYTES = 4 * 1024**2
 MAX_CACHE_BYTES = 128 * 1024**2
 MAX_ENTRIES = 512
+MAX_PENDING_CLIPS = 8
+PENDING_SECONDS = 300
 WAV_NAME = re.compile(r"[0-9a-f]{64}\.wav")
 
 
@@ -21,6 +24,7 @@ class SpeechAudioCache:
         directory = Path(directory)
         self.directory = directory / "speech-audio-cache"
         self.index = directory / "speech-audio-cache.json"
+        self.pending = {}
 
     @staticmethod
     def key(settings):
@@ -58,6 +62,22 @@ class SpeechAudioCache:
         except OSError:
             pass
         return data, {"load_seconds": 0, "synthesis_seconds": 0, "audio_seconds": round(seconds, 2)}
+
+    def store_clip(self, policy, key, description, data):
+        if policy is True:
+            self.save(key, description, data)
+        elif isinstance(policy, str) and len(data) <= MAX_AUDIO_BYTES:
+            # A streaming answer may grow past five words after its first sentence.
+            self.pending[policy, key] = (time.monotonic(), description, data)
+            while len(self.pending) > MAX_PENDING_CLIPS:
+                del self.pending[next(iter(self.pending))]
+
+    def finish_answer(self, token, persist):
+        for group, key in list(self.pending):
+            if group == token:
+                created, description, data = self.pending.pop((group, key))
+                if persist and time.monotonic() - created < PENDING_SECONDS:
+                    self.save(key, description, data)
 
     def save(self, key, description, data):
         if len(data) > MAX_AUDIO_BYTES:

@@ -461,7 +461,7 @@ class Speech:
             with wave.open(io.BytesIO(data), "rb") as audio:
                 seconds = audio.getnframes() / audio.getframerate()
             if key:
-                self.audio_cache.save(key, description, data)
+                self.audio_cache.store_clip(cache_audio, key, description, data)
             return data, {
                 "load_seconds": round(loaded, 2),
                 "synthesis_seconds": round(elapsed, 2),
@@ -539,7 +539,9 @@ class Speech:
                         packet = {name: value for name, value in packet.items() if name != "audio"}
                         packet["wav"] = base64.b64encode(audio).decode("ascii")
                     elif packet["event"] == "done" and key and chunks:
-                        self.audio_cache.save(key, description, join_wav_chunks(chunks))
+                        self.audio_cache.store_clip(
+                            cache_audio, key, description, join_wav_chunks(chunks)
+                        )
                     yield packet
         finally:
             self.lock.release()

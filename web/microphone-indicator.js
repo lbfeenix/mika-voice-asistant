@@ -28,7 +28,8 @@
     const state = microphoneAvailable
       ? alert || (warning ? 'warning' : current.state)
       : 'unavailable';
-    let text = t(labels[state]);
+    const waitingForSilence = state === 'standby' && current.waitingForSilence;
+    let text = t(waitingForSilence ? 'Waiting for quiet' : labels[state]);
     if (active && !alert)
       text +=
         ' · ' +
@@ -41,7 +42,7 @@
     );
     tooltip.textContent = action + ' · ' + text;
     window.dispatchEvent(
-      new CustomEvent('hlas:microphone-indication', { detail: { state, text } }),
+      new CustomEvent('hlas:microphone-indication', { detail: { state, text, waitingForSilence } }),
     );
     countdown.hidden = !warning || !!alert;
     countdown.textContent = countdown.hidden

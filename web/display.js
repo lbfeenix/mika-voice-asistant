@@ -11,6 +11,7 @@
     frames = [],
     busy = false;
   const stage = el('avatarStage'),
+    workspace = el('visualWorkspace'),
     frameLayer = document
       .getElementById('displayAvatarPictureFrameTemplate')
       .content.firstElementChild.cloneNode(true);
@@ -30,16 +31,17 @@
   let renderedFrame = null;
   function layoutFrame() {
     if (frameLayer.hidden || !renderedFrame) return;
+    const surface = frameLayer.parentElement;
     // Expand only the decorative layer into the page padding, keeping the avatar view fixed.
-    const main = stage.closest('main'),
+    const main = surface.closest('main'),
       padding = main ? getComputedStyle(main) : null;
     const topPadding = parseFloat(padding?.paddingTop) || 0,
       bottomPadding = parseFloat(padding?.paddingBottom) || 0;
     const leftPadding = parseFloat(padding?.paddingLeft) || 0,
       rightPadding = parseFloat(padding?.paddingRight) || 0;
     frameLayer.style.inset = `${-topPadding}px ${-rightPadding}px ${-bottomPadding}px ${-leftPadding}px`;
-    const width = stage.clientWidth + leftPadding + rightPadding,
-      height = stage.clientHeight + topPadding + bottomPadding;
+    const width = surface.clientWidth + leftPadding + rightPadding,
+      height = surface.clientHeight + topPadding + bottomPadding;
     const size = Math.min(renderedFrame.cornerSize, width / 2, height / 2);
     const scale = size / renderedFrame.sourceUnit;
     const tileWidth = renderedFrame.sideSize[0] * scale;
@@ -95,7 +97,11 @@
     const selected = el('avatarPictureFrame').value;
     const frame = frames.find((item) => item.id === selected);
     frameLayer.hidden = mode !== 'image' || !frame;
-    stage.dataset.frameVisible = String(!frameLayer.hidden);
+    for (const surface of [stage, workspace]) {
+      surface.dataset.frameVisible = String(
+        surface === frameLayer.parentElement && !frameLayer.hidden,
+      );
+    }
     if (frameLayer.hidden) return;
     if (renderedFrame !== frame) {
       renderedFrame = frame;
@@ -106,7 +112,11 @@
     }
     layoutFrame();
   }
-  if (window.ResizeObserver) new ResizeObserver(layoutFrame).observe(stage);
+  if (window.ResizeObserver) {
+    const observer = new ResizeObserver(layoutFrame);
+    observer.observe(stage);
+    observer.observe(workspace);
+  }
   window.addEventListener('resize', layoutFrame);
   async function refreshFrames() {
     const catalog = await request('/assets/frames/catalog.json');
@@ -161,14 +171,15 @@
     const background =
         mode === 'application' ? 'gradient' : mode === 'fullscreen' ? 'transparent' : mode,
       border = mode === 'application' ? 'application' : mode === 'image' ? 'picture' : 'none';
-    const identifier = el('avatarBackgroundImage').value,
-      stage = el('avatarStage');
-    stage.dataset.background = background;
-    stage.dataset.border = border;
-    stage.style.backgroundImage =
-      background === 'image' && identifier
-        ? `url("/api/display/image?id=${encodeURIComponent(identifier)}")`
-        : '';
+    const identifier = el('avatarBackgroundImage').value;
+    for (const surface of [stage, workspace]) {
+      surface.dataset.background = background;
+      surface.dataset.border = border;
+      surface.style.backgroundImage =
+        background === 'image' && identifier
+          ? `url("/api/display/image?id=${encodeURIComponent(identifier)}")`
+          : '';
+    }
     el('displayPictureFields').hidden = mode !== 'image';
     el('displayImageFields').hidden = background !== 'image';
     el('displayFrameFields').hidden = mode !== 'image';
@@ -272,6 +283,11 @@
     });
   });
   window.addEventListener('hlas:display-settings', apply);
+  window.addEventListener('hlas:workspace-layout', ({ detail }) => {
+    const surface = detail.active ? workspace : stage;
+    if (frameLayer.parentElement !== surface) surface.append(frameLayer);
+    applyFrame(el('avatarDisplayMode').value);
+  });
   apply();
   settings.ready
     .then(refresh)

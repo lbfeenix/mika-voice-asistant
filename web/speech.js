@@ -9,6 +9,7 @@
   const speechDisabled = 'Voice playback is disabled.';
   let lastAnswer = '',
     lastAnswerKey = null,
+    lastRecording = null,
     activeAnswerTurn = null,
     session = null,
     generation = 0,
@@ -194,6 +195,18 @@
     buttons();
   }
   function finish(s) {
+    if (valid(s) && s.final && !s.producing && s.pendingAnswer) {
+      fetch('/api/speech/finish-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Local-Token': s.cacheToken },
+        body: JSON.stringify({ pendingAnswer: s.pendingAnswer, cacheAudio: s.cacheAudio }),
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error('Could not finalize the speech cache.');
+        })
+        .catch((error) => console.warn(error));
+      s.pendingAnswer = null;
+    }
     if (
       !valid(s) ||
       s !== session ||
@@ -244,7 +257,49 @@
       );
     buttons();
   }
+  function queueAnswer(s, text, final, segment = true) {
+    const parts = segment ? s.parser.push(text, final) : [text];
+    if (!final && !parts.length) return;
+    // Eligibility belongs to the whole answer, never to an individual sentence.
+    const words = SpeechChunks.clean(text).match(/[\p{L}\p{N}]+(?:['’‑-][\p{L}\p{N}]+)*/gu) || [];
+    s.shortAnswer = words.length > 0 && words.length <= 5;
+    s.final = final;
+    s.cacheAudio = final && s.shortAnswer;
+    s.text.push(...parts);
+    if (!s.recording) {
+      const settings = JSON.stringify([
+        s.voice,
+        s.speed,
+        s.elevenLabsModel,
+        s.audioStreaming,
+        preference('speechLeadInMs', 125),
+        segment,
+        s.parser.maxChars,
+        s.parser.minClauseChars,
+        s.parser.splitClauses,
+      ]);
+      s.recording =
+        final && lastRecording?.answer === text && lastRecording.settings === settings
+          ? lastRecording
+          : { settings, clips: [] };
+    }
+    s.recording.answer = text;
+  }
+  async function waveItem(s, text, cues, blob, duration) {
+    const url = URL.createObjectURL(blob);
+    s.urls.add(url);
+    let stream = null;
+    if (window.HlasAudioStream?.Output) {
+      stream = new window.HlasAudioStream.Playback(cues);
+      stream.appendBytes(new Uint8Array(await blob.arrayBuffer()));
+      stream.complete();
+      if (!valid(s)) return null;
+    }
+    return { url, blob, stream, cues, text, index: ++s.produced, duration };
+  }
   async function synthesize(s, text, enqueue) {
+    const saved = s.recording?.clips[s.produced];
+    if (saved?.text === text) return waveItem(s, text, saved.cues, saved.blob, saved.duration);
     await window.HlasSettings?.beforeSend?.();
     if (!valid(s)) return null;
     const cues = s.cues || window.AvatarExpressions?.parse(SpeechChunks.clean(text)).cues || [];
@@ -265,6 +320,10 @@
     const app = await appResponse.json(),
       deadline = Date.now() + 300000;
     while (valid(s)) {
+      if (!s.final && s.shortAnswer) {
+        s.pendingAnswer ??= crypto.randomUUID();
+        s.cacheToken = app.csrf;
+      }
       const response = await fetch(
         s.audioStreaming ? '/api/speech/stream' : '/api/speech/synthesize',
         {
@@ -277,9 +336,11 @@
             speed: s.speed,
             model: s.elevenLabsModel || undefined,
             cacheAudio: s.cacheAudio || undefined,
-            voiceName: s.cacheAudio
-              ? voiceCatalog.find((voice) => voice.id === s.voice)?.name
-              : undefined,
+            pendingAnswer: !s.final && s.shortAnswer ? s.pendingAnswer : undefined,
+            voiceName:
+              s.cacheAudio || s.pendingAnswer
+                ? voiceCatalog.find((voice) => voice.id === s.voice)?.name
+                : undefined,
           }),
         },
       );
@@ -309,6 +370,7 @@
                     // XTTS can briefly generate slower than its audio plays.
                     stream: new window.HlasAudioStream.Playback(cues, 3),
                     cues,
+                    text,
                     index: ++s.produced,
                     load: packet.load_seconds,
                     synthesis: packet.synthesis_seconds,
@@ -323,6 +385,7 @@
                 item.url = URL.createObjectURL(item.blob);
                 s.urls.add(item.url);
                 item.duration = (item.stream.samples / item.stream.rate).toFixed(2);
+                rememberClip(s, item);
                 item.synthesis = packet.synthesis_seconds;
                 if (s === session && s.current === item) {
                   retainedUrl = item.url;
@@ -341,27 +404,12 @@
       }
       const blob = await response.blob();
       if (!valid(s)) return null;
-      const url = URL.createObjectURL(blob);
-      s.urls.add(url);
-      let stream = null;
-      if (window.HlasAudioStream?.Output) {
-        stream = new window.HlasAudioStream.Playback(cues);
-        stream.appendBytes(new Uint8Array(await blob.arrayBuffer()));
-        stream.complete();
-        if (!valid(s)) return null;
-      }
-      return {
-        url,
-        blob,
-        stream,
-        cues,
-        index: ++s.produced,
-        load: response.headers.get('X-Voice-Load-Seconds'),
-        synthesis: response.headers.get('X-Synthesis-Seconds'),
-        duration: response.headers.get('X-Audio-Seconds'),
-      };
+      return waveItem(s, text, cues, blob, response.headers.get('X-Audio-Seconds'));
     }
     return null;
+  }
+  function rememberClip(s, { text, blob, cues, duration, index }) {
+    if (s.recording && blob) s.recording.clips[index - 1] = { text, blob, cues, duration };
   }
   function waitForPreparation(promise, signal) {
     const stopped = () => Object.assign(new Error('Speech was stopped.'), { name: 'AbortError' });
@@ -393,6 +441,7 @@
       return;
     }
     const item = s.ready.shift();
+    if (s.recording) lastRecording = s.recording;
     s.current = item;
     playbackBlocked = false;
     window.dispatchEvent(
@@ -407,6 +456,8 @@
     retainedUrl = item.url || null;
     player.hidden = false;
     playbackKind = s.reaction ? 'reaction' : s.kind;
+    if (s.kind !== 'remark' && item.text)
+      window.dispatchEvent(new CustomEvent('hlas:speech-segment', { detail: { text: item.text } }));
     updateVolumes();
     if (item.stream) {
       window.dispatchEvent(
@@ -551,7 +602,10 @@
             }
           };
           const item = await synthesize(s, s.text[0], enqueue);
-          if (valid(s) && item) enqueue(item);
+          if (valid(s) && item) {
+            rememberClip(s, item);
+            enqueue(item);
+          }
         } catch (error) {
           if (valid(s) && error.name !== 'AbortError') fail(s, error);
         } finally {
@@ -573,7 +627,8 @@
     if (!automatic) stop(false);
     const s = begin('single', turn, messageKey);
     s.automatic = automatic;
-    s.text.push(...(segment && !wholeResponse() ? s.parser.push(text, true) : [text]));
+    if (segment) queueAnswer(s, text, true, !wholeResponse());
+    else s.text.push(text);
     s.segmented = s.text.length > 1;
     pump();
   }
@@ -893,8 +948,7 @@
     }
     if (s.final && phase !== 'done') return;
     try {
-      s.text.push(...s.parser.push(text, phase === 'done'));
-      s.final = phase === 'done';
+      queueAnswer(s, text, phase === 'done');
       pump(s);
       finish(s);
     } catch (error) {
@@ -904,7 +958,10 @@
   window.addEventListener('hlas:answer', (event) => {
     lastAnswer = event.detail.text || '';
     lastAnswerKey = event.detail.messageKey || null;
-    if (event.detail.reset) stop(false);
+    if (event.detail.reset) {
+      lastRecording = null;
+      stop(false);
+    }
     buttons();
     if (!available()) return;
     if (
@@ -1122,6 +1179,15 @@
       previewVocalReaction({ ...options, voice: el('speechVoice').value, reaction: true }),
     get busy() {
       return !!session || !player.paused;
+    },
+    get currentAnswerText() {
+      return session?.kind !== 'remark' ? session?.current?.text : undefined;
+    },
+    get currentAnswerTurn() {
+      return session?.kind !== 'remark' ? session?.turn : undefined;
+    },
+    get nextAnswerText() {
+      return session?.kind !== 'remark' ? session?.ready[0]?.text || session?.text[0] : undefined;
     },
     streamFrame() {
       return session?.current?.stream?.frame() || null;

@@ -63,24 +63,25 @@ weekends returns two separate groups.
 
 ## Daily briefing
 
-In **Settings → Integrations → Daily briefing**, choose the date and name days, open tasks,
+In **Settings → Calendar and reminders → Daily briefing**, choose the date and name days, open tasks,
 today's events and the weather forecast. Google options become available after you select their
 sources. Weather requires the integration to be enabled and a default or permitted location.
 The date is always available, and name days come from the selected calendar. The briefing includes
 all-day events and tasks with future or missing due dates. If a selected source fails, Mika reads
 the sections it can retrieve.
 
-With camera presence detection enabled, Mika automatically reads the briefing once per local day.
+With Daily briefing and camera presence detection enabled, Mika reads the briefing once per local
+day at or after the configured time. The default of 00:00 allows playback on the first detection.
 It waits for the selected voice and, if enabled, speech recognition to be ready. Playback starts
 while you are still in front of the camera and no other conversation or playback is active. The
 backend remembers successful playback after a restart and across open windows. Automatic playback
-has a separate switch that is available when the camera and speech synthesis are enabled.
+has a separate switch under Calendar and reminders. It requires the camera and speech synthesis.
 If the browser requires a gesture before playing sound, click **Enable audio**.
 
 At any time, say or type **“Mika, read me the daily briefing”**. Edit the trigger phrases for the
 current conversation language in **Settings → Event reactions → Daily briefing**. See active
 phrases in **Help → Commands**. Disabling the reaction or clearing its phrases prevents activation
-by command in that language. Presence-triggered playback has its own switch under Integrations.
+by command in that language. Presence-triggered playback has its own switch under Calendar and reminders.
 Mika builds the response directly from available sources, including when the language model is
 disabled. Depending on the hours available from MET Norway, the forecast may cover the rest of the day.
 
@@ -142,11 +143,48 @@ Verification: `node tests/test_location.cjs`, `python -m unittest tests.test_loc
 Local checks: `node tests/test_web_frontend.cjs`, `node tests/test_settings_view.cjs`,
 `python -m unittest tests.test_backend tests.test_chatgpt`.
 
+## Scheduled tasks
+
+In **Settings → Calendar and reminders → Scheduled tasks**, give the schedule a name, first date
+and time. Choose once, daily, weekly or monthly. Weekly schedules use the original weekday.
+Monthly schedules use the original day of the month or the last day in shorter months.
+The schedule keeps the local time in the browser’s time zone when you created it. Edit, disable or delete
+it at any time. The left panel shows upcoming runs of enabled schedules.
+
+- **Reminder** reads the text you enter or the schedule name.
+- **AI task** sends the prompt to the currently selected model and delivers a notification.
+  Choose web search or include up to 31 complete local days of conversations (up to 1,000 messages
+  and 100,000 characters) and available related project summaries. The selected model receives
+  the attached history. ChatGPT requires permission for background AI requests and online access.
+  For web search, configure Ollama and choose a model with tool support.
+
+**Examples of weekly tasks**
+
+- Mondays at 8:00 a.m. with 7 days of history. “Summarize last week’s projects. For each one,
+  tell me where we left off and what steps remain.”
+- Wednesdays at 9:00 a.m. with web search. “Summarize important news from the last seven days
+  about AI, Home Assistant, PHP and JavaScript. Include links to sources.”
+
+A one-time reminder is a **Reminder** scheduled **Once**. Mika automatically migrates existing
+local reminders to these schedules. The backend stores schedules and results in the
+`schedules` and `scheduled_runs` tables of `conversations.sqlite3`. It runs tasks while Mika is
+running, delivers results like reminders and shows the latest result beside each schedule.
+Recurring schedules show the next run and the planned and actual times of the last run.
+One-time schedules show their planned and actual run times. Older runs have an unknown start
+time if they predate run tracking.
+
+After downtime Mika processes at most one missed run and resumes at the next future date.
+Re-enabling a disabled schedule skips missed runs. Interruptions and errors appear as results.
+Recurring schedules continue at the next due time. Disabling a schedule cancels future runs
+and lets a request already in progress finish.
+
 ## Reminders
 
-The bell in the conversation toolbar opens **Notifications**, a separate history of fired reminders. Its badge counts unread entries. Select an entry to mark it read; opening the list, spoken playback and Windows delivery do not mark entries read. The list starts with the latest 20 entries; **Load more** retrieves older ones. Reminders, history and read state are stored in the shared `.local/conversations.sqlite3`, in the `reminders` and `notifications` tables, and survive restarts and deletion of the scheduled reminder. Delivery retries reuse the same entry. History starts with reminders fired after this feature is installed; previously completed reminders are not imported. Reminders and notification history, including read state, are included in database backups and restores. `notifications.reminder_id` is a foreign key to `reminders.id`; deleted reminders remain marked as deleted in the database to preserve each notification's source. On first startup, the original `reminders.json` and `notifications.sqlite3` are migrated automatically, including IDs and read state. The original files remain untouched and are no longer used after successful migration. Older notifications whose reminders were already deleted retain the original ID and text; unknown reminder timestamps remain null. Older backups do not contain this data.
+The bell in the conversation toolbar opens **Notifications**, a separate history of triggered reminders. Its badge counts unread entries. Select an entry to mark it read; opening the list, spoken playback and Windows delivery do not mark entries read. The list starts with the latest 20 entries; **Load more** retrieves older ones. Schedules, history and read state are stored in the shared `.local/conversations.sqlite3`, in the `schedules`, `scheduled_runs`, `reminders` and `notifications` tables, and survive restarts and deletion of the scheduled reminder. Delivery retries reuse the same entry. History starts with reminders triggered after this feature is installed; previously completed reminders are not imported. Reminders and notification history, including read state, are included in database backups and restores. `notifications.reminder_id` is a foreign key to `reminders.id`; the `reminders` table preserves notification sources after a schedule is deleted. On first startup, the original `reminders.json` and `notifications.sqlite3` are migrated automatically, including IDs and read state. The original files remain untouched and are no longer used after successful migration. Older notifications whose reminders were already deleted retain the original ID and text; unknown reminder timestamps remain null. Older backups do not contain this data.
 
-In **Settings → Reminders**, enter the text and a future date and time, then click **Add reminder**. Reminders are stored locally; the server checks their due times while running. The application page must be open for spoken playback.
+Create a **Reminder** in **Settings → Calendar and reminders → Scheduled tasks**. Choose **Once**
+for a one-time reminder. The server checks due times while running. Keep the application page
+open for spoken delivery.
 
 When a reminder is due, Mika tries spoken playback first. Windows delivers a notification if
 the toolbar audio control is muted, speech is disabled, the page is closed, resource saving is

@@ -68,6 +68,13 @@
     "cameraHeadTracking": false,
     "cameraHeadTurnStrength": 50,
     "cameraPixyCenter": null,
+    "workspaceAvatarPosition": { "x": 0, "y": 1 },
+    "workspaceAstronomy": {
+      "mode": "earth",
+      "magnetic": false,
+      "satellites": false,
+      "solarSystem": true
+    },
     "cameraPixyInvertX": false,
     "cameraPixyInvertY": false,
     "cameraPixyTracking": false,
@@ -97,6 +104,7 @@
     "developmentProjectPath": "",
     "weatherEnabled": true,
     "dailyBriefingAuto": true,
+    "dailyBriefingTime": "00:00",
     "dailyBriefingCalendar": true,
     "dailyBriefingDate": true,
     "dailyBriefingTasks": true,
@@ -131,6 +139,7 @@
     },
     "googleCalendarSyncSeconds": 60,
     "webSearch": true,
+    "last30daysEnabled": false,
     "localWebSearchProvider": "none",
     "ddgsSearchRegion": "auto",
     "profileEnabled": true,
@@ -417,6 +426,272 @@
     "contextAttachmentTextChars": 100000,
     "companionStates": [],
     "eventReactions": [
+      {
+        "id": "visual-world-next",
+        "event": "visual-world-next",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "ukaž další místo",
+            "další místo na mapě"
+          ],
+          "en": [
+            "show the next place",
+            "next place on the map"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Show the next geographic place in the active answer or map context."
+      },
+      {
+        "id": "visual-world-context",
+        "event": "visual-world-context",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "ukaž mi to na mapě",
+            "ukaž to na mapě"
+          ],
+          "en": [
+            "show me that on the map",
+            "show that on the map"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Show the geographic location currently discussed in the answer."
+      },
+      {
+        "id": "visual-zoom-in",
+        "event": "visual-zoom-in",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "přibliž to",
+            "přibliž mapu"
+          ],
+          "en": [
+            "zoom in",
+            "zoom in on the map"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Zoom in on the current visualization."
+      },
+      {
+        "id": "visual-zoom-out",
+        "event": "visual-zoom-out",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "oddal to",
+            "oddal mapu"
+          ],
+          "en": [
+            "zoom out",
+            "zoom out on the map"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Zoom out on the current visualization."
+      },
+      {
+        "id": "visual-world",
+        "event": "visual-world",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": ["Tady je mapa."],
+          "en": ["Here's the map."]
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "ukaž mapu světa",
+            "otevři mapu světa"
+          ],
+          "en": [
+            "show world map",
+            "open world map"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Open God's Eye View world map."
+      },
+      {
+        "id": "visual-knowledge",
+        "event": "visual-knowledge",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "ukaž mi znalosti",
+            "zobraz mapu znalostí"
+          ],
+          "en": [
+            "show knowledge",
+            "show knowledge map"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Open the interactive knowledge map."
+      },
+      {
+        "id": "visual-topics",
+        "event": "visual-topics",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zobraz témata"
+          ],
+          "en": [
+            "show topics"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Open topics in the knowledge map."
+      },
+      {
+        "id": "visual-memory",
+        "event": "visual-memory",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zobraz paměti"
+          ],
+          "en": [
+            "show memories"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Open memories in the knowledge map."
+      },
+      {
+        "id": "visual-projects",
+        "event": "visual-projects",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zobraz projekty"
+          ],
+          "en": [
+            "show projects"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Open projects in the knowledge map."
+      },
+      {
+        "id": "visual-close",
+        "event": "visual-close",
+        "name": "",
+        "enabled": true,
+        "text": {
+          "cs": [],
+          "en": []
+        },
+        "animations": [],
+        "selection": "random",
+        "phrases": {
+          "cs": [
+            "zavři vizualizaci",
+            "zavři mapu znalostí",
+          "zavři mapu"
+          ],
+          "en": [
+            "close visualization",
+            "close knowledge map",
+          "close map"
+          ]
+        },
+        "timing": "together",
+        "cooldown": 0,
+        "clickParts": [],
+        "modelCallable": true,
+        "modelDescription": "Close the active visualization and restore the previous view."
+      },
       {
         "id": "speech-stop",
         "event": "speech-stop",

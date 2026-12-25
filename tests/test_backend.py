@@ -226,6 +226,7 @@ class HttpBoundary(unittest.TestCase):
             ("/conversation-vocals.js", "text/javascript"),
             ("/remarks.js", "text/javascript"),
             ("/microphone-indicator.js", "text/javascript"),
+            ("/speech-detector.js", "text/javascript"),
             ("/theme.js", "text/javascript"),
             ("/styles/style.css", "text/css"),
             ("/styles/theme.css", "text/css"),
@@ -467,6 +468,34 @@ class ChatHttpFlow(unittest.TestCase):
             self.assertEqual(values["ddgsSearchRegion"], "cz-cs")
             self.assertTrue(values["webSearch"])
 
+    def test_last30days_bluesky_settings_never_return_password(self):
+        route = "/api/last30days"
+        credentials = {"handle": "mika.example", "password": "aaaa-bbbb-cccc-dddd"}
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(server, "RECENT_RESEARCH", server.RecentResearch(directory)),
+            patch("mika.recent_research.protect", side_effect=lambda data, **_: data[::-1]),
+        ):
+            with self.assertRaises(HTTPError) as error:
+                self.post(route, credentials, token=False)
+            self.assertEqual(error.exception.code, 403)
+            error.exception.close()
+            code, status = self.post(route, credentials)
+            self.assertEqual(code, 200)
+            self.assertTrue(status["connected"])
+            self.assertNotIn("password", status)
+            self.assertIn("bluesky", status["sources"])
+            with urlopen(self.url + route) as response:
+                self.assertEqual(json.load(response), status)
+            self.assertNotIn(
+                credentials["password"].encode(),
+                server.RECENT_RESEARCH.credentials_path.read_bytes(),
+            )
+            code, status = self.post(route, {"handle": "", "password": ""})
+            self.assertEqual(code, 200)
+            self.assertFalse(status["connected"])
+            self.assertNotIn("bluesky", status["sources"])
+
     def test_csrf_and_dns_rebinding_rejected(self):
         with self.assertRaises(HTTPError) as error:
             self.post("/api/chat/send", {"question": "Ahoj", "model": "test-model"}, token=False)
@@ -584,6 +613,44 @@ class ChatHttpFlow(unittest.TestCase):
             [item["model"] for item in server.DATA.messages(identifier)],
             ["ollama:model:latest", "ollama:model:latest", "test-model", "test-model"],
         )
+
+    def test_map_command_after_restart_uses_same_conversation_after_cloud_error(self):
+        store = server.DATA
+        original = store.active()
+        turn = store.begin_turn(original, "Which bridge?", "ollama:local")
+        store.finish_turn(turn, "Charles Bridge, Prague", [])
+        failed = store.begin_turn(original, "Show it", "test-model")
+        store.finish_turn(failed, "", [], status="error")
+        server.load_conversation(original)
+        request = {
+            "model": "test-model",
+            "question": "Show it on the map",
+            "conversation_id": original,
+        }
+
+        def locate(model, history, delta, **options):
+            return options["local_tools"].validate_call(
+                {
+                    "name": "show_world_place",
+                    "arguments": json.dumps({"place": "Charles Bridge, Prague"}),
+                }
+            ), None
+
+        self.fake.answer.side_effect = locate
+        self.post("/api/chat/send", {**request, "local_event_ids": ["visual-world"]})
+        pending = self.pending_local_action()
+        _, claimed = self.post("/api/chat/local-action/claim", pending)
+        self.assertEqual(claimed["place"], "Charles Bridge, Prague")
+        self.post("/api/chat/local-action/complete", {**pending, "ok": True})
+        state = self.wait()
+        self.assertEqual(state["phase"], "done", state["message"])
+        self.assertEqual(state["conversation_id"], original)
+        self.assertEqual(len(store.messages(original)), 4)
+        self.assertEqual(
+            [message["content"] for message in self.fake.answer.call_args.args[1]],
+            ["Which bridge?", "Charles Bridge, Prague", "Show it on the map"],
+        )
+        self.assertEqual(store.active(), original)
 
     def test_ddgs_preference_is_only_used_for_local_ollama_chat(self):
         local = Mock()

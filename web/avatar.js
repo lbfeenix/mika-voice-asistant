@@ -113,18 +113,6 @@ window.addEventListener('hlas:camera-pixy-offset', ({ detail }) => {
 window.addEventListener('hlas:camera-image-motion', ({ detail }) => {
   headView.sampleImageMotion(detail, performance.now());
 });
-const orbitAnchor = new THREE.Vector3();
-const orbitVertex = new THREE.Vector3();
-const orbitCamera = new THREE.Matrix4();
-const orbitHeadLocal = new THREE.Vector3();
-const orbitHeadRest = new THREE.Vector3();
-const orbitHeadWorld = new THREE.Vector3();
-const orbitHead = { offset: [0, 0, 0], layout: 0 };
-let orbitHeadBone;
-let orbitUnit = 1;
-let orbitBodyDistance = 1;
-let orbitDepthOffset = 0;
-let orbitRevision = 0;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 if (reduced.matches && !window.HlasSettings?.has('avatarIdle')) el('avatarIdle').checked = false;
 const bones = {};
@@ -365,18 +353,6 @@ function cameraFrame(view, direction, aspect) {
   if (portrait) distance *= PORTRAIT_DISTANCE_SCALE;
   return { target, distance };
 }
-function frameOrbit() {
-  if (!stage.clientWidth || !stage.clientHeight) return;
-  const aspect = stage.clientWidth / stage.clientHeight;
-  const direction = new THREE.Vector3(0, 0, 1);
-  const { target, distance } = cameraFrame('portrait', direction, aspect);
-  orbitAnchor.copy(target);
-  orbitBodyDistance = cameraFrame('body', direction, aspect).distance;
-  orbitUnit =
-    distance * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(aspect, 1) * 0.94;
-  orbitHead.layout++;
-  orbitRevision++;
-}
 function frameCamera(
   view = window.HlasDesktop?.companion || el('avatarView').value === 'body' ? 'body' : 'portrait',
   direction = cameraState?.state.direction || [0, 0, 1],
@@ -401,45 +377,8 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  frameOrbit();
   if (cameraState) cameraState.resize();
   else frameCamera();
-}
-function updateOrbitFraming(view = camera) {
-  const portraitDistance = cameraFrame(
-    'portrait',
-    orbitVertex.setFromMatrixColumn(view.matrixWorld, 2),
-    view.aspect,
-  ).distance;
-  const cameraDistance = camera.position.distanceTo(controls.target);
-  const zoomRange = Math.max(0, orbitBodyDistance - portraitDistance);
-  const zoomWithinRange = THREE.MathUtils.clamp(cameraDistance - portraitDistance, 0, zoomRange);
-  // Cancel changes in depth within the preset range, keeping each bubble's relative depth.
-  const anchorDepth = -orbitVertex.copy(orbitAnchor).applyMatrix4(view.matrixWorldInverse).z;
-  const depthOffset = zoomRange > 0 ? cameraDistance - zoomWithinRange - anchorDepth : 0;
-  if (!orbitCamera.equals(view.matrixWorld) || depthOffset !== orbitDepthOffset) {
-    orbitCamera.copy(view.matrixWorld);
-    orbitDepthOffset = depthOffset;
-    orbitRevision++;
-  }
-}
-function projectOrbitVertex([x, y, z], view = camera) {
-  orbitVertex
-    .set(x * orbitUnit, -y * orbitUnit, z * orbitUnit)
-    .add(orbitAnchor)
-    .applyMatrix4(view.matrixWorldInverse);
-  const distance = -orbitVertex.z;
-  if (distance <= view.near || distance >= view.far) return null;
-  const projectionScale = (view.projectionMatrix.elements[5] * viewHeight * orbitUnit) / 2;
-  const bubbleDistance = Math.max(view.near, distance + orbitDepthOffset);
-  orbitVertex.applyMatrix4(view.projectionMatrix);
-  return {
-    x: ((1 + orbitVertex.x) * viewWidth) / 2,
-    y: ((1 - orbitVertex.y) * viewHeight) / 2,
-    scale: projectionScale / distance,
-    bubbleScale: projectionScale / bubbleDistance,
-    depth: -distance,
-  };
 }
 function pose(name, x = 0, y = 0, z = 0) {
   if (bones[name]) bones[name].rotation.set(x, y, z);
@@ -741,22 +680,6 @@ function animate(now, dt) {
   } finally {
     for (const [object, wasVisible] of desktopSurfaces) object.visible = wasVisible;
   }
-  const orbit = window.HlasProjectOrbit;
-  if (orbit?.active) {
-    updateOrbitFraming(viewCamera);
-    orbitHeadBone.localToWorld(orbitHeadWorld.copy(orbitHeadLocal)).sub(orbitHeadRest);
-    orbitHead.offset[0] = orbitHeadWorld.x / orbitUnit;
-    orbitHead.offset[1] = -orbitHeadWorld.y / orbitUnit;
-    orbitHead.offset[2] = orbitHeadWorld.z / orbitUnit;
-    orbit.paint(
-      'avatar',
-      viewWidth,
-      viewHeight,
-      orbitRevision,
-      (point) => projectOrbitVertex(point, viewCamera),
-      orbitHead,
-    );
-  }
   const state = playing
     ? 'I am speaking'
     : thinking
@@ -884,14 +807,6 @@ async function loadModel(url, item) {
     vrmaUI?.setReady(true);
     modelHeight = height;
     portraitFrame = nextPortraitFrame;
-    orbitHeadBone = candidate.humanoid.getRawBoneNode('head') ?? bones.head;
-    if (portraitFrame) orbitHeadRest.copy(portraitFrame.focus);
-    else {
-      orbitHeadBone.getWorldPosition(orbitHeadRest);
-      orbitHeadRest.y += height * 0.04;
-    }
-    orbitHeadBone.worldToLocal(orbitHeadLocal.copy(orbitHeadRest));
-    frameOrbit();
     demo.clear();
     gestures.clear();
     mouth = 0;
@@ -899,6 +814,7 @@ async function loadModel(url, item) {
     camera.far = Math.max(30, height * 20);
     camera.updateProjectionMatrix();
     cameraState.activate(item.id, item.camera);
+    if (window.HlasWorkspace?.active) cameraState.setWorkspace(true, window.HlasWorkspace.fullBody);
     resize();
     if (old) VRMUtils.deepDispose(old.scene);
     for (const id of [
@@ -1054,7 +970,7 @@ async function init() {
     },
   });
   window.addEventListener('beforeunload', disposePicking);
-  const disposeJarvisPicking = bindAvatarDoubleClick(el('jarvisAvatar'), {
+  const disposeJarvisPicking = bindAvatarDoubleClick(el('jarvisAssistant'), {
     window,
     pick: (x, y) =>
       systemAvatar && el('avatarEnabled').checked
@@ -1070,6 +986,9 @@ async function init() {
 for (const button of document.querySelectorAll('[data-avatar-action]'))
   button.onclick = () => el(button.dataset.avatarAction).click();
 el('avatarView').onchange = () => cameraState?.changeView();
+window.addEventListener('hlas:workspace-layout', ({ detail }) => {
+  cameraState?.setWorkspace(detail.active, detail.fullBody);
+});
 let desktopCompanion = false;
 window.addEventListener('hlas:desktop-mode', () => {
   const companion = !!window.HlasDesktop?.companion;
@@ -1079,7 +998,6 @@ window.addEventListener('hlas:desktop-mode', () => {
   renderLoop.wake();
 });
 el('avatarResetPosition').onclick = () => cameraState?.reset();
-el('jarvisResetPosition').onclick = () => window.HlasJarvis.reset();
 const manual = (kind, label) => {
   resourceSnapshot = null;
   window.HlasReactions?.cancel();

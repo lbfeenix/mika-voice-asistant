@@ -37,6 +37,7 @@
       'jarvis-map-labels',
       'location',
       'jarvis',
+      'jarvis-assistant',
       'display',
       'microphone-indicator',
       'google-agenda',
@@ -78,7 +79,6 @@
     await script('/camera-photo.mjs', true);
     await script('/notifications.js');
     await script('/reminders.js', true);
-    await script('/project-orbit.js');
     await script('/topics.js');
     await script('/knowledge.js');
     await script('/music-player.mjs', true);
@@ -86,6 +86,10 @@
     await script('/vendor/avatar.bundle.js', true);
     await window.HlasAvatarReady;
     await script('/desktop.js');
+    await script('/visual-workspace.mjs', true);
+    await script('/knowledge-map.mjs', true);
+    await script('/world-map.mjs', true);
+    await script('/astronomy-workspace.mjs', true);
     document.documentElement.dataset.appState = 'ready';
     document.querySelector('main').removeAttribute('inert');
     startup.hidden = true;

@@ -5,8 +5,7 @@ const { JSDOM } = require('jsdom');
 
 (async () => {
   const dom = new JSDOM(
-    '<div id="avatarStage"><div id="projectOrbit" hidden><canvas id="projectOrbitCanvas"></canvas>' +
-      '<div id="projectOrbitControls"></div></div></div><audio id="speechPlayer"></audio>' +
+    '<div id="avatarStage"></div><audio id="speechPlayer"></audio>' +
       '<input id="avatarEnabled" type="checkbox" checked>',
     {
       url: 'http://localhost/',
@@ -113,12 +112,10 @@ const { JSDOM } = require('jsdom');
     renderOptions.push(JSON.parse(JSON.stringify(options)));
     return renderScene.call(this, painter, options);
   };
-  w.document.body.insertAdjacentHTML(
-    'beforeend',
-    readTemplates('jarvisDisplayTemplate', 'projectOrbTemplate'),
-  );
+  w.document.body.insertAdjacentHTML('beforeend', readTemplates('jarvisDisplayTemplate'));
   w.eval(fs.readFileSync('web/jarvis.js', 'utf8'));
   const api = w.HlasJarvis;
+  w.structuredClone = structuredClone;
   const microphoneContext = {
     state: 'running',
     createMediaStreamSource: () => ({
@@ -234,24 +231,11 @@ const { JSDOM } = require('jsdom');
     Object.assign(event, { pointerId: 1, button: 0, ...values });
     canvas.dispatchEvent(event);
   };
-  w.eval(fs.readFileSync('web/project-orbit.js', 'utf8'));
-  const orbit = w.HlasProjectOrbit;
-  const first = { topic: 'test-topic', kind: 'project', label: 'Camera' };
-  orbit.setItems([first], () => {});
-  orbit.enable(true);
-  advance(1900);
-  const orb = w.document.querySelector('.project-orb');
-  const position = () => [parseFloat(orb.style.left), parseFloat(orb.style.top)];
-  const initialPosition = position();
-  const initialWidth = parseFloat(orb.style.width);
   const { rotationMatrix, transform } = w.JarvisMath;
-  const orbitLayer = w.document.getElementById('projectOrbit');
-  assert.equal(orbitLayer.hidden, false);
   pointer('pointerdown', { clientX: 200, clientY: 200 });
   assert.equal(captured, 1);
   pointer('pointermove', { clientX: 270, clientY: 240 });
   advance(2000);
-  assert.notDeepEqual(position(), initialPosition, 'The same rotation projects the orbit in 3D');
   assert.deepEqual(
     renderOptions.at(-1).viewMatrix,
     JSON.parse(JSON.stringify(rotationMatrix(-0.32, 0.56, 0))),
@@ -273,15 +257,14 @@ const { JSDOM } = require('jsdom');
   assert.equal(wheel.defaultPrevented, true);
   advance(2200);
   assert.ok(scales.at(-1)[0] > beforeZoom, 'Zoom scales the entire hologram');
-  assert.ok(parseFloat(orb.style.width) <= initialWidth, 'Zoom respects the bubble width limit');
-  const beforePan = position();
+  const savedView = api.snapshot();
+  api.zoomBy(1.5);
+  api.restore(savedView);
+  assert.deepEqual(api.snapshot(), savedView, 'Restoring a workspace recovers its previous camera');
   pointer('pointerdown', { button: 2, clientX: 200, clientY: 210 });
   pointer('pointermove', { clientX: 230, clientY: 170 });
   pointer('pointerup', {});
   advance(2250);
-  const afterPan = position();
-  assert.ok(Math.abs(afterPan[0] - beforePan[0] - 30) < 0.001);
-  assert.ok(Math.abs(afterPan[1] - beforePan[1] + 40) < 0.001);
   assert.equal(api.hitTest(280, 260), true, 'Picking follows the panned center');
   api.reset();
   const halfTurnX = 200 + Math.PI / 0.008;
@@ -300,66 +283,6 @@ const { JSDOM } = require('jsdom');
   advance(2352);
   assert.equal(scales.at(-1)[0], 470);
   assert.deepEqual(renderOptions.at(-1).viewMatrix, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
-  assert.deepEqual(position(), initialPosition, 'Reset restores the original projected position');
-  const meshExtent = () => {
-    const [centerX, centerY] = position();
-    return Math.max(...bubbleMesh.map(([x, y]) => Math.hypot(x - centerX, y - centerY)));
-  };
-  const initialMeshExtent = meshExtent();
-  assert.ok(Number.isFinite(initialMeshExtent) && initialMeshExtent > 0, 'The inner mesh is drawn');
-  const zoomAtBubble = (deltaY) => {
-    const [clientX, clientY] = position();
-    canvas.dispatchEvent(new w.WheelEvent('wheel', { deltaY, clientX, clientY, cancelable: true }));
-  };
-  zoomAtBubble(-8000);
-  advance(2386);
-  assert.equal(scales.at(-1)[0], 470 * 12);
-  assert.equal(orb.hidden, false);
-  assert.equal(parseFloat(orb.style.width), initialWidth, 'Maximum zoom keeps the reset width');
-  assert.ok(
-    Math.abs(meshExtent() - initialMeshExtent) < 1e-8,
-    'The inner mesh uses the same limit',
-  );
-  zoomAtBubble(8000);
-  advance(2420);
-  assert.equal(scales.at(-1)[0], 47, 'The wheel can zoom out to 10% of the reset scale');
-  assert.ok(parseFloat(orb.style.width) < initialWidth, 'Zooming out still shrinks the bubble');
-  api.reset();
-  orbit.setItems(
-    [
-      first,
-      ...Array.from({ length: 5 }, (_, i) => ({
-        topic: `topic-${i}`,
-        kind: 'project',
-        label: `Project ${i}`,
-      })),
-    ],
-    () => {},
-  );
-  advance(2454);
-  assert.deepEqual(position(), initialPosition, 'Appending projects keeps existing positions');
-  const orbs = [...w.document.querySelectorAll('.project-orb')];
-  assert.equal(orbs.length, 6);
-  const points = orbs.map((item) => [parseFloat(item.style.left), parseFloat(item.style.top)]);
-  for (const [index, [x, y]] of points.entries()) {
-    for (const [otherX, otherY] of points.slice(index + 1))
-      assert.ok(Math.hypot(x - otherX, y - otherY) > 65, 'Projects fill separate gaps');
-  }
-  const place = (x, y, depth) => ({ x: 250 + x * 370, y: 250 + y * 370, depth, scale: 370 });
-  const label = orb.querySelector('.project-orb-label');
-  const labelOpacity = () => label.style.getPropertyValue('--orb-depth-opacity');
-  orbit.paint('avatar', 500, 500, 'rear', ([x, y, z]) => place(-x, y, -z * 6 - 20));
-  assert.ok(+labelOpacity() > 0.25 && +labelOpacity() < 1);
-  orbit.paint('avatar', 500, 500, 'front', ([x, y, z]) => place(x, y, z * 8 - 20));
-  assert.equal(labelOpacity(), '1');
-  const side = rotationMatrix(Math.PI / 2, -Math.PI / 4, 0);
-  orbit.paint('avatar', 500, 500, 'far-rear', (point) => {
-    const [x, y, z] = transform(side, point);
-    return place(x, y, z * 8 - 20);
-  });
-  assert.equal(labelOpacity(), '0.25');
-  orbit.enable(false);
-  assert.equal(orbitLayer.hidden, true);
   const show = w.document.getElementById('avatarEnabled');
   show.checked = false;
   show.dispatchEvent(new w.Event('change'));

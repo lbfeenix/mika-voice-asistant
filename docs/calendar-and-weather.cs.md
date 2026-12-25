@@ -64,24 +64,24 @@ dvě samostatné skupiny.
 
 ## Denní přehled
 
-V **Nastavení → Integrace → Denní přehled** lze nastavit datum a jmeniny, nedokončené úkoly,
+V **Nastavení → Kalendář a připomínky → Denní přehled** lze nastavit datum a jmeniny, nedokončené úkoly,
 dnešní události a předpověď počasí. Volby pro Google se zpřístupní po výběru příslušného zdroje.
 Předpověď vyžaduje zapnuté počasí a výchozí nebo povolenou polohu. Datum je k dispozici vždy,
 jmeniny přidá vybraný kalendář. Přehled zahrnuje i celodenní události a úkoly bez termínu nebo
 s budoucím termínem. Při výpadku vybraného zdroje Mika přečte dostupné části.
 
-Při zapnuté detekci přítomnosti kamerou Mika přehled automaticky přečte jednou za místní den.
+Při zapnutém denním přehledu a detekci přítomnosti kamerou Mika přehled automaticky přečte jednou za místní den, nejdříve v nastavený čas. Výchozí čas 00:00 zachovává původní přehrání při prvním zaznamenání přítomnosti.
 Počká na připravený hlas i na rozpoznávání, pokud je zapnuté. Přehled se přehraje, když je
 uživatel stále před kamerou a neprobíhá jiná konverzace nebo přehrávání. Úspěšné přehrání si backend
 pamatuje i po restartu a pro další otevřená okna. Samostatnou volbou lze automatické čtení vypnout.
-Volba automatického čtení je dostupná při zapnuté kameře a syntéze řeči.
+Automatické čtení vyžaduje zapnutou kameru a syntézu řeči.
 Pokud prohlížeč vyžádá interakci před přehráním, použij tlačítko **Povolit zvuk**.
 
 Kdykoliv se můžeš zeptat hlasem nebo napsat **„Miko, přečti mi přehled dne“**.
 Spouštěcí fráze upravíš v **Nastavení → Reakce na události → Denní přehled** pro aktuální
 jazyk rozhovoru. Aktivní fráze najdeš v **Nápověda → Povely**. Vypnutí reakce nebo smazání
 všech frází vypne vyvolání povelem v příslušném jazyce. Automatické čtení při zaznamenání
-přítomnosti má vlastní volbu v Integracích.
+přítomnosti má vlastní volbu v kalendáři.
 Mika odpověď sestaví přímo z dostupných zdrojů i při vypnutém jazykovém modelu.
 U služby MET Norway se předpověď může vztahovat ke zbytku dne podle dostupných hodin.
 
@@ -144,11 +144,47 @@ Ověření: `node tests/test_location.cjs`, `python -m unittest tests.test_locat
 Lokální kontroly: `node tests/test_web_frontend.cjs`, `node tests/test_settings_view.cjs`,
 `python -m unittest tests.test_backend tests.test_chatgpt`.
 
+## Naplánované úlohy
+
+V **Nastavení → Kalendář a připomínky → Naplánované úlohy** vytvoř plán
+s názvem, prvním datem a časem a opakováním jednou, denně, týdně nebo měsíčně.
+Týdenní plán používá den týdne z prvního data. Měsíční plán používá stejný den měsíce,
+v kratších měsících poslední den. Plán zachovává místní čas v časovém pásmu prohlížeče
+při založení. Lze jej upravit, dočasně vypnout nebo smazat. Nejbližší výskyty zapnutých
+plánů zobrazuje levý panel.
+
+- **Připomínka** přečte zadaný text nebo název plánu.
+- **Úloha AI** odešle zadání právě vybranému modelu a doručí výsledek jako upozornění.
+  Volitelně zahrne rozhovory z předchozích až 31 celých místních dní (nejvýše 1 000 zpráv
+  a 100 000 znaků) a dostupné související souhrny projektů, nebo použije vyhledávání na webu.
+  ChatGPT vyžaduje povolení požadavků AI
+  na pozadí a online přístupu. Ollama pro webové vyhledávání vyžaduje příslušnou konfiguraci a model
+  podporující nástroje. Přiložená historie se předává vybranému modelu.
+
+Příklady:
+
+- Pondělí v 8:00, týdně, úloha AI s historií 7 dní: „Shrň projekty, které jsem řešil minulý týden,
+  a u každého uveď, kde jsme skončili a jaké kroky zbývají.“
+- Středa v 9:00, týdně, úloha AI s vyhledáváním: „Shrň důležité novinky z posledních sedmi dní
+  v AI, Home Assistantu, PHP a JavaScriptu a uveď odkazy na zdroje.“
+
+Jednorázová připomínka je plán typu **Připomínka** s opakováním **Jednou**.
+Všechny dříve uložené místní připomínky se automaticky převedou na tyto plány.
+Plány a jejich výsledky se ukládají do `conversations.sqlite3` v tabulkách `schedules` a `scheduled_runs`. Backend provádí úlohy během běhu
+Miky, výsledky doručuje stejně jako připomínky a poslední výsledek je vidět u plánu.
+U opakovaných plánů je vidět příští plánované spuštění a plánovaný i skutečný čas posledního
+spuštění. U jednorázových plánů se zobrazuje pouze plánovaný a skutečný čas spuštění.
+U výskytů z doby před zavedením evidence skutečného času spuštění je tento čas neznámý.
+Po výpadku zpracuje nejvýše jeden zmeškaný výskyt a pokračuje nejbližším budoucím termínem.
+Při opětovném zapnutí vypnutého plánu se zmeškané výskyty přeskočí. Přerušení nebo chyba
+se zaznamená jako výsledek úlohy; opakovaný plán pokračuje dalším termínem. Vypnutí plánu
+ruší budoucí spuštění, již zahájený požadavek dokončí.
+
 ## Připomínky
 
-Zvoneček v liště konverzace otevírá **Upozornění**, samostatnou historii spuštěných připomínek. Číslo u ikony udává počet nepřečtených položek. Kliknutím na položku ji označíš jako přečtenou; otevření seznamu, hlasové přehrání ani doručení přes Windows stav přečtení nemění. Seznam nejprve zobrazí posledních 20 položek; **Načíst další** zpřístupní starší. Připomínky, historie a stav přečtení se ukládají do společné `.local/conversations.sqlite3` v tabulkách `reminders` a `notifications` a zůstávají zachované po restartu i smazání naplánované připomínky. Opakované pokusy o doručení používají stejnou položku. Historie začíná připomínkami spuštěnými po instalaci této funkce; dříve dokončené připomínky se nedoplňují. Připomínky i historie upozornění včetně stavu přečtení jsou součástí záloh a obnovy databáze. `notifications.reminder_id` odkazuje cizím klíčem na `reminders.id`; smazaná připomínka zůstane v databázi označená jako smazaná, aby se zachoval zdroj upozornění. Při prvním spuštění se automaticky převedou původní `reminders.json` a `notifications.sqlite3`, včetně ID a stavu přečtení. Původní soubory zůstanou nedotčené a po úspěšném převodu se již nepoužívají. U starších upozornění, jejichž připomínka už byla smazána, se uchová původní ID a text; neznámé časy připomínky zůstanou prázdné. Starší zálohy tato data neobsahují.
+Zvoneček v liště konverzace otevírá **Upozornění**, samostatnou historii spuštěných připomínek. Číslo u ikony udává počet nepřečtených položek. Kliknutím na položku ji označíš jako přečtenou; otevření seznamu, hlasové přehrání ani doručení přes Windows stav přečtení nemění. Seznam nejprve zobrazí posledních 20 položek; **Načíst další** zpřístupní starší. Plány, historie a stav přečtení se ukládají do společné `.local/conversations.sqlite3` v tabulkách `schedules`, `scheduled_runs`, `reminders` a `notifications` a zůstávají zachované po restartu i smazání naplánované připomínky. Opakované pokusy o doručení používají stejnou položku. Historie začíná připomínkami spuštěnými po instalaci této funkce; dříve dokončené připomínky se nedoplňují. Připomínky i historie upozornění včetně stavu přečtení jsou součástí záloh a obnovy databáze. `notifications.reminder_id` odkazuje cizím klíčem na `reminders.id`; tabulka `reminders` uchovává historické zdroje upozornění i po odstranění plánu. Při prvním spuštění se automaticky převedou původní `reminders.json` a `notifications.sqlite3`, včetně ID a stavu přečtení. Původní soubory zůstanou nedotčené a po úspěšném převodu se již nepoužívají. U starších upozornění, jejichž připomínka už byla smazána, se uchová původní ID a text; neznámé časy připomínky zůstanou prázdné. Starší zálohy tato data neobsahují.
 
-V **Nastavení → Připomínky** zadej text a budoucí datum a čas a klikni na **Přidat připomínku**. Připomínky se ukládají místně; server kontroluje jejich čas, dokud běží. K hlasovému přehrání musí být otevřená stránka aplikace.
+V **Nastavení → Kalendář a připomínky → Naplánované úlohy** vytvoř plán typu **Připomínka**. Pro jednorázovou připomínku vyber **Jednou**. Server kontroluje jejich čas, dokud běží. K hlasovému přehrání musí být otevřená stránka aplikace.
 
 Po dosažení času dostane přednost hlasové přehrání. Pokud je zvuk ztlumený tlačítkem v hlavičce,
 hlas je vypnutý, stránka je zavřená, běží úspora prostředků nebo se hlasové přehrání nepodaří

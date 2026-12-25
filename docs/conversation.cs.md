@@ -188,7 +188,7 @@ Ověření: `python -m unittest tests.test_conversation_memory tests.test_backen
 ### Mapa znalostí, Paměť a projekty
 
 Tlačítko **Znalosti** v hlavní liště otevírá záložku **Zprávy**. Další záložky obsahují
-uložené rozhovory, témata, Paměť, projekty a bubliny. K vybranému rozhovoru lze přejít
+uložené rozhovory, témata, Paměť, projekty a oblíbené položky. K vybranému rozhovoru lze přejít
 i tlačítkem **Podrobnosti**. Záložka **Mapa znalostí** v okně **Znalosti**
 ukazuje strukturu a aktuální počty. Každá zpráva patří k jednomu rozhovoru, může být
 zařazena do více témat a může sloužit jako zdroj záznamu v Paměti. Tlačítka v mapě
@@ -216,15 +216,25 @@ V detailu projektu i jednotlivé položky Paměti se jako autor zobrazuje ten, k
 uložil. Při ručním uložení se zaznamenáš ty, při uložení povelem „zapamatuj si“ se zaznamená Mika.
 Smazání projektu nebo položky Paměti i odebrání jejich vazeb v editoru vyžaduje potvrzení.
 
-Akce **Připnout jako bublinu** zobrazí položku u Avatara i v Jarvisu. Tooltip bubliny
-uvádí typ a název, například **Paměť - Nastavení kamery**. V přehledu **Bubliny** jsou
-připnuté položky dostupné i při skrytém 3D zobrazení. Výběrem typu zobrazíš všechny bubliny
-nebo jen připnutou Paměť, projekty, rozhovory či témata.
-Bublina u postavičky otevře detail v malém samostatném okně. V záložce **Bubliny** se
-detail rozbalí přímo ve filtrovaném seznamu. Obě cesty načítají aktuální souhrn, metadata
-a obsah z původní položky. Odepnutí upravuje pouze
-seznam připnutých položek. Uložené texty, projekty, odkazy a připnutí se ukládají
-v SQLite a jsou součástí běžných záloh.
+Tlačítko **Mapa znalostí** v hlavní liště otevře samostatnou prostorovou mapu s malou Mikou
+v rohu. Kořen **Znalosti** má větve Paměť, Projekty a Témata s aktuálními počty položek.
+Každá uložená položka těchto druhů má vlastní bublinu tvořenou automaticky ze stejného úložiště.
+Kořen, větve a všechny položky jsou zobrazeny současně; potomci jsou rozprostření po kulových
+plochách kolem své nadřazené bubliny. První kliknutí bublinu zvýrazní a zvolí ji jako střed rotace.
+Levé tažení mapu otáčí kolem vybrané bubliny, pravé posouvá, kolečko přibližuje a oddaluje prostor
+včetně bublin kolem bodu pod kurzorem. Klávesy **+/-** a povely pro přiblížení a oddálení zachovávají
+polohu vybrané větve nebo položky, při výběru kořene pak střed zobrazení mapy.
+Vzdálenější bubliny jsou menší a průhlednější. Písmo se mění podle velikosti
+bubliny v rozsahu 0,5 až 1 rem. Kliknutím na již vybranou bublinu
+se otevře aktuální detail, přehled její kategorie nebo kořenový přehled Znalostí.
+Rozhovory zůstávají dostupné ve Znalostech.
+
+Inspirací pro pohyb v prostoru a ovládání bublin byla
+[ukázka v čase 1:42–1:52](https://www.youtube.com/watch?v=5EUALUloac0&t=102s).
+
+Akce **Přidat do oblíbených** umožňuje rychlou navigaci v záložce **Oblíbené**. Dříve připnuté
+položky se v ní zachovají. Odebrání z oblíbených nemění položku ani její automatickou bublinu v mapě.
+Všechny znalosti, vazby a oblíbené položky se ukládají v SQLite a jsou součástí běžných záloh.
 
 Při přechodu databáze z verze 3 na verzi 4 Mika odstraní starší tematické projektové
 záznamy včetně jejich nastavení sdílení přes MCP. Existující projekty a připnuté položky
@@ -236,7 +246,7 @@ v přehledu Znalosti se zachovají. Záloha pořízená před aktualizací obsah
 
 U každé zprávy v historii je uveden název jejího původního rozhovoru. Procházení historie zachovává rozepsaný text i cíl odeslání.
 
-V detailu tématu volba **Smazat téma** po potvrzení odstraní téma, jeho souhrn, vazby a připnutou bublinu.
+V detailu tématu volba **Smazat téma** po potvrzení odstraní téma, jeho souhrn, vazby i odpovídající bublinu v mapě.
 Zprávy zůstanou v původních rozhovorech i v ostatních tématech. Ze zpráv můžeš vytvořit nové téma
 ručně. Automatická organizace může podobné téma vytvořit znovu při zpracování dalších zpráv nebo
 při přepočtu historie. Smazání tématu samo nepřidává dříve zpracované zprávy do fronty.
@@ -273,7 +283,7 @@ Stav k 11. prosinci 2026: témata, hromadné ovládání a měkké mazání s tr
 | Propojení aktuálního rozhovoru s historií ve Znalostech | U zpráv je vidět původní rozhovor. Historii lze filtrovat podle právě otevřeného rozhovoru a při navázání na zprávu se vrátit k rozepsané otázce. |
 | Navázání na konkrétní starší zprávu | Funguje ze záložky Zprávy ve Znalostech pro jednu ručně odeslanou otázku. |
 | Samostatný dočasný režim bez dlouhodobé paměti | Zbývá implementovat. |
-| Hlasové a textové povely ve Znalostech | Fungují vazby mezi rozhovorem, tématem a projektem a připnutí či odebrání bubliny. Slučování témat je dostupné ručně. |
+| Hlasové a textové povely ve Znalostech | Fungují vazby mezi rozhovorem, tématem a projektem a přidání či odebrání oblíbené položky a zobrazení mapy znalostí. Slučování témat je dostupné ručně. |
 | Strukturovaná rozhodnutí, otevřené otázky, původ a platnost jednotlivých tvrzení | Zatím jeden textový souhrn a pokyny pro model; samostatný datový návrh zbývá. |
 | Sémantické hledání, synonyma a cílené načítání delších původních pasáží | Dnes místní fulltext a omezené výtahy; potřebu a podobu rozšíření je nutné ověřit. |
 | Skutečná kvalita třídění a souhrnů, čerpání ChatGPT a vizuální kontrola rozhraní | Zbývá ověřit v reálném provozu. Automatické testy skutečný model nevolaly a vzhled nebyl ověřen v prohlížeči. |
@@ -292,7 +302,7 @@ Model může výslovně požadovaný údaj formulovat stručněji nástrojem pro
 
 V běžném hlasovém nebo textovém dotazu lze přiřadit jeden rozhovor k tématu nebo projektu a jedno téma k projektu. Například „Miko, k tématu Pohyb avatara přidej aktuální rozhovor“ a „Miko, přiřaď téma Pohyb avatara k projektu Mika“. Vazba celého rozhovoru a tématu se ukáže v obou detailech ve Znalostech, kde ji lze také odebrat. Přiřazení jednotlivých zpráv se při tom nemění.
 
-Povelem „Připni téma Pohyb avatara jako bublinu“ lze připnout existující rozhovor, jednotlivý text z Paměti, projekt nebo téma. Povel „Zruš bublinu tématu Pohyb avatara“ odstraní připnutí. U vyhledávání podle názvu Mika při nejednoznačnosti nebo chybějící shodě požádá o upřesnění. Opakování již provedené změny znovu nespustí reakci. Tyto volné povely vyžadují zapnuté místní povely přes model a model s podporou nástrojů.
+Povelem „Přidej téma Pohyb avatara do oblíbených“ lze uložit existující rozhovor, jednotlivý text z Paměti, projekt nebo téma mezi oblíbené. Povel „Ukaž téma Pohyb avatara“ zaměří jeho automatickou bublinu v mapě znalostí. Při nejednoznačnosti nebo chybějící shodě Mika požádá o upřesnění. Tyto volné povely vyžadují zapnuté místní povely přes model a model s podporou nástrojů.
 
 Pro výběr údaje k zapomenutí se při zapnutém používání paměti může modelu předat omezený výběr nejvýše 23 kandidátních a nedávných textů z paměti po 1 000 znacích. To je navíc k běžnému výběru relevantního obsahu paměti. Při vypnutém používání paměti se katalog nepředává a modelový nástroj pro zapomenutí není dostupný; přesné místní zapomenutí a ruční správa fungují dál. Zapomenutí nemaže původní zprávy, souhrny, exporty ani zálohy a stejné údaje mohou zůstat v kontextu aktuálního chatu.
 

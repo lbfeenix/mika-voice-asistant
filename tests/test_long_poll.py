@@ -11,6 +11,22 @@ from mika import server
 
 
 class ChatUpdates(unittest.TestCase):
+    def test_resource_changes_wake_the_existing_event_request(self):
+        scheduler = Mock()
+        scheduler.drain_events.return_value = []
+        policy = Mock()
+        policy.status.side_effect = [
+            {"active": False, "released": False, "metrics": {"cpu": 1}},
+            {"active": False, "released": False, "metrics": {"cpu": 2}},
+            {"active": True, "released": False},
+        ]
+        with patch.object(server, "RESOURCES", policy), patch.object(server.time, "sleep") as sleep:
+            result = server.wait_reminder_events(scheduler, timeout=1)
+        sleep.assert_called_once()
+        self.assertTrue(result["resources"]["active"])
+        self.assertNotIn("metrics", result["resources"])
+        self.assertEqual(result["events"], [])
+
     def test_silent_reminder_changes_wake_the_wait(self):
         scheduler = Mock()
         scheduler.list.side_effect = [[], [{"id": "new"}]]

@@ -31,6 +31,7 @@
     companion: false,
     clickThrough: true,
     showWindow: () => command('window'),
+    showCompanion: () => command('companion'),
   };
   const el = (id) => document.getElementById(id);
   function apply(state) {
@@ -42,6 +43,13 @@
     window.HlasDesktop.companion = companion;
     window.HlasDesktop.clickThrough = state.clickThrough;
     document.documentElement.dataset.desktop = state.mode;
+    document.documentElement.classList.toggle('desktop-maximized', state.maximized);
+    const maximize = el('desktopMaximize');
+    maximize.title = state.maximized ? 'Restore window' : 'Maximize';
+    maximize.setAttribute('aria-label', maximize.title);
+    const icon = maximize.querySelector('.ph-light');
+    icon.classList.toggle('ph-copy-simple', state.maximized);
+    icon.classList.toggle('ph-square', !state.maximized);
     const modeLabel = companion ? 'Open main window' : 'Desktop companion';
     const modeButton = el('desktopMode');
     modeButton.title = modeLabel;
@@ -79,7 +87,7 @@
     if (!window.HlasDesktop.companion || !current.clickThrough) return;
     const target = document.elementFromPoint(x, y);
     const control = !!target?.closest(
-      '.desktop-toolbar, .desktop-resize-edge, #knowledgeDialog, button, [role="img"]:not(#jarvisAvatar)',
+      '.desktop-toolbar, .desktop-resize-edge, #knowledgeDialog, button, [role="img"]:not(#jarvisAssistant):not(#jarvisAvatar)',
     );
     const avatar = !!window.HlasAvatarDesktopHit?.(x, y);
     bridge.hit(pressed || control || avatar);

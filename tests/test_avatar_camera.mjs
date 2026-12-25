@@ -744,79 +744,48 @@ assert.equal(intermittentImage.view, headTracking.camera, 'An explicit stop clea
 assert.deepEqual(headTracking.state.capture(), baseView);
 headTracking.close();
 
-const orbit = fixture(null, 'auto');
+const workspace = fixture(null, 'portrait');
+workspace.drag(2);
+await workspace.state.flush();
+const original = workspace.state.capture();
+const writes = workspace.writes.length;
+workspace.state.setWorkspace(true);
+workspace.state.resize();
+workspace.state.setWorkspace(true, true);
+assert.ok(workspace.camera.position.distanceTo(workspace.controls.target) > 4);
+workspace.state.setWorkspace(false);
+assert.ok(workspace.state.samePose(workspace.state.capture(), original));
+await workspace.state.flush();
+assert.equal(workspace.writes.length, writes);
+workspace.close();
+
 const avatarSource = readFileSync(new URL('../web/avatar.js', import.meta.url), 'utf8');
 const framing = avatarSource.slice(
   avatarSource.indexOf('function cameraFrame('),
   avatarSource.indexOf('function pose('),
 );
-const { frameCamera, frameOrbit, projectOrbitVertex, updateOrbitFraming } = runInNewContext(
+const body = fixture(null, 'body');
+const frameCamera = runInNewContext(
   `
-    const viewWidth = 640, viewHeight = 480, modelHeight = 1.6;
-    const stage = { clientWidth: viewWidth, clientHeight: viewHeight };
-    const portraitFrame = {
-      bounds: new THREE.Box3(new THREE.Vector3(-0.2, 1.1, -0.1), new THREE.Vector3(0.2, 1.5, 0.1)),
-      focus: new THREE.Vector3(0, 1.35, 0.08),
-    };
-    const orbitAnchor = new THREE.Vector3(), orbitVertex = new THREE.Vector3();
-    const orbitCamera = new THREE.Matrix4();
-    let orbitUnit = 1, orbitRevision = 0;
-    let orbitBodyDistance = 1, orbitDepthOffset = 0;
-    const orbitHead = { layout: 0 };
-    ${framing}
-    ({ frameCamera, frameOrbit, projectOrbitVertex, updateOrbitFraming });
-  `,
+  const stage = { clientWidth: 640, clientHeight: 480 };
+  const modelHeight = 1.6;
+  const portraitFrame = null;
+  ${framing}
+  frameCamera;
+`,
   {
     THREE,
-    camera: orbit.camera,
-    controls: orbit.controls,
+    camera: body.camera,
+    controls: body.controls,
     fitAvatarPortrait,
     PORTRAIT_DISTANCE_SCALE,
   },
 );
-orbit.state.frame = frameCamera;
-frameOrbit();
-orbit.state.reframe();
-const bubble = [0.2, -0.1, 0.15];
-const projectBubble = () => {
-  orbit.camera.updateMatrixWorld();
-  updateOrbitFraming();
-  return projectOrbitVertex(bubble);
-};
-const portrait = projectBubble();
-orbit.state.updateAutomatic(0, { dancing: true });
-assert.equal(orbit.state.lastView, 'body');
-assert.deepEqual(projectBubble(), portrait, 'Starting the transition keeps the same projection');
-run(orbit, 1, { dancing: true });
-const halfway = projectBubble();
-close(
-  halfway.bubbleScale,
-  portrait.bubbleScale,
-  'Bubble size stays constant during the transition',
-);
-run(orbit, 1.2, { dancing: true });
-const fullBody = projectBubble();
-const feetY = new THREE.Vector3(0, 0, 0).project(orbit.camera).y;
-const headY = new THREE.Vector3(0, 1.6, 0).project(orbit.camera).y;
-assert.ok(feetY > -0.94 && feetY < -0.89, 'Full body leaves a small margin below the feet');
-assert.ok(headY < 0.9 && headY > 0.85, 'Full body leaves a small margin above the head');
-assert.ok(portrait.scale > halfway.scale && halfway.scale > fullBody.scale);
-close(fullBody.bubbleScale, portrait.bubbleScale, 'Full body uses the portrait bubble size');
-
-const bodyPosition = orbit.camera.position.clone();
-orbit.camera.position.lerp(orbit.controls.target, -0.5);
-assert.ok(
-  projectBubble().bubbleScale < fullBody.bubbleScale,
-  'Zooming past full body shrinks bubbles',
-);
-orbit.camera.position.copy(bodyPosition);
-orbit.state.updateAutomatic(orbit.clock, { conversation: true });
-assert.deepEqual(projectBubble(), fullBody, 'Returning to portrait keeps the initial projection');
-run(orbit, 2.2, { conversation: true });
-assert.deepEqual(projectBubble(), portrait);
-orbit.camera.position.lerp(orbit.controls.target, 0.25);
-assert.ok(
-  projectBubble().bubbleScale > portrait.bubbleScale,
-  'Zooming past portrait grows bubbles',
-);
-orbit.close();
+body.state.frame = frameCamera;
+body.state.reframe();
+body.camera.updateMatrixWorld();
+const feetY = new THREE.Vector3(0, 0, 0).project(body.camera).y;
+const headY = new THREE.Vector3(0, 1.6, 0).project(body.camera).y;
+assert.ok(feetY > -0.94 && feetY < -0.89);
+assert.ok(headY < 0.9 && headY > 0.85);
+body.close();

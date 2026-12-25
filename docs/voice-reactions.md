@@ -104,7 +104,8 @@ including pending synthesis. Speech recognition is paused even with simultaneous
 after a short speaker-tail guard. The remark does not activate a conversation or require an answer.
 
 Mika makes no LLM call and leaves remarks out of chat history. Remarks and text lines for events,
-including manual previews, share a local synthesized audio cache. Its readable index at
+including manual previews, share the local synthesized audio cache with
+[replies of up to five words](speech-synthesis.md#replaying-replies). The readable index
 `.local/speech-audio-cache.json` records the text, language, engine, model, voice and settings.
 Each entry key matches its WAV filename in `.local/speech-audio-cache/`. A cache hit skips synthesis
 and any ElevenLabs credit charge. The cache keeps up to 512 files or 128 MiB and evicts the

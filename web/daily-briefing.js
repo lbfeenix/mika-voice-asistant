@@ -17,7 +17,7 @@
   let timer;
 
   function updateControls() {
-    el('dailyBriefingAuto').disabled = !el('cameraEnabled').checked || !el('speechEnabled').checked;
+    el('dailyBriefingTime').disabled = !el('dailyBriefingAuto').checked;
     el('dailyBriefingCalendar').disabled = !calendarAvailable;
     el('dailyBriefingTasks').disabled = !tasksAvailable;
     el('googleTaskReminders').disabled = !tasksAvailable;
@@ -84,7 +84,8 @@
       presence === 'present' &&
       !document.hidden &&
       el('dailyBriefingAuto').checked &&
-      !el('dailyBriefingAuto').disabled &&
+      el('cameraEnabled').checked &&
+      el('speechEnabled').checked &&
       !window.HlasResources?.active &&
       ['Date', 'Calendar', 'Tasks', 'Weather'].some((part) => {
         const input = el('dailyBriefing' + part);
@@ -177,6 +178,12 @@
     if (running || !wanted()) return;
     const now = new Date();
     const day = localDate(now);
+    const [hour, minute] = (el('dailyBriefingTime').value || '00:00').split(':').map(Number);
+    const due = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute);
+    if (due > now) {
+      schedule(due - now);
+      return;
+    }
     if (playedDates.has(day)) {
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
       schedule(midnight - now);
@@ -240,6 +247,7 @@
     'browserLocation',
     'cameraEnabled',
     'dailyBriefingAuto',
+    'dailyBriefingTime',
     'dailyBriefingCalendar',
     'dailyBriefingDate',
     'dailyBriefingTasks',

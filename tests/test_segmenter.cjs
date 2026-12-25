@@ -278,3 +278,148 @@ startPause.port.onmessage({ data: { type: 'finalize', id: startPause.snapshot } 
 startPause.port.onmessage({ data: { type: 'start-silence', value: 0 } });
 frames(startPause, 0.7, signal);
 assert.equal(startPause.active, true, 'An open conversation does not require the initial pause');
+
+const address = new Segmenter();
+address.port.onmessage({
+  data: { type: 'configure', threshold: -40, silenceMs: 1000, preRollMs: 160 },
+});
+address.port.onmessage({ data: { type: 'start-silence', value: 2000 } });
+enable(address);
+frames(address, 0.2, silence);
+const lastLevel = () => address.messages.filter((message) => message.type === 'level').at(-1);
+assert.equal(lastLevel().waitingForSilence, true);
+frames(address, 1.9, silence);
+assert.equal(lastLevel().waitingForSilence, false);
+frames(address, 0.09, signal);
+frames(address, 0.04, silence);
+frames(address, 0.06, signal);
+assert.equal(address.active, false, 'Quiet gaps do not count as voiced time');
+frames(address, 0.01, signal);
+assert.equal(
+  address.active,
+  true,
+  'A dip between syllables must not require another initial pause',
+);
+assert.equal(address.voiced, 2560);
+assert.equal(address.blocks.filter((block) => block[0] > 0).length, 16);
+
+enable(address);
+frames(address, 2, silence);
+for (let i = 0; i < 10; i++) {
+  frames(address, 0.02, signal);
+  frames(address, 0.04, silence);
+}
+assert.equal(address.active, false, 'Spaced clicks cannot accumulate into a speech onset');
+frames(address, 0.5, signal);
+assert.equal(address.active, false, 'A failed onset still requires the configured initial pause');
+
+function withDetector() {
+  const processor = new Segmenter();
+  const requests = [];
+  const port = {
+    postMessage: (request) => requests.push(structuredClone(request)),
+    close() {},
+  };
+  const send = (data) => processor.port.onmessage({ data });
+  send({ type: 'configure', threshold: -42, silenceMs: 1000 });
+  send({ type: 'vad', port, threshold: 0.6 });
+  send({ type: 'start-silence', value: 2000 });
+  enable(processor);
+  function decide(probability) {
+    const request = requests.shift();
+    assert.ok(request, 'Each decision must have a matching audio frame');
+    port.onmessage({ data: probability });
+    return request;
+  }
+  function feed(count, probability, value = 0.1) {
+    const block = new Float32Array(processor.frameSize).fill(value);
+    for (let i = 0; i < count; i++) {
+      for (let j = 0; j < block.length; j += 128) processor.process([[block.subarray(j, j + 128)]]);
+      decide(probability);
+    }
+  }
+  return { processor, requests, send, decide, feed };
+}
+
+const desk = withDetector();
+desk.feed(40, 0.1);
+desk.feed(21, 0.55, 0.4);
+desk.feed(1, 0.9, 0.4);
+desk.feed(1, 0.05);
+assert.equal(desk.processor.quiet, 63 * 512, 'Loud non-speech counts toward the initial pause');
+assert.equal(desk.processor.active, false);
+desk.feed(1, 0.92, 0.07);
+desk.feed(6, 0.95);
+assert.equal(desk.processor.active, true, 'An address can follow a loud noise immediately');
+assert.ok(desk.processor.blocks.some((block) => block[0] === Math.fround(0.07)));
+desk.feed(32, 0.03, 0.3);
+assert.equal(desk.processor.snapshot, 1, 'Typing does not extend the end pause');
+desk.send({ type: 'finalize', id: 1 });
+desk.feed(14, 0.02);
+desk.feed(10, 0.94);
+assert.equal(desk.processor.active, false, 'A mid-sentence address after 1.47 seconds is blocked');
+desk.feed(63, 0.05);
+desk.feed(7, 0.9);
+assert.equal(desk.processor.active, true, 'Two seconds without speech restore the address');
+
+const delayed = withDetector();
+frames(delayed.processor, 2.24, signal);
+assert.equal(delayed.requests.length, 1, 'Only one inference can be in flight');
+for (let i = 0; i < 63; i++) assert.equal(delayed.decide(0.03).reset, i === 0);
+for (let i = 0; i < 7; i++) delayed.decide(0.9);
+assert.equal(delayed.processor.active, true, 'Delayed decisions preserve the original onset');
+delayed.feed(32, 0);
+frames(delayed.processor, 0.16, signal);
+delayed.send({ type: 'finalize', id: 1 });
+assert.equal(
+  delayed.processor.finalizing,
+  1,
+  'Pending audio must be checked before accepting text',
+);
+for (let i = 0; i < 5; i++) delayed.decide(0.94);
+assert.equal(
+  delayed.processor.messages.at(-1).valid,
+  false,
+  'A continuation invalidates stale text',
+);
+frames(delayed.processor, 0.04, signal);
+enable(delayed.processor, false);
+enable(delayed.processor);
+frames(delayed.processor, 0.04, silence);
+delayed.decide(0.99);
+assert.equal(delayed.processor.quiet, 0, 'Discard results for a previous microphone gate');
+assert.equal(delayed.decide(0.02).reset, true, 'Reset recurrent state after a microphone pause');
+assert.equal(delayed.processor.quiet, 512);
+
+const unavailable = withDetector();
+frames(unavailable.processor, 2.1, silence);
+unavailable.send({ type: 'vad-unavailable' });
+assert.equal(unavailable.processor.quiet, 33600, 'Recover buffered PCM when the model fails');
+frames(unavailable.processor, 0.2, signal);
+assert.equal(unavailable.processor.active, true);
+const stalled = withDetector();
+frames(stalled.processor, 3.2, silence);
+assert.ok(stalled.processor.messages.some((m) => m.type === 'vad-timeout'));
+assert.equal(
+  stalled.processor.pending.length,
+  0,
+  'An unresponsive detector cannot grow the buffer',
+);
+
+context.sampleRate = 44100;
+const addressAt44100 = withDetector();
+addressAt44100.send({ type: 'configure', threshold: -35, silenceMs: 1000 });
+addressAt44100.feed(63, 0.01);
+addressAt44100.feed(1, 0.96);
+addressAt44100.feed(4, 0.98, 0.001);
+assert.equal(
+  addressAt44100.processor.active,
+  true,
+  'Five 32 ms frames include soft voiced syllables',
+);
+assert.equal(
+  addressAt44100.processor.voiced,
+  5 * 1411,
+  'Round the frame size only once at 44.1 kHz',
+);
+console.log('OK: speech-only pauses, buffered onset, gate resets, pending decisions and fallback.');

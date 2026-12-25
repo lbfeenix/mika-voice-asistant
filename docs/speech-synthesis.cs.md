@@ -4,7 +4,9 @@
 
 ## Hlas odpovědi
 
-Audio odpovědí se záměrně automaticky neukládá do souborů, SQLite ani záloh. Při novém čtení uložené odpovědi se TTS vytvoří z jejího textu podle aktuálního hlasu a nastavení. Přehrávač a fronta vět drží zvuk dočasně v paměti; ruční stažení WAV zůstává možné. Toto rozhodnutí z 6. listopadu 2026 zachovává účinek pozdějšího ladění hlasů.
+Mika při čtení používá aktuálně vybraný hlas a rychlost. Pokud pro ně má uložený
+zvuk odpovědi, přehraje ho rovnou. [Opakování odpovědí](#opakování-odpovědí) funguje
+i u odpovědí rozdělených na více úseků.
 
 **Hlasitost rozhovoru** v sekci Hlas odpovědi (TTS) ovládá odpovědi, opakované čtení i ukázky hlasu (výchozí 100 %).
 **Hlasitost průpovídek** v sekci Spontánní průpovídky platí automaticky pro průpovídky i jejich náhledy (výchozí 50 %).
@@ -312,4 +314,16 @@ Další hlasy včetně `en_US-lessac-medium` lze stáhnout přes knihovnu hlasů
 [Piper voices](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium).
 Podmínky zdrojových hlasových dat uvádí
 [model card hlasu Lessac](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/lessac/medium/MODEL_CARD).
-Zvuk se nadále generuje znovu; neukládá se do historie.
+Zvuk se ukládá odděleně od historie rozhovoru.
+
+## Opakování odpovědí
+
+Při opakování hlasovým příkazem nebo tlačítkem u zprávy Mika přehraje poslední přečtenou
+odpověď z paměti stránky, i když má více vět. Při shodě textu a nastavení řeči použije
+všechny hotové úseky a vytvoří jen chybějící. Průpovídky ani reakce na příkazy záznam
+nepřepíšou. Přečtením jiné odpovědi se záznam nahradí a obnovením stránky se uvolní.
+
+Odpovědi s **nejvýše pěti slovy** se navíc ukládají do sdílené místní
+[mezipaměti zvuku](voice-reactions.cs.md) a lze je využít i po restartu. Limit platí pro celou
+odpověď včetně všech vět. Při průběžném čtení se úvodní úseky uloží na disk až po potvrzení
+délky celé odpovědi. V indexu je čitelný i text krátkých odpovědí.

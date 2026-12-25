@@ -32,23 +32,45 @@
       throw new Error('Animation requires a 16-bit PCM WAV file.');
     const samples = Math.floor(size / (2 * channels)),
       hop = Math.max(1, Math.round(rate * 0.02)),
-      frames = [];
+      frames = [],
+      spectra = [];
+    const coefficients = Array.from(
+      { length: 24 },
+      (_, i) => 2 * Math.cos((2 * Math.PI * Math.min(rate * 0.45, 80 * 100 ** (i / 23))) / rate),
+    );
     for (let i = 0; i < samples; i += hop) {
       let energy = 0;
+      const previous = new Float64Array(coefficients.length);
+      const older = new Float64Array(coefficients.length);
       const count = Math.min(hop, samples - i);
       for (let k = 0; k < count; k++) {
         let x = 0;
         for (let c = 0; c < channels; c++)
           x += v.getInt16(start + ((i + k) * channels + c) * 2, true) / 32768;
-        energy += (x / channels) ** 2;
+        x /= channels;
+        energy += x ** 2;
+        const weighted = x * (0.5 - 0.5 * Math.cos((2 * Math.PI * k) / count));
+        for (let bin = 0; bin < coefficients.length; bin++) {
+          const next = weighted + coefficients[bin] * previous[bin] - older[bin];
+          older[bin] = previous[bin];
+          previous[bin] = next;
+        }
       }
       frames.push(Math.sqrt(energy / count));
+      spectra.push(
+        coefficients.map((coefficient, bin) => {
+          const power =
+            previous[bin] ** 2 + older[bin] ** 2 - coefficient * previous[bin] * older[bin];
+          return Math.min(1, (Math.sqrt(Math.max(0, power)) * 16) / count);
+        }),
+      );
     }
     const sorted = frames.filter((x) => x > 0.008).sort((a, b) => a - b);
     const scale = Math.max(0.045, sorted[Math.floor(sorted.length * 0.9)] || 0.1);
     return {
       step: hop / rate,
       duration: samples / rate,
+      spectra,
       frames: frames.map((x) => (x < 0.008 ? 0 : Math.min(1, Math.max(0, (x - 0.008) / scale)))),
     };
   }
@@ -56,5 +78,9 @@
     if (!playing || !clip || !Number.isFinite(time) || time < 0 || time >= clip.duration) return 0;
     return clip.frames[Math.min(clip.frames.length - 1, Math.floor(time / clip.step))] || 0;
   }
-  root.AvatarLipSync = { envelope, sample };
+  function spectrum(clip, time) {
+    if (!clip?.spectra || !Number.isFinite(time) || time < 0 || time >= clip.duration) return [];
+    return clip.spectra[Math.min(clip.spectra.length - 1, Math.floor(time / clip.step))] || [];
+  }
+  root.AvatarLipSync = { envelope, sample, spectrum };
 })(typeof window === 'undefined' ? globalThis : window);

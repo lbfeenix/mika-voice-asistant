@@ -84,6 +84,10 @@ pokud změnu polohy obličeje v obraze nelze vysvětlit pohybem kamery. Při ztr
 nebo dočasném výpadku čtení úhlu drží poslední pohled. Z jednoho čerstvého snímku
 po ustálení Mika vypočítá cílové natočení
 pro obě osy a pošle ho kameře najednou. Odchylku menší než 2° na dané ose nekoriguje.
+V klidu Mika kontroluje režim, polohu a zoom kamery jednou za minutu. Změny provedené
+v jiné aplikaci proto může zaznamenat až po minutě. Při zobrazení ovládání kamery
+ověřuje stav přibližně každé dvě sekundy. Před pohybem po delší pauze a před uložením nuly
+načte polohu znovu. Po každém povelu získá aktuální úhly přímo z odpovědi.
 Pokud živý obraz zůstane po ztrátě obličeje 300 ms bez detekce, PIXY krátce zkusí
 poslední směr. Když směr nelze
 určit, prohlédne obě strany posledního záběru. Jakmile obličej najde, pokračuje ve

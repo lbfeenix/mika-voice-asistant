@@ -408,6 +408,35 @@ class KnowledgeStorage:
                 result["summary"] = summary["value"] if summary else ""
             return result
 
+    def knowledge_map(self):
+        with self.lock, self.connection() as db:
+            _enable_name_sort(db)
+            return {
+                kind: [
+                    dict(row)
+                    for row in db.execute(
+                        f"SELECT id, title, system FROM ({_catalog(kind)}) "
+                        "ORDER BY system DESC, name_sort_key(title), id"
+                    )
+                ]
+                for kind in ("memory", "project", "topic")
+            }
+
+    def find_knowledge_map_item(self, kind, title):
+        if (
+            kind not in ("memory", "project", "topic")
+            or not isinstance(title, str)
+            or not title.strip()
+        ):
+            raise ValueError("Invalid knowledge map item.")
+        key = _name_key(title)
+        candidates = self.knowledge_map()[kind]
+        exact = [item for item in candidates if _name_key(item["title"]) == key]
+        matches = exact or [item for item in candidates if key in _name_key(item["title"])]
+        if len(matches) != 1:
+            raise ValueError("No unique knowledge item matched the requested title.")
+        return matches[0]["id"]
+
     def knowledge_pins(self):
         with self.lock, self.connection() as db:
             _enable_name_sort(db)

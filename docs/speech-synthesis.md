@@ -4,7 +4,8 @@
 
 ## Response voice
 
-Response audio is intentionally not automatically persisted in files, SQLite or backups. Reading a saved answer again regenerates TTS from its text using the current voice and settings. The player and sentence queue hold audio temporarily in memory; manual WAV downloads remain available. This decision from November 6, 2026 preserves the effect of later voice tuning.
+Mika reads with the selected voice and speed. When matching audio is available, she plays
+it immediately. [Replaying replies](#replaying-replies) also works for multi-part answers.
 
 **Conversation volume** in Response voice (TTS) controls answers, repeated reading and voice samples (default 100%).
 **Remark volume** in Spontaneous remarks applies automatically to remarks and their previews (default 50%).
@@ -307,4 +308,16 @@ Additional voices, including `en_US-lessac-medium`, can be downloaded through th
 [Piper voices repository](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium).
 Terms for the source voice data are linked from the
 [Lessac model card](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/lessac/medium/MODEL_CARD).
-Audio is generated again for each replay and is not stored in chat history.
+Mika stores audio separately from conversation history.
+
+## Replaying replies
+
+Use a voice command or the message button to replay the last spoken reply from page memory,
+including replies with several sentences. If text and speech settings match, Mika reuses
+completed segments and generates only missing ones. Remarks and command reactions preserve
+the recording. Reading another reply replaces it. Reloading the page releases it.
+
+Mika also saves replies of **up to five words** in the shared local
+[audio cache](voice-reactions.md) for reuse after restarting. The limit covers the entire reply
+across all sentences. During streaming Mika writes the first segments to disk only after confirming
+the complete length. The cache index includes the readable text of short replies.

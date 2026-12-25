@@ -194,15 +194,15 @@ assert.equal(
 );
 assert.match(el('avatarAnimationLibrary').textContent, /Přehrává se první klip do 300 sekund/);
 assert.equal(w.HlasI18n.t('Unlisted\n    text'), 'Unlisted\n    text');
-const bubbleLabels = [
-  ['#knowledgePinsTab', 'Bubbles', 'Bubliny'],
+const knowledgeLabels = [
+  ['#knowledgePinsTab', 'Favorites', 'Oblíbené'],
   ['#knowledgeHistoryTab', 'Messages', 'Zprávy'],
 ];
-for (const [selector, , czech] of bubbleLabels)
+for (const [selector, , czech] of knowledgeLabels)
   assert.equal(d.querySelector(selector).textContent.trim(), czech);
 assert.equal(w.HlasI18n.t('Bubble'), 'Bublina');
 await change('uiLanguage', 'en');
-for (const [selector, english] of bubbleLabels)
+for (const [selector, english] of knowledgeLabels)
   assert.equal(d.querySelector(selector).textContent.trim(), english);
 assert.deepEqual(optionLabels('llmProvider'), ['ChatGPT', 'Ollama']);
 assert.deepEqual(optionLabels('themeColor'), [

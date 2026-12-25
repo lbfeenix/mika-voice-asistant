@@ -62,6 +62,8 @@ const elements = new Map(),
   calls = [],
   synthesisModels = [],
   synthesisCacheFlags = [],
+  pendingAnswers = [],
+  committedAnswers = [],
   prepared = [],
   played = [],
   blobs = new Map(),
@@ -217,8 +219,14 @@ async function fetch(path, options = {}) {
       });
     return { ok: true, json: async () => ({ load_seconds: 0 }) };
   }
+  if (path === '/api/speech/finish-answer') {
+    const body = JSON.parse(options.body);
+    if (body.cacheAudio) committedAnswers.push(body.pendingAnswer);
+    return { ok: true };
+  }
   if (path === '/api/speech/synthesize') {
     const body = JSON.parse(options.body);
+    pendingAnswers.push(body.pendingAnswer);
     synthesisModels.push(body.model);
     synthesisCacheFlags.push(body.cacheAudio);
     calls.push(body.text);
@@ -265,6 +273,7 @@ const fakeURL = {
 const events = [];
 const readinessStates = [];
 const context = vm.createContext({
+  crypto: require('node:crypto').webcrypto,
   document: { getElementById: el },
   window: {
     HlasI18n: { t: (text) => text, forLanguage: (key, language) => catalogs[language][key] },
@@ -323,6 +332,7 @@ const stream = (turn, text, phase = 'answering') =>
   await settle();
   assert.equal(played.length, 1, 'Start before full LLM completion');
   assert.equal(await blobs.get(played[0]), 'První věta.');
+  assert.ok(pendingAnswers.at(-1));
   const full = 'První věta. Druhá věta. Třetí věta. Čtvrtá věta. Pátá věta.';
   stream(1, full, 'done');
   await settle();
@@ -343,6 +353,8 @@ const stream = (turn, text, phase = 'answering') =>
   fire('hlas:answer', { turn: 1, text: full, auto: true });
   await settle();
   assert.equal(calls.length, 5, 'Final answer must not replay the complete text');
+  assert.deepEqual(committedAnswers, [], 'A short opening does not qualify a long answer');
+  assert.deepEqual(synthesisCacheFlags.slice(0, 5), Array(5).fill(undefined));
   stream(2, 'Nová věta. Další věta. Zbytek', 'answering');
   await settle();
   el('stopSpeech').onclick();
@@ -466,9 +478,20 @@ const stream = (turn, text, phase = 'answering') =>
   await settle();
   fire('hlas:read-answer', { text: fullResponse, messageKey: 'whole-replay' });
   await settle();
-  assert.deepEqual(calls.slice(wholeBefore), [fullResponse, fullResponse]);
+  assert.deepEqual(calls.slice(wholeBefore), [fullResponse], 'Replay the last long WAV locally');
   el('speechPlayer').end();
   await settle();
+  el('speechSpeed').value = '0.9';
+  el('readAnswer').onclick();
+  await settle();
+  assert.deepEqual(
+    calls.slice(wholeBefore),
+    [fullResponse, fullResponse],
+    'Speed invalidates replay',
+  );
+  el('speechPlayer').end();
+  await settle();
+  el('speechSpeed').value = '1';
   el('speechWholeResponse').checked = false;
   el('speechWholeResponse').emit('change');
   assert.equal(el('streamSpeech').disabled, false);
@@ -600,10 +623,10 @@ const stream = (turn, text, phase = 'answering') =>
   const latestCalls = calls.length;
   el('readAnswer').onclick();
   await settle();
+  assert.equal(calls.length, latestCalls, 'Replay every saved segment without synthesis');
   assert.deepEqual(
-    calls.slice(latestCalls),
-    historyFixture.segments.slice(0, 3),
-    'Read latest response uses the same segmentation',
+    await Promise.all(played.slice(-1).map((url) => blobs.get(url))),
+    historyFixture.segments.slice(0, 1),
   );
   el('stopSpeech').onclick();
   const stoppedHistory = calls.length;
@@ -614,7 +637,25 @@ const stream = (turn, text, phase = 'answering') =>
     stoppedHistory,
     'Stopping a manual replay clears its pending segments',
   );
+  fire('hlas:read-answer', { text: 'One two. Three four five!' });
+  await settle();
+  assert.deepEqual(synthesisCacheFlags.slice(-2), [true, true]);
+  fire('hlas:read-answer', { text: 'One two. Three four five six!' });
+  await settle();
+  assert.deepEqual(synthesisCacheFlags.slice(-2), [undefined, undefined]);
+  fire('hlas:speech-stop');
   el('autoSpeak').checked = true;
+  el('streamSpeech').checked = true;
+  stream(301, 'Hello. How');
+  await settle();
+  const pending = pendingAnswers.at(-1);
+  assert.ok(pending);
+  stream(301, 'Hello. How are you today?', 'done');
+  await settle();
+  assert.deepEqual(committedAnswers, [pending]);
+  assert.equal(synthesisCacheFlags.at(-1), true);
+  fire('hlas:speech-stop');
+  el('streamSpeech').checked = false;
   assert.equal(
     context.window.HlasSpeech.previewRemark({ text: 'Event speech.', cacheAudio: true }),
     true,
@@ -840,6 +881,14 @@ const stream = (turn, text, phase = 'answering') =>
   assert.equal(calls.length, callsBeforeReplay, 'Native replay does not synthesize again');
   el('speechPlayer').end();
   assert.equal(context.window.HlasSpeech.busy, false);
+  fire('hlas:read-answer', {
+    text: 'First clause, "quoted clause" (an aside) and the end.',
+    messageKey: 'audio-stream',
+  });
+  await settle();
+  assert.equal(calls.length, callsBeforeReplay, 'Reuse the completed XTTS stream as a WAV');
+  assert.equal(await blobs.get(played.at(-1)), 'streamed WAV');
+  el('speechPlayer').end();
   fire('hlas:read-answer', { text: 'Cancel streamed speech.', messageKey: 'cancel-audio' });
   await settle();
   const cancelledStream = streamPlayers.at(-1);

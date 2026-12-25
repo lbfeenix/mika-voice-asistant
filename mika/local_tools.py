@@ -5,6 +5,12 @@ import json
 from pathlib import Path
 from mika.message_format import format_message
 from mika.name_order import name_sort_key
+from mika.world_map_settings import (
+    PLACE_TYPES,
+    validate_world_layers,
+    world_layer_description,
+    world_layer_ids,
+)
 
 
 RESOURCE = Path(__file__).resolve().parents[1] / "data" / "local_tools.json"
@@ -32,6 +38,12 @@ class LocalAction:
     reminder_id: str | None = None
     development_agent: str | None = None
     knowledge: dict | None = None
+    visual_place: str | None = None
+    place_type: str = "auto"
+    near_view: bool = False
+    visual_layers: tuple[str, ...] = ()
+    visual_kind: str | None = None
+    visual_title: str | None = None
 
 
 class LocalTools:
@@ -97,6 +109,39 @@ class LocalTools:
                     "run_local_event",
                     self.data["run_description"] + "\n" + json.dumps(catalog, ensure_ascii=False),
                     {"event_id": {"type": "string", "enum": [item["id"] for item in ordinary]}},
+                )
+            )
+        self.knowledge_event = next(
+            (item for item in ordinary if item["event"] == "visual-knowledge"), None
+        )
+        if self.knowledge_event:
+            self.tools.append(
+                self.tool(
+                    "show_knowledge_item",
+                    self.data["knowledge_item_description"],
+                    {
+                        "kind": {"type": "string", "enum": ["memory", "project", "topic"]},
+                        "title": {"type": "string"},
+                    },
+                )
+            )
+        self.world_event = next(
+            (item for item in ordinary if item["event"] == "visual-world"), None
+        )
+        if self.world_event:
+            self.tools.append(
+                self.tool(
+                    "show_world_place",
+                    self.data["world_place_description"] + world_layer_description(),
+                    {
+                        "place": {"type": "string"},
+                        "placeType": {"type": "string", "enum": list(PLACE_TYPES)},
+                        "nearView": {"type": "boolean"},
+                        "layers": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": world_layer_ids()},
+                        },
+                    },
                 )
             )
         self.tools.append(
@@ -187,6 +232,39 @@ class LocalTools:
                     raise ValueError("The model returned invalid knowledge command arguments.")
             return LocalAction(
                 "knowledge-changed", "knowledge-change", knowledge={"op": name, **args}
+            )
+        if name == "show_knowledge_item":
+            if (
+                not isinstance(args, dict)
+                or set(args) != {"kind", "title"}
+                or args["kind"] not in ("memory", "project", "topic")
+                or not isinstance(args["title"], str)
+                or not 0 < len(args["title"].strip()) <= 120
+            ):
+                raise ValueError("Invalid knowledge map item.")
+            return LocalAction(
+                self.knowledge_event["id"],
+                self.knowledge_event["event"],
+                visual_kind=args["kind"],
+                visual_title=args["title"].strip(),
+            )
+        if name == "show_world_place":
+            if (
+                not isinstance(args, dict)
+                or not {"place"} <= set(args) <= {"place", "layers", "nearView", "placeType"}
+                or args.get("placeType", "auto") not in PLACE_TYPES
+                or not isinstance(args.get("nearView", False), bool)
+                or not isinstance(args["place"], str)
+                or not 0 < len(args["place"].strip()) <= 200
+            ):
+                raise ValueError("Invalid map place.")
+            return LocalAction(
+                self.world_event["id"],
+                self.world_event["event"],
+                visual_place=args["place"].strip(),
+                place_type=args.get("placeType", "auto"),
+                near_view=args.get("nearView", False),
+                visual_layers=tuple(validate_world_layers(args.get("layers", []))),
             )
         if name == "draft_development_task":
             if (

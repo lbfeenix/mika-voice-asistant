@@ -15,7 +15,9 @@ const { JSDOM } = require('jsdom');
   const timers = new Map(),
     changes = [],
     notices = [];
-  window.setTimeout = (callback) => {
+  let scheduledDelay;
+  window.setTimeout = (callback, delay) => {
+    scheduledDelay = delay;
     timers.set(++id, callback);
     return id;
   };
@@ -68,15 +70,19 @@ const { JSDOM } = require('jsdom');
     await callback();
   }
   backend = { active: true, released: false };
-  await poll();
+  const deliver = window.HlasResources.watchEvents();
+  assert.equal(scheduledDelay, 30000, 'A pending event request replaces the short timer');
+  deliver({ ...backend });
   assert.equal(window.HlasResources.active, true);
   assert.equal(window.document.getElementById('resourceBanner').hidden, false);
   assert.match(window.document.getElementById('resourceStatus').textContent, /Releasing/);
   backend.released = true;
-  await poll();
+  window.HlasResources.watchEvents()({ ...backend });
   assert.match(el('resourceBanner').textContent, /Voice and graphics are paused/);
   fail = true;
+  const stale = window.HlasResources.watchEvents();
   await poll();
+  stale({ active: false });
   assert.equal(
     window.HlasResources.active,
     true,
@@ -114,6 +120,10 @@ const { JSDOM } = require('jsdom');
   assert.equal(notices[0].text, 'Windows accepted the test notification.');
   window.dispatchEvent(new window.Event('pagehide'));
   assert.equal(timers.size, 0);
+  backend = { active: true };
+  window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+  await new Promise(setImmediate);
+  assert.equal(window.HlasResources.active, true, 'Returning to the page refreshes the state');
   dom.window.close();
   console.log(
     'OK: resource status, safe offline behavior, transitions and native notification testing.',

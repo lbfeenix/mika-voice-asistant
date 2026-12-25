@@ -26,6 +26,7 @@ async function tick(at) {
 
 const device = { pan: 10, tilt: 5, zoom: 150, mode: 'manual', motorControl: true };
 const commands = [];
+const reads = [];
 let readError = false;
 let savedCenter = null;
 let saveError = false;
@@ -47,12 +48,15 @@ window.fetch = async (path, options) => {
     if ('tracking' in body) device.mode = body.tracking ? 'tracking' : 'manual';
     if ('zoom' in body) device.zoom = body.zoom;
     if ('pan' in body) Object.assign(device, body);
+  } else {
+    reads.push(path);
   }
   const { mode, ...position } = device;
   const result = path.endsWith('?mode=1') || options.method === 'POST' ? device : position;
   return { ok: true, json: async () => ({ ...result }) };
 };
-const stream = { getVideoTracks: () => [{ label: 'EMEET PIXY (328f:00c0)' }] };
+let cameraLabel = 'EMEET PIXY (328f:00c0)';
+const stream = { getVideoTracks: () => [{ label: cameraLabel }] };
 const notifyStream = (active) =>
   window.dispatchEvent(
     new window.CustomEvent('hlas:camera-stream', { detail: { stream, active } }),
@@ -114,6 +118,7 @@ const face = (at, yaw, pitch) => {
 face(220, 8.8, 6);
 const movedFace = face(250, 10, 6);
 await tick(250);
+reads.length = 0;
 assert.deepEqual(
   commands.at(-1),
   { pan: 20, tilt: 11 },
@@ -182,15 +187,31 @@ assert.equal(
   'Loss of the face stops motor commands',
 );
 assert.deepEqual(offsets.at(-1), steadyOffset, 'A lost face holds the last settled view');
+for (let time = 1235; time < 2000; time += 85) {
+  face(time, 1, 0);
+  await tick(time);
+}
+assert.deepEqual(reads, [], 'Motor replies supply the position between mode checks');
 
 Object.assign(device, { pan: -4, tilt: 12, mode: 'tracking', zoom: 150 });
+const cameraPanel = el('cameraSettings');
+const controls = el('cameraPixyControls');
+controls.getClientRects = () => (cameraPanel.open ? [{}] : []);
+cameraPanel.open = true;
 await tick(2250);
+cameraPanel.open = false;
+assert.deepEqual(reads, ['/api/camera/pixy?mode=1'], 'One read refreshes mode and position');
 assert.deepEqual(commands.slice(-2), [{ tracking: false }, { zoom: 100 }]);
 assert.deepEqual(offsets.at(-1), steadyOffset, 'Taking over the motors waits for a new pair');
 assert.equal(rotationReading.textContent, 'Pan -4° · Tilt +12°');
 await tick(2450);
 el('cameraPixyCenter').click();
 await tick(2460);
+assert.deepEqual(
+  reads,
+  ['/api/camera/pixy?mode=1', '/api/camera/pixy'],
+  'Saving the center reads the current angles',
+);
 assert.deepEqual(savedCenter, { pan: -4, tilt: 12 });
 assert.deepEqual(offsets.at(-1), steadyOffset);
 assert.equal(rotationReading.textContent, 'Pan -4° · Tilt +12°', 'Saving preserves raw angles');
@@ -201,6 +222,7 @@ await tick(2470);
 assert.deepEqual(commands.at(-1), { zoom: 118 });
 assert.equal(el('cameraPixyZoomValue').value, '118 %');
 readError = true;
+notifyStream(true);
 await tick(2480);
 assert.equal(rotationReading.textContent, '—', 'A failed device read clears the displayed angles');
 assert.deepEqual(offsets.at(-1), steadyOffset, 'A failed read holds the managed view');
@@ -336,6 +358,7 @@ await tick(11600);
 assert.equal(moves().length, movesAfterSearch, 'An interrupted video stream discards the search');
 
 device.mode = null;
+cameraPanel.open = true;
 face(14000, 10, 0);
 const viewBeforeModeGap = offsets.at(-1);
 await tick(14000);
@@ -344,6 +367,7 @@ assert.equal(offsets.at(-1), viewBeforeModeGap, 'An unknown mode holds the manag
 assert.equal(moves().length, movesAfterSearch, 'An unknown mode pauses motor commands');
 device.mode = 'privacy';
 await tick(16100);
+cameraPanel.open = false;
 assert.equal(offsets.at(-1), null, 'A confirmed exit from manual mode releases the managed view');
 
 change('cameraPixyTracking', false);
@@ -449,6 +473,44 @@ for (const direction of [1, -1]) {
   change('cameraPixyTracking', false);
   await tick((time += 100));
 }
+
+for (const label of ['EMEET PIXY', 'EMEET STUDIO Virtual Camera']) {
+  cameraLabel = label;
+  change('cameraPixyTracking', true);
+  await tick((time += 100));
+  await tick((time += 250));
+  assert.equal(device.mode, label === 'EMEET PIXY' ? 'manual' : 'tracking');
+  reads.length = 0;
+  const commandsBeforeIdle = commands.length;
+  const idleUntil = time + 20000;
+  while (time < idleUntil) {
+    const { delay } = timers.values().next().value;
+    assert.equal(delay, 85, 'Local tracking keeps its fast cadence');
+    time += delay;
+    if (device.mode === 'manual') face(time, 0, 0);
+    await tick(time);
+  }
+  assert.equal(commands.length, commandsBeforeIdle, 'A centered face needs no commands');
+  assert.deepEqual(reads, [], label);
+  if (device.mode === 'manual') {
+    device.pan = 20;
+    face(time, 6, 0);
+    await tick((time += 85));
+    assert.deepEqual(reads, ['/api/camera/pixy?mode=1'], 'Refresh before moving after idle');
+    assert.equal(commands.at(-1).pan, 26, 'Move from the actual motor position');
+  }
+  assert.ok(offsets.at(-1), 'Tracking keeps supplying the avatar with angles');
+  change('cameraPixyTracking', false);
+  await tick((time += 100));
+}
+
+notifyStream(true);
+await tick((time += 100));
+reads.length = 0;
+for (let step = 0; step < 4; step++) await tick((time += 600));
+assert.deepEqual(reads, [], 'A hidden preview needs no frequent readings');
+await tick((time += 60000));
+assert.deepEqual(reads, ['/api/camera/pixy?mode=1'], 'Recover external changes after a minute');
 dom.window.close();
 console.log(
   'OK: PIXY zoom restoration, tracking recovery, relative pan and tilt, and recentering.',

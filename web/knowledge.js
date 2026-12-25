@@ -13,11 +13,6 @@
   const bubbleClose = el('closeKnowledgeBubble');
   const tablist = el('knowledgeNavigation');
   const tabs = [...tablist.querySelectorAll('[role="tab"]')];
-  const orbit = window.HlasProjectOrbit;
-  const avatar = el('avatarCanvas');
-  const jarvis = el('jarvisAvatar');
-  const avatarEnabled = el('avatarEnabled');
-  const bubblesVisible = el('projectBubblesVisible');
   const selectTab = window.HlasDialogs.tabs(tablist, (tab) =>
     (tab.dataset.kind === 'history' ? history() : browse(tab.dataset.kind, '', 0, false)).catch(
       report,
@@ -99,29 +94,8 @@
   }
 
   function renderPins() {
-    orbit?.setItems(
-      pins.map((item) => ({
-        topic: item.id,
-        kind: item.kind,
-        label: title(item),
-        system: item.system,
-        updatedAt: item.activity_at,
-      })),
-      openBubble,
-    );
-    renderOrbitVisibility();
     if (dialog.open && view.kind === 'pins')
       renderBubbleList(content?.querySelector('[data-bubble-list]'));
-  }
-
-  function renderOrbitVisibility() {
-    orbit?.enable(
-      orbit.hasItems() &&
-        bubblesVisible.checked &&
-        avatarEnabled.checked &&
-        !window.HlasResources?.active &&
-        (jarvis?.hidden === false || avatar?.hidden === false),
-    );
   }
 
   async function refreshPins() {
@@ -168,8 +142,22 @@
   function renderBubbleList(list) {
     if (!list) return;
     const compare = nameOrder();
-    const entries = (orbit?.getEntries() ?? [])
+    const singular = {
+      conversation: 'Conversation',
+      memory: 'Memory',
+      project: 'Project',
+      topic: 'Topic',
+    };
+    const entries = pins
       .filter(({ kind }) => !bubbleType || bubbleType === kind)
+      .map((item) => ({
+        key: `knowledge:${item.id}:${item.kind}`,
+        topic: item.id,
+        kind: item.kind,
+        label: title(item),
+        tooltip: `${t(singular[item.kind])} - ${title(item)}`,
+        system: item.system,
+      }))
       .sort((a, b) => Number(!!b.system) - Number(!!a.system) || compare(a.label, b.label));
     const signature = JSON.stringify(
       entries.map(({ key, label, tooltip }) => [key, label, tooltip]),
@@ -699,7 +687,7 @@
     const actions = page.querySelector('[data-actions]');
     const body = page.querySelector('[data-item-content]');
     actions.append(
-      scope.control(item.pinned ? 'Unpin bubble' : 'Pin as bubble', () =>
+      scope.control(item.pinned ? 'Remove from favorites' : 'Add to favorites', () =>
         scope.update({ action: item.pinned ? 'unpin' : 'pin', kind, id }),
       ),
     );
@@ -894,7 +882,7 @@
       messages,
       node(
         document.createElement('p'),
-        'Conversations, memories, projects, and topics can be pinned as bubbles.',
+        'All topics, memories, and projects appear automatically in the interactive knowledge map.',
       ),
     );
   }
@@ -915,13 +903,6 @@
   dialog.addEventListener('close', () => {
     if (!dialog.open) ++ticket;
   });
-  bubblesVisible.addEventListener('change', renderOrbitVisibility);
-  avatarEnabled.addEventListener('change', renderOrbitVisibility);
-  const visibilityObserver = new MutationObserver(renderOrbitVisibility);
-  for (const canvas of [avatar, jarvis].filter(Boolean))
-    visibilityObserver.observe(canvas, { attributeFilter: ['hidden'] });
-  for (const event of ['hlas:desktop-mode', 'hlas:display-settings', 'hlas:resource-state'])
-    window.addEventListener(event, renderOrbitVisibility);
   for (const event of ['focus', 'hlas:topics-changed']) {
     window.addEventListener(event, () => refreshPins().catch(report));
   }
@@ -950,6 +931,6 @@
     };
     browse(view.kind, view.query, view.offset, false, target).catch(report);
   });
-  window.HlasKnowledge = { open, returnToQuestion };
+  window.HlasKnowledge = { open, openBubble, returnToQuestion };
   refreshPins().catch(report);
 })();

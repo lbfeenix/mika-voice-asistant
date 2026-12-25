@@ -51,12 +51,19 @@ for (const [source, outcome] of [
   ['google-tasks', 'success'],
 ]) {
   const dom = new JSDOM(
-    '<div id="reminderItems"></div><div id="reminderStatus"></div><button id="addReminder"></button>' +
+    '<div id="scheduleItems"></div><div id="scheduleStatus"></div>' +
+      '<select id="scheduleKind"></select><button id="cancelScheduleEdit"></button><button id="saveSchedule"></button>' +
       '<button id="toggleMikaSound"></button><audio id="speechPlayer"></audio><audio id="playback"></audio>',
     { runScripts: 'outside-only' },
   );
   const w = dom.window,
     requests = [];
+  let resourceUpdate;
+  w.HlasResources = {
+    watchEvents: () => (state) => {
+      resourceUpdate = state;
+    },
+  };
   let complete;
   w.HlasSettings = { get: () => 'en' };
   w.HlasSpeech = { enabled: true, stopRemark: () => complete(false) };
@@ -82,6 +89,7 @@ for (const [source, outcome] of [
             ? {
                 items: [],
                 csrf: 'token',
+                resources: { active: false, released: false },
                 events: [{ event: 'reminder-fired', reminder }],
               }
             : { items: [], csrf: 'token' },
@@ -90,6 +98,7 @@ for (const [source, outcome] of [
   w.confirmDeletion = confirmDeletion;
   w.eval(reminderSource);
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(resourceUpdate, { active: false, released: false });
   if (outcome === 'muted-before') {
     assert.deepEqual(requests, []);
     assert.equal(complete, undefined);
@@ -116,9 +125,16 @@ console.log('Reminder frontend acknowledgement tests passed.');
     requests = [];
   const item = {
     id: 'saved',
-    text: 'Call the dentist',
-    dueAt: '2030-01-01T12:00:00Z',
-    status: 'pending',
+    title: 'Call the dentist',
+    prompt: 'Call the dentist',
+    kind: 'reminder',
+    repeat: 'once',
+    enabled: 1,
+    anchor: '2030-01-01T12:00',
+    next_due: '2030-01-01T12:00:00Z',
+    zone: 'UTC',
+    historyDays: 0,
+    webSearch: 0,
   };
   w.HlasSettings = { get: () => 'en' };
   w.confirmDeletion = confirmDeletion;
@@ -136,7 +152,10 @@ console.log('Reminder frontend acknowledgement tests passed.');
       assert.equal(options.headers['X-Local-Token'], 'token');
       requests.push(JSON.parse(options.body));
     }
-    return { ok: true, json: async () => ({ csrf: 'token', items: [item], item }) };
+    return {
+      ok: true,
+      json: async () => ({ csrf: 'token', schedules: options.body ? [] : [item] }),
+    };
   };
   const settle = async () => {
     for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -148,9 +167,16 @@ console.log('Reminder frontend acknowledgement tests passed.');
       .click();
   w.eval(reminderSource);
   await settle();
+  assert.equal(d.querySelector('[data-schedule-next-run]').hidden, true);
+  assert.match(d.querySelector('[data-schedule-last-due]').textContent, /^Scheduled run · .+2030/);
+  assert.match(
+    d.querySelector('[data-schedule-last-started]').textContent,
+    /^Actual start · Not run yet$/,
+  );
+  assert.equal(d.querySelector('[data-schedule-time]').textContent, 'Reminder · Once · Enabled');
   remove().click();
   await settle();
-  assert.equal(d.querySelector('.delete-confirmation p').textContent, item.text);
+  assert.equal(d.querySelector('.delete-confirmation p').textContent, item.title);
   assert.deepEqual(requests, [], 'Opening the dialog does not delete the reminder');
   answer('No');
   await settle();
@@ -166,8 +192,129 @@ console.log('Reminder frontend acknowledgement tests passed.');
   await settle();
   answer('Yes');
   await settle();
-  assert.deepEqual(requests, [{ action: 'delete', id: item.id }]);
+  assert.deepEqual(requests, [{ action: 'schedule-delete', id: item.id }]);
   assert.equal(remove(), null);
   dom.window.close();
 }
 console.log('Reminder deletion confirmation tests passed.');
+
+{
+  const dom = new JSDOM(readPageHtml(), { runScripts: 'outside-only' });
+  const w = dom.window;
+  const el = (id) => w.document.getElementById(id);
+  const requests = [];
+  let schedules = [];
+  w.HlasSettings = { get: () => w.HlasI18n.language };
+  w.confirmDeletion = async () => true;
+  w.fetch = async (url, options = {}) => {
+    if (url.startsWith('/locales/')) {
+      return { ok: true, json: async () => JSON.parse(fs.readFileSync(`web${url}`, 'utf8')) };
+    }
+    if (url.includes('/events?')) return new Promise(() => {});
+    if (options.body) {
+      const body = JSON.parse(options.body);
+      requests.push(body);
+      if (body.action === 'schedule-save') {
+        schedules = [{ ...body, id: 'weekly', enabled: 1, next_due: '2030-01-07T08:00:00Z' }];
+      } else if (body.action === 'schedule-enable') {
+        schedules = [
+          {
+            ...schedules[0],
+            enabled: Number(body.enabled),
+            lastDue: '2030-01-07T08:00:00Z',
+            lastStartedAt: '2030-01-07T08:05:12Z',
+            lastState: 'complete',
+            next_due: '2030-01-14T08:00:00Z',
+          },
+        ];
+      } else if (body.action === 'schedule-delete') {
+        schedules = [];
+      }
+    }
+    return { ok: true, json: async () => ({ csrf: 'token', items: [], schedules }) };
+  };
+  const settle = () => new Promise(setImmediate);
+  w.eval(fs.readFileSync('web/i18n.js', 'utf8'));
+  await w.HlasI18n.ready;
+  w.HlasI18n.setLanguage('en');
+  w.eval(reminderSource);
+  await settle();
+  el('scheduleTitle').value = 'Weekly project recap';
+  el('scheduleKind').value = 'ai';
+  el('scheduleKind').dispatchEvent(new w.Event('change'));
+  assert.equal(el('scheduleAiOptions').hidden, false);
+  el('scheduleAnchor').value = '2030-01-07T08:00';
+  el('scheduleRepeat').value = 'weekly';
+  el('schedulePrompt').value = 'Summarize last week';
+  el('scheduleHistoryDays').value = '7';
+  el('saveSchedule').click();
+  await settle();
+  assert.equal(requests[0].historyDays, 7);
+  assert.equal(requests[0].repeat, 'weekly');
+  assert.equal(
+    el('scheduleItems').querySelector('[data-schedule-name]').textContent,
+    'Weekly project recap',
+  );
+  assert.equal(el('sidebarSchedules').hidden, false);
+  assert.match(
+    el('scheduleItems').querySelector('[data-schedule-last-started]').textContent,
+    /Not run yet/,
+  );
+  el('scheduleItems').querySelector('[data-schedule-enabled]').click();
+  await settle();
+  assert.equal(requests[1].enabled, false);
+  const dateFormat = new Intl.DateTimeFormat('en', {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+    timeZone: schedules[0].zone,
+  });
+  assert.equal(
+    el('scheduleItems').querySelector('[data-schedule-last-due]').textContent,
+    `Last scheduled run · ${dateFormat.format(new Date(schedules[0].lastDue))}`,
+  );
+  assert.equal(
+    el('scheduleItems').querySelector('[data-schedule-last-started]').textContent,
+    `Last actual start · ${dateFormat.format(new Date(schedules[0].lastStartedAt))}`,
+  );
+  assert.equal(
+    el('scheduleItems').querySelector('[data-schedule-next-run]').textContent,
+    `Next scheduled run · ${dateFormat.format(new Date(schedules[0].next_due))}`,
+  );
+  assert.equal(
+    el('scheduleItems').querySelector('[data-schedule-time]').textContent,
+    'AI task · Weekly · Disabled',
+  );
+  w.HlasI18n.setLanguage('cs');
+  await settle();
+  assert.equal(
+    el('scheduleItems').querySelector('[data-schedule-time]').textContent,
+    'Úloha AI · Týdně · Vypnuto',
+  );
+  assert.match(
+    el('scheduleItems').querySelector('[data-schedule-next-run]').textContent,
+    /^Příští plánované spuštění · /,
+  );
+  assert.match(
+    el('scheduleItems').querySelector('[data-schedule-last-due]').textContent,
+    /^Poslední plánované spuštění · /,
+  );
+  assert.match(
+    el('scheduleItems').querySelector('[data-schedule-last-started]').textContent,
+    /^Poslední skutečné spuštění · /,
+  );
+  assert.equal(el('saveSchedule').textContent.trim(), 'Uložit plán');
+  assert.equal(
+    el('reminderSettings').querySelector('summary').textContent.trim(),
+    'Kalendář a připomínky',
+  );
+  assert.equal(el('scheduleItems').querySelector('[data-schedule-edit]').title, 'Upravit');
+  el('scheduleItems').querySelector('[data-schedule-edit]').click();
+  assert.equal(el('scheduleHistoryDays').value, '7');
+  assert.equal(el('scheduleAnchor').value, '2030-01-07T08:00');
+  el('scheduleItems').querySelector('[data-schedule-remove]').click();
+  await settle();
+  assert.equal(requests[2].action, 'schedule-delete');
+  assert.equal(el('scheduleItems').children.length, 0);
+  dom.window.close();
+}
+console.log('Scheduled task editor and sidebar tests passed.');

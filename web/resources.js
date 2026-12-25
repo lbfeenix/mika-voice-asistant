@@ -38,6 +38,10 @@
     render();
     if (changed) window.dispatchEvent(new CustomEvent('hlas:resource-state', { detail: state }));
   }
+  function scheduleFallback(delay = 3000) {
+    clearTimeout(timer);
+    if (!disposed) timer = setTimeout(poll, delay);
+  }
   async function poll() {
     const current = ++revision;
     clearTimeout(timer);
@@ -53,10 +57,21 @@
         render();
       }
     } finally {
-      if (!disposed && current === revision) timer = setTimeout(poll, 3000);
+      if (current === revision) scheduleFallback();
     }
   }
   window.HlasResources = {
+    // The existing event request waits up to 25 seconds. Fall back to direct
+    // checks when delivery stalls or a reminder is still playing.
+    watchEvents() {
+      const current = revision;
+      scheduleFallback(30000);
+      return (next) => {
+        if (disposed || current !== revision) return;
+        scheduleFallback();
+        if (next) apply(next);
+      };
+    },
     get active() {
       return state.active;
     },
@@ -87,6 +102,13 @@
   });
   window.addEventListener('pagehide', () => {
     disposed = true;
+    revision++;
     clearTimeout(timer);
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      disposed = false;
+      poll();
+    }
   });
 })();

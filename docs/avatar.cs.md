@@ -170,72 +170,202 @@ Ikona na kartě prohlížeče se při přepnutí mezi režimy Avatar a Jarvis zm
 
 V **Nastavení → Nastavení aplikace → Zobrazení** vyber režim **Avatar** nebo **Jarvis**. Po návratu do režimu Avatar se načte naposledy vybraný VRM model. Při zvoleném režimu Jarvis se v témže bloku zobrazí odpovědi na pohybové příkazy. Přepnutí jazyka komunikace otevře druhou uloženou verzi. Texty podporují stejné ICU šablony jako reakce na události. Každý neprázdný řádek představuje jednu náhodně vybíranou variantu; použije se jazyk komunikace bez přepnutí na druhý jazyk při prázdném poli. Prázdné pole znamená ticho. Je-li vybraný Jarvis, u vlastních událostí s alespoň jednou přiřazenou animací tyto texty nahrazují původní text i hlasový zvuk reakce. Kosterní animace se přeskočí. Systémové události a vlastní události bez animací používají své běžné reakce. Nastavení se ukládá do `.local/config.json`; distribuční výchozí hodnoty jsou prázdné. Rozpoznání a výběr odpovědi probíhají místně bez LLM.
 
-**Jarvis** zobrazuje hologram mimo knihovnu VRM modelů. Celý hologram tvoří planeta Země, prostorové zvukové vlny, prstenec z krychlí a světelné body rozmístěné v objemu; nepoužívá VRM ani kostru. Každý hlasový prstenec tvoří tři otevřené zvlněné pásy s jemnou sítí; mají hloubku i při pohledu z boku. Při řeči se objevují kratší nepravidelné vlnky a lokální trhání sítě. Scénu doplňují čtyři tenké technické kružnice, 2 600 světelných teček zahuštěných u hlasových prstenců a tlumená záře, která v klidu pomalu kolísá a při řeči zesílí. Celá scéna používá společné prostorové otáčení a perspektivní projekci. Krychle mají stínované stěny a svítící hrany; planeta zakrývá vzdálenější části hologramu. Vykreslování přednostně používá WebGL 2: pohyb částic, deformace prstenců, osvětlení a prostorová projekce se počítají v GPU shaderech. Geometrie se nahrává jednou, bez textur a dodatečných obrazových bufferů; při nečinnosti CPU předává pouze parametry animace. Není-li WebGL 2 dostupné, použije se původní Canvas 2D. Při jeho výběru se lidská postava nenačítá. Vnější vlny reagují na připojený mikrofon (ruční i průběžné naslouchání), vnitřní na přehrávaný hlas Miky včetně streamovaného TTS. Mikrofon sám nezapíná. Natočení Země odpovídá aktuálnímu času počítače a přepočítává se jednou za sekundu podle greenwichského hvězdného času. Přední obrysy kontinentů jsou jasné, zadní tlumené. Mapová data jsou přibalená v `web/assets/jarvis/earth-coastlines.json` a nevyžadují internet.
+Po zapnutí Jarvise se uprostřed rozsvítí bod. Během dvou sekund se od vnějšího okraje ke středu
+postupně vykreslí soustředné kruhy se stupnicemi. Uprostřed se zobrazí jméno asistentky z pole
+`assistantName` velkými písmeny s tečkami mezi nimi (např. M.I.K.A nebo J.A.R.V.I.S).
+Při prázdném jménu zůstane střed bez nápisu.
+Jednotlivé vrstvy se pak pomalu otáčejí různými směry. Při omezení pohybu se celý motiv zobrazí ihned a zůstane v klidu.
 
-Při přiblížení nebo zvětšení okna WebGL automaticky přepíná na podrobnější pobřeží v `web/assets/jarvis/earth-coastlines-detail.json` (5 128 bodů místo 2 797). Obě geometrie připraví jednou; při změně velikosti pouze vybere GPU buffer. Přepnutí zohledňuje hustotu pixelů displeje a má odstup mezi zapnutím a vypnutím detailů, aby mapa při drobných změnách velikosti neblikala. Canvas 2D zachovává úspornou mapu.
+Hlas asistentky vytváří světelnou záři a rozbíhající se tenké kruhy. Po zeslábnutí hlasu si záře
+i kruhy krátce podrží jas a pak během přibližně jedné sekundy plynule pohasnou.
+Spektrum hlasu směřuje vzhůru a reaguje na zvuk okamžitě. Mikrofon má samostatné spektrum směřující dolů.
+Osa analyzátoru leží v šestině výšky zobrazení Jarvise odspodu. Jeho šířka odpovídá přibližně
+třetině průměru kruhu.
+Obě spektra mohou být viditelná současně. Jarvis využívá stávající mikrofon a hlasový výstup včetně
+streamovaného přehrávání. Barevný odstín přebírá z motivu aplikace a respektuje nastavení omezení
+pohybu, maximální snímkovou frekvenci a úsporný režim.
 
-Od přiblížení 2× zobrazí vrstva Země tenké pozemní hranice a názvy států na přivrácené polokouli. Názvy se zobrazují poblíž středu států jako samostatný text v jazyce rozhraní, pokud je překlad k dispozici. Při nedostatku místa mají přednost názvy států před názvy měst. Data Natural Earth jsou dostupná offline stejně jako pobřeží.
+Vizuální inspirací pro Jarvise byly [soustředné kruhy v prvních třech sekundách](https://www.youtube.com/watch?v=mSBn5UU6Y38)
+a [frekvenční spektrum v čase 0:08–0:10](https://www.youtube.com/watch?v=ABKOTtNqwUs&t=8s).
 
-Tažením myší otáčej celým hologramem, **Shift + tažení** jej otáčí v rovině obrazovky a kolečko mění jeho velikost. Pohled lze oddálit na desetinu výchozího měřítka. Natočení Země závisí na čase i během ovládání kamery. Po zaměření hologramu lze použít šipky, **+/-** a **Home**. **Reset pozice** v části **Zobrazení** obnoví pohled. Úpravy se uchovávají po dobu otevření stránky i při přepínání režimů. Volba **Zobrazit Jarvise nebo avatara** ovládá viditelnost obou režimů. V režimu postavičky na ploše funguje i hologram; při proklikávání lze ovládání myší odemknout vypnutím proklikávání. Základní reakce na dvojklik podporují oblasti Celý avatar a Mimo avatara. Kosterní animace a nastavení těla, osvětlení či podstavce pro Jarvis neplatí; hlasové reakce pokračují. Pozadí a orámování jsou společné pro oba režimy.
+## Interaktivní vizuální prostor
 
-Jarvis respektuje omezení pohybu a pozastaví vykreslování při skrytí či úsporném režimu. Při vypnutí zobrazení nebo přepnutí na režim Avatar uvolní GPU geometrii a shadery a zmenší kreslicí buffer. Úsporný režim navíc řízeně uvolní WebGL kontext, pokud to prohlížeč podporuje; po návratu se scéna obnoví. Základní geometrie včetně obou podrobností pobřeží má přibližně 2,17 MiB; další paměť spotřebují kreslicí buffer a ovladač podle velikosti okna a hustoty pixelů. Dosavadní nastavení pozadí Jarvis se při načtení převede na režim Jarvis se zapnutým zobrazením a transparentním pozadím. Barevná varianta aplikace **Tyrkysová** zůstává samostatná.
+V hlavní liště lze otevřít **Mapu znalostí**, **Mapu světa** nebo **Astronomii**. Při otevření se
+stejná animovaná Mika nebo Jarvis zmenší do rohu nad obsahem. Malou podobu přesuneš za její úchyt;
+nová relativní poloha se uloží do nastavení. Běžný záběr
+VRM postavy se po zavření vizualizace obnoví. Při přesunu portrétu alespoň pět pixelů nad spodní okraj
+je dočasně vidět celá postava. Otevření jiné vizualizace nahradí dosavadní obsah. Nahoře jsou vlevo ovládací
+prvky aktivní vizualizace a vpravo ikona zavření, která vrátí běžné zobrazení asistentky nebo Jarvise.
+Tlačítko otevřené vizualizace v hlavní liště je zvýrazněné a opětovným stisknutím ji lze zavřít.
+Mapa znalostí a Astronomie mají vedle ní ikonu pro obnovení pohledu.
+Astronomie má také ozubené kolo **Nastavení**, které otevře samostatné plovoucí okno.
+Mapa světa používá vlastní ovládací prvky God's Eye View přímo v mapě.
 
-Ve WebGL široká záře směrem k okraji zeslabuje barvu i krytí. Jemný dithering ve stálém vzoru omezuje pásy v tmavém přechodu a zachovává plnou průhlednost na okraji. Stejná záře funguje v okně prohlížeče i v průhledném režimu postavičky na ploše. Výchozí volbu `smoothGlow` v `web/jarvis-webgl.js` lze změnit na `false` pro návrat k původnímu výpočtu záře.
+Obsah používá stejnou středovou plochu a režim pozadí jako běžný avatar. Postranní panely
+si zachovají své rozložení a chování v režimu aplikace, obrazu, celé obrazovky i průhledném
+režimu. V režimu celé obrazovky se vizualizace rozprostírá přes celou plochu avatara i pod
+postranními panely a hlavní hlavičkou. Její ovládací prvky zůstávají dostupné uprostřed pod hlavičkou.
 
-Při zmenšení hologramu, například v režimu postavičky na ploše, WebGL ubírá krytí čar s minimální šířkou v pixelech. Nahustěné prstence a mřížka se díky tomu při překrývání tolik nerozjasní.
+Při přepínání zůstává Mika na uloženém místě, zpočátku vlevo dole. Rozhovor i přehrávání řeči
+pokračují. Obsah zůstane otevřený i po dočtení odpovědi nebo při změně tématu. V režimu
+[postavičky na ploše](desktop.cs.md) se pro obsah zvětší stejné okno. Po zavření se vrátí
+na původní místo.
 
-Jarvis je funkční základ pro další rozšiřování holografického zobrazení. Jeho vzhled, reakce na zvuk a interakce budeme dále postupně rozvíjet podle používání a domluvy s uživatelem; konkrétní rozšíření a jejich priority zatím nejsou pevně stanovené. Záměr dalšího rozvoje je vedený ve [FUTURE_WORK.cs.md](../FUTURE_WORK.cs.md). GPU renderer a shadery obsahuje `web/jarvis-webgl.js`, referenční Canvas renderer a geometrii pro výběr myší `web/jarvis-scene.js`, zvukové vstupy, ovládání a běh animace `web/jarvis.js`. Skutečnou kompilaci shaderů, porovnávací snímky a obnovu kontextu ověřuje `node scripts/check_jarvis_webgl.cjs`; výsledky ukládá do `test-output/jarvis-webgl/`. Tento test používá Electron a nenahrazuje měření celkové spotřeby CPU ve Firefoxu.
+### Ovládání během rozhovoru
 
-**Reset pozice** i klávesa **Home** obnovují výchozí polohu kamery. Viditelná polokoule závisí na aktuálním čase. Tažení otáčí přivrácenou částí Země ve směru myši bez ohledu na předchozí natočení.
+Mapy můžeš ovládat hlasem i písemně. Během odpovědi potřebuješ pro hlasové povely zapnuté
+souběžné naslouchání. Výchozí fráze, odpovědi, animace a zvuky si upravíš v
+[Reakcích na události](voice-reactions.cs.md#reakce-na-události). Pro volné požadavky na
+konkrétní položku nebo místo povol místní nástroje a vyber model, který je podporuje.
 
-Červená značka **Tady jsem** ukazuje polohu z nastavení **Můj profil**, když je místo na přivrácené straně Země. Tečka má stejnou velikost jako značky měst. Text se zobrazí od přiblížení 2× a posune se vedle tečky, pokud by překrýval název státu. Pokud se nevejde, zůstane vidět tečka. Jarvis použije již povolenou polohu prohlížeče nebo přibližnou polohu výchozího města. Město vyhledává přes stejnou službu Open-Meteo jako počasí, i když je počasí vypnuté. Souřadnice z prohlížeče zůstávají pro potřeby značky v prohlížeči.
+- **„Miko, ukaž mi znalosti.“** Otevře se prostorová mapa témat, pamětí a projektů. Povelem
+  „Ukaž téma Pohyb avatara“ můžeš zaměřit uložené téma. Podrobnosti najdeš v kapitole
+  [Mapa znalostí, Paměť a projekty](conversation.cs.md#mapa-znalostí-paměť-a-projekty).
+- **„Miko, ukaž mi to na mapě.“** Když Mika vypráví třeba o Islandu, mapa světa zaměří místo
+  z právě čtené části odpovědi. U názvů s více možnými významy vybereš místo z nabídky.
+  Pokud má odpověď zdroje, v liště mapy najdeš odkazy. Můžeš tak navázat i na
+  [rešerši Last30days](model-providers.cs.md#last30days-aktuální-veřejná-diskuse).
+- **„Ukaž další místo.“** Mika vyhledá další místo ve výkladu. Když mapu přesuneš ručně,
+  automatické sledování výkladu se pozastaví. Dalším povelem k zobrazení místa z výkladu
+  ho znovu zapneš. Zastavení odpovědi ukončí sledování a mapu můžeš dál procházet.
+- **„Miko, zavři mapu.“** Vrátíš se k běžnému záběru a Mika pokračuje v odpovědi.
 
-Zvukové prstence, technické kružnice a prstenec z krychlí jsou kolem Země nakloněné v různých rovinách. Částice sledují roviny zvukových prstenců.
+### Volitelná mapa světa God's Eye View
 
-Od dvojnásobného přiblížení se na přední straně Země zobrazí značky hlavních měst. Pohled lze zvětšit až dvanáctkrát. Kolečko přibližuje oblast pod kurzorem a pravé tlačítko umožňuje pohled posunout. Názvy měst se zobrazují jako text vedle značek tam, kde mají dost místa. Kliknutím nebo klávesou Enter na názvu státu se otevře jeho detail. V nadpisu je název státu a za ním název hlavního města, pokud je k dispozici. Detail ukazuje údaje o státu a dostupné údaje o hlavním městě včetně místního času, časového pásma a počtu obyvatel. Názvy měst se přebírají z GeoNames bez překladu. [Zdroj a obnova dat](../web/assets/jarvis/README.cs.md).
+Pro lokální instalaci mapy spusť v adresáři Miky:
 
-Volba **Zobrazit Zemi a sluneční soustavu** zapíná perspektivní pohled od Země s glóbem, popisky, magnetosférou, družicemi, hvězdami a planetami. **Zobrazit efekty** ovládá prstence, částice a záři v obou pohledech i při vypnutých astronomických vrstvách. Obě volby jsou ve výchozím stavu zapnuté. Magnetosféru tvoří 48 siločar s krytím 12,5 %. Mezi přiblížením 1,2× a 2× plynule mizí. Siločáry znázorňují hlavní magnetické pole v okolí Země podle modelu IGRF‑14 pro epochu 2026.0. [Zdroj a obnova dat](../web/assets/jarvis/README.cs.md#magnetické-siločáry).
+```powershell
+.\.venv\Scripts\python.exe scripts/install_visual_tools.py world
+```
 
-### Družice Země
+Instalátor stáhne konkrétní verzi [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view)
+a oddělený Node.js 24 do `.local/`. Po povolení online služeb je mapa dostupná v hlavní liště.
+Instalátor použije bezpečnostní aktualizace z `data/world_map_dependencies.patch` a vynechá tři
+závislosti potřebné pouze pro testy původního projektu. Opětovné spuštění instalátoru použije
+stejnou sadu verzí a sestaví mapu znovu. Audit závislostí lze provést příkazem
+`npm audit --prefix .local/gods-eye-view`. Stav auditu dne 23. prosince 2026 po opravě byl bez
+známých zranitelností.
+Spouští se automaticky na místním portu 4173 a řídí se z Miky pomocí dokumentovaného MCP rozhraní
+přes stdio a vloženého mapového panelu. Prohlížení mapy využívá veřejná geografická data.
+Podrobnosti o dostupných datech, jejich stáří, licencích a volitelných klíčích uvádí mapová aplikace.
+Grafický panel se při zavření odpojí; mapový server se ukončí společně s Mikou.
+Při běžném přepnutí do jiné aplikace nebo na jinou kartu prohlížeče zůstává otevřený mapový panel
+načtený a zachovává aktuální pohled i vrstvy. Při aktivním režimu úspory prostředků se panel odpojí.
+Vložená mapa používá hlasové ovládání a rozhovor Miky. Vlastní hlasový asistent a AI chat
+God's Eye View se v tomto režimu neinicializují; ruční vyhledávání v mapě zůstává dostupné.
 
-Družice na geostacionárních (GEO), nízkých (LEO) a středních (MEO) drahách se zobrazují v pohledu se Zemí uprostřed. Zapnutí společné volby zachová nastavené přiblížení. Družice na vyšších drahách mohou být mimo záběr. Glóbus a vzdálenosti družic používají stejné měřítko. Tečky družic mají na všech drahách stejnou velikost a krytí přibližně 22 %.
+#### Jak Mika vyhledává místa a vybírá mezi shodami
 
-Polohy jsou průběžné odhady podle času počítače a orbitálních dat ze skupiny aktivních družic CelesTrak. Pro první stažení je potřeba internet. Při výpadku zdroje lze dočasně použít dříve stažená data. [Zdroj a způsob výpočtu](../web/assets/jarvis/README.cs.md#družice-země).
+**Ve výchozím nastavení hledá Mika po celém světě.** Když se díváš na Anglii a řekneš
+„Miko, ukaž mi Washington“, poloha mapy nedá přednost anglickému městu. Pohled na mapu ovlivní
+hledání jen na výslovnou žádost o okolí. Pro ruční hledání můžeš psát přímo do pole v mapě,
+které používá vlastní pravidla God's Eye View.
 
-### Sluneční soustava
+| Co řekneš | Jak Mika hledá |
+| --- | --- |
+| „Ukaž mi hlavní město USA.“ | Model doplní název hlavního města a zemi. Mezi stejnojmennými sídly má přednost hlavní město. |
+| „Ukaž mi New York.“ nebo „Ukaž mi stát New York.“ | U shodného názvu má běžně přednost město. Výslovný požadavek na správní oblast zvýhodní stát nebo region. |
+| „Ukaž mi Paříž v Texasu.“ | Mika omezí výsledky podle zadané země a regionu. |
+| „Ukaž mi pyramidy v Gíze.“ | Model předá název památky, obec a zemi. Mika zvýhodní odpovídající památku před stejnojmennou službou. |
+| „Ukaž mi Václavské náměstí 68 v Praze.“ | Mika ověří ulici, obec a číslo domu včetně variant s lomítkem. Když se liší jazyk názvu obce, zkusí i anglické popisky. |
+| „Ukaž mi Washington poblíž středu téhle mapy.“ | Mika pošle Photonu střed aktuálního pohledu a bližší shody dostanou přednost. Když střed není známý, hledá globálně. |
 
-Natočením glóbu se mění směr pohledu z prostoru u Země. Slunce, Měsíc a planety se objeví s popisky, když se dostanou před kameru do záběru. Volba **Slunce jako střed** otevře ortografický přehled celé soustavy i při vypnutém pohledu od Země. Ve výchozím stavu je vypnutá. Pokud jsou zapnuté oba pohledy, zobrazí se přehled od Slunce. Zvětšení, natočení a posunutí se pro oba pohledy pamatují samostatně až do zavření aplikace. Všechny tři volby se ukládají mezi spuštěními.
+Model převádí volný povel na název a typ místa. Při sledování vyprávění určuje místo podle
+aktuální části odpovědi. Souřadnice Mika použije přímo. Pro celé státy má místní seznam
+českých a anglických názvů, třípísmenných kódů a souřadnic z Natural Earth a tzdata.
 
-Oba pohledy používají stejné heliocentrické souřadnice v astronomických jednotkách. Perspektivní pohled používá společné měřítko pro velikosti těles i vzdálenosti. Značky vzdálených těles mají minimální průměr přibližně tři obrazové body, aby zůstaly viditelné. Ortografický přehled používá zvětšené značky. Dráhy mají v obou pohledech tenké průsvitné čáry. Vzorky dráhy Země zahrnují její aktuální polohu a blízké okolí, takže dráha prochází přesně středem glóbu. Polohy odpovídají aktuálnímu času počítače a přepočítávají se jednou za minutu. Hvězdy tvoří vzdálené pozadí ve skutečných směrech podle katalogu. Po zapnutí se podklady načtou z místní instalace. WebGL vykresluje hvězdy, dráhy a tělesa ve třech dávkách. Při vypnutých efektech se pohled od Slunce překresluje jen při změně zobrazení nebo poloh těles. Canvas 2D používá řidší výběr hvězd. [Zdroj a obnova dat](../web/assets/jarvis/README.cs.md#hvězdy-a-polohy-těles).
+U ostatních míst Mika porovnává výsledky Photon/OpenStreetMap a GeoNames/Open-Meteo.
+Pro běžné názvy používá nad výsledky Photonu také výběr podle názvu a regionu z God's Eye View.
+Při shodě názvů zohlední požadovaný typ místa, význam sídla a dostupné údaje o počtu obyvatel.
+Pokud se zdroje u stejného sídla liší správním dovětkem, Mika zohlední i blízkost jejich souřadnic.
+Při výpadku jednoho zdroje může být pořadí jiné. V rozbalovací nabídce nad mapou je vybrané
+zobrazené místo. Výběrem další možnosti mapu hned přepneš.
 
-Dráha Měsíce sleduje přibližně jeden oběh kolem Země. V obou pohledech se posouvá se Zemí a prochází aktuální polohou Měsíce. V přehledu celé soustavy je kvůli měřítku těsně u značky Země.
+U rozsáhlých památek záleží i na tom, jak zdroj označil jednotlivé body. Při zkoušce
+25. prosince 2026 vedl český dotaz „pyramidy v Gíze“ do areálu. Anglické zadání
+„Pyramids of Giza, Giza, Egypt“ vybralo vyhlídku. Když chceš konkrétní stavbu, řekni její název,
+třeba „Ukaž mi Cheopsovu pyramidu v Gíze“.
 
-### Projektová bublina v Jarvisu a u Avatara
+**Kde se pravidla upravují**
 
-Přehled **Znalosti** podporuje připnutí konkrétního rozhovoru, tématu, seznamu z Paměti
-nebo projektu jako samostatné bubliny. Volba **Zobrazovat připnuté bubliny** řídí jejich
-viditelnost v obou scénách. Více popisuje [Mapa znalostí](conversation.cs.md#mapa-znalostí-paměť-a-projekty).
+- [Pokyny pro model](../data/local_tools.json) popisují povel pro mapu, typ místa (`placeType`)
+  a hledání v okolí (`nearView`). [Pokyny pro vyprávění](../data/visual_workspace.json) určují,
+  jak Mika vybírá místo z odpovědi.
+- [Vyhledávání Miky](../mika/world_map.py) připravuje dotaz, ověřuje adresy, řadí výsledky
+  a odstraňuje duplicity. [Propojení s God's Eye View](../scripts/world-map-search.mjs)
+  využívá stejnou odpověď Photonu. [Seznam zemí](../data/world_map_countries.json) obsahuje
+  názvy, kódy a středy států.
+- [Ovládání mapy](../web/world-map.mjs) předává střed pohledu při hledání v okolí a zobrazuje
+  další možnosti. [Testy vyhledávání](../tests/test_visual_workspace.py) ověřují řazení a adresy.
 
-Bubliny se objeví kolem hologramu nebo Avatara. Kliknutí otevře malé okno s detailem připnuté položky.
-Při zoomování mezi záběry **Portrét** a **Celá postava** drží bubliny u Avatara stejnou velikost.
-Při oddalování se ve stejném rozsahu vyrovnává i zmenšování odstupu bublin od hlavy na obrazovce.
-Při přiblížení za hranici portrétu se bubliny zvětšují. Při oddálení za záběr celé postavy se zmenšují.
-Pružné spojnice sledují hlavu Avatara. Bubliny ji následují s mírným zpožděním a po pohybu
-se zhoupnou jako balónky. Při systémovém nastavení omezeného pohybu následují hlavu okamžitě
-a bez zhoupnutí.
-Když se bublina dostane mimo viditelnou část scény, její spojnice zůstává viditelná až k okraji.
-U Jarvise se při přiblížení bubliny rozestoupí a jejich průměr je omezen velikostí po použití **Reset pozice**.
-Připnuté bubliny se rozmisťují kolem středu ve třech rozměrech. Po změně
-obsahu se během přibližně 2,4 sekundy zvětší a posunou dál od středu až na svou běžnou
-maximální velikost a vzdálenost. Během 30 dnů bez změny se postupně zmenší na 62 %
-maximálního průměru a přiblíží na 72 % maximální vzdálenosti. Při zapnutém omezení pohybu se změna
-projeví ihned. Při otáčení scény se kresba vzdálenějších bublin zeslabuje až na 25 %
-běžného krytí. Popisky ve světlém motivu zůstávají výraznější, aby byly čitelné i na světlé výplni.
-Vzdálenost nemění krytí ikon.
-Tažení levým tlačítkem otáčí pohled,
-pravé tlačítko ho posouvá, kolečko přibližuje. U Jarvise lze po zaměření scény posouvat
-i pomocí **Alt + šipky**. Volná část scény zůstává ovladatelná.
-U postavičky na ploše zůstávají při zapnutém proklikávání dostupné bubliny i podrobnosti ve Znalostech.
+#### Ovládání mapy a reakce Miky
+
+Po potvrzení zobrazení místa zadaného přes model Mika ve výchozím nastavení řekne „Tady je mapa.“
+Repliku i animaci můžeš upravit v **Reakcích na události** u položky **Vizualizace – mapa světa**.
+Stejná reakce platí i pro otevření mapy světa bez názvu místa.
+
+Po výslovném povelu během vyprávění se samostatně
+zpracovává právě čtený úsek a pokud je geografický kontext jednoznačný, mapa jej zaměří.
+Přibližování a oddalování lze ovládat kolečkem nebo hlasovými povely. Vlastní panely God's Eye View
+jsou dostupné hned po otevření mapy, včetně **Data Layers** s vrstvami a jejich filtry,
+**Visual** s nastavením vzhledu a zdroje mapy a **Provider Settings** (POWER UP) s přístupovými
+klíči. Když Mika zobrazuje místo spojené s konkrétním jevem nebo objektem, automaticky zapne
+příslušnou datovou vrstvu, pokud je dostupná.
+
+Klíče zadané v panelu poskytovatelů se ukládají do místního souboru chráněného Windows DPAPI.
+Po uložení se mapový server restartuje a obnoví poslední pohled. Klíče Google Maps, Cesium ion
+a Mapillary používá přímo prohlížeč podle návrhu poskytovatelů. Vrstvy a zdroje vyžadující klíč
+jsou bez něj nedostupné; vrstvy s alternativním veřejným zdrojem zůstávají použitelné.
+Původ, stáří a dostupnost dat závisí na poskytovateli.
+
+Mika je distribuována pod licencí MIT, která dovoluje také komerční využití jejího kódu.
+God's Eye View je volitelná samostatně instalovaná součást určená v současné podobě pro místní
+osobní nekomerční používání. Stahuje se přímo od autora; veřejná distribuce Miky obsahuje vlastní
+integraci a úpravu závislostí. Kód mapy je pod licencí MIT, podmínky k datům a prostředkům jsou uvedené
+v souborech `LICENSE`, `DATA_SOURCES.md` a `THIRD_PARTY_NOTICES.md` v místní instalaci.
+Závislosti se instalují přímo z npm podle připnutého lockfile; případné budoucí přibalení celé
+instalace vyžaduje zachování jejich licencí, včetně MPL 2.0 a LGPL 3.0 u příslušných komponent.
+Zachovej zobrazení autorství v mapě. Podmořské kabely TeleGeography a snímky události Bhote
+Koshi mají nekomerční licence. Před případným komerčním využitím mapy je nutné získat příslušná
+oprávnění nebo vyřadit omezené datové zdroje a služby. Uživatelé si případné API klíče obstarávají sami; poskytovatelé
+mohou vyžadovat registraci, omezovat počet požadavků nebo účtovat využití. Photon je veřejný
+geokódovací server bez záruky dostupnosti a bezplatné API Open-Meteo je určené pro nekomerční použití.
+Mika opakované výsledky geokódování uchovává v paměti a omezuje frekvenci nových dotazů na každou
+z těchto služeb na nejvýše jeden za sekundu z jedné spuštěné instance.
+Podmínky: [Photon](https://github.com/komoot/photon),
+[Open-Meteo](https://open-meteo.com/en/terms) a
+[datové zdroje God's Eye View](https://github.com/bilawalsidhu/gods-eye-view/blob/d2e5075e7addbf9214132bcb3e42492659576121/DATA_SOURCES.md).
+
+### Astronomické vizualizace
+
+Tlačítkem **Astronomie** otevři vizualizaci a v jejím nastavení vyber záložku **Země** nebo
+**Slunce**. V pohledu od Země lze nezávisle zapínat magnetické pole, družice a sluneční soustavu.
+Pohled od Slunce zobrazuje celou sluneční soustavu a další nastavení neobsahuje. Při přepínání
+záložek si pohled od Země pamatuje zaškrtnuté vrstvy. Zvolená záložka a vrstvy se ukládají do
+nastavení a obnovují se při dalším otevření Astronomie i po restartu Miky.
+Astronomie se prozatím otevírá a ovládá ručně, dokud nebude rozhodnuto o jejím dalším využití.
+Další náměty najdeš v [plánech rozvoje](../FUTURE_WORK.cs.md#-rozšíření-interaktivního-vizuálního-prostoru).
+Tato zobrazení používají stávající WebGL renderer a úspornou variantu Canvas 2D nezávisle na tom,
+zda je vybraný VRM avatar nebo Jarvis. Natočení Země odpovídá aktuálnímu času počítače a přepočítává
+se jednou za sekundu podle greenwichského hvězdného času. Pobřežní data jsou přibalená v
+`web/assets/jarvis/earth-coastlines.json`; při větším přiblížení používá WebGL podrobnější pobřeží.
+Hranice a názvy států i značky hlavních měst se zobrazují od přiblížení 2×, kliknutím na stát otevřeš
+jeho detail. Červená značka **Tady jsem** ukazuje povolenou polohu z nastavení profilu.
+
+Levým tlačítkem otáčej pohled, pravým jej posouvej, **Shift + tažení** otáčí v rovině obrazovky
+a kolečko mění přiblížení. Po zaměření scény lze použít šipky, **+/-** a **Home**. Tlačítko
+**Reset pozice** obnoví výchozí pohled. Perspektivní pohled od Země a ortografický přehled od
+Slunce si pamatují samostatné přiblížení, natočení a posunutí po dobu otevření aplikace.
+
+Magnetosféru tvoří 48 siločar podle modelu IGRF-14 pro epochu 2026.0; při větším přiblížení
+plynule mizí. Odhady poloh družic na drahách GEO, LEO a MEO využívají aktivní orbitální data
+CelesTrak. Při výpadku zdroje se dočasně využijí dříve stažená data. Polohy planet odpovídají
+aktuálnímu času počítače a přepočítávají se jednou za minutu, hvězdy tvoří katalogové pozadí.
+[Zdroje a způsob výpočtu](../web/assets/jarvis/README.cs.md).
+
+Renderer pozastavuje animace při skrytí a úsporném režimu. Při zavření astronomické vizualizace
+uvolní geometrii, shadery a pracovníka pro družice. Grafické ověření lze spustit příkazem
+`node scripts/check_visual_workspace.cjs`, případně s parametrem `--world` pro skutečnou mapu světa.
 
 ## Stíny a barevné úpravy avatara
 

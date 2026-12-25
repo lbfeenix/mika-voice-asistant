@@ -34,6 +34,9 @@ output belongs in `logs/`. The development check listed 8 microphone inputs, 2 c
 
 - The **Desktop companion** icon in the title bar switches the same window to a transparent
   companion. **Open main window** restores the complete interface. The page, conversation and voice tasks continue while switching.
+- A spoken or typed request to open a visualization expands the companion window into the main
+  workspace with a small avatar or Jarvis. Closing the last view restores companion mode and
+  its position. Both modes share speech and conversation.
 - Drag the left side of the title bar, which shows the active avatar icon and Mika's name, to
   move the window. In companion mode, the pin keeps the window above others. The pointer icon
   toggles click-through outside the character geometry and controls.
@@ -56,7 +59,11 @@ The rounded corners of the main window remain transparent when scrolling.
 Both modes can be resized by dragging any window edge or corner. Custom handles preserve
 transparency and remain interactive with Clicks enabled. The minimum size is 360 × 240 points
 (or a smaller available work area); resizing stays within the work area of the monitor where
-the drag started. Maximizing remains disabled. Default dimensions and options live under `desktop` in
+the drag started. Click **Maximize** beside Minimize to fill the current monitor’s work area.
+The Windows taskbar stays visible on any edge. Click again to restore the previous size and
+position. Switching between the main window and companion mode ends maximization.
+
+Default dimensions and options live under `desktop` in
 `config.defaults.json`; custom values belong in the matching section of `.local/config.json`.
 The pin and click-through switches last until application exit and leave saved configuration intact. A theme-colored underline marks an active control. Its tooltip also gives the current state. Window
 positions are retained between modes during one run and constrained to an available monitor's work area.

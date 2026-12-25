@@ -152,7 +152,7 @@ try {
   const styles = w.document.createElement('style');
   styles.textContent = fs.readFileSync('web/styles/desktop.css', 'utf8');
   w.document.head.append(styles);
-  let state = { mode: 'window', alwaysOnTop: true, clickThrough: true };
+  let state = { mode: 'window', maximized: false, alwaysOnTop: true, clickThrough: true };
   let onState, onPointer, hit;
   const commands = [];
   const resizeCommands = [];
@@ -163,6 +163,7 @@ try {
   w.MikaDesktop = {
     command: async (name) => {
       commands.push(name);
+      if (name === 'maximize') state = { ...state, maximized: !state.maximized };
       if (name === 'companion' || name === 'window') state = { ...state, mode: name };
       if (name === 'top') state = { ...state, alwaysOnTop: !state.alwaysOnTop };
       if (name === 'click-through') state = { ...state, clickThrough: !state.clickThrough };
@@ -211,9 +212,19 @@ try {
   const maximize = w.document.getElementById('desktopMaximize');
   assert.equal(modeButton.getAttribute('aria-label'), 'Desktop companion');
   assert.deepEqual([...modeIcons].map(visible), [true, false]);
-  assert.equal(maximize.disabled, true);
+  const handle = w.document.querySelector('[data-edge="se"]');
+  assert.equal(maximize.disabled, false);
+  assert.equal(maximize.title, 'Maximize');
   maximize.click();
-  assert.deepEqual(commands, []);
+  await new Promise(setImmediate);
+  assert.equal(maximize.getAttribute('aria-label'), 'Restore window');
+  assert.ok(maximize.querySelector('.ph-copy-simple'));
+  assert.equal(visible(handle), false);
+  maximize.click();
+  await new Promise(setImmediate);
+  assert.equal(maximize.title, 'Maximize');
+  assert.ok(maximize.querySelector('.ph-square'));
+  assert.equal(visible(handle), true);
   const draft = w.document.getElementById('draft');
   modeButton.click();
   await new Promise(setImmediate);
@@ -249,7 +260,6 @@ try {
   assert.equal(hit, true, 'An orbit button remains clickable');
   onPointer({ x: 45, y: 50 });
   assert.equal(hit, true, 'The open project editor holds input for scrolling and links');
-  const handle = w.document.querySelector('[data-edge="se"]');
   handle.setPointerCapture = () => {};
   handle.dispatchEvent(new w.MouseEvent('pointerdown', { button: 0, bubbles: true }));
   assert.equal(resizeCommands.at(-1), 'se');
@@ -276,6 +286,8 @@ try {
   assert.equal(w.document.getElementById('draft'), draft);
   assert.equal(draft.value, 'Unsent message');
   assert.deepEqual(commands, [
+    'maximize',
+    'maximize',
     'companion',
     'top',
     'top',

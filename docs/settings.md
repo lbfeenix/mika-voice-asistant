@@ -105,7 +105,7 @@ Change one value at a time and compare the same recording in the diagnostics vie
 | --- | --- | --- |
 | `microphone.manual` / `microphone.listener` | `echoCancellation`, `noiseSuppression`, `autoGainControl`: booleans | Manual recording defaults to all off; listening enables echo cancellation and noise suppression, with automatic gain off. Try disabling suppression if it removes quiet syllables; enable gain for uneven volume. Browser support determines the actual processing. Reconnect the manual microphone after changing these options. |
 | `preRollMs` | 500 ms; 0–3000, at least `startMs` | Audio retained before speech confirmation. Increase if word beginnings disappear. |
-| `startMs` | 160 ms; 10–1000 | Sustained sound required to start speech. Increase to ignore bumps; decrease for short, quiet commands. |
+| `startMs` | 160 ms; 10–1000 | Time required above threshold to begin speech. Brief dips may total half this interval and do not count as speech. Increase to ignore bumps or decrease for short, quiet commands. |
 | `continuationMs` | 120 ms; 10–1000 | Sustained sound required to restart the end pause. Increase to ignore clicks; decrease if short continuations are missed. |
 | `minVoicedMs` | 250 ms; 0–3000 | Minimum above-threshold voice before automatic STT. Increase to reject noises; decrease if brief answers never reach STT. |
 | `outputCooldownMs` | 650 ms; 0–5000 | Wait after playback before listening resumes when listening during replies is off. Increase if the microphone captures the end of the assistant's voice. |
@@ -147,10 +147,9 @@ Open **Settings → Application settings → Appearance** on the conversation pa
 Choose a **Dark / Light** theme and an **Amber, Blue, Gray, Green, Purple, Rose or Turquoise** palette.
 **Gray** uses shades of gray for surfaces, text, controls and the hologram. Status colors for
 errors, recording and other meaningful indicators retain their color.
-The **Jarvis** variant uses turquoise shades matching the display mode of the same name; its dark theme has an almost black base and an accent matching the outer waves. It also works in the light theme and can be selected independently of the avatar background.
-The hologram and its glow use the selected palette's hue. **Turquoise** preserves Jarvis's
-original hue. In the dark theme it uses a nearly black base and an accent matching the outer
-waves. It also works in the light theme and can be selected independently of the avatar background.
+**Turquoise** uses Jarvis’s original shades. In the dark theme it pairs a nearly black base
+with a turquoise accent. It also works in the light theme, independently of the avatar background.
+Jarvis’s rings and glow follow the selected palette. **Turquoise** retains the original hue.
 Changes immediately affect forms, chat, Markdown, statuses, notifications and the avatar background.
 They do not alter the VRM model's lighting or materials.
 

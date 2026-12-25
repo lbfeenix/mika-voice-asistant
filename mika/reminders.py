@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 import secrets
 import threading
 import time
-import uuid
 
 from mika.calendar_reminders import CalendarReminderQueue, GOOGLE_REMINDER_SOURCES
 from mika.notifications import NotificationHistory
+from mika.schedules import Schedules, SOURCE as SCHEDULE_SOURCE
 
 
 MAX_REMINDERS = 500
@@ -64,35 +64,55 @@ class ReminderScheduler:
         self.events = []
         self.notifications = NotificationHistory(directory)
         self.google = CalendarReminderQueue(self.notifications)
+        self.schedules = Schedules(self.notifications)
         self.voice_claim = None
         self.voice_priority = {}
         self.voice_failed = set()
-        with self.notifications.connection() as db:
-            self.items = [
-                dict(row)
-                for row in db.execute(
-                    "SELECT id, text, due_at AS dueAt, status, created_at AS createdAt "
-                    "FROM reminders WHERE deleted=0 ORDER BY rowid"
-                )
-            ]
-        validate(self.items)
 
     def list(self):
-        with self.lock:
-            return [dict(item) for item in self.items]
-
-    def _save(self, items):
-        validate(items)
-        with self.notifications.connection() as db:
-            db.execute("UPDATE reminders SET deleted=1 WHERE deleted=0")
-            db.executemany(
-                "INSERT INTO reminders (id, text, due_at, status, created_at, deleted) "
-                "VALUES (?, ?, ?, ?, ?, 0) ON CONFLICT(id) DO UPDATE SET "
-                "text=excluded.text, due_at=excluded.due_at, status=excluded.status, "
-                "created_at=excluded.created_at, deleted=0",
-                [(i["id"], i["text"], i["dueAt"], i["status"], i["createdAt"]) for i in items],
+        """Reminder-tool view of the shared schedule collection."""
+        items = []
+        for schedule in self.schedules.list():
+            if schedule["kind"] != "reminder":
+                continue
+            status = "cancelled"
+            if schedule["enabled"] or (
+                schedule["lastState"] == "complete"
+                and not schedule["lastDelivered"]
+                and not schedule["next_due"]
+            ):
+                status = "pending"
+            elif (
+                schedule["lastState"] == "complete"
+                and schedule["lastDelivered"]
+                and not schedule["next_due"]
+            ):
+                status = "completed"
+            items.append(
+                {
+                    "id": schedule["id"],
+                    "text": schedule["prompt"] or schedule["title"],
+                    "dueAt": schedule["next_due"] or schedule["lastDue"],
+                    "createdAt": schedule["created_at"],
+                    "status": status,
+                }
             )
-        self.items = items
+        return items
+
+    def save_schedule(self, body, now, notify=True):
+        with self.lock:
+            identifier = self.schedules.save(body, now)
+            if notify and not body.get("id") and body["kind"] == "reminder":
+                item = next(entry for entry in self.list() if entry["id"] == identifier)
+                self.events.append({"event": "reminder-created", "reminder": item})
+            return identifier
+
+    def delete_schedule(self, identifier):
+        with self.lock:
+            if any(item["id"] == identifier for item in self.list()):
+                self.delete(identifier)
+            else:
+                self.schedules.delete(identifier)
 
     def create(self, text, due_at, notify=True):
         if not isinstance(text, str) or not isinstance(due_at, str):
@@ -101,53 +121,56 @@ class ReminderScheduler:
             parsed_due = datetime.fromisoformat(due_at.replace("Z", "+00:00"))
         except ValueError:
             raise ValueError("Reminder due time must be an ISO timestamp.") from None
-        if (
-            parsed_due.tzinfo is None
-            or parsed_due <= datetime.now(timezone.utc)
-            or parsed_due.year > 2100
-        ):
+        now = datetime.now(timezone.utc)
+        if parsed_due.tzinfo is None or parsed_due <= now or parsed_due.year > 2100:
             raise ValueError("Reminder due time must be in the future and before 2101.")
-        if not text.strip() or len(text) > 1000:
+        if not text.strip() or len(text) > 1000 or any(ord(char) < 32 for char in text):
             raise ValueError("Reminder text must contain 1 to 1,000 characters.")
-        item = {
-            "id": uuid.uuid4().hex,
-            "text": text.strip(),
-            "dueAt": due_at,
-            "status": "pending",
-            "createdAt": datetime.now(timezone.utc).isoformat(),
-        }
+        due = parsed_due.astimezone(timezone.utc)
         with self.lock:
-            self._save([*self.items, item])
-            if notify:
-                self.events.append({"event": "reminder-created", "reminder": dict(item)})
-        return dict(item)
+            identifier = self.save_schedule(
+                {
+                    "title": text.strip()[:120],
+                    "prompt": text.strip(),
+                    "anchor": due.replace(tzinfo=None).isoformat(),
+                    "zone": "UTC",
+                    "repeat": "once",
+                    "kind": "reminder",
+                    "historyDays": 0,
+                    "webSearch": False,
+                },
+                now,
+                notify=notify,
+            )
+            return next(entry for entry in self.list() if entry["id"] == identifier)
 
     def delete(self, identifier, notify=True):
         with self.lock:
-            item = next((entry for entry in self.items if entry["id"] == identifier), None)
+            item = next((entry for entry in self.list() if entry["id"] == identifier), None)
             if item is None:
                 raise ValueError("The reminder was not found.")
-            self._save([entry for entry in self.items if entry["id"] != identifier])
-            if self.voice_claim is not None and self.voice_claim[2]["id"] == identifier:
+            self.schedules.delete(identifier)
+            if self.voice_claim is not None and (
+                self.voice_claim[2]["id"] == identifier
+                or self.voice_claim[2].get("scheduleId") == identifier
+            ):
                 self.voice_claim = None
             if notify and item["status"] == "pending":
                 self.events.append({"event": "reminder-cancelled", "reminder": dict(item)})
-        return dict(item)
+            return item
 
     def acknowledge(self, identifier):
         with self.lock:
-            item = next((entry for entry in self.items if entry["id"] == identifier), None)
+            item = next((entry for entry in self.list() if entry["id"] == identifier), None)
             if item is None:
                 raise ValueError("The reminder was not found.")
             if item["status"] == "completed":
-                return dict(item)
-            if item["status"] != "pending" or datetime.fromisoformat(
-                item["dueAt"].replace("Z", "+00:00")
-            ) > datetime.now(timezone.utc):
+                return item
+            due = next((entry for entry in self.due_items() if entry["id"] == identifier), None)
+            if due is None:
                 raise ValueError("The reminder is not due.")
-            completed = {**item, "status": "completed"}
-            self._save([completed if entry["id"] == identifier else entry for entry in self.items])
-            return dict(completed)
+            self.schedules.acknowledge(due)
+            return {**item, "status": "completed"}
 
     def drain_events(self, include_due=True):
         with self.lock:
@@ -164,13 +187,9 @@ class ReminderScheduler:
     def due_items(self):
         with self.lock:
             now = datetime.now(timezone.utc)
-            items = [
-                dict(item)
-                for item in self.items
-                if item["status"] == "pending"
-                and datetime.fromisoformat(item["dueAt"].replace("Z", "+00:00")) <= now
-            ]
-            items.extend(self.google.due(now))
+            self.schedules.materialize_reminders(now)
+            items = self.google.due(now)
+            items.extend(self.schedules.due())
             self.notifications.record(items)
             identifiers = {item["id"] for item in items}
             self.voice_failed.intersection_update(identifiers)
@@ -210,6 +229,8 @@ class ReminderScheduler:
             return completed
 
     def _complete(self, item):
+        if item.get("source") == SCHEDULE_SOURCE:
+            return self.schedules.acknowledge(item)
         if item.get("source") in GOOGLE_REMINDER_SOURCES:
             return self.google.acknowledge(item)
         return self.acknowledge(item["id"])

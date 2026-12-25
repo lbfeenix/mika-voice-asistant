@@ -103,7 +103,12 @@ async function main() {
   assert.equal(el('dailyBriefingWeather').disabled, false);
   assert.equal(el('dailyBriefingTasks').disabled, false);
 
+  el('dailyBriefingTime').value = '09:00';
   emit('hlas:camera-presence-state', 'present');
+  await callback();
+  assert.equal(recognitionStarts, 0);
+  el('dailyBriefingTime').value = '08:00';
+  el('dailyBriefingTime').dispatchEvent(new window.Event('change'));
   await callback();
   assert.equal(requests.length, 0);
   assert.equal(recognitionStarts, 1);

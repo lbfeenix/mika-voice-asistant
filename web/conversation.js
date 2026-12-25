@@ -241,6 +241,7 @@
     const music = el('conversationMusicStatus');
     const active = playing || speechBusy || chatBusy;
     let phase = listening ? 'Listening is on' : 'Voice listening is off';
+    if (microphone.waitingForSilence) phase = 'Waiting for quiet';
     if (microphone.state === 'recording' || microphone.state === 'warning') phase = 'Listening';
     if (microphone.state === 'transcribing') phase = 'Transcribing';
     if (microphone.state === 'connecting') phase = 'Connecting microphone';

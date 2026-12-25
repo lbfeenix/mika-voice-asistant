@@ -1,6 +1,7 @@
 """Keep known web citations in message metadata and out of the answer text."""
 
 import re
+import json
 
 
 # Even an incomplete link can turn out to be a citation once its annotation arrives.
@@ -70,3 +71,18 @@ def web_answer_text(text, urls, profile):
         if (profile or {}).get("language") == "English"
         else "Odkazy jsou pod odpovědí."
     )
+
+
+def research_citations(result):
+    """Use the evidence URLs returned by the Last30days structured report."""
+    try:
+        data = json.loads(result)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    return [
+        {"url": item["url"], "title": item.get("title", "")}
+        for item in data.get("results", [])
+        if isinstance(item, dict) and isinstance(item.get("url"), str) and citation_url(item)
+    ]

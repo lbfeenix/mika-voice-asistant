@@ -89,6 +89,17 @@ html[data-desktop='companion'] [data-desktop-mode-icon='window'] {
 .desktop-toolbar #desktopQuit:active {
   background: #a5271b;
 }
+.desktop-maximized .desktop-resize-edge {
+  display: none;
+}
+.desktop-maximized .desktop-drag {
+  app-region: no-drag;
+}
+.desktop-maximized .desktop-toolbar,
+html[data-desktop='window'].desktop-maximized body::before,
+html[data-desktop='window'].desktop-maximized body > main {
+  border-radius: 0;
+}
 .desktop-resize-edge {
   position: fixed;
   z-index: 12000;

@@ -2,7 +2,7 @@
 
 **English** | [Čeština](FUTURE_WORK.cs.md)
 
-Open tasks and deferred ideas. Updated December 18, 2026.
+Open tasks and deferred ideas. Updated December 25, 2026.
 Completed features and controls are documented in [README.md](README.md).
 Sections marked 💡 contain open tasks, ✔️ completed plans, and ❌ deferred or rejected options. Recording a task does not authorize starting implementation automatically.
 
@@ -112,18 +112,6 @@ In the music player’s **Open** menu, support saving and opening links to speci
 playlists, followed by SoundCloud tracks and playlists. Open the links in the signed-in browser
 and use the available Windows media session for playback controls.
 
-## 💡 Jarvis: further hologram development
-
-Intent confirmed by the user on November 20, 2026.
-
-Continue gradually extending and refining it through everyday experience and agreement with the user, especially its visual appearance, audio reactions and interactions. Determine specific features, scope and priorities as development proceeds; this entry establishes no fixed enhancement list. Preserve clarity and switching between Jarvis and Avatar display modes, and verify performance during ordinary voice operation.
-
-Design additional Earth layers for points of interest, cities beyond the current selection of capitals, and elevations. Consider readability, data sources and performance. The [Jarvis documentation](docs/avatar.md#jarvis-display-mode) describes the existing layers.
-
-User idea from November 20, 2026: when commanding Jarvis to dance to music, enable music visualization through its waves. Drive them using the actual amplitude and frequency spectrum of captured music; volume affects wave size and frequency components their shape. Reuse the application's music input so visualization also works with system audio capture, not only a microphone. Record as future work only, without implementation. Other ideas from that discussion, such as a custom hologram bow, are outside the scope of this task.
-
-Additional Jarvis ideas are in the local notes at `.local/jarvis-inspirace.md`.
-
 ## 💡 Camera: presence, greetings and visual analysis
 
 Ideas confirmed by the user on November 13, 2026. The user has an EMEET PIXY Dual-Camera PTZ 4K Webcam.
@@ -194,6 +182,17 @@ User idea from November 20, 2026; record for later exploration only, without imp
 - **Switching and persistence:** explore simple controls, behavior when switching during a conversation and the scope of shared versus profile-specific settings. Keep editable profile data outside application code; build on `.local/config.json` and `config.defaults.json` while preserving user edits and explicitly empty values.
 - **Line sets:** agreement from November 21, 2026: a profile references a separately stored set of originals and prepared language and gender variants. Different personalities may use different wording and tone. Allow a shared foundation with individual differences; editing one profile must not accidentally change another. Switching profiles only selects a matching saved variant, without automatic conversion or downloads; mark missing variants as a mismatch. Offer manual preparation for all existing profiles during one model load. The scope of shared versus profile-specific language and user details remains to be explored.
 
+## 💡 Extensions to the interactive visual workspace
+
+- Let the avatar look at an object and point to it. Adjust the gesture to the object’s location,
+  Mika’s position in the corner and the camera framing.
+- Offer an option to open a visualization automatically based on the conversation topic.
+- Add views for documents, charts, music, images and weather reports as needed.
+- Decide how to use the manual astronomy scene, for example for a narrated tour of the solar
+  system or an explanation of Earth's magnetic field.
+- Consider using individual Jarvis rings to show CPU, GPU and memory usage.
+  See the [ring layout at 0:21](https://www.youtube.com/watch?v=mSBn5UU6Y38&t=21s).
+
 ## 💡 Relevant long-term memory extensions
 
 - Evaluate semantic retrieval, synonyms and possible embeddings to improve relevant-memory selection.
@@ -260,12 +259,20 @@ This extends the original November 20, 2026 proposal.
   task and prefilling the prompt in the selected agent’s panel.
   [Claude Code in VS Code](https://code.claude.com/docs/en/vs-code)
 
-## 💡 Knowledge bubbles
+## 💡 Knowledge: overviews and links in chat
 
 - **Notes in chat.** Link from a reply to the specific entry found in on-demand Memory.
 - **Overviews in chat.** Use the question to search help (the README, topics in `docs/` and the
   Future plans tab) and saved memories where applicable. Show the overview as a regular model reply
   in Markdown with links to the sources actually used. Design buttons once the useful actions are clear.
+
+## ✔️ Mika’s interactive visual workspace
+
+Approved on December 22, 2026. All eight stages are complete. See
+[Extensions to the interactive visual workspace](#-extensions-to-the-interactive-visual-workspace)
+for further ideas. The [interactive visual workspace](docs/avatar.md#interactive-visual-workspace)
+guide covers controls, examples and optional map installation.
+[Last30days](docs/model-providers.md#last30days-recent-public-discussions) covers standalone research and its sources.
 
 ## ❌ 3D avatar environment
 

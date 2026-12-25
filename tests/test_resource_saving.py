@@ -383,6 +383,14 @@ class NativeReminderTests(unittest.TestCase):
             json.dumps([self.item]), encoding="utf-8"
         )
         self.now = 0
+        self.expected_notification = {
+            "source": "scheduled-task",
+            "scheduleId": self.item["id"],
+            "id": self.item["id"],
+            "text": self.item["text"],
+            "dueAt": self.item["dueAt"],
+            "status": "pending",
+        }
         self.scheduler = ReminderScheduler(self.directory.name, clock=lambda: self.now)
         self.sender = Mock()
         self.prefer_voice = False
@@ -393,7 +401,7 @@ class NativeReminderTests(unittest.TestCase):
     def test_delivers_without_browser_and_does_not_repeat_after_restart(self):
         self.delivery.tick()
         self.delivery.tick()
-        self.sender.assert_called_once_with(self.item)
+        self.sender.assert_called_once_with(self.expected_notification)
         self.assertEqual(ReminderScheduler(self.directory.name).list()[0]["status"], "completed")
         self.assertEqual(self.scheduler.drain_events(), [])
 
@@ -431,7 +439,7 @@ class NativeReminderTests(unittest.TestCase):
         self.sender.assert_not_called()
         self.now = 5
         self.delivery.tick()
-        self.sender.assert_called_once_with(self.item)
+        self.sender.assert_called_once_with(self.expected_notification)
         self.assertIsNone(self.scheduler.claim_voice(self.item["id"]))
 
     def test_failed_playback_falls_back_without_waiting(self):
@@ -440,7 +448,7 @@ class NativeReminderTests(unittest.TestCase):
         self.scheduler.finish_voice(self.item["id"], claim["token"], False, native_fallback=True)
         self.assertIsNone(self.scheduler.claim_voice(self.item["id"]))
         self.delivery.tick()
-        self.sender.assert_called_once_with(self.item)
+        self.sender.assert_called_once_with(self.expected_notification)
 
     def test_second_due_reminder_waits_for_current_playback(self):
         queued = {**self.item, "id": "queued"}

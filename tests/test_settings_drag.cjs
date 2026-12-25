@@ -20,8 +20,13 @@ for (const popup of [
   const header = popup.querySelector(':scope > .popup-heading');
   assert.ok(header?.querySelector('h2'), popup.id || 'Deletion confirmation template');
   assert.equal(header.hasAttribute('data-dialog-handle'), popup.hasAttribute('data-popup'));
-  if (popup.hasAttribute('data-popup'))
-    assert.equal(header.querySelector('button.secondary.popup-close').textContent.trim(), 'Close');
+  if (popup.hasAttribute('data-popup')) {
+    const close = header.querySelector('button.secondary.popup-close.header-icon');
+    assert.equal(close.textContent.trim(), '');
+    assert.equal(close.title, 'Close');
+    assert.equal(close.getAttribute('aria-label'), 'Close');
+    assert.ok(close.querySelector('.ph-light.ph-x[aria-hidden="true"]'));
+  }
 }
 w.innerWidth = 1400;
 w.innerHeight = 1000;

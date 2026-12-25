@@ -33,9 +33,12 @@ Mika vyžaduje název zařízení, případně místnost nebo patro spolu s jedn
 
 Přepnutí modelu pokračuje ve stejném uloženém rozhovoru. Použitý model dostane otázku a
 dostupný kontext podle nastavených limitů včetně obsahu paměti a profilu, pokud jsou zapnuté.
-Před přechodem do cloudu Mika upozorní na předání kontextu. Pokud stejný cloudový poskytovatel
-už v rozhovoru odpověděl po poslední místní odpovědi, Mika může další otázky posílat automaticky
-podle nastavení diktování. Když je potřeba potvrzení, přepis počká v poli na ruční odeslání.
+Při přepnutí z místní Ollamy na ChatGPT nebo při výběru cloudového modelu Ollamy se Mika zeptá,
+jestli chceš předat kontext do cloudu. Když přepnutí odmítneš, zůstane vybraný původní model.
+Po přepnutí Mika posílá psané i hlasové otázky vybranému modelu ve stejném rozhovoru.
+Při zapnutém automatickém odesílání přepisů odešle hlasovou otázku i po restartu Miky
+nebo po chybě předchozího požadavku. Při odesílání už se na předání historie znovu neptá.
+
 Při nedostupnosti poskytovatele Mika zobrazí chybu a počká na výběr uživatele.
 
 Přesné místní povely a hlasové funkce jsou na poskytovateli nezávislé. Volné formulace
@@ -121,3 +124,71 @@ Fungování DDGS uživatel potvrdil při běžném používání Miky. Při živ
 na ČHMÚ a Zoo Praha. Pro vlastní zkoušku můžeš napsat „Vyhledej na webu dnešní otevírací dobu
 Zoo Praha a uveď odkaz na zdroj.“ Pod odpovědí se po úspěšném hledání zobrazí seznam zdrojů.
 Další možný poskytovatel je [SearXNG](../FUTURE_WORK.cs.md#-searxng-jako-další-poskytovatel-webového-vyhledávání).
+
+
+### Last30days: aktuální veřejná diskuse
+
+Volitelný rešeršní nástroj [Last30days](https://github.com/mvanhorn/last30days-skill) nainstaluješ
+v adresáři Miky příkazem:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/install_visual_tools.py research
+```
+
+V **Nastavení → AI model a chat (LLM)** zapni **Povolit rešerše Last30days**. Online služby musí být
+povolené a model musí podporovat nástroje. Mika může podle dotazu vybrat období 1 až 90 dní,
+hloubku rešerše a veřejné zdroje. Nástroj běží v místním Pythonu a vrací strukturované výsledky,
+z nichž vybraný model vytváří odpověď. Bez přihlášení jsou dostupné čtyři základní zdroje:
+
+- **DEV Community** – články a diskuse vývojářů.
+- **GitHub** – veřejné softwarové projekty, vydané verze a diskuse.
+- **Hacker News** – technologické zprávy a komentáře.
+- **Polymarket** – očekávání vyjádřená cenami predikčních trhů.
+
+Další dva bezplatné zdroje lze doplnit z adresáře Miky příkazem:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/install_visual_tools.py research-extras
+```
+
+Instalátor stáhne ověřený přenosný Go runtime pro Windows x64 a sestaví připnuté pomocné CLI
+do `.local/last30days-tools/`. Mika je po instalaci automaticky nabídne modelu, bez úpravy systémového PATH.
+
+- **arXiv** – vědecké publikace, především výzkumná a technická témata. Dotazy jsou postupné
+  s nejméně třísekundovým odstupem podle [podmínek API](https://info.arxiv.org/help/api/tou.html).
+- **News RSS** – aktuální zprávy z Google News a Bing News. Místní RSS knihovna se nepoužívá.
+
+V části nastavení **Bluesky (volitelné)** můžeš zadat uživatelské jméno a
+[aplikační heslo Bluesky](https://bsky.app/settings/app-passwords). Vytvoř heslo určené pro Miku
+bez oprávnění k soukromým zprávám. Přihlašovací údaje Mika šifruje pomocí Windows DPAPI a předává
+je pouze místnímu rešeršnímu procesu při použití Bluesky. Odebráním připojení se zdroj přestane
+nabízet modelu. Nastavení můžeš později změnit nebo odstranit.
+
+V režimu společné rešerše Last30days volí zdroje podle tématu a hloubky. Rychlá rešerše může použít
+jen část zdrojů. Pokud diskuse nestačí pro ověření údajů, může Mika využít povolené běžné webové
+hledání. Odkazy na vrácené zdroje se zobrazují u odpovědi. Očekávání z Polymarketu se uvádějí jako
+odhady účastníků trhu.
+
+Mika spouští rešerši bez přístupu k cookies prohlížeče, soukromým souborům a externí placené syntéze.
+Volitelné přihlašovací údaje Bluesky se používají pouze pro jeho API. Externím zdrojům předává Mika
+veřejný vyhledávací dotaz. Výpadky zdrojů
+se evidují ve výsledku rešerše a nelze je pokládat za důkaz, že k tématu neexistují diskuse.
+Samostatné vyhledávání pracovních míst, patentů, finančních údajů a místních dokumentů je v integraci
+vypnuté, stejně jako nabídka označení upstream repozitáře hvězdičkou.
+Při zastavení odpovědi se ukončí i běžící rešerše. Rešerše se dá použít bez vizualizace, případně lze
+při následném výkladu výslovně otevřít mapu světa k popisovanému místu.
+
+Last30days se stahuje přímo z upstream repozitáře do `.local/last30days`. Verze 5.1.2 je pod
+licencí MIT a její Python engine nemá deklarované externí běhové závislosti. Obsah jednotlivých
+diskusí podléhá podmínkám příslušných služeb a autorským právům jejich autorů. Mika odkazuje na
+zdrojové příspěvky a poskytuje jejich shrnutí. Dostupnost bezplatných služeb závisí na jejich
+limitech a podmínkách. Viz [licence Last30days](https://github.com/mvanhorn/last30days-skill/blob/d95277f2d684b4004383158cd71772e82dfd5cdb/LICENSE).
+Přímé automatizované získávání dat z Redditu je vypnuté. Reddit vyžaduje schválení přístupu a
+od 31. října 2026 nepřijímá nové žádosti o veřejné Data API. Mika nabízí pouze schválené způsoby
+přístupu ke zdrojům. Digg ani YouTube v současné integraci nepoužívají své automatizované webové
+rešeršní adaptéry kvůli omezením podmínek těchto služeb. Techmeme nebylo zařazeno, protože povolení
+automatizovaného dotazování jeho webového archivu nebylo potvrzeno. Aktuální technologické zprávy
+pokrývají Hacker News a News RSS. Pro běžnou rešerši zůstává k dispozici
+nastavené webové hledání. Viz [Reddit Responsible Builder Policy](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy),
+[změny Data API](https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026),
+[podmínky Digg](https://digg.com/tos) a [podmínky YouTube](https://www.youtube.com/t/terms).

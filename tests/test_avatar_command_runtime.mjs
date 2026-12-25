@@ -78,6 +78,14 @@ w.fetch = async (path) => ({
 });
 w.eval(fs.readFileSync('web/jarvis-scene.js', 'utf8'));
 w.eval(fs.readFileSync('web/jarvis.js', 'utf8'));
+w.HTMLCanvasElement.prototype.getContext = () =>
+  new Proxy(
+    {},
+    {
+      get: (_, key) => (key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}),
+    },
+  );
+w.eval(fs.readFileSync('web/jarvis-assistant.js', 'utf8'));
 let source = fs
   .readFileSync('web/avatar.js', 'utf8')
   .replace(/\r\n/g, '\n')
@@ -461,10 +469,9 @@ assert.deepEqual(JSON.parse(JSON.stringify(await w.testUseJarvis())), {
   ready: false,
 });
 assert.equal(w.document.getElementById('avatarCanvas').hidden, true);
-assert.equal(w.document.getElementById('jarvisAvatar').hidden, false);
+assert.equal(w.document.getElementById('jarvisAssistant').hidden, false);
 assert.equal(w.document.getElementById('avatarStage').dataset.avatarRenderer, 'jarvis');
 assert.equal(w.document.getElementById('avatarResetPosition').disabled, true);
-assert.equal(w.document.getElementById('jarvisResetPosition').disabled, false);
 assert.equal(w.document.getElementById('jarvisSettingsFields').hidden, false);
 assert.equal(await w.HlasAvatarReactions.playList(['missing-animation']), true);
 assert.equal(w.HlasAvatarRemarks.initiativeBusy, false);

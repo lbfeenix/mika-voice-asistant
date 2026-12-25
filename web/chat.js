@@ -16,7 +16,6 @@
   const failedReplies = new Map();
   let messageReference = null,
     lastMessageReference = null;
-  const confirmedCloudContext = new Map();
   let ollamaModels = [];
   const cloudWarning =
     'Cloud models receive your question and relevant context from this conversation, including messages written with a local model.';
@@ -37,33 +36,6 @@
     provider: provider(),
   });
   const confirmCloud = () => window.confirm(window.HlasI18n?.t(cloudWarning) || cloudWarning);
-  const cloudContextKey = () => provider() + ':' + chat.conversation_id;
-  const isCompleteReply = (item) => item.role === 'assistant' && item.status === 'complete';
-  const isLocalReply = (item) => isCompleteReply(item) && item.model?.startsWith('ollama:');
-  function needsCloudConfirmation() {
-    const messages = chat.saved_messages;
-    if (!cloudModel() || !messages) return false;
-    const localIndex = messages.findLastIndex(isLocalReply);
-    if (localIndex < 0 || confirmedCloudContext.get(cloudContextKey()) === messages[localIndex].id)
-      return false;
-    const ollama = provider() === 'ollama';
-    // A completed reply from this provider after the local context survives a page reload.
-    const cloudIndex = messages.findLastIndex(
-      (item) =>
-        isCompleteReply(item) &&
-        item.model &&
-        (ollama
-          ? item.model.startsWith('ollama-cloud:')
-          : !/^(?:ollama:|ollama-cloud:|local-)/.test(item.model)),
-    );
-    return cloudIndex < localIndex;
-  }
-  function confirmCloudContext() {
-    if (!confirmCloud()) return false;
-    const localReply = chat.saved_messages?.findLast(isLocalReply);
-    if (localReply) confirmedCloudContext.set(cloudContextKey(), localReply.id);
-    return true;
-  }
   const modelKey = () =>
     provider() === 'ollama' ? 'ollama' : connection.active + ':' + connection.revision;
   const canLoadModels = () =>
@@ -160,7 +132,14 @@
         if (!valid()) return;
         window.HlasDevelopmentTasks.draft(action.draft, action.agent);
       } else {
-        await window.HlasReactions.execute(action.event_id, valid);
+        await window.HlasReactions.execute(action.event_id, valid, {
+          place: action.place,
+          placeType: action.placeType,
+          nearView: action.nearView,
+          layers: action.layers,
+          knowledgeKind: action.knowledgeKind,
+          knowledgeId: action.knowledgeId,
+        });
       }
       if (valid()) await api('/api/chat/local-action/complete', { ...payload, ok: true });
     } catch (error) {
@@ -301,11 +280,7 @@
       ['ollamaSettings', !ollama],
       ['ollamaWebSettings', !ollama],
       ['ollamaToolsWarning', !ollama || loadingModels || ollamaModel()?.tools !== false],
-      ['modelCommandsSettings', !supportsTools()],
-      [
-        'cloudChatNotice',
-        !llmEnabled() || (!needsCloudConfirmation() && !(ollama && ollamaModel()?.cloud)),
-      ],
+      ['cloudChatNotice', !llmEnabled() || !cloudModel()],
     ]) {
       if (el(id)) el(id).hidden = hidden;
     }
@@ -447,6 +422,53 @@
   el('ollamaWebSave')?.addEventListener('click', () => updateOllamaWebSettings());
   el('ollamaWebRemove')?.addEventListener('click', () => updateOllamaWebSettings(true));
   el('ollamaWebProvider')?.addEventListener('change', updateOllamaWebFields);
+  const researchPath = '/api/last30days';
+  let researchLoaded = false;
+  function applyResearchConnection(status) {
+    el('last30daysHandle').value = status.handle;
+    el('last30daysPassword').value = '';
+    el('last30daysPassword').placeholder = status.connected ? '••••••••' : '';
+    el('last30daysRemove').hidden = !status.connected;
+    for (const id of [
+      'last30daysHandle',
+      'last30daysPassword',
+      'last30daysSave',
+      'last30daysRemove',
+    ])
+      el(id).disabled = false;
+  }
+  async function saveResearchConnection(remove = false) {
+    const handle = el('last30daysHandle');
+    const password = el('last30daysPassword');
+    for (const id of [
+      'last30daysHandle',
+      'last30daysPassword',
+      'last30daysSave',
+      'last30daysRemove',
+    ])
+      el(id).disabled = true;
+    try {
+      const status = await api(researchPath, {
+        handle: remove ? '' : handle.value,
+        password: remove ? '' : password.value,
+      });
+      applyResearchConnection(status);
+      el('last30daysStatus').textContent = remove ? 'Connection removed.' : 'Connection saved.';
+    } catch (error) {
+      el('last30daysStatus').textContent = error.message;
+    } finally {
+      password.value = '';
+      for (const id of [
+        'last30daysHandle',
+        'last30daysPassword',
+        'last30daysSave',
+        'last30daysRemove',
+      ])
+        el(id).disabled = false;
+    }
+  }
+  el('last30daysSave')?.addEventListener('click', () => saveResearchConnection());
+  el('last30daysRemove')?.addEventListener('click', () => saveResearchConnection(true));
   function nameOrder() {
     const locale = document.documentElement?.lang || 'en';
     const options = { sensitivity: 'base', numeric: true };
@@ -956,6 +978,20 @@
       await window.HlasSettings?.ready;
       csrf = app.csrf;
       window.HlasMemory?.setCommands?.(app.memory_commands);
+      if (el('last30daysBluesky') && !researchLoaded) {
+        researchLoaded = true;
+        api(researchPath)
+          .then(applyResearchConnection)
+          .catch((error) => {
+            researchLoaded = false;
+            el('last30daysStatus').textContent = error.message;
+            el('last30daysHandle').disabled = false;
+            el('last30daysPassword').disabled = false;
+            el('last30daysSave').disabled = false;
+            el('last30daysRemove').disabled = false;
+            el('last30daysRemove').hidden = false;
+          });
+      }
       if (el('ollamaWebSettings') && !ollamaWebLoaded) {
         ollamaWebLoaded = true;
         api(ollamaWebPath)
@@ -1059,7 +1095,7 @@
   el('llmProvider')?.addEventListener(
     'change',
     (event) => {
-      if (provider() === 'chatgpt' && !confirmCloudContext()) {
+      if (provider() === 'chatgpt' && !confirmCloud()) {
         event.target.value = 'ollama';
         event.stopImmediatePropagation();
       }
@@ -1069,7 +1105,7 @@
   el('ollamaModel')?.addEventListener(
     'change',
     (event) => {
-      if (!ollamaModel()?.cloud || confirmCloudContext()) return;
+      if (!ollamaModel()?.cloud || confirmCloud()) return;
       event.target.value = window.HlasSettings?.get?.('ollamaModel') || '';
       event.stopImmediatePropagation();
     },
@@ -1116,6 +1152,24 @@
     }
   }
   window.HlasChat = {
+    visualContext() {
+      const spoken = window.HlasSpeech?.currentAnswerText;
+      const differentTurn =
+        spoken &&
+        window.HlasSpeech.currentAnswerTurn != null &&
+        window.HlasSpeech.currentAnswerTurn !== chat.turn;
+      const answer = differentTurn
+        ? spoken
+        : chat.text ||
+          chat.saved_messages?.filter((item) => item.role === 'assistant').at(-1)?.content ||
+          '';
+      return {
+        segment: (spoken || answer).slice(-4000),
+        context: answer.slice(-4000),
+        sources: differentTurn ? [] : chat.sources || [],
+        answering: chat.phase === 'answering',
+      };
+    },
     get conversationId() {
       return chat.conversation_id;
     },
@@ -1169,21 +1223,8 @@
       controls();
       return;
     }
-    const remember =
-      !searchingMemory &&
-      !reference &&
-      window.HlasMemory?.isCommand(question) &&
-      !window.HlasAttachments?.hasFiles();
     const briefing = !searchingMemory && !reference && isBriefing(question);
     const localOnly = briefing || !llmEnabled();
-    if (!localOnly && !remember && needsCloudConfirmation()) {
-      if (automatic) {
-        clearVoiceQueue();
-        message('Review the cloud notice and send the question manually.');
-        return;
-      }
-      if (!confirmCloudContext()) return;
-    }
     window.dispatchEvent(new CustomEvent('hlas:question-submitting'));
     const version = submissionVersion;
     sending = true;
@@ -1213,6 +1254,7 @@
         ...(reference ? { reference_message_id: reference.id } : {}),
         attachments,
         client_clock,
+        visual_context: window.HlasWorkspace?.context(),
         local_event_ids: window.HlasReactions?.availableIds?.() || [],
       });
       if (version !== submissionVersion) return;

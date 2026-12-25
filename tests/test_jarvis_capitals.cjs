@@ -8,6 +8,13 @@ const { loadDialogs } = readPage;
   const dom = new JSDOM(readPage(), { runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const document = w.document;
+  for (const id of ['jarvisShowSolarSystem', 'jarvisShowEffects']) {
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.id = id;
+    checkbox.checked = true;
+    document.body.append(checkbox);
+  }
   const stage = document.getElementById('avatarStage');
   Object.defineProperties(stage, { clientWidth: { value: 700 }, clientHeight: { value: 600 } });
   document.getElementById('avatarEnabled').checked = true;

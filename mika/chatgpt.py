@@ -9,7 +9,7 @@ from mika.conversation_memory import FOLLOW_UP_INSTRUCTIONS, MEMORY_SEARCH_INSTR
 from mika.time_context import clock_instructions
 from mika.generated_files import INSTRUCTIONS as FILE_INSTRUCTIONS
 from mika.local_tools import resources as local_tool_resources
-from mika.web_citations import citation_url, web_answer_text, web_stream_prefix
+from mika.web_citations import citation_url, web_answer_text, web_stream_prefix, research_citations
 from mika.online_policy import ONLINE_DISABLED
 from ctypes import wintypes
 import hashlib
@@ -602,6 +602,14 @@ class ChatGPT:
             if on_web:
                 on_web({"annotations": annotations})
 
+        offered_web = next(
+            (
+                tool
+                for tool in body.get("tools", [])
+                if tool.get("type", "").startswith("web_search")
+            ),
+            None,
+        )
         calls_used = 0
         seen_call_ids = set()
         requested_final_text = False
@@ -774,7 +782,7 @@ class ChatGPT:
                 if text.strip():
                     if not text.startswith(streamed_text):
                         raise ConnectionError("The final response changed after streaming began.")
-                    if web_searched:
+                    if web_searched or web_urls:
                         clean = web_answer_text(text, web_urls, profile)
                         if clean.startswith(streamed_text):
                             text = clean
@@ -846,6 +854,11 @@ class ChatGPT:
                 elif not mcp_calls and on_home:
                     on_home("Using Home Assistant…")
                 result = executor.execute(call)
+                if call["name"] == "research_recent_discussion":
+                    annotations = research_citations(result)
+                    web_urls.update(item["url"] for item in annotations)
+                    if on_web:
+                        on_web({"annotations": annotations})
                 if on_llm_log:
                     on_llm_log(
                         "tool_result", {"tool": call["name"], "call": call, "result": result}
@@ -856,7 +869,13 @@ class ChatGPT:
                 )
             if mcp_calls:
                 mcp_only = True
-                body["tools"] = mcp_tools.definitions
+                if any(call["name"] == "research_recent_discussion" for call in mcp_calls):
+                    # Research results may be corroborated by the read-only web tool.
+                    body["tools"] = [offered_web] if offered_web and not web_searched else []
+                    if not body["tools"]:
+                        body["tool_choice"] = "none"
+                else:
+                    body["tools"] = mcp_tools.definitions
         if not text.strip():
             raise ConnectionError("The model completed the request without a text response.")
         return text, usage

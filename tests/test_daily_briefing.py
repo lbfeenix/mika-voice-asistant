@@ -1,7 +1,8 @@
 import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from mika import weather
 from mika.config_defaults import load_defaults
 from mika.daily_briefing import briefing_command, compose_briefing
 from mika.google_agenda import GoogleAgendaError
@@ -54,6 +55,30 @@ class BriefingTest(unittest.TestCase):
         self.settings["communicationLanguage"] = "cs"
         self.assertIsNone(briefing_command("co mě čeká", self.settings))
         self.assertEqual(briefing_command("Google úkoly", self.settings), "tasks")
+
+    @patch("mika.weather._read")
+    def test_daily_forecast_with_text_refresh_interval(self, read):
+        self.addCleanup(weather._daily_conditions.cache_clear)
+        self.settings.update(
+            weatherEnabled=True,
+            weatherProvider="open-meteo",
+            weatherRefreshMinutes="10",
+            dailyBriefingCalendar=False,
+            dailyBriefingTasks=False,
+        )
+        read.return_value = {
+            "daily": {
+                "time": ["2026-12-09"],
+                "temperature_2m_min": [-2],
+                "temperature_2m_max": [4],
+                "weather_code": [3],
+            }
+        }
+        location = {"mode": "browser", "latitude": 50.08, "longitude": 14.42}
+        result = compose_briefing(self.connection, lambda: self.settings, self.clock, location)
+
+        self.assertEqual(result["text"], "Počasí dnes: zataženo, -2 až 4 °C.")
+        self.assertTrue(result["hasContent"])
 
     def test_partial_failures_keep_available_data_without_claiming_an_empty_calendar(self):
         self.agenda.events.side_effect = GoogleAgendaError("Unavailable")

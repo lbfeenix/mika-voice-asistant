@@ -1,0 +1,80 @@
+{
+  "groups": {
+    "Movement": {
+      "ais-live-vessels": "Live vessels",
+      "bikeshare": "Bike share",
+      "flights": "Flights",
+      "local-adsb": "Local ADS-B",
+      "military": "Military flights",
+      "rail": "Rail",
+      "satellites": "Satellites",
+      "traffic": "Street traffic",
+      "transit": "Transit"
+    },
+    "Cameras": {
+      "cctv": "Cameras",
+      "street-level": "Street level"
+    },
+    "Infrastructure": {
+      "alpr-cameras": "ALPR cameras",
+      "local-dams": "Dams",
+      "local-datacenters": "Data centers",
+      "drone-airspace": "Drone airspace",
+      "military-awareness": "Global military context",
+      "military-installations": "Military installations",
+      "sea-marks": "Sea marks",
+      "ski-pistes": "Ski pistes",
+      "telegeography-submarine-cables": "Submarine cables"
+    },
+    "Events": {
+      "local-firms": "Active fires",
+      "earthquakes": "Earthquakes",
+      "fire-perimeters": "Fire perimeters",
+      "gnss-integrity": "GNSS integrity",
+      "news": "News",
+      "s2-ghostmaps": "S2 GhostMaps",
+      "shipwrecks": "Shipwrecks",
+      "rocket-launches": "Space missions"
+    },
+    "Weather": {
+      "air-quality": "Air quality",
+      "weather-cyclones": "Cyclone advisories",
+      "weather-lightning": "Lightning density",
+      "weather-radar": "Rain radar",
+      "weather-satellite": "Satellite clouds",
+      "wind": "Wind"
+    },
+    "Wildlife": { "wildlife-sightings": "Wildlife sightings" },
+    "Imagery": { "recent-imagery": "Recent imagery" },
+    "Tools": { "directions": "Directions" },
+    "Audio": { "radio": "Radio" },
+    "Other": {
+      "bhote-koshi-2026": "Bhote Koshi 2026",
+      "bhote-koshi-locator": "Bhote Koshi locator",
+      "osm-places": "OSM places"
+    }
+  },
+  "keys": {
+    "aisstream": { "label": "AISStream", "fields": ["AISSTREAM_API_KEY"] },
+    "cesium-ion": { "label": "Cesium ion", "fields": ["CESIUM_ION_TOKEN"], "browser": true },
+    "firms": { "label": "NASA FIRMS", "fields": ["FIRMS_MAP_KEY"] },
+    "gemini": { "label": "Gemini", "fields": ["GEMINI_API_KEY"] },
+    "google-maps": { "label": "Google Maps", "fields": ["GOOGLE_MAPS_API_KEY"], "browser": true },
+    "google-maps-server": { "label": "Google Maps (server)", "fields": ["GOOGLE_MAPS_SERVER_API_KEY"] },
+    "launch-library": { "label": "Launch Library", "fields": ["LL2_API_TOKEN"] },
+    "liveuamap": { "label": "Liveuamap", "fields": ["LIVEUAMAP_API_KEY"] },
+    "mapillary": { "label": "Mapillary", "fields": ["MAPILLARY_CLIENT_TOKEN"], "browser": true },
+    "ontario": { "label": "Ontario 511", "fields": ["ONTARIO_511_API_KEY"] },
+    "openai": { "label": "OpenAI", "fields": ["OPENAI_API_KEY"] },
+    "openaq": { "label": "OpenAQ", "fields": ["OPENAQ_API_KEY"] },
+    "opensky": { "label": "OpenSky", "fields": ["OPENSKY_CLIENT_ID", "OPENSKY_CLIENT_SECRET"] },
+    "ottawa": { "label": "Ottawa", "fields": ["OTTAWA_CAMERA_CERTIFICATE"] },
+    "tomtom": { "label": "TomTom", "fields": ["TOMTOM_API_KEY"] },
+    "worldnewsapi": { "label": "World News API", "fields": ["WORLDNEWSAPI_KEY"] }
+  },
+  "requiredKeys": {
+    "ais-live-vessels": "aisstream",
+    "local-firms": "firms",
+    "air-quality": "openaq"
+  }
+}

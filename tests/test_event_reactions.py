@@ -211,6 +211,11 @@ class EventReactions(unittest.TestCase):
                         "work-copy",
                         "work-help",
                         "work-undo",
+                    }
+                    | {
+                        item["event"]
+                        for item in migrated.defaults["settings"]["eventReactions"]
+                        if item["event"].startswith("visual-")
                     },
                 )
                 self.assertEqual(migrated.resolved_states()[0]["startEvents"], [expected_id])

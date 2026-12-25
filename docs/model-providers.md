@@ -32,10 +32,13 @@ Generic Home Assistant power commands require a device name, or a room or floor 
 
 Changing models continues the same saved conversation. The selected model receives the question
 and available context according to the configured limits, including memory and profile data when enabled.
-Mika shows a context-sharing notice before switching to the cloud. If the same cloud provider
-has already answered since the last local answer, Mika can send further questions automatically
-according to the dictation settings. When confirmation is required, the transcript stays in the input
-field until you send it. If a provider is unavailable, Mika displays an error and waits for you to choose.
+When you switch from local Ollama to ChatGPT or select an Ollama cloud model, Mika asks
+whether to share context with the cloud. Declining keeps the previous model selected.
+After the switch, Mika sends typed and spoken questions to the selected model in the same conversation.
+With automatic transcript submission enabled, she sends voice questions even after a restart or
+a failed request. The initial confirmation covers subsequent history sharing.
+
+If a provider is unavailable, Mika displays an error and waits for you to choose.
 
 Exact local commands and voice features work independently of the provider. Flexible local commands
 require a model that supports tools. Ollama accepts documents processed as text and images when the
@@ -72,7 +75,8 @@ See [Storage, backups and conversation management](conversation.md#storage-backu
 
 Connections, including this installation's stable ID, accounts and refresh tokens, live in
 `.local/connections.dpapi`, encrypted by Windows DPAPI for the current Windows user.
-`.local` is ignored by Git and not served over HTTP. Access/refresh tokens are not sent to frontend JavaScript,
+The `.gitignore` file excludes `.local` from Git. The server keeps this directory private.
+Access and refresh tokens are not sent to frontend JavaScript,
 saved in localStorage or written to logs. The file is not freely portable to other users or computers; do not share it.
 Select individual saved accounts/workspaces before signing in again; their registrations and tokens are separate.
 **Sign out** attempts to revoke the refreshable session at OpenAI and clears local tokens.
@@ -122,3 +126,66 @@ Hydrometeorological Institute and Prague Zoo. To try it, ask “Search the web f
 hours at Prague Zoo and give me a source link.” After a successful search, the answer shows a
 source list. [SearXNG](../FUTURE_WORK.md#-searxng-as-an-additional-web-search-provider) is another
 potential provider.
+
+### Last30days: recent public discussions
+
+Install the optional [Last30days](https://github.com/mvanhorn/last30days-skill) research tool from Mika’s project directory.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/install_visual_tools.py research
+```
+
+Turn on **Enable Last30days research** under **Settings → AI model and chat (LLM)**.
+Allow online services and select a model that supports tools. Mika chooses a time range of
+1 to 90 days, research depth and public sources based on your question. The tool runs in local
+Python and returns structured results for the selected model to summarize. Four sources work
+without signing in.
+
+- **DEV Community** collects developer articles and discussions.
+- **GitHub** covers public software projects, releases and discussions.
+- **Hacker News** covers technology news and comments.
+- **Polymarket** reflects expectations through prediction market prices.
+
+To add two more free sources, run this from Mika’s project directory.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/install_visual_tools.py research-extras
+```
+
+The installer downloads a verified portable Go runtime for Windows x64 and builds pinned
+command-line tools in `.local/last30days-tools/`. Mika automatically offers them to the model
+and leaves the system PATH intact.
+
+- **arXiv** covers academic publications, especially research and technology. Mika sends requests
+  sequentially at least three seconds apart under the [API terms](https://info.arxiv.org/help/api/tou.html).
+- **News RSS** retrieves current stories from Google News and Bing News independently of the local RSS library.
+
+Under **Bluesky (optional)**, enter your handle and a dedicated [Bluesky app password](https://bsky.app/settings/app-passwords)
+for Mika with private message access disabled. Mika encrypts these credentials using Windows
+DPAPI and passes them only to the local research process when using Bluesky. Edit or remove
+the connection at any time. Removing it also removes the source from the model’s choices.
+
+In combined research mode, Last30days selects sources by topic and depth. Quick searches may
+use a subset. Mika can supplement discussions with regular web search when enabled to verify
+facts. Links appear beside the answer. Polymarket estimates reflect market participants’ expectations.
+
+Research runs without browser cookies, private files or external paid speech synthesis.
+Mika uses optional Bluesky credentials only for its API. External sources receive the public
+search query. The results identify unavailable sources. An outage can leave relevant discussions out of the results. Dedicated searches for jobs, patents, financial data and local
+documents are disabled, as is the prompt to star the upstream repository. Stopping a reply
+also ends the research process. Use research independently or ask Mika to open the world map
+at a place she describes in a follow-up.
+
+Mika downloads Last30days directly from upstream into `.local/last30days`. Version 5.1.2
+uses the MIT license. Its Python engine declares no external runtime dependencies. Discussions
+remain subject to each service’s terms and their authors’ copyright. Mika links to original
+posts and summarizes them. Free service availability depends on provider limits and terms.
+See the [Last30days license](https://github.com/mvanhorn/last30days-skill/blob/d95277f2d684b4004383158cd71772e82dfd5cdb/LICENSE).
+
+Direct automated collection from Reddit is disabled. Reddit requires approval and stopped
+accepting new public Data API applications on October 31, 2026. Mika offers only approved
+access methods. The integration disables automated web research adapters for Digg and YouTube
+because of their terms. Permission to query Techmeme’s web archive automatically remains
+unconfirmed, so Mika uses Hacker News and News RSS for current technology news. Your selected
+web search provider remains available for regular searches. See the [Reddit Responsible Builder
+Policy](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy), [Data API changes](https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026), [Digg terms](https://digg.com/tos) and [YouTube terms](https://www.youtube.com/t/terms).

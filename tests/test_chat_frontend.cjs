@@ -71,6 +71,7 @@ let connected = false;
 let localExecutions = 0;
 let resetFailure = false;
 let searchSettings = { provider: 'none', region: 'auto', has_key: false };
+let blueskySettings = { handle: '', connected: false, sources: ['hackernews'] };
 const completedEvents = [];
 async function fetch(path, options = {}) {
   requests.push({ path, options });
@@ -101,6 +102,17 @@ async function fetch(path, options = {}) {
       };
     }
     payload = searchSettings;
+  } else if (path === '/api/last30days') {
+    if (options.body) {
+      assert.equal(options.headers['X-Local-Token'], 'test-csrf');
+      const { handle, password } = JSON.parse(options.body);
+      blueskySettings = {
+        handle,
+        connected: Boolean(password),
+        sources: password ? ['bluesky', 'hackernews'] : ['hackernews'],
+      };
+    }
+    payload = blueskySettings;
   } else if (path === '/api/chat/interrupt') {
     current = { ...current, phase: 'cancelled', message: 'Přerušeno' };
     payload = { phase: 'cancelled' };
@@ -242,6 +254,18 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
   };
   vm.runInContext(fs.readFileSync('web/chat.js', 'utf8'), context);
   await settle();
+  assert.equal(el('last30daysHandle').value, '');
+  assert.equal(el('last30daysRemove').hidden, true);
+  el('last30daysHandle').value = 'mika.example';
+  el('last30daysPassword').value = 'aaaa-bbbb-cccc-dddd';
+  await el('last30daysSave').listeners.get('click')();
+  assert.equal(el('last30daysPassword').value, '');
+  assert.equal(el('last30daysPassword').placeholder, '••••••••');
+  assert.equal(el('last30daysRemove').hidden, false);
+  await el('last30daysRemove').listeners.get('click')();
+  assert.equal(el('last30daysHandle').value, '');
+  assert.equal(el('last30daysPassword').placeholder, '');
+  assert.equal(el('last30daysRemove').hidden, true);
   assert.equal(el('ollamaWebProvider').value, 'none');
   assert.equal(el('ollamaWebKey').placeholder, '');
   el('ollamaWebProvider').value = 'ollama';

@@ -206,7 +206,7 @@ const refresh = async () => {
   assert.deepEqual(synthesized.slice(beforeReaction), ['Repeating now.']);
   player.dispatchEvent(new w.Event('ended'));
   await settle();
-  assert.equal(synthesized.length, beforeReaction + 3, 'The reaction finishes before repetition');
+  assert.equal(synthesized.length, beforeReaction + 1, 'Only the reaction needs synthesis');
   assert.equal(clips.at(-1).cues[0].emotion, 'happy');
   el('stopSpeech').click();
   reactions.request('repeat', { definition });
@@ -217,7 +217,8 @@ const refresh = async () => {
   assert.equal(synthesized.length, beforeCancelled, 'An interrupted repeat must not start later');
   await reactions.execute('repeat', () => true);
   await settle();
-  assert.equal(synthesized.length, beforeCancelled + 2, 'Local event execution can also repeat');
+  assert.equal(synthesized.length, beforeCancelled, 'Local repeats reuse both recorded segments');
+  assert.equal(w.HlasSpeech.busy, true);
   w.dispatchEvent(new w.CustomEvent('hlas:answer', { detail: { text: '', reset: true } }));
   await assert.rejects(
     w.HlasSpeech.repeatLastAnswer({ spoken: Promise.resolve(true), valid: () => true }),

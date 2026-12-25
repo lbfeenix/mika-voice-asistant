@@ -73,6 +73,9 @@ přípravě hlasových modelů ani dlouhý stavový blok nad chatem se nezobrazu
 Tlačítko mikrofonu v hlavičce zapíná a vypíná naslouchání a současně ukazuje jeho stav.
 Zůstává dostupné i při skrytém chatu. Zapnuté naslouchání se odlišuje od skutečného
 zachytávání řeči i dočasného pozastavení během odpovědi.
+Při návratu ke stránce Mika obnoví případně pozastavený zvukový kontext mikrofonu.
+Pokud se zastaví přísun vzorků zvuku, pokusí se obnovit zpracování se stejným mikrofonem
+a zachovaným hlasovým rozhovorem. Pokud se zvuk neobnoví, zobrazí chybu naslouchání.
 
 | Stav mikrofonu | Vzhled tlačítka | Význam |
 | --- | --- | --- |
@@ -136,8 +139,10 @@ Ve výsledku API je zvolený režim jako `quality_level`. Ruční srovnávací p
 
 - Není použit cloudový rozpoznávač ani samostatný neuronový detektor wake wordu.
   Krátké úseky se přepisují lokálním Whisperem i během čekání na oslovení. Mimo otevřený rozhovor se bez oslovení nepředávají modelu.
-- V prohlížeči se řeč zachytí podle úrovně signálu a rozdělí po nastavené pauze.
-  **Pauza před zahájením otázky** vyžaduje při čekání na oslovení souvislý klid před začátkem řeči (výchozí 2 s, lze vypnout nebo nastavit až 5 s). V otevřeném rozhovoru ani při diktování se tato podmínka nepoužívá.
+- **Pauza před zahájením otázky** je ve výchozím nastavení 2 s. Při čekání na oslovení se počítá od konce poslední řeči, i když už Mika předchozí úsek přepsala. Pauzu můžeš vypnout nebo nastavit od 0,5 do 5 s. V otevřeném rozhovoru ani při diktování se tato podmínka nepoužívá.
+  Při zapnuté volbě **Používat Silero VAD při automatickém naslouchání** vyhodnocuje Mika každých 32 ms zvuku místně v samostatném vlákně prohlížeče. Pauzu spustí znovu jen zvuk, který detektor označí jako řeč a který dosáhne nastaveného prahu hlasitosti. Během čekání se v záhlaví zobrazuje **Čekám na ticho**. Psaní na klávesnici nebo vrznutí židle se do pauzy počítá, pokud je detektor vyhodnotí jako hluk. Hlas jiné osoby i některá zakašlání mohou čekání obnovit.
+  Mika uchovává původní zvuk v paměti až do rozhodnutí detektoru. Při vypnuté detekci používá jen hlasitost. Pokud se model nenačte nebo se zpracování opozdí o 3 s, Mika na to upozorní v nastavení mikrofonu a přejde na detekci podle hlasitosti. Při chybějících knihovnách spusť v kořeni projektu `npm ci` a restartuj Miku.
+  Při výchozím nastavení Mika na začátku řeči vyžaduje 160 ms řeči. Se zapnutým detektorem Silero stačí, když hlas překročí práh hlasitosti na začátku. Detektor zachová i následující tišší slabiky, pokud je stále rozpoznává jako řeč. Krátké poklesy mezi slabikami do celkových 80 ms toleruje a zachová zvuk od začátku oslovení.
   **Pauza, která ukončí otázku** zůstává samostatná a určuje, kdy se již zachycený úsek začne přepisovat.
   Zachová se až 0,5 s zvuku před rozpoznaným začátkem. Následný přepis používá [Silero VAD](https://github.com/snakers4/silero-vad) z [faster-whisper](https://github.com/SYSTRAN/faster-whisper).
 - Při vynechávání tichého hlasu sniž práh (např. -48 dBFS). Při častém spouštění hlukem jej zvyš.

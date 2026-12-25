@@ -14,7 +14,12 @@
     stream = null,
     context = null,
     node = null,
+    detector = null,
+    source = null,
     sink = null;
+  let lastAudioFrameAt = 0,
+    audioGraphRetried = false,
+    resumingContext = null;
   let resourceWanted = false;
   let resourceTransition = Promise.resolve();
   let router = null,
@@ -23,6 +28,7 @@
     speechBusy = false,
     lastGate = null,
     lastStartSilence = null,
+    waitingForSilence = false,
     capturing = false;
   let controller = null,
     run = 0,
@@ -177,6 +183,7 @@
                 ? 'listening'
                 : 'standby';
     const detail = { state, seconds: Math.min(55, Math.floor(recordingSeconds)), limit: 55 };
+    if (state === 'standby' && waitingForSilence) detail.waitingForSilence = true;
     if (alert) detail.alert = alert;
     const key = JSON.stringify(detail);
     if (key !== lastIndicator) {
@@ -251,11 +258,13 @@
     if (startSilence !== lastStartSilence) {
       node.port.postMessage({ type: 'start-silence', value: startSilence });
       lastStartSilence = startSilence;
+      if (!startSilence) waitingForSilence = false;
     }
     const value = !blocked;
     if (value !== lastGate) {
       node.port.postMessage({ type: 'enable', value });
       lastGate = value;
+      waitingForSilence = value && startSilence > 0;
       if (value) idleStatus();
       else {
         capturing = false;
@@ -285,6 +294,9 @@
   }
   async function stop(error = null) {
     run++;
+    detector?.terminate();
+    detector = null;
+    el('listenVadWarning').hidden = true;
     enabled = false;
     starting = false;
     controller?.abort();
@@ -303,7 +315,8 @@
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
     if (context && context.state !== 'closed') await context.close();
-    context = node = sink = null;
+    context = node = source = sink = null;
+    resumingContext = null;
     lastGate = null;
     lastStartSilence = null;
     router?.reset();
@@ -700,6 +713,189 @@
       node.port.postMessage({ type: 'finalize', id });
     });
   }
+  function detectorFailure(activeNode, reason) {
+    if (node !== activeNode || !detector) return;
+    console.warn('Speech detection fell back to sound levels.', reason);
+    detector.terminate();
+    detector = null;
+    el('listenVadWarning').hidden = false;
+    activeNode.port.postMessage({ type: 'vad-unavailable' });
+  }
+  function connectDetector(activeNode) {
+    detector?.terminate();
+    detector = null;
+    el('listenVadWarning').hidden = true;
+    if (tuning().automaticVad === false) return;
+
+    try {
+      const channel = new MessageChannel();
+      const worker = new Worker('/speech-detector.js', { type: 'module' });
+      detector = worker;
+      worker.onerror = (error) => detectorFailure(activeNode, error.message);
+      worker.onmessage = ({ data }) => detectorFailure(activeNode, data);
+      worker.postMessage(channel.port1, [channel.port1]);
+      activeNode.port.postMessage(
+        { type: 'vad', port: channel.port2, threshold: tuning().vadThreshold ?? 0.5 },
+        [channel.port2],
+      );
+    } catch (error) {
+      console.warn('Speech detection could not start.', error);
+      detector?.terminate();
+      detector = null;
+      el('listenVadWarning').hidden = false;
+    }
+  }
+  function connectSegmenter(generation) {
+    const activeNode = new AudioWorkletNode(context, 'voice-segmenter');
+    node = activeNode;
+    source.connect(node);
+    node.connect(sink);
+    lastAudioFrameAt = Date.now();
+    node.addEventListener?.('processorerror', () => {
+      if (node === activeNode && generation === run) lastAudioFrameAt = Date.now() - 5000;
+    });
+    node.port.onmessage = ({ data }) => {
+      if (generation !== run || node !== activeNode) return;
+      if (data.type === 'vad-timeout') {
+        detectorFailure(activeNode, 'Speech detection exceeded the audio buffer.');
+      } else if (data.type === 'level') {
+        waitingForSilence = lastStartSilence > 0 && !!data.waitingForSilence;
+        lastAudioFrameAt = Date.now();
+        audioGraphRetried = false;
+        renderOutput('listenLevel', () => {
+          el('listenLevel').textContent = `Microphone: ${Math.round(data.db)} dBFS`;
+        });
+        recordingSeconds = data.recordingSeconds || 0;
+        if (
+          (capturing || localPending) &&
+          recordingSeconds >= 45 &&
+          !recordingWarning &&
+          !recordingLimit
+        ) {
+          recordingWarning = true;
+          window.dispatchEvent(
+            new CustomEvent('hlas:recording-event', {
+              detail: {
+                event: 'recording-warning',
+                recording: true,
+                id: `${run}:${recordingSequence}`,
+              },
+            }),
+          );
+        }
+        updateIndicator();
+      } else if (data.type === 'finalized' && finalization?.id === data.id) {
+        if (data.valid) recordingSeconds = 0;
+        const pending = finalization;
+        finalization = null;
+        pending.resolve(data.valid);
+      } else if (data.type === 'speech-start' && lastGate === true && !outputBlocked()) {
+        speechWorkRevision = window.HlasWorkPopup?.revision ?? 0;
+        queuedSegment = null;
+        if (!data.continuation) {
+          recordingSequence++;
+          recordingWarning = false;
+          recordingLimit = false;
+        }
+        window.dispatchEvent(
+          new CustomEvent('hlas:user-speech-start', {
+            detail: { continuation: !!data.continuation },
+          }),
+        );
+        capturing = true;
+        router.pause(Date.now());
+        status('Speech detected — waiting for a pause…');
+      } else if (data.type === 'segment') {
+        capturing = false;
+        if (data.limit && !recordingLimit) {
+          recordingLimit = true;
+          window.dispatchEvent(
+            new CustomEvent('hlas:recording-event', {
+              detail: {
+                event: 'recording-limit',
+                recording: false,
+                id: `${run}:${recordingSequence}`,
+              },
+            }),
+          );
+          recordingSeconds = 55;
+          updateIndicator('limit');
+        }
+        segment({ ...data, workRevision: speechWorkRevision });
+      }
+    };
+    node.port.postMessage({
+      type: 'configure',
+      threshold: Number(el('listenThreshold').value),
+      silenceMs: Number(el('listenSilence').value),
+      preRollMs: tuning().preRollMs ?? 500,
+      startMs: tuning().startMs ?? 160,
+      continuationMs: tuning().continuationMs ?? 120,
+    });
+    connectDetector(activeNode);
+    lastGate = null;
+    lastStartSilence = null;
+  }
+  async function resumeAudioContext() {
+    if (!enabled || document.hidden || !context || context.state === 'running' || resumingContext)
+      return;
+    const current = context;
+    const generation = run;
+    resumingContext = current;
+    let timeout;
+    try {
+      await Promise.race([
+        current.resume(),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Microphone audio could not resume.')), 2500);
+        }),
+      ]);
+      if (current.state !== 'running') throw new Error('Microphone audio could not resume.');
+      if (context === current) lastAudioFrameAt = Date.now();
+    } catch (error) {
+      if (enabled && !document.hidden && generation === run && context === current)
+        await stop(error.message);
+    } finally {
+      clearTimeout(timeout);
+      if (resumingContext === current) resumingContext = null;
+    }
+  }
+  function monitorMicrophone() {
+    if (!enabled || document.hidden || !context || resumingContext) return;
+    if (context.state !== 'running') {
+      void resumeAudioContext();
+      return;
+    }
+    if (Date.now() - lastAudioFrameAt < 4000) return;
+    if (localPending) {
+      finalization?.resolve(false);
+      finalization = null;
+      return;
+    }
+    if (audioGraphRetried) {
+      void stop('Microphone audio stopped unexpectedly. Enable listening again.');
+      return;
+    }
+    audioGraphRetried = true;
+    try {
+      source.disconnect(node);
+      node.disconnect();
+      node.port.onmessage = null;
+      capturing = false;
+      recordingSeconds = 0;
+      queuedSegment = null;
+      connectSegmenter(run);
+      gate();
+      idleStatus();
+    } catch (error) {
+      void stop(error.message);
+    }
+  }
+  function resumeVisibleMicrophone() {
+    if (!enabled || document.hidden) return;
+    lastAudioFrameAt = Date.now();
+    void resumeAudioContext();
+  }
   async function start(automatic = false) {
     if (!el('recognitionEnabled').checked) return;
     if (window.HlasResources?.active) {
@@ -791,97 +987,24 @@
       if (generation !== run) return;
       await context.audioWorklet.addModule('/recorder.js');
       if (generation !== run) return;
-      node = new AudioWorkletNode(context, 'voice-segmenter');
+      source = context.createMediaStreamSource(stream);
       sink = context.createGain();
       sink.gain.value = 0;
-      context.createMediaStreamSource(stream).connect(node);
-      node.connect(sink);
       sink.connect(context.destination);
+      audioGraphRetried = false;
+      connectSegmenter(generation);
       window.HlasJarvis?.attachMicrophone(context, stream);
-      node.port.onmessage = ({ data }) => {
-        if (generation !== run) return;
-        if (data.type === 'level') {
-          renderOutput('listenLevel', () => {
-            el('listenLevel').textContent = `Microphone: ${Math.round(data.db)} dBFS`;
-          });
-          recordingSeconds = data.recordingSeconds || 0;
-          if (
-            (capturing || localPending) &&
-            recordingSeconds >= 45 &&
-            !recordingWarning &&
-            !recordingLimit
-          ) {
-            recordingWarning = true;
-            window.dispatchEvent(
-              new CustomEvent('hlas:recording-event', {
-                detail: {
-                  event: 'recording-warning',
-                  recording: true,
-                  id: `${run}:${recordingSequence}`,
-                },
-              }),
-            );
-          }
-          updateIndicator();
-        } else if (data.type === 'finalized' && finalization?.id === data.id) {
-          if (data.valid) recordingSeconds = 0;
-          const pending = finalization;
-          finalization = null;
-          pending.resolve(data.valid);
-        } else if (data.type === 'speech-start' && lastGate === true && !outputBlocked()) {
-          speechWorkRevision = window.HlasWorkPopup?.revision ?? 0;
-          queuedSegment = null;
-          if (!data.continuation) {
-            recordingSequence++;
-            recordingWarning = false;
-            recordingLimit = false;
-          }
-          window.dispatchEvent(
-            new CustomEvent('hlas:user-speech-start', {
-              detail: { continuation: !!data.continuation },
-            }),
-          );
-          capturing = true;
-          router.pause(Date.now());
-          status('Speech detected — waiting for a pause…');
-        } else if (data.type === 'segment') {
-          capturing = false;
-          if (data.limit && !recordingLimit) {
-            recordingLimit = true;
-            window.dispatchEvent(
-              new CustomEvent('hlas:recording-event', {
-                detail: {
-                  event: 'recording-limit',
-                  recording: false,
-                  id: `${run}:${recordingSequence}`,
-                },
-              }),
-            );
-            recordingSeconds = 55;
-            updateIndicator('limit');
-          }
-          segment({ ...data, workRevision: speechWorkRevision });
-        }
-      };
-      node.port.postMessage({
-        type: 'configure',
-        threshold: Number(el('listenThreshold').value),
-        silenceMs: Number(el('listenSilence').value),
-        preRollMs: tuning().preRollMs ?? 500,
-        startMs: tuning().startMs ?? 160,
-        continuationMs: tuning().continuationMs ?? 120,
-      });
       enabled = true;
       updateReferenceStatus();
       el('continuousListen').checked = true;
       starting = false;
-      lastGate = null;
       gate();
       idleStatus();
       clock = setInterval(() => {
         updateReferenceStatus();
         if (router.expire(Date.now())) idleStatus();
         gate();
+        monitorMicrophone();
       }, 250);
     } catch (error) {
       if (generation === run) {
@@ -1130,6 +1253,8 @@
     speechBusy = event.detail.busy && !duringCapture;
     gate();
   });
+  document.addEventListener?.('visibilitychange', resumeVisibleMicrophone);
+  window.addEventListener('focus', resumeVisibleMicrophone);
   window.addEventListener('beforeunload', () => {
     controller?.abort();
     stream?.getTracks().forEach((track) => track.stop());

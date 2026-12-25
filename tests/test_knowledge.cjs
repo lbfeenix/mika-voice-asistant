@@ -70,7 +70,15 @@ async function main() {
   window.HlasSettings = { csrf: 'test', notify: assert.fail };
   const historyCalls = [];
   window.HlasTopics = { show: async (...args) => historyCalls.push(args) };
-  const orbs = () => [...el('projectOrbitControls').querySelectorAll('button')];
+  function mapControl(item, kind) {
+    const button = document.createElement('button');
+    button.setAttribute('aria-label', item.title);
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', 'knowledgeBubbleDialog');
+    button.onclick = () => window.HlasKnowledge.openBubble(item.id, kind, button);
+    document.body.append(button);
+    return button;
+  }
   window.fetch = async (path, request) => {
     assert.equal(request.headers['X-Local-Token'], 'test');
     const query = new URL(path, window.location.href).searchParams;
@@ -116,7 +124,7 @@ async function main() {
     if (query.has('query')) searches.push([query.get('kind'), query.get('query')]);
     return { ok: true, json: async () => response };
   };
-  for (const script of ['vendor/markdown.bundle', 'project-orbit', 'knowledge'])
+  for (const script of ['vendor/markdown.bundle', 'knowledge'])
     window.eval(fs.readFileSync(`web/${script}.js`, 'utf8'));
   const opener = el('openKnowledge'),
     dialog = el('knowledgeDialog'),
@@ -304,25 +312,14 @@ async function main() {
   assert.equal(usage.querySelector('select').value, memory.usage_mode);
   assert.equal(usage.nextElementSibling.dataset.field, 'source');
   assert.ok(usage.nextElementSibling.querySelector('input'));
-  click(recipes, 'Pin as bubble');
+  click(recipes, 'Add to favorites');
   await settle();
-  const recipesOrb = orbs().find((item) => item.title === 'Paměť - Recipes');
-  assert.equal(recipesOrb.textContent.trim(), 'Recipes');
-  const memoriesOrb = orbs().find((item) => item.title === 'Paměť - Archived');
-  assert.equal(memoriesOrb.textContent.trim(), 'Archived');
+  const recipesOrb = mapControl(memory, 'memory');
   pinsTab.click();
   await settle();
   const bubblePanel = el('knowledgePinsPanel');
   const bubbleList = () => [...bubblePanel.querySelectorAll('.list-disclosure > summary')];
-  assert.equal(orbs().length, 5);
-  assert.deepEqual(
-    bubbleList()
-      .map((item) => item.title)
-      .sort(),
-    orbs()
-      .map((item) => item.title)
-      .sort(),
-  );
+  assert.equal(bubbleList().length, 5);
   assert.ok(bubbleList().some((item) => item.textContent === 'Archived'));
   assert.equal(el('knowledgePinsPanel').querySelector('h3'), null);
   const filterBubbles = (type) => {
@@ -347,13 +344,12 @@ async function main() {
   assert.equal(pinsTab.getAttribute('aria-selected'), 'true');
   assert.equal(el('knowledgeBubbleType').value, 'memory');
   assert.equal(filterBubbles('').length, 5);
-  assert.equal(orbs().length, 5, 'Filtering the list does not change pins in the scene');
   deferDetail = true;
   dialog.close();
   await settle();
   const searchCount = searches.length;
   const detailCount = detailRequests.length;
-  const projectOrb = orbs().find((item) => item.getAttribute('aria-label') === project.title);
+  const projectOrb = mapControl(project, 'project');
   recipesOrb.click();
   projectOrb.click();
   await settle();
@@ -395,19 +391,16 @@ async function main() {
   assert.equal(bubbleDialog.querySelector('[role="tablist"]'), null);
   assert.match(bubbleDialog.textContent, /Tomato soup/);
   assert.ok(bubbleDialog.textContent.includes('Delete this memory'));
-  assert.ok(bubbleDialog.textContent.includes('Unpin bubble'));
+  assert.ok(bubbleDialog.textContent.includes('Remove from favorites'));
   assert.equal(bubbleDialog.querySelector('[data-meta="author"]').textContent, 'Mika');
   assert.ok(!bubbleDialog.querySelector('.knowledge-editor form').textContent.includes('Author'));
   bubbleDialog.querySelector('[data-next]').click();
   await settle();
   assert.match(bubbleDialog.textContent, /Cake/);
-  click(bubbleDialog, 'Unpin bubble');
+  click(bubbleDialog, 'Remove from favorites');
   await settle();
   assert.match(bubbleDialog.textContent, /Cake/);
-  assert.equal(
-    orbs().some((item) => item.title === 'Paměť - Recipes'),
-    false,
-  );
+  assert.ok(recipesOrb.isConnected, 'Removing a favorite does not remove a map item');
   assert.deepEqual(mutations, [
     { action: 'pin', kind: 'memory', id: 'recipe' },
     { action: 'unpin', kind: 'memory', id: 'recipe' },
@@ -416,9 +409,7 @@ async function main() {
   await settle();
   assert.equal(bubbleDialog.open, false);
   assert.equal(recipesOrb.getAttribute('aria-expanded'), 'false');
-  orbs()
-    .find((item) => item.getAttribute('aria-label') === conversation.title)
-    .click();
+  mapControl(conversation, 'conversation').click();
   await settle();
   click(bubbleDialog, 'Show message history');
   await settle();

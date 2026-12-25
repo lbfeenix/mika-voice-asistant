@@ -11,6 +11,8 @@ const CENTER_TOLERANCE = 2 / DEGREES_PER_RADIAN;
 const FACE_SEARCH_DELAY_MS = 300;
 const FACE_SEARCH_MAX_STEPS = 12;
 const FIND_TIMEOUT_MS = 12000;
+const MODE_CHECK_MS = 2000;
+const IDLE_MODE_CHECK_MS = 60000;
 const limit = (value, min, max) => Math.max(min, Math.min(max, value));
 // Keep tracking away from the lower travel limit where PIXY can enter privacy mode.
 const limitTilt = (target, current) => limit(target, Math.min(-60, current), Math.max(75, current));
@@ -97,7 +99,7 @@ export function mountPixyCamera(
   let position = null;
   let nativeMode = null;
   let motorControl = false;
-  let nextModeCheck = 0;
+  let lastModeCheck = -Infinity;
   let statusMessage = '';
   let lease = null;
   let opening = false;
@@ -298,6 +300,28 @@ export function mountPixyCamera(
     if (ready && available() && !busy) timer = window.setTimeout(tick, delay);
   }
 
+  function canSearch(now) {
+    return (
+      !find?.centered &&
+      (find || lastVisibleFace) &&
+      missingFace?.at >= settledAt &&
+      now - missingFace.at < CAMERA_HEAD_HOLD_MS &&
+      missingFace.at - missingFace.since >= FACE_SEARCH_DELAY_MS
+    );
+  }
+
+  function needsModeCheck(now) {
+    const age = now - lastModeCheck;
+    if (!position || age >= IDLE_MODE_CHECK_MS) return true;
+    if (age < MODE_CHECK_MS) return false;
+    if (find || !nativeMode || nativeMode === 'privacy') return true;
+    if (el('cameraSettings').open && controls.getClientRects().length) return true;
+    if (!mikaDriving()) return false;
+    if (face && now - face.at < CAMERA_HEAD_HOLD_MS)
+      return !!(trackingCorrection(face.faceYaw) || trackingCorrection(face.facePitch));
+    return !search && canSearch(now);
+  }
+
   async function tick() {
     if (!available() || busy) return;
     busy = true;
@@ -306,15 +330,18 @@ export function mountPixyCamera(
     const current = () => iteration === revision && available();
     try {
       const now = window.performance.now();
-      const checkMode = !position || now >= nextModeCheck;
-      const currentPosition = await request(null, checkMode);
-      if (!current()) return;
-      position = currentPosition;
-      motorControl = currentPosition.motorControl === true;
-      controls.hidden = false;
-      if (checkMode) {
-        nativeMode = position.mode;
-        nextModeCheck = now + 2000;
+      const checkMode = needsModeCheck(now);
+      // Reuse the last reading or command reply across local tracking and preview ticks.
+      if (checkMode || centerRequested) {
+        const result = await request(null, checkMode);
+        if (!current()) return;
+        position = result;
+        motorControl = result.motorControl === true;
+        controls.hidden = false;
+        if (checkMode) {
+          nativeMode = result.mode;
+          lastModeCheck = now;
+        }
       }
       if (motorsRequested()) await ensureStream();
       if (!current()) return;
@@ -413,14 +440,7 @@ export function mountPixyCamera(
             };
           }
         } else {
-          if (
-            ownMotors &&
-            !find?.centered &&
-            (find || lastVisibleFace) &&
-            missingFace?.at >= settledAt &&
-            now - missingFace.at < CAMERA_HEAD_HOLD_MS &&
-            missingFace.at - missingFace.since >= FACE_SEARCH_DELAY_MS
-          ) {
+          if (ownMotors && canSearch(now)) {
             if (!search) {
               search = {
                 targets: find
@@ -498,7 +518,7 @@ export function mountPixyCamera(
         showRotation(null);
         stopFind();
         if (!holdingMotorView()) publish();
-        nextModeCheck = 0;
+        lastModeCheck = -Infinity;
         if (!controls.hidden || tracking.checked) {
           controls.hidden = false;
           setStatus(error.message);
@@ -536,7 +556,7 @@ export function mountPixyCamera(
     if (!isPixyVideo(stream.getVideoTracks()[0]?.label)) return;
     if (active) {
       openStreams.add(stream);
-      nextModeCheck = 0;
+      lastModeCheck = -Infinity;
       if (settings().has?.('cameraPixyTracking') && !motorsRequested()) pendingTracking = false;
     } else {
       openStreams.delete(stream);
@@ -560,7 +580,7 @@ export function mountPixyCamera(
   tracking.addEventListener('change', () => {
     revision++;
     stopFind();
-    nextModeCheck = 0;
+    lastModeCheck = -Infinity;
     blockedDevice = null;
     videoIssue = '';
     center = null;
@@ -590,7 +610,7 @@ export function mountPixyCamera(
     resetFaceSample();
     blockedDevice = null;
     videoIssue = '';
-    nextModeCheck = 0;
+    lastModeCheck = -Infinity;
     centerRequested = false;
     pendingTracking = null;
     const now = window.performance.now();
@@ -605,7 +625,7 @@ export function mountPixyCamera(
     revision++;
     blockedDevice = null;
     videoIssue = '';
-    nextModeCheck = 0;
+    lastModeCheck = -Infinity;
     resetFaceSample();
     if (!available()) {
       centerRequested = false;

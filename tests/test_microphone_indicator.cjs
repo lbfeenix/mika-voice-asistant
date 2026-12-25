@@ -51,7 +51,10 @@ const expire = () => {
   );
   assert.equal(el('openNotifications').previousElementSibling.id, 'stopConversation');
   assert.equal(el('openNotifications').nextElementSibling.id, 'openMusicPlayer');
-  assert.equal(el('openMusicPlayer').nextElementSibling.id, 'openKnowledge');
+  assert.equal(el('openMusicPlayer').nextElementSibling.id, 'openAstronomy');
+  assert.equal(el('openAstronomy').nextElementSibling.id, 'openWorldMap');
+  assert.equal(el('openWorldMap').nextElementSibling.id, 'openKnowledgeMap');
+  assert.equal(el('openKnowledgeMap').nextElementSibling.id, 'openKnowledge');
   assert.equal(el('openKnowledge').nextElementSibling.id, 'openSettings');
   assert.equal(el('openSettings').nextElementSibling.id, 'openHelp');
   assert.equal(el('toggleChat').previousElementSibling.id, 'openHelp');
@@ -63,7 +66,18 @@ const expire = () => {
     null,
     'Indicator remains outside hidden chat and settings',
   );
+  el('avatarStatus').hidden = true;
+  el('continuousListen').checked = true;
+  w.dispatchEvent(
+    new w.CustomEvent('hlas:microphone-state', {
+      detail: { state: 'standby', waitingForSilence: true },
+    }),
+  );
+  assert.equal(el('companionPhase').textContent, 'Čekám na ticho');
+  assert.ok(el('microphoneTooltip').textContent.includes('Čekám na ticho'));
   fire('standby');
+  assert.equal(el('companionPhase').textContent, 'Naslouchání je zapnuté');
+  el('continuousListen').checked = false;
   assert.equal(state(), 'standby');
   assert.ok(el('microphoneTooltip').textContent.includes('otázku s oslovením'));
   fire('listening');

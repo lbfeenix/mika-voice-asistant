@@ -35,6 +35,7 @@ for (const [id, value] of Object.entries({
 }))
   el(id).value = value;
 let worklet,
+  audioContext,
   trackEnded,
   clock,
   now = 10000,
@@ -67,11 +68,14 @@ const stream = {
 };
 class Context {
   constructor() {
+    audioContext = this;
     this.sampleRate = 16000;
     this.state = 'running';
     this.audioWorklet = { addModule: async () => {} };
   }
-  async resume() {}
+  async resume() {
+    this.state = 'running';
+  }
   async decodeAudioData(data) {
     const frames = Number(new TextDecoder().decode(data));
     return {
@@ -88,7 +92,7 @@ class Context {
     return { gain: { value: 0 }, connect() {} };
   }
   createMediaStreamSource() {
-    return { connect() {} };
+    return { connect() {}, disconnect() {} };
   }
 }
 class Worklet {
@@ -108,6 +112,7 @@ class Worklet {
     worklet = this;
   }
   connect() {}
+  disconnect() {}
 }
 class Offline {
   constructor() {
@@ -212,7 +217,25 @@ async function fetch(path, options = {}) {
   }
   throw new Error('Unexpected request: ' + path);
 }
+let detector;
 const sandbox = vm.createContext({
+  MessageChannel: class {
+    port1 = {};
+    port2 = {};
+  },
+  Worker: class {
+    constructor(url, options) {
+      assert.equal(url, '/speech-detector.js');
+      assert.equal(options.type, 'module');
+      detector = this;
+    }
+    postMessage(port, transfer) {
+      assert.equal(transfer[0], port);
+    }
+    terminate() {
+      this.terminated = true;
+    }
+  },
   document: { getElementById: el },
   window,
   VoiceRouting,
@@ -244,10 +267,14 @@ const sandbox = vm.createContext({
   },
   Date: { now: () => now },
   setInterval: (fn) => {
-    clock = fn;
+    clock = (audio = true) => {
+      if (audio) worklet.port.onmessage?.({ data: { type: 'level', db: -80 } });
+      fn();
+    };
     return 1;
   },
   clearInterval() {},
+  clearTimeout() {},
   setTimeout: (fn) => {
     setImmediate(fn);
     return 1;
@@ -287,8 +314,26 @@ async function clip(text) {
   assert.equal(preparations, 1, 'Start loading recognition while connecting the microphone');
   assert.equal(worklet.commands.at(-1).value, true);
   assert.equal(worklet.commands.find((m) => m.type === 'start-silence').value, 2000);
+  assert.equal(worklet.commands.find((m) => m.type === 'vad').threshold, 0.5);
+  assert.equal(el('listenVadWarning').hidden, true);
+  const firstDetector = detector;
+  const warning = sandbox.console.warn;
+  let failure;
+  try {
+    sandbox.console.warn = (message, reason) => (failure = reason);
+    firstDetector.onmessage({ data: 'Model is missing' });
+  } finally {
+    sandbox.console.warn = warning;
+  }
+  assert.equal(failure, 'Model is missing');
+  assert.equal(el('listenVadWarning').hidden, false);
+  assert.equal(firstDetector.terminated, true);
+  assert.equal(worklet.commands.at(-1).type, 'vad-unavailable');
   const micState = () => events.filter((e) => e.type === 'hlas:microphone-state').at(-1).detail;
   assert.equal(micState().state, 'standby');
+  assert.equal(micState().waitingForSilence, true);
+  worklet.port.onmessage({ data: { type: 'level', db: -80, waitingForSilence: false } });
+  assert.ok(!micState().waitingForSilence, 'The audio thread confirmed the initial pause');
   assert.equal(
     window.HlasListener.conversationActive,
     false,
@@ -298,6 +343,20 @@ async function clip(text) {
     events.filter((event) => event.type === 'hlas:avatar-cue' && event.detail?.kind === 'wake')
       .length;
   assert.equal(greetingCount(), 0, 'Starting listening without the preference does not greet');
+  const originalWorklet = worklet;
+  audioContext.state = 'suspended';
+  fire('focus');
+  await drain();
+  assert.equal(audioContext.state, 'running', 'Returning to Mika resumes its audio context');
+  assert.equal(worklet, originalWorklet, 'Resuming audio does not reconnect the microphone');
+  now += 4500;
+  clock(false);
+  assert.notEqual(worklet, originalWorklet, 'Missing audio frames rebuild the stalled segmenter');
+  assert.equal(worklet.commands.at(-1).value, true);
+  assert.equal(el('continuousListen').checked, true);
+  assert.equal(audioContext.state, 'running');
+  clock();
+  assert.equal(micState().state, 'standby');
   worklet.port.onmessage({ data: { type: 'speech-start' } });
   worklet.port.onmessage({ data: { type: 'level', db: -25, recordingSeconds: 46.8 } });
   assert.equal(
@@ -498,6 +557,21 @@ async function clip(text) {
   assert.equal(events.filter((e) => e.type === 'hlas:transcript').at(-1).detail.interrupt, false);
   el('interruptOnQuestion').checked = true;
   el('interruptOnQuestion').onchange();
+  let visualPhrase = 'ukaž mi to na mapě';
+  let visualActions = 0;
+  window.addEventListener('hlas:animation-command', (event) => {
+    if (event.detail.text === visualPhrase) {
+      event.preventDefault();
+      visualActions++;
+    }
+  });
+  const beforeVisual = events.filter((event) => event.type === 'hlas:transcript').length;
+  await clip('Miko ukaž mi to na mapě');
+  visualPhrase = 'zobraz místo';
+  await clip('Miko zobraz místo');
+  assert.equal(visualActions, 2);
+  assert.equal(events.filter((event) => event.type === 'hlas:transcript').length, beforeVisual);
+  assert.equal(events.filter((event) => event.type === 'hlas:interrupt').length, interruptCount);
   await clip('Ahoj Miko otázka s přerušením');
   assert.equal(events.filter((e) => e.type === 'hlas:interrupt').length, interruptCount + 1);
   assert.equal(events.filter((e) => e.type === 'hlas:transcript').at(-1).detail.interrupt, true);
@@ -981,6 +1055,7 @@ async function clip(text) {
   await el('continuousListen').onchange();
   assert.equal(stopped, true);
   assert.equal(micState().state, 'off');
+  assert.equal(el('listenVadWarning').hidden, true);
   assert.ok(events.some((e) => e.type === 'hlas:listener-stop'));
   window.HlasSettings = {
     speechRecognition: {
@@ -1002,6 +1077,7 @@ async function clip(text) {
   assert.equal(microphoneOptions.audio.autoGainControl, true);
   assert.equal(microphoneOptions.audio.echoCancellation, false);
   const configuration = worklet.commands.find((m) => m.type === 'configure');
+  assert.ok(!worklet.commands.some((m) => m.type === 'vad'), 'Automatic VAD can be disabled');
   assert.equal(configuration.preRollMs, 800);
   assert.equal(configuration.startMs, 200);
   assert.equal(configuration.continuationMs, 180);
@@ -1129,6 +1205,38 @@ async function clip(text) {
     true,
     'An explicit greeting opens follow-ups',
   );
+  const activeWorklet = worklet;
+  sandbox.document.hidden = true;
+  now += 4500;
+  clock(false);
+  assert.equal(worklet, activeWorklet, 'A hidden window does not trigger a false audio restart');
+  sandbox.document.hidden = false;
+  fire('focus');
+  now += 4500;
+  clock(false);
+  assert.notEqual(worklet, activeWorklet);
+  assert.equal(
+    window.HlasListener.conversationActive,
+    true,
+    'Audio recovery preserves a live conversation',
+  );
+  await clip('Jak se máš?');
+  assert.equal(
+    events.filter((event) => event.type === 'hlas:transcript').at(-1).detail.text,
+    'Jak se máš?',
+  );
+  clock();
+  now += 4500;
+  clock(false);
+  now += 4500;
+  clock(false);
+  await drain();
+  assert.equal(
+    el('continuousListen').checked,
+    false,
+    'A second stalled graph reports an actual microphone failure',
+  );
+  assert.equal(micState().alert, 'error');
   el('continuousListen').checked = false;
   await el('continuousListen').onchange();
   el('continuousListen').checked = true;

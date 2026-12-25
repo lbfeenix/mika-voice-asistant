@@ -168,119 +168,180 @@ The browser tab icon updates immediately when you switch between Avatar and Jarv
 
 In **Settings → Application settings → Visualization**, choose **Avatar** or **Jarvis**. Returning to Avatar mode loads the last selected VRM model. Selecting Jarvis displays the motion command replies in the same section. Switching the conversation language opens the other saved version. Text supports the same ICU templates as event reactions. Each nonempty line is a randomly selected alternative; an empty language field means silence without fallback. For Jarvis, these texts replace the original text and vocal audio of custom events with at least one assigned animation. Skeletal animations are skipped. System events and custom events without animations use their normal reactions. Settings are saved in `.local/config.json`; distribution defaults are empty. Recognition and response selection are local, without an LLM.
 
-**Jarvis** displays a hologram outside the VRM model library. The hologram consists of Earth, spatial sound waves, a cube ring and light points distributed through a volume; it uses no VRM or skeleton. Each voice ring consists of three open, undulating bands with a fine mesh and depth even from the side. Speech produces short irregular ripples and local mesh tearing. Four thin technical circles, 2,600 light points concentrated near the voice rings and a subdued glow complete the scene; the glow slowly varies at rest and strengthens during speech. The whole scene shares spatial rotation and perspective projection. Cubes have shaded faces and glowing edges; the planet occludes distant parts of the hologram. Rendering prefers WebGL 2: particle motion, ring deformation, lighting and projection run in GPU shaders. Geometry uploads once, without textures or additional image buffers; at rest the CPU only passes animation parameters. If WebGL 2 is unavailable, the original Canvas 2D renderer is used. Selecting Jarvis does not load a human character. Outer waves react to an attached microphone (manual recording or continuous listening), inner waves to Mika's speech including streamed TTS. It does not activate the microphone itself. Earth’s orientation follows the computer clock and updates once a second using Greenwich sidereal time. Front continent outlines are bright and rear outlines are subdued. Bundled map data in `web/assets/jarvis/earth-coastlines.json` requires no internet.
+When you activate Jarvis, a point lights up in the center. Over two seconds, concentric rings
+with scale markings appear from the outside in. The center shows the uppercase letters of
+`assistantName` separated by dots, for example M.I.K.A or J.A.R.V.I.S. Leave the name empty
+to keep the center clear. The layers turn slowly in different directions. With reduced motion,
+the entire design appears immediately and stays still.
 
-Zooming in or enlarging the window makes WebGL automatically switch to more detailed coastlines in `web/assets/jarvis/earth-coastlines-detail.json` (5,128 points instead of 2,797). Both geometries are prepared once; resizing only selects the GPU buffer. Switching accounts for display pixel density and uses separate thresholds for enabling and disabling detail to prevent flicker during small size changes. Canvas 2D retains the lightweight map.
+Mika’s voice creates a glow and thin expanding circles. When her voice trails off, they hold
+their brightness briefly and fade over about a second. The voice spectrum extends upward
+and responds immediately. The microphone spectrum extends downward from the same axis,
+one sixth of the way up the display. The analyzer spans about a third of the ring diameter.
+Both spectra can appear together. Jarvis uses the existing microphone and voice output, including
+streamed playback. It follows the app palette, reduced motion, frame rate limit and resource saving mode.
 
-At 2× zoom and above, the Earth layer shows thin land borders and country names on the
-near hemisphere. Names appear near country centers in the interface language when a translation
-is available. Country names take priority over city names when space is limited. The bundled
-Natural Earth data works offline.
+The design draws on [concentric rings in the first three seconds](https://www.youtube.com/watch?v=mSBn5UU6Y38)
+and the [frequency spectrum at 0:08–0:10](https://www.youtube.com/watch?v=ABKOTtNqwUs&t=8s).
 
-Drag to rotate the hologram, **Shift + drag** to roll it in the screen plane, and scroll to zoom.
-You can zoom out to one tenth of the default scale. Earth’s orientation continues to follow the
-clock while you move the camera. When the scene has focus, use arrow keys, **+/-** and **Home**.
-**Reset position** under **Visualization** restores the view. Adjustments last for the page
-session and survive switching modes. **Show visualization** controls visibility in both modes.
-In desktop companion mode, disable click-through to unlock mouse controls. Basic double-click
-reactions support Whole avatar and Outside avatar. Skeletal animation, body, lighting and ground
-settings apply to Avatar mode. Vocal reactions continue in Jarvis. Both modes share the background
-and border.
+## Interactive visual workspace
 
-Jarvis respects reduced motion and pauses rendering while hidden or saving resources. Hiding the display or switching to Avatar mode releases GPU geometry and shaders and shrinks the drawing buffer. Resource saving also deliberately releases the WebGL context where supported; the scene is restored on return. Base geometry including both coastline detail levels occupies approximately 2.17 MiB; the drawing buffer and driver consume additional memory according to window size and pixel density. Legacy Jarvis background settings migrate on load to Jarvis mode with display enabled and a transparent background. The **Turquoise** application palette remains independent of the display mode.
+Open **Knowledge map**, **World map** or **Astronomy** from the main toolbar. Mika or Jarvis
+shrinks into a corner over the active view. Drag the handle to move the miniature. Mika saves
+its relative position. Move a portrait at least five pixels above the bottom edge to see the
+full figure temporarily. Closing the view restores the usual framing.
 
-The WebGL glow fades in both color and opacity toward its edge. A fine, stable dithering pattern reduces banding in the dark gradient and keeps the edge fully transparent. The same glow appears in the browser and the transparent desktop companion. Set the default `smoothGlow` option in `web/jarvis-webgl.js` to `false` to restore the previous glow calculation.
+Opening a view replaces the previous one. Controls appear at the top left. Use the close
+icon at the top right or click the highlighted toolbar button again to return to Mika or Jarvis.
+The knowledge map and Astronomy have a reset icon beside the close button. The **Settings**
+gear in Astronomy opens a floating window. The world map uses God's Eye View controls inside the map.
 
-When the hologram is small, such as in desktop companion mode, WebGL reduces the opacity of minimum-width lines so overlapping rings and grid lines accumulate less brightness.
+The workspace uses the avatar area and background. Side panels retain their layout in app,
+picture, full-screen and transparent modes. In full screen, the view extends behind the panels
+and header. Its controls remain accessible in the center below the header.
 
-Jarvis provides a working foundation for further hologram development. Its appearance, audio reactions and interactions will evolve through use and agreement with the user; specific enhancements and priorities remain undefined. Further development is tracked in [FUTURE_WORK.md](../FUTURE_WORK.md). `web/jarvis-webgl.js` contains the GPU renderer and shaders, `web/jarvis-scene.js` the reference Canvas renderer and picking geometry, and `web/jarvis.js` audio inputs, controls and animation lifecycle. `node scripts/check_jarvis_webgl.cjs` checks actual shader compilation, comparison screenshots and context recovery, saving results to `test-output/jarvis-webgl/`. This Electron test does not replace total CPU measurements in Firefox.
+Mika stays where you placed her when switching views, initially at the bottom left. Conversation
+and speech continue. The view stays open when Mika finishes speaking or the topic changes.
+In [desktop companion mode](desktop.md), the same window expands and returns to its previous
+position when you close the view.
 
-**Reset position** and **Home** restore the default camera position. The visible hemisphere
-depends on the current time. Dragging moves the visible part of Earth in the direction of the
-mouse regardless of its previous orientation.
+### Controls during a conversation
 
-The red **I'm here** marker shows the location from **My profile** when that location faces the
-camera. The dot is the same size as city markers. Its text appears at 2× zoom and shifts next to
-the dot if it would overlap a country name. When there is insufficient space, the dot remains
-visible. Jarvis uses previously authorized browser geolocation or the approximate location of the
-default city. It resolves the city through Open-Meteo even when weather is disabled. Browser
-coordinates used by the marker stay in the browser.
+Speak or type map commands. To interrupt with a voice command while Mika speaks, enable
+simultaneous listening. Edit phrases, replies, animations and sounds in
+[Event reactions](voice-reactions.md#event-reactions). For flexible requests about specific
+items or places, enable local tools and choose a model with tool support.
 
-The sound rings, technical circles, and cube ring tilt around Earth on different planes.
-Particles follow the planes of the sound rings.
+- **“Mika, show knowledge map.”** Explore topics, memories and projects in 3D. Say “Show the
+  Avatar motion topic” to focus a saved topic. See [Knowledge map, memory and projects](conversation.md#knowledge-map-memory-and-projects).
+- **“Mika, show me that on the map.”** If Mika is describing Iceland, the map focuses on the
+  place in the passage she is reading. Choose from a list for ambiguous names. The map toolbar
+  shows any sources cited in the reply. Try this after [Last30days research](model-providers.md#last30days-recent-public-discussions).
+- **“Show the next place.”** Mika finds the next location in the explanation. Moving the map
+  manually pauses tracking. Ask to see a place from the narration to resume. Stopping the reply
+  ends tracking and leaves the map open for exploration.
+- **“Mika, close map.”** The regular view returns and Mika continues her answer.
 
-At 2× zoom and above, capital city markers appear on the near side of Earth. Zoom reaches 12×.
-Scroll to zoom around the pointer and drag with the right mouse button to pan. City names appear
-beside markers when space permits. Click a country name or press Enter with it focused to open
-its details. The heading shows the country and its capital when available. The details show
-information about the country and available capital data, including local time, time zone and
-population. City names come from GeoNames. [Data sources and regeneration](../web/assets/jarvis/README.md).
+### Optional God's Eye View world map
 
-**Show Earth and the solar system** enables a perspective view from Earth with the globe, map
-labels, magnetic field lines, satellites, stars and planets. **Show effects** controls the rings,
-particles and glow in both views, including when astronomical layers are off. Both options are
-enabled by default. The magnetic field layer uses 48 lines at 12.5% opacity, fading between
-1.2× and 2× zoom. The lines show the main geomagnetic field near Earth using IGRF-14 for
-epoch 2026.0. [Data source and regeneration](../web/assets/jarvis/README.md#magnetic-field-lines).
+Run this from Mika’s project directory to install the map locally.
 
-### Earth satellites
+```powershell
+.\.venv\Scripts\python.exe scripts/install_visual_tools.py world
+```
 
-The Earth-centered view shows satellites in geostationary (GEO), low (LEO) and medium (MEO)
-orbits. Enabling the Earth view preserves zoom. Higher satellites may be outside the frame.
-The globe and satellite distances share a scale. Dots use the same size and approximately 22%
-opacity for all orbital bands.
+The installer downloads a specific revision of [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view)
+and a separate Node.js 24 runtime into `.local/`. Enable online services to access the map
+from the toolbar. The installer applies the security updates in `data/world_map_dependencies.patch`
+and omits three dependencies used only by the upstream tests. Running it again rebuilds the map
+with the same versions. Run `npm audit --prefix .local/gods-eye-view` to audit the dependencies.
+The December 23, 2026 audit reported no known vulnerabilities after the fixes.
 
-Positions are continuously estimated from the computer clock and CelesTrak orbital data for
-active satellites. The first download needs internet access. Previously downloaded data can be
-used temporarily during an outage. [Data source and calculation](../web/assets/jarvis/README.md#earth-satellites).
+The map server starts automatically on local port 4173. Mika controls it through the documented MCP
+interface over stdio and an embedded panel. The map uses public geographic data. See the map
+application for data availability, age, licenses and optional keys. Closing the view detaches the panel. The map server shuts down with Mika. Switching apps or tabs preserves the view and layers.
+Resource saving mode detaches the panel. The embedded map uses Mika’s voice controls and chat.
+God's Eye View skips its own assistant and AI chat initialization. Manual search remains available.
 
-### Solar system
+#### How Mika finds places and ranks matches
 
-Rotating the globe changes the viewing direction from near Earth. The Sun, Moon and planets
-appear with labels when in front of the camera and within view. **Sun at the center** opens an
-orthographic overview of the solar system even when the Earth view is off. It defaults to off.
-The Sun view takes precedence if both views are enabled. Zoom, rotation and pan are remembered
-separately for each view until the application closes. All three options persist across restarts.
+**Mika searches worldwide by default.** If the map shows England and you ask for Washington,
+Mika searches globally unless you explicitly ask for places nearby. The map’s own search field
+uses the rules of God's Eye View.
 
-Both views use the same heliocentric coordinates in astronomical units. The perspective view
-uses a common scale for body sizes and distances. Distant body markers stay visible at a minimum
-diameter of about three pixels. The orthographic overview uses enlarged markers. Both views draw
-orbits as thin translucent lines. The Earth orbit samples include Earth’s current position and its
-immediate surroundings so the orbit crosses the globe’s center. Positions follow the computer clock
-and update once a minute. Stars provide a distant background in catalogued directions. Bundled data
-loads when enabled. WebGL draws stars, orbits and bodies in three batches. With effects off, the
-Sun view redraws when the view or body positions change. Canvas 2D uses a smaller star selection.
-[Data source and regeneration](../web/assets/jarvis/README.md#stars-and-body-positions).
+| What you say | How Mika searches |
+| --- | --- |
+| “Show me the capital of the USA.” | The model supplies the capital’s name and country. The capital takes priority over other towns with the same name. |
+| “Show me New York” or “Show me New York State.” | The city normally comes first. Asking for an administrative area favors a state or region. |
+| “Show me Paris in Texas.” | Mika narrows the results by country and region. |
+| “Show me the pyramids of Giza.” | The model supplies the landmark, town and country. The landmark takes priority over businesses with the same name. |
+| “Show me Wenceslas Square 68 in Prague.” | Mika checks the street, city and house number, including slash variants. She also tries English labels when city names differ by language. |
+| “Show me Washington near the center of this map.” | Mika sends Photon the center of the view and favors nearby matches. If the center is unknown, she searches globally. |
 
-The Moon’s orbit covers approximately one revolution around Earth. It moves with Earth and crosses
-the Moon’s current position in both views. The overview’s scale keeps it close to Earth’s marker.
+The model extracts a name and place type from a flexible command or the current passage.
+Mika uses coordinates directly. A local country list includes Czech and English names,
+three-letter codes and coordinates from Natural Earth and tzdata.
 
-### Project bubbles in Jarvis and Avatar
+For other places, Mika compares Photon/OpenStreetMap and GeoNames/Open-Meteo. For common names,
+she also applies the God's Eye View name and region filter to Photon results. Ranking takes
+account of place type, prominence and available population figures. When sources use different
+administrative suffixes, Mika also compares coordinates. The order can change if a source is down.
+The menu above the map shows the current match. Selecting another immediately moves the map.
 
-In **Knowledge**, pin a conversation, topic, memory list or project as an individual bubble.
-**Show pinned bubbles** controls their visibility in both scenes.
-See the [Knowledge map, memory and projects](conversation.md#knowledge-map-memory-and-projects).
+For large sites, the labels assigned to individual points matter. In a December 25, 2026 test,
+the Czech query “pyramidy v Gíze” led inside the complex. “Pyramids of Giza, Giza, Egypt” selected
+a viewpoint. For a particular structure, try “Show me the Great Pyramid of Giza.”
 
-Bubbles appear around the hologram or Avatar. Click one to open a small window with the pinned
-item’s details. Avatar bubbles keep the same size when zooming between **Portrait** and **Full body**.
-Within that range, zooming out also compensates for the decreasing on-screen distance from the head.
-Bubbles grow when zooming in past Portrait and shrink when zooming out past Full body.
-Elastic connectors follow the Avatar’s head. Bubbles follow with a slight delay and sway briefly
-after movement. With reduced motion enabled, they follow immediately without swaying.
-When a bubble moves outside the visible scene, its connector remains visible up to the edge.
+**Where to edit the rules**
 
-In Jarvis, bubbles spread apart as you zoom in. Their diameter is capped at the size after
-**Reset position**. Pins are arranged in three dimensions. After their content changes, bubbles
-grow to their usual maximum size and move to their usual maximum distance from the center over
-roughly 2.4 seconds. After 30 days without changes, they gradually reach 62% of their maximum
-diameter and 72% of their maximum distance. With reduced motion enabled, updates appear immediately.
-As you rotate the scene, farther bubbles fade to 25% of normal opacity. Light-theme labels stay
-more prominent for readability. Distance leaves icon opacity unchanged.
+- [Model instructions](../data/local_tools.json) describe the map tool, place type (`placeType`)
+  and nearby search (`nearView`). [Narration instructions](../data/visual_workspace.json) determine
+  how Mika selects a place from a reply.
+- [Mika’s search](../mika/world_map.py) prepares queries, checks addresses, ranks results and removes
+  duplicates. The [God's Eye View integration](../scripts/world-map-search.mjs) reuses the Photon response.
+  The [country list](../data/world_map_countries.json) holds names, codes and country centers.
+- [Map controls](../web/world-map.mjs) pass the view center for nearby searches and display alternatives.
+  [Search tests](../tests/test_visual_workspace.py) cover ranking and addresses.
 
-Drag with the left button to rotate, drag with the right button to pan, and scroll to zoom. In
-Jarvis, press **Alt + arrow keys** to pan when the scene has focus. Clear parts of the scene
-retain normal controls. In desktop companion mode, bubbles and Knowledge details stay accessible
-with click-through enabled.
+#### Map controls and Mika’s reactions
+
+By default, Mika says “Here's the map” when the map confirms a place requested through the model. Edit the line
+and animation under **Event reactions → Visualization - world map**. Opening the world map
+without a place name uses the same reaction.
+
+When you ask during narration, Mika processes the current passage separately and focuses on the
+place if the context is clear. Zoom with the wheel or voice commands. The built-in panels include
+**Data Layers** for layers and filters, **Visual** for appearance and map sources, and
+**Provider Settings** (POWER UP) for keys. Mika enables an available layer automatically when
+showing a place associated with a specific object or phenomenon.
+
+Mika stores provider keys in a local file protected by Windows DPAPI. Saving restarts the server
+and restores the last view. The browser uses Google Maps, Cesium ion and Mapillary keys directly
+as designed by the providers. Layers that require a missing key stay unavailable. Layers with
+public alternatives remain usable. Data origin, age and availability vary by provider.
+
+Mika’s MIT license permits commercial use of its code. The optional God's Eye View installation
+is intended for local, personal, noncommercial use in its current form. Mika downloads it directly
+from its author. Mika’s public distribution includes the integration and dependency patch.
+The map code uses the MIT license. See `LICENSE`, `DATA_SOURCES.md` and `THIRD_PARTY_NOTICES.md`
+in the installation for asset and data terms. npm installs dependencies from the pinned lockfile.
+Bundling the installation would require preserving their licenses, including MPL 2.0 and LGPL 3.0
+where applicable. Keep attribution visible. TeleGeography submarine cables and Bhote Koshi
+event imagery have noncommercial licenses. For commercial use, obtain the relevant permissions
+or exclude restricted sources and services. Users supply their own API keys. Providers may
+require registration, impose quotas or charge for use. Photon is a public geocoder with no
+availability guarantee. The free Open-Meteo API is for noncommercial use. Mika caches repeated
+geocoding results in memory and limits new queries per instance to one per second per service.
+See [Photon](https://github.com/komoot/photon), [Open-Meteo](https://open-meteo.com/en/terms) and
+[God's Eye View data sources](https://github.com/bilawalsidhu/gods-eye-view/blob/d2e5075e7addbf9214132bcb3e42492659576121/DATA_SOURCES.md).
+
+### Astronomy views
+
+Open **Astronomy** and choose **Earth** or **Sun** in Settings. From Earth, toggle the magnetic
+field, satellites and solar system independently. The Sun view shows the whole solar system
+and has no further options. Earth retains its layers when you switch tabs. Mika saves the tab
+and its layers across sessions. Open and control Astronomy manually for now.
+Future uses are listed in [Future work](../FUTURE_WORK.md#-extensions-to-the-interactive-visual-workspace).
+
+Both Avatar and Jarvis use the existing WebGL renderer or the low-power Canvas 2D fallback.
+Earth’s orientation follows the computer clock and updates every second using Greenwich sidereal
+time. Coastlines ship in `web/assets/jarvis/earth-coastlines.json`. WebGL adds detail as you zoom in.
+At 2× zoom, borders, country names and capital markers appear. Click a country for details.
+The red **I am here** marker shows the location allowed in your profile.
+
+Left-drag to rotate, right-drag to pan, **Shift + drag** to rotate in the screen plane and
+scroll to zoom. Focus the scene to use the arrows, **+/-** and **Home**. **Reset position**
+restores the initial view. The perspective Earth view and orthographic Sun view remember
+zoom, rotation and pan separately until you close the app.
+
+The magnetosphere has 48 field lines based on IGRF-14 for epoch 2026.0. They fade as you zoom in.
+Satellite positions in GEO, LEO and MEO use active CelesTrak orbital data, with previously
+downloaded data as a temporary fallback. Planet positions follow the computer clock and update
+once a minute against a star catalog. See [sources and calculations](../web/assets/jarvis/README.md).
+
+The renderer pauses animations when hidden or saving resources. Closing Astronomy releases
+geometry, shaders and the satellite worker. Run `node scripts/check_visual_workspace.cjs` for
+a graphical check. Add `--world` to include the actual world map.
 
 ## Avatar shadows and color adjustments
 

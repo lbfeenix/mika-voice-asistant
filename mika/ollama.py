@@ -13,7 +13,7 @@ from mika.home_assistant import NAMESPACE
 from mika.local_tools import resources as local_tool_resources
 from mika.profile_context import profile_instructions
 from mika.time_context import clock_instructions
-from mika.web_citations import citation_url, web_answer_text
+from mika.web_citations import citation_url, web_answer_text, research_citations
 from mika.web_search import INSTRUCTIONS as WEB_INSTRUCTIONS, TOOL as WEB_TOOL, search
 from mika.online_policy import ONLINE_DISABLED
 
@@ -206,6 +206,8 @@ class Ollama:
             else None
         )
         definitions = {tool["name"]: tool for tool in local_tools.tools} if local_tools else {}
+        research_used = False
+        web_used = False
         if mcp_tools:
             definitions.update({tool["name"]: tool for tool in mcp_tools.definitions})
         web_enabled = (
@@ -388,7 +390,10 @@ class Ollama:
                         )
                     raise
                 result = {"results": results}
-                web_urls = [citation_url(item) for item in results]
+                web_used = True
+                web_urls = list(
+                    dict.fromkeys([*web_urls, *(citation_url(item) for item in results)])
+                )
                 if on_web:
                     on_web({"state": "completed", "annotations": results})
                 if on_llm_log:
@@ -407,8 +412,15 @@ class Ollama:
                     ]
                 )
                 # Web content can inform the answer, but cannot lead to actions.
-                body.pop("tools")
-                definitions.clear()
+                research = definitions.get("research_recent_discussion")
+                if research and not research_used:
+                    definitions = {"research_recent_discussion": research}
+                    body["tools"] = [
+                        tool for tool in body["tools"] if tool["function"]["name"] in definitions
+                    ]
+                else:
+                    body.pop("tools")
+                    definitions.clear()
                 continue
             if local_tools and any(call["name"] in local_tools.names for call in functions):
                 if len(functions) != 1:
@@ -437,6 +449,14 @@ class Ollama:
                     if on_mcp:
                         on_mcp(mcp_tools.lookup_message(call))
                     result = mcp_tools.execute(call)
+                    if call["name"] == "research_recent_discussion":
+                        research_used = True
+                        annotations = research_citations(result)
+                        web_urls = list(
+                            dict.fromkeys([*web_urls, *(item["url"] for item in annotations)])
+                        )
+                        if on_web:
+                            on_web({"annotations": annotations})
                     if on_llm_log:
                         on_llm_log(
                             "tool_result", {"tool": call["name"], "call": call, "result": result}
@@ -445,10 +465,17 @@ class Ollama:
                         {"role": "tool", "tool_name": call["name"], "content": result}
                     )
                 calls_used += len(mcp_calls)
-                definitions = {tool["name"]: tool for tool in mcp_tools.definitions}
+                if research_used:
+                    definitions = (
+                        {WEB_TOOL["name"]: WEB_TOOL} if web_enabled and not web_used else {}
+                    )
+                else:
+                    definitions = {tool["name"]: tool for tool in mcp_tools.definitions}
                 body["tools"] = [
                     tool for tool in body["tools"] if tool["function"]["name"] in definitions
                 ]
+                if not body["tools"]:
+                    body.pop("tools")
                 continue
             home_calls = [
                 {**call, "name": home_names[call["name"]], "namespace": NAMESPACE}
