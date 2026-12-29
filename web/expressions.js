@@ -9,13 +9,13 @@
   const ascii = /(?<![\p{L}\p{N}_:/])(?:[:;=][-^']?[)(DPpOo]|<3)(?![\p{L}\p{N}_])/gu;
   const symbols =
     /(?:[#*0-9]\uFE0F?\u20E3)|[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u200D\uFE0E\uFE0F\u20E3]/gu;
-  function parse(text) {
+  function parse(text, configuredMappings = mappings()) {
     let clean = '',
       offset = 0;
     const pending = [];
     const normalize = (token) =>
       token.replace(/[\uFE0E\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '').replace(/\u200D[♂♀]/gu, '');
-    const rules = mappings().filter((rule) => rule.enabled);
+    const rules = configuredMappings.filter((rule) => rule.enabled);
     const configured = rules.flatMap((rule) => rule.tokens).sort((a, b) => b.length - a.length);
     const escaped = configured.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const tokens = new RegExp([ascii.source, ...escaped, symbols.source].join('|'), 'gu');
@@ -46,6 +46,7 @@
       })),
     };
   }
+  const cueStart = (cue, duration) => Math.min(cue.at * duration, Math.max(0, duration - 0.9));
   function sample(cues, time, duration, playing) {
     if (
       !playing ||
@@ -58,7 +59,7 @@
       return null;
     let result = null;
     for (const cue of cues || []) {
-      const start = Math.min(cue.at * duration, Math.max(0, duration - 0.9)),
+      const start = cueStart(cue, duration),
         age = time - start;
       if (age >= 0)
         result =
@@ -68,7 +69,7 @@
     }
     return result;
   }
-  const api = { parse, sample };
+  const api = { parse, sample, cueStart };
   root.AvatarExpressions = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -10,6 +10,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     window.HlasSettings?.renderOutput ? window.HlasSettings.renderOutput(id, render) : render();
   let version = 0,
     frameId = null,
+    clock = null,
     frames = 0,
     onsets = 0,
     firstTime = null,
@@ -85,6 +86,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
       new window.CustomEvent('hlas:music-state', {
         detail: {
           running,
+          source: source.value,
           dance: dance.checked,
           intensity: Number(danceIntensity.value),
           rhythm: danceRhythm.value,
@@ -224,8 +226,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     version++;
     starting = false;
     input.stop();
-    window.cancelAnimationFrame(frameId);
-    frameId = null;
+    stopClock();
     toggle.disabled = native() && !nativeReady;
     source.disabled = false;
     output.disabled = false;
@@ -240,6 +241,25 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
     status(key);
     publishState();
     if (react && wasListening) musicReaction('music-stop');
+  }
+  function stopClock() {
+    window.cancelAnimationFrame(frameId);
+    frameId = null;
+    clock?.terminate();
+    clock = null;
+  }
+  function startClock() {
+    stopClock();
+    if (document.hidden && window.Worker) {
+      const worker = new window.Worker('/music-clock.js');
+      clock = worker;
+      worker.onmessage = () => {
+        if (clock === worker) tick(window.performance.now());
+      };
+      worker.postMessage(null);
+    } else {
+      frameId = window.requestAnimationFrame(tick);
+    }
   }
   function tick(now) {
     if (!input.running) {
@@ -259,7 +279,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
           new window.CustomEvent('hlas:music-features', { detail: { features: next } }),
         );
       }
-      if (now - lastPaint >= 100) {
+      if (!document.hidden && now - lastPaint >= 100) {
         readings();
         lastPaint = now;
         status(
@@ -279,7 +299,8 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
       status('Music analysis failed.', true, error.message);
       return;
     }
-    frameId = window.requestAnimationFrame(tick);
+    if (clock) clock.postMessage(null);
+    else frameId = window.requestAnimationFrame(tick);
   }
   async function begin({ react = true, reportFailure = false } = {}) {
     if (window.HlasResources?.active) return false;
@@ -311,7 +332,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
       musicListening = true;
       status('Analyzing audio locally.');
       publishState();
-      frameId = window.requestAnimationFrame(tick);
+      startClock();
       if (react && reactionRevision === window.HlasReactions?.revision)
         musicReaction('music-start');
       return true;
@@ -387,6 +408,7 @@ export function mountMusicPanel(document, window, input = new MusicSources(windo
   const stopClick = () =>
       window.HlasReactions ? requestMusic('music-stop') : finish('Music analysis is off.', true),
     hide = () => {
+      if (musicListening) startClock();
       if (!document.hidden) void resumeMusic();
     };
   const toggleClick = () => {

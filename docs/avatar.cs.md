@@ -2,6 +2,147 @@
 
 [Přehled dokumentace](../README.cs.md)
 
+## Mika na Meta Quest 3S
+
+Mika běží na počítači. V prohlížeči Questu můžeš poslouchat zvuk PC a používat mikrofon
+headsetu i před vstupem do smíšené reality. Ve smíšené realitě (MR) se v pokoji objeví
+vybraný VRM avatar. U systémového avatara se použije poslední VRM.
+
+### První připojení
+
+1. Připoj počítač a Quest ke stejné důvěryhodné domácí síti. Na PC spusť Miku a nech její
+   okno otevřené. Pro sestavení stránky potřebuješ Node.js a závislosti projektu (`npm ci`).
+2. V **Nastavení → VR headset** pod Mikrofonem vyber adresu svého síťového adaptéru.
+   Stiskni **Povolit místní párování**. Pokud se ozve firewall Windows, povol připojení
+   v soukromé síti. Nastavení zobrazí adresu HTTPS, otisk certifikátu a osmimístný kód.
+3. V Quest Browseru otevři vypsanou adresu. Mika používá vlastní certifikát. Při upozornění
+   ověř adresu a otisk SHA-256 podle nastavení na PC. Výjimku může prohlížeč vyžadovat opakovaně.
+4. Zadej kód a spáruj headset. Přístup si uloží Mika i prohlížeč Questu. Při dalším spuštění
+   stačí otevřít stejnou adresu. Pro stálou adresu lze v routeru rezervovat IP počítače.
+   Při výměně headsetu, změně adresy, smazání dat prohlížeče nebo zablokování párování po pěti
+   chybných pokusech zvol **Zapomenout headset a vypnout připojení** a párování zopakuj.
+5. Pro MR vyber na PC model VRM a v Questu zvol vstup do smíšené reality. Povol přístup
+   k prostoru, pokud o něj prohlížeč požádá. Zvuk funguje i při chybě načítání modelu.
+
+### Zvuk a mikrofon
+
+Obě volby jsou ve výchozím stavu vypnuté a lze je měnit samostatně během spojení.
+
+- **Reproduktory** přenášejí zvuk výchozího výstupu Windows včetně hlasu Miky, hudby
+  a oznámení. Zvuk zůstává slyšitelný na PC. Aplikace se samostatným výstupem a chráněný
+  obsah mohou v přenosu chybět. Spárovaný Quest přijímá zvuk přímo z Miky přes HTTPS
+  v domácí síti. Stereo při 48 kHz potřebuje přibližně 3,1 Mb/s. Pokud prohlížeč headsetu
+  nepodporuje přímé zpracování zvuku, Mika použije WebRTC přes stránku na PC.
+  Pokud prohlížeč pozastaví přehrávání, klepni na stránku v Questu.
+- **Plynulost zvuku** — V **Nastavení → VR headset** na PC můžeš za běhu upravit přímý přenos PCM.
+  **Rezerva zvuku PCM** (50–1000 ms, výchozí 200 ms) určuje, kolik zvuku Quest připraví
+  na začátku a po výpadku. Menší rezerva zkrátí zpoždění, ale zvyšuje riziko výpadků.
+  **Strop fronty PCM** (60–1200 ms, výchozí 250 ms) musí být alespoň o 10 ms vyšší než rezerva.
+  Po překročení stropu Quest přeskočí starší zvuk a vrátí se na nastavenou rezervu.
+  Při poslechu propojí obě místa krátkým prolnutím. Při delším výpadku můžeš
+  slyšet pauzu a krátký přeskok. K době ve frontě se přičítá přenos a zvukový výstup headsetu.
+  U záložního přenosu WebRTC zůstává rezerva na PC mezi 160 a 450 ms.
+  V **Nastavení → VR headset** na PC poznáš přímé spojení podle označení **PCM** a záložní
+  podle **WebRTC**. Vedle označení uvidíš počet výpadků při přehrávání, z toho počet
+  přeplnění paměti, nejdelší prodlevu mezi dodávkami dat a aktuální rezervu. Při plynulém
+  přenosu přichází v průměru přibližně 1 000 ms zvuku za sekundu přehrávání. Ticho ve
+  zdrojovém zvuku se do výpadků nezapočítává.
+- **Měření výpadků PCM** — Při přímém spojení se časové údaje automaticky ukládají do
+  `logs/quest-audio.jsonl` na PC. Soubor má limit 16 MB a dvě starší kopie. Zvuk se neukládá.
+  Výpadky a změny tempa lze dohledat i bez přesného času. Číslo spojení `stream` a pořadí bloku
+  propojují záznamy z obou zařízení. Řádky `pc` obsahují pořadí, počet vzorků na kanál,
+  čas zachycení od začátku měření v µs, stav PortAudio, čekání na zápis a délku zápisu v µs.
+  Přímý zvuk odesílá samostatný proces Miky, který obsluhuje HTTPS pro headset.
+  V úvodním záznamu spojení ho poznáš podle `senderPid`. Při ukončení spojení během zápisu
+  obsahuje `failedWrite` číslo nedokončeného bloku, `waitUs` čekání a `writeUs` dobu zápisu v µs.
+  Při `isolated: true` běží snímání Windows v samostatném procesu. Sedmý údaj v `pc` měří
+  dobu od zachycení do převzetí bloku serverem v µs. Je součástí čekání na zápis.
+  `dropped` počítá bloky vyřazené z fronty na PC. V `arrivals` je pořadí bloku, čas příjmu
+  v prohlížeči v µs a pozice zvukových hodin při předání přehrávači ve vzorcích.
+  Porovnávej časové rozestupy mezi bloky, každé zařízení má vlastní hodiny.
+  V `quest` najdeš nejnižší zásobu ve vzorcích na kanál (`minimum`, −1 při čekání),
+  poslední okamžik vyčerpání zásoby (`underrunFrame`) a odchylku tempa (`speedPpm`,
+  10 000 znamená zrychlení o 1 %). Mezera v číslech hlášení `report` může znamenat
+  chybějící diagnostiku. Záznam končí u přehrávače v prohlížeči.
+  `skippedFrames` udává celkový počet přeskočených vzorků na kanál po spuštění přehrávání.
+- **Mikrofon** vyžaduje oprávnění v prohlížeči Questu. Při zapnutém rozpoznávání řeči Mika
+  začne naslouchat přes headset podle povelů nastavených na PC. Při odpojení se obnoví
+  předchozí režim. U ručního nahrávání se nový zdroj použije při příštím připojení mikrofonu.
+  Pro hlasové otázky levou rukou nebo levým ovladačem zapni na PC také jazykový model a syntézu
+  řeči a vyber hlas a model.
+  Pro každou takto položenou otázku Mika načte aktuální výběr modelu a nastavení
+  webového vyhledávání z PC. Dotaz sestavuje stejně jako na PC, včetně místního času
+  a časového pásma počítače. Použije **Výchozí obec nebo adresu** z profilu, pokud v otázce
+  neuvedeš jiné místo. Polohu z prohlížeče v tomto režimu Mika nezjišťuje.
+- Spojení používá adresu v soukromé síti, HTTPS a přímý přenos WebRTC bez externí služby.
+  Router musí propouštět TCP na portu 8766 a přímou komunikaci mezi zařízeními přes UDP.
+  U opakovače Wi-Fi zkontroluj izolaci klientů. Po výpadku se stránka zkusí znovu připojit.
+- Zavřením stránky v Questu přenos ukončíš. Ukončením MR se vrátíš na stránku se zvukem.
+  Nastavení připojení, certifikát a přístupové údaje jsou v `.local/quest/`.
+
+### Ovládání v MR
+
+- **První umístění** — V Questu zapni sledování rukou a povol ho v prohlížeči. Zamiř pravou
+  rukou na podlahu a nad zeleným kroužkem spoj palec s ukazováčkem. Mika se otočí k tobě.
+  Modrý kroužek se ukáže, když míříš na nohy Miky nebo na podlahu do 39 cm od středu
+  kroužku. Jakmile zamíříš jinam, kroužek zmizí. Když míříš mimo Miku a kroužek, paprsek
+  zmizí a sevření prstů nic neudělá.
+- **Přesun** — Zamiř pravou rukou dovnitř modrého kroužku, spoj prsty a drž je u sebe.
+  Mika se posouvá s paprskem po podlaze. Bod uchopení zůstává pod paprskem i při přejetí
+  přes postavu. Oddálením prstů Miku položíš. Pokud při uvolnění nemíříš na podlahu nebo
+  Quest ztratí sledování ruky, Mika se vrátí na původní místo. Výška a natočení se zachovají.
+- **Otočení** — Uchop pravou rukou modrý obvod kroužku. Pohybem ruky do strany Miku otočíš.
+  Posun o 20 cm odpovídá čtvrt otáčky. Žlutý bod ukazuje směr natočení. Výška je pevná.
+- **Kliknutí na Miku** — Zamiř pravou rukou na postavu a krátce spoj palec s ukazováčkem.
+  Bod ukazuje přibližné místo zásahu. Při sevření se určí oblast stejně jako při dvojkliku
+  na PC. U chodidel má přednost kroužek. V těsné blízkosti Miky paprsek zmizí a ruka slouží
+  k přímému dotyku.
+- **Ovladače** — Pravou spouští Miku umístíš nebo na ni klikneš. Spoušť podrž uvnitř
+  kroužku pro tažení nebo na jeho obvodu pro otočení. Při otáčení pohni ovladačem do strany.
+  Levou spouští nahráváš hlas.
+- **Pohlazení po hlavě** — Přejeď dlaní nebo prsty po temeni asi o 7 cm. Vzdálenost se
+  přizpůsobí velikosti postavy. Mika se usměje. Pro další pohlazení ruku oddal.
+- **Plácnutí do dlaně** — Zvedni u Miky otevřenou ruku prsty nahoru. Když má Mika volné
+  ruce, na chvíli ti nabídne protější dlaň. Plácni do ní otevřenou dlaní a Mika přikývne.
+  Poloha dotyku se odvozuje od kostry vybraného modelu a může se lišit podle jeho proporcí.
+- **Vlastní reakce** — V **Nastavení → Reakce na události** vyber u zapnuté reakce oblast
+  dvojkliku nebo samostatně **Quest · Pohlazení po hlavě** či **Quest · Plácnutí do dlaně**.
+  Přiřaď jí repliku nebo animaci. Volba pro kliknutí kamkoli na avatar platí pro míření rukou
+  i ovladačem.
+  Gesta vyhodnocuje headset a na PC posílá jen typ gesta nebo oblast zásahu. Nastavená
+  reakce se přehraje v headsetu. Během nahrávání otázky nebo hlasové odpovědi jsou dotyky
+  pozastavené.
+- **Pohled a avatar** — Mika sleduje polohu headsetu podle nastavení pohledu. Změnu VRM
+  na PC Quest kontroluje každých pět sekund a načtený model umístí na stejnou pozici.
+  I když máš na PC zapnutého Jarvise, v **Nastavení → Avatar** můžeš vybrat, přidat
+  nebo smazat model pro Quest. V **Avatar - animace** můžeš upravit pohled, mimiku
+  a klidové pohyby. Po přepnutí PC do režimu Avatar se zobrazí stejný model jako v Questu.
+- **Hlas** — Při zapnutém mikrofonu můžeš mluvit průběžně. Po umístění Miky můžeš položit
+  jednotlivou otázku. Mimo dosah postavy spoj palec a ukazováček levé ruky a drž je u sebe,
+  případně podrž levou spoušť.
+  Červená tečka označuje nahrávání. Uvolněním otázku odešleš. Během nahrávání se pozastaví
+  průběžný přenos povelu do PC. Mika přehraje odpověď přímo v headsetu.
+- **Tanec** — Na PC zapni analýzu hudby a tanec. Pro hudbu z jiné aplikace vyber
+  **Zvuk počítače přes Windows (WASAPI)** a výchozí výstup systému. Při přímém přenosu do
+  Questu používají reproduktory i analýza jeden společný vstup z Windows. Každou funkci
+  můžeš zapnout i vypnout samostatně, v libovolném pořadí. Pro hudbu v místnosti
+  vyber mikrofon. Pokud je připojený mikrofon Questu, použije se i pro analýzu.
+  Quest přebírá rytmus a energii ze všech zdrojů analýzy. Tanec funguje i bez reproduktorů.
+  Při přepnutí na jinou aplikaci na PC nech stránku Miky otevřenou na pozadí.
+  Po návratu na stránku Mika naváže na rozběhnutou taneční animaci. V Questu tančí dál
+  i při otevření nabídky, dokud je postava viditelná. Krátkou mezeru v přenosu rytmu
+  překlene podle posledního tempa až po dobu 1,5 sekundy.
+- **Reakce a připomínky** — PC řídí načasování, kameru a výběr průpovídek. Po umístění
+  avatara se zapnutými reproduktory přehrává reakce headset. Obraz z kamery se nepřenáší.
+  Při průpovídkách se ústa řídí přehrávaným hlasem. Pokud má průpovídka vlastní gesto,
+  dostane přednost před běžnou animací mluvení. Při přehrávání řeči Miky na PC dostává
+  Quest údaje o pohybu úst a výrazu tváře i při zapnutém Jarvisovi. Pohyb úst funguje
+  při přímém přenosu zvuku PCM i při přenosu přes WebRTC.
+  Při tanci průpovídky čekají. Po ukončení MR se události vrátí na PC.
+- **Animace** — Quest přebírá nastavení klidových pohybů, gesta, mimiku, pohyby při
+  přemýšlení a mluvení i animace přiřazené reakcím na události. Při změnách na PC se
+  nastavení obnoví během několika sekund.
+
 ## Avatar
 
 VRM/VRMA zůstává základem Miky; samotný tanec není důvodem ke změně formátu. Kostra VRM se už řídí také procedurálně s IK, takže VRMA klipy nejsou jediným zdrojem pohybu. Analýza hudby je oddělená od řízení avatara. Zbývající rozšíření tance jsou v [FUTURE_WORK.cs.md](../FUTURE_WORK.cs.md).
@@ -19,7 +160,7 @@ Osvětlení a stíny byly dokončené a uživatelem přijaté 10. listopadu 2026
 V sekci **Nastavení → Avatar** je knihovna postav:
 
 1. Pomocí **Přidat vlastní postavy VRM** vyber jeden nebo více souborů `.vrm`.
-2. V seznamu **Vybraná postava** zvol model. Načte se do náhledu a úspěšný výběr se uloží na server.
+2. V seznamu **Vybraná postava** zvol model. Před jménem se zobrazí náhled ze souboru VRM, případně silueta, pokud náhled chybí. Náhledy ostatních postav se načtou až po rozbalení seznamu. Výběr můžeš ovládat šipkami a potvrdit klávesou Enter. Úspěšný výběr se uloží na server.
 3. Použij **Zamávat**, **Přikývnout** nebo **Test pohybů a mimiky**. Test trvá asi sedm sekund:
    pravá ruka s úsměvem, levá ruka bez úsměvu a přikývnutí. Pro ústa spusť hlasovou ukázku v nastavení hlasu odpovědi.
 4. **Smazat vybranou postavu** odstraní vlastní model a vrátí výběr k záložní postavě. Přibalené modely smazat nelze.
@@ -28,6 +169,9 @@ Pohled ve všech režimech ovládáš levým tlačítkem (otáčení), pravým t
 **Nastavení → Avatar - animace → Udržovat maximálně 30 FPS** snižuje zatížení procesoru omezením přepočtů avatara na 30 snímků za sekundu. Ve výchozím stavu je zapnuté. Po vypnutí se využije obnovovací frekvence monitoru. Změna platí ihned a ukládá se jako `avatarLimitFps` do `.local/config.json`; skrytý avatar zůstává v obou režimech pozastavený.
 
 Při minimalizaci okna, přepnutí na jiný tab nebo odsunutí avatara mimo zobrazenou část stránky se vykreslovací smyčka úplně zastaví, bez pravidelného kontrolování. Uvolní se vykreslovací buffery a mapy stínů; model a jeho textury zůstávají připravené pro rychlý návrat. STT, TTS a přehrávání zvuku se tím nevypínají. Po návratu se obraz obnoví bez dohánění skrytého času. Samotná neaktivita okna animaci nepozastaví, takže Mika může běžet na druhém monitoru. Úplné překrytí jinou aplikací uspí obraz pouze tehdy, pokud prohlížeč nahlásí stránku jako skrytou; ve Firefoxu na to nelze spoléhat ve všech prostředích.
+
+To platí pro obraz na PC. Při tanci se po návratu obnoví aktuální fáze pohybu.
+[Quest](#mika-na-meta-quest-3s) vykresluje postavu samostatně.
 
 Při importu a načtení knihovna automaticky obnovuje chybějící vazby pojmenovaných tvarů úst, mrkání a očí. Pokud model nemá oční kosti, ale má všechny čtyři směry pohledu, zapne řízení očí pomocí tvarů a opraví jejich rozsahy. Chybějící tvary může převzít z jiného modelu v místní knihovně pouze při přesné shodě geometrie, pořadí vrcholů, topologie, UV a vah kostry; takto původní Zankou využije tvary z varianty experimental expressions. Opravenou variantu ponech v knihovně jako zdroj. Původní soubory i zálohy se zachovávají; odvozené soubory jsou v `.local/avatar-cache/` a po změně knihovny nebo `data/avatar-expression-aliases.json` se znovu připraví. Informace o modelu označí použití automatických oprav. Zcela chybějící tvary na neznámé geometrii se nevymýšlejí a zbývající omezení zůstávají uvedená ve varování.
 

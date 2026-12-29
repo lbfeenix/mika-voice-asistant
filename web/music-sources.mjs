@@ -18,6 +18,15 @@ export class MusicSources {
   }
   start(source, options) {
     this.stop();
+    const output = this.environment.HlasHeadset?.windowsOutput;
+    if (
+      source === 'windows-loopback' &&
+      output &&
+      (!options?.outputId || options.outputId === output.id)
+    ) {
+      this.input = this.browser;
+      return this.browser.attachNode(output.node.context, output.node, 'headset');
+    }
     this.input =
       source === 'local-player'
         ? this.environment.HlasMusicPlayer.createInput()

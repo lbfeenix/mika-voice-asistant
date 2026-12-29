@@ -1,4 +1,5 @@
 import copy
+from io import BytesIO
 import json
 from pathlib import Path
 import struct
@@ -9,7 +10,8 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from mika.avatar_library import AvatarLibrary, vrm_metadata, bundled_avatars
+from mika.avatar_library import AvatarLibrary, vrm_metadata, bundled_avatars, vrm_thumbnail
+from mika.avatar_repair import pack
 from mika.file_storage import restore_backup
 from mika.storage import Store
 from mika import server
@@ -49,6 +51,25 @@ def glb(data):
 
 
 class AvatarFiles(unittest.TestCase):
+    def test_embedded_thumbnail_in_both_vrm_versions(self):
+        image = b"\x89PNG\r\n\x1a\n"
+        for version in (0, 1):
+            model = document(version)
+            if version == 1:
+                model["extensions"]["VRMC_vrm"]["meta"]["thumbnailImage"] = 0
+            else:
+                model["extensions"]["VRM"]["meta"]["texture"] = 1
+                model["textures"] = [{}, {"source": 0}]
+            model["images"] = [{"bufferView": 0, "mimeType": "image/png"}]
+            view = {"buffer": 0, "byteOffset": 4, "byteLength": len(image)}
+            model["bufferViews"] = [view]
+            chunks = [(0x004E4942, b"mesh" + image)]
+            self.assertEqual(vrm_thumbnail(BytesIO(pack(model, chunks))), (image, "image/png"))
+            view["byteOffset"] = -1
+            self.assertIsNone(vrm_thumbnail(BytesIO(pack(model, chunks))))
+            view["byteOffset"] = 8
+            self.assertIsNone(vrm_thumbnail(BytesIO(pack(model, chunks))))
+
     def test_jarvis_is_a_protected_system_avatar(self):
         with tempfile.TemporaryDirectory() as directory:
             library = AvatarLibrary(Store(directory))
@@ -66,6 +87,12 @@ class AvatarFiles(unittest.TestCase):
             reopened = AvatarLibrary(Store(directory))
             self.assertEqual(reopened.catalog()["selected"], item["id"])
             self.assertEqual(reopened.catalog()["selectedAvatar"], avatar)
+            self.assertEqual(reopened.selection()["selectedAvatar"], avatar)
+            reopened.select("builtin", keep_visualization=True)
+            self.assertEqual(reopened.selection()["selected"], item["id"])
+            self.assertEqual(reopened.selection()["selectedAvatar"], "builtin")
+            reopened.select(avatar, keep_visualization=True)
+            self.assertEqual(AvatarLibrary(Store(directory)).selection()["selectedAvatar"], avatar)
             with self.assertRaises(ValueError):
                 library.delete(item["id"])
             reopened.delete(avatar)
@@ -256,6 +283,11 @@ class AvatarHttp(unittest.TestCase):
                     self.assertEqual(error.exception.code, 403)
                 with post("/api/avatars/upload?name=test.vrm", glb(document())) as response:
                     identifier = json.load(response)["id"]
+                with urlopen(base + "/api/avatars/thumbnail?id=" + identifier) as response:
+                    self.assertEqual(response.status, 204)
+                with urlopen(base + "/api/avatars/thumbnail?id=builtin") as response:
+                    self.assertEqual(response.headers["Content-Type"], "image/png")
+                    self.assertTrue(response.read().startswith(b"\x89PNG"))
                 camera = {"direction": [0, 0, 1], "free": {"distance": 3, "target": [0, 1, 0]}}
                 with post("/api/avatars/view", json.dumps({"camera": camera}).encode()) as response:
                     self.assertTrue(
@@ -282,10 +314,27 @@ class AvatarHttp(unittest.TestCase):
                 body = json.dumps({"id": identifier}).encode()
                 with post("/api/avatars/select", body) as response:
                     self.assertEqual(json.load(response)["selected"], identifier)
+                with urlopen(base + "/api/avatars?selection=1") as response:
+                    self.assertEqual(
+                        json.load(response),
+                        {"selected": identifier, "selectedAvatar": identifier},
+                    )
                 with urlopen(base + "/api/avatars/model?id=" + identifier) as response:
                     self.assertEqual(response.read(), glb(document()))
+                with post("/api/avatars/select", b'{"id":"builtin-jarvis"}') as response:
+                    self.assertEqual(json.load(response)["selected"], "builtin-jarvis")
+                with post(
+                    "/api/avatars/select", b'{"id":"builtin","keepVisualization":true}'
+                ) as response:
+                    catalog = json.load(response)
+                    self.assertEqual(catalog["selected"], "builtin-jarvis")
+                    self.assertEqual(catalog["selectedAvatar"], "builtin")
+                with post("/api/avatars/select", body) as response:
+                    self.assertEqual(json.load(response)["selected"], identifier)
                 with post("/api/avatars/delete", body) as response:
                     self.assertEqual(json.load(response)["selected"], "builtin")
+                with urlopen(base + "/api/avatars?selection=1") as response:
+                    self.assertEqual(json.load(response)["selectedAvatar"], "builtin")
                 with self.assertRaises(HTTPError) as error:
                     urlopen(base + "/api/avatars/model?id=" + identifier)
                 self.assertEqual(error.exception.code, 404)

@@ -15,15 +15,22 @@
       return '';
     }
   };
+  function staticLocation(address) {
+    const text = address.trim();
+    return text ? { mode: 'static', text, timezone: timezone() } : null;
+  }
+  if (typeof window === 'undefined') {
+    module.exports = staticLocation;
+    return;
+  }
   const validCoordinates = ({ latitude, longitude }) =>
     Number.isFinite(latitude) &&
     Number.isFinite(longitude) &&
     Math.abs(latitude) <= 90 &&
     Math.abs(longitude) <= 180;
   function fallback(reason = '', passive = false) {
-    const text = el('staticLocation').value.trim();
     if (!passive) status(reason.trim());
-    return text ? { mode: 'static', text, timezone: timezone() } : null;
+    return staticLocation(el('staticLocation').value);
   }
   async function resolve({ passive = false } = {}) {
     const useDefault = (reason) => fallback(reason, passive);

@@ -23,6 +23,9 @@
     await script('/message-format.js');
     await script('/settings.js');
     await window.HlasSettings.ready;
+    await script('/quest-ice.js');
+    await script('/quest-desktop.js');
+    await script('/quest-link.js');
     await script('/resources.js');
     await window.HlasResources?.ready;
     await script('/vendor/markdown.bundle.js');

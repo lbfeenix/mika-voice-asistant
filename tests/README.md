@@ -47,6 +47,12 @@ cover isolated recognition, operation without optional voice engines, component 
 retry, concurrent-operation protection, HTTP authorization and preservation of models and user sounds.
 Installer operations are simulated; complete fresh installations remain a separate validation task.
 
+`test_quest.py`, `test_quest_service.py` and `test_quest_relay.py` cover pairing, reconnection,
+audio permissions and reaction delivery. `test_media_worker.py` checks shared audio capture and
+worker recovery. `node tests/test_quest.mjs` covers hand and controller input, audio playback,
+voice questions and dancing. These tests use a simulated headset.
+[Mixed reality controls](../docs/avatar.md#mixed-reality-controls).
+
 `test_camera_presence.py`, `test_camera_presence.mjs` and `test_camera_photo.mjs` cover camera
 settings, confirmed presence transitions, unavailable video, shared streams, photo previews,
 attachments and local commands. These tests do not access a physical camera.

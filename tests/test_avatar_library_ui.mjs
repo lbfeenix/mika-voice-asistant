@@ -38,13 +38,15 @@ const fetch = async function (path, options = {}) {
       payload = { id };
     } else if (path === '/api/avatars/select') {
       if (failSave) return { ok: false, json: async () => ({ error: 'disk full' }) };
-      selected = JSON.parse(options.body).id;
-      if (selected !== 'builtin-jarvis') selectedAvatar = selected;
+      const { id, keepVisualization } = JSON.parse(options.body);
+      if (!keepVisualization) selected = id;
+      if (id !== 'builtin-jarvis') selectedAvatar = id;
       payload = { items, selected, selectedAvatar };
     } else if (path === '/api/avatars/delete') {
       const id = JSON.parse(options.body).id;
       items = items.filter((item) => item.id !== id);
-      selected = selectedAvatar = 'builtin';
+      if (selected === id) selected = 'builtin';
+      if (selectedAvatar === id) selectedAvatar = 'builtin';
       payload = { items, selected, selectedAvatar };
     } else throw Error(path);
   }
@@ -77,10 +79,30 @@ Object.defineProperty(el('avatarUpload'), 'files', {
   value: [1, 2, 3].map((i) => ({ name: `Postava ${i}.vrm`, size: 100 })),
 });
 await ui.upload();
-assert.equal(el('avatarModel').options.length, 4);
+const picker = el('avatarModel'),
+  options = el('avatarOptions');
+assert.equal(picker.getAttribute('popovertarget'), options.id);
+assert.equal(options.children.length, 4);
+assert.equal(picker.querySelectorAll('#avatarModelName span').length, 1);
+assert.equal(options.querySelectorAll('img').length, 0);
+const preview = options.querySelector('button[value="model-2"] span');
+assert.equal(
+  preview.style.getPropertyValue('--avatar-thumbnail'),
+  'url("/api/avatars/thumbnail?id=model-2")',
+);
 assert.equal(selected, 'builtin');
 assert.equal(calls.filter((call) => call.path.startsWith('/api/avatars/upload?')).length, 3);
-await ui.choose('model-2');
+const current = options.querySelector('[aria-selected="true"]');
+current.focus();
+current.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+assert.equal(document.activeElement, current.nextElementSibling);
+let closed = false;
+options.hidePopover = () => {
+  closed = true;
+};
+await options.onclick({ target: preview });
+assert.ok(closed);
+assert.equal(picker.querySelector('#avatarModelName span').style.cssText, preview.style.cssText);
 assert.equal(selected, 'model-2');
 assert.equal(loaded.at(-1), '/model/model-2');
 assert.equal(el('avatarDelete').disabled, false);
@@ -101,7 +123,7 @@ failSave = false;
 await ui.remove();
 assert.equal(selected, 'builtin');
 assert.equal(loaded.at(-1), '/builtin');
-assert.equal(el('avatarModel').options.length, 3);
+assert.equal(options.children.length, 3);
 assert.equal(el('avatarDelete').disabled, true);
 ui.items.find((item) => item.id === 'builtin').repairs = ['Enabled expression eye tracking'];
 ui.render();
@@ -125,13 +147,28 @@ await ui.choose('model-3');
 const mode = el('visualizationMode');
 assert.equal(mode.disabled, false);
 assert.equal(mode.value, 'avatar');
-assert.equal(el('avatarModel').querySelector('[value="builtin-jarvis"]'), null);
+assert.equal(options.querySelector('[value="builtin-jarvis"]'), null);
 mode.value = 'jarvis';
 await mode.onchange();
 assert.equal(selected, 'builtin-jarvis');
 assert.equal(loaded.at(-1), '');
-assert.equal(el('avatarModel').disabled, true);
+assert.equal(el('avatarModel').disabled, false);
+assert.equal(el('avatarDelete').disabled, false);
+const jarvisLoads = loaded.length;
+await ui.choose('model-1');
+assert.equal(selected, 'builtin-jarvis');
+assert.equal(selectedAvatar, 'model-1');
+assert.equal(loaded.length, jarvisLoads);
+failSave = true;
+await ui.choose('model-3');
+assert.equal(picker.value, 'model-1');
+failSave = false;
+await ui.remove();
+assert.equal(selected, 'builtin-jarvis');
+assert.equal(selectedAvatar, 'builtin');
+assert.equal(loaded.length, jarvisLoads);
 assert.equal(el('avatarDelete').disabled, true);
+await ui.choose('model-3');
 assert.equal(el('avatarModelWarning').hidden, true);
 await ui.start();
 assert.equal(mode.value, 'jarvis');

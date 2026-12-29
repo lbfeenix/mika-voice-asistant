@@ -72,6 +72,48 @@ function fixture(conversation = false) {
   };
   return { dom, w, d, el, input, callbacks, tick, dispose };
 }
+{
+  const { dom, w, d, el, input, callbacks, tick, dispose } = fixture();
+  let clock;
+  w.Worker = class {
+    constructor(url) {
+      assert.equal(url, '/music-clock.js');
+      clock = this;
+    }
+    postMessage() {
+      this.pending = true;
+    }
+    terminate() {
+      this.stopped = true;
+    }
+  };
+  const times = [];
+  w.addEventListener('hlas:music-features', (event) => times.push(event.detail.features.time));
+  el('musicAnalysis').click();
+  await settle();
+  tick(0);
+  const visibility = (hidden) => {
+    Object.defineProperty(d, 'hidden', { value: hidden, configurable: true });
+    d.dispatchEvent(new w.Event('visibilitychange'));
+  };
+  visibility(true);
+  assert.equal(callbacks.size, 0);
+  for (const time of [2, 3]) {
+    input.next = { ...feature, time };
+    assert.ok(clock.pending);
+    clock.pending = false;
+    clock.onmessage();
+  }
+  visibility(false);
+  assert.equal(clock.stopped, true);
+  clock.onmessage();
+  assert.deepEqual(times, [1, 2, 3]);
+  assert.equal(callbacks.size, 1);
+  visibility(true);
+  dispose();
+  assert.equal(clock.stopped, true);
+  dom.window.close();
+}
 for (const source of ['microphone', 'shared', 'windows-loopback']) {
   const { dom, w, d, el, input, tick, dispose } = fixture();
   if (source === 'windows-loopback') el('musicSource').add(new w.Option('Native audio', source));

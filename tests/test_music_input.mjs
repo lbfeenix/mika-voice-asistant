@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { MusicInput } from '../web/music-input.mjs';
+import { MusicSources } from '../web/music-sources.mjs';
 
 const deferred = () => {
   let resolve, reject;
@@ -95,6 +96,60 @@ function fixture() {
   }
   environment.AudioContext = Context;
   return { environment, contexts, requests, input: new MusicInput(environment) };
+}
+{
+  const { environment, requests } = fixture();
+  const context = new environment.AudioContext();
+  await context.resume();
+  const destination = context.node();
+  const output = {
+    context,
+    connections: new Set([destination]),
+    connect(node) {
+      this.connections.add(node);
+    },
+    disconnect(node) {
+      assert.ok(this.connections.delete(node));
+    },
+  };
+  environment.HlasHeadset = { windowsOutput: { node: output, id: '39' } };
+  const sources = new MusicSources(environment);
+  assert.equal(await sources.start('windows-loopback', { outputId: '' }), true);
+  assert.equal(sources.sample().silent, true);
+  assert.equal(output.connections.size, 2);
+  sources.stop();
+  assert.deepEqual([...output.connections], [destination]);
+  assert.equal(context.state, 'running');
+  assert.equal(requests.length, 0);
+  await sources.start('windows-loopback', { outputId: '39' });
+  await context.close();
+  assert.equal(sources.running, false);
+  sources.stop();
+  sources.native.start = (source, options) => options.outputId;
+  assert.equal(await sources.start('windows-loopback', { outputId: '41' }), '41');
+}
+{
+  const { environment, requests, input } = fixture();
+  const borrowed = stream();
+  environment.HlasHeadset = { microphone: new Track('audio'), getUserMedia: async () => borrowed };
+  assert.equal(await input.start('microphone', { deviceId: 'offline-pc-mic' }), true);
+  assert.equal(requests.length, 0);
+  input.stop();
+  assert.equal(borrowed.getAudioTracks()[0].stops, 1);
+  assert.equal(environment.HlasHeadset.microphone.readyState, 'live');
+}
+{
+  const { environment, requests, input } = fixture();
+  const context = new environment.AudioContext();
+  await context.resume();
+  const player = context.node();
+  input.attachPlayer(context, player);
+  assert.equal(requests.length, 0);
+  assert.equal(input.sample().silent, true);
+  assert.deepEqual(player.connections[0].connections, [context.destination]);
+  input.stop();
+  assert.equal(player.disconnects, 1);
+  assert.equal(context.state, 'running');
 }
 {
   const { input, contexts, requests } = fixture();

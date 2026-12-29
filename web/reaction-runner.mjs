@@ -322,3 +322,28 @@ export class ReactionRunner {
     return ticket;
   }
 }
+
+// Project event assignments onto the shared system and imported animation catalog.
+export function animationItems(library, items, event) {
+  const definitions = library.filter(
+    (item) => item.enabled && (event ? item.event === event : true),
+  );
+  return items.map((item) => {
+    const assigned = definitions.filter((definition) => definition.animations.includes(item.id));
+    const definition = assigned.find((definition) => definition.event === event);
+    return {
+      ...item,
+      rules: {
+        ...item.rules,
+        commands: [],
+        commandsByLanguage: { cs: [], en: [] },
+        clickEnabled: false,
+        clickParts: [],
+        events: assigned.map((definition) => definition.event),
+        idleEnabled: assigned.some((definition) => definition.event === 'idle'),
+        danceEnabled: assigned.some((definition) => definition.event === 'music-dance'),
+        cooldown: definition?.cooldown ?? 0,
+      },
+    };
+  });
+}

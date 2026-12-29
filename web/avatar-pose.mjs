@@ -11,6 +11,7 @@ export class AvatarPoseFrame {
       .map(([name, bone]) => ({
         name,
         bone,
+        rest: bone.position.clone(),
         previous: new Quaternion(),
         outgoing: new Quaternion(),
       }));
@@ -29,6 +30,12 @@ export class AvatarPoseFrame {
   capture() {
     for (const entry of this.entries) entry.previous.copy(entry.bone.quaternion);
     if (this.hips) this.previousHips.copy(this.hips.position);
+  }
+  restore() {
+    for (const { bone, rest } of this.entries) {
+      bone.quaternion.identity();
+      bone.position.copy(rest);
+    }
   }
   captureIdle() {
     for (const [bone, rotation] of this.liveIdle) rotation.copy(bone.quaternion);

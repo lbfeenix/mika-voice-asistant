@@ -1,6 +1,8 @@
-"""Double-click areas supported by event definitions."""
+"""Avatar targets and headset gestures supported by event definitions."""
 
 CLICK_PARTS = {
+    "headStroke",
+    "highFive",
     "any",
     "outside",
     "head",
@@ -17,3 +19,6 @@ CLICK_PARTS = {
     "leftLeg",
     "rightLeg",
 }
+
+# A ray can hit an unclassified mesh. Only the desktop can match a wildcard.
+HEADSET_TARGETS = (CLICK_PARTS - {"outside", "any"}) | {"body"}

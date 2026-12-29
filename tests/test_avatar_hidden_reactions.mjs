@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const source = fs.readFileSync('web/avatar.js', 'utf8');
-const active = source.slice(source.indexOf('const active ='), source.indexOf('const renderLoop ='));
+const active = source.slice(
+  source.indexOf('const canRender ='),
+  source.indexOf('const renderLoop ='),
+);
 const playback = source.slice(
   source.indexOf('async function playEventAnimations('),
   source.indexOf('window.HlasAvatarReactions ='),

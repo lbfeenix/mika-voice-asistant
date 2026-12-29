@@ -47,6 +47,12 @@ ověřují oddělené rozpoznávání, provoz bez volitelných hlasových engin�
 opakování, ochranu před souběžnými operacemi, autorizaci HTTP a zachování modelů a uživatelských zvuků.
 Instalační operace jsou simulované; úplné čisté instalace zůstávají samostatným úkolem ověření.
 
+`test_quest.py`, `test_quest_service.py` a `test_quest_relay.py` ověřují párování, obnovení
+spojení, oprávnění k přenosu zvuku a předávání reakcí. `test_media_worker.py` kontroluje sdílení
+zvukového vstupu a obnovu procesu. `node tests/test_quest.mjs` ověřuje mimo jiné ovládání rukama
+a ovladači, přehrávání zvuku, hlasové otázky a tanec. Testy používají simulovaný headset.
+[Ovládání v MR](../docs/avatar.cs.md#ovládání-v-mr).
+
 `test_camera_presence.py`, `test_camera_presence.mjs` a `test_camera_photo.mjs` ověřují nastavení
 kamery, potvrzené změny přítomnosti, nedostupný obraz, sdílené streamy, náhled fotografie,
 přílohy a místní povely. Tyto testy nepřistupují ke skutečné kameře.

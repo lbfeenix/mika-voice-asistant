@@ -1356,6 +1356,43 @@ async function clip(text) {
   );
   el('continuousListen').checked = false;
   await el('continuousListen').onchange();
+
+  // The VR switch must not persist another device ID or leave the PC listening by accident.
+  el('recognitionEnabled').checked = true;
+  el('autoStartListening').checked = false;
+  let remoteInputs = 0;
+  const previousMicrophone = el('microphone').value;
+  const getMedia = sandbox.navigator.mediaDevices.getUserMedia;
+  sandbox.navigator.mediaDevices.getUserMedia = async () => stream;
+  window.HlasHeadset = {
+    microphone: null,
+    async getUserMedia(constraints) {
+      if (this.microphone) remoteInputs++;
+      else return sandbox.navigator.mediaDevices.getUserMedia(constraints);
+      return stream;
+    },
+  };
+  const changeHeadset = async (connected) => {
+    window.HlasHeadset.microphone = connected ? {} : null;
+    fire('hlas:headset-microphone');
+    await drain();
+  };
+  await changeHeadset(true);
+  assert.equal(remoteInputs, 1);
+  assert.equal(el('continuousListen').checked, true);
+  await changeHeadset(false);
+  assert.equal(el('continuousListen').checked, false);
+  el('continuousListen').checked = true;
+  await el('continuousListen').onchange();
+  await changeHeadset(true);
+  assert.equal(remoteInputs, 2);
+  await changeHeadset(false);
+  assert.equal(el('continuousListen').checked, true);
+  assert.equal(el('microphone').value, previousMicrophone);
+  el('continuousListen').checked = false;
+  await el('continuousListen').onchange();
+  sandbox.navigator.mediaDevices.getUserMedia = getMedia;
+  delete window.HlasHeadset;
   console.log(
     'OK: local-only standby, addressed-question routing, end phrase, LLM/TTS pause, cooldown and microphone release.',
   );

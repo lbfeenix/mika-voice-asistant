@@ -11,6 +11,38 @@ export class MusicAnimations {
     this.timing = '';
     this.rhythm = null;
   }
+  static tempoState(dance, now) {
+    const tempo = dance.tempoMemory.read(now);
+    return {
+      bpm: tempo.bpm,
+      confidence: tempo.confidence,
+      phase: tempo.phase,
+      quiet: tempo.quiet || now - dance.received > 0.65,
+      rhythm: dance.effectiveRhythm,
+    };
+  }
+
+  static playback(dance, item, now) {
+    let start = now,
+      rate = 1;
+    const tempo = dance.tempoMemory.read(now),
+      phase = ((tempo.phase % 1) + 1) % 1;
+    rate = (tempo.bpm / item.rules.danceBpm) * (dance.effectiveRhythm === 'half' ? 0.5 : 1);
+    if (Number.isFinite(phase) && phase > 0.04) start += ((1 - phase) * 60) / tempo.bpm;
+    return { start, rate };
+  }
+
+  selection(definition, item, projected = this.items()) {
+    const ids =
+      definition.selection === 'sequence'
+        ? definition.animations.filter((id) => {
+            const candidate = projected.find((item) => item.id === id);
+            return candidate && this.matches(candidate, this.state());
+          })
+        : [item.id];
+    return ids;
+  }
+
   matches(item, state) {
     const bpm = item?.rules?.danceBpm;
     const tolerance =

@@ -70,6 +70,10 @@ const vrm = { scene, humanoid },
   picker = new AvatarPicker(),
   camera = new PerspectiveCamera(50, 1, 0.01, 20);
 camera.position.z = 4;
+const origin = new Vector3(0, 0, 4);
+const ray = bones.head.getWorldPosition(new Vector3()).sub(origin).normalize();
+assert.equal(picker.pickRay(origin, ray, vrm).part, 'head');
+assert.equal(picker.pickRay(origin, ray.clone().negate(), vrm).part, 'outside');
 camera.updateMatrixWorld();
 const canvas = { getBoundingClientRect: () => ({ left: 20, top: 30, width: 400, height: 400 }) };
 function pointAt(world) {

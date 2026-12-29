@@ -75,9 +75,19 @@ export class AvatarPicker {
     );
     if (Math.abs(this.pointer.x) > 1 || Math.abs(this.pointer.y) > 1)
       return { part: 'outside', label: 'outside' };
+    camera.updateWorldMatrix(true, false);
+    this.raycaster.setFromCamera(this.pointer, camera);
+    return this.intersect(vrm);
+  }
+
+  pickRay(origin, direction, vrm) {
+    this.raycaster.set(origin, direction);
+    return this.intersect(vrm);
+  }
+
+  intersect(vrm) {
     vrm.scene.parent?.updateWorldMatrix(true, false);
     vrm.scene.updateMatrixWorld(true);
-    camera.updateWorldMatrix(true, false);
     vrm.scene.traverse((node) => {
       if (node.isSkinnedMesh) {
         node.skeleton.update();
@@ -85,7 +95,6 @@ export class AvatarPicker {
         node.boundingBox = null;
       }
     });
-    this.raycaster.setFromCamera(this.pointer, camera);
     const hit = this.raycaster.intersectObject(vrm.scene, true).find(visibleHit);
     if (!hit) return { part: 'outside', label: 'outside' };
     const map = new Map();

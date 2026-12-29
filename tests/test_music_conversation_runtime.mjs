@@ -6,24 +6,21 @@ import { JSDOM } from 'jsdom';
 import { sampleRig } from './vrma_fixture.mjs';
 import { mountReactions } from '../web/reactions.mjs';
 import { mountMusicPanel } from '../web/music-ui.mjs';
-import { MusicDance, applyMusicPose, bindMusicDance } from '../web/avatar-music.mjs';
+import { MusicDance, bindMusicDance } from '../web/avatar-music.mjs';
 import { MusicLegs } from '../web/avatar-music-legs.mjs';
 import { MusicAnimations } from '../web/music-animations.mjs';
-import { applyArmPose, applyGesturePose, AvatarPoseFrame } from '../web/avatar-pose.mjs';
 import { AvatarRenderLoop } from '../web/avatar-render-loop.mjs';
 import { AvatarHeadView } from '../web/avatar-camera.mjs';
 import { releaseAvatarRenderBuffers } from '../web/avatar-render-resources.mjs';
-import { AvatarGestures, gestureDuration } from '../web/avatar-gestures.mjs';
+import { gestureDuration } from '../web/avatar-gestures.mjs';
 import { AvatarTest } from '../web/avatar-test.mjs';
-import { AvatarGaze } from '../web/avatar-gaze.mjs';
+import { AvatarPerformance } from '../web/avatar-performance.mjs';
 import { AvatarPicker, bindAvatarDoubleClick } from '../web/avatar-picking.mjs';
 import { AnimationClicks } from '../web/avatar-clicks.mjs';
 import { AnimationCommands } from '../web/avatar-commands.mjs';
 import { AnimationAutomation } from '../web/avatar-automation.mjs';
-import { StateAnimation } from '../web/state-runtime.mjs';
-import { StateMotion } from '../web/avatar-state-motion.mjs';
 import { systemGestureIntensity } from '../web/avatar-system.mjs';
-import { VRMAPlayback, loadVRMA, exportGestureVRMA, estimateVRMABpm } from '../web/avatar-vrma.mjs';
+import { loadVRMA, exportGestureVRMA, estimateVRMABpm } from '../web/avatar-vrma.mjs';
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
 
 // Real conversation layout, panel, avatar frame loop and humanoid; synthetic audio/GPU only.
@@ -52,7 +49,12 @@ w.requestAnimationFrame = (callback) => {
 w.cancelAnimationFrame = (id) => callbacks.delete(id);
 const rig = sampleRig();
 rig.update = () => rig.humanoid.update();
-Object.assign(w, { AvatarHeadView, AvatarPoseFrame, AvatarRenderLoop, releaseAvatarRenderBuffers });
+Object.assign(w, {
+  AvatarPerformance,
+  AvatarHeadView,
+  AvatarRenderLoop,
+  releaseAvatarRenderBuffers,
+});
 const runtimeErrors = [];
 w.addEventListener('error', (event) => {
   runtimeErrors.push(event.error);
@@ -61,25 +63,17 @@ Object.assign(w, {
   THREE,
   testRig: rig,
   MusicDance,
-  applyMusicPose,
   bindMusicDance,
   MusicLegs,
   MusicAnimations,
-  applyArmPose,
-  applyGesturePose,
-  AvatarGestures,
   gestureDuration,
   AvatarTest,
-  AvatarGaze,
   AvatarPicker,
   bindAvatarDoubleClick,
   AnimationClicks,
   AnimationCommands,
   AnimationAutomation,
-  StateAnimation,
-  StateMotion,
   systemGestureIntensity,
-  VRMAPlayback,
   loadVRMA,
   estimateVRMABpm,
   exportGestureVRMA,
@@ -119,11 +113,10 @@ source = source.replace(
   renderer={render(){},setSize(){},renderLists:{dispose(){}},shadowMap:{},extensions:{has(){return false;}}};controls={update(){}};
   cameraState={requestReframe(){window.testReframeRequests=(window.testReframeRequests||0)+1;},updateAutomatic(now,activity){window.testFraming=activity;}};
   Object.assign(bones,Object.fromEntries(Object.entries(vrm.humanoid.normalizedHumanBones).map(([name,{node}])=>[name,node])));
-  for(const [name,bone] of Object.entries(bones))restPositions[name]=bone.position.clone();
-  poseFrame.bind(bones);
+  actor.bind(vrm,bones);
   musicLegs.bind(bones,1);vrmaUI.setReady(true);
   window.testAnimations=vrmaUI;window.testImported=importedMotion;window.testAutomation=automation;
-  window.testPoseFrame=poseFrame;
+  window.testPoseFrame=actor.frame;
   const sample=dance.sample.bind(dance);dance.sample=(...args)=>{window.testMusic=sample(...args);return window.testMusic;};
   renderLoop.start();
 });`,
@@ -332,6 +325,19 @@ assert.ok(
 );
 assert.equal(w.testPoseFrame.source, 'music', 'Clip entry uses only the dance crossfade');
 assert.equal(w.testPoseFrame.transitionAt, null, 'Clip entry must not freeze the outgoing pose');
+const clipPosition = clock / 1000 - w.testImported.start;
+function switchTab(hidden) {
+  Object.defineProperty(w.document, 'hidden', { configurable: true, value: hidden });
+  w.document.dispatchEvent(new w.Event('visibilitychange'));
+}
+switchTab(true);
+clock += 10000;
+event('hlas:music-features', { features: input.sample() });
+switchTab(false);
+frames(1);
+assert.ok(w.testImported.playing, 'Returning to the tab preserves the active music clip');
+assert.ok(Math.abs(clock / 1000 - w.testImported.start - clipPosition) < 0.03);
+assert.ok(w.testMusic.weight > 0.99, 'Returning preserves the dance pose');
 assert.equal(
   w.testFraming.dancing,
   true,

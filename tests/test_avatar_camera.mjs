@@ -529,6 +529,31 @@ headView.sample(null, 510);
 for (let frame = 0; frame < 20; frame++) updateHead(510 + frame * 50);
 assert.equal(headView.view, headTracking.camera, 'Loss or disabling restores the original view');
 
+const steadyView = new AvatarHeadView();
+const trackFace = (x, y, now) => {
+  steadyView.sample({ x, y }, now);
+  return steadyView.update(headTracking.camera, target, now, 0.065, 100);
+};
+trackFace(0, 0, 0);
+for (const [frame, y] of [0.016, 0.015, -0.014, 0.06, -0.016, 0.014].entries()) {
+  assert.equal(
+    trackFace(0.005, y, (frame + 1) * 65),
+    headTracking.camera,
+    'Vertical jitter and one bad detection keep the front view still',
+  );
+}
+trackFace(0, 0.05, 455);
+trackFace(0, 0.05, 520);
+assert.ok(steadyView.pitch > 0, 'Two consecutive higher readings raise the view');
+for (let frame = 9; frame < 30; frame++) trackFace(0, 0.05, frame * 65);
+const raisedPitch = steadyView.pitch;
+for (let frame = 30; frame < 40; frame++) {
+  trackFace(0, frame % 2 ? 0.057 : 0.043, frame * 65);
+  close(steadyView.pitch, raisedPitch, 'Small fluctuations keep the raised view stable');
+}
+trackFace(0, -0.06, 3000);
+assert.ok(steadyView.pitch < raisedPitch, 'A stale window cannot delay a new direction');
+
 const verticalView = new AvatarHeadView();
 verticalView.sample({ x: 0, y: 0.1 }, 1000);
 const above = verticalView.update(headTracking.camera, target, 1000, 0.05, 100);
@@ -599,6 +624,32 @@ assert.ok(
   settledView.angle < 0 && settledView.pitch < 0,
   'Inversion persists when PIXY is released',
 );
+
+const frontPixy = new AvatarHeadView();
+const trackPixy = (tilt, facePitch, now) => {
+  frontPixy.samplePixy({ motorControlled: true, pan: 0, tilt, faceYaw: 0, facePitch }, now);
+  return frontPixy.update(headTracking.camera, target, now, 0.065, 100, true, false);
+};
+for (const [frame, pitch] of [0, 0.012, -0.015, 0.08, 0.007, -0.009].entries()) {
+  assert.equal(
+    trackPixy(0, pitch, frame * 65),
+    headTracking.camera,
+    'PIXY holds the front view through vertical noise and an isolated spike',
+  );
+}
+trackPixy(0, 0.09, 390);
+trackPixy(0, 0.09, 455);
+assert.ok(frontPixy.pitch > 0, 'PIXY follows sustained upward movement');
+for (let frame = 8; frame < 40; frame++) trackPixy(5, 0.09 - 5 * radians, frame * 65);
+const fixedPitch = frontPixy.pitch;
+for (let frame = 40; frame < 50; frame++) {
+  trackPixy(5, 0.09 - 5 * radians + (frame % 2 ? 0.01 : -0.01), frame * 65);
+  close(frontPixy.pitch, fixedPitch, 'PIXY holds the combined tilt and face angle');
+}
+trackPixy(5, -0.2, 3250);
+trackPixy(5, -0.2, 3315);
+trackPixy(5, -0.2, 3380);
+assert.ok(frontPixy.pitch < 0, 'PIXY follows sustained downward movement');
 
 const doublePixy = new AvatarHeadView();
 doublePixy.samplePixy({ pan: 60, tilt: 20, motorControlled: true }, 3000);
@@ -762,7 +813,7 @@ workspace.close();
 const avatarSource = readFileSync(new URL('../web/avatar.js', import.meta.url), 'utf8');
 const framing = avatarSource.slice(
   avatarSource.indexOf('function cameraFrame('),
-  avatarSource.indexOf('function pose('),
+  avatarSource.indexOf('function musicStatus('),
 );
 const body = fixture(null, 'body');
 const frameCamera = runInNewContext(

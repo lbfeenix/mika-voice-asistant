@@ -65,6 +65,8 @@ CHECKS = {
     "interruptOnQuestion",
     "autoSpeak",
     "speechEnabled",
+    "vrSpeakers",
+    "vrMicrophone",
     "recognitionEnabled",
     "speechWholeResponse",
     "streamSpeech",
@@ -240,6 +242,11 @@ def migrate_jarvis_layers(values):
         "jarvisShowSolarSystem", legacy.get("jarvisShowEarth", True) or any(legacy.values())
     )
     return True
+
+
+def validate_vr_audio(settings):
+    if settings["vrAudioLimitMs"] < settings["vrAudioReserveMs"] + 10:
+        raise ValueError("The PCM queue limit must exceed the audio reserve by at least 10 ms.")
 
 
 def validated_settings(values):
@@ -533,6 +540,10 @@ def validated_settings(values):
                 and type(value["tilt"]) is int
                 and -90 <= value["tilt"] <= 90
             )
+        elif key == "vrAudioReserveMs":
+            valid = type(value) is int and 50 <= value <= 1000
+        elif key == "vrAudioLimitMs":
+            valid = type(value) is int and 60 <= value <= 1200
         elif key == "cameraPixyZoom":
             valid = type(value) is int and 100 <= value <= 150
         elif key == "musicBpmTolerance":
@@ -574,6 +585,8 @@ class Store(TopicStorage, KnowledgeStorage):
                     "workspaceAvatarPosition",
                     "workspaceAstronomy",
                     "cameraPixyZoom",
+                    "vrAudioReserveMs",
+                    "vrAudioLimitMs",
                     "systemAnimationRules",
                     "languageProfiles",
                     "avatarCamera",
@@ -633,6 +646,7 @@ class Store(TopicStorage, KnowledgeStorage):
                     "Distribution defaults must define every shared setting exactly once."
                 )
             validated_settings(self.defaults["settings"])
+            validate_vr_audio(self.defaults["settings"])
             rules = self.defaults["animationRules"]
             required = {"description", "repeatCount", "heightOffsetCm", "danceBpm"}
             if set(rules) != required:
@@ -727,6 +741,7 @@ class Store(TopicStorage, KnowledgeStorage):
                     self.config["values"] = normalized
                 validate_runtime(merge_defaults(self.defaults["settings"], normalized))
                 validate_remark_schedule(merge_defaults(self.defaults["settings"], normalized))
+                validate_vr_audio(self.defaults["settings"] | normalized)
                 validate_recognition(
                     merge_defaults(
                         self.defaults["speechRecognition"], normalized.get("speechRecognition", {})
@@ -909,6 +924,14 @@ class Store(TopicStorage, KnowledgeStorage):
     def boolean_setting(self, key):
         with self.lock:
             return self.config["values"].get(key, self.defaults["settings"][key])
+
+    def vr_audio_settings(self):
+        # Both timings must come from the same revision, including during a live settings update.
+        keys = ("vrSpeakers", "vrMicrophone", "vrAudioReserveMs", "vrAudioLimitMs")
+        with self.lock:
+            return {
+                key: self.config["values"].get(key, self.defaults["settings"][key]) for key in keys
+            }
 
     def _migrate_question_input_event(self):
         values = self.config["values"]
@@ -1157,6 +1180,7 @@ class Store(TopicStorage, KnowledgeStorage):
             updated["values"].update(values)
             validate_runtime(merge_defaults(self.defaults["settings"], updated["values"]))
             validate_remark_schedule(merge_defaults(self.defaults["settings"], updated["values"]))
+            validate_vr_audio(self.defaults["settings"] | updated["values"])
             updated.update(revision=updated["revision"] + 1, updated_at=now())
             self._write_config(updated)
             self.config = updated

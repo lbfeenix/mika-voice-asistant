@@ -1,6 +1,6 @@
 import { createNameComparator, sortLibraryItems } from './library-order.mjs';
 import { confirmDeletion } from './confirm-deletion.mjs';
-import { ReactionRunner } from './reaction-runner.mjs';
+import { ReactionRunner, animationItems } from './reaction-runner.mjs';
 import { afterCommandPrefix, AnimationCommands, commandText } from './avatar-commands.mjs';
 import { AnimationClicks } from './avatar-clicks.mjs';
 
@@ -373,31 +373,7 @@ export function mountReactions(document, window) {
     get revision() {
       return runner.generation;
     },
-    animationItems(items, event) {
-      const definitions = library.filter(
-        (item) => item.enabled && (event ? item.event === event : true),
-      );
-      return items.map((item) => {
-        const assigned = definitions.filter((definition) =>
-          definition.animations.includes(item.id),
-        );
-        const definition = assigned.find((definition) => definition.event === event);
-        return {
-          ...item,
-          rules: {
-            ...item.rules,
-            commands: [],
-            commandsByLanguage: { cs: [], en: [] },
-            clickEnabled: false,
-            clickParts: [],
-            events: assigned.map((definition) => definition.event),
-            idleEnabled: assigned.some((definition) => definition.event === 'idle'),
-            danceEnabled: assigned.some((definition) => definition.event === 'music-dance'),
-            cooldown: definition?.cooldown ?? 0,
-          },
-        };
-      });
-    },
+    animationItems: (items, event) => animationItems(library, items, event),
   };
   window.HlasReactions = api;
   window.addEventListener('hlas:recording-event', (event) => {
@@ -435,6 +411,10 @@ export function mountReactions(document, window) {
         : text
           ? [text]
           : variants.map((value) => format(value));
+    if (window.HlasQuest?.active && definition.event.startsWith('reminder-')) {
+      event.detail.processed = window.HlasQuest.reaction('reminder', definition, response);
+      return;
+    }
     const ticket = api.run(definition.event, {
       requireSpeech: event.detail.event === 'reminder-fired',
       literalText: true,

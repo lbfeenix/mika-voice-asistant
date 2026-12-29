@@ -73,6 +73,9 @@ export class AnimationAutomation {
     if (event === 'speaking') return state.speaking && !state.occupied && !state.microphone;
     return true;
   }
+  static selection(definition, item) {
+    return definition.selection === 'sequence' ? definition.animations : [item.id];
+  }
   trigger(event, now) {
     this.nextAt = null;
     if (this.pending || !this.allowed(event)) return false;

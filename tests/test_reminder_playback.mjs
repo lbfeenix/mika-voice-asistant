@@ -49,6 +49,8 @@ for (const [source, outcome] of [
   ['google-calendar', 'muted-before'],
   ['google-calendar', 'muted-during'],
   ['google-tasks', 'success'],
+  ['quest', 'success'],
+  ['quest', 'interrupted'],
 ]) {
   const dom = new JSDOM(
     '<div id="scheduleItems"></div><div id="scheduleStatus"></div>' +
@@ -71,11 +73,25 @@ for (const [source, outcome] of [
   w.eval(fs.readFileSync('web/voice-readiness.js', 'utf8'));
   const speaker = w.document.getElementById('toggleMikaSound');
   if (outcome === 'muted-before') speaker.click();
-  w.addEventListener('hlas:local-event-completed', (event) => {
-    event.detail.processed = new Promise((resolve) => {
-      complete = resolve;
+  if (source === 'quest') {
+    w.HlasQuest = {
+      active: true,
+      owner: true,
+      send(event) {
+        assert.equal(event.kind, 'reminder');
+        assert.equal(event.text, 'Reminder');
+        return new Promise((resolve) => {
+          complete = resolve;
+        });
+      },
+    };
+  } else {
+    w.addEventListener('hlas:local-event-completed', (event) => {
+      event.detail.processed = new Promise((resolve) => {
+        complete = resolve;
+      });
     });
-  });
+  }
   w.fetch = async (url, options) => {
     const body = options?.body && JSON.parse(options.body);
     if (body) requests.push(body);

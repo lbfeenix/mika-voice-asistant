@@ -121,13 +121,15 @@
     !window.HlasListener?.occupied &&
     !quiet(now);
   function tick(now = Date.now()) {
+    const remote = window.HlasQuest?.active;
+
     if (window.HlasResources?.active) {
       refresh();
       return;
     }
     if (lastTick !== null && now < lastTick) scheduler.reset();
     lastTick = now;
-    const available = automaticEnvironment(now);
+    const available = automaticEnvironment(now) && (!remote || window.HlasQuest.available);
     if (automaticPlaying && !available) stop();
     readRecent();
     const item = scheduler.tick(
@@ -137,7 +139,9 @@
         allowed:
           available &&
           !previewing &&
-          !busy(true) &&
+          (remote
+            ? window.HlasSpeech?.enabled !== false && !window.HlasSpeech?.busy
+            : !busy(true)) &&
           !!el('speechVoice').value &&
           !!window.HlasAvatarRemarks,
         minMinutes: Number(el('remarkIntervalMin').value) / 60,
@@ -146,7 +150,24 @@
       },
       library.filter((item) => format(item.text[language()]).trim()),
     );
-    if (item) preview(item, true);
+    if (item && remote) {
+      previewing = true;
+      window.HlasQuest.send({
+        kind: 'remark',
+        text: format(item.text[language()]),
+        emotion: item.emotion,
+        gesture: el('remarkGestures').checked ? item.gesture : null,
+        volume: Number(el('remarkVolume').value) / 100,
+      })
+        .then((played) => {
+          if (played) markPlayed(item.id);
+        })
+        .finally(() => {
+          previewing = false;
+          scheduler.reset();
+          refresh();
+        });
+    } else if (item) preview(item, true);
     refresh();
   }
   function refresh() {

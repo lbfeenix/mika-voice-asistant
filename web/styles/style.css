@@ -1908,6 +1908,59 @@ dialog p {
 .avatar-library > label:first-child {
   margin-top: 0;
 }
+#avatarModel,
+#avatarModelName,
+#avatarOptions button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#avatarModel {
+  width: 100%;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--field-border);
+  font-weight: normal;
+  text-align: start;
+}
+#avatarOptions {
+  width: min(440px, 94vw);
+  max-height: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@supports (position-area: block-end) {
+  #avatarOptions {
+    position-area: block-end;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    margin: 4px 0;
+    width: anchor-size(width);
+  }
+}
+#avatarOptions button {
+  width: 100%;
+  padding: 5px 12px;
+}
+#avatarOptions button[aria-selected='true'] {
+  background: var(--user-bg);
+}
+/* Resolve the other image URLs only while the list is open. */
+#avatarModelName span,
+#avatarOptions:popover-open button span {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 6px;
+  background:
+    var(--avatar-thumbnail) center / cover no-repeat,
+    radial-gradient(circle at 50% 35%, var(--muted) 19%, transparent 21%),
+    radial-gradient(circle at 50% 98%, var(--muted) 34%, transparent 36%) var(--card);
+}
 .avatar-library input[type='file'] {
   font: inherit;
   font-size: var(--font-size-standard);
@@ -3861,4 +3914,14 @@ button.project-orb > span {
     #visualWorkspace:not([hidden]) {
     column-gap: 0;
   }
+}
+
+#vrDetails,
+#vrNetwork {
+  min-width: 0;
+}
+
+#vrUrl,
+#vrFingerprint {
+  overflow-wrap: anywhere;
 }

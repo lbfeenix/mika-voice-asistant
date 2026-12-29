@@ -36,7 +36,9 @@ class ScheduleTests(unittest.TestCase):
             utc("2026-03-31T06:00"),
         )
 
-    def test_recurring_runs_survive_restart_and_deliver_separately(self):
+    @patch("mika.reminders.datetime")
+    def test_recurring_runs_survive_restart_and_deliver_separately(self, reminder_time):
+        reminder_time.now.return_value = utc("2026-12-21T07:05")
         with tempfile.TemporaryDirectory() as directory:
             scheduler = ReminderScheduler(directory)
             plan = dict(
@@ -50,7 +52,7 @@ class ScheduleTests(unittest.TestCase):
                 webSearch=False,
             )
             identifier = scheduler.schedules.save(plan, utc("2026-12-20T08:00"))
-            item = scheduler.schedules.claim(utc("2026-12-21T07:05"))
+            item = scheduler.schedules.claim(reminder_time.now.return_value)
             self.assertEqual(item["id"], identifier)
             scheduler.schedules.finish(item, "First result")
             scheduler = ReminderScheduler(directory)
@@ -62,7 +64,8 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(due["text"], "First result")
             self.assertTrue(scheduler.deliver(due["id"], lambda _: None))
             self.assertEqual(scheduler.due_items(), [])
-            second = scheduler.schedules.claim(utc("2026-12-28T07:00"))
+            reminder_time.now.return_value = utc("2026-12-28T07:00")
+            second = scheduler.schedules.claim(reminder_time.now.return_value)
             self.assertNotEqual(item["runId"], second["runId"])
             scheduler.schedules.finish(second, "Second result")
             self.assertEqual(scheduler.due_items()[0]["text"], "Second result")

@@ -140,6 +140,29 @@ async function page(conversation = false, legacy = null) {
   el('autoStartListening').dispatchEvent(new w.Event('change'));
   await w.HlasSettings.flush();
   assert.equal(config.values.autoStartListening, true);
+  const vr = el('vrPanel');
+  assert.equal(vr.previousElementSibling.id, 'microphoneSettings');
+  assert.equal(vr.querySelectorAll('input[type="checkbox"]').length, 2);
+  const reserve = vr.querySelector('#vrAudioReserveMs');
+  const limit = vr.querySelector('#vrAudioLimitMs');
+  assert.equal(reserve.value, '200');
+  assert.equal(limit.value, '250');
+  reserve.value = '300';
+  reserve.dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.vrAudioReserveMs, undefined);
+  limit.value = '310';
+  limit.dispatchEvent(new w.Event('change'));
+  await w.HlasSettings.flush();
+  assert.equal(config.values.vrAudioReserveMs, 300);
+  assert.equal(config.values.vrAudioLimitMs, 310);
+  for (const id of ['vrSpeakers', 'vrMicrophone']) {
+    assert.equal(el(id).checked, false);
+    el(id).checked = true;
+    el(id).dispatchEvent(new w.Event('change'));
+    await w.HlasSettings.flush();
+    assert.equal(config.values[id], true);
+  }
   assert.equal(config.values.microphone, 'headset-id');
   assert.equal(config.values.browserLocation, undefined);
   for (const [id, value] of [
@@ -331,6 +354,7 @@ async function page(conversation = false, legacy = null) {
       ['#connectionSettings', 'AI model and chat'],
       ['#conversationMemory', 'Summaries and memories'],
       ['#microphoneSettings', 'Microphone'],
+      ['#vrPanel', 'VR headset'],
       ['#musicPanel', 'Music analysis'],
       ['#profileSettings', 'My profile'],
       ['#recognitionSettings', 'Speech to text (STT)'],

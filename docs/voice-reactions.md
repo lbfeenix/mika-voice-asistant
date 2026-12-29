@@ -36,6 +36,11 @@ The editor shows phrases and replies only for the current conversation language;
 
 A command first dispatches its reaction while the system operation may start concurrently. Even “I am listening to the music” may be spoken before source opening finishes. Failure is queued after the entire original line and animation: **Error** indicates technical failure, while **Rejection** indicates a declined or unavailable request. Each has authored speech and animations. Their own failure cannot dispatch further error events. A new question, request, interruption or **Stop all** cancels pending reactions and follow-up corrections; it does not undo operations already performed.
 
+On Quest, aim and press the right trigger or briefly pinch your right thumb and index finger
+to select the same area as a double-click on the PC. The left trigger records a question.
+Stroking the head and giving a high five have separate entries in the same list.
+[Mixed reality controls](avatar.md#mixed-reality-controls).
+
 **Try reaction** plays current speech and motion without executing a system operation or changing real event repeat intervals. Changes save automatically; text edits save after a short typing pause. Animation choices and double-click areas appear side by side. Custom entries can be added and deleted; system entries can be disabled or rebound, but their names are not editable. Animation definitions no longer own phrases or triggers. One activation dispatches one event.
 
 The `eventReactions` list uses distribution values in `config.defaults.json` and user overrides in `.local/config.json`. An empty list `[]` explicitly disables assignments instead of restoring defaults. Phrases, animation pools, double-clicks and repeat intervals are configured exclusively on events. Animation metadata contains only movement properties and descriptions; language profiles contain the address and voice. Historical animation trigger keys are no longer supported; camera commands were migrated once. Authored text, empty values and language variants are preserved.

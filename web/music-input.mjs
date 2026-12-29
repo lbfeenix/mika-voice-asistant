@@ -8,12 +8,54 @@ export class MusicInput {
     this.session = null;
   }
   get running() {
-    return !!this.session?.ready;
+    const session = this.session;
+    return (
+      !!session?.ready && session.context.state !== 'closed' && session.stream?.active !== false
+    );
   }
+  // Only the local player needs an audible route. The headset already has its own WebRTC output.
+  attachPlayer(context, input) {
+    this.attachNode(context, input, 'player');
+  }
+  attachNode(context, input, route) {
+    this.stop();
+    const session = {
+      context,
+      ready: true,
+      analysis: new MusicAnalysis(),
+      input,
+      route,
+    };
+    this.session = session;
+    this.connect(session);
+    return true;
+  }
+
+  connect(session) {
+    const { context } = session;
+    session.analyser = context.createAnalyser();
+    session.analyser.fftSize = 2048;
+    session.analyser.smoothingTimeConstant = 0;
+    session.input.connect(session.analyser);
+    if (session.route === 'player') {
+      session.analyser.connect(context.destination);
+    } else if (session.stream) {
+      session.mute = context.createGain();
+      session.mute.gain.value = 0;
+      session.analyser.connect(session.mute);
+      session.mute.connect(context.destination);
+    }
+    session.samples = new Float32Array(session.analyser.fftSize);
+    session.spectrum = new Float32Array(session.analyser.frequencyBinCount);
+  }
+
   async start(source = 'microphone', { deviceId } = {}) {
     if (!['microphone', 'shared'].includes(source)) throw Error('Unknown music input source.');
     const { navigator, AudioContext } = this.environment,
-      media = navigator?.mediaDevices;
+      media =
+        source === 'microphone' && this.environment.HlasHeadset?.microphone
+          ? this.environment.HlasHeadset
+          : navigator?.mediaDevices;
     if (!AudioContext || !(source === 'shared' ? media?.getDisplayMedia : media?.getUserMedia))
       throw Error('Music capture is unavailable in this browser.');
     this.stop();
@@ -49,16 +91,7 @@ export class MusicInput {
       if (session.stream.getTracks().some((track) => track.readyState !== 'live'))
         throw Error('The music capture source ended.');
       session.input = context.createMediaStreamSource(session.stream);
-      session.analyser = context.createAnalyser();
-      session.analyser.fftSize = 2048;
-      session.analyser.smoothingTimeConstant = 0;
-      session.mute = context.createGain();
-      session.mute.gain.value = 0;
-      session.input.connect(session.analyser);
-      session.analyser.connect(session.mute);
-      session.mute.connect(context.destination);
-      session.samples = new Float32Array(session.analyser.fftSize);
-      session.spectrum = new Float32Array(session.analyser.frequencyBinCount);
+      this.connect(session);
       // Keep shared video tracks alive for the browser's capture session, but do
       // not read any video frames. Ending any shared track releases all resources.
       for (const track of session.stream.getTracks()) {
@@ -101,6 +134,15 @@ export class MusicInput {
   }
   dispose(session) {
     session.ready = false;
+    if (session.route === 'headset') {
+      session.input.disconnect(session.analyser);
+      return;
+    }
+    if (session.route === 'player') {
+      session.input.disconnect();
+      session.analyser.disconnect();
+      return;
+    }
     for (const [track, ended] of session.listeners) track.removeEventListener('ended', ended);
     session.listeners = [];
     for (const track of session.stream?.getTracks() || []) track.stop();

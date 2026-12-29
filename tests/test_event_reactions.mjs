@@ -568,6 +568,8 @@ const settle = async () => {
   wake.dispatchEvent(new w.Event('change', { bubbles: true }));
   const area = d.querySelector('[data-event-id=stop] [data-field=clickParts] input[value=head]');
   area.click();
+  const touch = area.closest('fieldset').querySelector('input[value=headStroke]');
+  touch.click();
   release();
   await settle();
   assert.equal(
@@ -579,6 +581,7 @@ const settle = async () => {
     stored.find((item) => item.event === 'stop').clickParts.includes('head'),
     'Another event retains its change',
   );
+  assert.ok(stored.find((item) => item.event === 'stop').clickParts.includes('headStroke'));
   assert.equal(d.activeElement, wake, 'Autosave preserves the focused editor');
   area.click();
   await settle();

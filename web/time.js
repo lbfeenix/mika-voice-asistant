@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  window.HlasTime = {
+  const clock = {
     capture() {
       const now = new Date();
       let timezone = '';
@@ -10,4 +10,6 @@
       return { utc: now.toISOString(), offset_minutes: -now.getTimezoneOffset(), timezone };
     },
   };
+  if (typeof window === 'undefined') module.exports = clock;
+  else window.HlasTime = clock;
 })();

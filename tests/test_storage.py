@@ -134,6 +134,25 @@ class Persistence(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.store = Store(self.root)
 
+    def test_vr_audio_settings(self):
+        defaults = self.store.vr_audio_settings()
+        self.assertEqual(defaults["vrAudioReserveMs"], 200)
+        self.assertEqual(defaults["vrAudioLimitMs"], 250)
+        for invalid in [
+            {"vrAudioReserveMs": 49},
+            {"vrAudioReserveMs": True},
+            {"vrAudioLimitMs": 1201},
+            {"vrAudioLimitMs": 209},
+            {"vrAudioReserveMs": 241},
+            {"vrAudioReserveMs": 1001, "vrAudioLimitMs": 1200},
+        ]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.store.patch_settings(invalid)
+            self.assertEqual(self.store.vr_audio_settings(), defaults)
+        patch = {"vrAudioReserveMs": 300, "vrAudioLimitMs": 310}
+        self.store.patch_settings(patch)
+        self.assertEqual(Store(self.root).vr_audio_settings(), defaults | patch)
+
     def test_settings_atomic_patch_and_restart(self):
         self.store.patch_settings({"speechSpeed": "1.15"})
         self.assertEqual(self.store.settings()["values"]["speechSpeed"], "1.15")

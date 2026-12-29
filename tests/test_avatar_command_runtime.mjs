@@ -1,25 +1,22 @@
 import readPageHtml from './page-fixture.cjs';
 import { AnimationClicks } from '../web/avatar-clicks.mjs';
 import { AvatarPicker, bindAvatarDoubleClick } from '../web/avatar-picking.mjs';
-import { AvatarGaze } from '../web/avatar-gaze.mjs';
-import { AvatarPoseFrame } from '../web/avatar-pose.mjs';
+import { AvatarPerformance } from '../web/avatar-performance.mjs';
 import { AvatarRenderLoop } from '../web/avatar-render-loop.mjs';
 import { AvatarHeadView } from '../web/avatar-camera.mjs';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
-import { AvatarGestures, gestureDuration } from '../web/avatar-gestures.mjs';
+import { gestureDuration } from '../web/avatar-gestures.mjs';
 import { AnimationCommands } from '../web/avatar-commands.mjs';
 import { systemGestureIntensity } from '../web/avatar-system.mjs';
 import { AnimationAutomation } from '../web/avatar-automation.mjs';
-import { StateAnimation } from '../web/state-runtime.mjs';
-import { StateMotion } from '../web/avatar-state-motion.mjs';
-import { VRMAPlayback, estimateVRMABpm, exportGestureVRMA, loadVRMA } from '../web/avatar-vrma.mjs';
+import { estimateVRMABpm, exportGestureVRMA, loadVRMA } from '../web/avatar-vrma.mjs';
 import { sampleRig } from './vrma_fixture.mjs';
 import { VRMAUI } from '../web/avatar-vrma-ui.mjs';
 import { AvatarTest } from '../web/avatar-test.mjs';
-import { MusicDance, applyMusicPose, bindMusicDance } from '../web/avatar-music.mjs';
+import { MusicDance, bindMusicDance } from '../web/avatar-music.mjs';
 import { MusicLegs } from '../web/avatar-music-legs.mjs';
 import { MusicAnimations } from '../web/music-animations.mjs';
 import { mountMusicPanel } from '../web/music-ui.mjs';
@@ -30,26 +27,20 @@ const dom = new JSDOM(readPageHtml(), {
   pretendToBeVisual: true,
 });
 const w = dom.window;
-Object.assign(w, { AvatarHeadView, AvatarPoseFrame, AvatarRenderLoop });
+Object.assign(w, { AvatarPerformance, AvatarHeadView, AvatarRenderLoop });
 Object.assign(w, {
   THREE,
   MusicAnimations,
   MusicLegs,
   MusicDance,
-  applyMusicPose,
   bindMusicDance,
   AnimationClicks,
   AvatarPicker,
   bindAvatarDoubleClick,
-  AvatarGaze,
-  AvatarGestures,
   gestureDuration,
   AnimationCommands,
   systemGestureIntensity,
   AnimationAutomation,
-  StateAnimation,
-  StateMotion,
-  VRMAPlayback,
   estimateVRMABpm,
   VRMAUI,
   AvatarTest,
@@ -92,7 +83,7 @@ let source = fs
   .replace(/^import\b[\s\S]*?;\r?\n/gm, '');
 source = source.replace(
   'vrmaUI.start();\nwindow.HlasAvatarReady = init();',
-  `window.testReady=vrmaUI.start().then(()=>{vrm=window.testRig;vrmaUI.setReady(true);});window.testThinking=()=>thinking;window.testDance=()=>dance;window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());window.testAutomation=automation;`,
+  `window.testReady=vrmaUI.start().then(()=>{vrm=window.testRig;actor.bind(vrm,{});vrmaUI.setReady(true);});window.testThinking=()=>thinking;window.testDance=()=>dance;window.testSample=()=>gestures.sample(gestureTime());window.testTick=()=>automation.tick(gestureTime());window.testAutomation=automation;`,
 );
 const framing = source
   .slice(source.search(/^\s*const commandActivity\s*=/m), source.search(/^\s*vrm\.update\(dt\);/m))

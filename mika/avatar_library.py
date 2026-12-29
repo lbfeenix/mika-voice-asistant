@@ -11,6 +11,7 @@ import hashlib
 from .avatar_repair import ALIASES_PATH, repair_vrm
 
 MAX_AVATAR_BYTES = 100 * 1024 * 1024
+MAX_AVATAR_JSON_BYTES = 4 * 1024 * 1024
 AVATAR_DIRECTORY = Path(__file__).resolve().parent.parent / "web/assets/avatars"
 JARVIS_ID = "builtin-jarvis"
 
@@ -131,6 +132,54 @@ def vrm_capabilities(document):
     }
 
 
+def vrm_thumbnail(stream):
+    """Read the embedded preview without loading the mesh or other textures."""
+    header = stream.read(20)
+    if len(header) != 20:
+        return None
+    magic, version, length, size, kind = struct.unpack("<4sIII4s", header)
+    if magic != b"glTF" or version != 2 or kind != b"JSON" or size > MAX_AVATAR_JSON_BYTES:
+        return None
+
+    def entry(collection, index):
+        if type(index) is not int or index < 0:
+            raise ValueError("Invalid thumbnail index.")
+        return document[collection][index]
+
+    try:
+        document = json.loads(stream.read(size))
+        extensions = document["extensions"]
+        if "VRMC_vrm" in extensions:
+            index = extensions["VRMC_vrm"]["meta"]["thumbnailImage"]
+        else:
+            texture = extensions["VRM"]["meta"]["texture"]
+            index = entry("textures", texture)["source"]
+        image = entry("images", index)
+        view = entry("bufferViews", image["bufferView"])
+        offset, count = view.get("byteOffset", 0), view["byteLength"]
+        if view["buffer"] != 0 or type(offset) is not int or type(count) is not int:
+            return None
+        binary_size, kind = struct.unpack("<I4s", stream.read(8))
+        if (
+            kind != b"BIN\0"
+            or offset < 0
+            or not 0 < count <= 8 * 1024 * 1024
+            or offset + count > binary_size
+            or stream.tell() + binary_size > length
+        ):
+            return None
+        stream.seek(offset, 1)
+        data = stream.read(count)
+        if len(data) == count:
+            if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                return data, "image/png"
+            if data.startswith(b"\xff\xd8\xff"):
+                return data, "image/jpeg"
+    except (KeyError, IndexError, TypeError, ValueError, RecursionError, struct.error):
+        return None
+    return None
+
+
 def vrm_metadata(data):
     if not 20 <= len(data) <= MAX_AVATAR_BYTES:
         raise ValueError("VRM must not exceed 100 MiB.")
@@ -147,7 +196,7 @@ def vrm_metadata(data):
         if size % 4 or offset + size > length:
             raise ValueError("Invalid VRM chunk length.")
         if document is None:
-            if kind != 0x4E4F534A or size > 4 * 1024 * 1024:
+            if kind != 0x4E4F534A or size > MAX_AVATAR_JSON_BYTES:
                 raise ValueError("The VRM JSON chunk is missing or too large.")
             try:
                 document = json.loads(data[offset : offset + size])
@@ -284,6 +333,25 @@ class AvatarLibrary:
         )
         return prepared, meta
 
+    def selection(self):
+        """Return the active VRM without reading model files or calculating capabilities."""
+        with self.store.lock, self.store.connection() as db:
+            identifiers = {item["id"] for item in bundled_avatars()}
+            identifiers.update(row["id"] for row in db.execute("SELECT id FROM avatar_models"))
+            return self._selection(self.store.effective_settings(), identifiers)
+
+    @staticmethod
+    def _selection(values, identifiers):
+        selected = values.get("avatarModel", "builtin")
+        if selected not in identifiers:
+            selected = "builtin"
+        selected_avatar = (
+            values.get("avatarLastVrm", "builtin") if selected == JARVIS_ID else selected
+        )
+        if selected_avatar == JARVIS_ID or selected_avatar not in identifiers:
+            selected_avatar = "builtin"
+        return {"selected": selected, "selectedAvatar": selected_avatar}
+
     def catalog(self):
         with self.store.lock, self.store.connection() as db:
             items = bundled_avatars()
@@ -316,16 +384,8 @@ class AvatarLibrary:
             values = self.store.effective_settings()
             for item in items:
                 item["camera"] = values.get("avatarCamera")
-            selected = values.get("avatarModel", "builtin")
             identifiers = {item["id"] for item in items}
-            if selected not in identifiers:
-                selected = "builtin"
-            selected_avatar = (
-                values.get("avatarLastVrm", "builtin") if selected == JARVIS_ID else selected
-            )
-            if selected_avatar == JARVIS_ID or selected_avatar not in identifiers:
-                selected_avatar = "builtin"
-            return {"items": items, "selected": selected, "selectedAvatar": selected_avatar}
+            return {"items": items, **self._selection(values, identifiers)}
 
     def upload(self, name, data):
         if not isinstance(name, str) or not re.fullmatch(
@@ -358,11 +418,16 @@ class AvatarLibrary:
             self.store.backup_safe()
             return identifier
 
-    def select(self, identifier):
+    def select(self, identifier, *, keep_visualization=False):
         with self.store.lock:
             catalog = self.catalog()
             if identifier not in {item["id"] for item in catalog["items"]}:
                 raise ValueError("Avatar not found.")
+            if keep_visualization:
+                if catalog["selected"] != JARVIS_ID or identifier == JARVIS_ID:
+                    raise ValueError("Reload the avatar library before changing the VRM model.")
+                self.store.patch_settings({"avatarLastVrm": identifier})
+                return
             changes = {"avatarModel": identifier}
             if identifier == JARVIS_ID:
                 changes["avatarLastVrm"] = catalog["selectedAvatar"]
@@ -391,6 +456,23 @@ class AvatarLibrary:
                 db.execute("DELETE FROM avatar_models WHERE id=?", (identifier,))
             self.store.files.remove(path)
             self.store.backup_safe()
+
+    def thumbnail(self, identifier):
+        if identifier.startswith("builtin"):
+            item = next((item for item in bundled_avatars() if item["id"] == identifier), None)
+            if not item or item.get("system"):
+                raise ValueError("Avatar not found.")
+            path = AVATAR_DIRECTORY / item["file"]
+        else:
+            with self.store.connection() as db:
+                row = db.execute(
+                    "SELECT path FROM avatar_models WHERE id = ?", (identifier,)
+                ).fetchone()
+            if row is None:
+                raise ValueError("Avatar not found.")
+            path = self.store.files.path(row["path"])
+        with path.open("rb") as stream:
+            return vrm_thumbnail(stream)
 
     def read(self, identifier):
         with self.store.lock, self.store.connection() as db:

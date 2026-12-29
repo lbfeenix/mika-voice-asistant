@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mika · Quest 3S</title>
+    <link rel="stylesheet" href="/styles/style.css" />
+    <link rel="stylesheet" href="/styles/theme.css" />
+    <link rel="stylesheet" href="/quest.css" />
+    <script src="/i18n.js"></script>
+    <script type="module" src="/quest.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Mika · Quest 3S</h1>
+      <p>
+        Point at the floor with your right hand to place Mika. Pinch your thumb and index finger
+        over the green ring.
+      </p>
+      <p>
+        Pinch briefly on Mika to click. Aim at Mika’s legs or the floor around her feet to reveal
+        the blue ring. Grab inside the ring to drag Mika and release to drop. Grab the rim and move
+        sideways to turn Mika.
+      </p>
+      <p>With either hand, stroke Mika’s head or raise an open hand and tap the offered palm.</p>
+      <p>
+        With controllers, use the right trigger for placement, clicks and dragging. Hold it on the
+        rim and move the controller sideways to turn Mika.
+      </p>
+      <p id="talkHelp" hidden>
+        Pinch with your left hand or hold the left trigger to speak. Release to send.
+      </p>
+      <p id="connectionStatus" aria-live="polite"></p>
+      <form>
+        <label for="code">Pairing code from the PC</label>
+        <input
+          id="code"
+          inputmode="numeric"
+          pattern="[0-9]{8}"
+          required
+          maxlength="8"
+          autocomplete="off"
+        />
+        <button>Pair headset</button>
+      </form>
+      <p role="status"></p>
+    </main>
+  </body>
+</html>

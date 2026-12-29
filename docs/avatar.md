@@ -2,6 +2,138 @@
 
 [Documentation index](../README.md)
 
+## Mika on Meta Quest 3S
+
+Mika runs on your PC. You can listen to PC audio and use the headset microphone in Quest Browser
+even before entering mixed reality (MR). In MR, the selected VRM avatar appears in your room.
+If the PC uses the system avatar, Quest uses the last VRM model.
+
+### First connection
+
+1. Connect the PC and Quest to the same trusted home network. Start Mika on the PC and keep
+   her window open. Building the page requires Node.js and the project dependencies (`npm ci`).
+2. In **Settings → VR headset** below Microphone, select your network adapter’s address.
+   Click **Enable local pairing**. If Windows Firewall prompts you, allow the connection on
+   the private network. Settings shows the HTTPS address, certificate fingerprint and eight-digit code.
+3. Open that address in Quest Browser. Mika uses a self-signed certificate. When prompted,
+   check the address and SHA-256 fingerprint against the PC settings. The browser may ask
+   you to confirm the exception again.
+4. Enter the code to pair the headset. Mika and Quest Browser save the pairing. Next time,
+   open the same address. You can reserve the PC’s IP address on your router. If you change
+   headsets or addresses, clear browser data or get locked out after five incorrect attempts,
+   select **Forget headset and disable connection** and pair again.
+5. For MR, choose a VRM on the PC and enter mixed reality on Quest. Allow spatial access if
+   the browser asks. Audio continues to work if the model fails to load.
+
+### Audio and microphone
+
+Both options default to off. You can switch each one independently while connected.
+
+- **Speakers** stream the default Windows output, including Mika’s voice, music and notifications.
+  Playback continues on the PC. Protected content and apps using a separate output may be missing.
+  A paired Quest receives audio directly from Mika over HTTPS on your home network. Stereo at
+  48 kHz uses about 3.1 Mb/s. If the headset browser lacks direct audio processing support,
+  Mika uses WebRTC through the PC page. Tap the Quest page if the browser suspends playback.
+- **Audio stability** — Adjust the direct PCM stream during playback in **Settings → VR headset**
+  on the PC. **PCM audio reserve** (50–1000 ms, default 200 ms) sets how much audio Quest buffers
+  at startup and after a dropout. A smaller reserve reduces latency and increases dropout risk.
+  Set **PCM queue limit** (60–1200 ms, default 250 ms) at least 10 ms above the reserve.
+  When the queue exceeds the limit, Quest skips older audio to restore the reserve and briefly
+  crossfades the two segments. A longer interruption may cause a pause and a short skip.
+  Network and headset output latency add to queue time. The WebRTC fallback keeps a reserve
+  of 160–450 ms on the PC.
+  In **Settings → VR headset**, **PCM** indicates direct playback and **WebRTC** the fallback.
+  The panel shows playback dropouts, how many involved buffer overflow, the longest gap between
+  deliveries and the current reserve. Smooth playback averages about 1,000 ms of audio received
+  per second. Silence in the source audio does not count as a dropout.
+- **PCM dropout diagnostics** — Direct connections automatically log timing data on the PC in
+  `logs/quest-audio.jsonl`, with a 16 MB limit and two older copies. Only timing and diagnostic
+  data are saved. Use the connection number (`stream`) and block sequence to match the two devices.
+  Each `pc` row lists the sequence number, samples per channel, capture time since measurement
+  began in µs, PortAudio status, wait time before writing and write duration in µs.
+  A separate Mika process serves HTTPS and sends direct audio. The initial connection record
+  identifies it by `senderPid`. If the connection ends during a write, `failedWrite` identifies
+  the unfinished block, with `waitUs` and `writeUs` giving wait and write times in µs.
+  With `isolated: true`, Windows capture runs in another process. The seventh value in `pc`
+  measures the time in µs from capture to server receipt, included in the wait time.
+  `dropped` counts blocks discarded from the PC queue. Each entry in `arrivals` gives the block
+  sequence, browser arrival time in µs and audio clock position in samples at player handoff.
+  Compare intervals between blocks because each device uses its own clock.
+  In `quest`, check the minimum reserve in samples per channel (`minimum`, −1 while waiting),
+  the last time the buffer ran dry (`underrunFrame`) and speed correction (`speedPpm`,
+  where 10,000 means 1% faster). Gaps in `report` numbers may indicate missing diagnostics.
+  Measurements end at the browser player. `skippedFrames` counts all samples skipped per channel
+  since playback started.
+- **Microphone** requires permission in Quest Browser. With speech recognition enabled, Mika
+  listens through the headset using the commands configured on the PC. Disconnecting restores
+  the previous mode. Manual recording uses the new source the next time the microphone connects.
+  For questions with your left hand or controller, enable the language model and speech synthesis
+  on the PC and select a voice and model.
+  For each question, Mika reads the current model and web search settings from the PC. She builds
+  the query as on the PC, including its local time and time zone. Unless you specify another
+  location, she uses the default town or address from your profile. Browser location is unused
+  in this mode.
+- The connection uses a private network address, HTTPS and direct WebRTC between devices.
+  Your router must allow TCP on port 8766 and direct UDP traffic between the devices.
+  Check client isolation on Wi-Fi extenders. The page tries to reconnect after an interruption.
+- Closing the Quest page ends streaming. Leaving MR returns you to the audio page.
+  Mika stores connection settings, the certificate and credentials in `.local/quest/`.
+
+### Mixed reality controls
+
+- **Place Mika** — Enable hand tracking on Quest and allow it in the browser. Point your right
+  hand at the floor and pinch your thumb and index finger over the green ring. Mika turns to face
+  you. A blue ring appears when you point at her feet or the floor within 39 cm of its center.
+  Point elsewhere to hide the ring. Away from Mika and the ring, the ray disappears and pinching
+  has no effect.
+- **Move** — Aim inside the blue ring with your right hand and hold a pinch. Mika follows the ray
+  along the floor. The grab point stays under the ray even when you pass over her body. Release
+  to place her. If you release off the floor or Quest loses hand tracking, Mika returns to her
+  original position. Height and orientation stay fixed.
+- **Rotate** — Grab the blue rim with your right hand and move sideways. Moving 20 cm turns Mika
+  a quarter turn. A yellow dot indicates her heading. Her height stays fixed.
+- **Click Mika** — Point your right hand at her and briefly pinch. A dot shows the approximate
+  hit position. The pinch selects the same body area as a PC double-click. The ring takes
+  precedence at her feet. Up close, the ray disappears and you can touch Mika directly.
+- **Controllers** — Use the right trigger to place or click Mika. Hold it inside the ring to drag
+  or on the rim to rotate by moving the controller sideways. The left trigger records speech.
+- **Stroke the head** — Move your palm or fingers about 7 cm across the top of Mika’s head.
+  The distance scales with the model. Mika smiles. Move your hand away before the next stroke.
+- **High five** — Raise an open hand near Mika with your fingers pointing up. When her hands
+  are free, she briefly offers the opposite palm. Give her a high five with an open palm and
+  she nods. Contact points depend on the selected model’s skeleton and proportions.
+- **Custom reactions** — In **Settings → Event reactions**, select a double-click area,
+  **Quest · Stroke the head** or **Quest · High five** for an enabled reaction. Assign a line
+  or animation. The option for clicking anywhere on the avatar works with hands and controllers.
+  The headset detects gestures locally and sends only the gesture type or hit area to the PC.
+  Your reaction plays in the headset. Touch pauses while recording a question or speaking a reply.
+- **Gaze and avatar** — Mika tracks headset position according to the gaze settings. Quest checks
+  the PC for VRM changes every five seconds and loads the replacement at the same position.
+  Even with Jarvis active on the PC, you can select, add or delete a Quest model under
+  **Settings → Avatar**. Adjust gaze, expressions and idle motion under **Avatar - animations**.
+  Switching the PC to Avatar mode shows the same model as Quest.
+- **Voice** — With the microphone on, you can speak continuously. Once you place Mika,
+  hold the left trigger or pinch and hold with your left hand away from the avatar to ask a
+  single question. A red dot indicates recording. Release to submit. Continuous command audio to the PC pauses during recording. Mika plays her answer
+  directly in the headset.
+- **Dancing** — Enable music analysis and dancing on the PC. For music from another application,
+  select **Computer audio through Windows (WASAPI)** and the default system output. During direct
+  streaming to Quest, speakers and analysis share one Windows input. Toggle either independently
+  in any order. For music in the room, select the microphone. If connected, the Quest microphone
+  also supplies the analysis. Quest receives beat and energy data from all analysis sources.
+  Dancing works with speakers off. Keep Mika’s page open in the background when switching PC apps.
+  On return, Mika resumes the current dance. In Quest, dancing continues with the menu open
+  while the avatar stays visible. Mika uses the last tempo to bridge gaps of up to 1.5 seconds.
+- **Reactions and reminders** — The PC handles timing, camera input and remark selection. Once
+  you place the avatar with speakers enabled, the headset plays reactions. Camera images stay
+  on the PC. Lip movements follow the recorded voice. A remark’s own gesture takes precedence
+  over the regular speaking animation. When Mika speaks on the PC, Quest receives lip and facial
+  expression data even in Jarvis mode. Lip sync works with both direct PCM and WebRTC audio.
+  Remarks wait during dancing. Events return to the PC when you leave MR.
+- **Animations** — Quest uses idle motion settings, gestures, expressions, thinking and speaking
+  movements and animations assigned to event reactions. Changes on the PC take effect within
+  a few seconds.
+
 ## Avatar
 
 VRM/VRMA remains Mika's foundation; dancing alone is not a reason to change formats. The VRM skeleton is already driven procedurally with IK, so VRMA clips are not the only motion source. Music analysis is separate from avatar control. Remaining dance extensions are in [FUTURE_WORK.md](../FUTURE_WORK.md).
@@ -20,10 +152,13 @@ Lighting and shadows were completed and accepted by the user on November 10, 202
 
 When the window is minimized, another tab is selected or the avatar leaves the visible page area, the render loop stops completely without polling. Render buffers and shadow maps are released; the model and its textures remain ready for a quick return. This does not disable STT, TTS or audio playback. Returning restores the image without catching up on hidden time. An unfocused window keeps animating, allowing Mika to run on a second monitor. Full coverage by another application suspends rendering only if the browser reports the page as hidden; this cannot be relied on in every Firefox environment.
 
+This applies to the PC display. When you return during a dance, Mika resumes at the current
+point in the movement. [Quest](#mika-on-meta-quest-3s) renders its own view.
+
 The **Settings → Avatar** section contains the avatar library:
 
 1. Use **Add VRM avatars** to select one or more `.vrm` files.
-2. Choose a model under **Selected avatar**. It loads into the preview and a successful selection is saved on the server.
+2. Choose a model under **Selected avatar**. The list shows each model’s embedded VRM thumbnail or a silhouette if none is available. Other thumbnails load when you expand the list. Use the arrow keys to navigate and Enter to confirm. The server saves a successful selection.
 3. Try **Wave**, **Nod** or **Test gestures and expressions**. The roughly seven-second test runs a smiling right-hand
    wave, a neutral left-hand wave and a nod. Play a voice sample to test lip movement.
 4. **Delete selected avatar** removes a custom model and selects the fallback. Bundled models cannot be deleted.

@@ -1,3 +1,4 @@
+import { VRMUtils } from '@pixiv/three-vrm';
 import { Box3, Vector3 } from 'three';
 
 // Use the rendered vertices, since cached bounds can include unused morph ranges.
@@ -38,4 +39,21 @@ export function avatarPlacement(vrm) {
   const hips = vrm.humanoid.getRawBoneNode('hips');
   const center = hips ? hips.getWorldPosition(new Vector3()) : box.getCenter(new Vector3());
   return { height, offset: new Vector3(-center.x, -box.min.y, -center.z), ignoredMeshes };
+}
+
+// Expressions drive the eyes and jaw independently of body motion on both displays.
+export function prepareAvatarRig(gltf) {
+  const vrm = gltf.userData.vrm;
+  if (!vrm?.humanoid) throw new Error('The model does not contain a VRM humanoid.');
+  VRMUtils.removeUnnecessaryVertices(gltf.scene);
+  VRMUtils.combineSkeletons(gltf.scene);
+  VRMUtils.rotateVRM0(vrm);
+  const bones = {};
+  for (const [name, { node }] of Object.entries(vrm.humanoid.normalizedHumanBones))
+    if (!['leftEye', 'rightEye', 'jaw'].includes(name)) bones[name] = node;
+  if (!bones.hips || !bones.head) throw new Error('The model has no valid humanoid skeleton.');
+  vrm.scene.traverse((o) => {
+    o.frustumCulled = false;
+  });
+  return { vrm, bones };
 }

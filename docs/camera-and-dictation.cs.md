@@ -43,6 +43,13 @@ doleva nebo doprava, uvidíš 3D avatara trochu ze strany. Při zvednutí hlavy 
 nad avatara a při snížení hlavy se na něj díváš více zespodu. Při krátkém výpadku detekce drží
 Mika poslední úhel až 400 ms. Při delším výpadku nebo vypnutí volby se pohled plynule
 vrátí k úhlu nastavenému myší. Tímto pohybem se uložený úhel nemění.
+
+Při běžném sledování i při řízení motorů fyzické PIXY bere Mika pro každý směr prostřední
+hodnotu ze tří posledních měření. Drobné odchylky kolem ustáleného pohledu ignoruje,
+aby se celá postava při pohledu zpředu nechvěla nahoru a dolů. Souvislý pohyb se tak
+obvykle projeví o jedno měření později. U PIXY se nejdřív započítá natočení kamery,
+takže se vyhlazuje až výsledný pohled na Miku.
+
 Střed můžeš znovu nastavit tlačítkem **Zkusit kameru znovu**. Náhled má šířku až 480 px
 a tenkým zeleným rámečkem ukazuje polohu obličeje z posledního vyhodnocení. Při ztrátě
 detekce rámeček zmizí hned, i když avatar ještě krátce drží poslední úhel.

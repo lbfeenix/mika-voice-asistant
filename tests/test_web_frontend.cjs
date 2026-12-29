@@ -2,6 +2,7 @@ const readPageHtml = require('./page-fixture.cjs');
 const assert = require('node:assert/strict'),
   fs = require('node:fs');
 const { JSDOM } = require('jsdom');
+const { execFileSync } = require('node:child_process');
 const dom = new JSDOM(readPageHtml(), {
   url: 'http://127.0.0.1:8765/',
   runScripts: 'outside-only',
@@ -48,17 +49,34 @@ const settle = async () => {
 };
 (async () => {
   w.eval(fs.readFileSync('web/vendor/markdown.bundle.js', 'utf8'));
+  w.eval(fs.readFileSync('web/time.js', 'utf8'));
+  w.eval(fs.readFileSync('web/location.js', 'utf8'));
   w.eval(fs.readFileSync('web/chat.js', 'utf8'));
   await settle();
-  w.HlasLocation = {
-    resolve: async () => ({ mode: 'static', text: 'Brno', timezone: 'Europe/Prague' }),
-  };
-  el('question').value = 'Dnešní počasí?';
+  el('staticLocation').value = ' Brno ';
+  const question = 'Dnešní počasí?';
+  el('question').value = question;
   el('question').dispatchEvent(new w.Event('input'));
   await el('sendQuestion').onclick();
   await settle();
   assert.equal(sent[0].web_search, true);
   assert.equal(sent[0].location.text, 'Brno');
+  const input = {
+    text: 'Miko, ' + question,
+    address: 'Miko',
+    language: 'cs',
+    definitions: [],
+    model: { provider: 'chatgpt', model: 'test' },
+    webSearch: true,
+    staticLocation: el('staticLocation').value,
+  };
+  const { request } = JSON.parse(
+    execFileSync(process.execPath, ['web/quest-routing.mjs'], { input: JSON.stringify(input) }),
+  );
+  assert.ok(Number.isFinite(Date.parse(request.client_clock.utc)));
+  assert.ok(Number.isFinite(Date.parse(sent[0].client_clock.utc)));
+  request.client_clock.utc = sent[0].client_clock.utc;
+  assert.deepEqual(request, sent[0], 'The same spoken question should send the same chat context');
   assert.equal(el('chatMessages').querySelectorAll('a').length, 2);
   assert.equal(el('chatMessages').querySelector('img'), null);
   for (const a of el('chatMessages').querySelectorAll('a')) {

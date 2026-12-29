@@ -15,6 +15,7 @@ import { confirmDeletion } from './confirm-deletion.mjs';
   const t = (value) => window.HlasI18n?.t(value) || value;
   const canSpeak = () =>
     !disposed &&
+    (!window.HlasQuest?.active || window.HlasQuest.owner) &&
     window.HlasSpeech?.enabled &&
     !window.HlasResources?.active &&
     el('toggleMikaSound')?.dataset.state !== 'muted' &&
@@ -267,6 +268,8 @@ import { confirmDeletion } from './confirm-deletion.mjs';
             const detail = { event: item.event, text: reminder.text };
             window.dispatchEvent(new CustomEvent('hlas:local-event-completed', { detail }));
             window.dispatchEvent(new CustomEvent('hlas:reminder-fired', { detail: reminder }));
+            if (window.HlasQuest?.active && !detail.processed)
+              detail.processed = window.HlasQuest.send({ kind: 'reminder', text: reminder.text });
             const completed = await (detail.processed ||
               new Promise((resolve) => {
                 let started = false;

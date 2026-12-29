@@ -1,5 +1,38 @@
 (() => {
   'use strict';
+  function buildChatRequest({
+    question,
+    conversationId,
+    model,
+    webSearch,
+    location,
+    clock,
+    attachments = [],
+    reference,
+    searchingMemory = false,
+    visualContext,
+    localEventIds = [],
+  }) {
+    return {
+      question: question.trim(),
+      ...(model ? model : { local_only: true }),
+      web_search: model?.provider === 'chatgpt' && webSearch,
+      ...(searchingMemory ? { search_saved_memory: true } : {}),
+      location,
+      conversation_id: reference?.conversation ?? conversationId,
+      ...(reference ? { reference_message_id: reference.id } : {}),
+      attachments,
+      client_clock: clock,
+      visual_context: visualContext,
+      local_event_ids: localEventIds,
+    };
+  }
+
+  if (typeof window === 'undefined') {
+    module.exports = buildChatRequest;
+    return;
+  }
+
   const el = (id) => document.getElementById(id);
   let csrf = '',
     connection = {},
@@ -1243,20 +1276,20 @@
       const attachments =
         !localOnly && window.HlasAttachments ? await window.HlasAttachments.prepare() : [];
       if (version !== submissionVersion || (!localOnly && !llmEnabled())) return;
-      const client_clock = window.HlasTime?.capture();
-      const accepted = await api('/api/chat/send', {
+      const request = buildChatRequest({
         question,
-        ...(localOnly ? { local_only: true } : requestModel()),
-        web_search: !localOnly && provider() === 'chatgpt' && el('webSearch').checked,
-        ...(searchingMemory ? { search_saved_memory: true } : {}),
+        conversationId: chat.conversation_id,
+        model: localOnly ? null : requestModel(),
+        webSearch: el('webSearch').checked,
+        searchingMemory,
         location,
-        conversation_id: reference?.conversation ?? chat.conversation_id,
-        ...(reference ? { reference_message_id: reference.id } : {}),
+        reference,
         attachments,
-        client_clock,
-        visual_context: window.HlasWorkspace?.context(),
-        local_event_ids: window.HlasReactions?.availableIds?.() || [],
+        clock: window.HlasTime?.capture(),
+        visualContext: window.HlasWorkspace?.context(),
+        localEventIds: window.HlasReactions?.availableIds?.() || [],
       });
+      const accepted = await api('/api/chat/send', request);
       if (version !== submissionVersion) return;
       awaitingReply = true;
       awaitingTurn = accepted.turn;

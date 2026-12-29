@@ -13,7 +13,28 @@ export class AvatarLibraryUI {
     this.csrf = '';
     this.el = (id) => document.getElementById(id);
     document.defaultView.addEventListener('hlas:ui-language', () => this.render());
-    this.el('avatarModel').onchange = () => this.choose(this.el('avatarModel').value);
+    const options = this.el('avatarOptions');
+    options.onclick = (event) => {
+      const option = event.target.closest('button');
+      if (!option) return;
+      options.hidePopover();
+      return this.choose(option.value);
+    };
+    options.onkeydown = (event) => {
+      if (event.key === 'Escape') event.stopPropagation();
+      const first = options.firstElementChild,
+        last = options.lastElementChild;
+      const next = {
+        ArrowDown: event.target.nextElementSibling || first,
+        ArrowUp: event.target.previousElementSibling || last,
+        Home: first,
+        End: last,
+      }[event.key];
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
+    };
     this.el('visualizationMode').onchange = () => {
       const id =
         this.el('visualizationMode').value === 'jarvis' ? this.jarvis?.id : this.selectedAvatar;
@@ -30,17 +51,19 @@ export class AvatarLibraryUI {
     this.el(id).className = error ? 'hint error' : 'hint';
   }
   controls() {
-    const jarvisSelected = this.selected === this.jarvis?.id;
     const avatar = this.items.find((item) => item.id === this.selectedAvatar);
     this.el('visualizationMode').disabled = this.busy || !this.jarvis;
-    this.el('avatarModel').disabled = this.busy || jarvisSelected || !avatar;
+    this.el('avatarModel').disabled = this.busy || !avatar;
     this.el('avatarUpload').disabled = this.busy;
-    this.el('avatarDelete').disabled = this.busy || jarvisSelected || !avatar || avatar.builtin;
+    this.el('avatarDelete').disabled = this.busy || !avatar || avatar.builtin;
   }
   render() {
-    const select = this.el('avatarModel');
+    const picker = this.el('avatarModel');
+    const options = this.el('avatarOptions');
     this.el('visualizationMode').value = this.selected === this.jarvis?.id ? 'jarvis' : 'avatar';
-    select.replaceChildren();
+    options.replaceChildren();
+    picker.value = this.selectedAvatar;
+    this.el('avatarModelName').replaceChildren();
     const items = sortLibraryItems(
       this.items.filter((item) => item.renderer !== 'jarvis'),
       this.document.documentElement.lang || 'en',
@@ -48,14 +71,27 @@ export class AvatarLibraryUI {
         item.builtin ? this.document.defaultView.HlasI18n?.t(item.name) || item.name : item.name,
     );
     for (const item of items) {
-      const option = this.document.createElement('option');
+      const option = this.document.createElement('button');
+      option.type = 'button';
       option.value = item.id;
+      const selected = item.id === this.selectedAvatar;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(selected));
+      option.autofocus = selected;
+      option.tabIndex = selected ? 0 : -1;
       option.textContent = item.builtin
         ? this.document.defaultView.HlasI18n?.t(item.name) || item.name
         : item.name;
-      select.append(option);
+      const preview = this.document.createElement('span');
+      preview.setAttribute('aria-hidden', 'true');
+      preview.style.setProperty(
+        '--avatar-thumbnail',
+        `url("/api/avatars/thumbnail?id=${encodeURIComponent(item.id)}")`,
+      );
+      if (selected) this.el('avatarModelName').append(preview.cloneNode(), option.textContent);
+      option.prepend(preview);
+      options.append(option);
     }
-    select.value = this.selectedAvatar;
     const item = items.find((item) => item.id === this.selectedAvatar);
     this.el('avatarModelInfo').textContent = item
       ? [
@@ -140,13 +176,14 @@ export class AvatarLibraryUI {
     }
   }
   async choose(id, status) {
-    if (this.busy || id === this.loaded) return;
+    const switchingMode = status === 'visualizationStatus';
+    const keepVisualization = !switchingMode && this.selected === this.jarvis?.id;
+    if (this.busy || id === (keepVisualization ? this.selectedAvatar : this.loaded)) return;
     const item = this.items.find((item) => item.id === id);
     if (!item) return;
     const previous = this.loaded;
     this.busy = true;
     this.controls();
-    const switchingMode = status === 'visualizationStatus';
     this.note(
       switchingMode ? 'Switching visualization…' : 'Loading selected avatar…',
       false,
@@ -154,6 +191,12 @@ export class AvatarLibraryUI {
     );
     let changed = false;
     try {
+      if (keepVisualization) {
+        const data = await this.api('/api/avatars/select', { id, keepVisualization });
+        this.selectedAvatar = data.selectedAvatar;
+        this.note('Selected avatar saved.');
+        return;
+      }
       let next = item;
       try {
         await this.loadModel(item.url, item);
@@ -237,20 +280,21 @@ export class AvatarLibraryUI {
     if (this.el('avatarDelete').disabled) return;
     this.busy = true;
     this.controls();
-    const selected = this.selected;
+    const selected = this.selectedAvatar;
+    const displayed = this.loaded === selected;
     try {
       // Load the fallback before deletion; a broken renderer must not leave
       // the current model removed from disk while still selected in the UI.
       const fallback = this.items.find((item) => item.id === 'builtin');
-      await this.loadModel(fallback.url, fallback);
+      if (displayed) await this.loadModel(fallback.url, fallback);
       await this.api('/api/avatars/delete', { id: selected });
-      this.loaded = 'builtin';
+      if (displayed) this.loaded = 'builtin';
       await this.refresh();
       this.note('Avatar deleted. Using the fallback avatar.');
     } catch (error) {
       try {
         await this.refresh();
-        if (this.selected === selected) {
+        if (displayed && this.selected === selected) {
           const item = this.items.find((item) => item.id === selected);
           await this.loadModel(item.url, item);
         }

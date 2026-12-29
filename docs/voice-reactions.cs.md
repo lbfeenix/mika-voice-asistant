@@ -24,6 +24,10 @@ Editor zobrazuje fráze a odpovědi pouze pro aktuální jazyk komunikace; druh�
 
 Povel nejprve spustí svoji reakci a zároveň může začít systémová operace. I „Už poslouchám hudbu“ tak může zaznít před dokončením otevření zdroje. Neúspěch se zařadí až za celou původní repliku i animaci: **Chyba** představuje technické selhání, **Zamítnutí** odmítnutý nebo nedostupný požadavek. Každá má vlastní hlas a animace. Jejich vlastní selhání už nevyvolává další chybové události. Nová otázka, požadavek, přerušení či **Zastavit vše** zruší čekající reakce i následné opravy; již provedené operace se tím nevracejí zpět.
 
+Na Questu vybereš stejnou oblast jako při dvojkliku pravou spouští nebo krátkým spojením
+palce a ukazováčku pravé ruky. Levou spouští nahraješ otázku. Pohlazení po hlavě a plácnutí
+do dlaně mají vlastní volby ve stejném seznamu. [Ovládání v MR](avatar.cs.md#ovládání-v-mr).
+
 **Vyzkoušet reakci** přehraje aktuální hlas a pohyb bez systémové operace a bez změny odstupu skutečných událostí. Změny se ukládají automaticky; textové úpravy po krátké pauze v psaní. Výběr animací a oblasti dvojkliku jsou vedle sebe. Vlastní položky lze přidávat a mazat; systémové lze vypnout nebo změnit jejich vazbu, jejich název se neupravuje. Definice animací už nemají vlastní fráze ani spouštěče. Jedna aktivace vyvolá jednu událost.
 
 Seznam `eventReactions` používá distribuční hodnoty z `config.defaults.json` a uživatelské hodnoty z `.local/config.json`. Prázdný seznam `[]` explicitně vypne přiřazení a nevrací výchozí hodnoty. Fráze, animační výběry, dvojkliky a intervaly opakování se nastavují výhradně u událostí. Metadata animací obsahují pouze vlastnosti pohybu a popis; jazykové profily obsahují oslovení a hlas. Historické spouštěcí klíče animací se nepodporují. Kamerové příkazy se převedly jednorázově. Zachovávají se vlastní texty, prázdné hodnoty a jazykové varianty.

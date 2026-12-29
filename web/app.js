@@ -210,7 +210,7 @@ async function connect() {
     await window.HlasSettings?.beforeSend?.();
     await release();
     const id = $('microphone').value;
-    stream = await navigator.mediaDevices.getUserMedia({
+    stream = await (window.HlasHeadset ?? navigator.mediaDevices).getUserMedia({
       audio: {
         deviceId: id ? { exact: id } : undefined,
         channelCount: 1,
@@ -573,6 +573,10 @@ $('export').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 window.addEventListener('hlas:stop-all', () => {
+  if (recording) void stopRecording({ transcribe: false });
+  else if (connected) void release().then(buttons);
+});
+window.addEventListener('hlas:headset-microphone', () => {
   if (recording) void stopRecording({ transcribe: false });
   else if (connected) void release().then(buttons);
 });

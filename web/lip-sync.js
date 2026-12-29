@@ -65,6 +65,30 @@
         }),
       );
     }
+    return normalize(frames, hop, rate, samples, spectra);
+  }
+
+  // Web Audio already decoded and resampled this clip. Skip the music spectrum in MR.
+  function decoded(buffer) {
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) =>
+      buffer.getChannelData(i),
+    );
+    const hop = Math.max(1, Math.round(buffer.sampleRate * 0.02));
+    const frames = [];
+    for (let i = 0; i < buffer.length; i += hop) {
+      const count = Math.min(hop, buffer.length - i);
+      let energy = 0;
+      for (let k = i; k < i + count; k++) {
+        let sample = 0;
+        for (const channel of channels) sample += channel[k];
+        energy += (sample / channels.length) ** 2;
+      }
+      frames.push(Math.sqrt(energy / count));
+    }
+    return normalize(frames, hop, buffer.sampleRate, buffer.length);
+  }
+
+  function normalize(frames, hop, rate, samples, spectra) {
     const sorted = frames.filter((x) => x > 0.008).sort((a, b) => a - b);
     const scale = Math.max(0.045, sorted[Math.floor(sorted.length * 0.9)] || 0.1);
     return {
@@ -82,5 +106,5 @@
     if (!clip?.spectra || !Number.isFinite(time) || time < 0 || time >= clip.duration) return [];
     return clip.spectra[Math.min(clip.spectra.length - 1, Math.floor(time / clip.step))] || [];
   }
-  root.AvatarLipSync = { envelope, sample, spectrum };
+  root.AvatarLipSync = { envelope, decoded, sample, spectrum };
 })(typeof window === 'undefined' ? globalThis : window);

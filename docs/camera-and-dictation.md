@@ -48,6 +48,11 @@ view from below. During a brief detection gap, Mika holds the last angle for up 
 After a longer gap or when you turn the feature off, the view smoothly returns to the angle
 set with the mouse. Head motion leaves the saved angle intact.
 
+For both regular tracking and motor control on a physical PIXY, Mika uses the median of the
+last three readings for each axis. She ignores small deviations around a steady gaze to keep
+the avatar from bobbing when viewed head-on. Sustained movement usually appears one reading
+later. With PIXY, Mika accounts for the camera angle before smoothing the resulting view.
+
 Use **Retry camera** to set the center again. The preview is up to 480 px wide and shows the
 last detected face position with a thin green box. When detection drops out, the box disappears
 immediately, while the avatar view may still hold its last angle briefly. Below the preview,

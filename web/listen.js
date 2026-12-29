@@ -928,7 +928,7 @@
       window.dispatchEvent(new CustomEvent('hlas:speech-stop'));
       status('Connecting microphone for continuous listening…');
       const id = el('microphone').value;
-      const acquired = await navigator.mediaDevices.getUserMedia({
+      const acquired = await (window.HlasHeadset ?? navigator.mediaDevices).getUserMedia({
         audio: {
           deviceId: id ? { exact: id } : undefined,
           channelCount: 1,
@@ -1173,6 +1173,24 @@
       status(error.message, true);
     }
   });
+  let headsetOnly = false;
+  window.addEventListener('hlas:headset-microphone', async () => {
+    const connected = !!window.HlasHeadset?.microphone;
+    if (!enabled && !starting) {
+      if (!connected) {
+        if (headsetOnly) resourceWanted = false;
+        headsetOnly = false;
+      } else if (el('recognitionEnabled').checked) {
+        headsetOnly = !resourceWanted && !el('autoStartListening').checked;
+        await start(true);
+      }
+      return;
+    }
+    const resume = connected || !headsetOnly;
+    await stop();
+    if (resume) await start(true);
+    if (!connected) headsetOnly = false;
+  });
   window.addEventListener('hlas:communication-language', () => {
     if (enabled || starting) stop();
   });
@@ -1186,6 +1204,7 @@
   el('continuousListen').checked = false;
   updateIndicator();
   el('continuousListen').onchange = () => {
+    headsetOnly = false;
     resourceWanted = false;
     return el('continuousListen').checked ? start() : stop();
   };
@@ -1195,6 +1214,7 @@
     if (enabled || starting) void stop();
   });
   window.addEventListener('hlas:stop-all', () => {
+    headsetOnly = false;
     resourceWanted = false;
   });
   window.addEventListener(
@@ -1204,10 +1224,11 @@
         ?.then(() => {
           if (
             el('recognitionEnabled').checked &&
-            el('autoStartListening').checked &&
+            (el('autoStartListening').checked || window.HlasHeadset?.microphone) &&
             !enabled &&
             !starting
           ) {
+            headsetOnly = !el('autoStartListening').checked;
             el('continuousListen').checked = true;
             return start(true);
           }

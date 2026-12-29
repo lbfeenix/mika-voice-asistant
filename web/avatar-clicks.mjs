@@ -27,6 +27,7 @@ export class AnimationClicks {
       const rule = item.rules || {},
         parts = rule.clickParts || [];
       if (!rule.clickEnabled) return false;
+      if (['headStroke', 'highFive'].includes(part)) return parts.includes(part);
       if (part === 'outside') return parts.includes('outside');
       return (
         parts.includes('any') ||

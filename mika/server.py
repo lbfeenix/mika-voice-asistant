@@ -75,6 +75,8 @@ from mika.display_images import DisplayImages, MAX_IMAGE_BYTES
 from mika.ground_library import GroundLibrary, MAX_GROUND_BYTES
 from mika.bundled_assets import asset_catalog, asset_path, KINDS
 from mika.state_config import bundled_states
+from mika.quest_relay import QuestRelay
+from mika.media_worker import MediaProcess
 from mika.avatar_library import AvatarLibrary, MAX_AVATAR_BYTES, bundled_avatars
 from mika.animation_library import AnimationLibrary, MAX_ANIMATION_BYTES
 from mika.home_assistant import ConnectionSettings, AssistClient, AssistConnectionCache
@@ -101,7 +103,7 @@ from mika.daily_briefing import (
     update_automatic_briefing,
 )
 from mika.mcp_tools import McpToolClient, McpToolServer, PROTOCOL_VERSION
-from mika.music_capture import MusicCapture, MusicCaptureError, MusicCaptureBusy
+from mika.music_capture import MusicCaptureError, MusicCaptureBusy
 from mika.music_index import MusicIndex
 from mika.music_library import (
     MusicLibraryError,
@@ -194,7 +196,8 @@ MODEL_KEY = None
 RECOGNITION_PREPARATION = {}
 MODELS = {"turbo", "large-v3"}
 APP_TOKEN = secrets.token_urlsafe(32)
-MUSIC_CAPTURE = MusicCapture()
+QUEST_SERVICE = MediaProcess(ROOT / ".local" / "quest")
+MUSIC_CAPTURE = QUEST_SERVICE.music
 WINDOWS_MEDIA = WindowsMedia(ROOT)
 WINDOWS_PIXY = WindowsPixy(ROOT)
 SPEECH = Speech(
@@ -218,6 +221,7 @@ LOCAL_ACTIONS = {}
 CHAT = {"phase": "idle", "text": "", "question": "", "history": [], "message": "", "turn": 0}
 DATA = None
 DATA_LOCK = threading.Lock()
+QUEST_RELAY = QuestRelay()
 MUSIC_INDEXES = {}
 MUSIC_INDEX_LOCK = threading.Lock()
 CHAT_INIT_LOCK = threading.Lock()
@@ -2379,13 +2383,22 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, StorageError):
                 self.reply(500, {"error": "Could not load background images."})
             return
-        if route in ("/api/avatars", "/api/avatars/model"):
+        if route in ("/api/avatars", "/api/avatars/model", "/api/avatars/thumbnail"):
             try:
                 library = AvatarLibrary(data_store())
-                if route == "/api/avatars":
+                query = parse_qs(urlparse(self.path).query)
+                if route == "/api/avatars" and query.get("selection") == ["1"]:
+                    self.reply(200, library.selection())
+                elif route == "/api/avatars":
                     self.reply(200, {**library.catalog(), "csrf": APP_TOKEN})
+                elif route == "/api/avatars/thumbnail":
+                    thumbnail = library.thumbnail(query.get("id", [""])[0])
+                    if thumbnail:
+                        self.reply(200, *thumbnail)
+                    else:
+                        self.reply(204, b"", "application/octet-stream")
                 else:
-                    identifier = parse_qs(urlparse(self.path).query).get("id", [""])[0]
+                    identifier = query.get("id", [""])[0]
                     self.reply(200, library.read(identifier), "model/gltf-binary")
             except ValueError as exc:
                 self.reply(404, {"error": str(exc)})
@@ -2771,6 +2784,12 @@ class Handler(BaseHTTPRequestHandler):
             "/vocal-library.js",
             "/speech-stream.js",
             "/remarks.js",
+            "/quest-link.js",
+            "/quest-ice.js",
+            "/quest-desktop.js",
+            "/quest-output.js",
+            "/quest-stream.js",
+            "/music-clock.js",
             "/remarks-scheduler.js",
             "/voice-library.js",
             "/speech-chunks.js",
@@ -2902,6 +2921,36 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
         route = urlparse(self.path).path
+        if route in ("/api/quest/link", "/api/quest/settings", "/api/quest/pcm"):
+            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                self.reply(403, {"error": "Reload the page and try again."})
+                return
+            try:
+                if route == "/api/quest/pcm":
+                    return QUEST_SERVICE.stream(self, self.headers.get("X-Quest-Page"))
+                payload = self.json_body(48000)
+                if route == "/api/quest/settings":
+                    return self.reply(200, QUEST_SERVICE.settings(payload, self.server.server_port))
+                if payload.get("role") == "headset":
+                    result = QUEST_RELAY.headset(payload["key"], payload)
+                else:
+                    result = QUEST_RELAY.desktop(payload)
+                    if result["owner"] and "audio" in payload:
+                        result["audio"] = (
+                            QUEST_SERVICE.desktop(
+                                payload["page"],
+                                payload["audio"],
+                                data_store().vr_audio_settings(),
+                            )
+                            if QUEST_SERVICE.server
+                            else None
+                        )
+                self.reply(200, result)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                self.reply(400, {"error": "Invalid room update."})
+            except MusicCaptureError as error:
+                self.reply(503, {"error": str(error)})
+            return
         if route == "/api/visual/world":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -3670,7 +3719,9 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError("Avatar view is missing.")
                         library.save_camera(body["camera"])
                     elif route.endswith("/select"):
-                        library.select(identifier)
+                        library.select(
+                            identifier, keep_visualization=body.get("keepVisualization") is True
+                        )
                     else:
                         library.delete(identifier)
                     self.reply(200, library.catalog())
@@ -4593,6 +4644,8 @@ if __name__ == "__main__":
 
             threading.Thread(target=desktop_control, daemon=True).start()
             print(f"MIKA_DESKTOP_READY {url}", flush=True)
+        if QUEST_SERVICE.record.exists():
+            threading.Thread(target=QUEST_SERVICE.start, args=(args.port,), daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
@@ -4624,7 +4677,7 @@ if __name__ == "__main__":
         if REMINDERS is not None:
             REMINDERS.close()
         SPEECH.xtts.shutdown()
-        MUSIC_CAPTURE.close()
+        QUEST_SERVICE.close()
         WINDOWS_MEDIA.close()
         WINDOWS_PIXY.close()
         server.server_close()

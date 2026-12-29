@@ -23,6 +23,11 @@ znalostí nebo si ručně prohlédnout Zemi, družice a sluneční soustavu.
 V rozhovoru můžeš přehrávat MP3 z místní knihovny nebo ovládat přehrávače, které zpřístupňují mediální relaci Windows.
 Hlasové funkce i zobrazení lze zapínat samostatně.
 
+**Cílové platformy.** Hlavní platformou Miky na počítači je Windows. Pro Android plánujeme
+doprovodnou mobilní aplikaci. Do budoucna připadá v úvahu také Linux.
+Zařízení Apple cíleně neblokujeme. Vývoj ani přípravu podpory pro ekosystém Apple neplánujeme,
+pokud se situace zásadně nezmění.
+
 Při první instalaci spusť `setup.cmd` a potom `start.cmd`. Podrobnosti jsou v [prvních krocích](docs/getting-started.cs.md#spuštění).
 
 ## Dokumentace
@@ -46,6 +51,7 @@ Při první instalaci spusť `setup.cmd` a potom `start.cmd`. Podrobnosti jsou v
 - [Rešerše Last30days](docs/model-providers.cs.md#last30days-aktuální-veřejná-diskuse)
 - [Rozhovory, paměť, projekty a přílohy](docs/conversation.cs.md)
 - [Rozpoznávání řeči a naslouchání](docs/speech-recognition.cs.md)
+- [Smíšená realita na Meta Quest 3S](docs/avatar.cs.md#mika-na-meta-quest-3s)
 - [Spuštění, instalace a první kroky](docs/getting-started.cs.md)
 - [Syntéza řeči a knihovna hlasů](docs/speech-synthesis.cs.md)
 - [Vývoj, struktura projektu a testy](docs/development.cs.md)

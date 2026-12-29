@@ -43,6 +43,8 @@
     'interruptOnQuestion',
     'autoSpeak',
     'speechEnabled',
+    'vrSpeakers',
+    'vrMicrophone',
     'recognitionEnabled',
     'speechWholeResponse',
     'streamSpeech',
@@ -146,6 +148,8 @@
     'assistantPersona',
   ];
   const numberLimits = {
+    vrAudioReserveMs: [50, 1000, true],
+    vrAudioLimitMs: [60, 1200, true],
     waitingVocalDelay: [0.5, 3600, false],
     monologueVocalDelay: [0.5, 3600, false],
     avatarGroundScale: [0.05, 10, false],
@@ -179,6 +183,7 @@
   const remarkTimings = new Set(['remarkIntervalMin', 'remarkIntervalMax', 'remarkRepeatMinutes']);
   const fromInput = (id) => Number(el(id).value) / (remarkTimings.has(id) ? 60 : 1);
   const numbers = Object.keys(numberLimits);
+  const vrTimings = ['vrAudioReserveMs', 'vrAudioLimitMs'];
   const ids = [...numbers, ...checks, ...selects, ...texts, 'listenThreshold'];
   const deviceIds = new Set(['browserLocation', 'musicSource', 'musicOutput']);
   const mediaIds = new Set(['microphone', 'cameraDevice']);
@@ -491,6 +496,21 @@
         } catch (error) {
           note(error.message, true);
           return;
+        }
+      }
+      if (vrTimings.includes(id)) {
+        const invalid = vrTimings.find((key) => !el(key).checkValidity());
+        if (invalid) {
+          el(invalid).reportValidity();
+          return;
+        }
+        if (fromInput('vrAudioLimitMs') < fromInput('vrAudioReserveMs') + 10) {
+          note('The PCM queue limit must be at least 10 ms above the reserve.', true);
+          return;
+        }
+        for (const key of vrTimings) {
+          values[key] = fromInput(key);
+          outbox[key] = values[key];
         }
       }
       if (numbers.includes(id) && node.value === '') return;

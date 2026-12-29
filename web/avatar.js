@@ -1,32 +1,23 @@
 import { AvatarPicker, bindAvatarDoubleClick } from './avatar-picking.mjs';
-import { AvatarGaze } from './avatar-gaze.mjs';
+import { AvatarPerformance } from './avatar-performance.mjs';
 import { systemGestureIntensity } from './avatar-system.mjs';
 import { AnimationAutomation } from './avatar-automation.mjs';
-import { StateAnimation } from './state-runtime.mjs';
-import { StateMotion } from './avatar-state-motion.mjs';
-import {
-  exportGestureVRMA,
-  loadVRMA,
-  prepareVRMAUpload,
-  estimateVRMABpm,
-  VRMAPlayback,
-} from './avatar-vrma.mjs';
+import { exportGestureVRMA, loadVRMA, prepareVRMAUpload, estimateVRMABpm } from './avatar-vrma.mjs';
 import { VRMAUI } from './avatar-vrma-ui.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { applyArmPose, applyGesturePose, AvatarPoseFrame } from './avatar-pose.mjs';
-import { avatarPlacement } from './avatar-placement.mjs';
+import { avatarPlacement, prepareAvatarRig } from './avatar-placement.mjs';
 import {
   measureAvatarPortrait,
   fitAvatarPortrait,
   PORTRAIT_DISTANCE_SCALE,
 } from './avatar-portrait.mjs';
-import { AvatarGestures, gestureDuration } from './avatar-gestures.mjs';
+import { gestureDuration } from './avatar-gestures.mjs';
 import { AvatarLibraryUI } from './avatar-library.mjs';
 import { AvatarTest } from './avatar-test.mjs';
-import { MusicDance, applyMusicPose, bindMusicDance } from './avatar-music.mjs';
+import { MusicDance, bindMusicDance } from './avatar-music.mjs';
 import { MusicLegs } from './avatar-music-legs.mjs';
 import { MusicAnimations } from './music-animations.mjs';
 
@@ -53,33 +44,22 @@ let vrm,
   clipUrl = '',
   clipVersion = 0,
   faceCues = [];
-const playedEmojiCues = new Set();
-let emojiPending = false,
-  emojiMotion = false;
 let thinking = false,
-  listening = false,
-  mouth = 0,
-  time = 0,
-  nextBlink = 2,
-  blinkStart = -10;
-const gestures = new AvatarGestures(),
-  gestureTime = () => performance.now() / 1000;
-
-const demo = new AvatarTest(),
-  gaze = new AvatarGaze();
+  listening = false;
+const gestureTime = () => performance.now() / 1000;
+const demo = new AvatarTest();
 let manualUntil = 0,
   manualPlayback = null,
   resourceSnapshot = null,
   resourcePaused = false;
 let importedOrigin = null,
   musicAnimations;
-const stateMotion = new StateMotion();
 let stateAnimation;
-const importedMotion = new VRMAPlayback(() => {
-    vrmaUI?.setPlaying(null);
-    importedOrigin = null;
-  }),
-  restPositions = {};
+const actor = new AvatarPerformance(() => {
+  vrmaUI?.setPlaying(null);
+  importedOrigin = null;
+});
+const { gestures, imported: importedMotion, stateMotion } = actor;
 let vrmaUI,
   automation,
   lastPick = '';
@@ -116,19 +96,19 @@ window.addEventListener('hlas:camera-image-motion', ({ detail }) => {
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 if (reduced.matches && !window.HlasSettings?.has('avatarIdle')) el('avatarIdle').checked = false;
 const bones = {};
-const poseFrame = new AvatarPoseFrame();
 const status = (text, error = false) => {
   el('avatarStatus').textContent = text;
   el('avatarStatus').className = error ? 'hint error' : 'hint';
 };
-const active = () =>
+const canRender = () =>
   el('avatarEnabled').checked &&
   !systemAvatar &&
   visible &&
-  !document.hidden &&
   !failed &&
   !resourceContextLost &&
   !window.HlasResources?.active;
+const active = () => canRender() && !document.hidden;
+let danceHiddenAt = null;
 const renderLoop = new AvatarRenderLoop({
   active: () => active() && !!vrm,
   frame: animate,
@@ -183,11 +163,35 @@ window.addEventListener(
 );
 el('avatarLimitFps').addEventListener('change', () => renderLoop.wake());
 
+function speechFrame() {
+  const streamed = window.HlasSpeech?.streamFrame?.();
+  if (streamed) return { ...streamed, cues: streamed.cues ?? faceCues };
+  return {
+    playing: !player.paused && !player.ended && player.readyState >= 2 && player.src === clipUrl,
+    clip,
+    cues: faceCues,
+    time: player.currentTime,
+    elapsed: player.currentTime,
+    duration: clip?.duration,
+  };
+}
+
+// Sample the assistant player even when Jarvis or a hidden tab suspends the VRM render loop.
+window.HlasAvatarSpeech = () => {
+  const frame = speechFrame();
+  if (!frame.playing) return null;
+  const face = window.AvatarExpressions?.sample(frame.cues, frame.elapsed, frame.duration, true);
+  return {
+    mouth: window.AvatarLipSync.sample(frame.clip, frame.time, true),
+    face,
+  };
+};
+
 // Decode only the assistant clip. Playback time remains the source of truth,
 // including seeking, replay, pauses and the sentence queue's source changes.
 window.addEventListener('hlas:speech-clip', async (event) => {
   if (!remarkSpeech) cameraState?.requestReframe();
-  playedEmojiCues.clear();
+  actor.startSpeech();
   const version = ++clipVersion;
   clip = null;
   clipUrl = event.detail.url;
@@ -380,12 +384,6 @@ function resize() {
   if (cameraState) cameraState.resize();
   else frameCamera();
 }
-function pose(name, x = 0, y = 0, z = 0) {
-  if (bones[name]) bones[name].rotation.set(x, y, z);
-}
-function expression(name, value) {
-  vrm.expressionManager?.setValue(name, value);
-}
 function musicStatus(text) {
   if (window.HlasSettings?.renderOutput)
     window.HlasSettings.renderOutput('avatarMusicStatus', () => paintMusicStatus(text));
@@ -402,6 +400,12 @@ function animate(now, dt) {
   // audio received earlier in this frame as future data.
   now = gestureTime() * 1000;
   if (!active() || !vrm) {
+    // Suspending the desktop renderer must preserve the pose and the current dance clip.
+    if (document.hidden && canRender() && vrm && dance.enabled) {
+      danceHiddenAt ??= now / 1000;
+      return;
+    }
+    danceHiddenAt = null;
     musicAnimations?.cancel();
     dance.pause();
     musicTurnRoot.rotation.y = 0;
@@ -415,6 +419,15 @@ function animate(now, dt) {
     automation?.activity();
     return;
   }
+  if (danceHiddenAt !== null) {
+    const hiddenSeconds = now / 1000 - danceHiddenAt;
+    danceHiddenAt = null;
+    dance.lastTime = null;
+    if (importedOrigin === 'music' && importedMotion.playing) {
+      importedMotion.start += hiddenSeconds;
+      if (importedMotion.stopping) importedMotion.stopping.at += hiddenSeconds;
+    }
+  }
   resize();
   if (resourceSnapshot && !resourcePaused) {
     const snapshot = resourceSnapshot;
@@ -424,7 +437,6 @@ function animate(now, dt) {
     const item = snapshot.itemId && vrmaUI?.findItem(snapshot.itemId);
     if (item && !vrmaUI.busy) void vrmaUI.play(item, { valid: () => active() && !resourcePaused });
   }
-  time += dt;
   controls.update();
   musicAnimations?.tick(now / 1000);
   // Keep idle time and its base pose running for seamless VRMA transitions.
@@ -433,13 +445,10 @@ function animate(now, dt) {
   const moving = el('avatarIdle').checked && !window.HlasStates?.active?.disableIdle;
   if (demo.update(now / 1000, gestures))
     status('Test complete. Smile, right and left hand, and nod.');
-  const streamed = window.HlasSpeech?.streamFrame?.();
-  const playing = streamed
-    ? streamed.playing
-    : !player.paused && !player.ended && player.readyState >= 2;
+  const speech = speechFrame();
+  const playing = speech.playing;
 
-  const gesture = gestures.sample(now / 1000),
-    intensity = systemGestureIntensity(vrmaUI?.systemItems || [], gesture);
+  const gesture = gestures.sample(now / 1000);
   // Raw listening activity may be the music itself, before any address is confirmed.
   // Accepted gestures/questions, response playback and explicit recording retain priority.
   const musicClip = importedMotion.playing && importedOrigin === 'music';
@@ -459,165 +468,55 @@ function animate(now, dt) {
     musicTurnRoot.rotation.y = music.heading;
     musicTurnRoot.updateWorldMatrix(true, true);
   }
-  poseFrame.capture();
-  const target = streamed
-    ? window.AvatarLipSync.sample(streamed.clip, streamed.time, streamed.playing)
-    : window.AvatarLipSync.sample(clip, player.currentTime, playing && player.src === clipUrl);
-  mouth = playing ? THREE.MathUtils.lerp(mouth, target, 1 - Math.exp(-dt * 24)) : 0;
-  expression('aa', mouth * 0.85);
-  expression('oh', mouth * 0.12);
-  const emojiStream = streamed,
-    emojiCues = emojiStream?.cues || faceCues;
-  const emojiElapsed = emojiStream ? emojiStream.elapsed : player.currentTime,
-    emojiDuration = emojiStream ? emojiStream.duration : clip?.duration;
-  const emojiPlaying = emojiStream ? emojiStream.playing : playing && player.src === clipUrl;
-  if (!emojiPlaying && emojiMotion) {
-    gestures.clear();
-    importedMotion.clear();
-    manualUntil = 0;
-    emojiMotion = false;
-  }
-  if (emojiPlaying && Number.isFinite(emojiDuration))
-    for (const cue of emojiCues) {
-      const start = Math.min(cue.at * emojiDuration, Math.max(0, emojiDuration - 0.9));
-      if (!cue.animation || playedEmojiCues.has(cue) || emojiElapsed < start) continue;
-      playedEmojiCues.add(cue);
-      if (
-        emojiElapsed - start > 0.5 ||
-        emojiPending ||
-        !active() ||
-        !vrm ||
-        gestures.sample(now / 1000) ||
-        importedMotion.playing ||
-        demo.startTime !== null ||
-        now / 1000 < manualUntil ||
-        vrmaUI?.busy ||
-        dance.running ||
-        dance.enabled
-      )
-        continue;
-      const item = vrmaUI?.findItem(cue.animation);
-      if (!item) continue;
-      const version = clipVersion;
-      emojiPending = true;
-      vrmaUI
-        .play(item, {
-          reaction: true,
-          origin: 'emoji',
-          valid: () =>
-            version === clipVersion &&
-            active() &&
-            (emojiStream ? window.HlasSpeech?.streamFrame?.()?.playing : !player.paused) &&
-            gestureTime() >= manualUntil,
-        })
-        .then((ok) => {
-          if (ok) emojiMotion = true;
-        })
-        .finally(() => {
-          emojiPending = false;
-        });
-    }
-  const face = el('avatarEmotions').checked
-    ? window.AvatarExpressions?.sample(
-        streamed?.cues || faceCues,
-        streamed ? streamed.elapsed : player.currentTime,
-        streamed ? streamed.duration : clip?.duration,
-        streamed ? streamed.playing : playing && player.src === clipUrl,
-      )
-    : null;
-  for (const name of ['happy', 'sad', 'angry', 'surprised', 'relaxed'])
-    expression(name, face?.emotion === name ? face.weight * 0.65 : name === 'relaxed' ? 0.12 : 0);
-  expression('blinkRight', face?.emotion === 'wink' ? face.weight * 0.9 : 0);
-  if (face?.emotion === 'wink') expression('happy', face.weight * 0.4);
-  if (gesture?.face) {
-    for (const name of ['happy', 'sad', 'angry', 'surprised', 'relaxed'])
-      expression(name, name === 'happy' && gesture.face === 'smile' ? gesture.weight * 0.65 : 0);
-    expression('blinkRight', 0);
-  }
-  const danceFace =
-    el('avatarEmotions').checked &&
-    !face &&
-    !gesture &&
-    !playing &&
-    !streamed?.playing &&
-    !importedMotion.playing &&
-    !stateMotion.playing
-      ? music.face
-      : null;
-  if (danceFace) expression('happy', danceFace.smile);
-  let blink = 0;
-  if (time >= nextBlink) {
-    blinkStart = time;
-    nextBlink = time + 2.7 + Math.random() * 3;
-  }
-  const b = (time - blinkStart) / 0.17;
-  if (b >= 0 && b < 1) blink = Math.sin(Math.PI * b);
-  expression('blink', Math.max(blink, danceFace?.eyes || 0));
-  for (const { name, bone } of poseFrame.entries) {
-    bone.quaternion.identity();
-    bone.position.copy(restPositions[name]);
-  }
-  const idleScale = (gesture?.kind === 'bow' ? 1 - 0.5 * gesture.weight : 1) * (1 - music.weight);
-  const sway = moving ? Math.sin(time * 0.85) : 0;
-  pose('spine', 0, 0, sway * 0.03 * idleScale);
-  pose('chest', moving ? Math.sin(time * 1.8) * 0.018 * idleScale : 0, 0, 0);
-  pose('neck');
-  pose(
-    'head',
-    moving ? ((thinking ? 0.055 : 0) + Math.sin(time * 0.7) * 0.045) * idleScale : 0,
-    moving ? Math.sin(time * 0.45) * 0.075 * idleScale : 0,
-    moving ? sway * 0.035 * idleScale : 0,
-  );
-  const liveIdle = poseFrame.captureIdle();
-  pose('leftShoulder');
-  pose('rightShoulder');
-  applyArmPose(bones, gesture?.kind === 'wave' ? gesture.age : null, gesture?.side, intensity);
-  applyGesturePose(bones, gesture, intensity);
-  applyMusicPose(bones, music.rotations);
-  musicStatus(music.reason);
-  musicLegs.applyRoot(music.lowerBody);
-  if (gesture && bones.hips)
-    bones.hips.position.y += ((gesture.heightOffsetCm ?? 0) / 100) * gesture.weight;
-  poseFrame.convertToModelAxes(vrm.meta.metaVersion);
-  // Solve the moving dance base before blending in authored legs. Solving after
-  // playback would overwrite the clip's legs and prevent a full-body crossfade.
-  if (musicClip) musicLegs.solve(music.lowerBody);
-  const imported = importedMotion.playing || stateMotion.playing;
-  stateMotion.apply(now / 1000, liveIdle);
-  importedMotion.apply(now / 1000, musicClip ? null : liveIdle, musicClip);
-  gaze.update({
-    vrm,
-    bones,
-    camera,
-    enabled: el('avatarLookAt').checked,
-    gesture,
-    imported,
-    dance: music.gaze,
+  const version = clipVersion;
+  actor.updateSpeech({
+    speech,
     dt,
+    gesture,
+    emotions: el('avatarEmotions').checked,
+    danceFace: music.face,
+    lipSync: window.AvatarLipSync,
+    expressions: window.AvatarExpressions,
+    canPlay: () =>
+      demo.startTime === null &&
+      now / 1000 >= manualUntil &&
+      !vrmaUI?.busy &&
+      !dance.running &&
+      !dance.enabled,
+    play: (id) => {
+      const item = vrmaUI?.findItem(id);
+      if (!item) return false;
+      return vrmaUI.play(item, {
+        reaction: true,
+        origin: 'emoji',
+        valid: () =>
+          version === clipVersion &&
+          active() &&
+          speechFrame().playing &&
+          gestureTime() >= manualUntil,
+      });
+    },
+    stop: () => {
+      gestures.clear();
+      importedMotion.clear();
+      manualUntil = 0;
+    },
   });
-  // Let standalone clips follow fast keyframes with less inter-frame lag.
-  const smoothingRate = importedMotion.playing && !musicClip ? 24 : 14;
-  const blend = 1 - Math.exp(-dt * smoothingRate * (music.rate || 1));
-  if (!stateMotion.playing) poseFrame.blend(blend);
-  if (!musicClip) musicLegs.solve(music.lowerBody);
-  // Music clips already crossfade against the live dance through their envelope.
-  // Keep one source so the common transition does not freeze it for another ramp.
-  const motionSource =
-    importedMotion.playing && !musicClip
-      ? `clip:${importedMotion.start}`
-      : stateMotion.playing
-        ? `state:${stateMotion.start}`
-        : gesture
-          ? gestures.current
-          : demo.startTime !== null
-            ? `test:${demo.startTime}`
-            : music.rotations
-              ? 'music'
-              : 'idle';
-  if (stateMotion.playing) {
-    poseFrame.source = motionSource;
-    poseFrame.transitionAt = null;
-  } else poseFrame.transition(motionSource, now / 1000);
+  musicStatus(music.reason);
+  actor.updatePose({
+    camera,
+    dt,
+    now: now / 1000,
+    gesture,
+    systemItems: vrmaUI?.systemItems,
+    moving,
+    thinking,
+    lookAt: el('avatarLookAt').checked,
+    music,
+    musicClip,
+    musicLegs,
+    testStart: demo.startTime,
+  });
   const conversational =
     (!!remarkGesture && gestures.current === remarkGesture) ||
     ['speaking', 'thinking', 'wake', 'question-input-completed', 'stop'].includes(
@@ -705,12 +604,9 @@ function syncAvatarType() {
     'avatarLightingBrightness',
     'avatarShadows',
     'avatarShadowContrast',
-    'avatarLookAt',
-    'avatarEmotions',
     'avatarGround',
     'avatarGroundColor',
     'avatarGroundModel',
-    'avatarIdle',
     'avatarAnimationMenuButton',
     'avatarResetPosition',
   ]) {
@@ -734,11 +630,11 @@ async function loadModel(url, item) {
   if (item.renderer === 'jarvis') {
     await cameraState?.flush();
     window.HlasAvatarReactions?.stop();
-    stateAnimation?.reset();
     if (vrm) {
       vrm.scene.removeFromParent();
       VRMUtils.deepDispose(vrm.scene);
       vrm = null;
+      actor.bind(null, {});
     }
     shadows?.setModel(null);
     systemAvatar = true;
@@ -761,19 +657,7 @@ async function loadModel(url, item) {
     loader.register((parser) => new VRMLoaderPlugin(parser));
     const gltf = await loader.loadAsync(url);
     candidateScene = gltf.scene;
-    const candidate = gltf.userData.vrm;
-    if (!candidate) throw new Error('The model does not contain a VRM humanoid.');
-    VRMUtils.removeUnnecessaryVertices(gltf.scene);
-    VRMUtils.combineSkeletons(gltf.scene);
-    VRMUtils.rotateVRM0(candidate);
-    const nextBones = {};
-    for (const [name, { node }] of Object.entries(candidate.humanoid.normalizedHumanBones))
-      if (!['leftEye', 'rightEye', 'jaw'].includes(name)) nextBones[name] = node;
-    if (!nextBones.hips || !nextBones.head)
-      throw new Error('The model has no valid humanoid skeleton.');
-    candidate.scene.traverse((o) => {
-      o.frustumCulled = false;
-    });
+    const { vrm: candidate, bones: nextBones } = prepareAvatarRig(gltf);
     const { height, offset, ignoredMeshes } = avatarPlacement(candidate);
     if (ignoredMeshes.length)
       console.warn('Detached avatar meshes excluded from automatic framing:', ignoredMeshes);
@@ -784,10 +668,8 @@ async function loadModel(url, item) {
     cameraState.prepareSwitch();
     const old = vrm;
     if (old) old.scene.removeFromParent();
-    stateAnimation?.reset();
     vrm = candidate;
     lastPick = '';
-    gaze.reset();
     dance.pause();
     musicTurnRoot.rotation.y = 0;
     scene.add(musicTurnRoot);
@@ -798,18 +680,13 @@ async function loadModel(url, item) {
     applyLighting();
     for (const name of Object.keys(bones)) delete bones[name];
     Object.assign(bones, nextBones);
-    poseFrame.bind(bones);
-    for (const name of Object.keys(restPositions)) delete restPositions[name];
-    for (const [name, bone] of Object.entries(bones)) restPositions[name] = bone.position.clone();
+    actor.bind(vrm, bones);
     musicLegs.bind(bones, candidate.meta?.metaVersion === '0' ? -1 : 1);
     automation?.cancel();
-    importedMotion.clear();
     vrmaUI?.setReady(true);
     modelHeight = height;
     portraitFrame = nextPortraitFrame;
     demo.clear();
-    gestures.clear();
-    mouth = 0;
     failed = false;
     camera.far = Math.max(30, height * 20);
     camera.updateProjectionMatrix();
@@ -1005,7 +882,7 @@ const manual = (kind, label) => {
     status('Enable the avatar display before testing.');
     return;
   }
-  emojiMotion = false;
+  actor.emojiActive = false;
   automation?.cancel();
   demo.clear();
   gestures.clear();
@@ -1047,8 +924,7 @@ el('avatarEnabled').onchange = () => {
   if (!el('avatarEnabled').checked) {
     demo.clear();
     window.HlasAvatarReactions.stop();
-    emojiPending = false;
-    emojiMotion = false;
+    actor.resetSpeech();
   }
   el('avatarCanvas').hidden = systemAvatar || !el('avatarEnabled').checked;
   el('avatarState').textContent = el('avatarEnabled').checked ? 'I am here' : 'Avatar is disabled';
@@ -1093,7 +969,7 @@ vrmaUI = new VRMAUI({
   estimateBpm: estimateVRMABpm,
   playSystem: (item, options = {}) => {
     if (!vrm || !el('avatarEnabled').checked) throw Error('Nejprve zapni avatara.');
-    if (options.origin !== 'emoji') emojiMotion = false;
+    if (options.origin !== 'emoji') actor.emojiActive = false;
     manualPlayback =
       !options.automatic && !options.reaction && (item.rules.repeatCount ?? 1) > 1 ? item.id : null;
     if (!options.automatic) {
@@ -1101,50 +977,30 @@ vrmaUI = new VRMAUI({
       automation?.notePlayed(item, gestureTime());
     }
     demo.clear();
-    importedMotion.clear();
-    gestures.clear();
-    gestures.request(
-      item.kind,
-      gestureTime(),
-      item.rules.repeatCount ?? 1,
-      item.rules.heightOffsetCm ?? 0,
-    );
+    actor.playGesture(item.kind, gestureTime(), item.rules);
     manualUntil = options.automatic
       ? 0
       : gestureTime() + item.duration * (item.rules.repeatCount ?? 1) + 0.5;
   },
   playAnimation: (animation, options = {}) => {
     if (!vrm || !el('avatarEnabled').checked) throw Error('Nejprve zapni avatara.');
-    if (options.origin !== 'emoji') emojiMotion = false;
+    if (options.origin !== 'emoji') actor.emojiActive = false;
     manualPlayback =
       !options.automatic && !options.reaction && (options.item?.rules?.repeatCount ?? 1) > 1
         ? options.item.id
         : null;
     demo.clear();
-    gestures.clear();
     if (!options.automatic) {
       automation?.cancel();
       if (options.item) automation?.notePlayed(options.item, gestureTime());
     }
     const repeats = options.item?.rules?.repeatCount ?? 1,
       now = gestureTime();
-    let start = now,
-      rate = 1;
-    if (options.origin === 'music') {
-      const tempo = dance.tempoMemory.read(now),
-        phase = ((tempo.phase % 1) + 1) % 1;
-      rate =
-        (tempo.bpm / options.item.rules.danceBpm) * (dance.effectiveRhythm === 'half' ? 0.5 : 1);
-      if (Number.isFinite(phase) && phase > 0.04) start += ((1 - phase) * 60) / tempo.bpm;
-    }
-    importedMotion.play(
-      animation,
-      vrm,
-      start,
-      repeats,
-      options.item?.rules?.heightOffsetCm ?? 0,
-      rate,
-    );
+    const { start, rate } =
+      options.origin === 'music'
+        ? MusicAnimations.playback(dance, options.item, now)
+        : { start: now, rate: 1 };
+    actor.playClip(animation, start, options.item?.rules, rate);
     importedOrigin = options.origin || 'manual';
     if (options.origin === 'music') automation.lastPlayed.set(options.item.id, start);
     manualUntil = options.automatic ? 0 : now + animation.duration * repeats + 0.5;
@@ -1158,7 +1014,8 @@ vrmaUI = new VRMAUI({
     else importedMotion.clear();
   },
 });
-stateAnimation = new StateAnimation({
+stateAnimation = actor.createStateAnimation({
+  now: gestureTime,
   state: () => window.HlasStates?.active,
   allowed: () =>
     !!vrm &&
@@ -1175,35 +1032,16 @@ stateAnimation = new StateAnimation({
     !gestures.sample(gestureTime()) &&
     demo.startTime === null &&
     gestureTime() >= manualUntil,
-  play: async (id, valid, phase) => {
-    const item = vrmaUI.findItem(id);
-    if (!item) {
-      status('State animation is unavailable: ' + id, true);
-      return false;
+  find: (id) => vrmaUI.findItem(id),
+  load: async (item) => {
+    let clip = vrmaUI.cache.get(item.id);
+    if (!clip) {
+      clip = await loadVRMA(await vrmaUI.buffer(item.url));
+      vrmaUI.cache.set(item.id, clip);
     }
-    try {
-      let animation;
-      if (item.system)
-        animation = await loadVRMA(exportGestureVRMA(vrm, item.kind, item.rules.intensity ?? 1));
-      else {
-        animation = vrmaUI.cache.get(id);
-        if (!animation) {
-          animation = await loadVRMA(await vrmaUI.buffer(item.url));
-          vrmaUI.cache.set(id, animation);
-        }
-      }
-      if (!valid()) return false;
-      stateMotion.playState(animation, vrm, gestureTime(), phase, item.rules.heightOffsetCm ?? 0);
-      return { duration: animation.duration };
-    } catch (error) {
-      status('Playback failed: ' + error.message, true);
-      return false;
-    }
+    return clip;
   },
-  transition: (duration) => stateMotion.returnToIdle(gestureTime(), duration),
-  stop: () => {
-    stateMotion.clear();
-  },
+  onError: (error) => status('Playback failed: ' + error.message, true),
 });
 window.addEventListener('hlas:companion-state', () => {
   stateAnimation.tick();
@@ -1229,7 +1067,7 @@ automation = new AnimationAutomation({
     microphone: microphoneBusy || manualAudioBusy,
     uiBusy: vrmaUI.busy,
     editing: !!document.activeElement?.closest('.vrma-rules'),
-    enabled: el('avatarRandomIdle').checked,
+    enabled: el('avatarRandomIdle').checked && !window.HlasQuest?.active,
     disableIdle: !!window.HlasStates?.active?.disableIdle,
     min: Number(el('avatarIdleMin').value),
     max: Number(el('avatarIdleMax').value),
@@ -1240,7 +1078,7 @@ automation = new AnimationAutomation({
     window.HlasReactions.run(options.origin, {
       definition: {
         ...definition,
-        animations: definition.selection === 'sequence' ? definition.animations : [item.id],
+        animations: AnimationAutomation.selection(definition, item),
       },
       automatic: true,
       valid: () => el('avatarRandomIdle').checked && active(),
@@ -1257,7 +1095,6 @@ musicAnimations = new MusicAnimations({
   lastPlayed: automation.lastPlayed,
   state: () => {
     const now = gestureTime(),
-      tempo = dance.tempoMemory.read(now),
       playerActive = !player.paused && !player.ended && player.readyState >= 2,
       ownMusicReaction = window.HlasReactions?.activeEvent === 'music-dance';
     const tolerance = el('musicBpmTolerance'),
@@ -1266,10 +1103,7 @@ musicAnimations = new MusicAnimations({
         : (window.HlasSettings?.get?.('musicBpmTolerance') ?? 10);
     return {
       enabled: dance.enabled && !!vrm && active(),
-      bpm: tempo.bpm,
-      confidence: tempo.confidence,
-      phase: tempo.phase,
-      quiet: tempo.quiet || now - dance.received > 0.65,
+      ...MusicAnimations.tempoState(dance, now),
       blocked:
         !!gestures.sample(now) ||
         demo.startTime !== null ||
@@ -1282,7 +1116,6 @@ musicAnimations = new MusicAnimations({
         (importedMotion.playing && importedOrigin !== 'music') ||
         !!document.activeElement?.closest('.vrma-rules'),
       playing: importedMotion.playing && importedOrigin === 'music',
-      rhythm: dance.effectiveRhythm,
       tolerance: toleranceValue,
       min: Number(el('avatarIdleMin').value),
       max: Number(el('avatarIdleMax').value),
@@ -1293,13 +1126,7 @@ musicAnimations = new MusicAnimations({
     if (!definition) return false;
     const generation = musicAnimations.generation,
       projected = window.HlasReactions.animationItems(vrmaUI.items, 'music-dance');
-    const ids =
-      definition.selection === 'sequence'
-        ? definition.animations.filter((id) => {
-            const candidate = projected.find((item) => item.id === id);
-            return candidate && musicAnimations.matches(candidate, musicAnimations.state());
-          })
-        : [item.id];
+    const ids = musicAnimations.selection(definition, item, projected);
     window.HlasReactions.run('music-dance', {
       definition: { ...definition, animations: ids },
       automatic: true,

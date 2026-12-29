@@ -331,6 +331,10 @@ export function mountCameraPresence(
         }),
       );
       if (!window.HlasReactions?.definition(event)?.enabled) return;
+      if (window.HlasQuest?.active) {
+        window.HlasQuest.reaction('camera', window.HlasReactions.definition(event));
+        return;
+      }
       window.HlasReactions?.run(event, {
         automatic: true,
         valid: () =>

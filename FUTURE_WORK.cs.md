@@ -2,7 +2,7 @@
 
 [English](FUTURE_WORK.md) | **Čeština**
 
-Seznam otevřených úkolů a odložených námětů. Aktualizováno 25. prosince 2026.
+Seznam otevřených úkolů a odložených námětů. Aktualizováno 29. prosince 2026.
 Hotové funkce a jejich ovládání popisuje [README.cs.md](README.cs.md).
 Sekce 💡 obsahují otevřené úkoly, ✔️ dokončené záměry a ❌ odložené nebo zavržené možnosti. Zápis úkolu není zadáním k automatickému zahájení implementace.
 
@@ -114,6 +114,16 @@ V nabídce **Otevřít** v hudebním přehrávači umožnit ukládat a otevírat
 playlisty YouTube Music a později i na skladby nebo playlisty SoundCloudu. Odkazy otevírat
 v přihlášeném prohlížeči a pro ovládání přehrávání využít dostupnou mediální relaci Windows.
 
+## 💡 Interakce s avatarem na Questu
+
+Quest už rozpozná pohlazení po hlavě, plácnutí do dlaně a výběr oblasti mířením.
+Navázat na [ovládání v MR](docs/avatar.cs.md#ovládání-v-mr). V reakcích na události
+umožnit přiřadit jedné reakci více dvojic **gesto a oblast těla**. Například pohlazení
+po hlavě a žďuchnutí do ramene mohou spouštět různé animace i repliky. Rozlišit pomalý
+pohyb po povrchu, krátké přiblížení prstu a plácnutí otevřenou dlaní. Zachovat možnost
+nabídnout dlaň před plácnutím. Pro pozdější vedení končetin a úpravu pózy zvážit inverzní
+kinematiku s omezením rozsahu kloubů.
+
 ## 💡 Kamera: přítomnost, pozdravy a rozbor obrazu
 
 Náměty potvrzené uživatelem 13. listopadu 2026. Uživatel má EMEET PIXY Dual-Camera PTZ 4K Webcam.
@@ -149,7 +159,111 @@ Mikou. V českých úlohách sledovat přirozenost, gramatický rod a zachován�
 
 ## 💡 Mobilní aplikace
 
-Náměty k mobilní aplikaci jsou v místních poznámkách `.local/mobile-app.md`.
+Mika na PC s Windows zůstane hlavním místem pro rozhovory, projekty, modely AI a plánování úloh.
+Doprovodná aplikace pro Android umožní pokračovat v práci mimo počítač, předávat Mice vybrané
+údaje z hodinek a dalších aplikací a zobrazit tančící 3D Miku i bez připojení k PC.
+
+Nabídnout instalaci z APK. Využít stávající webové rozhraní přizpůsobené dotykovému ovládání
+a funkce Androidu pro sdílení, oznámení, práci na pozadí, hudbu a Health Connect. Výběr konkrétního
+vývojového prostředí zůstává otevřený. Dodržet [zaměření projektu](README.cs.md) na Windows
+a Android. Linux připadá v úvahu časem. Zařízení Apple cíleně neblokovat. Vývoj ani přípravu
+podpory pro ekosystém Apple neplánovat, pokud se situace zásadně nezmění.
+
+### První prototypy
+
+1. **Tanec podle YouTube Music.** Na Google Pixelu 7a nejdřív ověřit dostupnost rytmu při
+   přehrávání na pozadí přes reproduktor a Bluetooth sluchátka. Podle výsledku vybrat
+   způsob analýzy rytmu.
+2. **Přenos údajů z hodinek.** Na telefonu Google Pixel 7a s hodinkami Amazfit Active
+   ověřit cestu jednoho záznamu spánku přes Zepp a Health Connect až do denního přehledu Miky.
+   Zkusit i situaci, kdy se PC zapne až odpoledne. Ověřit také dostupnost kroků a tréninků.
+3. **Spojení s PC.** Spárovat telefon doma, navázat na stejný rozhovor přes mobilní data
+   a Tailscale a po výpadku spojení doručit uloženou poznámku právě jednou.
+
+Pixel a Amazfit jsou první zkušební sestava. Podporu funkcí zjišťovat podle dostupných rozhraní,
+oprávnění a skutečně dostupných dat. Případné úpravy pro konkrétní zařízení oddělit od společné
+logiky, aby aplikaci mohli používat i lidé s jinými telefony a hodinkami.
+
+### První verze
+
+- **Úvodní obrazovka.** Zobrazit stav spojení, nejbližší připomínku a poslední rozhovor.
+  Nabídnout výrazné tlačítko mikrofonu a rychlé uložení poznámky z plochy telefonu.
+- **Rozhovory a projekty.** Pokračovat ve stejném rozhovoru na PC i v telefonu. Podporovat
+  psaní, hlasové otázky a čtení odpovědí do sluchátek. Umožnit přepnout výstup mezi PC
+  a telefonem, zastavit čtení a zopakovat poslední odpověď.
+- **Sdílet do Miky.** Přijmout odkaz, vybraný text, obrázek nebo PDF z nabídky sdílení Androidu.
+  Umožnit připojit zadání, vybrat rozhovor či projekt nebo položku odložit do schránky.
+  Stejně zpracovat hlasovou poznámku a fotografii pořízenou přímo v Mice.
+- **Dnes.** Spojit přehled kalendáře, úkolů a počasí pro zvolené místo s připomínkami,
+  výsledky naplánovaných úloh AI a povolenými souhrny z hodinek. Nabídnout hlasové přečtení.
+- **Upozornění.** Připomínku odložit, označit jako hotovou nebo na ni odpovědět. Sladit
+  stav přečtení a vyřízení s PC. Z výsledku úlohy AI umožnit přejít do souvisejícího rozhovoru.
+- **Hodinky a avatar.** Zahrnout kroky, spánek a tréninky podle dostupnosti. Při rozhovoru
+  zobrazit portrét Miky s mimikou a gesty. Jedním klepnutím spustit celoobrazovkový tanec
+  podle hudby z telefonu. Rozsah podpory přehrávačů upřesnit podle prototypu.
+
+### Připojení, párování a práce bez PC
+
+- **Doma i na cestách.** V domácí síti se připojit přímo k PC. Pro vzdálené spojení nejdřív
+  použít Tailscale. Umožnit zadat místní i vzdálenou adresu stejného PC. Mika má používat
+  stejné rozhraní přes HTTPS v obou sítích. Uživatel si může zvolit jinou VPN nebo zabezpečený
+  tunel, který zajistí dosažitelnost PC. Při změně poskytovatele zachovat spárování po ověření
+  identity PC. Vyzkoušet přechod z domácí Wi-Fi na mobilní data během rozhovoru.
+- **Párování.** Využít zkušenosti s [párováním Questu](docs/avatar.cs.md#mika-na-meta-quest-3s).
+  Na PC zobrazit jednorázový QR kód s krátkou platností. Svázat telefon s konkrétním uživatelem,
+  oddělit data a oprávnění jednotlivých lidí. Na PC umožnit odebrání přístupu starému telefonu
+  a připojení nového ke stejnému uživateli.
+- **Při výpadku spojení.** Ukázat poslední synchronizaci a čekající položky. Do šifrované
+  místní fronty ukládat poznámky, přílohy a povolené souhrny z hodinek. Po obnovení spojení
+  doručit i po restartu telefonu pouze dosud nepotvrzené položky. Opakované odeslání stejné
+  položky nesmí vytvořit kopii. U povelů s okamžitým účinkem, například zhasnutí světla,
+  rovnou oznámit nedostupnost PC a zabránit opožděnému provedení.
+- **Připomínky bez PC.** Nové připomínky uložené v telefonu i dříve synchronizované připomínky
+  doručit místně. Po spojení přenést i odložení a dokončení. Ověřit, že opakované připojení
+  znovu nevyvolá vyřízenou připomínku. Živý rozhovor s modelem na PC, vzdálené ovládání
+  a spuštění naplánovaných úloh AI vyžadují běžící a dostupnou Miku na PC.
+
+### 3D Mika a hudba z telefonu
+
+Výchozí scénář je poslech v **YouTube Music Premium** na telefonu. Uživatel pustí playlist,
+přepne do Miky a klepne na **Tanec**. Hudbu dál přehrává původní aplikace. Telefon místně
+vyhodnocuje rytmus a energii a vykresluje celou postavu. Tanec má fungovat i se sluchátky
+a vypnutým PC. SoundCloud a Spotify mají nižší prioritu. Hudbu z PC a místní MP3 nabídnout
+jako volitelné zdroje. Pro Quest zůstává hlavním zdrojem hudby PC.
+
+1. Vyzkoušet [Visualizer](https://developer.android.com/reference/android/media/audiofx/Visualizer)
+   a [AudioPlaybackCapture](https://developer.android.com/media/platform/av-capture).
+   Přehrávání na pozadí v rámci Premium samo o sobě nezaručuje dostupnost signálu pro analýzu.
+   U každé aplikace zjistit, zda Mika získá použitelný signál, jak reaguje na pauzu a změnu
+   skladby a jak přesně došlapuje v rytmu, který uživatel slyší. Změřit zpoždění Bluetooth.
+   Pokud signál chybí, zobrazit důvod, je-li známý. Pro hudbu v místnosti nabídnout mikrofon
+   po výslovném zapnutí. Při poslechu ve sluchátkách na mikrofon automaticky nepřepínat.
+2. Navázat na [společné animace](web/avatar-performance.mjs) a [tanec na Questu](web/quest-dance.mjs).
+   Využít stávající model VRM, mimiku, pohyb rtů, gesta a taneční pohyby. Pro volitelný zdroj
+   z PC přenášet údaje o rytmu a energii a postavu vykreslovat v telefonu.
+3. V klidu ponechat pózu s občasným krátkým pohybem. Při čtení chatu se skrytou postavou,
+   přepnutí do jiné aplikace nebo zamknutí telefonu zastavit vykreslování i analýzu pro tanec.
+
+### Další náměty po první verzi
+
+- **Dálkové ovládání.** Pozastavit hudbu na PC a přes stávající napojení Miky na Home Assistant
+  ovládat povolená zařízení v domácnosti.
+- **Hodinky.** Začít akcemi **Odložit**, **Hotovo** a **Přehrát v telefonu** v oznámeních.
+  Podle možností systému hodinek zvážit nahrání krátké hlasové poznámky přímo ze zápěstí.
+- **Kalendáře a poloha.** Využít stávající propojení s Googlem, doplnit vybrané kalendáře
+  dostupné jen v telefonu a vytvoření připomínky z události. Z místa sdíleného z map vytvořit
+  připomínku při příchodu, kterou telefon doručí i bez PC.
+- **Reakce na události.** V nastavení Miky umožnit upravit reakce na příchod domů, připojení
+  sluchátek nebo doručení záznamu spánku. Podle přítomnosti z Home Assistantu směrovat oznámení
+  na telefon a po návratu nabídnout souhrn. Hlasové povely ponechat upravitelné v reakcích.
+
+### Případná pozdější optimalizace
+
+Měření spotřeby a výkonu odložit až na případnou optimalizaci po první verzi. Tehdy při stejném
+jasu, hudbě a zvukovém výstupu porovnat tři půlhodinové běhy se statickou postavou a s tancem
+při 20 a 30 snímcích za sekundu. Porovnat spotřebu navíc oproti statické postavě, zahřívání
+a plynulost ke konci každého běhu. U portrétu při řeči vyzkoušet 20 snímků za sekundu.
+Při poklesu výkonu zvážit nejprve snížení rozlišení 3D obrazu, poté snímkové frekvence.
 
 ## 💡 Ovládání prohlížeče a aplikací ve Windows
 
@@ -241,7 +355,23 @@ Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budou
 
 ## 💡 Synchronizace s daty z hodinek
 
-Preferovanou cestou je vlastní mobilní aplikace. Podrobnosti jsou v místních poznámkách `.local/mobile-app.md`.
+**Hodinky → aplikace výrobce → Health Connect → mobilní Mika → Mika na PC.** Přenos začlenit
+do [mobilní aplikace](#-mobilní-aplikace). U hodinek Amazfit ověřit, které údaje Zepp skutečně
+zapisuje do Health Connect a jak dlouho po synchronizaci hodinek se objeví.
+
+- **Denní přehled.** Ráno ukázat délku spánku, čas probuzení a srovnání s obvyklým týdnem.
+  Přes den zobrazit kroky, vzdálenost a zbývající část vlastního cíle. U tréninků shrnout druh,
+  počet a délku za den a porovnat týdny. Tep doplnit později podle dostupnosti a využití.
+- **Dostupnost údajů.** U každého údaje zobrazit zdroj a čas poslední aktualizace. Rozlišit
+  chybějící záznam od nulové hodnoty. U kroků a spánku využít souhrny Health Connect s prioritou
+  zdrojů, aby se překrývající měření telefonu a hodinek nezapočítala dvakrát.
+- **Synchronizace.** Podle možností Androidu číst změny na pozadí a doplnit je také při otevření
+  aplikace. Počítat se zpožděním, dodatečnými opravami a výměnou zařízení. Pozdě doručený spánek
+  přiřadit ke správnému dni a aktualizovat přehled. Pro chybějící údaje zvážit přímou integraci
+  výrobce, u Amazfitu například přes Zepp OS.
+- **Soukromí.** Každý uživatel zvolí, které údaje smí mobil číst a které souhrny smí poslat
+  na PC. Ve výchozím stavu zpracovat souhrny místně. Pro předání údajů online modelu vyžádat
+  samostatný souhlas. Při odvolání oprávnění zastavit i odesílání čekajících údajů.
 
 ## 💡 Uchování diktátů mezi otevřeními pracovního okna
 
@@ -356,7 +486,7 @@ Námět z 6. listopadu 2026; po dohodě s uživatelem odloženo, nyní neimpleme
 
 ## ❌ Ovládání gesty před kamerou
 
-Zajímavý námět, zavržený uživatelem 17. listopadu 2026; neimplementovat. Původní návrh zahrnoval zamávání pro oslovení Miky a zvednutou dlaň pro zastavení čtení. Uživatel při běžném rozhovoru gestikuluje a ovládání gesty raději vypíná; riziko nechtěného spouštění převažuje nad přínosem. Toto rozhodnutí se týká ovládání Miky gesty zachycenými kamerou, nikoli animovaných gest avatara, detekce přítomnosti nebo výslovného pořízení fotografie. Vestavěné ovládání gesty kamery PIXY je samostatná funkce kamery.
+Zajímavý námět, zavržený uživatelem 17. listopadu 2026; neimplementovat. Původní návrh zahrnoval zamávání pro oslovení Miky a zvednutou dlaň pro zastavení čtení. Uživatel při běžném rozhovoru gestikuluje a ovládání gesty raději vypíná; riziko nechtěného spouštění převažuje nad přínosem. Toto rozhodnutí se týká ovládání Miky gesty zachycenými kamerou, nikoli animovaných gest avatara, detekce přítomnosti nebo výslovného pořízení fotografie. Ovládání rukama ve [smíšené realitě na Questu](docs/avatar.cs.md#ovládání-v-mr) využívá sledování rukou headsetem. Vestavěné ovládání gesty kamery PIXY je samostatná funkce kamery.
 
 ## ❌ Podpora MMD vedle VRM
 

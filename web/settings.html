@@ -512,6 +512,66 @@
       </p>
     </details>
   </details>
+  <details id="vrPanel" class="card settings-panel" aria-labelledby="vrHeading">
+    <summary id="vrHeading">VR headset</summary>
+    <label class="checkbox">
+      <input id="vrSpeakers" type="checkbox" />
+      Use VR headset speakers when available
+    </label>
+    <p class="hint">
+      The paired headset can hear everything on the default Windows output, including notifications.
+      PC playback continues.
+    </p>
+    <div class="appearance-grid">
+      <div>
+        <label for="vrAudioReserveMs">PCM audio reserve (ms)</label>
+        <input id="vrAudioReserveMs" type="number" min="50" max="1000" step="1" required />
+      </div>
+      <div>
+        <label for="vrAudioLimitMs">PCM queue limit (ms)</label>
+        <input id="vrAudioLimitMs" type="number" min="60" max="1200" step="1" required />
+      </div>
+    </div>
+    <p class="hint">
+      A smaller reserve reduces delay but can cause more dropouts. Above the limit, the headset
+      skips older audio to restore the reserve.
+    </p>
+    <label class="checkbox">
+      <input id="vrMicrophone" type="checkbox" />
+      Use the VR headset microphone when available
+    </label>
+    <p class="hint">
+      With speech recognition enabled, Mika starts listening through the paired headset. When
+      disconnected, the previous PC listening mode is restored.
+    </p>
+    <p id="vrStatus" role="status"></p>
+    <p id="vrAudioStats" class="hint" data-i18n-ignore hidden></p>
+    <div id="vrNetwork" hidden>
+      <label for="vrAddress">PC address on the home network</label>
+      <select id="vrAddress"></select>
+      <p class="hint">
+        Enable only on a trusted home network. Mika reconnects automatically on startup.
+      </p>
+      <button type="button" class="secondary" id="vrEnable">Enable local pairing</button>
+    </div>
+    <div id="vrDetails" hidden>
+      <p>
+        <span>Open in Quest Browser</span>
+        <strong id="vrUrl" data-i18n-ignore></strong>
+      </p>
+      <p id="vrPairing">
+        <span>Pairing code</span>
+        <strong id="vrCode" data-i18n-ignore></strong>
+      </p>
+      <details>
+        <summary>Certificate fingerprint (SHA-256)</summary>
+        <output id="vrFingerprint" data-i18n-ignore></output>
+      </details>
+    </div>
+    <button type="button" class="secondary" id="vrForget" hidden>
+      Forget headset and disable connection
+    </button>
+  </details>
   <details id="musicPanel" class="card settings-panel" aria-labelledby="musicHeading">
     <summary id="musicHeading">Music analysis</summary>
     <div class="music-command-row">
@@ -2096,7 +2156,15 @@ Konec</textarea>
             </div>
             <div data-reaction-part="parts">
               <fieldset class="form-fieldset event-animations" data-field="clickParts">
-                <legend>Double-click areas</legend>
+                <legend>Double-click areas and Quest interactions</legend>
+                <label class="checkbox">
+                  <input type="checkbox" value="headStroke" />
+                  <span>Quest · Stroke the head</span>
+                </label>
+                <label class="checkbox">
+                  <input type="checkbox" value="highFive" />
+                  <span>Quest · High five</span>
+                </label>
                 <label class="checkbox">
                   <input type="checkbox" value="any" />
                   <span>Anywhere on avatar</span>
@@ -2384,10 +2452,26 @@ Konec</textarea>
           Lip movement follows the assistant's speech. Try “Play sample” in Response voice.
         </p>
         <div class="avatar-library">
-          <label for="avatarModel">Selected avatar</label>
-          <select id="avatarModel" disabled>
-            <option value="builtin">Sample avatar · pixiv</option>
-          </select>
+          <label id="avatarModelLabel" for="avatarModel">Selected avatar</label>
+          <button
+            type="button"
+            id="avatarModel"
+            popovertarget="avatarOptions"
+            aria-haspopup="listbox"
+            aria-labelledby="avatarModelLabel avatarModelName"
+            disabled
+          >
+            <span id="avatarModelName" data-i18n-ignore></span>
+            <span class="ph-light ph-caret-down" aria-hidden="true"></span>
+          </button>
+          <div
+            id="avatarOptions"
+            class="pulldown-options"
+            role="listbox"
+            aria-labelledby="avatarModelLabel"
+            popover="auto"
+            data-i18n-ignore
+          ></div>
           <p
             id="avatarModelWarning"
             class="hint error avatar-model-warning"
