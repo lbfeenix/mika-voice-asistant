@@ -6,6 +6,7 @@ import { QuestConnection, QuestVoice } from '../web/quest-voice.mjs';
 import { AvatarPerformance } from '../web/avatar-performance.mjs';
 import { systemAnimations } from '../web/avatar-system.mjs';
 import { QuestMotion } from '../web/quest-motion.mjs';
+import { receiveMusic } from '../web/quest-dance.mjs';
 import { QuestRoom } from '../web/quest-room.mjs';
 import { statusPanel } from '../web/quest-panel.mjs';
 import { QuestAvatar } from '../web/quest-avatar.mjs';
@@ -652,6 +653,92 @@ test('controllers share the same disk, rim, click and voice assignments as hands
   assert.deepEqual(events, ['face', 'record', 'send']);
 });
 
+test('phone receives desktop beats without a headset and stops when sharing is disabled', async () => {
+  const callbacks = {};
+  const timers = new Map();
+  const updates = [];
+  let sharing = true;
+  const window = {
+    HlasSettings: { csrf: 'local' },
+    addEventListener: (name, callback) => {
+      callbacks[name] = callback;
+    },
+  };
+  const context = {
+    window,
+    performance: { now: () => 0 },
+    crypto,
+    AbortSignal,
+    console,
+    document: { getElementById: () => null },
+    setTimeout: (callback, ms) => timers.set(callback, ms),
+    clearTimeout: (callback) => timers.delete(callback),
+    fetch: async (_path, options) => {
+      updates.push(JSON.parse(options.body));
+      return {
+        ok: true,
+        json: async () => ({ active: false, phoneMusic: sharing, results: {} }),
+      };
+    },
+  };
+  runInNewContext(readFileSync('web/quest-link.js', 'utf8'), context);
+  await new Promise(setImmediate);
+  callbacks['hlas:music-state']({ detail: { running: true } });
+  await new Promise(setImmediate);
+  const beat = (time) =>
+    callbacks['hlas:music-features']({
+      detail: { features: { time, energy: 0.8, bpm: 120 } },
+    });
+  const poll = async () => {
+    [...timers.keys()].at(-1)();
+    await new Promise(setImmediate);
+  };
+  beat(1);
+  beat(2);
+  sharing = false;
+  await poll();
+  assert.equal(updates.at(-1).phoneFeatures.time, 2);
+  assert.equal(updates.at(-1).features, null);
+  beat(3);
+  await poll();
+  assert.equal(updates.at(-1).phoneFeatures, null);
+});
+
+test('remote music survives slow polling, drops stale beats and resumes on fresh input', () => {
+  const { vrm, bones } = model();
+  const motion = new QuestMotion(vrm, bones);
+  const voice = { motion, lifetime: new AbortController() };
+  motion.configure({ events: {}, motions: [], dance: { intensity: 1 } }, assert.fail);
+  const features = {
+    time: 1,
+    energy: 0.8,
+    bands: { bass: 0.4, mid: 0.3, treble: 0.2 },
+    bpm: 120,
+    confidence: 1,
+    phase: 0,
+    silent: false,
+  };
+  const update = (time) =>
+    receiveMusic(motion.music, { running: true, features: { ...features, time } });
+  for (let frame = 0; frame < 720; frame++) {
+    if (frame % 24 === 0) update(frame / 60);
+    motion.update(1 / 60, null, voice);
+    if (frame > 120) assert.ok(motion.music.dance.weight > 0.3);
+  }
+  for (let frame = 0; frame < 120; frame++) {
+    update(696 / 60);
+    motion.update(1 / 60, null, voice);
+  }
+  assert.equal(motion.music.dance.enabled, false);
+  for (let frame = 0; frame < 90; frame++) {
+    if (frame % 10 === 0) update(0.01 + frame / 60);
+    motion.update(1 / 60, null, voice);
+  }
+  assert.ok(motion.music.dance.weight > 0.3);
+  receiveMusic(motion.music, { running: false });
+  assert.equal(motion.music.dance.enabled, false);
+});
+
 test('PC features drive MR dancing and stop on expiry', () => {
   const { vrm, bones } = model();
   const motion = new QuestMotion(vrm, bones);
@@ -846,6 +933,41 @@ test('gaze follows headset height and horizontal position relative to a rotated 
   motion.configure({ idle: true, motions: [], events: {} }, assert.fail);
   assert.ok(look(2.6) < -0.15);
   assert.ok(look(0.7) > 0.15);
+});
+
+test('the paired avatar updates settings in place and releases the previous skeleton', async () => {
+  let selected = 'first';
+  let loads = 0;
+  let intensity = 1;
+  const avatar = new QuestAvatar(async () => {
+    loads++;
+    return model();
+  });
+  const connection = {
+    request(path) {
+      if (path === '/avatar/selection') return { id: selected };
+      assert.equal(path, '/animations');
+      return { idle: true, events: {}, motions: [], dance: { intensity } };
+    },
+  };
+  await avatar.synchronize(connection);
+  const first = avatar.vrm;
+  const motion = avatar.motion;
+  motion.playGesture('question-end', 0);
+  intensity = 0.6;
+  await avatar.synchronize(connection);
+  assert.equal(avatar.vrm, first);
+  assert.equal(loads, 1);
+  assert.equal(motion.settings.dance.intensity, intensity);
+  assert.ok(motion.gestures.current);
+  selected = 'second';
+  await avatar.synchronize(connection);
+  assert.equal(loads, 2);
+  assert.equal(avatar.motion, motion);
+  assert.equal(motion.gestures.current, null);
+  assert.equal(first.scene.parent, null);
+  assert.equal(avatar.root.children.length, 1);
+  assert.equal(avatar.id, selected);
 });
 
 test('avatar synchronization preserves the floor anchor, ignores stale loads and retries failures', async () => {

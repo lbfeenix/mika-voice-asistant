@@ -75,6 +75,7 @@
     'dailyBriefingDate',
     'dailyBriefingTasks',
     'dailyBriefingWeather',
+    'watchSummariesInChat',
     'googleTaskReminders',
     'localCommandsLLM',
     'profileEnabled',

@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import { Object3D, Quaternion, Vector3 } from 'three';
-import { AvatarPoseFrame } from '../web/avatar-pose.mjs';
+import { applyIdlePose, AvatarPoseFrame } from '../web/avatar-pose.mjs';
 
 const bones = Object.fromEntries(
   ['hips', 'spine', 'chest', 'head', 'leftHand'].map((name) => [name, new Object3D()]),
 );
+applyIdlePose(bones, 1, true, false, null);
+assert.notEqual(bones.head.rotation.y, 0);
+assert.notEqual(bones.chest.rotation.x, 0);
+applyIdlePose(bones, 1, false, false, null);
+assert.equal(bones.head.rotation.y, 0);
+assert.equal(bones.chest.rotation.x, 0);
+
 const frame = new AvatarPoseFrame();
 frame.bind(bones);
 const entries = frame.entries,

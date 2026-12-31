@@ -19,6 +19,11 @@ npm run test:js
 Případně přímo `node tests/run-js.cjs`. Tento spouštěč nastaví pracovní adresář projektu i při spuštění odjinud.
 JavaScriptové testy potřebují vývojové závislosti z `npm ci`.
 
+Pro [Android](../docs/mobile.cs.md#sestavení-testovacího-apk-ve-windows) připrav prostředky avatara
+a spusť `.\mobile\gradlew.bat -p mobile :app:testDebugUnitTest`. Test párování v `androidTest`
+vyžaduje zařízení nebo emulátor s přístupem k testovacímu serveru na `127.0.0.1` a argument
+`testQr` s jednorázovými párovacími údaji ve formátu Base64 URL. Bez argumentu se test přeskočí.
+
 Pro uložení výstupu testů nejprve vytvoř adresář `logs/` a přesměruj do něj oba výstupní proudy:
 
 ```powershell

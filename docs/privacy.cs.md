@@ -13,6 +13,23 @@ Online služby Miky jsou určeny pouze dospělým. Děti musí používat místn
 - Mika neposílá tvoje rozhovory, nahrávky, přihlašovací údaje ani profil automaticky vývojáři. Diagnostické logy, pokud je zapneš, a soubory sdílené s podporou mohou obsahovat citlivý obsah. Před sdílením jej odstraň. Dotazy k ochraně soukromí v Mice můžeš řešit prostřednictvím repozitáře, případné citlivé detaily řeš soukromě podle jeho bezpečnostních pravidel. Dotazy k údajům odeslaným poskytovatelům směřuj také na příslušného poskytovatele.
 - Nastavení, historii a zálohy spravuj v aplikaci podle [návodu k nastavení](settings.cs.md) a [správě rozhovorů](conversation.cs.md).
 
+## Spárovaná zařízení
+
+Při párování předá [Android](mobile.cs.md) počítači název modelu telefonu pro seznam zařízení.
+Všechny spárované telefony mají přístup ke stejným datům Miky. Telefon šifruje místní kopii
+dat a čekající položky klíčem z Android Keystore. Přístup můžeš odebrat na PC. Pro vymazání
+místní kopie použij volbu odpojení v telefonu.
+
+S otázkou může telefon poslat čas, časové pásmo a po udělení oprávnění i přibližnou polohu.
+Systémové hlasové služby Androidu mohou používat internet. V režimu **MIKA PC** se zvuk pro přepis
+a text pro syntézu předávají službě vybrané na počítači. [Quest](avatar.cs.md#mika-na-meta-quest-3s)
+používá čas a výchozí místo z PC.
+
+Čtení údajů z Health Connect a odesílání denních souhrnů na PC nastavuješ zvlášť pro každý údaj.
+Sdílení s PC i přidávání souhrnů do rozhovoru jsou ve výchozím stavu vypnuté. Po zapnutí druhé
+volby dostává vybraný model včetně online služeb s každou otázkou dostupné souhrny za posledních
+sedm dní. Vypnutí volby zastaví přidávání souhrnů k dalším otázkám. Odpovědi v historii zůstanou.
+
 ## Místní a online zpracování
 
 Gemini TTS je v současném vydání dočasně deaktivované z právních důvodů a žádné požadavky této integrace se Googlu neodesílají.

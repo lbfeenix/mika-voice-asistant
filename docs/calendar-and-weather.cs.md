@@ -137,8 +137,8 @@ Při cestování se předává také časové pásmo prohlížeče. Souřadnice 
 odpověď zpracuje model s webovým vyhledáváním.
 
 Geolokace potřebuje povolení prohlížeče a bezpečný kontext (HTTPS nebo lokální loopback).
-Současný server je stále dostupný jen na tomto PC přes `127.0.0.1`; mobilní přístup po síti a HTTPS zatím nejsou nastavené.
-Tato změna připravuje práci s polohou pro mobil, sama aplikaci na mobilu nezpřístupňuje.
+Webové rozhraní běží na PC přes `127.0.0.1`. [Aplikace pro Android](mobile.cs.md#poloha-a-čas-v-rozhovoru)
+může přes vlastní rozhraní HTTPS poslat s otázkou přibližnou polohu telefonu.
 Viz [Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/getCurrentPosition).
 Ověření: `node tests/test_location.cjs`, `python -m unittest tests.test_location`.
 Lokální kontroly: `node tests/test_web_frontend.cjs`, `node tests/test_settings_view.cjs`,

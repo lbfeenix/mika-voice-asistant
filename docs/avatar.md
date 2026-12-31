@@ -73,6 +73,9 @@ Both options default to off. You can switch each one independently while connect
   the query as on the PC, including its local time and time zone. Unless you specify another
   location, she uses the default town or address from your profile. Browser location is unused
   in this mode.
+  Home Assistant, calendar, memory and reminders use the same PC settings as web chat.
+  For voice commands, Quest reads the current confirmation even when the command is omitted
+  from history. Drafting a development task requires the editor on the PC.
 - The connection uses a private network address, HTTPS and direct WebRTC between devices.
   Your router must allow TCP on port 8766 and direct UDP traffic between the devices.
   Check client isolation on Wi-Fi extenders. The page tries to reconnect after an interruption.

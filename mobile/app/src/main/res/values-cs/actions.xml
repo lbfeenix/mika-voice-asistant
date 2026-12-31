@@ -1,0 +1,18 @@
+<resources>
+    <string name="answer_failed">Mika nedokončila odpověď. Před opakováním příkazu zkontroluj rozhovor.</string>
+    <string name="mark_read">Označit jako přečtené</string>
+    <string name="read_status">Přečteno</string>
+    <string name="all_chats">Všechny rozhovory</string>
+    <string name="unknown_project">V posledních 50 rozhovorech nejsou k projektu žádné odkazy.</string>
+    <string name="health_summary">Souhrn z hodinek</string>
+    <string name="privacy_phone">Odpojit tento telefon</string>
+    <string name="forget_phone">Smazat párování, uložená data z PC i neodeslané položky na tomto telefonu?</string>
+    <string name="erase">Smazat data v telefonu</string>
+    <string name="answer_pending">Otázka byla doručena. Na odpověď se stále čeká. Rozhovor zkontroluješ obnovením.</string>
+    <string name="health_error">Health Connect je nedostupný</string>
+    <string name="open_result">Otevřít související rozhovor</string>
+    <string name="new_messages">Nové odpovědi</string>
+    <string name="reminder_result">Výsledky úloh</string>
+    <string name="voice_missing">Rozpoznávání řeči není dostupné</string>
+    <string name="clear_draft">Vymazat koncept</string>
+</resources>

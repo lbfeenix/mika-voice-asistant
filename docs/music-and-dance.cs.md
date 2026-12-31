@@ -2,6 +2,12 @@
 
 [Přehled dokumentace](../README.cs.md)
 
+## Tanec v telefonu
+
+V nastavení **Telefon s Androidem** zapni sdílení rytmu a na PC spusť analýzu hudby. Telefon
+přebírá tempo, fázi a energii jednotlivých pásem. Analýzu na PC ovládáš z počítače.
+[Další zdroje a samostatný tanec](mobile.cs.md#na-cestách) vybereš přímo v telefonu.
+
 ## Místní MP3 přehrávač
 
 V **Nastavení → Přehrávání hudby** zadej úplnou cestu k základnímu adresáři. Mika na pozadí

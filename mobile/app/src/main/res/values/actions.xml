@@ -1,0 +1,18 @@
+<resources>
+    <string name="answer_failed">Mika could not complete the reply. Check the conversation before repeating a command.</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="read_status">Read</string>
+    <string name="all_chats">All conversations</string>
+    <string name="unknown_project">No linked conversations in the last 50 chats.</string>
+    <string name="health_summary">Watch summary</string>
+    <string name="privacy_phone">Disconnect this phone</string>
+    <string name="forget_phone">Erase the pairing, cached PC data and pending items on this phone?</string>
+    <string name="erase">Erase phone data</string>
+    <string name="answer_pending">Question delivered. The answer is still pending. Refresh to check the conversation.</string>
+    <string name="health_error">Health Connect unavailable</string>
+    <string name="open_result">Open related conversation</string>
+    <string name="new_messages">New replies</string>
+    <string name="reminder_result">Scheduled results</string>
+    <string name="voice_missing">Speech recognition unavailable</string>
+    <string name="clear_draft">Clear draft</string>
+</resources>

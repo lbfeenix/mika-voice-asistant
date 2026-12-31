@@ -74,6 +74,9 @@ Obě volby jsou ve výchozím stavu vypnuté a lze je měnit samostatně během 
   webového vyhledávání z PC. Dotaz sestavuje stejně jako na PC, včetně místního času
   a časového pásma počítače. Použije **Výchozí obec nebo adresu** z profilu, pokud v otázce
   neuvedeš jiné místo. Polohu z prohlížeče v tomto režimu Mika nezjišťuje.
+  Propojení s Home Assistantem, kalendářem, pamětí a připomínkami řídí stejné nastavení na PC
+  jako ve webovém chatu. Quest u hlasových příkazů přečte aktuální potvrzení, i když se příkaz
+  do historie neukládá. Návrh vývojového úkolu vyžaduje editor na PC.
 - Spojení používá adresu v soukromé síti, HTTPS a přímý přenos WebRTC bez externí služby.
   Router musí propouštět TCP na portu 8766 a přímou komunikaci mezi zařízeními přes UDP.
   U opakovače Wi-Fi zkontroluj izolaci klientů. Po výpadku se stránka zkusí znovu připojit.

@@ -28,6 +28,7 @@ class MediaHost:
             "sources": self.music.sources,
             "start": self.music.start,
             "snapshot": self.music.snapshot,
+            "mobile_features": self.music.mobile_features,
             "stop": self.music.stop,
             "pause": self.music.pause,
             "open_pcm": self.open_pcm,
@@ -105,6 +106,9 @@ class RemoteMusic:
 
     def snapshot(self, session, after=None):
         return self.request("snapshot", session, after)
+
+    def mobile_features(self):
+        return self.request("mobile_features")
 
     def pause(self):
         self.request("pause")

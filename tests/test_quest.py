@@ -330,10 +330,37 @@ class QuestConversation(unittest.TestCase):
         transcript = "Miko, jaké je dnes počasí?"
         self.assertTrue(mika.avatar().startswith(b"glTF"))
         store = server.data_store()
-        store.patch_settings({"staticLocation": "Brno", "webSearch": True})
-        self.assertEqual(mika.answer(bytes(16000)), ["Spoken answer."])
+        store.patch_settings(
+            {
+                "staticLocation": "Brno",
+                "webSearch": True,
+                "localCommandsLLM": True,
+                "developmentProjectPath": directory,
+                "googleAgendaSources": {
+                    "connectionId": "a" * 32,
+                    "calendarIds": ["selected"],
+                    "taskListIds": [],
+                },
+            }
+        )
+        home = Mock()
+        catalog = [{"type": "namespace", "name": "home_assistant", "tools": []}]
+        connection = Mock()
+        connection.acquire.return_value = {"client": home, "tools": catalog}
+        with (
+            patch.object(server, "home_connection_settings", return_value={"enabled": True}),
+            patch.object(server, "HOME_CONNECTION", connection),
+        ):
+            self.assertEqual(mika.answer(bytes(16000)), ["Spoken answer."])
         auth.answer.assert_called_once()
         options = auth.answer.call_args.kwargs
+        self.assertIs(options["home_client"], home)
+        self.assertIs(options["home_tools"], catalog)
+        self.assertIn("mcp_tools", options)
+        self.assertIn("create_reminder", options["local_tools"].names)
+        self.assertIn("save_memory", options["local_tools"].names)
+        self.assertNotIn("draft_development_task", options["local_tools"].names)
+        self.assertNotIn("run_local_event", options["local_tools"].names)
         clock = options["client_clock"]
         self.assertIn("local", clock)
         self.assertIn("offset_minutes", clock)
@@ -381,6 +408,22 @@ class QuestConversation(unittest.TestCase):
         self.assertEqual(mika.chat({"question": "Hello"}), ["Answer."])
         with self.assertRaises(quest.QuestError):
             mika.chat({"question": "Hello"})
+
+    def test_reminder_uses_its_own_confirmation_instead_of_the_previous_answer(self):
+        mika = quest.Mika(0)
+        mika.request = Mock(side_effect=[{"phase": "idle", "conversation_id": "chat"}, {"turn": 7}])
+        mika.wait = Mock(
+            return_value={
+                "conversation_id": "chat",
+                "reaction": {"event": "reminder-created", "text": "Reminder saved."},
+                "history": [{"role": "assistant", "content": "Previous answer."}],
+            }
+        )
+        self.assertEqual(mika.chat({"question": "Remind me at noon."}), ["Reminder saved."])
+        self.assertFalse(mika.request.call_args.args[1]["browser_actions"])
+        mika.request.side_effect = [{"phase": "idle", "conversation_id": "chat"}, {"turn": 8}]
+        mika.wait.return_value["reaction"]["text"] = ""
+        self.assertEqual(mika.chat({"question": "Cancel the reminder."}), [])
 
     def test_another_turn_cannot_supply_the_answer(self):
         mika = quest.Mika(0)

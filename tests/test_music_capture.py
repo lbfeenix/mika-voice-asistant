@@ -115,6 +115,21 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaises(MusicCaptureError):
             self.capture.snapshot(SESSION)
 
+    def test_phone_reads_only_fresh_features_without_extending_the_desktop_lease(self):
+        self.assertIsNone(self.capture.mobile_features()["frame"])
+        self.start()
+        deadline = self.capture.deadline
+        self.provider.on_frame(0.1, [-45] * 1024, 48000)
+        packet = self.capture.mobile_features()["frame"]
+        self.assertEqual(packet["rms"], 0.1)
+        self.assertNotIn("samples", packet)
+        self.now += 0.4
+        self.assertIsNone(self.capture.mobile_features()["frame"])
+        self.assertEqual(self.capture.deadline, deadline)
+        self.now = deadline + 0.1
+        self.assertIsNone(self.capture.mobile_features()["frame"])
+        self.assertIsNone(self.capture.session)
+
     def test_discovery_waits_for_other_native_operations(self):
         entered = threading.Event()
         original = self.provider.devices

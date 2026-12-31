@@ -2,6 +2,12 @@
 
 [Documentation index](../README.md)
 
+## Dancing on the phone
+
+Enable rhythm sharing under **Android phone** and start music analysis on the PC. The phone
+receives tempo, phase and energy per frequency band. Control the analysis on the PC.
+Choose [other sources or solo dance](mobile.md#on-the-go) directly on the phone.
+
 ## Local MP3 player
 
 Enter the full path to your music root folder in **Settings → Music playback**. Mika builds a

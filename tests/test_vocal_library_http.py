@@ -38,7 +38,8 @@ class VocalLibraryHTTPTests(unittest.TestCase):
         self.methods = [
             node
             for node in handler.body
-            if isinstance(node, ast.FunctionDef) and node.name in ("do_GET", "do_POST")
+            if isinstance(node, ast.FunctionDef)
+            and node.name in ("do_GET", "do_POST", "_handle_post")
         ]
         self.generation_failure = None
         self.voice = "elevenlabs:cs:fixture"
@@ -120,6 +121,7 @@ class VocalLibraryHTTPTests(unittest.TestCase):
             connection=SimpleNamespace(settimeout=lambda *args: None),
             reply=lambda *args: replies.append(args),
         )
+        fake._handle_post = namespace["_handle_post"].__get__(fake)
         namespace["do_GET" if body is None and raw is None else "do_POST"](fake)
         return replies[0]
 

@@ -58,6 +58,10 @@ export class QuestMotion extends AvatarPerformance {
   }
 
   bind(vrm, bones) {
+    if (this.vrm) {
+      this.automation.suspend();
+      this.clear();
+    }
     super.bind(vrm, bones);
     this.music.bind(vrm, bones);
   }

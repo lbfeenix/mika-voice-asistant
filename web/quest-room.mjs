@@ -1,3 +1,5 @@
+import { receiveMusic } from './quest-dance.mjs';
+
 export class QuestRoom {
   constructor(voice, visible, focused = visible) {
     this.voice = voice;
@@ -23,17 +25,8 @@ export class QuestRoom {
     );
   }
 
-  receiveMusic({ features, running }) {
-    if (!this.visible()) return;
-    const music = this.motion.music;
-    if (features && features.time !== this.lastTime) {
-      this.lastTime = features.time;
-      music.configure(true);
-      music.feed(features);
-    } else if (!features && !running) {
-      this.lastTime = null;
-      music.configure(false);
-    }
+  receiveMusic(update) {
+    if (this.visible()) receiveMusic(this.motion.music, update);
   }
 
   receive(update) {

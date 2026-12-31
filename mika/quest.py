@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
+from mika.remote_avatar import animation_settings, motion_rules
 from mika.animation_interactions import HEADSET_TARGETS
 from mika.config_defaults import load_defaults, merge_defaults
 from mika.http_requests import discard_small_request_body
@@ -216,62 +217,9 @@ class Mika:
     def animation_settings(self):
         config = self.request("/api/settings")
         values = merge_defaults(config["defaults"], config["values"])
-        events = {
-            item["event"]: {key: item[key] for key in ("id", "animations", "selection", "cooldown")}
-            for item in config["eventDefinitions"]
-            if item["enabled"]
-            and item["event"]
-            in (
-                "idle",
-                "thinking",
-                "speaking",
-                "question-input-completed",
-                "music-dance",
-                "person-present",
-                "person-absent",
-                "reminder-fired",
-                "reminder-created",
-                "reminder-cancelled",
-                "error",
-                "rejection",
-            )
-        }
-        ids = {identifier for event in events.values() for identifier in event["animations"]}
-        ids.update(
-            rule["animation"]
-            for rule in values["emojiMappings"]
-            if rule["enabled"] and rule.get("animation")
+        return animation_settings(
+            values, config["eventDefinitions"], lambda: self.request("/api/animations")
         )
-        states = values["companionStates"]
-        ids.update(
-            state[key]
-            for state in states
-            for key in ("entryAnimation", "animation", "exitAnimation")
-            if state.get(key)
-        )
-        return {
-            "states": states,
-            "dance": {
-                "intensity": float(values["musicDanceIntensity"]),
-                "rhythm": values["musicDanceRhythm"],
-                "randomTurning": values["musicDanceRandomTurning"],
-                "tolerance": values["musicBpmTolerance"],
-                "timing": {
-                    "hold": values["musicTempoHold"],
-                    "fade": values["musicTempoFade"],
-                    "attack": values["musicDanceAttack"],
-                    "release": values["musicDanceRelease"],
-                },
-            },
-            "idle": values["avatarIdle"],
-            "lookAt": values["avatarLookAt"],
-            "emotions": values["avatarEmotions"],
-            "enabled": values["avatarRandomIdle"],
-            "min": values["avatarIdleMin"],
-            "max": values["avatarIdleMax"],
-            "events": events,
-            "motions": self.motions(sorted(ids), values, assigned_only=True),
-        }
 
     def prepare_reaction(self, definition, language, values):
         def choose(items, last):
@@ -293,30 +241,9 @@ class Mika:
         return {"id": key, "motions": motions, "timing": definition["timing"], "text": text}
 
     def motions(self, ids, values, *, assigned_only=False):
-        motions = []
-        imported = {}
-        if any(not identifier.startswith("system-") for identifier in ids):
-            imported = {
-                item["id"]: item["rules"] for item in self.request("/api/animations")["items"]
-            }
-        for identifier in ids:
-            if identifier.startswith("system-"):
-                rules = values["systemAnimationRules"].get(identifier[7:], {})
-            else:
-                if assigned_only and identifier not in imported:
-                    continue
-                rules = imported.get(identifier, {})
-            motions.append(
-                {
-                    "id": identifier,
-                    "rules": {
-                        name: rules[name]
-                        for name in ("repeatCount", "heightOffsetCm", "intensity", "danceBpm")
-                        if name in rules
-                    },
-                }
-            )
-        return motions
+        return motion_rules(
+            ids, values, lambda: self.request("/api/animations"), assigned_only=assigned_only
+        )
 
     def answer(self, pcm):
         if self.default_chat_model is None:
@@ -342,19 +269,24 @@ class Mika:
         if current["phase"] in ("answering", "cancelling"):
             raise QuestError("Mika is still answering.")
         conversation = current["conversation_id"]
-        turn = self.request("/api/chat/send", {**request, "conversation_id": conversation})
+        turn = self.request(
+            "/api/chat/send", {**request, "conversation_id": conversation, "browser_actions": False}
+        )
         chat = self.wait("/api/chat/status", "turn", turn["turn"])
-        history = chat["history"]
         if (
-            (
-                chat["conversation_id"] != conversation
-                and chat.get("automatic_conversation_from") != conversation
-            )
-            or not history
-            or history[-1]["role"] != "assistant"
+            chat["conversation_id"] != conversation
+            and chat.get("automatic_conversation_from") != conversation
         ):
             raise QuestError("No spoken answer available. Check Mika on the PC.")
-        return textwrap.wrap(history[-1]["content"], width=420, replace_whitespace=False)
+        # A local command can finish without adding a message to the conversation.
+        if chat.get("reaction"):
+            text = chat["reaction"].get("text", "")
+        else:
+            history = chat["history"]
+            if not history or history[-1]["role"] != "assistant":
+                raise QuestError("No spoken answer available. Check Mika on the PC.")
+            text = history[-1]["content"]
+        return textwrap.wrap(text, width=420, replace_whitespace=False)
 
 
 class Session:

@@ -103,3 +103,23 @@ export class QuestDance {
     return music;
   }
 }
+
+// Polls can return the same sample repeatedly. Only a new analysis time renews the lease.
+export function receiveMusic(music, { features, running }) {
+  if (!features) {
+    if (!running) {
+      music.lastTime = null;
+      music.configure(false);
+    }
+    return;
+  }
+  if (
+    features.time === music.lastTime ||
+    !Number.isFinite(features.energy) ||
+    !Number.isFinite(features.time)
+  )
+    return;
+  music.lastTime = features.time;
+  music.configure(true);
+  music.feed(features);
+}

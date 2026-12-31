@@ -136,8 +136,8 @@ Current browser location replaces the static location. A place explicitly named 
 The browser time zone is also sent while traveling. Coordinates and any town identification are handled by the model with web search.
 
 Geolocation requires browser permission and a secure context (HTTPS or local loopback).
-The server is still accessible only on this PC through `127.0.0.1`; network/mobile access and HTTPS are not configured.
-This prepares location support for mobile use without making the app accessible on a phone.
+The web interface runs on the PC at `127.0.0.1`. The [Android app](mobile.md#location-and-time-in-chat)
+can send the phone’s approximate location with a question over its own HTTPS connection.
 See [Geolocation API](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/getCurrentPosition).
 Verification: `node tests/test_location.cjs`, `python -m unittest tests.test_location`.
 Local checks: `node tests/test_web_frontend.cjs`, `node tests/test_settings_view.cjs`,

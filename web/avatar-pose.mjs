@@ -116,6 +116,21 @@ function relaxedHand(bones, side, amount = 1) {
   set('ThumbDistal', 0, -sign * 0.1 * amount, sign * (0.02 - Math.PI / 18) * amount);
 }
 
+export function applyIdlePose(bones, time, moving, thinking, gesture, musicWeight = 0) {
+  const scale = (gesture?.kind === 'bow' ? 1 - 0.5 * gesture.weight : 1) * (1 - musicWeight);
+  const sway = moving ? Math.sin(time * 0.85) : 0;
+  bones.spine?.rotation.set(0, 0, sway * 0.03 * scale);
+  bones.chest?.rotation.set(moving ? Math.sin(time * 1.8) * 0.018 * scale : 0, 0, 0);
+  bones.neck?.rotation.set(0, 0, 0);
+  bones.head?.rotation.set(
+    moving ? ((thinking ? 0.055 : 0) + Math.sin(time * 0.7) * 0.045) * scale : 0,
+    moving ? Math.sin(time * 0.45) * 0.075 * scale : 0,
+    sway * 0.035 * scale,
+  );
+  bones.leftShoulder?.rotation.set(0, 0, 0);
+  bones.rightShoulder?.rotation.set(0, 0, 0);
+}
+
 export function applyArmPose(bones, waveSeconds = null, side = 'right', intensity = 1) {
   const set = (name, x = 0, y = 0, z = 0) => bones[name]?.rotation.set(x, y, z);
   set('leftUpperArm', 0, 0, -1.28);

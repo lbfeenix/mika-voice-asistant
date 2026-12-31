@@ -159,90 +159,41 @@ Mikou. V českých úlohách sledovat přirozenost, gramatický rod a zachován�
 
 ## 💡 Mobilní aplikace
 
-Mika na PC s Windows zůstane hlavním místem pro rozhovory, projekty, modely AI a plánování úloh.
-Doprovodná aplikace pro Android umožní pokračovat v práci mimo počítač, předávat Mice vybrané
-údaje z hodinek a dalších aplikací a zobrazit tančící 3D Miku i bez připojení k PC.
+[Testovací aplikace pro Android](docs/mobile.cs.md) už umožňuje pokračovat v rozhovoru z PC,
+sdílet soubory, ukládat poznámky a připomínky bez připojení a používat hlas i místní 3D scénu.
+Párování přes jednorázový QR kód, přístup přes domácí síť i VPN a odebrání jednotlivých zařízení
+popisuje [návod k připojení](docs/mobile.cs.md#instalace-a-připojení). Všechny telefony sdílejí
+jednu Miku. Zástupce rychlé poznámky je dostupný po podržení ikony aplikace.
+Přenos dat z hodinek navazuje na [Health Connect](#-synchronizace-s-daty-z-hodinek).
 
-Nabídnout instalaci z APK. Využít stávající webové rozhraní přizpůsobené dotykovému ovládání
-a funkce Androidu pro sdílení, oznámení, práci na pozadí, hudbu a Health Connect. Výběr konkrétního
-vývojového prostředí zůstává otevřený. Dodržet [zaměření projektu](README.cs.md) na Windows
-a Android. Linux připadá v úvahu časem. Zařízení Apple cíleně neblokovat. Vývoj ani přípravu
-podpory pro ekosystém Apple neplánovat, pokud se situace zásadně nezmění.
+### Rozsah první verze
 
-### První prototypy
-
-1. **Tanec podle YouTube Music.** Na Google Pixelu 7a nejdřív ověřit dostupnost rytmu při
-   přehrávání na pozadí přes reproduktor a Bluetooth sluchátka. Podle výsledku vybrat
-   způsob analýzy rytmu.
-2. **Přenos údajů z hodinek.** Na telefonu Google Pixel 7a s hodinkami Amazfit Active
-   ověřit cestu jednoho záznamu spánku přes Zepp a Health Connect až do denního přehledu Miky.
-   Zkusit i situaci, kdy se PC zapne až odpoledne. Ověřit také dostupnost kroků a tréninků.
-3. **Spojení s PC.** Spárovat telefon doma, navázat na stejný rozhovor přes mobilní data
-   a Tailscale a po výpadku spojení doručit uloženou poznámku právě jednou.
-
-Pixel a Amazfit jsou první zkušební sestava. Podporu funkcí zjišťovat podle dostupných rozhraní,
-oprávnění a skutečně dostupných dat. Případné úpravy pro konkrétní zařízení oddělit od společné
-logiky, aby aplikaci mohli používat i lidé s jinými telefony a hodinkami.
-
-### První verze
-
-- **Úvodní obrazovka.** Zobrazit stav spojení, nejbližší připomínku a poslední rozhovor.
-  Nabídnout výrazné tlačítko mikrofonu a rychlé uložení poznámky z plochy telefonu.
-- **Rozhovory a projekty.** Pokračovat ve stejném rozhovoru na PC i v telefonu. Podporovat
-  psaní, hlasové otázky a čtení odpovědí do sluchátek. Umožnit přepnout výstup mezi PC
-  a telefonem, zastavit čtení a zopakovat poslední odpověď.
-- **Sdílet do Miky.** Přijmout odkaz, vybraný text, obrázek nebo PDF z nabídky sdílení Androidu.
-  Umožnit připojit zadání, vybrat rozhovor či projekt nebo položku odložit do schránky.
-  Stejně zpracovat hlasovou poznámku a fotografii pořízenou přímo v Mice.
-- **Dnes.** Spojit přehled kalendáře, úkolů a počasí pro zvolené místo s připomínkami,
-  výsledky naplánovaných úloh AI a povolenými souhrny z hodinek. Nabídnout hlasové přečtení.
-- **Upozornění.** Připomínku odložit, označit jako hotovou nebo na ni odpovědět. Sladit
-  stav přečtení a vyřízení s PC. Z výsledku úlohy AI umožnit přejít do souvisejícího rozhovoru.
-- **Hodinky a avatar.** Zahrnout kroky, spánek a tréninky podle dostupnosti. Při rozhovoru
-  zobrazit portrét Miky s mimikou a gesty. Jedním klepnutím spustit celoobrazovkový tanec
-  podle hudby z telefonu. Rozsah podpory přehrávačů upřesnit podle prototypu.
-
-### Připojení, párování a práce bez PC
-
-- **Doma i na cestách.** V domácí síti se připojit přímo k PC. Pro vzdálené spojení nejdřív
-  použít Tailscale. Umožnit zadat místní i vzdálenou adresu stejného PC. Mika má používat
-  stejné rozhraní přes HTTPS v obou sítích. Uživatel si může zvolit jinou VPN nebo zabezpečený
-  tunel, který zajistí dosažitelnost PC. Při změně poskytovatele zachovat spárování po ověření
-  identity PC. Vyzkoušet přechod z domácí Wi-Fi na mobilní data během rozhovoru.
-- **Párování.** Využít zkušenosti s [párováním Questu](docs/avatar.cs.md#mika-na-meta-quest-3s).
-  Na PC zobrazit jednorázový QR kód s krátkou platností. Svázat telefon s konkrétním uživatelem,
-  oddělit data a oprávnění jednotlivých lidí. Na PC umožnit odebrání přístupu starému telefonu
-  a připojení nového ke stejnému uživateli.
-- **Při výpadku spojení.** Ukázat poslední synchronizaci a čekající položky. Do šifrované
-  místní fronty ukládat poznámky, přílohy a povolené souhrny z hodinek. Po obnovení spojení
-  doručit i po restartu telefonu pouze dosud nepotvrzené položky. Opakované odeslání stejné
-  položky nesmí vytvořit kopii. U povelů s okamžitým účinkem, například zhasnutí světla,
-  rovnou oznámit nedostupnost PC a zabránit opožděnému provedení.
-- **Připomínky bez PC.** Nové připomínky uložené v telefonu i dříve synchronizované připomínky
-  doručit místně. Po spojení přenést i odložení a dokončení. Ověřit, že opakované připojení
-  znovu nevyvolá vyřízenou připomínku. Živý rozhovor s modelem na PC, vzdálené ovládání
-  a spuštění naplánovaných úloh AI vyžadují běžící a dostupnou Miku na PC.
+- **Rozhovory a projekty.** Doplnit přepínání přehrávání odpovědi mezi reproduktorem PC a telefonem.
+  Zachovat možnost čtení zastavit a zopakovat.
+- **Schránka.** Umožnit připojit k poznámce i původní hlasovou nahrávku. Zachovat výběr rozhovoru,
+  pořízení snímku, diktování a odložené doručení příloh.
+- **Dnes.** Doplnit do čteného přehledu povolené souhrny z hodinek.
+- **Úlohy.** Z výsledku naplánované úlohy nabídnout přechod do původního rozhovoru.
+  V telefonu už lze vložit výsledek do nového rozhovoru.
+- **Spojení.** Při přechodu z domácí Wi-Fi na mobilní data přes VPN (například Tailscale)
+  navázat na rozpracovaný rozhovor. Po restartu doručit každou čekající položku právě jednou.
+  Příkazy s okamžitým účinkem při nedostupnosti PC odmítnout. Při změně VPN zachovat párování
+  po ověření identity PC.
 
 ### 3D Mika a hudba z telefonu
 
-Výchozí scénář je poslech v **YouTube Music Premium** na telefonu. Uživatel pustí playlist,
-přepne do Miky a klepne na **Tanec**. Hudbu dál přehrává původní aplikace. Telefon místně
-vyhodnocuje rytmus a energii a vykresluje celou postavu. Tanec má fungovat i se sluchátky
-a vypnutým PC. SoundCloud a Spotify mají nižší prioritu. Hudbu z PC a místní MP3 nabídnout
-jako volitelné zdroje. Pro Quest zůstává hlavním zdrojem hudby PC.
+Pro [tanec](docs/mobile.cs.md#na-cestách) upřesnit podporu přehrávačů podle dostupnosti signálu
+přes [Visualizer](https://developer.android.com/reference/android/media/audiofx/Visualizer)
+a [AudioPlaybackCapture](https://developer.android.com/media/platform/av-capture). První cílovou
+službou je YouTube Music Premium, poté SoundCloud a Spotify. Dostupnost analýzy závisí na
+přehrávači i při povoleném přehrávání na pozadí. Podle měření při pauze a změně skladby doladit
+synchronizaci pohybu při poslechu přes reproduktor i Bluetooth sluchátka. Rozlišit důvody
+nedostupnosti signálu tam, kde je systém poskytuje.
 
-1. Vyzkoušet [Visualizer](https://developer.android.com/reference/android/media/audiofx/Visualizer)
-   a [AudioPlaybackCapture](https://developer.android.com/media/platform/av-capture).
-   Přehrávání na pozadí v rámci Premium samo o sobě nezaručuje dostupnost signálu pro analýzu.
-   U každé aplikace zjistit, zda Mika získá použitelný signál, jak reaguje na pauzu a změnu
-   skladby a jak přesně došlapuje v rytmu, který uživatel slyší. Změřit zpoždění Bluetooth.
-   Pokud signál chybí, zobrazit důvod, je-li známý. Pro hudbu v místnosti nabídnout mikrofon
-   po výslovném zapnutí. Při poslechu ve sluchátkách na mikrofon automaticky nepřepínat.
-2. Navázat na [společné animace](web/avatar-performance.mjs) a [tanec na Questu](web/quest-dance.mjs).
-   Využít stávající model VRM, mimiku, pohyb rtů, gesta a taneční pohyby. Pro volitelný zdroj
-   z PC přenášet údaje o rytmu a energii a postavu vykreslovat v telefonu.
-3. V klidu ponechat pózu s občasným krátkým pohybem. Při čtení chatu se skrytou postavou,
-   přepnutí do jiné aplikace nebo zamknutí telefonu zastavit vykreslování i analýzu pro tanec.
+Zachovat samostatný tanec na povel nebo tlačítkem, místní MP3 a sdílení rytmu z PC. Mikrofon
+pro poslech okolí zapínat pouze na žádost. Při skrytí postavy pozastavit vykreslování a analýzu.
+Využívat [společné animace](web/avatar-performance.mjs) a [tanec na Questu](web/quest-dance.mjs).
+Pro Quest zůstává hlavním zdrojem hudby PC.
 
 ### Další náměty po první verzi
 
@@ -355,23 +306,17 @@ Potvrzený plán z dohody s uživatelem 7. listopadu 2026; implementovat v budou
 
 ## 💡 Synchronizace s daty z hodinek
 
-**Hodinky → aplikace výrobce → Health Connect → mobilní Mika → Mika na PC.** Přenos začlenit
-do [mobilní aplikace](#-mobilní-aplikace). U hodinek Amazfit ověřit, které údaje Zepp skutečně
-zapisuje do Health Connect a jak dlouho po synchronizaci hodinek se objeví.
+[Mika v telefonu](docs/mobile.cs.md#na-cestách) už čte z Health Connect kroky, vzdálenost, spánek
+a tréninky. Čtení i předávání na PC se povoluje po jednotlivých ukazatelích. Souhrny v části
+**Dnes → Hodinky** a volitelné přidávání sedmi dní do rozhovoru popisuje [návod](docs/mobile.cs.md).
+Přidávání do rozhovoru je ve výchozím stavu vypnuté pro všechny modely.
 
-- **Denní přehled.** Ráno ukázat délku spánku, čas probuzení a srovnání s obvyklým týdnem.
-  Přes den zobrazit kroky, vzdálenost a zbývající část vlastního cíle. U tréninků shrnout druh,
-  počet a délku za den a porovnat týdny. Tep doplnit později podle dostupnosti a využití.
-- **Dostupnost údajů.** U každého údaje zobrazit zdroj a čas poslední aktualizace. Rozlišit
-  chybějící záznam od nulové hodnoty. U kroků a spánku využít souhrny Health Connect s prioritou
-  zdrojů, aby se překrývající měření telefonu a hodinek nezapočítala dvakrát.
-- **Synchronizace.** Podle možností Androidu číst změny na pozadí a doplnit je také při otevření
-  aplikace. Počítat se zpožděním, dodatečnými opravami a výměnou zařízení. Pozdě doručený spánek
-  přiřadit ke správnému dni a aktualizovat přehled. Pro chybějící údaje zvážit přímou integraci
-  výrobce, u Amazfitu například přes Zepp OS.
-- **Soukromí.** Každý uživatel zvolí, které údaje smí mobil číst a které souhrny smí poslat
-  na PC. Ve výchozím stavu zpracovat souhrny místně. Pro předání údajů online modelu vyžádat
-  samostatný souhlas. Při odvolání oprávnění zastavit i odesílání čekajících údajů.
+- **Denní přehled.** Doplnit srovnání času probuzení s obvyklým týdnem a rozdělit přehled tréninků
+  podle druhů. Tep doplnit podle dostupnosti a využití.
+- **Zdroje a synchronizace.** Zohlednit prodlevy a opravy v aplikacích výrobců, výměnu zařízení
+  a opožděné údaje o spánku. Při slučování měření zachovat priority zdrojů Health Connect
+  a odlišit chybějící hodnotu od nuly. Pro chybějící údaje zvážit přímou integraci výrobce.
+  Případné úpravy pro konkrétní zařízení oddělit od společné logiky.
 
 ## 💡 Uchování diktátů mezi otevřeními pracovního okna
 

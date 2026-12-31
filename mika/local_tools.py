@@ -47,7 +47,9 @@ class LocalAction:
 
 
 class LocalTools:
-    def __init__(self, values, memories, available_ids, reminders=()):
+    def __init__(
+        self, values, memories, available_ids, reminders=(), *, allow_development_draft=True
+    ):
         self.data = resources()
         language = values.get("communicationLanguage", "cs")
         self.events = {
@@ -69,7 +71,7 @@ class LocalTools:
         self.memories = {item["id"]: item for item in memories} if values["memoryEnabled"] else {}
         self.reminders = {item["id"]: item for item in reminders if item["status"] == "pending"}
         self.tools = []
-        if development_draft_available(values):
+        if allow_development_draft and development_draft_available(values):
             self.tools.append(
                 self.tool(
                     "draft_development_task",

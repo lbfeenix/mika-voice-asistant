@@ -898,6 +898,11 @@
       clearVoiceQueue();
       message(chat.message);
     } else if (chat.phase === 'cancelling') message('Interrupting previous response…');
+    const mobileSpeech = chat.speakRequested?.turnId === chat.turn && chat.phase === 'answering';
+    if (mobileSpeech && !awaitingReply) {
+      awaitingReply = true;
+      awaitingTurn = chat.turn;
+    }
     const ownReply = awaitingReply && chat.turn === awaitingTurn;
     const knowledgeChanged =
       ownReply && chat.phase === 'done' && chat.reaction?.event === 'knowledge-changed';

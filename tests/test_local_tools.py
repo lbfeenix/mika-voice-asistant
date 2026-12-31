@@ -32,6 +32,19 @@ class LocalToolTests(unittest.TestCase):
             "arguments": json.dumps(args),
         }
 
+    def test_phone_keeps_server_tools_without_waiting_for_a_desktop_editor(self):
+        values = deepcopy(self.values)
+        values["developmentProjectPath"] = "test-project"
+        for item in values["eventReactions"]:
+            if item["event"] == "development-draft":
+                item.update(enabled=True, modelCallable=True)
+        desktop = LocalTools(values, self.memories, self.ids)
+        phone = LocalTools(values, self.memories, [], allow_development_draft=False)
+        self.assertIn("draft_development_task", desktop.names)
+        self.assertNotIn("draft_development_task", phone.names)
+        self.assertIn("create_reminder", phone.names)
+        self.assertIn("save_memory", phone.names)
+
     def test_catalog_reads_only_the_current_language(self):
         values = deepcopy(self.values)
         values["communicationLanguage"] = "en"

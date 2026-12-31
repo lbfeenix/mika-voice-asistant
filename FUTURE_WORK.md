@@ -158,90 +158,40 @@ in Czech lines.
 
 ## 💡 Mobile app
 
-Mika on Windows will remain the main place for conversations, projects, AI models and task
-scheduling. An Android companion app will let users continue work away from the computer,
-share selected data from watches and other apps with Mika and see a dancing 3D Mika offline.
-
-Offer installation from an APK. Adapt the existing web interface for touch and use Android
-features for sharing, notifications, background work, music and Health Connect. The choice
-of development environment remains open. Follow the [project’s platform priorities](README.md)
-of Windows and Android. Consider Linux later. Avoid deliberately blocking Apple devices.
-Development and preparation for Apple support remain outside the plan unless circumstances
-change significantly.
-
-### First prototypes
-
-1. **Dancing to YouTube Music.** On a Google Pixel 7a, check whether beat data is available
-   during background playback through the speaker and Bluetooth headphones. Use the results
-   to choose a beat analysis method.
-2. **Watch data transfer.** With a Google Pixel 7a and Amazfit Active, trace one sleep record
-   through Zepp and Health Connect into Mika’s daily briefing. Try turning on the PC only in
-   the afternoon. Check step and workout availability too.
-3. **Connecting to the PC.** Pair the phone at home, resume the same conversation over cellular
-   data and Tailscale, and deliver a queued note exactly once after a connection outage.
-
-Pixel and Amazfit are the initial test devices. Determine support from available APIs, permissions
-and actual data. Isolate device-specific adjustments from shared logic so people can use the app
-with other phones and watches.
+The [Android test app](docs/mobile.md) already supports continuing PC conversations, sharing files,
+saving notes and reminders offline, voice interaction and a local 3D scene.
+The [connection guide](docs/mobile.md#installation-and-connection) covers one-time QR pairing,
+home network and VPN access, and revoking individual devices. All phones share one Mika.
+Long-press the app icon to access the quick note shortcut. Watch data transfer uses [Health Connect](#-watch-data-synchronization).
 
 ### First release
 
-- **Home screen.** Show connection status, the next reminder and the latest conversation.
-  Provide a prominent microphone button and a quick way to save a note from the phone’s home screen.
-- **Conversations and projects.** Continue the same conversation on PC and phone. Support typing,
-  voice questions and reading answers through headphones. Let users switch output between PC
-  and phone, stop playback and repeat the last reply.
-- **Share to Mika.** Accept links, selected text, images and PDFs from the Android share menu.
-  Allow an instruction, a target conversation or project, or saving the item to an inbox for later.
-  Handle voice notes and photos captured directly in Mika the same way.
-- **Today.** Combine calendar, tasks and weather for a selected location with reminders, scheduled
-  AI task results and authorized watch summaries. Offer to read the overview aloud.
-- **Notifications.** Snooze, complete or reply to a reminder. Sync read and completion status
-  with the PC. Let users open the related conversation from an AI task result.
-- **Watch and avatar.** Include steps, sleep and workouts where available. During conversation,
-  show Mika’s portrait with expressions and gestures. Start a full-screen dance to phone music
-  with one tap. Define player support based on the prototype.
-
-### Connectivity, pairing and offline use
-
-- **At home and away.** Connect directly to the PC on the home network. Start with Tailscale for
-  remote access. Allow local and remote addresses for the same PC. Use the same HTTPS interface
-  on both networks. Users may choose another VPN or secure tunnel that makes the PC reachable.
-  Retain pairing after verifying PC identity when changing providers. Test switching from home
-  Wi-Fi to cellular data during a conversation.
-- **Pairing.** Build on [Quest pairing](docs/avatar.md#mika-on-meta-quest-3s). Display a short-lived,
-  single-use QR code on the PC. Bind the phone to a specific user and isolate each person’s data
-  and permissions. Let the PC revoke an old phone’s access and pair a new one with the same user.
-- **Connection loss.** Show the last sync time and pending items. Queue notes, attachments and
-  authorized watch summaries in encrypted local storage. After reconnecting, deliver only items
-  still awaiting acknowledgment, even after a phone restart. Resending an item must never create
-  a duplicate. For immediate commands such as switching off a light, report that the PC is
-  unavailable right away and prevent delayed execution.
-- **Offline reminders.** Deliver new reminders created on the phone and previously synced reminders
-  locally. Sync snoozes and completions when connected. Verify that reconnecting repeatedly cannot
-  trigger a completed reminder again. Live conversations with a PC model, remote control and
-  scheduled AI tasks require Mika to be running and reachable on the PC.
+- **Conversations and projects.** Add switching between the PC speaker and the phone during
+  playback. Keep the controls to stop and replay an answer.
+- **Inbox.** Support attaching the original voice recording to a note. Keep conversation selection,
+  taking photos, dictation and deferred attachment delivery.
+- **Today.** Add authorized watch summaries to the spoken overview.
+- **Tasks.** Link scheduled task results to their original conversation. The phone already lets
+  you insert a result into a new conversation.
+- **Connection.** Resume the current conversation when switching from home Wi-Fi to cellular data
+  over a VPN such as Tailscale. Deliver each queued item once after a restart. Reject time-sensitive
+  commands when the PC is unavailable. Preserve pairing across VPN changes after verifying the PC’s
+  identity.
 
 ### 3D Mika and phone music
 
-The primary scenario uses **YouTube Music Premium** on the phone. The user starts a playlist,
-switches to Mika and taps **Dance**. The original app continues playback. The phone analyzes
-rhythm and energy locally and renders the full avatar. Dancing should work with headphones
-and the PC off. SoundCloud and Spotify have lower priority. Offer PC music and local MP3s as
-optional sources. The PC remains the main music source for Quest.
+Define [dance](docs/mobile.md#on-the-go) support for each player based on the signal available
+through [Visualizer](https://developer.android.com/reference/android/media/audiofx/Visualizer)
+and [AudioPlaybackCapture](https://developer.android.com/media/platform/av-capture). Start with
+YouTube Music Premium, followed by SoundCloud and Spotify. Each player controls signal availability
+even when background playback is enabled. Use timing measurements during pauses and track changes
+to tune synchronization for speakers and Bluetooth headphones. Show the cause of an unavailable
+signal when the system provides it.
 
-1. Try [Visualizer](https://developer.android.com/reference/android/media/audiofx/Visualizer)
-   and [AudioPlaybackCapture](https://developer.android.com/media/platform/av-capture).
-   Premium background playback alone does not guarantee a signal for analysis. For each app,
-   check signal quality, behavior on pause and track changes and how closely Mika’s steps match
-   the audible beat. Measure Bluetooth latency. Show the reason for a missing signal when known.
-   Offer the microphone for music in the room only when explicitly enabled. Keep automatic
-   microphone switching off when listening through headphones.
-2. Build on [shared animations](web/avatar-performance.mjs) and [Quest dancing](web/quest-dance.mjs).
-   Reuse the VRM model, facial expressions, lip sync, gestures and dance moves. For optional PC
-   input, transmit rhythm and energy data and render the avatar on the phone.
-3. At rest, hold a pose with occasional brief movements. Stop rendering and dance analysis when
-   the avatar is hidden while reading chat, the user switches apps or the phone locks.
+Keep solo dance by command or button, local MP3s and rhythm sharing from the PC. Activate the
+microphone for ambient sound only on request. Pause rendering and analysis when the avatar is hidden.
+Reuse [shared animations](web/avatar-performance.mjs) and [Quest dance](web/quest-dance.mjs).
+The PC remains the main music source for Quest.
 
 ### Ideas for later releases
 
@@ -356,24 +306,17 @@ Confirmed plan agreed with the user on November 7, 2026; implement in the future
 
 ## 💡 Watch data synchronization
 
-**Watch → manufacturer’s app → Health Connect → mobile Mika → Mika on PC.** Integrate the transfer
-into the [mobile app](#-mobile-app). For Amazfit watches, verify which data Zepp writes to
-Health Connect and how long it takes to appear after the watch syncs.
+[Mika on Android](docs/mobile.md#on-the-go) already reads steps, distance, sleep and workouts
+from Health Connect. Reading and sharing with the PC require separate choices for each metric.
+The [guide](docs/mobile.md) describes **Today → Watch** and the option to include seven days of
+summaries in chat. Chat sharing is off by default for all models.
 
-- **Daily briefing.** In the morning, show sleep duration, wake time and a comparison with a typical
-  week. During the day, show steps, distance and progress toward a personal goal. For workouts,
-  summarize type, count and duration by day and compare weeks. Add heart rate later according
-  to availability and usefulness.
-- **Data availability.** Show the source and last update time for each value. Distinguish missing
-  records from zero values. Use Health Connect aggregates with source priorities for steps and
-  sleep to avoid counting overlapping phone and watch measurements twice.
-- **Synchronization.** Read changes in the background where Android permits and catch up when
-  the app opens. Handle delays, corrections and device replacements. Assign late sleep records
-  to the correct day and refresh the briefing. For missing data, consider direct integration
-  with the manufacturer, such as Zepp OS for Amazfit.
-- **Privacy.** Let each user choose which data the phone may read and which summaries it may send
-  to the PC. Process summaries locally by default. Require separate consent to send data to an
-  online model. Revoking permission must also stop queued transfers.
+- **Daily briefing.** Compare wake time with a typical week and break down workouts by type.
+  Add heart rate based on availability and usefulness.
+- **Sources and synchronization.** Account for delays and corrections in manufacturers’ apps,
+  device replacements and late sleep records. Preserve Health Connect source priorities when
+  combining measurements and distinguish missing data from zero. Consider direct manufacturer
+  integration for missing data. Keep device-specific changes separate from shared logic.
 
 ## 💡 Retain dictation between work window sessions
 

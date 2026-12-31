@@ -1150,6 +1150,40 @@ dialog p {
 .today-weather[hidden] {
   display: none;
 }
+.today-watch {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: var(--font-size-standard);
+}
+.today-watch summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+#todayWatchSummary {
+  margin-inline-start: 6px;
+  color: var(--muted);
+  font-size: var(--font-size-note);
+}
+#todayWatchDays dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 6px 0 0;
+}
+#todayWatchDays dt {
+  color: var(--muted);
+  font-size: var(--font-size-note);
+}
+#todayWatchDays dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+#todayWatchDays time {
+  display: block;
+  margin-top: 12px;
+  font-weight: 600;
+}
 .weather-icon {
   font-size: 2.5rem; /* font size exception */
   color: var(--muted);

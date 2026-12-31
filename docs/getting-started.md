@@ -64,7 +64,8 @@ The base plus the host Python used totals **458.17 MiB** of files. The virtual e
 
 Libraries are in `.venv`, models in `models`. Setup does not modify global Python or the NVIDIA driver.
 In the current workspace, libraries and the turbo model are already prepared; `start.cmd` can be used directly.
-The server only listens on this computer; phone access is not supported yet.
+The web interface runs on the PC at `127.0.0.1`. You can enable separate HTTPS endpoints
+for [Android phones](mobile.md) and [Quest](avatar.md#mika-on-meta-quest-3s).
 Stop the server with Ctrl+C in its window. No separate installation of Ollama, Piper, FFmpeg or an avatar is needed.
 
 ## Voice model and playback status

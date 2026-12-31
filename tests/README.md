@@ -19,6 +19,11 @@ npm run test:js
 Alternatively, use `node tests/run-js.cjs`. This runner sets the working directory to the project root even
 when launched elsewhere. JavaScript tests require development dependencies from `npm ci`.
 
+For [Android](../docs/mobile.md#building-the-debug-apk-on-windows), package the avatar assets
+and run `.\mobile\gradlew.bat -p mobile :app:testDebugUnitTest`. The pairing test in `androidTest`
+requires a device or emulator with access to a test server at `127.0.0.1` and a `testQr` argument
+containing the URL-safe Base64 encoded one-time pairing data. The test skips itself if omitted.
+
 To save test output, create `logs/` first and redirect both output streams there:
 
 ```powershell

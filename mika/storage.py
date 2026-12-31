@@ -103,6 +103,7 @@ CHECKS = {
     "dailyBriefingDate",
     "dailyBriefingTasks",
     "dailyBriefingWeather",
+    "watchSummariesInChat",
     "googleTaskReminders",
 }
 CHOICES = {

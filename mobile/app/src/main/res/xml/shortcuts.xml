@@ -1,0 +1,6 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="note" android:shortcutShortLabel="@string/note">
+        <intent android:action="cz.mika.mobile.NOTE" android:targetPackage="cz.mika.mobile"
+            android:targetClass="cz.mika.mobile.MainActivity" />
+    </shortcut>
+</shortcuts>

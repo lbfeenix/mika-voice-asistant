@@ -109,6 +109,7 @@
     "dailyBriefingDate": true,
     "dailyBriefingTasks": true,
     "dailyBriefingWeather": true,
+    "watchSummariesInChat": false,
     "weatherProvider": "open-meteo",
     "weatherRefreshMinutes": "10",
     "autoStartListening": false,
@@ -962,10 +963,13 @@
         "selection": "random",
         "phrases": {
           "cs": [
-            "tanči podle hudby"
+            "tanči podle hudby",
+            "zatanči",
+            "zatanč"
           ],
           "en": [
-            "dance to the music"
+            "dance to the music",
+            "dance for me"
           ]
         },
         "timing": "before",

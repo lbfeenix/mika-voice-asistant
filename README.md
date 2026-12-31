@@ -23,10 +23,10 @@ or navigate views of Earth, satellites and the solar system by hand.
 From the conversation, you can play MP3s from a local library or control players that expose a Windows media session.
 You can enable voice and visual features independently.
 
-**Target platforms.** Windows is Mika’s primary desktop platform. We plan to build a companion
-app for Android and may consider Linux later. We do not deliberately block Apple devices.
-We have no plans to develop or prepare support for the Apple ecosystem unless circumstances
-change significantly.
+**Target platforms.** Windows is Mika’s primary desktop platform. A
+[test build of the Android companion app](docs/mobile.md) is available. We may consider Linux later.
+We do not deliberately block Apple devices. We have no plans to develop or prepare support for the
+Apple ecosystem unless circumstances change significantly.
 
 For a first installation, run `setup.cmd` followed by `start.cmd`. See [getting started](docs/getting-started.md#starting-the-app) for details.
 
@@ -48,6 +48,7 @@ For a first installation, run `setup.cmd` followed by `start.cmd`. See [getting 
 - [Interactive visual workspace](docs/avatar.md#interactive-visual-workspace)
 - [Languages and translations](docs/localization.md)
 - [Last30days research](docs/model-providers.md#last30days-recent-public-discussions)
+- [Mika on Android](docs/mobile.md)
 - [Mixed reality on Meta Quest 3S](docs/avatar.md#mika-on-meta-quest-3s)
 - [Model and voice experiments](docs/experiments.md)
 - [Music and avatar dance](docs/music-and-dance.md)

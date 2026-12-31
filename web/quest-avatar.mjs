@@ -1,9 +1,32 @@
 import { Group } from 'three';
-import { VRMUtils } from '@pixiv/three-vrm';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { avatarPlacement, prepareAvatarRig } from './avatar-placement.mjs';
+import { applyArmPose } from './avatar-pose.mjs';
 import { QuestMotion } from './quest-motion.mjs';
 
+async function loadAvatar(connection, signal) {
+  const loader = new GLTFLoader();
+  loader.register((parser) => new VRMLoaderPlugin(parser));
+  const gltf = await loader.parseAsync(
+    await connection.request('/avatar', null, 60000, signal),
+    '',
+  );
+  try {
+    const { vrm, bones } = prepareAvatarRig(gltf);
+    applyArmPose(bones);
+    vrm.update(0);
+    const { offset } = avatarPlacement(vrm);
+    vrm.scene.position.add(offset);
+    return { vrm, bones };
+  } catch (error) {
+    VRMUtils.deepDispose(gltf.scene);
+    throw error;
+  }
+}
+
 export class QuestAvatar {
-  constructor(load) {
+  constructor(load = loadAvatar) {
     this.load = load;
     // Keep floor placement and orientation independent of the selected skeleton.
     this.root = new Group();
@@ -56,17 +79,21 @@ export class QuestAvatar {
     }
   }
 
+  async synchronize(connection, signal) {
+    await this.refresh(connection, signal);
+    const settings = await connection.request('/animations', null, 15000, signal);
+    signal?.throwIfAborted();
+    this.motion.configure(settings, (id) =>
+      connection.request('/animation/' + encodeURIComponent(id), null, 30000, signal),
+    );
+  }
+
   watch(connection, signal, notify) {
     let timer;
     const poll = async () => {
       if (signal.aborted) return;
       try {
-        await this.refresh(connection, signal);
-        const settings = await connection.request('/animations', null, 15000, signal);
-        signal.throwIfAborted();
-        this.motion.configure(settings, (id) =>
-          connection.request('/animation/' + encodeURIComponent(id), null, 30000, signal),
-        );
+        await this.synchronize(connection, signal);
         if (!signal.aborted) notify('');
       } catch (error) {
         if (!signal.aborted) {

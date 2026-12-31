@@ -49,21 +49,24 @@
     clearTimeout(timer);
     try {
       const features = active() && room.source === 'pc' ? sample : null;
+      const phoneFeatures = room?.phoneMusic && !features ? sample : null;
       sample = null;
       // Dance features can run at 15 Hz. Exchange SDP only on the slower audio heartbeat.
       const audio = performance.now() >= nextAudioUpdate ? window.HlasHeadset?.signal : undefined;
       const speech = window.HlasQuest.owner ? window.HlasAvatarSpeech?.() : null;
-      const desktop = await exchange({ features, running, audio, speech });
+      const desktop = await exchange({ features, phoneFeatures, running, audio, speech });
       if (audio) {
         window.HlasHeadset.update(desktop.audio, page);
         nextAudioUpdate = performance.now() + 350;
       }
     } catch (error) {
-      if (active()) console.warn('Headset synchronization failed.', error);
+      if (active() || room?.phoneMusic) console.warn('Avatar synchronization failed.', error);
     } finally {
       if (waiting.size && !active()) for (const id of waiting.keys()) settle(id, false);
       polling = false;
-      const fast = active() && ((room.source === 'pc' && running) || window.HlasSpeech?.busy);
+      const fast =
+        (room?.phoneMusic && running) ||
+        (active() && ((room.source === 'pc' && running) || window.HlasSpeech?.busy));
       const delay = fast ? 65 : active() ? 400 : 1000;
       nextPoll = performance.now() + delay;
       timer = setTimeout(poll, delay);
@@ -136,9 +139,11 @@
   window.addEventListener('hlas:music-state', ({ detail }) => {
     running = !!detail.running;
     if (!running) sample = null;
+    if (room?.phoneMusic) void poll();
   });
   window.addEventListener('hlas:music-features', ({ detail }) => {
-    if (!running || !active() || room.source !== 'pc') return;
+    const headset = active() && room.source === 'pc';
+    if (!running || (!room?.phoneMusic && !headset)) return;
     sample = detail.features;
     // Hidden tabs can throttle the regular heartbeat to one second or more.
     if (document.hidden && performance.now() >= nextPoll) void poll();

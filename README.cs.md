@@ -23,8 +23,8 @@ znalostí nebo si ručně prohlédnout Zemi, družice a sluneční soustavu.
 V rozhovoru můžeš přehrávat MP3 z místní knihovny nebo ovládat přehrávače, které zpřístupňují mediální relaci Windows.
 Hlasové funkce i zobrazení lze zapínat samostatně.
 
-**Cílové platformy.** Hlavní platformou Miky na počítači je Windows. Pro Android plánujeme
-doprovodnou mobilní aplikaci. Do budoucna připadá v úvahu také Linux.
+**Cílové platformy.** Hlavní platformou Miky na počítači je Windows. Pro Android je dostupná
+[testovací doprovodná aplikace](docs/mobile.cs.md). Do budoucna připadá v úvahu také Linux.
 Zařízení Apple cíleně neblokujeme. Vývoj ani přípravu podpory pro ekosystém Apple neplánujeme,
 pokud se situace zásadně nezmění.
 
@@ -44,6 +44,7 @@ Při první instalaci spusť `setup.cmd` a potom `start.cmd`. Podrobnosti jsou v
 - [Jazyky a překlady](docs/localization.cs.md)
 - [Kalendář, počasí a připomínky](docs/calendar-and-weather.cs.md)
 - [Kamera, přítomnost a diktování](docs/camera-and-dictation.cs.md)
+- [Mika v telefonu s Androidem](docs/mobile.cs.md)
 - [Naplánované úlohy](docs/calendar-and-weather.cs.md#naplánované-úlohy)
 - [Nastavení, profily a soukromí](docs/settings.cs.md)
 - [Ochrana soukromí a online služby](docs/privacy.cs.md)

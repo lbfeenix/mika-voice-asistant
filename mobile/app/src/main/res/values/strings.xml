@@ -1,0 +1,10 @@
+<resources>
+    <string name="note">Quick note</string>
+    <string name="channel">Reminders</string>
+    <string name="done">Done</string>
+    <string name="later">In 10 minutes</string>
+    <string name="reply">Reply</string>
+    <string name="read">Read aloud</string>
+    <string name="pc_music">Music from PC</string>
+    <string name="pc_waiting">Start music analysis on the PC.</string>
+</resources>

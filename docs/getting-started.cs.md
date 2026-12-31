@@ -58,7 +58,8 @@ Součet souborů základu a použitého hostitelského Pythonu je **458,17 MiB**
 
 Knihovny jsou v `.venv`, modely v `models`. Instalátor nemění globální Python ani ovladač NVIDIA.
 V tomto pracovním prostředí už jsou knihovny i model turbo připravené; můžeš rovnou spustit `start.cmd`.
-Server naslouchá pouze na tomto počítači; telefon zatím není podporován.
+Webové rozhraní běží na PC na adrese `127.0.0.1`. Pro [telefon s Androidem](mobile.cs.md)
+a [Quest](avatar.cs.md#mika-na-meta-quest-3s) můžeš zapnout samostatná rozhraní HTTPS.
 Server ukonči Ctrl+C v jeho okně. Není nutné instalovat Ollama, Piper, FFmpeg ani avatara.
 
 ## Stav hlasových modelů a přehrávání

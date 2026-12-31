@@ -13,6 +13,24 @@ Mika's online services are intended for adults only. Children must use local mod
 - Mika does not automatically send your conversations, recordings, sign-in credentials or profile to the developer. Diagnostic logs, when enabled, and files shared with support may contain sensitive content. Remove it before sharing. Ask Mika privacy questions through the repository and share sensitive details privately according to its security policy. Contact the relevant provider about data sent to its service.
 - Manage settings, history and backups in the app as described in [settings](settings.md) and [conversation management](conversation.md).
 
+## Paired devices
+
+During pairing, the [Android app](mobile.md) sends the phone model to the PC for the device list.
+All paired phones have access to the same Mika data. The phone encrypts its local snapshot and
+pending items with a key from Android Keystore. You can revoke access on the PC. To erase the
+local copy, disconnect the phone in the app.
+
+The phone can send its time, time zone and, with permission, approximate location with a question.
+Android system speech services may use the internet. In **MIKA PC** mode, the service selected on
+the computer receives audio for transcription and text for speech synthesis.
+[Quest](avatar.md#mika-on-meta-quest-3s) uses the PC’s time and default location.
+
+Choose which Health Connect metrics Mika may read and which daily summaries to send to the PC
+separately for each metric. Sharing with the PC and including summaries in chat are both off
+by default. If you enable the second option, the selected model, including an online model,
+receives available summaries for the past seven days with each question. Turning it off stops
+future sharing. Existing replies stay in the conversation.
+
 ## Local and online processing
 
 Gemini TTS is temporarily disabled in the current release for legal reasons, and this integration sends no requests to Google.

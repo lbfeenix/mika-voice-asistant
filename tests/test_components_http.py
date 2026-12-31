@@ -22,7 +22,8 @@ class ComponentHTTPTests(unittest.TestCase):
         methods = [
             node
             for node in handler.body
-            if isinstance(node, ast.FunctionDef) and node.name in ("do_GET", "do_POST")
+            if isinstance(node, ast.FunctionDef)
+            and node.name in ("do_GET", "do_POST", "_handle_post")
         ]
         manager = Mock()
         manager.start.return_value = {"operation": {"phase": "queued"}}
@@ -56,6 +57,7 @@ class ComponentHTTPTests(unittest.TestCase):
             json_body=lambda *args: body,
             reply=lambda *args: replies.append(args),
         )
+        fake._handle_post = namespace["_handle_post"].__get__(fake)
         namespace["do_POST" if body is not None else "do_GET"](fake)
         return replies[0], manager
 

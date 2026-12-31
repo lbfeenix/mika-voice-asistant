@@ -372,6 +372,15 @@ class MusicCapture:
                 self.watcher.start()
             return {"session": session_id}
 
+    def mobile_features(self):
+        """Read a recent spectrum without acquiring or extending the desktop's capture lease."""
+        with self.lock:
+            self._expire()
+            with self.frame_lock:
+                if not self.session or self.error or self.clock() - self.last_frame > 0.3:
+                    return {"frame": None}
+                return {"frame": self.frame}
+
     def snapshot(self, session_id, after=None):
         with self.lock:
             self._expire()

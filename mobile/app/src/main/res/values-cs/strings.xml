@@ -1,0 +1,10 @@
+<resources>
+    <string name="note">Rychlá poznámka</string>
+    <string name="channel">Připomínky</string>
+    <string name="done">Hotovo</string>
+    <string name="later">Za 10 minut</string>
+    <string name="reply">Odpovědět</string>
+    <string name="read">Přehrát v telefonu</string>
+    <string name="pc_music">Hudba z PC</string>
+    <string name="pc_waiting">Zapněte analýzu hudby na PC.</string>
+</resources>

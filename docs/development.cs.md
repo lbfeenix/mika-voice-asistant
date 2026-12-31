@@ -4,6 +4,9 @@
 
 ## Struktura projektu
 
+V adresáři `mobile/` je [aplikace pro Android](mobile.cs.md#sestavení-testovacího-apk-ve-windows).
+Skript `scripts/package_mobile_avatar.py` pro ni připraví model a scénu z adresáře `web/`.
+
 Python moduly aplikace jsou v `mika/`; server spustíte z kořene projektu příkazem `.\.venv\Scripts\python.exe -m mika.server --open` nebo pomocí `start.cmd`. `web/` obsahuje rozhraní prohlížeče, `data/` upravitelné obsahové prostředky, `scripts/` nástroje pro údržbu a diagnostiku a `tests/` automatické testy. Distribuční výchozí hodnoty zůstávají v `config.defaults.json`; uživatelská data v `.local/`.
 
 Stránka rozhovoru a vyskakovací okna jsou v `web/index.html`. Při startu se obsah

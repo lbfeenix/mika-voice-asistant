@@ -1,9 +1,5 @@
 import { HeadsetAudio } from './quest-audio.mjs';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { avatarPlacement, prepareAvatarRig } from './avatar-placement.mjs';
-import { applyArmPose } from './avatar-pose.mjs';
 import { QuestConnection, QuestVoice } from './quest-voice.mjs';
 import { QuestAvatar } from './quest-avatar.mjs';
 import { QuestControls, handleRadius, rimTolerance } from './quest-controls.mjs';
@@ -20,26 +16,6 @@ let activePanel;
 function status(text) {
   message.textContent = window.HlasI18n.t(text);
   activePanel?.show(message.textContent);
-}
-
-async function loadAvatar(connection, signal) {
-  const loader = new GLTFLoader();
-  loader.register((parser) => new VRMLoaderPlugin(parser));
-  const gltf = await loader.parseAsync(
-    await connection.request('/avatar', null, 60000, signal),
-    '',
-  );
-  try {
-    const { vrm, bones } = prepareAvatarRig(gltf);
-    applyArmPose(bones);
-    vrm.update(0);
-    const { offset } = avatarPlacement(vrm);
-    vrm.scene.position.add(offset);
-    return { vrm, bones };
-  } catch (error) {
-    VRMUtils.deepDispose(gltf.scene);
-    throw error;
-  }
 }
 
 async function enterRoom(avatar, voice) {
@@ -236,7 +212,7 @@ async function loadModel() {
   status('Mika is ready.');
 }
 
-const avatar = new QuestAvatar(loadAvatar);
+const avatar = new QuestAvatar();
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   button.disabled = true;

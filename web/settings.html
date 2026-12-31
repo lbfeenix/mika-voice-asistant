@@ -572,6 +572,33 @@
       Forget headset and disable connection
     </button>
   </details>
+  <details id="mobilePanel" class="card settings-panel" aria-labelledby="mobileHeading">
+    <summary id="mobileHeading">Android phone</summary>
+    <label class="checkbox">
+      <input id="watchSummariesInChat" type="checkbox" />
+      Include watch summaries from the last 7 days in chat
+    </label>
+    <p class="hint">
+      Each question sends these summaries to the selected model, including online models. Turning
+      this off stops future sharing. Existing replies stay in the conversation.
+    </p>
+    <label for="mobileAddress">PC address on the home network</label>
+    <select id="mobileAddress"></select>
+    <label for="mobileVpn">Optional PC address on the VPN</label>
+    <select id="mobileVpn"></select>
+    <p class="hint">Only enable access on a trusted network. Scan the code in Mika on the phone.</p>
+    <button type="button" class="secondary" id="mobilePair">Pair a phone</button>
+    <button type="button" class="secondary" id="mobileStop" hidden>Stop phone access</button>
+    <label class="checkbox">
+      <input id="mobileMusic" type="checkbox" />
+      Share rhythm from active PC music analysis until Mika closes
+    </label>
+    <p id="mobileStatus" role="status" data-i18n-ignore></p>
+    <img id="mobileQr" alt="Mika QR" hidden />
+    <div id="mobileDevices" data-i18n-ignore></div>
+    <button type="button" class="secondary" id="mobileRefresh">Refresh mobile inbox</button>
+    <div id="mobileNotes" data-i18n-ignore></div>
+  </details>
   <details id="musicPanel" class="card settings-panel" aria-labelledby="musicHeading">
     <summary id="musicHeading">Music analysis</summary>
     <div class="music-command-row">

@@ -140,6 +140,9 @@ from mika.online_policy import (
 )
 from mika.http_requests import discard_small_request_body
 from mika.jarvis_satellites import SatelliteCatalog, SatelliteCatalogUnavailable
+from mika.remote_avatar import animation_settings
+from mika.mobile import MobileGateway, PhoneRhythm
+from mika.mobile_service import MobileTLSService
 
 ROOT = Path(__file__).resolve().parents[1]
 WORLD_MAP = WorldMap(ROOT)
@@ -218,7 +221,15 @@ CHAT_CANCEL = threading.Event()
 SUMMARY_CANCEL = threading.Event()
 AUTO_SUMMARY_CANCEL = None
 LOCAL_ACTIONS = {}
-CHAT = {"phase": "idle", "text": "", "question": "", "history": [], "message": "", "turn": 0}
+CHAT = {
+    "phase": "idle",
+    "text": "",
+    "question": "",
+    "history": [],
+    "message": "",
+    "turn": 0,
+    "speakRequested": None,
+}
 DATA = None
 DATA_LOCK = threading.Lock()
 QUEST_RELAY = QuestRelay()
@@ -240,6 +251,28 @@ CODEX_LIMITS_LOCK = threading.Lock()
 ELEVENLABS_LIMITS = None
 ELEVENLABS_LIMITS_LOCK = threading.Lock()
 DEVELOPMENT_TASKS = DevelopmentTasks()
+MOBILE = None
+MOBILE_LOCK = threading.Lock()
+MOBILE_TLS = None
+MOBILE_TLS_LOCK = threading.Lock()
+MOBILE_MUSIC_ALLOWED = threading.Event()
+PHONE_RHYTHM = PhoneRhythm()
+
+
+def mobile_gateway():
+    global MOBILE
+    with MOBILE_LOCK:
+        if MOBILE is None:
+            MOBILE = MobileGateway(ROOT / ".local")
+        return MOBILE
+
+
+def mobile_tls_service(local_port):
+    global MOBILE_TLS
+    with MOBILE_TLS_LOCK:
+        if MOBILE_TLS is None:
+            MOBILE_TLS = MobileTLSService(ROOT / ".local" / "mobile-certs", local_port)
+        return MOBILE_TLS
 
 
 def record_codex_limit_notifications(alerts):
@@ -524,6 +557,487 @@ def data_store():
         if DATA is None:
             DATA = Store(ROOT / ".local")
     return DATA
+
+
+def watch_chat_context(settings):
+    """Only add numeric daily aggregates to the current model request after opt-in."""
+    if settings.get("watchSummariesInChat") is not True:
+        return {}
+    days = mobile_gateway().watch_days()
+    return {"watchDailySummaries": days} if days else {}
+
+
+def mobile_dance_command(settings):
+    language = settings["communicationLanguage"]
+    address = (
+        settings["languageProfiles"]
+        .get(language, {})
+        .get("assistantAddress", settings["assistantAddress"])
+    )
+    dance_phrases = [
+        phrase
+        for reaction in settings["eventReactions"]
+        if reaction["event"] == "dance-start" and reaction["enabled"]
+        for phrase in reaction["phrases"][language]
+    ]
+    return {"address": address, "phrases": dance_phrases}
+
+
+def mobile_avatar(store, settings):
+    language = settings["communicationLanguage"]
+    definitions = settings["eventReactions"]
+    reactions = [
+        item
+        for item in definitions
+        if item["enabled"] and item["animations"] and item["phrases"][language]
+    ]
+    touches = [
+        item
+        for item in definitions
+        if item["enabled"]
+        and item["clickParts"]
+        and item["event"]
+        not in {
+            "daily-briefing",
+            "development-draft",
+            "development-start",
+            "knowledge-changed",
+            "reminder-created",
+            "reminder-cancelled",
+            "reminder-fired",
+        }
+    ]
+    catalog = AnimationLibrary(store).catalog
+    identifiers = {key for item in reactions + touches for key in item["animations"]}
+    runtime = animation_settings(settings, definitions, catalog, extra_ids=identifiers)
+    motions = {item["id"] for item in runtime["motions"]}
+    commands = []
+    for item in reactions:
+        clips = [key for key in item["animations"] if key in motions]
+        if clips:
+            commands.append(
+                {
+                    "id": item["id"],
+                    "animations": clips,
+                    "selection": item["selection"],
+                    "phrases": item["phrases"][language],
+                    "text": item["text"][language],
+                }
+            )
+    avatar = {
+        "model": AvatarLibrary(store).selection()["selectedAvatar"],
+        "pcMusic": MOBILE_MUSIC_ALLOWED.is_set(),
+        "performance": runtime,
+        "danceCommand": mobile_dance_command(settings),
+        "commands": commands,
+        "touches": [
+            {
+                "id": item["id"],
+                "animations": [key for key in item["animations"] if key in motions],
+                "selection": item["selection"],
+                "text": item["text"][language],
+                "rules": {"clickEnabled": True, "clickParts": item["clickParts"]},
+            }
+            for item in touches
+        ],
+    }
+    avatar["version"] = hashlib.sha256(json.dumps(avatar, sort_keys=True).encode()).hexdigest()
+    # Previously paired APKs read these fields from the original wire format.
+    avatar.update(
+        moving=runtime["idle"],
+        randomIdle=runtime["enabled"],
+        min=runtime["min"],
+        max=runtime["max"],
+        idle=runtime["events"].get("idle"),
+        animations={
+            item["id"]: (
+                {"kind": item["id"][7:], **item["rules"]}
+                if item["id"].startswith("system-")
+                else item["rules"]
+            )
+            for item in runtime["motions"]
+        },
+    )
+    return avatar
+
+
+def mobile_asset(store, identifier):
+    avatar = mobile_avatar(store, store.effective_settings())
+    if identifier == avatar["model"]:
+        for item in bundled_avatars():
+            if item["id"] == identifier:
+                return (ROOT / "web/assets/avatars" / item["file"]).read_bytes()
+        return AvatarLibrary(store).read(identifier)
+    if not identifier.startswith("system-") and any(
+        item["id"] == identifier for item in avatar["performance"]["motions"]
+    ):
+        return AnimationLibrary(store).read(identifier)
+    raise ValueError("Unknown mobile avatar asset.")
+
+
+def mobile_voice(settings, *, store=None):
+    language = settings["communicationLanguage"]
+    recognition = settings["recognitionLanguage"]
+    if recognition == "communication":
+        recognition = language
+    model = settings["model"]
+    cloud = model == ELEVENLABS_MODEL
+    available = (
+        settings["recognitionEnabled"] and not RECOGNITION.suspended and not resources_active()
+    )
+    try:
+        if cloud:
+            available = available and online_allowed(settings) and ELEVENLABS.configured()
+        elif available:
+            RECOGNITION.python_path()
+    except (RuntimeError, OSError, ValueError):
+        available = False
+    profile = settings.get("languageProfiles", {}).get(language, {})
+    voice = settings["speechVoice"]
+    if not voice and store is not None and "speechVoice" not in store.settings()["values"]:
+        voice = profile.get("speechVoice", "")
+    engine = profile.get("speechEngine")
+    if engine:
+        voice = profile.get("speechVoices", {}).get(engine, voice)
+    tts = (
+        settings["speechEnabled"]
+        and not SPEECH.suspended
+        and bool(voice)
+        and not resources_active()
+    )
+    provider = "piper"
+    try:
+        if voice:
+            item = SPEECH._item(voice)
+            provider = item["engine"]
+            tts = tts and item["language"] == language and (not engine or engine == provider)
+            if provider == "piper":
+                tts = tts and SPEECH.library.installed(voice)
+            elif provider == "xtts":
+                tts = tts and SPEECH.xtts.available()
+            elif provider == "gemini":
+                tts = tts and online_allowed(settings) and GEMINI.enabled() and bool(GEMINI.key())
+            elif provider == ELEVENLABS_MODEL:
+                tts = tts and online_allowed(settings) and ELEVENLABS.configured()
+    except (ValueError, RuntimeError, OSError):
+        tts = False
+    result = {
+        "language": language,
+        "recognitionLanguage": recognition,
+        "stt": {
+            "enabled": available,
+            "cloud": cloud,
+        },
+        "tts": {
+            "enabled": tts,
+            "cloud": provider in ("gemini", ELEVENLABS_MODEL),
+            "voice": voice,
+            "speed": float(settings["speechSpeed"]),
+            "volume": settings["speechVolume"],
+        },
+    }
+    result["version"] = hashlib.sha256(json.dumps(result, sort_keys=True).encode()).hexdigest()
+    return result
+
+
+def mobile_transcription(pcm, settings, language):
+    recording = io.BytesIO()
+    with wave.open(recording, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(16000)
+        audio.writeframes(pcm)
+    tuning = data_store().recognition_settings()
+    if not JOB_LOCK.acquire(blocking=False):
+        raise ValueError("A transcription is already running.")
+    return transcribe(
+        recording.getvalue(),
+        settings["model"],
+        settings["device"],
+        settings["vad"],
+        quality=settings["sttStrictness"],
+        language=language,
+        tuning=tuning,
+        mobile=True,
+    )
+
+
+def mobile_synthesis(text, settings, voice):
+    options = (
+        {"elevenlabs_model": settings["elevenLabsTtsModel"]} if is_elevenlabs_voice(voice) else {}
+    )
+    data, _ = SPEECH.synthesize(
+        text,
+        voice,
+        float(settings["speechSpeed"]),
+        lead_in_ms=settings["speechLeadInMs"],
+        **options,
+    )
+    with wave.open(io.BytesIO(data), "rb") as audio:
+        if audio.getsampwidth() != 2 or audio.getnchannels() != 1:
+            raise ValueError("Unsupported speech format.")
+        return audio.getframerate().to_bytes(4, "big") + audio.readframes(audio.getnframes())
+
+
+def mobile_chat_status(turn_id):
+    """Track one accepted phone request even if the active conversation changes."""
+    with CHAT_STATE_LOCK:
+        if CHAT.get("db_turn") == turn_id:
+            if CHAT["phase"] == "answering":
+                return {"status": "streaming"}
+            if CHAT["phase"] in ("error", "cancelled"):
+                return {"status": "error"}
+            if CHAT["phase"] == "done" and CHAT.get("reaction"):
+                return {
+                    "status": "complete",
+                    "conversationId": CHAT["conversation_id"],
+                    "content": CHAT["reaction"].get("text", ""),
+                }
+    with data_store().connection() as db:
+        row = db.execute(
+            "SELECT conversation_id, status, content FROM messages "
+            "WHERE turn_id=? AND role='assistant' AND deleted_at IS NULL",
+            (turn_id,),
+        ).fetchone()
+    if not row:
+        return {"status": "unavailable"}
+    return {
+        "status": row["status"],
+        "conversationId": row["conversation_id"],
+        "content": row["content"] if row["status"] == "complete" else "",
+    }
+
+
+def mobile_snapshot(user_id, *, store=None, gateway=None, scheduler=None):
+    if user_id != "default":
+        raise PermissionError("Unknown mobile pairing.")
+    store = store or data_store()
+    gateway = gateway or mobile_gateway()
+    scheduler = scheduler or reminder_scheduler()
+    settings = store.effective_settings()
+
+    with store.connection() as db:
+        conversations = []
+        rows = db.execute(
+            "SELECT id, title, updated_at FROM conversations WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 50"
+        ).fetchall()
+        for row in rows:
+            messages = db.execute(
+                "SELECT id, role, content, created_at, status FROM messages "
+                "WHERE conversation_id=? AND deleted_at IS NULL ORDER BY id DESC LIMIT 20",
+                (row["id"],),
+            ).fetchall()
+            conversations.append(
+                {
+                    "id": row["id"],
+                    "title": row["title"],
+                    "updatedAt": row["updated_at"],
+                    "lastMessages": [
+                        {
+                            "id": message["id"],
+                            "role": message["role"],
+                            "content": message["content"],
+                            "createdAt": message["created_at"],
+                            "status": message["status"],
+                        }
+                        for message in reversed(messages)
+                    ],
+                }
+            )
+
+    try:
+        notifications = scheduler.notifications.browse().get("items", [])
+    except (OSError, ValueError):
+        notifications = []
+
+    mappings = gateway.reminder_mappings(user_id)
+    reverse = {pc_id: phone_id for phone_id, pc_id in mappings.items()}
+    reminder_items = {}
+    for reminder in scheduler.list():
+        if reminder["status"] == "cancelled" or not reminder["dueAt"]:
+            continue
+        identifier = reverse.get(reminder["id"], reminder["id"])
+        reminder_items[identifier] = {
+            "id": identifier,
+            "title": reminder["text"],
+            "dueAt": reminder["dueAt"],
+            "status": "done" if reminder["status"] == "completed" else reminder["status"],
+        }
+    for entry in gateway.inbox(user_id, "reminder"):
+        payload = entry["payload"]
+        if not isinstance(payload, dict) or not all(
+            field in payload for field in ("id", "title", "dueAt", "status")
+        ):
+            continue
+        identifier = payload["id"]
+        if payload["status"] == "done":
+            reminder_items.pop(identifier, None)
+
+    projects = []
+    with store.connection() as db:
+        for project in db.execute(
+            "SELECT id, title, summary FROM knowledge_projects ORDER BY title COLLATE NOCASE, id"
+        ):
+            conversation_ids = [
+                link["target_id"]
+                for link in db.execute(
+                    "SELECT target_id FROM knowledge_project_links "
+                    "WHERE project_id=? AND kind='conversation' ORDER BY target_id",
+                    (project["id"],),
+                )
+            ]
+            projects.append(
+                {
+                    "id": project["id"],
+                    "title": project["title"],
+                    "summary": project["summary"],
+                    "conversationIds": conversation_ids,
+                }
+            )
+
+    results = []
+    for task in scheduler.schedules.list():
+        if task["kind"] != "ai" or not task.get("lastResult"):
+            continue
+        results.append(
+            {
+                "id": task["id"],
+                "title": task["title"],
+                "at": task["lastStartedAt"],
+                "text": task["lastResult"],
+                "state": task["lastState"],
+            }
+        )
+    results.sort(key=lambda result: result["at"] or "", reverse=True)
+
+    calendar = {"available": False, "events": []}
+    tasks = {"available": False, "items": []}
+    weather = {
+        "available": bool(settings["weatherEnabled"] and online_allowed(settings)),
+        "data": None,
+    }
+
+    if weather["available"] and settings.get("staticLocation"):
+        try:
+            weather_data = current_weather(
+                {"mode": "static", "text": settings["staticLocation"]},
+                settings["uiLanguage"],
+                settings["weatherProvider"],
+                int(settings["weatherRefreshMinutes"]),
+            )
+            if weather_data:
+                temperature = weather_data["temperature"]
+                place = weather_data.get("place", "")
+                summary = f"{place}: {temperature:g} °C" if place else f"{temperature:g} °C"
+                weather["data"] = {**weather_data, "summary": summary}
+        except WeatherUnavailable:
+            weather["unavailable"] = True
+
+    connection_status = GOOGLE_CONNECTION.status()
+    selection = settings["googleAgendaSources"]
+    selected_calendars = selection.get("calendarIds", [])
+    selected_task_lists = selection.get("taskListIds", [])
+    if connection_status["connected"] and (selected_calendars or selected_task_lists):
+        try:
+            agenda = GOOGLE_CONNECTION.agenda()
+            now = datetime.now().astimezone()
+            result = sidebar_agenda(
+                agenda,
+                selection,
+                now,
+                now.date(),
+                now.tzinfo,
+            )
+            calendar = {
+                "available": bool(selected_calendars),
+                "events": result.get("events", []),
+                "unavailable": result.get("unavailable", 0),
+            }
+            tasks = {
+                "available": bool(selected_task_lists),
+                "items": result.get("tasks", []),
+                "unavailable": result.get("unavailableTaskLists", 0),
+            }
+        except (GoogleAgendaError, OSError, ValueError):
+            calendar["unavailable"] = bool(selected_calendars)
+            tasks["unavailable"] = bool(selected_task_lists)
+    avatar = mobile_avatar(store, settings)
+    return {
+        "serverId": gateway.server_id(),
+        "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "userId": user_id,
+        "avatar": avatar,
+        "voice": mobile_voice(settings, store=store),
+        "appearance": {"mode": settings["themeMode"], "color": settings["themeColor"]},
+        "danceCommand": avatar["danceCommand"],
+        "conversations": conversations,
+        "projects": projects,
+        "reminders": sorted(reminder_items.values(), key=lambda item: (item["title"], item["id"])),
+        "notes": gateway.inbox(user_id, "note"),
+        "health": gateway.inbox(user_id, "health"),
+        "notifications": notifications,
+        "results": results,
+        "calendar": calendar,
+        "tasks": tasks,
+        "weather": weather,
+    }
+
+
+def sync_mobile_reminders(gateway, scheduler, user_id, incoming):
+    changed_ids = {
+        item["payload"]["id"]
+        for item in incoming
+        if item.get("type") == "reminder"
+        and isinstance(item.get("payload"), dict)
+        and isinstance(item["payload"].get("id"), str)
+    }
+    if not changed_ids:
+        return
+
+    with gateway.lock:
+        latest = {}
+        for entry in gateway.inbox(user_id, "reminder"):
+            payload = entry["payload"]
+            if isinstance(payload, dict) and payload.get("id") in changed_ids:
+                latest[payload["id"]] = payload
+
+        for mobile_id, reminder in latest.items():
+            pc_id = gateway.reminder_pc_id(user_id, mobile_id)
+            schedules = {entry["id"]: entry for entry in scheduler.list()}
+            if not pc_id and mobile_id in schedules:
+                pc_id = mobile_id
+            existing = schedules.get(pc_id)
+            if reminder["status"] == "done":
+                if existing:
+                    scheduler.delete_schedule(pc_id)
+                continue
+
+            due = datetime.fromisoformat(reminder["dueAt"].replace("Z", "+00:00"))
+            now = datetime.now(timezone.utc)
+            if pc_id and not existing:
+                # The desktop has already removed this occurrence.
+                continue
+            if existing and existing["dueAt"]:
+                previous = datetime.fromisoformat(existing["dueAt"].replace("Z", "+00:00"))
+                if previous == due and existing["text"] == reminder["title"]:
+                    continue
+            if due < now:
+                # Deliveries that expired on the phone must never fire again on the PC.
+                continue
+            schedule = {
+                "id": pc_id if existing else None,
+                "title": reminder["title"],
+                "prompt": reminder["title"],
+                "anchor": due.astimezone(timezone.utc).replace(tzinfo=None).isoformat(),
+                "zone": "UTC",
+                "repeat": "once",
+                "kind": "reminder",
+                "historyDays": 0,
+                "webSearch": False,
+            }
+            schedule_id = scheduler.save_schedule(schedule, now)
+            if not pc_id:
+                gateway.bind_reminder_pc_id(user_id, mobile_id, schedule_id)
 
 
 def music_index(directory):
@@ -1116,6 +1630,7 @@ def answer(
     daily_command=None,
     search_saved_memory=False,
     visual_context=None,
+    browser_actions=True,
 ):
     global AUTO_SUMMARY_CANCEL
     started = time.perf_counter()
@@ -1265,6 +1780,7 @@ def answer(
 
         reference = {}
         if uses_model:
+            reference.update(watch_chat_context(values))
             if visual_context:
                 reference["visual_context"] = visual_context
             if message_reference:
@@ -1296,6 +1812,7 @@ def answer(
                     data_store().candidate_memories(question),
                     local_event_ids,
                     reminder_scheduler().list(),
+                    allow_development_draft=browser_actions,
                 )
                 if tools.tools:
                     options["local_tools"] = tools
@@ -1709,7 +2226,12 @@ def transcribe(
     diagnostic_id=None,
     reference=None,
     archive_id=None,
+    mobile=False,
 ):
+    def progress(**values):
+        if not mobile:
+            update(**values)
+
     created_at = datetime.now(timezone.utc).isoformat() if archive_id else None
     started = time.perf_counter()
     online = model_name == ELEVENLABS_MODEL
@@ -1750,22 +2272,24 @@ def transcribe(
             and language in ("cs", "en")
         )
         if online:
-            check_online_recognition()
+            if not mobile:
+                check_online_recognition()
             load_seconds = 0
             started = time.perf_counter()
-            update(phase="transcribing", message="Transcribing recording with ElevenLabs…")
+            progress(phase="transcribing", message="Transcribing recording with ElevenLabs…")
             raw_text, detected_language = ELEVENLABS.transcribe(data, language)
-            check_online_recognition()
+            if not mobile:
+                check_online_recognition()
             parts, quality_warning = [], None
         else:
             if MODEL_KEY != (model_name, device):
-                update(
+                progress(
                     phase="loading",
                     message="Loading model. First use downloads it from Hugging Face; progress is shown in the server window.",
                 )
             load_recognition_model(model_name, device)
             load_seconds = time.perf_counter() - started
-            update(phase="transcribing", message="Transcribing recording…")
+            progress(phase="transcribing", message="Transcribing recording…")
             started = time.perf_counter()
             segments, info = MODEL.transcribe(
                 io.BytesIO(data),
@@ -1833,10 +2357,14 @@ def transcribe(
             RECOGNITION_DIAGNOSTICS.stage_question(
                 archive_id, data, result, created_at, tuning["questionArchiveMaxRecords"]
             )
+        if mobile:
+            return result["text"]
         update(phase="done", message="Transcription complete.", result=result)
     except Exception as exc:
         # Do not auto-fallback: a CPU result must not be mistaken for a GPU benchmark.
         resource_failure(exc)
+        if mobile:
+            raise
         message = str(exc)
         if diagnostic_id:
             try:
@@ -2093,10 +2621,147 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass  # Seeking or switching tracks cancels the previous media request.
 
+    def mobile_attachment(self, user_id):
+        query = parse_qs(urlparse(self.path).query)
+        attachment = mobile_gateway().note_attachment(user_id, query.get("id", [""])[0])
+        if not isinstance(attachment, dict) or not isinstance(attachment.get("data"), str):
+            self.reply(404, {"error": "Attachment not found."})
+            return
+        self.reply(200, {"attachment": attachment})
+
     def do_GET(self):
+        route = urlparse(self.path).path
+        if route.startswith("/api/mobile/"):
+            if route == "/api/mobile/pairing":
+                if not self.local_request():
+                    return
+                if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                    self.reply(403, {"error": "Reload the page and try again."})
+                    return
+                query = parse_qs(urlparse(self.path).query)
+                service = mobile_tls_service(self.server.server_port)
+                address = query.get("address", [""])[0]
+                try:
+                    vpn = query.get("vpn", [None])[0]
+                    listener = service.start(address, vpn) if address else service.status()
+                except (OSError, ValueError) as error:
+                    self.reply(400, {"error": str(error), **service.status()})
+                    return
+                response = {
+                    "serverId": mobile_gateway().server_id(),
+                    "addresses": listener.get("addresses", []),
+                    "listener": listener,
+                    "music": MOBILE_MUSIC_ALLOWED.is_set(),
+                    "devices": mobile_gateway().devices("default"),
+                }
+                if address and listener.get("running"):
+                    pairing = mobile_gateway().create_pairing()
+                    response.update(pairing)
+                    response["qr"] = {
+                        "v": 1,
+                        "url": listener["url"],
+                        "vpn": listener.get("vpn", ""),
+                        "fingerprint": listener["fingerprint"],
+                        "code": pairing["code"],
+                        "expiresAt": pairing["expiresAt"],
+                    }
+                    try:
+                        import segno
+
+                        response["qrImage"] = segno.make(
+                            json.dumps(response["qr"], separators=(",", ":")), micro=False
+                        ).png_data_uri(scale=5)
+                    except (ImportError, ValueError):
+                        self.reply(503, {"error": "The local QR code encoder is unavailable."})
+                        return
+                self.reply(200, response)
+                return
+            if route in ("/api/mobile/inbox", "/api/mobile/watch"):
+                if not self.local_request():
+                    return
+                if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                    self.reply(403, {"error": "Reload the page and try again."})
+                    return
+                if route == "/api/mobile/watch":
+                    self.reply(200, {"days": mobile_gateway().watch_days()})
+                    return
+                if "id" in parse_qs(urlparse(self.path).query, keep_blank_values=True):
+                    self.mobile_attachment("default")
+                    return
+                self.reply(
+                    200,
+                    {
+                        "notes": mobile_gateway().inbox("default", "note"),
+                    },
+                )
+                return
+            authorization = self.headers.get("Authorization", "")
+            token = authorization[7:] if authorization.startswith("Bearer ") else ""
+            device = mobile_gateway().authenticate(token)
+            if device is None:
+                self.reply(401, {"error": "A valid mobile pairing token is required."})
+                return
+            if route == "/api/mobile/voice":
+                store = data_store()
+                self.reply(200, mobile_voice(store.effective_settings(), store=store))
+                return
+            if route == "/api/mobile/chat":
+                turn_id = parse_qs(urlparse(self.path).query).get("turnId", [""])[0]
+                if not re.fullmatch(r"[a-f0-9]{32}", turn_id):
+                    self.reply(400, {"error": "Invalid mobile turn ID."})
+                    return
+                self.reply(200, mobile_chat_status(turn_id))
+                return
+            if route == "/api/mobile/scene":
+                store = data_store()
+                settings = store.effective_settings()
+                avatar = mobile_avatar(store, settings)
+                query = parse_qs(urlparse(self.path).query)
+                result = {} if query.get("version") == [avatar["version"]] else {"avatar": avatar}
+                if "voice" in query:
+                    voice = mobile_voice(settings, store=store)
+                    if query["voice"] != [voice["version"]]:
+                        result["voice"] = voice
+                self.reply(200, result)
+                return
+            if route == "/api/mobile/avatar":
+                identifier = parse_qs(urlparse(self.path).query).get("id", [""])[0]
+                try:
+                    self.reply(200, mobile_asset(data_store(), identifier), "model/gltf-binary")
+                except ValueError as error:
+                    self.reply(404, {"error": str(error)})
+                except (OSError, StorageError):
+                    self.reply(500, {"error": "Could not read the avatar asset."})
+                return
+            if route == "/api/mobile/rhythm":
+                if not MOBILE_MUSIC_ALLOWED.is_set():
+                    self.reply(
+                        403, {"error": "Enable rhythm sharing in Android phone settings on the PC."}
+                    )
+                    return
+                try:
+                    frame = PHONE_RHYTHM.read()
+                    self.reply(200, {"frame": frame} if frame else MUSIC_CAPTURE.mobile_features())
+                except (OSError, MusicCaptureError) as error:
+                    self.reply(503, {"error": str(error)})
+                return
+            if route == "/api/mobile/attachment":
+                self.mobile_attachment(device["user_id"])
+                return
+            if route == "/api/mobile/snapshot":
+                if parse_qs(urlparse(self.path).query).get("identity") == ["1"]:
+                    self.reply(
+                        200, {"serverId": mobile_gateway().server_id(), "userId": device["user_id"]}
+                    )
+                    return
+                self.reply(200, mobile_snapshot(device["user_id"]))
+            elif route == "/api/mobile/devices":
+                self.reply(200, {"devices": mobile_gateway().devices(device["user_id"])})
+            else:
+                self.reply(404, {"error": "Mobile endpoint not found."})
+            return
         if not self.local_request():
             return
-        route = urlparse(self.path).path
         if route == "/api/visual/world":
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -2787,6 +3452,7 @@ class Handler(BaseHTTPRequestHandler):
             "/quest-link.js",
             "/quest-ice.js",
             "/quest-desktop.js",
+            "/mobile-desktop.js",
             "/quest-output.js",
             "/quest-stream.js",
             "/music-clock.js",
@@ -2910,6 +3576,194 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500, {"error": str(exc)})
 
     def do_POST(self):
+        self._handle_post(urlparse(self.path).path)
+
+    def _handle_post(self, route, *, mobile_chat=None):
+        if route.startswith("/api/mobile/"):
+            try:
+                if route == "/api/mobile/music":
+                    if not self.local_request():
+                        return
+                    if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                        self.reply(403, {"error": "Reload the page and try again."})
+                        return
+                    enabled = self.json_body(512).get("enabled")
+                    if type(enabled) is not bool:
+                        raise ValueError("Invalid rhythm sharing preference.")
+                    if enabled:
+                        MOBILE_MUSIC_ALLOWED.set()
+                    else:
+                        MOBILE_MUSIC_ALLOWED.clear()
+                    PHONE_RHYTHM.reset()
+                    self.reply(200, {"enabled": enabled})
+                    return
+                if route == "/api/mobile/stop":
+                    if not self.local_request():
+                        return
+                    if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                        self.reply(403, {"error": "Reload the page and try again."})
+                        return
+                    mobile_tls_service(self.server.server_port).stop(clear_saved=True)
+                    MOBILE_MUSIC_ALLOWED.clear()
+                    PHONE_RHYTHM.reset()
+                    self.reply(200, {"stopped": True})
+                    return
+                if route == "/api/mobile/pair":
+                    data = self.json_body(8192)
+                    result = mobile_gateway().pair(data.get("code"), data.get("deviceName"))
+                    try:
+                        result["snapshot"] = mobile_snapshot(result["userId"])
+                    except Exception:
+                        mobile_gateway().revoke(result["userId"], result["deviceId"])
+                        raise
+                    self.reply(200, result)
+                    return
+                if route == "/api/mobile/revoke":
+                    if not self.local_request():
+                        return
+                    if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+                        self.reply(403, {"error": "Reload the page and try again."})
+                        return
+                    data = self.json_body(4096)
+                    revoked = mobile_gateway().revoke("default", data.get("deviceId"))
+                    self.reply(200 if revoked else 404, {"revoked": revoked})
+                    return
+                authorization = self.headers.get("Authorization", "")
+                token = authorization[7:] if authorization.startswith("Bearer ") else ""
+                device = mobile_gateway().authenticate(token)
+                if device is None:
+                    self.reply(401, {"error": "A valid mobile pairing token is required."})
+                    return
+                if route in ("/api/mobile/stt", "/api/mobile/tts"):
+                    store = data_store()
+                    settings = store.effective_settings()
+                    voice = mobile_voice(settings, store=store)
+                    kind = route.rsplit("/", 1)[1]
+                    selected = voice[kind]
+                    if not selected["enabled"]:
+                        self.reply(409, {"error": "Speech service unavailable."})
+                        return
+                    if kind == "stt":
+                        size = int(self.headers.get("Content-Length", "0"))
+                        if not 9600 <= size <= 2_080_000 or size % 2:
+                            raise ValueError("Invalid recording size.")
+                        pcm = self.rfile.read(size)
+                        if len(pcm) != size:
+                            raise ValueError("Incomplete recording.")
+                    else:
+                        payload = self.json_body(120_000)
+                        text = payload.get("text") if isinstance(payload, dict) else None
+                        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 16000:
+                            raise ValueError("Invalid speech text.")
+                    try:
+                        if kind == "stt":
+                            text = mobile_transcription(pcm, settings, voice["recognitionLanguage"])
+                            self.reply(200, {"text": text})
+                        else:
+                            audio = mobile_synthesis(text, settings, selected["voice"])
+                            self.reply(200, audio, "application/octet-stream")
+                    except Exception as error:
+                        if kind == "tts":
+                            resource_failure(error)
+                        self.reply(503, {"error": "The selected speech service failed."})
+                    return
+                if route == "/api/mobile/sync":
+                    data = self.json_body(15_000_000)
+                    items = data.get("items")
+                    if not isinstance(items, list):
+                        raise ValueError("Offline items must be a list.")
+                    for item in items:
+                        if isinstance(item, dict) and item.get("type") == "read":
+                            payload = item.get("payload")
+                            if (
+                                not isinstance(payload, dict)
+                                or set(payload) != {"id"}
+                                or type(payload["id"]) is not int
+                                or payload["id"] < 1
+                            ):
+                                raise ValueError("Invalid mobile notification read fields.")
+                            with reminder_scheduler().notifications.connection() as db:
+                                exists = db.execute(
+                                    "SELECT 1 FROM notifications WHERE id=?", (payload["id"],)
+                                ).fetchone()
+                            if not exists:
+                                raise ValueError("The notification was not found.")
+                        if isinstance(item, dict) and item.get("type") == "reminder":
+                            reminder = item.get("payload")
+                            if (
+                                not isinstance(reminder, dict)
+                                or set(reminder) != {"id", "title", "dueAt", "status"}
+                                or reminder["status"] not in ("pending", "done")
+                                or not isinstance(reminder["id"], str)
+                                or not reminder["id"]
+                                or not isinstance(reminder["title"], str)
+                                or not reminder["title"].strip()
+                                or len(reminder["title"]) > 120
+                            ):
+                                raise ValueError("Invalid mobile reminder fields.")
+                            try:
+                                due_at = datetime.fromisoformat(
+                                    reminder["dueAt"].replace("Z", "+00:00")
+                                )
+                                if due_at.tzinfo is None or due_at.year > 2100:
+                                    raise ValueError
+                            except (AttributeError, ValueError):
+                                raise ValueError(
+                                    "Mobile reminder time must include a timezone."
+                                ) from None
+                    results = mobile_gateway().accept_items(device, items)
+                    accepted = [item["id"] for item in results]
+                    sync_mobile_reminders(
+                        mobile_gateway(), reminder_scheduler(), device["user_id"], items
+                    )
+                    for item in items:
+                        if item["type"] == "read":
+                            reminder_scheduler().notifications.mark_read(item["payload"]["id"])
+                    self.reply(200, {"accepted": accepted})
+                    return
+                if route == "/api/mobile/chat":
+                    data = self.json_body(15_000_000)
+                    values = data_store().effective_settings()
+                    provider = values["llmProvider"]
+                    model = (
+                        data.get("model")
+                        or values["chatModel" if provider == "chatgpt" else "ollamaModel"]
+                    )
+                    conversation_id = data.get("conversationId")
+                    if conversation_id is not None and (
+                        not isinstance(conversation_id, str) or not conversation_id
+                    ):
+                        raise ValueError("Invalid mobile conversation ID.")
+                    coordinates = data.get("coordinates")
+                    if "coordinates" not in data:
+                        location = {"mode": "static", "text": values["staticLocation"]}
+                    elif coordinates is None:
+                        # The phone has permission but no fresh position for this question.
+                        location = None
+                    elif isinstance(coordinates, dict):
+                        location = {**coordinates, "mode": "browser"}
+                        location.pop("timezone", None)
+                    else:
+                        raise ValueError("Invalid phone location.")
+                    payload = {
+                        "question": data.get("question", ""),
+                        "conversation_id": conversation_id,
+                        "model": model,
+                        "provider": provider,
+                        "web_search": provider == "chatgpt" and values["webSearch"],
+                        "client_clock": data.get("clientClock"),
+                        "location": location,
+                        "attachments": data.get("attachments", []),
+                        "local_event_ids": [],
+                        "speak": data.get("speak") is True,
+                    }
+                    return self._handle_post("/api/chat/send", mobile_chat=payload)
+                self.reply(404, {"error": "Mobile endpoint not found."})
+            except PermissionError as error:
+                self.reply(401, {"error": str(error)})
+            except (ValueError, KeyError, TypeError) as error:
+                self.reply(400, {"error": str(error)})
+            return
         if not self.local_request():
             return
         # Only this local web app may submit recordings.
@@ -2920,7 +3774,6 @@ class Handler(BaseHTTPRequestHandler):
         ):
             self.reply(403, {"error": "Request origin is not allowed."})
             return
-        route = urlparse(self.path).path
         if route in ("/api/quest/link", "/api/quest/settings", "/api/quest/pcm"):
             if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
                 self.reply(403, {"error": "Reload the page and try again."})
@@ -2935,6 +3788,13 @@ class Handler(BaseHTTPRequestHandler):
                     result = QUEST_RELAY.headset(payload["key"], payload)
                 else:
                     result = QUEST_RELAY.desktop(payload)
+                    if MOBILE_MUSIC_ALLOWED.is_set():
+                        sample = payload.get("phoneFeatures")
+                        if sample is None:
+                            sample = payload.get("features")
+                        result["phoneMusic"] = PHONE_RHYTHM.desktop(
+                            sample, payload.get("running") is True, page=payload.get("page")
+                        )
                     if result["owner"] and "audio" in payload:
                         result["audio"] = (
                             QUEST_SERVICE.desktop(
@@ -3927,7 +4787,9 @@ class Handler(BaseHTTPRequestHandler):
             or route.startswith("/api/chat/")
             or route.startswith("/api/settings")
         ):
-            if not secrets.compare_digest(self.headers.get("X-Local-Token", ""), APP_TOKEN):
+            if mobile_chat is None and not secrets.compare_digest(
+                self.headers.get("X-Local-Token", ""), APP_TOKEN
+            ):
                 self.reply(403, {"error": "Reload the page and try again."})
                 return
             try:
@@ -3936,7 +4798,7 @@ class Handler(BaseHTTPRequestHandler):
                 request_limit = max(
                     15_000_000, values["attachmentMaxTotalMiB"] * 1048576 * 4 // 3 + 1000000
                 )
-                data = self.json_body(
+                data = mobile_chat or self.json_body(
                     request_limit
                     if route == "/api/chat/send"
                     else 16 * 1024 * 1024
@@ -4263,6 +5125,13 @@ class Handler(BaseHTTPRequestHandler):
                     search_saved_memory = data.get("search_saved_memory", False)
                     location = validate_location(data.get("location"))
                     client_clock = validate_clock(data.get("client_clock"))
+                    if (
+                        mobile_chat is not None
+                        and location
+                        and client_clock
+                        and client_clock["timezone"]
+                    ):
+                        location["timezone"] = client_clock["timezone"]
                     visual_context = validate_visual_context(data.get("visual_context"))
                     source_id = data.get("reference_message_id")
                     attachments = decode_attachments(data.get("attachments"), limits=values)
@@ -4321,6 +5190,17 @@ class Handler(BaseHTTPRequestHandler):
                         selected = next(
                             (item for item in client.catalog if item["id"] == model), None
                         )
+                        if mobile_chat is not None and selected is None:
+                            models = client.models()
+                            if not models:
+                                raise ValueError(
+                                    "The selected PC model provider has no available models."
+                                )
+                            if not model:
+                                model = models[0]["id"]
+                            selected = next((item for item in models if item["id"] == model), None)
+                            if selected is None:
+                                raise ValueError("The configured PC model is no longer available.")
                         if selected is None:
                             raise ValueError("Load and select a model first.")
                         stored_model = model
@@ -4342,6 +5222,12 @@ class Handler(BaseHTTPRequestHandler):
                         self.reply(409, {"error": "A response is already in progress."})
                         return
                     try:
+                        if mobile_chat is not None:
+                            requested = mobile_chat["conversation_id"]
+                            if requested is None:
+                                reset_chat()
+                            elif requested != CHAT.get("conversation_id"):
+                                load_conversation(requested, explicit_resume=True)
                         identifier = CHAT["conversation_id"]
                         if data.get("conversation_id") and data["conversation_id"] != identifier:
                             raise ValueError(
@@ -4420,6 +5306,9 @@ class Handler(BaseHTTPRequestHandler):
                             first_token_seconds=None,
                             total_seconds=None,
                             turn=CHAT["turn"] + 1,
+                            speakRequested=(
+                                {"turnId": CHAT["turn"] + 1} if data.get("speak") is True else None
+                            ),
                         )
                         turn = CHAT["turn"]
                     threading.Thread(
@@ -4443,10 +5332,17 @@ class Handler(BaseHTTPRequestHandler):
                             "daily_command": daily_command,
                             "search_saved_memory": search_saved_memory,
                             "visual_context": visual_context,
+                            "browser_actions": mobile_chat is None
+                            and data.get("browser_actions", True) is True,
                         },
                         daemon=True,
                     ).start()
-                    self.reply(202, {"accepted": True, "turn": turn})
+                    result = {"accepted": True, "turn": turn}
+                    if mobile_chat is not None:
+                        result["conversationId"] = identifier
+                        result["turnId"] = db_turn
+                        result["timeoutSeconds"] = values["chatTimeoutSeconds"]
+                    self.reply(202, result)
                     return
                 if not CHAT_LOCK.acquire(blocking=False):
                     self.reply(409, {"error": "Wait for the response to finish first."})
@@ -4608,6 +5504,10 @@ if __name__ == "__main__":
         )
     server.daemon_threads = True
     args.port = server.server_port
+    try:
+        mobile_tls_service(args.port).restore()
+    except (OSError, ValueError) as error:
+        print("Could not restore the mobile HTTPS listener:", error)
     music_index_stop = threading.Event()
     schedules_stop = threading.Event()
     threading.Thread(target=watch_music_index, args=(music_index_stop,), daemon=True).start()
@@ -4676,6 +5576,8 @@ if __name__ == "__main__":
         HOME_CONNECTION.close()
         if REMINDERS is not None:
             REMINDERS.close()
+        if MOBILE_TLS is not None:
+            MOBILE_TLS.stop()
         SPEECH.xtts.shutdown()
         QUEST_SERVICE.close()
         WINDOWS_MEDIA.close()

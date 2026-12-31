@@ -4,6 +4,9 @@
 
 ## Project structure
 
+The `mobile/` directory contains the [Android app](mobile.md#building-the-debug-apk-on-windows).
+Run `scripts/package_mobile_avatar.py` to package the model and scene from `web/` for the phone.
+
 Application Python modules live in `mika/`; run the server from the project root with `.\.venv\Scripts\python.exe -m mika.server --open` or `start.cmd`. `web/` contains the browser interface, `data/` editable content resources, `scripts/` maintenance and diagnostic tools, and `tests/` automated tests. Distribution defaults remain in `config.defaults.json`; user data stays in `.local/`.
 
 The conversation page and popups are in `web/index.html`. At startup, `web/settings.html` loads
