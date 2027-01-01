@@ -21,7 +21,7 @@
     "@pixiv/three-vrm": "3.6.1",
     "@pixiv/three-vrm-animation": "3.6.1",
     "@ricky0123/vad-web": "0.0.31",
-    "markdown-it": "15.1.0",
+    "markdown-it": "15.2.2",
     "onnxruntime-web": "1.22.0",
     "three": "0.187.0"
   },
