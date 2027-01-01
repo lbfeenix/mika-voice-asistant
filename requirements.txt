@@ -1,5 +1,5 @@
 PyJWT[crypto]==2.15.1
-ddgs==9.16.1
+ddgs==9.16.3
 piper-tts==1.9.2
 jsonschema==4.26.0
 tinytag==2.3.3
